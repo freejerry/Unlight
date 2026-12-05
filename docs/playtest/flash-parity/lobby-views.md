@@ -83,6 +83,11 @@
 
 ## 道具與外觀
 
+- **全部外觀部件已兩版對照（2026-12-05）。** `tools/legacy-web/capture_avatar_parts.py` 把 `AvatarParts.csv` 的 824 個部件依類型輪流排成 150 套服裝，逐套寫進隔離資料庫，再分別登入新版與 Ruffle 中的原版 Flash 拍大廳角色。對照找到並修正兩處：
+  - 164 個部件影片（趴頭娃娃、手提公仔、妖精、部分髮型等）第一格是 `gotoAndStop(起始 + Math.floor(Math.random() * N))`，每次載入亂數停在 N 種樣式之一。新版原本只有匯出時碰巧停到的一格。現在 `extract_avatar_variants.py` 用 FFDec 讀出各影片的亂數範圍（`source-login/avatar-variants.json`，共 1,991 種樣式），`AvatarAssetExport.as` 以 `名稱@格` 逐格匯出，圖集 `index.json` 帶 `variants`；`lobby-avatar.js` 照 `AvatarClip.CASHED_CONTAINER`（以裝備清單為鍵、整頁共用）為每套清單各擲一次亂數。
+  - `AvatarClip` 的 `DrawThread` 把部件容器畫進快取圖後，1 秒後又不清空再畫一次，半透明邊緣因此比單次合成深。新版改為先合成再畫兩次。
+  - 結果：每套挑選最接近 Flash 的樣式後，角色區差超過 40 階的像素中位數 0.50%、最多 0.92%，只在輪廓的反鋸齒與大廳動畫的 5/5 徽章上（之前有亂數部件的服裝最多 4.77%）。其餘多幀但沒有影格腳本的 11 個影片兩格相同，不影響畫面。
+
 - `btn_e` 是整頁 `ItemView`。繁中 `item_inventory_ch.swf` 置於 `(0,0)`，`item_panel`／`item_base` 支援分類、列表、卡格及操作。道具／身體／衣服／飾品，預設第一頁。道具列表 `(24,104)`、部件數 `(449,630)`，共用 `PL_AVATAR_QUEST`。入退場 tween 約 470.6ms，入場程式在 join 之後才掛主容器，不能直接據該值推斷每層可見順序。 [ItemView.as](../../../app/client/src/view/ItemView.as#L74) · [ItemView.as](../../../app/client/src/view/ItemView.as#L220) · [ItemInventoryImage.as](../../../app/client/src/view/image/item/ItemInventoryImage.as#L23) · [ItemListPanel.as](../../../app/client/src/view/scene/item/ItemListPanel.as#L55)
 - 固定繁中道具頁依序是虛擬人物、任務、對戰、突擊、特殊。只按原版主分類放入整頁，類型 5 歸特殊。原版道具格每頁 5×3，子分類與翻頁用 `item_panel_ch` 的命名按鈕。道具沿用已認證的實體庫存，外觀頁從 `SC6`／`SC4` 保留實體部件、裝備位元、期限及容量。整合原版 456 筆道具與 824 筆部件。資產清單記錄超出原影片範圍的 14 筆既有畫格引用，以原檔末幀顯示。[素材與座標盤點](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-source/source-audit.md) · [登入庫存欄位](../../../app/server/src/protocol/command/datacommand.rb#L187) · [原始資料及圖集](../../../source-login/item-inventory-art/index.json)
 - **Flash 實跑。** 從大廳原大型 `btn_e` 進整頁道具，經黑色過場進場。切四個外層分頁再按 `(736,16)` 返回大廳。入口實測送出 Lobby `CS17` 和 `CS25(0)`。全程保留既有 Lobby 與 Data，隔離角色的實體道具、六件外觀及付款列一致。Ruffle 的同一個音訊 context 持續運作。[四個完整畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-source/original-four-tabs.png) · [原版進出證據](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-source/README.md)

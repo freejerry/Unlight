@@ -134,7 +134,7 @@ async def capture_parts(args, responses, names, expected_anchors):
     return anchors, parts, errors
 
 
-def write_parts(output, anchors, parts, errors):
+def write_parts(output, anchors, parts, errors, variants):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as scratch:
         cache = Path(scratch) / "avatar-rendered"
@@ -158,7 +158,7 @@ def write_parts(output, anchors, parts, errors):
             image.save(layers / f"{name}.png", optimize=True)
             part["src"] = f"./avatar-rendered/parts/{name}.png"
             rendered[name] = part
-        index = {"anchors": anchors, "parts": rendered, "errors": errors}
+        index = {"anchors": anchors, "parts": rendered, "errors": errors, "variants": variants}
         (cache / "index.json").write_text(json.dumps(index, indent=2, sort_keys=True) + "\n")
         cache.rename(output)
         return len(rendered)
@@ -168,6 +168,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("manifest", "mirror", "ruffle", "movie", "output"):
         parser.add_argument(f"--{name}", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--variants", type=lambda value: Path(value).resolve(),
+                        help="extract_avatar_variants.py output: also export every random-frame variant as name@frame")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=3)
     parser.add_argument("--batch-size", type=int, choices=range(1, 129), default=48)
@@ -179,10 +181,14 @@ def main():
     expected_anchors = set(manifest["anchorNames"])
     if not names:
         raise ValueError("No original avatar parts in manifest")
+    variants = json.loads(args.variants.read_text())["variants"] if args.variants else {}
+    if not set(variants) <= names:
+        raise ValueError("Variant list names a part outside the manifest")
+    names |= {f"{name}@{frame}" for name, (first, last) in variants.items() for frame in range(first, last + 1)}
     anchors, parts, errors = asyncio.run(capture_parts(args, responses, names, expected_anchors))
     if set(anchors) != expected_anchors or set(parts) | set(errors) != names or not parts:
         raise ValueError("Incomplete avatar export")
-    visible = write_parts(args.output, anchors, parts, errors)
+    visible = write_parts(args.output, anchors, parts, errors, variants)
     print(f"Exported {visible} source clips and {len(anchors)} bone anchors; {len(errors)} unavailable.")
 
 

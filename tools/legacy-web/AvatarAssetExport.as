@@ -3,6 +3,7 @@ package {
     import flash.display.DisplayObject;
     import flash.display.DisplayObjectContainer;
     import flash.display.Loader;
+    import flash.display.MovieClip;
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.IOErrorEvent;
@@ -32,7 +33,8 @@ package {
             }
             var names:Array = String(parameters.parts).split("|");
             var seen:Object = {};
-            var partName:RegExp = /^[A-Za-z0-9_]+_p[0-9]{1,3}$/;
+            // "name@frame" exports one variant of a part whose first frame script picks a random frame.
+            var partName:RegExp = /^[A-Za-z0-9_]+_p[0-9]{1,3}(@[0-9]{1,2})?$/;
             if (names.length < 1 || names.length > 128) {
                 fail("Invalid avatar part count");
                 return;
@@ -49,7 +51,7 @@ package {
             outstanding = names.length + 1;
             rig = loadOriginal(RIG);
             for each (name in names) {
-                parts.push({name: name, loader: loadOriginal(PART_PREFIX + name + ".swf")});
+                parts.push({name: name, loader: loadOriginal(PART_PREFIX + name.split("@")[0] + ".swf")});
             }
             addEventListener(Event.ENTER_FRAME, exportWhenReady);
         }
@@ -96,6 +98,13 @@ package {
 
         private function exportPart(name:String, image:DisplayObject):void {
             if (!image) throw new Error("Missing avatar part " + name);
+            var variant:Array = name.split("@");
+            if (variant.length === 2) {
+                var clip:MovieClip = image as MovieClip;
+                var frame:int = int(variant[1]);
+                if (!clip || frame < 1 || frame > clip.totalFrames) throw new Error("Missing avatar variant " + name);
+                clip.gotoAndStop(frame);
+            }
             var bounds:Rectangle = image.getBounds(image);
             if (bounds.isEmpty()) {
                 ExternalInterface.call("avatarExportPart", name, 0, 0, 0, 0, "");

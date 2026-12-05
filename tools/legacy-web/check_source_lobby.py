@@ -735,18 +735,26 @@ def check_avatar_assets(responses, parts, favorite_id, favorite_image):
     index = wardrobe.json()
     sheets = index["sheets"]
     expected = set()
+    possible = set()
     layers = 0
+    sheet_path = lambda clip: urlsplit(urljoin(wardrobe.url, (
+        sheets[int(clip["sheet"])] if isinstance(sheets, list) else sheets[str(clip["sheet"])])["file"])).path
     for part_id in parts:
         for layer in definitions[str(part_id)]["layers"]:
-            clip = index["parts"][Path(layer["path"]).stem]
+            name = Path(layer["path"]).stem
+            clip = index["parts"][name]
             if clip["width"] == clip["height"] == 0:
                 continue
             layers += 1
-            sheet = sheets[int(clip["sheet"])] if isinstance(sheets, list) else sheets[str(clip["sheet"])]
-            expected.add(urlsplit(urljoin(wardrobe.url, sheet["file"])).path)
+            span = index.get("variants", {}).get(name)
+            if span:
+                # The part movie stops on a random frame: any of its variants' sheets may load.
+                possible.update(sheet_path(index["parts"][f"{name}@{frame}"]) for frame in range(span[0], span[1] + 1))
+            else:
+                expected.add(sheet_path(clip))
     actual = {path: response for path, response in by_path.items()
               if "/avatar-wardrobe/" in path and path.endswith(".png")}
-    assert actual.keys() == expected, (sorted(actual), sorted(expected))
+    assert expected <= actual.keys() <= expected | possible, (sorted(actual), sorted(expected), sorted(possible))
     assert all(response.ok for response in art.values())
     assert all(response.headers["content-type"].split(";")[0] == "image/png"
                for path, response in [*art.items(), *actual.items()] if path.endswith(".png"))

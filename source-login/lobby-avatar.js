@@ -6,6 +6,9 @@ const PART_FILE = /^public\/image\/avatar_parts\/([A-Za-z0-9_]+_p(\d{1,3}))\.swf
 const WARDROBE = new URL("avatar-wardrobe/", import.meta.url);
 const previews = new WeakMap();
 const images = new Map();
+// AvatarClip.CASHED_CONTAINER: one part container per equipped-part list for the page, so the random variants a list
+// rolled (each part movie's first frame runs gotoAndStop on a random frame) stay the same wherever it is shown.
+const rolls = new Map();
 let manifest;
 
 async function readIndex(path) {
@@ -32,11 +35,18 @@ function sourceSheet(raster, index) {
   return { ...sheet, url: new URL(sheet.file, WARDROBE) };
 }
 
-function sourceLayer(catalogue, raster, layer) {
+function variantName(raster, name, roll) {
+  const span = raster.variants?.[name];
+  if (!Array.isArray(span) || span.length !== 2 || !span.every(Number.isInteger) || span[0] > span[1]) return name;
+  if (!roll.has(name)) roll.set(name, span[0] + Math.floor(Math.random() * (span[1] - span[0] + 1)));
+  return `${name}@${roll.get(name)}`;
+}
+
+function sourceLayer(catalogue, raster, layer, roll) {
   const file = PART_FILE.exec(layer.path);
   if (layer.availability !== "present" || !file || Number(file[2]) !== layer.depth ||
       !catalogue.assets[layer.path] || catalogue.depthAnchors[layer.depth] !== layer.anchor) return null;
-  const clip = raster.parts[file[1]];
+  const clip = raster.parts[variantName(raster, file[1], roll)];
   const anchor = layer.anchor === null ? [0, 0] : raster.anchors[layer.anchor];
   if (!clip || !Array.isArray(anchor) || anchor.length !== 2 || !anchor.every(Number.isFinite) ||
       ![clip.x, clip.y, clip.width, clip.height].every(Number.isInteger)) return null;
@@ -49,6 +59,9 @@ function sourceLayer(catalogue, raster, layer) {
 }
 
 function layout(catalogue, raster, partIds) {
+  const key = partIds.join(",");
+  if (!rolls.has(key)) rolls.set(key, new Map());
+  const roll = rolls.get(key);
   const ordered = partIds.map(id => ({ id, part: catalogue.parts[id] }));
   // AvatarPartInventory sorts equipped parts by descending part type before attaching them.
   ordered.sort((a, b) => (b.part?.type ?? -1) - (a.part?.type ?? -1));
@@ -62,7 +75,7 @@ function layout(catalogue, raster, partIds) {
     }
     if (part.emptyImageReference) missing.add(id);
     for (const layer of part.layers) {
-      const clip = sourceLayer(catalogue, raster, layer);
+      const clip = sourceLayer(catalogue, raster, layer, roll);
       if (!clip) missing.add(id);
       else if (!clip.blank) layers.push({ ...clip, id, depth: layer.depth, order: layers.length, color: part.color });
     }
@@ -159,12 +172,20 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
     if (!current()) return null;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Avatar canvas unavailable");
+    const container = document.createElement("canvas");
+    container.width = WIDTH;
+    container.height = HEIGHT;
+    const parts = container.getContext("2d");
     let layerCount = 0;
     for (const [index, layer] of layers.entries()) {
       if (!artwork[index]) continue;
-      drawLayer(context, artwork[index], layer);
+      drawLayer(parts, artwork[index], layer);
       layerCount += 1;
     }
+    // AvatarClip's DrawThread draws the part container into the cached bitmap, and again a second later over the
+    // first draw without clearing it, so partly transparent edges are drawn twice.
+    context.drawImage(container, 0, 0);
+    context.drawImage(container, 0, 0);
     const missingPartIds = [...new Set(partIds.filter(id => missing.has(id)))];
     if (missingPartIds.length) canvas.dataset.avatarMissingParts = missingPartIds.join(",");
     canvas.dataset.avatarLayers = String(layerCount);
