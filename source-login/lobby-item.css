@@ -65,7 +65,8 @@
 
 #lobby-item-rows,
 #lobby-item-detail { position: absolute; inset: 0; pointer-events: none; }
-#lobby-item-rows > button { pointer-events: auto; }
+/* WindowItemInventoryClip takes CLICK without buttonMode: the arrow stays over a row. */
+#lobby-item-rows > button { pointer-events: auto; cursor: default; }
 
 .lobby-item-label { padding-inline: 2px; overflow: hidden; }
 
@@ -77,7 +78,9 @@
   white-space: nowrap;
 }
 
-#lobby-item-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* WindowItemListPanel._selectItemCaption is an mx Text, selectable by default: an I-beam over its 130x100 box even
+   while empty (2026-12-05 cursor grid). */
+#lobby-item-caption { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; pointer-events: auto; }
 
 #lobby-item-count,
 #lobby-item-duration,

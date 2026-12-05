@@ -835,8 +835,9 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   };
 }
 
-export function mountDeckCharacterInspection(parent, definition, signal, view, { readNextGrowth, showTurnCue }) {
-  return inspectCharacter(parent, definition, definition.id, 0, signal, 0, 'lobby-deck-preview-character', view,
+export function mountDeckCharacterInspection(parent, definition, signal, view,
+  { readNextGrowth, showTurnCue, elementId = 'lobby-deck-preview-character' }) {
+  return inspectCharacter(parent, definition, definition.id, 0, signal, 0, elementId, view,
     { sidebar: true, recoverFront: true, readNextGrowth, showTurnCue });
 }
 

@@ -22,7 +22,12 @@
   background: transparent;
 }
 
+/* compo_cardbase's SimpleButton (-4,-4 183x257 at the card's scale) lies under each recipe card: its rim shows the
+   hand, while the CharaCardClip above it (CLICK, no buttonMode) keeps the arrow and owns the card tip (2026-12-05). */
 .lobby-deck-growth-target { cursor: pointer; pointer-events: auto; }
+.lobby-deck-growth-target .lobby-deck-growth-face { cursor: default; pointer-events: auto; }
+/* The other CharaCardClips (source, detail, materials, result) take the mouse for their Flex tips. */
+.lobby-deck-growth-card { pointer-events: auto; }
 .lobby-deck-growth-target:focus-visible { outline: 1px solid #e9dbc0; }
 .lobby-deck-growth-card-content, .lobby-deck-growth-face {
   position: absolute;
@@ -155,3 +160,5 @@
 }
 
 #lobby-deck-growth-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
+.lobby-deck-growth-label { position: absolute; pointer-events: auto; }
+#lobby-deck-growth-detail-card:has(> [data-face="back"]) > .lobby-deck-growth-label { display: none; }

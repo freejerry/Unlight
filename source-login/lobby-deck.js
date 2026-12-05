@@ -480,6 +480,10 @@ export function mountLobbyDeck(host, {
   attachFlexComponentToolTips(view, {
     stage: view,
     rules: [
+      // RequirementsView: the selected recipe's card (getShowThread, _GAME_HELP) has no tip of its own, only its
+      // name and HP/ATK/DEF labels; every other card there is _EDIT_HELP.
+      ['.lobby-deck-growth-label', node => node.dataset.help],
+      ['.lobby-deck-growth-card:not(#lobby-deck-growth-details > *), .lobby-deck-growth-target', '所擁有的角色卡。'],
       ['.lobby-deck-card:not(.lobby-deck-slot-card)', '所擁有的角色卡。'],
       ['#lobby-deck-name > :first-child', '牌組的編號。'],
       ['#lobby-deck-name > :last-child', '牌組的名稱。'],
@@ -1732,10 +1736,13 @@ export function mountLobbyDeck(host, {
       page = 0;
       paintBinder();
     });
+    // BinderArea.mouseWheelHandler turns a page only for a MouseEvent.delta of 3 or more either way. The Flash Player
+    // plugin derived it from the browser's wheelDelta / 40 (one notch = 120 = 3), so a small trackpad step does nothing.
     listen(binder, 'wheel', event => {
       if (binder.dataset.pages === '1' || !event.deltaY) return;
       event.preventDefault();
-      turnPage(Math.sign(event.deltaY));
+      const delta = flashWheelDelta(event);
+      if (Math.abs(delta) >= 3) turnPage(-Math.sign(delta));
     });
     paintSortOptions();
     paintCharacterFilter();
@@ -1781,6 +1788,11 @@ export function mountLobbyDeck(host, {
           back.focus({ preventScroll: true });
           growth = mountLobbyDeckGrowth(view, {
             source, session, manifest: growthArt, signal, paintCard: cardFace,
+            inspectCard: (host, definition, inspectSignal) => mountDeckCharacterInspection(host, definition, inspectSignal,
+              { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }, {
+                readNextGrowth: next => readCharacterNextGrowth(session?.initialData, next),
+                showTurnCue: !otherKinds.has(definition.kind), elementId: 'lobby-deck-growth-detail-character',
+              }),
             loadCards: async (ids, scope) => {
               const missing = ids.filter(id => !catalog.has(id));
               const loaded = await readCatalog(missing.map(cardId => ({ cardId })), scope);
@@ -1948,4 +1960,10 @@ export function mountLobbyDeck(host, {
     status.hidden = false;
   })();
   return { ready, dispose };
+}
+
+function flashWheelDelta(event) {
+  if (event.wheelDelta) return Math.trunc(event.wheelDelta / 40);
+  const lines = event.deltaMode === 1 ? event.deltaY : event.deltaMode === 2 ? event.deltaY * 3 : event.deltaY * 1.2 / 40;
+  return -Math.trunc(lines);
 }

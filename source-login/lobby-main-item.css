@@ -233,3 +233,6 @@
   -webkit-text-stroke: 2px #fff;
   paint-order: stroke fill;
 }
+
+/* ItemInventoryClip / PartInventoryClip take CLICK without buttonMode: Flash keeps the arrow over a tile (2026-12-05). */
+.lobby-main-item-button.lobby-main-item-tile { cursor: default; }

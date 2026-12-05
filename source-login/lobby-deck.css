@@ -290,10 +290,13 @@
   perspective: 2962.34px;
   perspective-origin: -190px 302px;
 }
+/* RequirementsView's selected recipe card turns like DataArea's (same projection centre). */
+#lobby-deck-growth-detail-card { perspective: 2962.34px; perspective-origin: -190px 36px; }
 #lobby-deck-preview > .lobby-deck-card-fallback,
 #lobby-deck-preview .lobby-deck-card-face { position: absolute; inset: 0; }
 #lobby-deck-preview:has([data-front-art="ready"]) > .lobby-deck-card-fallback { visibility: hidden; }
-#lobby-deck-preview :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
+:is(#lobby-deck-preview, #lobby-deck-growth-detail-card)
+  :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
   position: absolute;
   margin: 0;
   padding: 0;
@@ -302,8 +305,8 @@
   cursor: pointer;
   pointer-events: auto;
 }
-#lobby-deck-preview button img { position: absolute; }
-#lobby-deck-preview button:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
+:is(#lobby-deck-preview, #lobby-deck-growth-detail-card) button img { position: absolute; }
+:is(#lobby-deck-preview, #lobby-deck-growth-detail-card) button:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
 #lobby-deck-card-fields > * {
   position: absolute;
   width: 125px;

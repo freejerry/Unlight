@@ -180,7 +180,8 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const icon = add(detail, 'div');
     const fields = {};
     for (const key of ['name', 'count', 'duration', 'caption', 'page']) {
-      const field = add(key === 'page' ? panel : detail, 'span', key, 'lobby-item-label');
+      // The caption Text stays on the panel with no selection (its I-beam box shows while empty).
+      const field = add(key === 'page' || key === 'caption' ? panel : detail, 'span', key, 'lobby-item-label');
       place(field, ...manifest.labels[key]);
       fields[key] = field;
     }
