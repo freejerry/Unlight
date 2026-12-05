@@ -193,7 +193,7 @@
 
 ### 商店衣裝與暗房道具速查
 
-- 商店衣裝使用原圖集的指定畫格。衣裝 #69 選取時顯示卡圖、說明、持有 0、預計 1，以及 6,000 Gems 到 1,000 Gems 的報價。右側角色保持原穿戴的 #42。切換外層分類保留選取，切換內層分頁清除。Reset 使用原圖的懸停效果，點擊保持衣裝、選取和錢包。 [原版分頁](../../../app/client/src/view/ShopView.as#L360) · [原版衣裝詳情](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L148)
+- 商店衣裝使用原圖集的指定畫格。衣裝 #69 選取時顯示卡圖、說明、持有 0、預計 1，以及 6,000 Gems 到 1,000 Gems 的報價。右側角色保持原穿戴的 #42。切換外層分類保留選取，切換內層分頁清除。每個內層分頁有自己的 `ItemTileList`，頁碼各自保留，切回時停在離開前那一頁（新版原本一律回第一頁）。Reset 使用原圖的懸停效果，點擊保持衣裝、選取和錢包。 [原版分頁](../../../app/client/src/view/ShopView.as#L360) · [原版衣裝詳情](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L148) · [分頁各自翻頁](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L608)
 - 暗房道具按鈕使用原圖及 `(712,576) 48×32` 點擊範圍。道具窗沿用入場、選取音、焦點與原版消耗。使用一瓶魔女秘藥時，`CS18` 對應同一實體，Ruby 的 `SC17` 將 AP 從 4/5 更新至 5/5，`SC28` 將藥水從兩瓶減至一瓶。關窗返回暗房並保持原票券、外觀及 BGM。抽獎等待期間用藥的回覆路徑以固定重播確認，分別核對藥水與票券實體。 [原版暗房角色](../../../app/client/src/view/LotView.as#L247) · [Ruby 道具使用](../../../app/server/src/controller/lobby_controller.rb#L172) · [兩版畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-clothes-darkroom-item/README.md)
 
 ### 衣裝購買與滿 AP 再用秘藥

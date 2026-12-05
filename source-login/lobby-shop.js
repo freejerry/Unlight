@@ -320,7 +320,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
 
   function build(art, sidebar, catalog, inventory) {
     const categories = Object.fromEntries(Object.keys(display).map(key => [key, {
-      subtab: 0, page: 0, selected: null, showBuy: null,
+      // Each inner tab keeps its own ItemTileList page (BaseItemListPanel.selectTabHandler does not change it).
+      subtab: 0, page: 0, pages: [], selected: null, showBuy: null,
     }]));
     let category = 'items';
     const characterFaces = new WeakMap();
@@ -745,9 +746,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         place(text, ...subtab.label);
         button.addEventListener('click', () => {
           if (leaving || state.subtab === kind) return;
+          state.pages[state.subtab] = state.page;
           state.subtab = kind;
           state.selected = null;
-          state.page = 0;
+          state.page = state.pages[kind] ?? 0;
           playBackClick();
           render();
           view.querySelector(`#lobby-shop-subtab-${index}`).focus({ preventScroll: true });
