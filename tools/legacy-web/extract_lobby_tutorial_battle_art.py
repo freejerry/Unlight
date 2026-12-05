@@ -45,10 +45,11 @@ ACTIONS = {stop - 24: (symbol, depth, hit, label) for (stop, (_, depth, hit, lab
 CUE_ID, MENU_ID, MENU_PULSE, RETURN_ID, EXIT_ID, CONTINUE_ID = 32, 60, 58, 71, 14, 25
 RETURN_DEPTH, EXIT_DEPTH, CONTINUE_DEPTH = 151, 156, 162
 # Hit Shape 24 cuts out the lower-right Return region.
-DRAW_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
+NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 # Ruffle also hits the solid five-sided background Shape 65 of Return 71.
-DRAW_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
+SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
+FIRST_MOVE_CARD = 514
 MENU = {
     'draw': ('抽牌', [136.05, 160, 161.95, 18.95], 26, LABELS['drwact']),
     'movement': ('移動', [464.05, 160, 161.95, 18.95], 29, LABELS['mov']),
@@ -170,16 +171,26 @@ def describe_pause(segment, lane, display, returns):
     segment.update(control=control, cueDepth=depth, cuePosition=hit_at(cue, (0, 0), (32, 44)))
 
 
+def use_small_return_outline(choices):
+    for choice in choices:
+        if choice['button'] == 'return':
+            x, y, _, _ = choice['hit']
+            choice.pop('aboveContinue')
+            choice.update(handCursor=True, hitArea=[x - 21.5, y - 4.5, 72, 50], clipPath=SMALL_RETURN_CLIP)
+
+
 def add_continue_previews(segments, display):
+    move_stops = tuple(stop for stop in LANES['movement'][1] if stop < FIRST_MOVE_CARD)
     branches = (
-        ('intro', LANES['intro'][1][:-1], 'continue-preview'),
-        ('draw', LANES['draw'][1], 'draw-continue-preview'),
+        ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
+        ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
+        ('movement', move_stops, FIRST_MOVE_CARD, 'draw-continue-preview'),
     )
-    for lane, stops, button in branches:
-        start, lane_stops = LANES[lane]
+    for lane, stops, end, button in branches:
+        start = LANES[lane][0]
         placements = {
             frame: row['placed']
-            for frame in range(start, lane_stops[-1] + 1)
+            for frame in range(start, end + 1)
             if (row := display[frame].get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID
         }
         if placements != {frame: stop - 1 for stop in stops for frame in (stop - 1, stop)}:
@@ -189,16 +200,16 @@ def add_continue_previews(segments, display):
             if stop not in stops:
                 continue
             segment['control']['handCursor'] = True
-            if lane == 'draw':
-                segment['control']['clipPath'] = DRAW_CONTINUE_CLIP
-                for choice in segment['choices']:
-                    if choice['button'] == 'return':
-                        x, y, _, _ = choice['hit']
-                        choice.pop('aboveContinue')
-                        choice.update(handCursor=True, hitArea=[x - 21.5, y - 4.5, 72, 50],
-                                      clipPath=DRAW_RETURN_CLIP)
+            if lane != 'intro':
+                segment['control']['clipPath'] = NOTCHED_CONTINUE_CLIP
+                use_small_return_outline(segment['choices'])
             segment.setdefault('choices', []).append(dict(button=button, fromFrame=stop - 1, toFrame=stop - 1))
 
+    # The first movement gate has its own card button, without a pager or cue.
+    gate = next(segment for segment in segments if segment['stopFrame'] == FIRST_MOVE_CARD)
+    use_small_return_outline(gate['choices'])
+    card = next(choice for choice in gate['choices'] if choice['button'] == f'action-{FIRST_MOVE_CARD}')
+    card['handCursor'] = True
 
 
 def shared_copy(output, files, layer, original, name, digests):
@@ -287,7 +298,7 @@ def control_art(source, definitions, java, scratch, output, files):
             row['clipPath'] = MOVE_FLIP_HIT_PATH
         buttons[name] = row
     buttons['continue-preview'] = dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE])
-    buttons['draw-continue-preview'] = buttons['continue-preview'] | dict(clipPath=DRAW_CONTINUE_CLIP)
+    buttons['draw-continue-preview'] = buttons['continue-preview'] | dict(clipPath=NOTCHED_CONTINUE_CLIP)
     return next_button, buttons, cue
 
 

@@ -510,6 +510,51 @@ test('Battle Draw keeps its outlined Continue and Return hit areas at their orig
   run.controller.abort();
 });
 
+test('Battle Move switches from its outlined pager to the source card action at frame 514', async () => {
+  const path = 'topic-2.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: path });
+  for (const frame of [27, 35, 42, 48, 54, 60, 66, 72]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(81);
+  run.choice('movement').button.events.click({ detail: 1 });
+  await tick();
+
+  const { button: preview } = run.choice('draw-continue-preview');
+  const { button: back } = run.choice('return');
+  const { button: card } = run.choice('action-514');
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  await run.stopAt(289, (329 - 289) * 1000 / 24 + .1);
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.events.click, undefined);
+  assert.equal(back.style.zIndex, 151);
+  assert.equal(card.hidden, true);
+
+  for (const frame of [330, 354, 376, 396, 421, 451, 476, 487]) {
+    await run.stopAt(frame);
+    assert.equal(next.style.clipPath, preview.style.clipPath);
+    assert.equal(next.style.cursor, 'pointer');
+    await run.advance();
+  }
+  await run.stopAt(488, (513 - 488) * 1000 / 24 + .1);
+  assert.equal(preview.hidden, true);
+  assert.equal(card.hidden, true);
+  await run.stopAt(514);
+  assert.equal(next.hidden, true);
+  assert.equal(next.style.clipPath, '');
+  assert.equal(back.disabled, false);
+  assert.equal(card.style.cursor, 'pointer');
+  await run.advance();
+  assert.equal(run.frame(), 514);
+  card.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 515);
+  await run.stopAt(540);
+  run.controller.abort();
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));
