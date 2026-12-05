@@ -510,6 +510,9 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
           view.dataset.drawState = 'complete';
         } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
           view.dataset.drawState = 'rejected';
+          // The Alerter's modal blocker takes the pointer, so LotView's roll-out ends the preview;
+          // a modal <dialog> sends no pointerleave to the button underneath.
+          show();
           hideApTooltip();
           const focused = view.ownerDocument.activeElement;
           const dialog = view.querySelector(':scope > dialog[open]');
