@@ -181,3 +181,70 @@ async fn friend_apply_confirm_and_block() {
     c.send(&lobby::Request::CsCheckAvatarName { name: format!("O{other}").into_bytes() }.encode()).await.unwrap();
     assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScCheckAvatarName { code: 1 })));
 }
+
+/// A deck acquired through its inventory item can be selected and named on the same connection.
+#[tokio::test]
+async fn newly_acquired_deck_can_be_selected_and_renamed() {
+    let s = start().await;
+    sqlx::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let (_auth, uid, strong) = login(&s.auth, &uniq("deck")).await;
+    make_avatar(&s.pool, uid, &format!("D{uid}")).await;
+    let avatar_id: i64 = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ?")
+        .bind(uid)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    // The shipped Book of Cards Lv1 has inventory item id 85 and effect number 84.
+    sqlx::query("INSERT OR IGNORE INTO avatar_items (id, item_no, duration) VALUES (85, 84, 0)")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let inventory_id = sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id) VALUES (?, 85)")
+        .bind(avatar_id)
+        .execute(&s.pool)
+        .await
+        .unwrap()
+        .last_insert_rowid() as u32;
+    let (mut c, _) = lobby_login(&s.lobby, uid, &strong).await;
+
+    c.send(&lobby::Request::CsAvatarUseItem { inv_id: inventory_id }.encode()).await.unwrap();
+    let created = recv(&mut c, T).await;
+    assert_eq!(
+        created,
+        Some(lobby::Response::ScCreateDeckSuccess {
+            deck_name: b"Deck 2".to_vec(),
+            deck_kind: 0,
+            deck_level: 1,
+            deck_exp: 0,
+            deck_status: 0,
+            deck_cost: 0,
+            deck_max_cost: 45,
+            card_set: vec![],
+        })
+    );
+    assert_eq!(recv(&mut c, T).await, Some(lobby::Response::ScUseItem { inv_id: inventory_id }));
+
+    let select = lobby::Request::CsUpdateCurrentDeckIndex { index: 2 }.encode();
+    c.send(&select).await.unwrap();
+    assert_eq!(recv(&mut c, T).await, Some(lobby::Response::ScUpdateCurrentDeckIndex { index: 2 }));
+    c.send(&lobby::Request::CsUpdateDeckName { index: 2, name: b"New deck".to_vec() }.encode()).await.unwrap();
+    c.send(&select).await.unwrap();
+    assert_eq!(recv(&mut c, T).await, Some(lobby::Response::ScUpdateCurrentDeckIndex { index: 2 }));
+
+    let decks: Vec<String> = sqlx::query_scalar("SELECT name FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+        .bind(avatar_id)
+        .fetch_all(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(decks, ["Binder", "Deck 1", "New deck"]);
+    let (current, item_state): (i64, i64) =
+        sqlx::query_as("SELECT a.current_deck, i.state FROM avatars a JOIN item_inventories i ON i.avatar_id = a.id WHERE i.id = ?")
+            .bind(inventory_id)
+            .fetch_one(&s.pool)
+            .await
+            .unwrap();
+    assert_eq!((current, item_state), (2, 2));
+}

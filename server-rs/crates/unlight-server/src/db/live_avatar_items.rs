@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::db::achievement::AchEvent;
-use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::db::live_avatar::{n, DeckRow, LiveAvatar, Val};
 use crate::time;
 
 pub const SHOP_ITEM: i64 = 0;
@@ -604,6 +604,17 @@ impl LiveAvatar {
         .last_insert_rowid();
         let (kind, status): (Option<i64>, Option<i64>) =
             sqlx::query_as("SELECT kind, status FROM chara_card_decks WHERE id = ?").bind(deck).fetch_one(&self.pool).await?;
+        // Ruby's chara_card_decks << d makes the new index visible on the current connection.
+        if let Some(decks) = &mut self.decks {
+            decks.push(DeckRow {
+                id: deck,
+                name: Some(name.clone()),
+                level: Some(level),
+                exp: Some(exp),
+                cards: None,
+                slots: None,
+            });
+        }
         let mut cards = Vec::new();
         let (mut chara_pos, mut event_pos, mut weapon_pos) = (-1i64, 0i64, 0i64);
         for &(t, inv) in list {
