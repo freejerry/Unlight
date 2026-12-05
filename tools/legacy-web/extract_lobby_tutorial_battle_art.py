@@ -166,6 +166,22 @@ def describe_pause(segment, lane, display, returns):
     segment.update(control=control, cueDepth=depth, cuePosition=hit_at(cue, (0, 0), (32, 44)))
 
 
+def add_intro_continue_preview(segments, display):
+    stops = LANES['intro'][1][:-1]
+    placements = {
+        frame: row['placed']
+        for frame in range(1, MENU_STOP + 1)
+        if (row := display[frame].get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID
+    }
+    if placements != {frame: stop - 1 for stop in stops for frame in (stop - 1, stop)}:
+        raise ValueError('Unexpected original Battle Flow introduction continue placements')
+    for segment in segments:
+        stop = segment['stopFrame']
+        if stop in stops:
+            segment['control']['handCursor'] = True
+            segment['choices'] = [dict(button='continue-preview', fromFrame=stop - 1, toFrame=stop - 1)]
+
+
 def shared_copy(output, files, layer, original, name, digests):
     filename = layer['file']
     source = original / filename
@@ -251,6 +267,7 @@ def control_art(source, definitions, java, scratch, output, files):
             row['hit'] = [*row['hit'][:3], 59.9]
             row['clipPath'] = MOVE_FLIP_HIT_PATH
         buttons[name] = row
+    buttons['continue-preview'] = dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE])
     return next_button, buttons, cue
 
 
@@ -643,6 +660,7 @@ def extract(source, ffdec, output, scratch, lanes, checks):
             buttons[name]['flattened'] = flattened
     if len(segments) != 68 or sum(row['startFrame'] == LABELS['root'] for row in segments) != 1:
         raise ValueError('Unexpected Battle Flow stops or shared menu re-entry')
+    add_intro_continue_preview(segments, display)
     persistent = source_carries(source, java, scratch, output, files, segments, records, display)
     manifest.update(segments=segments, persistentHolds=persistent)
     referenced = set(file_descriptors(manifest))

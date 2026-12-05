@@ -423,8 +423,13 @@ test('Change shows its transparent Continue hand exactly one frame before each n
   run.controller.abort();
 });
 
-test('Battle Reward and Event Card show the transparent hand before their four clickable stops', async () => {
-  for (const [topic, stops] of [[5, [25, 46, 61]], [6, [86, 108, 127]]]) {
+test('Battle intro, Battle Reward and Event Card show the transparent hand before clickable stops', async () => {
+  const routes = [
+    [2, [27, 35, 42, 48, 54, 60, 66, 72, 81]],
+    [5, [25, 46, 61]],
+    [6, [86, 108, 127]],
+  ];
+  for (const [topic, stops] of routes) {
     const path = `topic-${topic}.json`;
     const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
     const run = await mount({ film, topic: path });
@@ -433,8 +438,9 @@ test('Battle Reward and Event Card show the transparent hand before their four c
     assert.equal(hover.events.click, undefined);
     assert.equal(hover.getAttribute('aria-hidden'), 'true');
     assert.equal(art.children.length, 0);
-    assert.deepEqual(film.segments.map(segment => segment.stopFrame), stops);
-    for (const { startFrame, stopFrame } of film.segments) {
+    const segments = film.segments.slice(0, stops.length);
+    assert.deepEqual(segments.map(segment => segment.stopFrame), stops);
+    for (const { startFrame, stopFrame } of segments) {
       const advances = stopFrame !== stops.at(-1);
       const through = frame => (frame - startFrame) * 1000 / 24 + .1;
       await run.stopAt(startFrame, through(stopFrame - 2));
