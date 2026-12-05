@@ -3254,10 +3254,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (draw) draw.passiveBaseline = freezePassiveBadges();
         recordDrawRefill(reply.command, readyParts.action);
         break;
-      case QUEST_EVENT_REFILL_REPLY:
-        readyParts.event = unmask(readQuestRefillReply(reply, masked));
-        recordDrawRefill(reply.command, readyParts.event);
+      case QUEST_EVENT_REFILL_REPLY: {
+        const refill = unmask(readQuestRefillReply(reply, masked));
+        recordDrawRefill(reply.command, refill);
+        const extra = readyParts.event;
+        readyParts.event = extra ? { cards: [...extra.cards, ...refill.cards],
+          opponentDrawCount: extra.opponentDrawCount + refill.opponentDrawCount } : refill;
         break;
+      }
       case QUEST_MOVE_PHASE_START_REPLY:
         readQuestMovePhaseReply(reply);
         moveStartedAt = performance.now();
@@ -3274,7 +3278,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         moveHeals.length = 0;
         // The original action draws precede SC45 and follow any surviving hand cards.
         hand ??= [];
-        hand.push(...ready.action.cards, ...ready.event.cards.map((card) => ({ ...card, event: true })));
+        if (audience && draw) {
+          // Keep the masked hand in wire order when extra action and event deals are interleaved.
+          for (const { command, cards = [] } of draw.steps) {
+            const event = command === QUEST_EVENT_REFILL_REPLY || command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
+            hand.push(...cards.map(card => ({ ...card, event })));
+          }
+        } else hand.push(...ready.action.cards, ...ready.event.cards.map(card => ({ ...card, event: true })));
         void loadEventCards(ready.event.cards).catch(() => {});
         moveTable = [];
         startDistance = result?.distance ?? startDistance;
@@ -5361,6 +5371,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         combatChanged = recordDrawRefill(reply.command, extra);
         readyParts.action.cards.push(...extra.cards);
         readyParts.action.opponentDrawCount += extra.opponentDrawCount;
+        return;
+      }
+      if (audience && reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY && phase === 'preparing'
+          && QUEST_TURN_REPLIES[readyStep] === QUEST_EVENT_REFILL_REPLY) {
+        // 機知 runs before the normal event refill. Flash Watch hides the host's SC60 IDs in the hand.
+        const extra = readQuestSkillDealReply(reply, masked);
+        const deal = unmask({ ...extra, cards: extra.cards.map(({ up }) => ({ id: 0, up })) });
+        combatChanged = recordDrawRefill(reply.command, deal);
+        readyParts.event ??= { cards: [], opponentDrawCount: 0 };
+        readyParts.event.cards.push(...deal.cards);
+        readyParts.event.opponentDrawCount += deal.opponentDrawCount;
         return;
       }
       if (QUEST_ROSTER_HP_REPLIES.includes(reply.command)) {

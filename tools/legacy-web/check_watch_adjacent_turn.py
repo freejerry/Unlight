@@ -10,10 +10,15 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
+parser.add_argument("--wit", action="store_true", help="include the original SC60 special event draws")
+parser.add_argument("--capture", type=Path, help="save the Draw stage (or the broken state) to this image")
 args = parser.parse_args()
 origin = f"http://127.0.0.1:{args.port}"
 fixture = (Path(__file__).parent / "fixtures/match-watch-traces.mjs").read_text(encoding="utf-8")
 trace = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", fixture.split("export const watchFromTurnThree", 1)[0])
+wit_packets = []
+if args.wit:
+    wit_packets = json.loads((Path(__file__).parent / "fixtures/watch-wit-draw.json").read_text(encoding="utf-8"))["packets"]
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=args.chromium)
     page = browser.new_page(viewport={"width":780,"height":680}, reduced_motion="no-preference")
@@ -21,7 +26,7 @@ with sync_playwright() as p:
         '<!doctype html><title>Watch adjacent turn fixture</title><link rel="stylesheet" href="/source-login/quest-map.css">'
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>'))
     page.goto(origin + "/watch-adjacent-fixture")
-    page.evaluate("""async trace => {
+    page.evaluate("""async ({ trace, witPackets }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeWatchDuel } = await import('/session.js');
       const { readReply } = await import('/wire.js');
@@ -66,6 +71,8 @@ with sync_playwright() as p:
       const packets = trace.slice(trace.indexOf('CS 0005')+1).filter(line => line.startsWith('SC '));
       const move1 = packets.indexOf('SC 0011');
       const turn2 = packets.indexOf('SC 000e02');
+      const event2 = packets.findIndex((line,i) => i>turn2 && line.startsWith('SC 0010'));
+      packets.splice(event2, 0, ...witPackets);
       const result2 = packets.findIndex((line,i) => i>turn2 && line.startsWith('SC 0013'));
       window.watchFixture = {
         snapshot: () => ({turn:play.snapshot.turn,phase:play.snapshot.phase}), chronological,
@@ -73,7 +80,7 @@ with sync_playwright() as p:
         feedSecondMoveResult: () => packets.slice(move1+1,result2+1).forEach(deliver)
       };
       window.watchFixture.feedOpening();
-    }""",trace)
+    }""", {"trace": trace, "witPackets": wit_packets})
     stage = page.locator("#quest-map-battle")
     stage.wait_for()
     page.wait_for_function("""() => {
@@ -84,7 +91,19 @@ with sync_playwright() as p:
       return {wire:window.watchFixture.snapshot(), renderedTurn:document.querySelector('#quest-map-battle').dataset.turn};
     }""")
     print("After the packet burst:", overlap, flush=True)
-    assert overlap == {"wire": {"turn": 2, "phase": "moved"}, "renderedTurn": "1"}, overlap
+    expected = {"wire": {"turn": 2, "phase": "moved"}, "renderedTurn": "1"}
+    if args.capture and overlap != expected:
+        page.locator('#quest-map-battle[data-phase="uncertain"]').wait_for(timeout=4000)
+        page.screenshot(path=args.capture)
+    assert overlap == expected, overlap
+    if args.wit or args.capture:
+        page.locator('#quest-map-battle[data-turn="2"][data-phase="draw"][data-draw-command="45"]').wait_for(timeout=35000)
+        event_backs = page.locator('#quest-battle-player-hand li[data-kind="event"][data-masked="true"]').count()
+        print("Host event card backs during normal event refill:", event_backs, flush=True)
+        if args.wit:
+            assert event_backs == 3, "The two special cards and normal event card must all be face down."
+        if args.capture:
+            page.screenshot(path=args.capture)
     page.wait_for_function("""() => {
       const d=document.querySelector('#quest-map-battle')?.dataset;
       return d?.turn==='2' && d?.moveResult==='settled';
@@ -102,3 +121,9 @@ event_done = next((i for i,r in enumerate(result) if i>event and r["key"]=="data
                    and r["value"]=="settled"),-1)
 assert 0 <= event < event_done < move, "Watch SC16 must finish dealing before the SC17 entrance."
 assert result[settle]["at"] - result[move]["at"] >= 275, "The original Move entrance must be visible before the result."
+if args.wit:
+    special = [i for i,r in enumerate(result) if r["key"]=="data-draw-command" and r["value"]=="90"]
+    assert len(special) == len(wit_packets) and all(i < event for i in special), "All SC60 deals must play before SC16."
+    for start, following in zip(special, special[1:] + [event]):
+        assert any(r["key"]=="data-draw-step-state" and r["value"]=="settled" for r in result[start:following]), \
+            "Each SC60 deal must settle before the next draw."

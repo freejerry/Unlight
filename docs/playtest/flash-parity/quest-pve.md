@@ -794,7 +794,7 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 觀戰相鄰回合回放以原版 `watchFromStart` 從第 1 回合移動開始。畫面仍在第 1 回合時，一次送達原版 Ruby 封包直到第 2 回合 `SC19` 移動結果。修正前第 2 回合抽完牌直接揭牌，跳過 `SC17` 的移動展示。原版 `DuelTable.moveCardDropPhaseStartHandler` 平行執行 `DropTable` 與 `PhaseTimer` 的 0.3 秒進場，`GameView.eventWait` 排在後續命令之前。新版觀戰等 `SC16` 事件補牌播完，再呈現 Move，最後播放已到達的移動結果。Chromium 以 `tools/legacy-web/check_watch_adjacent_turn.py` 回放，第二回合呈現 Draw、Move、揭牌、掃牌及結算，Move 至揭牌相隔約 301 ms。
 
-觀戰準備期仍有一種特殊補牌待移植。原版「機知」在例行事件補牌前可送一筆特殊事件牌，新版尚未把這筆加入準備期的補牌序列。[原版機知流程](../../../app/server/src/rule/event/chara_card_event.rb#L1276)
+觀戰的「機知」在 Ruby `UseWitPassiveDrawEvent` 進入一般事件牌補充前觸發。以原版 `WatchController` 與 `Command` 序列化的主、客方 `SC60` 放入第 2 回合 `SC15` 與 `SC16` 之間。修正前第一張主方補牌讓觀戰進入無法確認的狀態。新版依序播完每次 `SC60`，保留主方牌背及客方手牌數，再播 `SC16` 和 `SC17`。用 `tools/legacy-web/check_watch_adjacent_turn.py --wit` 回放，`check_watch_duel.mjs` 也查核手牌順序與張數。
 
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 

@@ -1,0 +1,9 @@
+{
+  "source": "Ruby 015d92e4 WatchController and Command serialization for two 機知 event draws per side",
+  "packets": [
+    "SC 003c0100000004323636340000000100000000",
+    "SC 003c0100000004323636350000000100000000",
+    "SC 003c00000000000000000000000001",
+    "SC 003c00000000000000000000000001"
+  ]
+}

@@ -1065,7 +1065,7 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
   const steal = step.command === 89;
   // DuelTable.graveDealHandler: BaseHand.getAddACFromGraveThread starts 100 px below the deck.
   const grave = step.command === 88;
-  const extraDeal = step.command === 102 || steal || grave || step.command === 90;
+  const extraDeal = step.command === 102 || steal || grave || (step.command === 90 && step.sequence !== undefined);
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
   const survivors = Array.from(hands.player.children);

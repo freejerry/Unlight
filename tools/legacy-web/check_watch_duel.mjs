@@ -125,6 +125,40 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
   assert.ok(opened > 0, 'the foe cards open at a drop finish');
 });
 
+test('Watch deals Wit event cards face down before its normal event refill', t => {
+  installCatalog(t);
+  const { packets } = JSON.parse(readFileSync(new URL('./fixtures/watch-wit-draw.json', import.meta.url), 'utf8'));
+  const opening = watchOpening(watchFromStart);
+  const stock = watchPeer(t, opening);
+  const wit = watchPeer(t, opening);
+  const replay = watchFromStart.slice(watchFromStart.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const turn = replay.indexOf('SC 000e02');
+  const eventRefill = replay.findIndex((line, index) => index > turn && line.startsWith('SC 0010'));
+  for (const packet of replay.slice(0, eventRefill)) {
+    stock.receive(packet);
+    wit.receive(packet);
+  }
+  for (const packet of packets) {
+    wit.receive(packet);
+    assert.equal(wit.play.snapshot.phase, 'preparing', packet);
+  }
+  for (const packet of replay.slice(eventRefill, eventRefill + 2)) {
+    stock.receive(packet);
+    wit.receive(packet);
+  }
+  const baseline = stock.play.snapshot;
+  const snapshot = wit.play.snapshot;
+  assert.equal(snapshot.phase, 'move');
+  assert.deepEqual(snapshot.draw.steps.map(({ command }) => command), [44, 90, 90, 90, 90, 45]);
+  assert.equal(snapshot.extraDeals.length, baseline.extraDeals.length);
+  assert.equal(snapshot.opponentHandCount, baseline.opponentHandCount + 2);
+  assert.equal(snapshot.hand.length, baseline.hand.length + 2);
+  const received = snapshot.hand.slice(-3);
+  assert.ok(received.every(({ id, event, playable }) => id < 0 && event && !playable));
+  assert.equal(new Set(received.map(({ id }) => id)).size, 3);
+  assert.deepEqual(received.map(({ id }) => id), snapshot.ready.event.cards.map(({ id }) => id));
+});
+
 test('a spectator drops follow the host hand positions and return on removal', async t => {
   installCatalog(t);
   const opening = watchOpening(watchFromStart);
