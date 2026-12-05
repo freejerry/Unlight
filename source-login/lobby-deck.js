@@ -19,6 +19,7 @@ import { ERROR_STRINGS } from './error-strings.js';
 import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
+import { flashWheelDelta } from './flex-scrollbar.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -1961,10 +1962,4 @@ export function mountLobbyDeck(host, {
     status.hidden = false;
   })();
   return { ready, dispose };
-}
-
-function flashWheelDelta(event) {
-  if (event.wheelDelta) return Math.trunc(event.wheelDelta / 40);
-  const lines = event.deltaMode === 1 ? event.deltaY : event.deltaMode === 2 ? event.deltaY * 3 : event.deltaY * 1.2 / 40;
-  return -Math.trunc(lines);
 }

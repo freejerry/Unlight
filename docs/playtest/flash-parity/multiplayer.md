@@ -20,6 +20,8 @@
 
 新版在正式對戰場景驗證相同兩輪建房與取消，核對請求欄位、房列、好友狀態、同一連線和資料庫前後值。第二次收到刪除通知後暫緩真實 `SC8`，等待面板保持可見且取消鍵停用，放行後回空房清單。新版以登入時取得的自身化身繪製房主預覽，沿用原房列聲、取消聲和頻道曲。瀏覽器的字形、按鈕細節與動畫截圖相位仍有可見差異。 [新版實跑與畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-create/README.md)
 
+- 游標網格（2026-12-05，建房窗 315 點）：房名欄是 I 形游標，兩版一致；地點／規則 ComboBox 與 ok／cancel 是 Flex 元件，沒有設 `buttonMode`，Flash 一直是箭頭，新版原本是手形，已改（觀戰退出鈕、Raid 的 Flex 按鈕與選單同步）。Ruffle 把面板九宮格畫成整張放大，所以標題白底延伸到 y270、四角花紋變大，這是已知的九宮格差異，內容座標兩版相同。
+
 ### 雙帳號選房、入房與 Game 開場
 
 兩名一般帳號依次進入同一個隔離自由頻道，以各自的 TCP 來源登入。房主建立 `Room Alpha` 1vs1，場地索引 1。訪客指向、選取房列皆沒有入房指令，點原圖「進入」才送 `Match CS8`。入房後雙方收到同一份 24 欄滿房 `SC6`，已選房列顯示兩位玩家與 VS，右側保留先前預覽。訪客候房窗隱藏 Cancel，房主仍可見。原版與新版皆暫緩房主的真實 `Game CS4` 以核對兩種候房窗，資料庫當時有同一筆未啟動戰局，兩人 AP 5/5、Gems 100、牌組及戰績讀值相同。 [原版雙帳號實跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-join/README.md) · [訪客候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/05-guest-joined-wait-comparison.png) · [房主候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/06-host-full-wait-comparison.png)
@@ -169,6 +171,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 ### 聊天
 
 對戰室聊天依 Flash `view/scene/match/ChatArea.as`：頻道選單 `ChannelComboBox` 在 (8,455) 48×14，清單寬 95px，有 Ch:A、Ch:B、Ch:C、Duel 四項，選了就送 Chat `CS9`（`cs_channel_in`）。輸入框為 `ChatTextInput(CHANNEL_LOG)`，最多 64 字，按 Enter 或 `MatchBG` 的送出鈕送 `CS7`（`cs_message_channel`，訊息與目前頻道）。Ruby 回 `SC5` 給同頻道所有人，記錄區照 `GameLobbyChatArea` 用白色 Arial 12px、行距 2。切頻道後兩個頻道互不相通，頻道歡迎詞也照 Ruby 原文顯示。對戰結束返場時，Flash 對戰內的 `ChatArea.final` 先送 `channelIn(0)` 再清空全部記錄，`MatchView` 的聊天區又送一次，所以返場後記錄區只剩兩行頻道歡迎詞；新版照做並已實跑。未連線時輸入、送出與選單都停用，蓋上原本的 0.7 黑罩。`MatchView` 每次開啟會向 Data 要前 10 筆封鎖名單，新版同樣讀取，`MessageLog` 會略過被封鎖者在頻道和對戰中的發言。
+
+滾輪（2026-12-05）：頻道訊息 `LogTextArea` 是 Flex `TextArea`，`TextArea.mouseWheelHandler` 只停止事件傳遞，由裡面的 TextField 捲動 `MouseEvent.delta` 行；Flash Player 外掛的 delta 是瀏覽器 wheelDelta 除以 40，滾一格捲 3 行。新版原本用瀏覽器預設捲動（一格約 100 px），現在對戰室聊天、Raid 聊天、戰鬥紀錄與大廳消息都照每格 3 行（`attachFlexTextWheel`）。
 
 對戰中依 `view/scene/game/ChatArea.as`：開場送 `CS10`（`cs_channel_out`）離開所有頻道，輸入框在 (169,631) 258×20，白字透明底（`GameChatInput`），按 Enter 送 `CS6`（`cs_message_duel`），對象是 Game `SC7` 給的對手玩家 ID。Ruby 把 `SC4` 回給雙方，兩邊的 Chat 與 All 分頁都以黃字顯示，Game 分頁不顯示。對手的發言會讓 `talk.swf` 說話圖示（`ChatTalk`，位於 (172,61)）淡入 0.3 秒、停 0.5 秒、淡出 0.5 秒，自己的發言不會。圖示動畫依原檔：第 40 格跳回第 8 格，循環顯示一到四個點。圖示屬於 GameView 深度 6 的 `BaseCardFrameScene`，會被深度 14 的階段列蓋住，Flash 實跑時畫面上看不到，新版放在同一深度。對戰結束後送 `CS9(0)` 回到 A 頻道。Flash 回配對畫面時建立新的 `MatchView`，選單回到 Ch:A 並再送一次 `CS9(0)`，頻道記錄在開戰時清空，新版照做。
 

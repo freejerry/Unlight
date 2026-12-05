@@ -162,7 +162,7 @@
   white-space: nowrap;
   opacity: 1;
   outline: none;
-  cursor: pointer;
+  cursor: default;
 }
 
 .match-chat-channel:disabled { cursor: default; }
@@ -364,13 +364,14 @@
   outline: none;
 }
 
+/* Flex Buttons and ComboBoxes never set buttonMode, so Flash keeps the arrow over them (Ruffle grid 2026-12-05). */
 #lobby-match :is(.match-room-panel-button, .match-create-picker), #quest-battle-watch-exit .match-room-panel-button {
   border: 1px solid #656565;
   border-bottom-color: #343434;
   color: #27282b;
   background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
   background-clip: padding-box;
-  cursor: pointer;
+  cursor: default;
 }
 
 :is(#lobby-match, #quest-battle-watch-exit) .match-room-panel-button:not(:disabled):is(:hover, :focus-visible) {
@@ -391,7 +392,6 @@
   letter-spacing: 1px;
 }
 
-#lobby-match .match-room-panel-button:disabled { cursor: default; }
 
 .match-create-picker {
   overflow: hidden;
@@ -443,7 +443,6 @@
   height: var(--match-option-height);
   padding: 0 5px;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .match-create-options[data-scrollable='true'] { padding-right: 16px; box-sizing: border-box; }

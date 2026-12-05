@@ -65,7 +65,7 @@
   color: #000;
   font: 12px/1 'Unlight Friend Ming', serif;
   letter-spacing: 1px;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-friend-invite-copy:not(:disabled):hover {
@@ -88,7 +88,7 @@
   padding: 0;
   border: 0;
   background: transparent url("./lobby-friend-invite-art/close-up.png") center no-repeat;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-friend-invite-close:hover { background-image: url("./lobby-friend-invite-art/close-over.png"); }

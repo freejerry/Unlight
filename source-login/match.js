@@ -9,6 +9,7 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountFlexComboBox as mountRoomPicker } from './flex-combo.js';
+import { attachFlexTextWheel } from './flex-scrollbar.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 
@@ -231,6 +232,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const roomTitle = get('#lobby-match-room-title');
   const chat = get('.match-chat');
   const chatMessage = get('#lobby-match-chat-message');
+  attachFlexTextWheel(chatMessage, 16, lifetime);
   const chatInput = get('#lobby-match-chat-input');
   const chatSend = get('#lobby-match-chat-send');
   const chatChannel = get('#lobby-match-chat-channel');

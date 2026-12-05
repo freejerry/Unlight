@@ -3,6 +3,7 @@ import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { mountFlexComboBox } from './flex-combo.js';
+import { attachFlexTextWheel } from './flex-scrollbar.js';
 import {
   battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
   isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds, createProfoundLogs, formatProfoundMessage,
@@ -265,6 +266,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatWindow = get('.raid-chat-window');
   const chatArea = get('.raid-chat-area');
   const chatBoxes = [...view.querySelectorAll('.raid-chat-box')];
+  for (const box of chatBoxes) attachFlexTextWheel(box.querySelector('.raid-chat-log'), 18, lifetime);
   const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
   // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.
   const commentListeners = new Set();

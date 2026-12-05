@@ -228,7 +228,7 @@
   border-radius: 3px;
   background: linear-gradient(#d8dbe0, #a8adb7 45%, #767c88);
   color: #111;
-  cursor: pointer;
+  cursor: default;
   font: bold 12px/20px Palatino, Georgia, serif;
   letter-spacing: 1px;
 }

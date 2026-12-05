@@ -144,7 +144,7 @@
   color: #000;
   font: bold 12px/1 Palatino, Georgia, serif;
   letter-spacing: 1px;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-deck-growth-confirm button:hover {

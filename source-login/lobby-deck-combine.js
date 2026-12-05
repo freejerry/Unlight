@@ -1,6 +1,7 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountFlexSelectList } from './flex-select-list.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
+import { flashWheelDelta } from './flex-scrollbar.js';
 import { getPreferences } from './preferences.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
@@ -370,6 +371,15 @@ export function mountLobbyDeckCombine(view, {
       card.setAttribute('aria-pressed', String(card.dataset.inventoryId === String(row?.inventoryId)));
     }
   }
+
+  // DeckEditView's weapon BinderArea keeps its MOUSE_WHEEL handler here: a delta of 3 or more turns one page, wrapping.
+  listen(binder, 'wheel', event => {
+    const pageCount = Math.ceil(groupedWeapons().length / pageSize);
+    if (pageCount <= 1 || !event.deltaY) return;
+    event.preventDefault();
+    const delta = flashWheelDelta(event);
+    if (Math.abs(delta) >= 3) goToPage((page - Math.sign(delta) + pageCount) % pageCount);
+  });
 
   function goToPage(next) {
     page = next;

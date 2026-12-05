@@ -163,7 +163,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-achievement-notice-choice::before {
@@ -212,7 +212,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-achievement-notice-choice-list [aria-selected="true"] { background: #ffd0cf; }

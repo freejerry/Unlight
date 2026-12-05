@@ -128,7 +128,7 @@
   color: #151515;
   font: bold 10px 'Unlight Record Ming', serif;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-record-category-menu {
@@ -153,7 +153,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 
 #lobby-record-category-menu > .lobby-record-category-active { background: #ff8080; }

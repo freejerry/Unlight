@@ -469,7 +469,7 @@
   color: #000;
   font: 12px/1 Palatino, Georgia, serif;
   letter-spacing: 1px;
-  cursor: pointer;
+  cursor: default;
   pointer-events: auto;
 }
 #lobby-deck-dupe-confirm-yes { left: 40px; }

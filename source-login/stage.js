@@ -1,5 +1,6 @@
 import { decodeVectorMovie, parseVectorMovie } from "./swf-vector.js";
 import { createTitleMotion } from "./title-motion.js";
+import { getPreferences, setPreference } from "./preferences.js";
 
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
@@ -20,6 +21,14 @@ const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let loadingMovie;
 let beginLoginTransition;
+
+// MainView.startTitle (RELEASE): from the title on, the stage's KEY_DOWN F1 flips Option.help, which saves toolTip and
+// tells the option page, the same as its tooltip checkbox.
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "F1" || stage?.dataset.entry === "loading") return;
+  event.preventDefault();
+  setPreference("toolTip", !getPreferences().toolTip);
+});
 
 if (canvas) {
   canvas.dataset.state = "loading";

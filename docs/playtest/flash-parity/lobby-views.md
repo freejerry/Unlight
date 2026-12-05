@@ -42,6 +42,9 @@
 
 - 游標網格（2026-12-05）：Halo CheckBox 與 HSlider 在 Flash 是箭頭游標，新版原本是手形，已改；其餘 1,326 點一致。
 
+- 全域按鍵（2026-12-05）：`MainView.startTitle` 在 RELEASE 版從標題起監聽舞台 `KEY_DOWN`，F1 切換 `Option.help`（存入 `toolTip`、通知設定頁），F12 進全螢幕。新版原本沒有，現在 F1 同樣切換提示設定並同步設定頁勾選框。F12 的 `fullScreenSourceRect` 會把 760×680 放大到全螢幕，新版各處以 `clientX` 換算舞台座標，要整體縮放才能做到，尚未移植。
+- Flex 按鈕游標（2026-12-05）：mx `Button`、`ComboBox`、`TabNavigator` 分頁、`TitleWindow` 關閉鈕與 `HSlider` 都沒有 `buttonMode`（Flex 只有 `LinkButton` 開啟），Flash 是箭頭。建房窗的 Ruffle 網格證實後，一併把登入鈕、各確認窗的 Yes／No、商店與道具確認、序號視窗（關閉、分頁、送出）、好友邀請（複製、關閉）、戰績分類選單、成就選單、搜索結果 OK 與時間滑桿、Raid 的 Flex 鈕、選單與關閉鈕改成箭頭。「Create New Account」是 `LinkButton`，維持手形。
+
 ## 牌組
 
 - 成本版使用 `edit_deck_base_cost_ch.swf`、`deckcase.swf` 與卡片素材。主容器有背景、卡詳情、Binder、Deck、排序／篩選，合成容器、角色／標題及複製確認在較高 stage 深度。Binder 裁切 `(5,42) 652×382`，卡格步距 `88×122`，Deck 容器 `(215,443)`，標題 `(15,5)`。進場約 470.6ms。 [DeckEditView.as](../../../app/client/src/view/DeckEditView.as#L271) · [BinderArea.as](../../../app/client/src/view/scene/edit/BinderArea.as#L87) · [DeckArea.as](../../../app/client/src/view/scene/edit/DeckArea.as#L121) · [Deck BG.as](../../../app/client/src/view/image/edit/BG.as#L16)
@@ -65,6 +68,7 @@
 - 成長面板（2026-12-05，游標網格與逐點懸停）：`RequirementsView` 的目標卡是沒有 buttonMode 的 `CharaCardClip`，卡面是箭頭；它下面 `compo_cardbase` 的 SimpleButton（卡片比例下 -4,-4 183×257）露出的邊（卡片下緣 y280–289）才是手形。新版原本整張卡都是手形，現在卡面箭頭、外框手形。來源大卡、目標卡、材料卡與結果卡都是 `_EDIT_HELP`，懸停顯示「所擁有的角色卡。」（外框也算這張卡），新版原本沒有。選中配方後右下的大卡（`_cccSelect`）由 `getShowThread` 顯示，與牌組右側卡相同：懸停出銀色 CLICK、點擊翻到技能面；卡面本身沒有提示，名稱與 HP／ATK／DEF 的 Label 各有「角色名稱。」「角色的最大生命值」等提示。新版原本是靜態卡面，現在用牌組右側同一套翻面元件，兩版懸停、提示與翻面後畫面一致。 [原版成長樹](../../../app/client/src/view/RequirementsView.as#L363) · [原版卡片提示](../../../app/client/src/view/scene/common/CharaCardClip.as#L251)
 - 選了卡片的牌組頁（2026-12-05，游標網格與懸停）：右側大卡（`DataArea`，`getShowThread`）的名稱與 HP／ATK／DEF Label 有「角色名稱。」「角色的最大生命值」等提示，游標停在 Label 上時 CLICK 提示不出現，點 Label 仍會翻面；新版原本沒有這四個提示，現在與成長面板的大卡共用。卡冊的 `_binderBase` 是沒有圖形的 UIComponent，只有卡片接收滑鼠與滾輪；新版原本整個 652×382 卡冊區都接收，蓋住大卡左側 x580–657，使那裡點不到翻面，已改成只有卡片接收。右側資料欄（`_status`）都是可選取的 mx `Text`，整格是 I 形游標（ID 欄高 49），新版照做。reset 的點擊形狀依 `edit_deck_base` 是 (220,634) 56×20，比圖小，新版照 SWF。牌組左右箭頭上緣 y632–639 在 Ruffle 是箭頭，是 Ruffle 把兩側牌盒畫平後的範圍蓋住，與右下 x550–650 的差異同屬已知項目。
 - 武器合成面板游標網格（2026-12-05，598 點）：合成時的卡冊翻頁鈕與牌組頁相同，都是 `BG.binderPrev/binderNext`，只有一頁時仍是手形且按了不動；`DeckEditView` 的處理只改頁碼、不播音效。新版原本在單頁時停用並變暗、翻頁時播點擊音，已改。合成時牌組名稱輸入框原本仍在面板下接收滑鼠（I 形游標），現在與牌組一起隱藏。其餘一致。
+- 武器合成卡冊滾輪（2026-12-05）：合成時的卡冊就是 `DeckEditView` 的武器 `BinderArea`，`init` 掛的 `MOUSE_WHEEL` 仍在，delta 3 以上翻一頁、頭尾循環、不播音效。新版原本沒有接滾輪，現在與牌組卡冊相同。
 - 圖書館游標格點（2026-12-05，598 點）全數一致，只有 x=712 與 760 兩欄差一格：Back 的點擊形狀依 `gene.swf` 是 (712,0) 48×32，新版相同，Ruffle 量測整體向右偏 1px。
 
 ## 圖書館及故事

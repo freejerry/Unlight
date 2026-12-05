@@ -42,7 +42,7 @@
   padding: 0;
   border: 0;
   background: transparent url("./lobby-friend-invite-art/close-up.png") center no-repeat;
-  cursor: pointer;
+  cursor: default;
 }
 #lobby-serial-close:hover { background-image: url("./lobby-friend-invite-art/close-over.png"); }
 #lobby-serial-close:active { background-image: url("./lobby-friend-invite-art/close-down.png"); }
@@ -63,7 +63,7 @@
   letter-spacing: 1px;
   text-align: left;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: default;
 }
 #lobby-serial-tab-0 { inline-size: 43px; }
 #lobby-serial-tab-1 { inline-size: 75px; }
@@ -124,7 +124,7 @@
   color: #000;
   font: 12px/1 var(--interface-font, serif);
   letter-spacing: 1px;
-  cursor: pointer;
+  cursor: default;
 }
 #lobby-serial-body form[data-rows="2"] > button { top: 107px; }
 #lobby-serial-body form > button:hover { border-color: #600 #500 #4c0000; color: #fff; }

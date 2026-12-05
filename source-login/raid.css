@@ -320,7 +320,7 @@
     linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
   color: #000;
   font: bold 12px/1 Palatino, 'Unlight Friend Ming', Georgia, serif;
-  cursor: pointer;
+  cursor: default;
 }
 #lobby-raid .raid-flex-button:hover {
   border-color: #600 #500 #4c0000;
@@ -353,7 +353,7 @@
   color: #27282b;
   background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
   background-clip: padding-box;
-  cursor: pointer;
+  cursor: default;
 }
 #lobby-raid .match-create-picker:active { background: linear-gradient(#ab8e94, #77767d); background-clip: padding-box; }
 #lobby-raid #lobby-raid-start-turn { padding: 0 20px 0 5px; font-size: 10px; line-height: 16px; }
@@ -385,7 +385,7 @@
   border: 0;
   background: linear-gradient(45deg, transparent 42%, #000 42% 58%, transparent 58%),
     linear-gradient(-45deg, transparent 42%, #000 42% 58%, transparent 58%);
-  cursor: pointer;
+  cursor: default;
 }
 
 /* RaidScoreNum (.RaidScoreLabel) and RaidDuelTime (.ResultLabel / .FeatInfoLabel) over the boss duel. */
