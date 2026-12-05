@@ -28,3 +28,8 @@ players to the kill identical when both sides' 1 s AI timer phase puts cq2's tur
 `dropboss.sh TAG [EXIT_TURN]` (`GAP=0` reconnects at once): cq drops the Raid connection at the move phase of
 EXIT_TURN, logs in again (RaidData notices, boss HP, inventory), fights again, gives up. 2026-12-05: turns 2, 3
 (GAP=0) and 4, every step identical.
+
+`concraid.sh` (`STATE=1|2`, `T=` tag prefix): cq and cq2 at once on RaidData (notices, rewards, give up), RaidChat
+and RaidRank for one profound. 2026-12-05: every reply identical in both states, tables identical; with both
+starting together (`rdrew0`, DELAY_B=0) the reward rows are the same set, only the id order differs by which login
+finished first.
