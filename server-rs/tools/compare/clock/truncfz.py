@@ -16,10 +16,11 @@ for svc in only:
     for c in D[svc]['receive']:
         if c['name'] in ('negotiation', 'login', 'logout') or not c['fields']:
             continue
-        sends.append(f"~{c['name']}=")
-        if len(c['fields']) > 1:
-            f = c['fields'][0]
-            sends.append(f"~{c['name']}=" + ('1' if f['type'] != 'String' else 'a'))
+        # ALLCUTS=1: every prefix of the fields (0 .. n-1 values), else the empty body and the first field only
+        cuts = range(len(c['fields'])) if os.environ.get('ALLCUTS') else range(min(2, len(c['fields'])))
+        for k in cuts:
+            vals = ['1' if f['type'] != 'String' else 'a' for f in c['fields'][:k]]
+            sends.append(f"~{c['name']}=" + (';' if k > 1 else '').join(vals) if k <= 1 else f"~{c['name']}=" + ';'.join(vals))
     for i in range(0, len(sends), 6):
         part = sends[i:i + 6]
         open('/tmp/accept/clock/now', 'w').write(str(int((T - dt.datetime(1970, 1, 1)).total_seconds()) * 1000000 + n))
