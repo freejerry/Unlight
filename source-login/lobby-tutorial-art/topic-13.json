@@ -116,7 +116,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -124,7 +125,14 @@
         32.0,
         44.05035400390625
       ],
-      "cueDepth": 20
+      "cueDepth": 20,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 34,
+          "toFrame": 34
+        }
+      ]
     },
     {
       "startFrame": 36,
@@ -151,7 +159,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -182,6 +191,13 @@
           "y": 19,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 59,
+          "toFrame": 59
+        }
       ]
     },
     {
@@ -209,7 +225,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -240,6 +257,13 @@
           "y": 43,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 78,
+          "toFrame": 78
+        }
       ]
     },
     {
@@ -267,7 +291,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -275,7 +300,14 @@
         32.0,
         44.05035400390625
       ],
-      "cueDepth": 20
+      "cueDepth": 20,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 97,
+          "toFrame": 97
+        }
+      ]
     },
     {
       "startFrame": 99,
@@ -302,7 +334,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -333,6 +366,13 @@
           "y": 92,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 113,
+          "toFrame": 113
+        }
       ]
     },
     {
@@ -360,7 +400,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -391,6 +432,13 @@
           "y": 541,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 141,
+          "toFrame": 141
+        }
       ]
     },
     {
@@ -418,7 +466,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -449,6 +498,13 @@
           "y": 541,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 160,
+          "toFrame": 160
+        }
       ]
     },
     {
@@ -476,7 +532,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -506,6 +563,13 @@
           "x": 8,
           "y": 563,
           "depth": 12
+        }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 178,
+          "toFrame": 178
         }
       ]
     },
@@ -564,5 +628,17 @@
     "shop-hold-base-179.webp": "7333382c01130e08c58d2ea0fc215c79db48e20bd7d3c34a0e066c0da55a5f34",
     "shop-play-180-191.webp": "006ca95600f11c6b956ffd02332710c94d4f6214302ba7b505d80dd2e42441fd",
     "shop-stop-191.webp": "0ad5eb98f7855a845b4806ea10c15db8efb35f0dcc410fa0b533b2443f1a9c03"
+  },
+  "buttons": {
+    "continue-preview": {
+      "hoverOnly": true,
+      "depth": 30,
+      "hit": [
+        0,
+        0,
+        760,
+        680
+      ]
+    }
   }
 }

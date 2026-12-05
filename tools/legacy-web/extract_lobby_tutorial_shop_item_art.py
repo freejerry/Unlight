@@ -150,7 +150,17 @@ def extract(source, ffdec, name, film, output, scratch):
             '-jar', ffdec, '-ignorebackground', '-onerror', 'abort']
     all_tags, records, frame_ends = source_records(source, film)
     stops = film['stops']
-    display = timeline(all_tags, (*stops, 1, film['enter'] - 1, film['enter']))
+    display = timeline(all_tags, range(1, stops[-1] + 1))
+    buttons = {}
+    if name == 'shop':
+        continue_frames = {
+            frame: row['placed']
+            for frame, layers in display.items()
+            if (row := layers.get(film['continue_depth'])) and row['symbol'] == CONTINUE_ID
+        }
+        if continue_frames != {frame: stop - 1 for stop in stops[:-1] for frame in (stop - 1, stop)}:
+            raise ValueError('Unexpected transparent Shop continue placements')
+        buttons['continue-preview'] = dict(hoverOnly=True, depth=film['continue_depth'], hit=[0, 0, *MOVIE_STAGE])
     definitions = [(kind, data) for kind, data in records if kind not in DETACHED_TAGS]
     movies = {symbol for kind, data in definitions if kind == 39
               for symbol, frame_count in (unpack_from('<HH', data),) if frame_count > 1}
@@ -171,6 +181,9 @@ def extract(source, ffdec, name, film, output, scratch):
                        still=compact_still(output, files, f'{name}-stop-{stop}.webp', still))
         if stop != stops[-1]:
             segment.update(page_control(display, stop, film))
+            if buttons:
+                segment['control']['handCursor'] = True
+                segment['choices'] = [dict(button='continue-preview', fromFrame=stop - 1, toFrame=stop - 1)]
         elif film['cue_depth'] in display[stop] or film['continue_depth'] in display[stop]:
             raise ValueError(f'Unexpected continue after original terminal frame {stop}')
         moving = {z: row for z, row in sorted(display[stop].items())
@@ -189,6 +202,8 @@ def extract(source, ffdec, name, film, output, scratch):
                     frameRate=FRAME_RATE, frameCount=stops[-1], labels=film['labels'], startLabel='outline',
                     nextButton=next_button, outerPositions=[dict(frame=film['enter'], hit=EXIT_END)],
                     cue=cue, segments=segments, files=files)
+    if buttons:
+        manifest['buttons'] = buttons
     temporary = output / f'.topic-{topic}.tmp'
     temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     temporary.replace(output / f'topic-{topic}.json')
