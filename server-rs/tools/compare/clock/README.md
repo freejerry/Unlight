@@ -64,3 +64,6 @@
   check_boot refresh): cq and cq2 are paired on both. The quick-match stage, room id, time limit, CPU room pick and
   the negotiation sign now use the Kernel generator (kernel-srand twin) instead of the thread generator, so the
   match_logs rows are equal. The order in which two idle probes close at the same moment is a race on both.
+- Idle connections (2026-12-05): a Match player with a room, silent for 250 s, gets sc_keep_alive at the same
+  seconds on both and is unbound after 3 minutes (room exit, channel exit); a silent Game connection gets the same
+  keep-alives and stays. Replies and tables identical.
