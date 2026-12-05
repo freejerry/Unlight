@@ -67,6 +67,22 @@
 #lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-up { visibility: hidden; }
 #lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-over { visibility: visible; }
 
+/* Every shop tile is a ShopBaseInventoryClip with mouseChildren = false: btn_base never sees the pointer, so the
+   tile has no over or down skin and an arrow cursor, and the clip's hit area also takes in the 80x30 price Label. */
+#lobby-shop-products > .lobby-shop-button { cursor: default; }
+#lobby-shop-products > .lobby-shop-button:not([aria-pressed=true]) .shop-state-up { visibility: visible; }
+#lobby-shop-products > .lobby-shop-button .shop-state-over,
+#lobby-shop-products > .lobby-shop-button .shop-state-down { visibility: hidden; }
+#lobby-shop-products .lobby-shop-price::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 81px;
+  height: 31px;
+  pointer-events: auto;
+}
+
 #lobby-shop-title:focus { outline: none; }
 #lobby-shop-back { z-index: 4; }
 .lobby-shop-subtab-label { position: absolute; pointer-events: none; color: #fff; font-size: 10px; letter-spacing: 1px; }
