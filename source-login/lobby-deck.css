@@ -138,32 +138,27 @@
   background: #2f3337;
   text-align: center;
 }
+/* BinderArea and CombineListArea give every card, character or slot, the same count: a 56 x 20 Label at (32,90) in
+   CharaCardValueNum (black Bradley 14, letterSpacing 2) under GlowFilter(0xFFFFFF, 1, 2, 2, 16), over a CardStock. */
 .lobby-deck-card-copies {
   position: absolute;
   top: 90px;
   left: 32px;
-  width: 50px;
-  height: 18px;
-  background: linear-gradient(90deg, transparent, #e7e7e7bb);
-  font: 16px/18px 'Bradley Gratis', serif;
-  text-align: center;
-  text-shadow: 0 0 2px #000;
-  pointer-events: none;
-}
-
-:is(.lobby-deck-slot-card, .lobby-deck-drag-ghost[data-slot-kind]) > .lobby-deck-card-copies {
   isolation: isolate;
   width: 56px;
   height: 20px;
-  background: none;
   color: #000;
   font: 14px/20px 'Bradley Gratis', serif;
   letter-spacing: 2px;
-  text-shadow: 0 0 2px #fff, 0 0 1px #fff;
+  text-align: center;
+  /* Strength 16 turns the 2 px glow into a solid outline (2.5 px stroke measured closest, 2026-12-05). */
+  -webkit-text-stroke: 2.5px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
 }
 
 /* data/image/edit/cardstock.swf shape 1, positioned by CardStock.as. */
-:is(.lobby-deck-slot-card, .lobby-deck-drag-ghost[data-slot-kind]) > .lobby-deck-card-copies::before {
+.lobby-deck-card-copies::before {
   position: absolute;
   z-index: -1;
   top: 0;
