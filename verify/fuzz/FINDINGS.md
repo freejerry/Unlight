@@ -40,7 +40,7 @@
 | D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有；6382a7a9 已修） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
 | D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
 | D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9；b62644b4 已修） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
-| D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
+| D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4；3194829f 已修） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
 
 ## 每一項的細節與重現
 
@@ -405,6 +405,18 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 
 `/proc/PID/limits`：兩份原版的 Lobby 是 10000／20000，Rust 是 1024／20000。連線開著時，兩份原版登入成功；Rust 登入失敗，log 是 `LobbyServer: accept failed Too many open files (os error 24)`。關掉閒置連線後三套都能登入。用 `ulimit -n 1024`（軟、硬上限都是 1024）啟動時，原版也提高不了，三套都失敗，結果一致。修正方向：每個服務啟動時照 EM 的做法把軟上限設成 10000。
 
+### D31 新資料庫啟動（b62644b4）
+
+原版 `QuestServer.setup` 等四個服務呼叫 `CharaCardDeck::initialize_CPU_deck`，內容是 `CpuCardData.all.each do |ccd| ... Player.get_cpu_player.current_avatar ... end`。`cpu_card_datas` 是空的時迴圈不執行，不會碰 CPU 玩家。Rust `db/duel_load.rs` 的 `initialize_cpu_decks` 一開始就找 CPU 角色，找不到時插入 CPU 玩家並 bail，程序結束。另外 Rust 開資料庫用 `create_if_missing(false)`，原版 Sequel 的 SQLite 會自己建新檔。
+
+重現：
+- `bootseq_rb.sh`／`bootseq_rb.sh empty`：原版逐一啟動 13 個服務，資料庫檔不存在或是 0 位元組。兩種情況 13 個都在聽埠，`players` 0 筆。
+- `bootseq.sh`／`bootseq.sh empty`：Rust 逐一啟動。檔案不存在時 13 個都失敗（`(code: 14) unable to open database file`）。0 位元組時 auth、lobby、data、chat、match、raid-chat、raid-data、raid-rank、global-chat 啟動，quest、game、watch、raid 結束。
+- `bootdb.sh /tmp/fz/empty.db`：三套同時啟動。原版兩份 13 個都在聽；Rust 除了上面四個，chat、game、match 也因 `table ... already exists` 結束（stack.sh 的 `chan` 先建了 0 位元組檔，所以 Rust 不是開檔失敗）。
+- 資料庫檔是亂碼（`bootdb.sh /tmp/fz/garbage.db`）或 memcached 沒開（`bootmc.sh`）：三套 13 個服務都起不來，結果一致。
+
+只影響全新安裝；正式資料庫裡有 CPU 資料時兩邊都正常。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -595,6 +607,13 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 
 - 大量同時連線（`fdflood.sh`）：D30。
 - 這一輪新增的工具：`fdflood.py`、`fdflood.sh`。
+
+第二十二輪（b62644b4，D30 在 3194829f 重驗）：
+
+- 啟動條件：memcached 沒開、資料庫亂碼時三套一致（都起不來）；資料庫不存在或為空是 D31。
+- D30 重驗（`fdflood.sh`，軟上限 1024／硬上限 20000，以及 `FZ_HARD=1` 軟硬都 1024）：三套一致。
+- `stack.sh` 加了 `FZ_NO_MC=1`（不替 Rust 啟動 memcached），`fdflood.sh` 加了 `FZ_HARD=1`。
+- 這一輪新增的工具：`bootmc.sh`、`bootdb.sh`、`bootseq.sh`、`bootseq_rb.sh`。
 
 ## 沒有涵蓋
 

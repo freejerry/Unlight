@@ -30,7 +30,8 @@ if [ "${side#rust}" = "$side" ]; then
   done
   base=$RBASE
 else
-  pgrep -f "memcached .*-p $RSMC " >/dev/null || memcached -u root -p $RSMC -d; printf "flush_all\r\nquit\r\n" | nc -q1 127.0.0.1 $RSMC >/dev/null
+  # FZ_NO_MC=1: leave Rust's memcached as it is (bootmc.sh starts the stack without one)
+  if [ -z "${FZ_NO_MC:-}" ]; then pgrep -f "memcached .*-p $RSMC " >/dev/null || memcached -u root -p $RSMC -d; printf "flush_all\r\nquit\r\n" | nc -q1 127.0.0.1 $RSMC >/dev/null; fi
   mkdir -p $RSDIR; cp "$snap" $RSDIR/game.db; chan $RSDIR/game.db $RSBASE ${FZ_RS_CH_HOST:-0.0.0.0}
   for s in $SVCS; do IFS=: read n o f <<<"$s"
     env $FTENV ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \

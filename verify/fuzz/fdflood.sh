@@ -4,7 +4,7 @@
 export FZ_RSBIN=${FZ_RSBIN:-/tmp/fz/rs_new_target/release/unlight-server}
 cd /tmp/fz/work; nof=$1 n=$2
 for s in ruby ruby2 rust; do ./stack.sh down $s; done
-( ulimit -Sn $nof; for s in ruby ruby2 rust; do ./stack.sh up $s /tmp/fz/seed4_nb.db >/dev/null; done )
+( if [ -n "${FZ_HARD:-}" ]; then ulimit -n $nof; else ulimit -Sn $nof; fi; for s in ruby ruby2 rust; do ./stack.sh up $s /tmp/fz/seed4_nb.db >/dev/null; done )
 sleep 2
 for p in $(pgrep -f "lobby.rb|--service lobby "); do echo "pid $p $(grep 'open files' /proc/$p/limits)"; done
 for x in ruby:13000 rust:14000 ruby2:15000; do IFS=: read nm b <<< "$x"
