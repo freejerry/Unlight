@@ -16,7 +16,7 @@ from duelfuzz import View, pick, turns, first_diff
 from fuzzlib import auth_login, service_login, decode_reply, encode_args, recv_index
 from difffuzz import par, norm_fields, H, RUBY, RUST, RUBY2
 
-QUIET = 1.0
+QUIET = float(os.environ.get('FZ_QUIET', 1.0))
 
 
 def nm(svc, fr):
@@ -41,7 +41,7 @@ class Side:
         return ok1 and ok2
 
     def close(self):
-        for c in ('m', 'g', 'ac'):
+        for c in ('m', 'g', 'ac', 'ac2'):
             if getattr(self, c, None):
                 getattr(self, c).close()
 
@@ -103,13 +103,14 @@ class Stack:
             self.last_ka = now
             for x in self.s:
                 for c in (x.m, x.g):
-                    c.send(c.ka_id)
+                    if c:
+                        c.send(c.ka_id)
             if self.wt and self.wt.w:
                 self.wt.w.send(self.wt.w.ka_id)
 
     def collect(self, quiet=QUIET):
         self.keepalive()
-        res = par(*[lambda x=x: x.g.collect(quiet=quiet, maxwait=8) for x in self.s])
+        res = par(*[lambda x=x: x.g.collect(quiet=quiet, maxwait=8) if x.g else [] for x in self.s])
         for x, fr in zip(self.s, res):
             if isinstance(fr, list):
                 x.stream += nm('game', fr)
@@ -123,6 +124,20 @@ class Stack:
             pay = encode_args('game', name, args)
             self.s[who].g.send(recv_index('game', name), pay[:max(0, len(pay) - cut)])
         self.collect()
+
+    def drop(self, who):
+        x = self.s[who]
+        x.g.close(); x.g = None
+        x.stream.append(['DROP', []])
+        self.collect()
+
+    def relogin(self, who):
+        x = self.s[who]
+        uid, key, x.ac2, _ = auth_login(H, self.base, x.user, 'pw' + x.user)
+        x.g, gl, ok = service_login(H, self.base, 'game', uid, key)
+        x.stream += [norm_fields(n, f) for n, f in gl if n not in ('nego_cert', 'login_cert')]
+        self.collect()
+        return ok is True
 
     def close(self):
         [x.close() for x in self.s]
@@ -158,9 +173,35 @@ def run_pair(i, steps, seed, rule, out, watch=False):
         for k in (0, 1):
             views[k].feed(st[0].s[k].stream)
         cmds = []
+        # FZ_DROP: at a random step one side's Game connection closes (all three stacks at once) and the other
+        # side plays on; FZ_DROP=relogin: the dropped side logs in to Game again a few steps later and plays on
+        drop_at = rng.randint(3, int(os.environ.get('FZ_DROP_MAX', 60))) if os.environ.get('FZ_DROP') else -1
+        drop_who, dropped, back_at = rng.choice([0, 1]), False, -1
         for k in range(steps):
             if views[0].finished and views[1].finished:
                 break
+            if k == drop_at:
+                par(*[lambda s=s: s.drop(drop_who) for s in st])
+                cmds.append(['X', 'drop', [drop_who]]); dropped = True
+                views[drop_who].finished = True
+                if os.environ.get('FZ_DROP') == 'relogin':
+                    back_at = k + rng.randint(1, 6)
+            if k == back_at:
+                r2 = par(*[lambda s=s: s.relogin(drop_who) for s in st])
+                cmds.append(['X', 'relogin', [drop_who, r2]])
+                views[drop_who] = View()
+                views[drop_who].feed(st[0].s[drop_who].stream[-50:])
+            if dropped and back_at < 0 or k < back_at:
+                who = 1 - drop_who
+                name, args = pick(rng, views[who], 0.06)
+                if name in ('cs_quest_abort',):
+                    continue
+                cmds.append([who, name, args])
+                n0 = [len(st[0].s[0].stream), len(st[0].s[1].stream)]
+                par(*[lambda s=s: s.send(who, name, args) for s in st])
+                views[0].feed(st[0].s[0].stream[n0[0]:])
+                views[1].feed(st[0].s[1].stream[n0[1]:])
+                continue
             if k == watch_at:
                 par(*[lambda s=s: s.wt.send('cs_watch_start', s.rid) for s in st])
                 cmds.append(['W', 'cs_watch_start', []])

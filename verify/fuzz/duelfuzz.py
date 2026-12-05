@@ -110,6 +110,8 @@ class View:
                 self.tried = set()
             elif name == 'sc_duel_attack_card_drop_phase_start':
                 self.phase, self.attack = 'battle', bool(d.get('attack'))
+                if not self.attack and os.environ.get('FZ_WAIT_FOE'):
+                    self.phase = 'wait'  # the CPU attacks first; our defence phase starts after it
                 self.tried = set()
             elif name == 'sc_duel_deffence_card_drop_phase_start':
                 self.phase, self.attack = 'battle', not bool(d.get('deffence'))
@@ -384,6 +386,8 @@ def feat_plan(v):
 
 def pick(rng, v, noise):
     """Next command (name, args) from the client's view."""
+    if v.phase == 'wait':
+        return 'cs_keep_alive', []
     if getattr(v, 'feat_req', None) and rng.random() > noise:
         g = feat_plan(v) if os.environ.get('FZ_FEAT_PLAN') else feat_greedy(v)
         if g:
@@ -506,10 +510,37 @@ def run_player(user, steps, seed, q, mon, inv, out, noise):
         do('cs_quest_start', [iid, 1])
         do('cs_quest_next_land', [iid, 1, rng.choice(pos)])
     v = View()
+    if os.environ.get('FZ_FEATS'):  # feat-driven play against the CPU too (mk_lowhp_db.py snapshots)
+        v.feat_req = feat_reqs(sqlite3.connect(os.environ['FZ_FEATS']), 'av' + user[2:])
     v.feed(st[0].stream)
+    # FZ_DROP: the connection closes at a random step (all three stacks at once); with FZ_DROP=relogin the
+    # player logs in again a few steps later and plays on, else the run ends after the close
+    drop_at = rng.randint(3, int(os.environ.get('FZ_DROP_MAX', 60))) if os.environ.get('FZ_DROP') else -1
     for k in range(steps):
         if v.finished:
             break
+        if k == drop_at:
+            par(*[lambda s=s: s.conn.close() for s in st])
+            cmds.append(['X:drop', []])
+            for s in st:
+                s.stream.append(['DROP', []]); s.steps.append([['DROP', []]])
+            time.sleep(float(os.environ.get('FZ_DROP_WAIT', 3)))
+            if os.environ.get('FZ_DROP') != 'relogin':
+                break
+            oks = par(*[lambda s=s: s.login(user, 'pw' + user) for s in st])
+            cmds.append(['X:relogin', [str(oks)]])
+            n0 = len(st[0].stream)
+            par(*[lambda s=s: s.send('cs_keep_alive', [], quiet=2.0) for s in st])
+            if SVC == 'raid':
+                do('cs_boss_duel_start', [RAID_INV[user], rng.choice([5, 10, 15]), 1])
+            else:
+                do('cs_quest_start', [iid, 1])
+                do('cs_quest_next_land', [iid, 1, rng.choice(pos)])
+            v = View()
+            if os.environ.get('FZ_FEATS'):
+                v.feat_req = feat_reqs(sqlite3.connect(os.environ['FZ_FEATS']), 'av' + user[2:])
+            v.feed(st[0].stream[n0:])
+            continue
         name, args = pick(rng, v, noise)
         do(name, args)
         v.feed(st[0].steps[-1])

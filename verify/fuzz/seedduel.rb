@@ -18,3 +18,17 @@ class Module
     n && n.frozen? ? n.dup : n
   end
 end
+
+# FZ_NEGO_KEEP_RNG (test aid): the negotiation draw rand(10000) of every service login comes from the process-wide
+# Kernel RNG, which the seeded duels share; a login during a duel (relogin after a disconnect) would shift that
+# duel's dice. Restore the RNG state after negotiation so seeded duels stay comparable (Rust keeps the duel RNG
+# apart from other draws).
+if ENV['FZ_NEGO_KEEP_RNG']
+  $fz_nego_tp = TracePoint.new(:end) do |tp|
+    if tp.self.is_a?(Class) && tp.self.name == 'Unlight::Protocol::ULServer' && !tp.self.instance_variable_get(:@fz_nego)
+      tp.self.instance_variable_set(:@fz_nego, true)
+      tp.self.prepend(Module.new { def negotiation(*a, &b); st = Random::DEFAULT.send(:marshal_dump); r = super; Random::DEFAULT.send(:marshal_load, st); r; end })
+    end
+  end
+  $fz_nego_tp.enable
+end

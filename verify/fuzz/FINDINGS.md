@@ -382,9 +382,10 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
   | cv7a–cv10a | 6e5a283–76890a8 | 98 | 全部（Match 只差 `sc_keep_alive`） | 410 |
   | cv11a–cv25b（見下） | e6b03bb–72d44cc | 150 | 全部（Match 只差 `sc_keep_alive`） | 433 |
   | cv26a–cv28b（`mk_pair_db.py`） | 72d44cc | 24 | 全部（Match 只差 `sc_keep_alive`） | 434 |
+  | inv346c–d、rk339a（第八輪） | 2ee927b | 13 | 全部 | 436 |
 
   第七輪補覆蓋時修正的測試端問題（都不是伺服器差異）：`fz0120` 沒有角色，原本每批分到它和 `fz0121` 的兩張卡從沒上場；手牌追蹤漏了 `sc_entrant_special_dealed_event`／`grave_dealed`／`steal_dealed`，看到的手牌只有兩三張；湊不出條件時一張都不出，手牌永遠不換（`FZ_CYCLE`）；移動階段把手牌用光。另外加了 `FZ_FEAT_WANT`（只挑還沒發動的技能、移動時朝它們的距離走）、`FZ_ACT`（行動卡數值：`small` 1–3、`ones` 上面全為 1、`rich` 每種卡面出現在兩種卡上、`me` 全為移動 1／特殊 3、`cyc1` 五種卡面全為 1）、`FZ_HP`（角色卡 HP 乘數，對戰拉長），以及 `mk_pair_db.py`（指定卡對上普通卡 1，只有一方在調距離）。有些技能還受原版 `skip_check_feat` 的額外條件限制：`FEAT_SMILE` 對手要是女性、`FEAT_COLD_EYES` 要是男性、`FEAT_INVERT` 自己 HP 要低於一半、`FEAT_CARAPACE_SPIN` 要在 HP 三分之一以下時發動的被動技之後。
-  「一致」以去掉 `sc_keep_alive` 後的完整串流比較；全數字的房間號碼在比對前正規化。卡片上的 feat_no 共 436 個（玩家卡 353、只在怪物卡上 83），已發動 434 個，只剩 2 個沒有發動：339 `FEAT_CARAPACE_SPIN`（只在 Raid 首領卡 30036–30039、30119–30121 上，要先在 HP 三分之一以下觸發被動技，30036 有 10000 HP；把首領 HP 經 `profound_logs` 壓低後以 `raidkill.sh` 打了 120 步，首領只用了 1141、1144、1147）與 346 `FEAT_INVERT`（卡 20032，要自己 HP 低於一半，這張卡本身大量回血，PvP 中沒打到）。cv5a 的第 148 組因我中途重啟伺服器被打斷，不算。
+  「一致」以去掉 `sc_keep_alive` 後的完整串流比較；全數字的房間號碼在比對前正規化。卡片上的 feat_no 共 436 個（玩家卡 353、只在怪物卡上 83），第七輪結束時已發動 434 個，第八輪補上最後 2 個（436/436，見第八輪）。當時沒發動的是：339 `FEAT_CARAPACE_SPIN`（只在 Raid 首領卡 30036–30039、30119–30121 上，要先在 HP 三分之一以下觸發被動技，30036 有 10000 HP；把首領 HP 經 `profound_logs` 壓低後以 `raidkill.sh` 打了 120 步，首領只用了 1141、1144、1147）與 346 `FEAT_INVERT`（卡 20032，要自己 HP 低於一半，這張卡本身大量回血，PvP 中沒打到）。cv5a 的第 148 組因我中途重啟伺服器被打斷，不算。
 - 原版 Flash 用戶端實際操作（`flashup.sh`、`flashduel.py`、`flashcmp.py`）：
   - 用前端分支 `tools/legacy-build/build.sh` 建出 `Unlight-local-runtime.swf`，以 Ruffle Web 經前端的 `serve.py`（`serve_fz.patch`：頻道埠對到本測試的佈局，並把每條 WebSocket 的原始位元組寫入記錄）分別接原版（16000 起）與 Rust（17000 起）。
   - `flashdec.py` 用資料庫裡的 `players.session_key` 解開 Flash 收到的每一則訊息，所以可以逐訊息比對 Flash 端，而不只是看畫面。
@@ -412,9 +413,21 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 72d44cc 原版 Flash 對戰打到結算：對戰 187 則訊息逐訊息一致，只差獎勵的道具編號（登入獎勵隨機，道具表編號錯開）。
 - 72d44cc：fz0040 三組（中間是 `cs_room_friend_check`、`cs_room_join s:abc`、`cs_select_game_session 10`）與 fz0045 三組（`cs_add_quickmatch_list 2`、`cs_create_room`、`cs_room_friend_check`）都一致；e2 隨機序列 40 名玩家零差異；任務勝利 20 場一致。
 
+第八輪（rust-backend 2ee927b）：
+
+- 技能覆蓋補完 436/436：
+  - 346 `FEAT_INVERT`：`mk_lowhp_db.py`（qwin.db 快照，fz 玩家的牌組只放 20032，`avatar_quest_inventories.hp0=17` 讓任務對戰帶傷開場，行動卡下面全為 E3），`lowhprun.sh`（任務對戰也用技能計畫出牌，`FZ_WAIT_FOE` 讓客戶端在 CPU 攻擊階段不出牌）。6 場發動 12 次（含 HP 低於一半時的回復），三方一致。之前沒打到的原因：這張卡在移動階段會一點一點回 HP，帶 11 點傷害開場時，第一個防禦階段前就回到一半以上；另外任務對戰中 CPU 先攻時，客戶端原本會在對方攻擊階段送出防禦命令而被提早結束防禦。
+  - 339 `FEAT_CARAPACE_SPIN`：`raid_hp1.db` 再把行動卡下面全改 E3（`raid339.db`），`raidkill.sh` 打 1 HP 的首領 30036，首領發動 3 次（全體傷害），整場三方一致。
+- 對戰中途斷線（`pvpfuzz.py` 的 `FZ_DROP`，`droprun.sh`）：PvP 3 對 3，在隨機一步把一方的 Game 連線關掉（三套同時），另一方繼續出牌，原版把斷線方改由 AI 代打。10 組串流一致、資料庫一致。注意 AI 每秒才動一次（`AI.update` 1 秒、`MultiDuel.update` 0.3 秒），收訊息的靜止時間要大於 1 秒（`FZ_QUIET=2.5`），否則 AI 動作落在哪一步是時序，兩份原版之間也會不同。
+- 斷線後重新登入：
+  - PvP（`FZ_DROP=relogin`）：斷線方 1–6 步後重新登入 Game 繼續。第一次 10 組有 9 組骰子不同，查出是原版 `ULServer#negotiation` 的 `rand(10000)` 和對戰共用同一個 Kernel 亂數，對戰中有人登入就讓骰子錯開一到兩個；測試用固定種子才看得到，正式環境亂數本來就是隨機的，不算差異（Rust 對戰亂數獨立）。加測試輔助 `FZ_NEGO_KEEP_RNG`（`seedduel.rb`：協商後還原亂數狀態）重跑：10 組一致，資料庫一致。
+  - 任務（`questdrop.sh … quest relogin`）：16 人，斷線後重新登入再開同一個任務格，15 人一致、1 人只是 AI `init_done` 與 `move_action` 先後（每回合多重集相同）；資料庫一致。
+  - Raid（`questdrop.sh … raid relogin`）：17 人，斷線後重新登入再開首領戰，全部一致，資料庫一致。
+- 多人同時搶同一個 Match 房間（`matchrace.py`、`matchrace.sh`）：16 個房間，每間 3 人用同一道屏障同時 `cs_room_join`，比對每間「成功幾人、各錯誤碼幾人、房主收到幾次 `sc_match_join_ok`」。三套都是一人進房、其他人 `ERROR_DUEL_ALREADY_START`(51)，牌組不符的 `ERROR_NO_RULE_MATCH`(3) 也一致。跑了兩次：第二次一致；第一次最後兩間 Rust 的房主被登出（`sc_room_exit_success`、`sc_channel_exit_success`），是房主連線閒置超過 3 分鐘被連線檢查切掉，那一輪 Rust 段跑得比較久。用 `idlecut.py` 單獨量：三套都在最後一次送出後約 200 秒（3 分鐘加上每分鐘分 10 段的檢查時點）登出，行為相同，不是差異。
+- 這一輪新增的工具：`mk_lowhp_db.py`、`lowhprun.sh`、`droprun.sh`／`droprun_alt.sh`、`questdrop.sh`、`pvp_replay.py`／`pvp_replay.sh`（逐步重播含斷線的 PvP）、`matchrace.py`／`matchrace.sh`、`idlecut.py`；`duelfuzz.py` 加 `FZ_DROP`、`FZ_WAIT_FOE`、任務／Raid 的技能計畫出牌；`pvpfuzz.py` 加 `FZ_DROP`、`FZ_QUIET`；`seedduel.rb` 加 `FZ_NEGO_KEEP_RNG`。
+
 ## 沒有涵蓋
 
-- 技能：436 個 feat_no 中 339、346 兩個未發動（原因見第六輪技能覆蓋表下方）。
 - Raid 通知的大量並發（Chat、GlobalChat 已做）。
 - 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
