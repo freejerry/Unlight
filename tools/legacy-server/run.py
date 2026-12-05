@@ -218,6 +218,7 @@ def start_services(stack, run_dir, server, env, offset, service_specs=SERVICES):
             *(("-r", str(HERE / "duel-event-probe.rb")) if env.get("DUEL_EVENTS") else ()),
             *(("-r", str(HERE / "quest-enemy-probe.rb")) if env.get("QUEST_ENEMY_FILE") else ()),
             *(("-r", str(HERE / "reward-probe.rb")) if env.get("REWARD_PLAN") else ()),
+            *(("-r", str(HERE / "event-flags-probe.rb")) if env.get("EVENT_FLAGS") else ()),
             f"src/{entrypoint}.rb", "-p", str(port),
         ]
         if label in {"game", "match", "watch"}:
@@ -308,6 +309,8 @@ def main(args):
             env["DUEL_EVENTS"] = args.duel_events
         if args.reward_plan:
             env["REWARD_PLAN"] = args.reward_plan
+        if args.event_flags:
+            env["EVENT_FLAGS"] = args.event_flags
         if args.quest_enemy:
             # Tests write "AVATAR_ID CPU_CARD_DATA_ID" lines here (see quest-enemy-probe.rb).
             env["QUEST_ENEMY_FILE"] = str(Path(run_dir) / "quest-enemy.txt")
@@ -382,6 +385,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--reward-plan",
         help="Fix the High/Low reward candidates (see reward-probe.rb), e.g. 'event_card@11,weapon_card@58,exp,gem'.",
+    )
+    parser.add_argument(
+        "--event-flags",
+        help="Turn on event constants the shipped settings leave off (see event-flags-probe.rb), "
+        "e.g. 'CHARA_VOTE_EVENT,HIGH_LOW_EVENT_REWARD_ENABLE'.",
     )
     parser.add_argument(
         "--quest-enemy", action="store_true",
