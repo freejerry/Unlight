@@ -106,6 +106,8 @@
 
 死亡換角的雙端封包也收進重播測例，核對倒下欄位、可選候補、`1:1` 攻防以換角收場、第二回合手牌與對手候補揭露。
 
+另以 `--duel-events 1:pointdamage=0/99` 固定首回合的擊倒時點，從新版正式入口建房、加入、選候補並繼續對戰。房主收到 `SC27` 後只送一次 `CS20(1)`，雙方依原版封包進入第二回合。瀏覽器驗收等兩端出現可操作的移動階段才完成。 [接替與續戰實拍](/workspace/shared/unlight-web-port/parity-continuation/pvp-defeated-browser-recheck/defeated-replacement.jpg) · [封包紀錄](/workspace/shared/unlight-web-port/parity-continuation/pvp-defeated-browser-recheck/browser-proof.json)
+
 ### 真人 3vs3 後續回合與第 18 回合結算
 
 新版 Game 不再停在第二回合移動結果。每回合 `SC13` 後重設成等待 `SC21`，後續回合照原版順序補牌、移動和兩組攻防。房主 `[421,321,61]` 對訪客 `[422,141,351]` 實跑到第 18 回合：第二回合首組攻防擊倒訪客的碧姬媞，訪客在原版選角面板換上瑪格莉特後，第三回合照常補牌。Ruby `MultiDuel#finish_game` 在第 18 回合第二組攻防後比較雙方總 HP，直接送 `SC11`，不經擊倒。這局雙方總 HP 相同，兩端都收到 `SC11(2)`，顯示和局。另一局房主 `[21,31,111]` 對訪客 `[401,451,1]` 打滿 18 回合，房主 `SC11(0)` 顯示勝利，訪客 `SC11(1)` 顯示敗北與 Gem／Exp 結算列。新版把這種收場記為 `time-up`，限定在第 18 回合第二組擲骰之後。擊倒收場另要求防守方其餘角色都已倒下。重播測試以這局原始封包驅動兩端 1,963 個 Game 封包，逐一比對送出的命令位元組，確認第二回合的死亡換角、35 組攻防紀錄及和局。 [訪客第二回合死亡換角](multiplayer-3v3/12-guest-turn2-defeated-chooser.jpg) · [第 18 回合敗北](multiplayer-3v3/13-guest-turn18-lose.jpg) · [第 18 回合勝利](multiplayer-3v3/14-host-turn18-win.jpg) · [和局](multiplayer-3v3/15-guest-turn18-draw.jpg)

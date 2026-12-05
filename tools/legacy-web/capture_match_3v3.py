@@ -190,17 +190,20 @@ def play_until_defeated_change(pages, out):
         for role, page in pages.items():
             chooser = page.locator('#quest-battle-character-change[data-kind="defeated"]')
             if chooser.count() and chooser.is_visible():
-                if keep_chooser:
-                    continue  # Left open, so a spectator can join inside the character change phase.
+                battle = page.locator("#quest-map-battle")
+                next_turn = int(battle.get_attribute("data-turn")) + 1
                 page.wait_for_timeout(1500)
                 page.screenshot(path=str(out / f"{role}-defeated-chooser.png"))
                 for other, other_page in pages.items():
                     if other != role:
                         other_page.screenshot(path=str(out / f"{other}-defeated-waiting.png"))
                 target = chooser.locator('button[data-slot]:not([disabled])').first
+                expect(target).to_be_enabled(timeout=TIMEOUT)
                 target.click()
-                page.wait_for_timeout(6000)
+                expect(chooser).to_be_hidden(timeout=TIMEOUT)
                 for name, shot in pages.items():
+                    expect(shot.locator("#quest-map-battle")).to_have_attribute("data-turn", str(next_turn), timeout=TIMEOUT)
+                    wait_move(shot)
                     shot.screenshot(path=str(out / f"{name}-after-defeated-change.png"))
                 return True
             battle = page.locator("#quest-map-battle")
@@ -667,7 +670,8 @@ def main():
             elif args.scenario == "move":
                 play_plain_move(pages, args.out)
             elif args.scenario == "defeat":
-                play_until_defeated_change(pages, args.out)
+                if not play_until_defeated_change(pages, args.out):
+                    raise RuntimeError("Defeated character replacement did not occur.")
             elif args.scenario == "idle":
                 actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "background":
