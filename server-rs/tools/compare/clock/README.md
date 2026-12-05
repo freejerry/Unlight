@@ -56,3 +56,7 @@
   All 24 identical on rerun. Seed 11 chaos 3,60 run 4 more times: three identical, and in the fourth Ruby itself
   took another branch (150 differences from the earlier Ruby runs). A command that lands right as an AI phase timer
   fires is a race in the original too, so a single divergent run needs a rerun before it counts.
+- `conc.sh TAG PORT FLAGS "A sends" "B sends"` (`|`-separated; UA/UB users, DELAY_B 0.5 s) and `concsuite.sh`: two
+  players at once. 2026-12-05: mutual friend apply/confirm/delete, mutual block, Data invite/comeback, the same
+  account twice on Lobby/Data/Quest/Match, room create+join, room delete during join, global and channel chat: all
+  identical. Quick match of cq/cq2 registers on both but never pairs (same IP, DUEL_IP_CHECK), same on both.
