@@ -11,6 +11,8 @@ import {
 import { playBackClick } from './bgm.js';
 import { BASE_FPS, followStageRate, onStageRateChange, stageFpsAt } from './stage-clock.js';
 import { mountLobbyItem } from './lobby-item.js';
+import { attachFlexComponentToolTips } from './flex-tooltip.js';
+import { getPreferences } from './preferences.js';
 import { mountRaidNotice } from './raid-notice.js';
 
 const artwork = '/source-login/raid-art/';
@@ -174,6 +176,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     <section class="raid-deck" aria-label="在渦戰鬥所使用的牌組">
       <div class="raid-deck-clip">
         <div class="raid-deck-case" aria-hidden="true"></div>
+        <!-- DeckCase's tab_chara/tab_equip/tab_event stay live SimpleButtons without listeners: hover only. -->
+        <button class="raid-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="character"><img src="/source-login/lobby-deck-art/case-character-over.png" width="24" height="47" alt=""></button>
+        <button class="raid-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="weapon"><img src="/source-login/lobby-deck-art/case-weapon-over.png" width="24" height="45" alt=""></button>
+        <button class="raid-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="event"><img src="/source-login/lobby-deck-art/case-event-over.png" width="24" height="47" alt=""></button>
         <div class="raid-deck-cards"></div>
       </div>
       <p id="lobby-raid-active-deck-name"></p>
@@ -1301,6 +1307,16 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     get('.raid-chat-blur').append(sprite(document, { ...layers.chatBlur, y: layers.chatBlur.y - top - maskY }));
     get('.raid-chat-plate').append(sprite(document, { ...layers.chatPlate, x: 0 }));
     get('.raid-deck-case').append(sprite(document, deckCase));
+    // RaidDeck shows a CharaCardDeckClip: its DeckCase (tabs included) and each CharaCardClip own a Flex help tip.
+    attachFlexComponentToolTips(view, {
+      stage: view,
+      regions: true,
+      rules: [
+        ['.raid-deck-cards > canvas', '所擁有的角色卡。'],
+        ['.raid-deck-case > img, .raid-deck-tab, .raid-deck-tab > img', '所擁有的牌組。\n顯示牌組中的卡片。'],
+      ],
+      enabled: () => getPreferences().toolTip && !view.querySelector('dialog[open]'), signal: lifetime,
+    });
     get('.raid-deck-icon').append(sprite(document, layers.deckIcon));
     place(get('#lobby-raid-count'), art.count.label);
     for (const [selector, key] of Object.entries({

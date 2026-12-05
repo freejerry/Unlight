@@ -89,6 +89,14 @@
   transition: translate var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1),
     scale var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1);
 }
+/* The DeckCase tabs at (305, 10/57/102) of the case drawn at x -100. */
+#lobby-raid :is(.raid-deck-case > img, .raid-deck-cards > canvas) { pointer-events: auto; }
+#lobby-raid .raid-deck-tab { position: absolute; z-index: 1; left: 205px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+#lobby-raid .raid-deck-tab[data-tab='character'] { top: 10px; height: 47px; }
+#lobby-raid .raid-deck-tab[data-tab='weapon'] { top: 57px; height: 45px; }
+#lobby-raid .raid-deck-tab[data-tab='event'] { top: 102px; height: 47px; }
+#lobby-raid .raid-deck-tab > img { position: absolute; inset: 0; visibility: hidden; }
+#lobby-raid .raid-deck-tab:is(:hover, :active) > img { visibility: visible; }
 #lobby-raid[data-chat='open'] .raid-deck-clip { translate: var(--raid-deck-half-x) var(--raid-deck-half-y); scale: .5; }
 #lobby-raid .raid-deck-cards canvas { display: block; }
 
