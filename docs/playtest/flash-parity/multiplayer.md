@@ -38,6 +38,8 @@
 
 用原版 Ruby 錄下的同一組 Game 封包，在新版重播訪客原地、出牌、退牌、重放和確認。暫緩 `SC18` 時，`SC40(1)` 已啟動立繪位移，敵方 #39 保持蓋牌。兩封包相連重播時，已看到揭牌和立繪位移出現在同一個瀏覽器畫格。兩種重播的六筆用戶端封包都與錄檔一致，取樣內兩張立繪保持可見。 [暫緩與放行揭牌的 Chromium 實拍](images/match-first-move-reveal.jpg)
 
+移動箭頭沿用原版素材。Flash 的 `MoveArrow` 讓每支箭頭線性淡入 200 ms，到全亮時光暈轉為 `0xffff99`，之後用 100 ms 收掉光暈。同側相鄰箭頭相隔 100 ms 開始，首支起跑後等 800 ms，最後各自線性淡出 200 ms。重播原版 Ruby 真人 1vs1 的 Game `SC18 (0, -2)`，Chromium 驗到敵方兩支從舞台 `x=598/578` 出現，使用上述進出場時間。瀏覽器以 `drop-shadow` 近似 Flash `GlowFilter` 的模糊，尚無兩端異號抵銷的原版封包畫面。 [瀏覽器重播](../../../tools/legacy-web/check_match_move_arrows.py) · [原版 MoveArrow](../../../app/client/src/view/scene/game/MoveArrow.as#L109)
+
 ### 真人 1vs1 首組普通攻防
 
 移動結束後，原版 Game 由 `SC21` 指定攻擊者。攻擊者放牌／撤回使用 `CS13`／`CS14`，防禦者使用 `CS15`／`CS16`。雙方收到 `SC35`／`SC36`，對手端牌號遮為 0。攻擊者按 OK 送 `CS18`，收到 `SC38`、`SC22` 揭露攻擊牌，接著 `SC23` 才進防禦。防禦者按 OK 送 `CS19`，收到 `SC39`、`SC24` 揭露防禦牌，隨後 `SC25` 收桌、`SC26` 擲骰。兩個 OK 指令均有兩個空字串欄位。有傷害時由 `SC43` 確認傷害，原版也可推送 `SC49` 表示絕對血量。雙方存活時，以反向的 `SC21` 開始同回合下一組攻防。 [原版 Ruby 階段回覆](../../../app/server/src/controller/duel_controller.rb#L545) · [Flash 接收時序](../../../app/client/src/net/server/GameServer.as#L589) · [封包與 UI 盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md)

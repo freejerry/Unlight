@@ -2422,7 +2422,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "cutIns": faces,
             "arrows": arrows,
             "arrowLayout": {"playerX": 162, "foeX": 598, "y": 260, "step": 20,
-                            "staggerMs": 100, "showMs": 200, "holdMs": 800, "hideMs": 200,
+                            "staggerMs": 100, "showMs": 200, "glowTailMs": 100, "holdMs": 800, "hideMs": 200,
                             "cancelTargetX": 380},
             "distance": {"playerX": [288, 184, 80, 184], "foeX": [472, 576, 680, 576], "y": 416,
                          "durationMs": 300, "easing": "quadratic-in"},

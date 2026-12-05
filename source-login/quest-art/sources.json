@@ -65359,6 +65359,7 @@
           "step": 20,
           "staggerMs": 100,
           "showMs": 200,
+          "glowTailMs": 100,
           "holdMs": 800,
           "hideMs": 200,
           "cancelTargetX": 380

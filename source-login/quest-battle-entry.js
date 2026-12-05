@@ -2542,26 +2542,35 @@ function createGameBonusPlayback(parent, meter, {
   };
 }
 
-function showMoveArrows(battle, assets, result, signal) {
+async function showMoveArrows(battle, assets, result, signal) {
   const from = assets?.arrows;
-  if (!from || reduced()) return Promise.resolve();
-  const { playerX, foeX, y, step, staggerMs, showMs, holdMs, hideMs, cancelTargetX } = assets.arrowLayout;
+  if (!from || reduced() || signal.aborted || !(result.playerPower || result.opponentPower)) return;
+  const { playerX, foeX, y, step, staggerMs, showMs, glowTailMs = 100, holdMs, hideMs, cancelTargetX } = assets.arrowLayout;
+  const entranceMs = showMs + glowTailMs;
   const graphics = layer(battle, 'quest-battle-move-arrows', 31, 'quest-battle-move-arrows');
   const pairs = [];
-  const shown = [];
-  for (const [power, x, dx] of [[result.playerPower, playerX, step], [-result.opponentPower, foeX, -step]]) {
-    const source = power > 0 ? from.left : from.right;
-    if (!source) continue;
-    const side = [];
-    for (let i = 0; i < Math.abs(power); i += 1) {
-      const image = sprite(graphics, { ...source, x: x + i * dx + source.x, y: y + source.y });
-      side.push(image);
-      shown.push(animate(image, [{ opacity: 0 }, { opacity: 1 }], showMs, signal, i * staggerMs));
+  try {
+    for (const [power, x, dx] of [[result.playerPower, playerX, step], [-result.opponentPower, foeX, -step]]) {
+      const source = power > 0 ? from.left : from.right;
+      if (!source) continue;
+      const side = [];
+      for (let i = 0; i < Math.abs(power); i += 1) {
+        const image = sprite(graphics, { ...source, x: x + i * dx + source.x, y: y + source.y });
+        side.push(image);
+        // MoveArrow's GlowFilter grows from its default red to pale yellow, then contracts at full opacity.
+        // CSS drop-shadow approximates the Flash blur. The reveal timing uses the original linear tween.
+        void animate(image, [
+          { opacity: 0, filter: 'drop-shadow(0 0 1.8px red)' },
+          { offset: showMs / entranceMs, opacity: 1, filter: 'drop-shadow(0 0 3px #ffff99)' },
+          { opacity: 1, filter: 'drop-shadow(0 0 0 transparent)' },
+        ], entranceMs, signal, i * staggerMs, 'linear');
+      }
+      pairs.push(side);
     }
-    pairs.push(side);
-  }
-  if (!shown.length) { graphics.remove(); return Promise.resolve(); }
-  return Promise.all([wait(holdMs, signal), ...shown]).then(async () => {
+    if (!graphics.childElementCount) return;
+    // The Flash entrance threads play without blocking the 800 ms hold.
+    await wait(holdMs, signal);
+    if (signal.aborted) return;
     if (result.playerPower * result.opponentPower < 0 && pairs.length === 2) {
       const pairsToCancel = Math.min(...pairs.map(side => side.length));
       const canceled = pairs.flatMap(side => side.slice(-pairsToCancel).reverse());
@@ -2572,9 +2581,16 @@ function showMoveArrows(battle, assets, result, signal) {
       }));
       await wait(holdMs, signal);
     }
-    await animate(graphics, [{ opacity: 1 }, { opacity: 0 }], hideMs, signal);
+    if (signal.aborted) return;
+    const remaining = Array.from(graphics.children);
+    if (remaining.length) {
+      await Promise.all(remaining.map(arrow => animate(arrow, [{ opacity: 1 }, { opacity: 0 }], hideMs, signal, 0, 'linear')));
+    } else {
+      await wait(hideMs, signal);
+    }
+  } finally {
     graphics.remove();
-  });
+  }
 }
 
 async function renderBattleHud(battle, sourceAvatar, {
