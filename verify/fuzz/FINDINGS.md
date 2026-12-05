@@ -437,6 +437,8 @@ Sequel 4.49 的 `save` 先呼叫 `before_save`，再呼叫 `before_create`，各
 重現：
 - `chanrun.sh ts1 "" /tmp/fz/seed4_nb.db --seed 801 --players 0-19 --steps 40 --services lobby,data,quest,raid-data,raid-chat --malformed 0 --exclude cs_draw_lot,cs_clamps_click`，然後 `python3 tsorder.py /tmp/fz/runs/ts1 "2026-12-05 13:"`（第二個參數是這次執行開始的時間）。結果：comeback_logs 15 列、invite_logs 13 列、friend_links 1 列、profound_comments 80 列。兩份原版全部是 `created_at > updated_at`，Rust 全部相等。quest_clear_logs 在原版的 `QuestClearLog.new` 區塊裡自己設定兩個欄位，三套都相等，一致。
 - 渦（第二十四輪的 `profdist.sh`）：原版例子 `close_at 13:03:56.015840`、`created_at 12:33:56.015988`、`updated_at 12:33:56.015970`；Rust `13:03:55.204711`、`12:33:55.204711`、`12:33:55.204711`。0.5 小時的渦用 `round((close_at − created_at) 小時)` 算出的 0／1 比例因此不同（第二十四輪，Rust 對 ruby2 p = 0.004）。
+- 其他執行（`ch_none`、`ch2_dup`、`mf1`，`tsorder.py DIR "2026-12-05 0"`）中，同樣不同的表還有 avatars、chara_card_decks、event_quest_flag_inventories、part_inventories、card_inventories、item_inventories、achievement_inventories、avatar_quest_inventories。
+- 既有列在執行中有沒有被改到 `updated_at`（`tstouch.py SNAP DIR`，比快照）：ts1、ch2_dup、ch2_wrong、ch_none、mf1 每張表被改到的列 id 集合三套相同；只有 mb2（memcached 每 4 秒重啟）有 2 列不同，是第十八輪記錄過的時序差異。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
