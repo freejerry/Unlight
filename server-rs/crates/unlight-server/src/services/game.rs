@@ -456,7 +456,7 @@ impl GameServer {
                         MSG_WATCH => {
                             if let Some(watch) = handlers[s].and_then(|c| st.sides.get_mut(&c)).and_then(|s| s.watch.as_mut()) {
                                 let text = |v: &unlight_protocol::wire::Value| match v {
-                                    unlight_protocol::wire::Value::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    unlight_protocol::wire::Value::String(b) => crate::db::player::text(b),
                                     _ => String::new(),
                                 };
                                 let args: serde_json::Value = serde_json::from_str(&text(&vals[1]))?;
@@ -601,12 +601,12 @@ impl GameServer {
             let name_of = |pid: Option<i64>| async move {
                 match pid {
                     Some(pid) => {
-                        let r: Option<Option<String>> =
+                        let r: Option<crate::db::RawText> =
                             sqlx::query_scalar("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                                 .bind(pid)
                                 .fetch_optional(pool)
                                 .await?;
-                        anyhow::Ok(r.map(|v| v.unwrap_or_default()))
+                        anyhow::Ok(r.map(|v| v.0.unwrap_or_default()))
                     }
                     None => Ok(None),
                 }

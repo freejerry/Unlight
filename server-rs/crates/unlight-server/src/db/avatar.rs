@@ -53,6 +53,7 @@ const PE_SHORTEN_QUEST_FIND_TIME: i64 = 5;
 #[derive(Debug, Clone, FromRow)]
 pub struct AvatarRow {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
     pub gems: Option<i64>,
@@ -86,6 +87,7 @@ pub struct AvatarRow {
 #[derive(Debug, Clone, FromRow)]
 pub struct Deck {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub kind: Option<i64>,
     pub level: Option<i64>,
@@ -675,6 +677,7 @@ impl AvatarState {
         };
         if *slot != Some(val) {
             *slot = Some(val);
+            crate::db::avatar_name_check(self.row.name.as_deref())?;
             sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
                 .bind(val)
                 .bind(time::format(time::now()))
@@ -786,6 +789,7 @@ impl AvatarState {
         r.gem_pow = Some(gem_pow);
         r.quest_find_pow = Some(find_pow);
         if changed {
+            crate::db::avatar_name_check(r.name.as_deref())?;
             sqlx::query(
                 "UPDATE avatars SET recovery_interval = ?, quest_inventory_max = ?, exp_pow = ?, gem_pow = ?, quest_find_pow = ?, updated_at = ? WHERE id = ?",
             )
@@ -813,6 +817,7 @@ impl AvatarState {
             if last > t {
                 last = t;
                 r.last_recovery_at = Some(time::format(t));
+                crate::db::avatar_name_check(r.name.as_deref())?;
                 Self::touch_avatar_last_recovery(pool, r.id, r.last_recovery_at.as_deref().unwrap()).await?;
             }
             let interval = r.recovery_interval.unwrap_or(0).max(1);
@@ -1001,9 +1006,9 @@ impl AvatarState {
             let name = match q.before_avatar_id {
                 None | Some(0) => None,
                 Some(id) => {
-                    let r: Option<(Option<String>,)> =
+                    let r: Option<(crate::db::RawText,)> =
                         sqlx::query_as("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
-                    r.and_then(|r| r.0)
+                    r.and_then(|r| r.0 .0)
                 }
             };
             ba_names.push(name.unwrap_or_else(|| QUEST_PRESENT_AVATAR_NAME_NIL.to_string()));

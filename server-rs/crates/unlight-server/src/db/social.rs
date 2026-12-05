@@ -161,20 +161,20 @@ pub async fn friend_list(
 pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
     crate::db::sql_literal_check(uid)?;
     let player: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM players WHERE name = ? LIMIT 1").bind(uid).fetch_optional(pool).await?;
+        sqlx::query_as("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 1").bind(crate::db::raw(uid)).fetch_optional(pool).await?;
     let exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM invite_logs WHERE invite_player_id = ? AND invited_user_id = ? LIMIT 1")
+        sqlx::query_as("SELECT id FROM invite_logs WHERE invite_player_id = ? AND invited_user_id = CAST(? AS TEXT) LIMIT 1")
             .bind(pid)
-            .bind(uid)
+            .bind(crate::db::raw(uid))
             .fetch_optional(pool)
             .await?;
     if player.is_some() || exists.is_some() {
         return Ok(false);
     }
     let now = time::format(time::now());
-    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(pid)
-        .bind(uid)
+        .bind(crate::db::raw(uid))
         .bind(&now)
         .bind(&now)
         .execute(pool)
@@ -186,9 +186,9 @@ pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool
 pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
     crate::db::sql_literal_check(uid)?;
     let exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = ? LIMIT 1")
+        sqlx::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = CAST(? AS TEXT) LIMIT 1")
             .bind(pid)
-            .bind(uid)
+            .bind(crate::db::raw(uid))
             .fetch_optional(pool)
             .await?;
     if exists.is_some() {
@@ -196,10 +196,10 @@ pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bo
     }
     let now = time::format(time::now());
     sqlx::query(
-        "INSERT INTO comeback_logs (send_player_id, comebacked_player_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO comeback_logs (send_player_id, comebacked_player_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)",
     )
     .bind(pid)
-    .bind(uid)
+    .bind(crate::db::raw(uid))
     .bind(&now)
     .bind(&now)
     .execute(pool)
@@ -236,10 +236,11 @@ impl OtherAvatar {
 }
 
 pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<OtherAvatar>> {
-    type Row = (i64, Option<String>, Option<i64>, Option<i64>);
+    type Row = (i64, crate::db::RawText, Option<i64>, Option<i64>);
     let row: Option<Row> =
         sqlx::query_as("SELECT id, name, level, point FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
     let Some((id, name, level, point)) = row else { return Ok(None) };
+    let name = name.0;
     let parts: Vec<(Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id")
             .bind(id)

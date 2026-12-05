@@ -377,14 +377,14 @@ impl GlobalChatServer {
         let owner: Option<(Option<i64>, Option<String>)> =
             sqlx::query_as("SELECT server_type, name FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
         let Some((owner_st, player_name)) = owner else { return Ok(()) };
-        let name: Option<(Option<String>,)> =
+        let name: Option<(crate::db::RawText,)> =
             sqlx::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                 .bind(owner_id)
                 .fetch_optional(&self.pool)
                 .await?;
         // `current_avatar` of a player without avatars is Avatar.new(:name => player.name).
         let name = match name {
-            Some((n,)) => n,
+            Some((n,)) => n.0,
             None => player_name,
         };
         let Some(name) = name else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
@@ -519,7 +519,7 @@ impl Service for GlobalChatServer {
                 tracing::info!("<UID:{uid}> GlobalChatServer : KeepAlive!");
             }
             Request::CsAddHelpList { key, help } => {
-                let (key, help) = (String::from_utf8_lossy(&key).into_owned(), String::from_utf8_lossy(&help).into_owned());
+                let (key, help) = (crate::db::player::text(&key), crate::db::player::text(&help));
                 if self.add_help_list(&key, &help).await? {
                     tracing::info!("GlobalChatController: [cs_add_help_list] add help success! key:{key} help:{help}");
                 } else {

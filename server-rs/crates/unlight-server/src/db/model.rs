@@ -42,6 +42,7 @@ pub async fn cached_data_version(pool: &SqlitePool, table: &str, key: &str) -> a
 #[derive(Debug, Clone, FromRow)]
 pub struct Avatar {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
     pub server_type: Option<i64>,

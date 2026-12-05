@@ -753,6 +753,7 @@ impl Profound {
 #[derive(Debug, Clone, FromRow)]
 pub struct AvatarBrief {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub level: Option<i64>,
     pub player_id: Option<i64>,

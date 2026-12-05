@@ -5,6 +5,7 @@
 //! numbers and field layouts cannot drift from the original.
 
 pub mod frame;
+pub mod rawstr;
 pub mod wire;
 
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));

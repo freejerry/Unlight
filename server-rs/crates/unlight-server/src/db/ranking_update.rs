@@ -146,7 +146,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     .await?;
     let avatar_name = |id: i64| async move {
         // `Avatar[id].name if Avatar[id]`
-        sqlx::query_as::<_, (Option<String>,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await
+        sqlx::query_as::<_, (crate::db::RawText,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await.map(|r| r.map(|r| (r.0 .0,)))
     };
     for i in 0..100usize {
         let now = time::format(time::now());

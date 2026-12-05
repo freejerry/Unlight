@@ -708,7 +708,7 @@ impl LiveAvatar {
                 None | Some(0) => QUEST_PRESENT_AVATAR_NAME_NIL.to_string(),
                 Some(b) => {
                     let name: Option<Option<String>> =
-                        sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(b).fetch_optional(&self.pool).await?;
+                        sqlx::query_scalar::<_, crate::db::RawText>("SELECT name FROM avatars WHERE id = ?").bind(b).fetch_optional(&self.pool).await?.map(|r| r.0);
                     match name {
                         Some(Some(name)) => name,
                         // `defined?(Avatar[id].name)` holds, then `nil.force_encoding` raises.

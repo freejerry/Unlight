@@ -1038,7 +1038,7 @@ impl RaidServer {
                 }
             }
             Request::CsRequestUpdateInventory { inv_id_list } => {
-                let s = String::from_utf8_lossy(&inv_id_list);
+                let s = crate::db::player::text(&inv_id_list);
                 let id_list: Vec<i64> = crate::db::live_avatar::ruby_split(&s, ",").into_iter().map(ruby_to_i).collect();
                 av.resend_profound_inventory(Some(&id_list), true).await?;
             }

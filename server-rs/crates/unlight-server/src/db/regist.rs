@@ -87,9 +87,9 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
 /// `InviteLog::invite(pid, name, false)`.
 pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Result<()> {
     let now = time::format(time::now());
-    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(inviter)
-        .bind(name)
+        .bind(crate::db::raw(name))
         .bind(&now)
         .bind(&now)
         .execute(pool)
@@ -100,8 +100,8 @@ pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Resu
 /// Pending `InviteLog`s of a player name (`check_invited?`).
 async fn invited(pool: &SqlitePool, player_name: &str) -> anyhow::Result<Vec<(i64, i64)>> {
     let rows: Vec<(i64, Option<i64>)> =
-        sqlx::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = ? AND invited = 0 ORDER BY id")
-            .bind(player_name)
+        sqlx::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = CAST(? AS TEXT) AND invited = 0 ORDER BY id")
+            .bind(crate::db::raw(player_name))
             .fetch_all(pool)
             .await?;
     Ok(rows.into_iter().map(|(i, p)| (i, p.unwrap_or(0))).collect())
@@ -203,16 +203,16 @@ pub async fn regist(
     let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
     // validates uniqueness_of :name
     crate::db::sql_literal_check(name)?;
-    let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(pool).await?;
+    let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)").bind(crate::db::raw(name)).fetch_one(pool).await?;
     if taken > 0 {
         return Ok(None);
     }
     let now = time::format(time::now());
     let id = sqlx::query(
         "INSERT INTO avatars (name, player_id, energy, energy_max, gems, current_deck, server_type, favorite_chara_id, \
-         part_inventory_max, recovery_interval, created_at, updated_at) VALUES (?, ?, 5, 5, 100, 1, ?, ?, ?, ?, ?, ?)",
+         part_inventory_max, recovery_interval, created_at, updated_at) VALUES (CAST(? AS TEXT), ?, 5, 5, 100, 1, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(name)
+    .bind(crate::db::raw(name))
     .bind(player_id)
     .bind(server_type)
     .bind(fav)

@@ -3,9 +3,10 @@
 import sqlite3,sys,re
 import os
 # DBCMP_TIME=1 keeps the time columns (both clocks pinned, ../clock).
-TIME=re.compile(r"(^session_key|^port|^chat_port|^watch_port)$" if os.environ.get("DBCMP_TIME") else r"(_at|_time|_date|^time|^date|^session_key|^port|^chat_port|^watch_port)$")
+TIME=re.compile(r"(^session_key|^port|^chat_port|^watch_port|^duel_port)$" if os.environ.get("DBCMP_TIME") else r"(_at|_time|_date|^time|^date|^session_key|^port|^chat_port|^watch_port|^duel_port)$")
 def dump(p):
     c=sqlite3.connect(f'file:{p}?mode=ro',uri=True); out={}
+    c.text_factory=lambda v: v.decode('utf-8','surrogateescape')  # raw bytes kept (invalid UTF-8 text)
     for (t,) in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'"):
         cols=[r[1] for r in c.execute(f'pragma table_info("{t}")')]
         keep=[x for x in cols if not TIME.search(x)]

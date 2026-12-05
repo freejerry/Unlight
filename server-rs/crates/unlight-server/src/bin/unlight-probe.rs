@@ -790,7 +790,14 @@ fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     let mut w = Writer::new(def.id, Side::Receive, false);
     for (f, v) in def.fields.iter().zip(vals) {
         match f.ty {
-            FieldType::String => w.string(f.size, v.as_bytes()),
+            // `hex:` + hex digits sends those bytes (invalid UTF-8, separators).
+            FieldType::String => match v.strip_prefix("hex:") {
+                Some(h) => w.string(
+                    f.size,
+                    &(0..h.len() / 2).map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16)).collect::<Result<Vec<u8>, _>>()?,
+                ),
+                None => w.string(f.size, v.as_bytes()),
+            },
             FieldType::Int => w.int(f.size, v.parse::<i64>()? as u32),
             FieldType::Char => w.char(f.size, v.parse()?),
             FieldType::Boolean => w.boolean(f.size, v == "true"),

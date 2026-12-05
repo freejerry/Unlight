@@ -2004,6 +2004,7 @@ impl Achievements {
         let Some(was) = row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
         let gems = was + n;
         if gems != was {
+            crate::db::avatar_name_check(row.name.as_deref())?;
             sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
                 .bind(gems)
                 .bind(time::format(time::now()))

@@ -170,7 +170,7 @@ impl RaidDataServer {
                 }
             }
             Request::CsRequestUpdateInventory { inv_id_list } => {
-                let s = String::from_utf8_lossy(&inv_id_list);
+                let s = crate::db::player::text(&inv_id_list);
                 let mut id_list: Vec<i64> = crate::db::live_avatar::ruby_split(&s, ",").into_iter().map(ruby_to_i).collect();
                 let new_ids = av.new_profound_check().await?;
                 id_list.extend(new_ids);
@@ -210,7 +210,7 @@ impl RaidDataServer {
                 Self::reply(ctx, av, send::sc_update_current_deck_index(index));
             }
             Request::CsGetProfound { hash } => {
-                let hash = String::from_utf8_lossy(&hash);
+                let hash = crate::db::player::text(&hash);
                 tracing::info!("<UID:{uid}>RaidDataServer: [cs_get_profound] hash:{hash}");
                 match av.get_profound_from_hash(&hash).await? {
                     GetProfound::Inventory(mut inv) => {

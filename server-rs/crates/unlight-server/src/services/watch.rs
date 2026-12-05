@@ -1365,12 +1365,12 @@ pub struct WatchConn {
 
 /// `Player[id].current_avatar`: (avatar id, name, current_deck).
 async fn current_avatar(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<(i64, String, Option<i64>)>> {
-    let r: Option<(i64, Option<String>, Option<i64>)> =
+    let r: Option<(i64, crate::db::RawText, Option<i64>)> =
         sqlx::query_as("SELECT id, name, current_deck FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(pid)
             .fetch_optional(pool)
             .await?;
-    Ok(r.map(|(id, name, d)| (id, name.unwrap_or_default(), d)))
+    Ok(r.map(|(id, name, d)| (id, name.0.unwrap_or_default(), d)))
 }
 
 /// `avatar.duel_deck`: `chara_card_decks[current_deck]`.
@@ -1726,7 +1726,7 @@ impl Service for WatchServer {
                 tracing::info!("<UID:{uid}> WatchServer : KeepAlive!");
             }
             Request::CsWatchStart { u_id } => {
-                let u = String::from_utf8_lossy(&u_id).into_owned();
+                let u = crate::db::player::text(&u_id);
                 let mut out = Vec::new();
                 let r = self.cs_watch_start(ctx.id, uid, &u, &mut out).await;
                 for f in out {

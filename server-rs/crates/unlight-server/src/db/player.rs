@@ -50,9 +50,10 @@ const NOTICE_TYPE_COMEBKED_SUCC: i64 = 12;
 const COLUMNS: &str = "id, name, email, salt, verifier, role, state, login_at, logout_at, total_time, \
      last_ip, penalty, session_key, tutorial, server_type, created_at, updated_at";
 
-/// Ruby strings arrive as raw bytes; Sequel stored them as SQLite text.
+/// Ruby strings arrive as raw bytes; Sequel stored them as SQLite text. Invalid UTF-8 is kept
+/// (`unlight_protocol::rawstr`).
 pub fn text(b: &[u8]) -> String {
-    String::from_utf8_lossy(b).into_owned()
+    unlight_protocol::rawstr::encode(b)
 }
 
 impl Player {

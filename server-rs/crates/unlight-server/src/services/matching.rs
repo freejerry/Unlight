@@ -310,12 +310,12 @@ async fn current_avatar_id(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option
 }
 
 async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<AvatarSnap>> {
-    let r: Option<(i64, Option<String>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> =
+    let r: Option<(i64, crate::db::RawText, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT id, name, level, point, win, lose, draw FROM avatars WHERE id = ?")
             .bind(aid)
             .fetch_optional(pool)
             .await?;
-    Ok(r.map(|(id, name, level, point, win, lose, draw)| AvatarSnap { id: Some(id), name, level, point, win, lose, draw }))
+    Ok(r.map(|(id, name, level, point, win, lose, draw)| AvatarSnap { id: Some(id), name: name.0, level, point, win, lose, draw }))
 }
 
 /// `chara_card_decks[current_deck]` of a freshly read avatar.
@@ -1529,7 +1529,7 @@ impl MatchServer {
                         .await?
                 }
                 Request::CsRoomJoin { room_id } => {
-                    let room_id = String::from_utf8_lossy(&room_id).into_owned();
+                    let room_id = crate::db::player::text(&room_id);
                     Self::set_match(&mut st, pid, Some(&room_id));
                     match st.rooms.map.get(&room_id).map(Room::is_cpu) {
                         None => {
@@ -1542,7 +1542,7 @@ impl MatchServer {
                 }
                 Request::CsRoomExit => self.room_exit(&mut st, &mut out, pid).await?,
                 Request::CsRoomDelete { room_id } => {
-                    let room_id = String::from_utf8_lossy(&room_id).into_owned();
+                    let room_id = crate::db::player::text(&room_id);
                     tracing::info!("<UID:{uid}>MatchServer: [cs_room_delete] id:{room_id}");
                     if st.channel.is_some() && st.rooms.map.contains_key(&room_id) {
                         if Self::match_id(&st, pid).as_deref() == Some(room_id.as_str()) {

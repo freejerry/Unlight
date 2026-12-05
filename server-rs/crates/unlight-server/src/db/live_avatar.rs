@@ -44,6 +44,7 @@ const PAYMENT_LOG_STATE_PAYED: i64 = 1;
 #[derive(Debug, Clone, FromRow)]
 pub struct Row {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
     pub gems: Option<i64>,
@@ -84,6 +85,7 @@ const COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, r
 #[derive(Debug, Clone, FromRow)]
 pub struct DeckRow {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub level: Option<i64>,
     pub exp: Option<i64>,
@@ -172,6 +174,8 @@ pub struct LiveAvatar {
     pub(crate) last_check_time: Option<chrono::NaiveDateTime>,
     /// `@present_has_received` of the Clamps event.
     pub(crate) present_has_received: bool,
+    /// No `@event` (regist_avatar_event never ran): avatar events are dropped.
+    pub(crate) events_off: bool,
     /// The lobby character script being played.
     pub(crate) lobby_script: crate::db::scenario::LobbyScript,
 }
@@ -189,6 +193,7 @@ impl LiveAvatar {
             ach,
             last_check_time: None,
             present_has_received: false,
+            events_off: false,
             lobby_script: Default::default(),
         }))
     }
@@ -254,6 +259,7 @@ impl LiveAvatar {
         if cols.is_empty() {
             return Ok(());
         }
+        crate::db::avatar_name_check(self.row.name.as_deref())?;
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
         let sql = format!("UPDATE avatars SET {}, updated_at = ? WHERE id = ?", set.join(", "));
         let mut q = sqlx::query(&sql);
@@ -320,8 +326,8 @@ impl LiveAvatar {
             let d = &mut self.decks.as_mut().unwrap()[index as usize];
             if d.name.as_deref() != Some(name) {
                 d.name = Some(name.to_string());
-                sqlx::query("UPDATE chara_card_decks SET name = ?, updated_at = ? WHERE id = ?")
-                    .bind(name)
+                sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
+                    .bind(crate::db::raw(name))
                     .bind(time::format(time::now()))
                     .bind(d.id)
                     .execute(&self.pool)

@@ -229,6 +229,9 @@ impl LobbyServer {
     /// Send the avatar events the Lobby controller listens to.
     fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
         let u = |v: i64| v as u32;
+        if av.events_off {
+            av.ach.events.clear();
+        }
         for ev in av.ach.events.drain(..) {
             ctx.send(match ev {
                 AchEvent::Clear([id, t, i, n, s]) => send::sc_achievement_clear(u(id), u(t), u(i), u(n), u(s)),
@@ -761,9 +764,15 @@ impl LobbyServer {
             anyhow::bail!("create_avatar: no avatar")
         };
         let av = conn.avatar.insert(av);
-        regist::rookie_present(av, &cards).await?;
-        // The presents went to an avatar whose events were not registered yet.
+        let r = regist::rookie_present(av, &cards).await;
+        // The presents went to an avatar whose events were not registered yet. When they raise
+        // (an invalid UTF-8 name fails the first save), regist_avatar_event never runs and the
+        // avatar stays without events for the session (`no_event` is left set).
         av.ach.events.clear();
+        if r.is_err() {
+            av.events_off = true;
+        }
+        r?;
         ctx.send(send::sc_create_avatar_success(true));
         if let Some(mut st) = AvatarState::load(pool, av.id()).await? {
             let info = st.info_set(pool).await?;

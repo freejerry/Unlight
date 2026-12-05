@@ -120,6 +120,51 @@ pub async fn ensure_model(conn: &mut sqlx::SqliteConnection, m: &serde_json::Val
     Ok(())
 }
 
+/// Client text as the bytes Ruby stored (`unlight_protocol::rawstr`); bind it as `CAST(? AS TEXT)`.
+pub fn raw(s: &str) -> Vec<u8> {
+    unlight_protocol::rawstr::decode(s.as_bytes()).into_owned()
+}
+
+/// A text column that may hold invalid UTF-8 (stored from a client string), read into a `String`
+/// with `unlight_protocol::rawstr`. Use as `#[sqlx(try_from = "RawText")]` on an `Option<String>`.
+pub struct RawText(pub Option<String>);
+
+impl sqlx::Type<sqlx::Sqlite> for RawText {
+    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
+        <String as sqlx::Type<sqlx::Sqlite>>::type_info()
+    }
+    fn compatible(_: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        true
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for RawText {
+    fn decode(v: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        if sqlx::ValueRef::is_null(&v) {
+            return Ok(RawText(None));
+        }
+        let b = <&[u8] as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+        Ok(RawText(Some(unlight_protocol::rawstr::encode(b))))
+    }
+}
+
+impl From<RawText> for Option<String> {
+    fn from(r: RawText) -> Self {
+        r.0
+    }
+}
+
+/// `Avatar#save_changes` validates `uniqueness_of :name`, writing the name read from the database
+/// (tagged UTF-8) into the SQL; the sqlite3 adapter's quote raises on invalid UTF-8.
+pub fn avatar_name_check(name: Option<&str>) -> sqlx::Result<()> {
+    if let Some(n) = name {
+        if std::str::from_utf8(&raw(n)).is_err() {
+            return Err(sqlx::Error::Protocol("invalid byte sequence in UTF-8".into()));
+        }
+    }
+    Ok(())
+}
+
 /// Sequel writes strings into the SQL as literals; SQLite stops reading the
 /// statement at a NUL byte and raises `unrecognized token: "'"`. Call this
 /// where the original's first query carrying `s` runs.

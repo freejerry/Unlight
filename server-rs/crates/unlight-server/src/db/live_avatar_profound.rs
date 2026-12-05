@@ -536,7 +536,8 @@ impl LiveAvatar {
             friend_pl_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
             border.format("%Y-%m-%d %H:%M:%S")
         );
-        let avatars: Vec<(i64, Option<String>)> = sqlx::query_as(&sql).fetch_all(&pool).await?;
+        let avatars: Vec<(i64, Option<String>)> =
+            sqlx::query_as::<_, (i64, crate::db::RawText)>(&sql).fetch_all(&pool).await?.into_iter().map(|(i, n)| (i, n.0)).collect();
         if avatars.is_empty() {
             return Ok(ret);
         }

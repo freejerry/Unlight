@@ -186,6 +186,9 @@ impl Writer {
     }
 
     pub fn string(&mut self, size: u32, v: &[u8]) {
+        // Strings the server sends go out as the original bytes (`crate::rawstr`).
+        let d = if self.side == Side::Send { crate::rawstr::decode(v) } else { std::borrow::Cow::Borrowed(v) };
+        let v: &[u8] = &d;
         if size == 0 {
             self.prefix(v.len());
         }
