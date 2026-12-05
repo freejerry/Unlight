@@ -1058,7 +1058,23 @@ function refanHand(cards, count, opponent, signal) {
   return motion.length ? Promise.all(motion) : wait(duration, signal);
 }
 
-async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount, cardValues = [] }) {
+async function revealHandBatch(hands, step, signal, options) {
+  const { onDeal, covered, opponentCount, newOpponentCount, cardValues = [], audience } = options;
+  const dealCount = step.cards.length + step.opponentDrawCount;
+  if (audience && step.command === 90 && dealCount > 1) {
+    // WatchServer queues one command for each SC60 card. Finish its entrance and hand movement before dealing another.
+    const metadata = new Map();
+    let dealtToOpponent = newOpponentCount - step.opponentDrawCount;
+    for (let index = 0; index < dealCount && !signal.aborted; index += 1) {
+      const card = step.cards[index];
+      const opponentDrawCount = card ? 0 : 1;
+      dealtToOpponent += opponentDrawCount;
+      const part = { ...step, cards: card ? [card] : [], opponentDrawCount };
+      const definitions = await revealHandBatch(hands, part, signal, { ...options, newOpponentCount: dealtToOpponent });
+      for (const [id, definition] of definitions) metadata.set(id, definition);
+    }
+    return metadata;
+  }
   // Duel.specialEventCardDealEvent raises the same event deal as the turn's event refill.
   const eventCards = isEventRefill(step.command) || step.command === 90;
   // DuelTable.stealDealHandler: a stolen card flies from the other hand, not from the deck.
@@ -3967,7 +3983,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           battle.dataset.extraDealSequence = String(step.sequence);
           markExtraDeal(key, 'dealing');
           const metadata = await revealHandBatch(hands, step, drawing.signal, {
-            onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
+            audience, onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
             cardValues: latest.cardValues,
           });
           if (live()) {
@@ -4317,7 +4333,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       } else {
         current.newOpponentCount += step.opponentDrawCount;
         const metadata = await revealHandBatch(hands, step, drawSignal, {
-          onDeal: deck.deal, covered, opponentCount: source.opponentCountBefore, newOpponentCount: current.newOpponentCount,
+          audience, onDeal: deck.deal, covered, opponentCount: source.opponentCountBefore, newOpponentCount: current.newOpponentCount,
           cardValues: latest.cardValues,
         });
         if (live()) for (const [id, definition] of metadata) current.metadata.set(id, definition);
@@ -4433,7 +4449,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         }
         markExtraDeal(exchangeKey, 'dealing');
         const metadata = await revealHandBatch(hands, step, drawSignal, {
-          onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
+          audience, onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
           cardValues: latest.cardValues,
         });
         if (live()) move.attach(metadata);
