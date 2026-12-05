@@ -1163,7 +1163,8 @@ export function mountLobbyDeck(host, {
         else cardTile(binder, row, x, y, copies, draftBinderCard);
       }
       pageLabel.textContent = `${page + 1}/${count}`;
-      backPage.disabled = nextPage.disabled = count < 2;
+      // BG.binderPrev/binderNext stay live SimpleButtons on a single page (hand cursor and over skin); a turn is a no-op.
+      binder.dataset.pages = String(count);
       filter.hidden = search.hidden = category !== 'character';
       characterParameters.hidden = characterDetails.hidden = slotBrowse;
       slotDetails.hidden = !slotBrowse;
@@ -1686,7 +1687,7 @@ export function mountLobbyDeck(host, {
       paintDeck(delta);
     }
     function turnPage(delta) {
-      if (busy()) return;
+      if (busy() || binder.dataset.pages === '1') return;
       paintBinder(delta);
     }
     function changeCategory(key) {
@@ -1732,7 +1733,7 @@ export function mountLobbyDeck(host, {
       paintBinder();
     });
     listen(binder, 'wheel', event => {
-      if (backPage.disabled || !event.deltaY) return;
+      if (binder.dataset.pages === '1' || !event.deltaY) return;
       event.preventDefault();
       turnPage(Math.sign(event.deltaY));
     });

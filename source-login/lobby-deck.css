@@ -103,6 +103,8 @@
 }
 
 .lobby-deck-card:disabled, .lobby-deck-art-button:disabled { cursor: default; }
+/* Binder and deck cards are plain clips without buttonMode, so Flash keeps the arrow over them. */
+.lobby-deck-card { cursor: default; }
 .lobby-deck-art-button:focus-visible, .lobby-deck-card:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
 .lobby-deck-art-button > [data-skin="over"] { visibility: hidden; }
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="over"] { visibility: visible; }
