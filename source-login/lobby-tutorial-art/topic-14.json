@@ -229,6 +229,11 @@
       },
       "choices": [
         {
+          "button": "binder",
+          "fromFrame": 105,
+          "toFrame": 106
+        },
+        {
           "button": "synthesis",
           "fromFrame": 107,
           "pointerBeforeEnabled": true,
@@ -1504,6 +1509,58 @@
         18.95
       ]
     },
+    "binder": {
+      "up": {
+        "file": "comp-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "comp-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "hoverOnly": true,
+      "depth": 14,
+      "hit": [
+        568.05,
+        107,
+        161.95,
+        18.95
+      ]
+    },
     "action-56": {
       "up": {
         "file": "comp-action-56-up.png",
@@ -1851,7 +1908,7 @@
     "comp-play-57-94.webp": "560d2662e5f957bd1b57013cfd8a60ee5058aaa1d34b5896eb23a28c7260c0a2",
     "comp-stop-94.webp": "fe8c3bf4131f19c45a3e34ed65eab2d8f67e6478c0c3a8b3b7e3125ff32ef905",
     "comp-hold-65-94.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
-    "comp-play-95-116.webp": "5148183ad4a90f8dd2e65a1872107d99e8ce89cf8ebda1736b3970e159d10284",
+    "comp-play-95-116.webp": "1becb9063b3819d0654782d51ba70db1b0a73d753efbc68c09579d829ed7bcd4",
     "comp-play-109-116.webp": "1ee7154a5404f9076cc68c3555506b62602d54592bd56f965caa0dc885a93bdc",
     "comp-stop-116.webp": "5ef9e765d6a6f3e020dc418d7a69a5ec4e2fd74a833e87d161ff27142809f562",
     "comp-play-117-149.webp": "5c2b5e3ea9bd7ee486404713d568e6ca23f127ea9adf7dd338a2d9073e03472a",

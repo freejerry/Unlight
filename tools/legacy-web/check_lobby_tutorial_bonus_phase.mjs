@@ -473,8 +473,22 @@ for (const {name, topic, intro, start, from, enabled, stop, button, branch} of e
         await run.advance();
       }
     }
+    if (topic === 14) {
+      const { button: binder } = run.choice('binder');
+      await run.stopAt(start, (104 - start) * 1000 / 24 + .1);
+      assert.equal(binder.hidden, true);
+      for (const frame of [105, 106]) {
+        await run.stopAt(start, (frame - start) * 1000 / 24 + .1);
+        assert.equal(binder.hidden, false);
+        assert.equal(binder.style.pointerEvents, '');
+        assert.equal(binder.getAttribute('aria-hidden'), 'true');
+        assert.equal(binder.events.click, undefined);
+      }
+    }
     await run.stopAt(start, (from - start) * 1000 / 24 + .1);
-    for (const choice of film.segments.find(segment => segment.startFrame === start).choices) {
+    if (topic === 14) assert.equal(run.choice('binder').button.hidden, true);
+    const menu = film.segments.find(segment => segment.startFrame === start);
+    for (const choice of menu.choices.filter(entry => entry.fromFrame === from)) {
       const { button: early } = run.choice(choice.button);
       assert.equal(early.style.cursor, 'pointer');
       assert.equal(early.getAttribute('aria-disabled'), 'true');

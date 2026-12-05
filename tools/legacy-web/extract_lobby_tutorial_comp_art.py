@@ -35,6 +35,7 @@ STOPS = (35, 56, 94, 116, 149, 171, 227, 255, 271, 299, 324, 376, 404, 429, 445,
          484, 508, 524, 548, 603, 636, 652, 668)
 EXIT_ID, EXIT_DEPTH, CUE_ID, CONTINUE_ID, CONTINUE_DEPTH = 17, 37, 36, 29, 43
 MENU_ID, MENU_PULSE_ID = 79, 77
+BINDER_FRAME, BINDER_DEPTH = 105, 14
 MENU_FRAME, MENU_ENABLED, MENU_STOP = 107, 114, 116
 MENU_PULSE_RECORD = bytes.fromhex('01 4d 00 02 00 0c a2 80 04')
 MENU = {
@@ -166,7 +167,7 @@ def preserve_indexed_opacity(authored):
 
 def detached(row):
     return row.get('symbol') == CUE_ID or (
-        row.get('symbol') == MENU_ID and row['placed'] >= MENU_FRAME
+        row.get('symbol') == MENU_ID and row['placed'] >= BINDER_FRAME
     )
 
 
@@ -268,6 +269,12 @@ def menu_controls(source, definitions, java, scratch, output, files, display):
                     (round((hit[0] - .05) * 20), round(hit[1] * 20))):
                 raise ValueError(f'Unexpected original Weapon Synthesis option {name} at frame {frame}')
         result[name] = art | dict(label=label, depth=depth, hit=hit)
+    # go_binder is a separate occurrence of the same SimpleButton, with no click handler.
+    for frame in range(BINDER_FRAME, MENU_FRAME):
+        row = display[frame][BINDER_DEPTH]
+        if (row['symbol'], row['placed'], row['matrix'][2]) != (MENU_ID, BINDER_FRAME, (11360, 2140)):
+            raise ValueError(f'Unexpected original Weapon Synthesis binder control at frame {frame}')
+    result['binder'] = art | dict(hoverOnly=True, depth=BINDER_DEPTH, hit=result['synthesis']['hit'])
     return result
 
 
@@ -460,7 +467,8 @@ def extract(source, ffdec, output, scratch):
             choices = [dict(button=name, fromFrame=MENU_FRAME, pointerBeforeEnabled=True,
                             enabledFromFrame=MENU_ENABLED, targetFrame=spec[3])
                        for name, spec in MENU.items()]
-            segment['choices'] = choices
+            binder = dict(button='binder', fromFrame=BINDER_FRAME, toFrame=MENU_FRAME - 1)
+            segment['choices'] = [binder, *choices]
             return_segment = segment | dict(startFrame=LABELS['root'], motion=alternate,
                                             choices=[choice | dict(fromFrame=LABELS['root']) for choice in choices])
         elif stop in ACTIONS:
