@@ -34,6 +34,7 @@
 | D21 | 欄位不足 | Raid／Game／RaidData `cs_avatar_use_item`、RaidData `cs_request_profound_hash`（空內容或 int 少一位元組），RaidData／RaidChat `cs_update_boss_hp`、Match `cs_create_room`（最後一個欄位少一位元組） | 缺的欄位變成 `nil` 照樣執行，回 `sc_error_no`（72、109、3）或 `sc_update_boss_hp(prf_id, 0)` | 整個命令忽略，不回覆（同 D3，這幾個命令在 0059eca 還沒照做） |
 | D22 | 快取重新整理 | Match `cs_add_quickmatch_list`、`cs_create_room`、加入房間（一般、CPU、CPU 快速比賽），之後同一連線的 `cs_achievement_clear_check` | 檢查行動力的 `duel_check_energy` 先呼叫 `Avatar#refresh`，清掉角色的關聯快取；下一次成就檢查從資料庫重讀成就清單，已過期而被移出角色的活動成就（例：288、429）不再出現 | `duel_check_energy` 只查 `avatars` 兩欄，沒有清掉 `Achievements` 的快取；下一次成就檢查仍列出這些成就（狀態 2） |
 | D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
+| D24 | 關機 | Auth 收到 SIGTERM（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
 
 ## 每一項的細節與重現
 
@@ -311,6 +312,18 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 第一次 `cs_achievement_clear_check` 裡 `check_time_over?` 把過期成就改成 `state=2`、`avatar_id=0`（移出這個角色），但快取裡的陣列還有這兩筆。中間沒有 refresh（例如換成 `cs_room_friend_check`）時兩邊都照快取回覆，一致。中間有上面任何一個命令時，原版第二次檢查重讀資料庫，`sc_update_achievement_info` 不含 288、429；Rust 仍列出它們（狀態 2）。
 - Rust `services/matching.rs` 的 `duel_check_energy` 只 `SELECT free_duel_count, energy`，沒有呼叫 `Achievements::refresh`（Lobby 的 `live_avatar.rs` 有這個機制，Match 沒用到）。6e5a283 也一樣，與 memcache 快取的修改無關。
 
+### D24 Auth 的 SIGTERM 關機處理（2ee927b）
+
+```
+./d24b.sh /tmp/fz/seed4.db 101 0-2 auth    # Auth 隨機序列後印出狀態不為 0 的玩家：執行中、TERM 之後、各自用關機後的資料庫重啟之後
+./d24c.sh 2                                # 接著用資料庫裡玩家 2 的 session_key 不經 Auth 直接協商進 Lobby
+```
+
+- 執行中三套相同：`2|1 3|1 4|1 210|2 211|2 212|2`（隨機序列裡 Auth 登入過、沒有走到登出的玩家）。
+- TERM 之後：兩份原版不變；Rust 全部為 0。原版 `ruby-auth.out` 有 `player.rb:287:in auth_off_all` → `authserver.rb:213:in exit_server` → `ulserver.rb:32:in block in setup` 的 `ThreadError: can't be called from trap context`（Ruby 2.0 起 trap 裡不能拿 Mutex；Sequel 的 dataset 快取要拿）。Lobby、Quest 等其他服務的 `exit_server` 逐一 `logout` 線上玩家是成功的（`d24.sh SNAPSHOT USER lobby|quest`：三套的 `logout_at` 都寫入），只有 Auth 的整表更新失敗。
+- 重啟後：原版 Auth 啟動時呼叫 `auth_off_all`，ST_AUTH 被清掉，但 `2|1 3|1 4|1`（ST_LOGIN）留著；Rust 沒有。`d24c.sh`：原版用舊 `session_key` 直接 `negotiation` 進 Lobby 成功（`nego_cert`、`login_cert`、登入獎勵…），Rust 失敗。
+- 這是原版在本環境 Ruby 2.7.8 下的實際行為；若以 Ruby 1.9（trap 內可用 Mutex）為準則兩邊一致。是否照做請改寫方決定。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -431,6 +444,10 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 好友操作同時發生（`socialrace.py`、`socialrace.sh`）：20 組玩家在 Lobby 同時操作，7 個階段：互相申請、同時確認、一方刪除一方封鎖、一方申請一方確認、互相封鎖、一方申請一方刪除、查好友。每個階段所有人用同一道屏障一起送出。哪一方先被處理是時序，兩份原版每組的結果也會不同，所以改比「每組（A 的回覆, B 的回覆）組合」：Rust 出現的每一種組合都在兩份原版出現過的組合之內（7 個階段都是），沒有原版不會產生的結果。
 - 觀戰中對戰一方斷線再重新登入（`droprun_alt.sh` 加 `FZ_WATCH=1`，`FZ_NEGO_KEEP_RNG=1`）：7 組，觀戰串流 7 組都一致（1 組兩份原版本身不同）；對戰串流有 2 組是自己的動作與斷線方 AI 代打動作的先後不同（每回合多重集相同，時序），其餘一致；資料庫一致。
 - 快速配對同時登記（`qmrace.py`、`qmrace.sh`，頻道 rule 4，快照 `qm.db` 讓 fz0100–fz0143 的 BP 各不相同，配對不受到達順序影響）：20 人同時 `cs_add_quickmatch_list`，等 45 秒讓配對計時器跑完。三套配成完全相同的 10 對（受牌組費用差 5 的限制，不是相鄰 BP 兩兩配）。每對裡誰開房、誰加入是登記先後（雜湊表插入順序，時序），兩份原版之間也會不同，所以只比配對結果。
+
+第十輪（rust-backend 56f0508，伺服器同 2ee927b）：
+
+- 時間邊界（`stack.sh` 的 `FZ_FAKETIME`：三套伺服器都掛 libfaketime，共用一個偏移檔，單調時鐘不動；`difffuzz.py` 的 `FZ_TIMEFILE`／`FZ_TIMETARGETS`：每名玩家開始前把時鐘跳到下一個目標前 20 秒）：目標為 2026-12-31 15:00 UTC（日本跨年）前後、2027-01-01 00:00 UTC、2027-01-03 15:00 與 01-04 00:00（跨週）、跨月、2028-02-28 15:00（閏年）。`run.sh tj1 seed4.db --seed 101 --players 0-39 --steps 60 --services lobby,data,quest,auth --exclude cs_draw_lot,cs_clamps_click`：40 名玩家只有隨機登入獎勵造成的不同（兩份原版彼此也不同）；資料庫差異除了登入獎勵的編號錯開，就是 `players.state`，查下去是 D24。
 
 ## 沒有涵蓋
 

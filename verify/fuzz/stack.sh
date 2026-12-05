@@ -18,19 +18,22 @@ if [ "$act" = down ]; then
   if [ "${side#rust}" = "$side" ]; then pkill -f "ruby .*$RSTAGE/src" ; else pkill -f "^[^ ]*unlight-server --service [a-z-]* --db $RSDIR/"; fi
   sleep 0.5; exit 0
 fi
+# FZ_FAKETIME=FILE: servers run under libfaketime with a shared offset file (+SECONDS), so a test can move every
+# server's clock at once (monotonic clocks are left alone)
+FTENV=""; [ -n "${FZ_FAKETIME:-}" ] && FTENV="LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAMP_FILE=$FZ_FAKETIME FAKETIME_CACHE_DURATION=1 FAKETIME_DONT_FAKE_MONOTONIC=1"
 if [ "${side#rust}" = "$side" ]; then
   cp "$snap" $RSTAGE/data/game_dev2.db; chan $RSTAGE/data/game_dev2.db $RBASE localhost
   rm -f $RSTAGE/bin/pids/*.log $RSTAGE/data/*_mysqldb.log*
   cd $RSTAGE/bin
   for s in $SVCS; do IFS=: read n o f <<<"$s"
-    nohup bundle exec ruby -rbundler/setup -roptparse -r/tmp/fz/blank.rb -r/tmp/fz/seedduel.rb $RSTAGE/src/$f -p $((RBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
+    env $FTENV nohup bundle exec ruby -rbundler/setup -roptparse -r/tmp/fz/blank.rb -r/tmp/fz/seedduel.rb $RSTAGE/src/$f -p $((RBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
   done
   base=$RBASE
 else
   pgrep -f "memcached .*-p $RSMC " >/dev/null || memcached -u root -p $RSMC -d; printf "flush_all\r\nquit\r\n" | nc -q1 127.0.0.1 $RSMC >/dev/null
   mkdir -p $RSDIR; cp "$snap" $RSDIR/game.db; chan $RSDIR/game.db $RSBASE ${FZ_RS_CH_HOST:-0.0.0.0}
   for s in $SVCS; do IFS=: read n o f <<<"$s"
-    env ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
+    env $FTENV ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
       nohup $RSBIN --service $n --db $RSDIR/game.db -p $((RSBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
   done
   base=$RSBASE

@@ -333,7 +333,7 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
         na, nb, nc = norm_msgs(service, ma), norm_msgs(service, mb), norm_msgs(service, mc)
         update_state(st, service, ma)
         if opts.cov:
-            opts.cov.write(json.dumps([service, cmd['name'], desc.split(':')[0], [m[0] for m in na]]) + '\n')
+            opts.cov.write(json.dumps([service, cmd['name'], desc.split(':')[0], [m[0] for m in na], args, payload.hex()], default=str) + '\n')
         ka, kb, kc = (na, oka, cla), (nb, okb, clb), (nc, okc, clc)
         nd_here = ka != kc
         nd_seen = nd_seen or nd_here
@@ -400,6 +400,15 @@ def main():
             user = 'fz%04d' % i
             service = random.Random(opts.seed * 7919 + i).choice(services)
             sseed = opts.seed * 100000 + i
+            if os.environ.get('FZ_TIMEFILE'):
+                # FZ_TIMEFILE / FZ_TIMETARGETS (epoch seconds, comma separated): before each player the servers'
+                # clock (libfaketime offset file, stack.sh FZ_FAKETIME) jumps to FZ_TIME_LEAD seconds before the
+                # next target, so the sequence runs across that boundary
+                tg = [int(x) for x in os.environ['FZ_TIMETARGETS'].split(',')]
+                target = tg[(i - lo) % len(tg)] - int(os.environ.get('FZ_TIME_LEAD', 20))
+                open(os.environ['FZ_TIMEFILE'], 'w').write('%+d\n' % int(target - time.time()))
+                time.sleep(1.5)
+                print('time', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(target)), flush=True)
             t0 = time.time()
             n = run_sequence(sseed, user, 'pw' + user, service, opts.steps, master, out, opts)
             total += n
