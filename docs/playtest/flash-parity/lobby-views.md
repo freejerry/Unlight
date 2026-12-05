@@ -43,7 +43,7 @@
 - 游標網格（2026-12-05）：Halo CheckBox 與 HSlider 在 Flash 是箭頭游標，新版原本是手形，已改；其餘 1,326 點一致。
 
 - 全域按鍵（2026-12-05）：`MainView.startTitle` 在 RELEASE 版從標題起監聽舞台 `KEY_DOWN`，F1 切換 `Option.help`（存入 `toolTip`、通知設定頁），F12 進全螢幕。新版原本都沒有，現在 F1 同樣切換提示設定並同步設定頁勾選框。F12 照 `fullScreenSourceRect` (0,0,760,680)：整頁全螢幕，以 CSS `zoom` 把 760×680 等比放大到螢幕較短的一邊、置中、其餘黑底，舞台右側 20 px 灰邊裁掉。縮放後瀏覽器的游標與方框座標是螢幕像素，新版以 `stage-zoom.js`（`stageRect`／`stagePoint`）集中換回舞台像素，提示、道具窗、確認窗、牌組拖曳與九宮格畫布都經過它。Flash 的 `FULL_SCREEN`（非 INTERACTIVE）不接受打字，新版全螢幕時也擋下文字輸入。1600×1360 視窗（放大 2 倍）實測大廳、道具頁、道具窗、牌組拖曳中的卡影與提示、建房窗與展開的選單，縮回一半後與一般模式逐點相同，只差文字反鋸齒。
-- Flex 按鈕游標（2026-12-05）：mx `Button`、`ComboBox`、`TabNavigator` 分頁、`TitleWindow` 關閉鈕與 `HSlider` 都沒有 `buttonMode`（Flex 只有 `LinkButton` 開啟），Flash 是箭頭。建房窗的 Ruffle 網格證實後，一併把登入鈕、各確認窗的 Yes／No、商店與道具確認、序號視窗（關閉、分頁、送出）、好友邀請（複製、關閉）、戰績分類選單、成就選單、搜索結果 OK 與時間滑桿、Raid 的 Flex 鈕、選單與關閉鈕改成箭頭。「Create New Account」是 `LinkButton`，維持手形。
+- Flex 按鈕游標（2026-12-05）：mx `Button`、`ComboBox`、`TabNavigator` 分頁、`TitleWindow` 關閉鈕與 `HSlider` 都沒有 `buttonMode`（Flex 只有 `LinkButton` 開啟），Flash 是箭頭。建房窗的 Ruffle 網格證實後，一併把登入鈕、各確認窗的 Yes／No、商店與道具確認、序號視窗（關閉、分頁、送出）、好友邀請（複製、關閉）、戰績分類選單、成就選單、搜索結果 OK 與時間滑桿、Raid 的 Flex 鈕、選單與關閉鈕改成箭頭。「Create New Account」是 `LinkButton`，維持手形。之後以 Ruffle 逐點比對：序號視窗 315 點一致；戰績視窗 783 點中，各列的技能皮是 SimpleButton（手形），`AchievementClip` 兩個 Label 只擴大點擊範圍、不是手形，所以最後一列下方與皮右側是箭頭。新版原本整個 Label 範圍都是手形，現在點擊範圍不變、只在各列的皮上是手形，與 Flash 一致（只差 Ruffle 的 1 px 右偏）。
 
 ## 牌組
 

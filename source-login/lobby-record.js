@@ -391,6 +391,9 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         // _endTime (x 415, 355 wide), so a press right of the deadline or on the next row's upper half still picks it.
         const hit = add(button, 'span', null, 'lobby-record-row-hit');
         place(hit, 34 - hitX, -hitY, 736, 28);
+        const [left, top, right, bottom] = [hitX - 34, hitY, hitX - 34 + rowModel.hit[2], hitY + rowModel.hit[3]];
+        hit.style.clipPath = `polygon(evenodd, 0 0, 736px 0, 736px 28px, 0 28px, 0 0, ${left}px ${top}px, ${right}px ${top}px, `
+          + `${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
         const name = add(button, 'span', null, 'lobby-record-row-name');
         place(name, 34 - hitX, -hitY, 355, 16);
         name.textContent = displayText(entry.caption);

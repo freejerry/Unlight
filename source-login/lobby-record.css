@@ -100,7 +100,9 @@
   pointer-events: none;
 }
 
-.lobby-record-row > .lobby-record-row-hit { pointer-events: auto; }
+/* The Labels widen the clip's click area but are not its button skin: past the skin (below the last row) Flash keeps
+   the arrow, while over any row's skin it shows the hand (Ruffle grid 2026-12-05). The hit leaves its own skin out. */
+.lobby-record-row > .lobby-record-row-hit { pointer-events: auto; cursor: default; }
 
 .lobby-record-red { color: #f00; }
 
