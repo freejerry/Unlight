@@ -43,3 +43,8 @@
 - `termcmp.sh`: SIGTERM each service (match, game, quest, raid-data, lobby, auth) on both stacks while cq is logged in,
   then compare databases. Ruby 2.7 ends at the first database access inside the TERM trap (Sequel mutex ThreadError);
   Rust copies this with `db::set_in_trap` (D24/D25). 2026-12-05: all six identical, channels.state stays 0 on both.
+- `repfz.py SEED [SERVICES]`: every command with plausible values sent REP=3 times back to back (PACE=0.05).
+  2026-12-05 seeds 1, 2 (78 batches each): all replies and tables identical.
+- `../frame/rawframe.py RUBYPORT RUSTPORT [CASES]`: raw client framing on Auth (split frames, length 0/1, missing
+  newline, 15000/20000-byte bodies, invalid command numbers up to the ErrorMAX disconnect, 4000 keep-alives in one
+  write). 24 cases, raw reply bytes and close state identical. `len1_then_ka` ends both reactors (stage goes down).
