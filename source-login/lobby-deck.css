@@ -52,7 +52,7 @@
 #lobby-deck-controls { z-index: 4; pointer-events: none; }
 #lobby-deck-avatar-layer { z-index: 4; }
 
-#lobby-deck-view[data-combine-open="true"] :is(#lobby-deck-binder, #lobby-deck-party, #lobby-deck-details),
+#lobby-deck-view[data-combine-open="true"] :is(#lobby-deck-binder, #lobby-deck-party, #lobby-deck-details, #lobby-deck-name),
 #lobby-deck-view[data-combine-open="true"] #lobby-deck-controls > :not(#lobby-deck-back, .lobby-deck-tab) {
   visibility: hidden;
 }

@@ -401,8 +401,9 @@ export function mountLobbyDeckCombine(view, {
     ]) {
       const skin = { file: `../lobby-deck-art/${file}`, x, y: 424, width: 16, height: 16 };
       const button = control(binder, `binder-page-${direction < 0 ? 'previous' : 'next'}`, description, { up: skin });
-      button.disabled = pageCount < 2;
-      listen(button, 'click', () => { playBackClick(); goToPage((page + direction + pageCount) % pageCount); });
+      // The same BG.binderPrev/binderNext SimpleButtons as the deck binder: live on a single page (hand cursor and over
+      // skin), and DeckEditView's handlers only change the page, with no sound.
+      listen(button, 'click', () => { if (pageCount > 1) goToPage((page + direction + pageCount) % pageCount); });
     }
     label(binder, `${page + 1}/${pageCount}`, 258, 424, 60, 18, 'lobby-deck-combine-page');
     label(binder, '排列', 124, 424, 48, 18, 'lobby-deck-combine-sort-caption');
