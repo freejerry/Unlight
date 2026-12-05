@@ -1,4 +1,20 @@
+/* HelpPanel's CheckBox labels: minchoB (wt004.ttf), cut by extract_lobby_hint_font.py --option. */
+@font-face {
+  font-family: "Unlight Option Mincho";
+  src: url("./option-art/help-mincho.woff") format("woff");
+  font-display: swap;
+}
+
 .source-options {
+  --box-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b7babc' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%235b5d5e' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-up-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b7babc' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%235b5d5e' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --box-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-over-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --box-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-down-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --thumb-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23919999' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23484c4c' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
   position: absolute;
   inset: 0;
   isolation: isolate;
@@ -65,38 +81,42 @@
   gap: 4px;
 }
 
+/* CheckBox with styleName LoginLabel (white, letterSpacing 1) and fontSize 12 / minchoB set in HelpPanel. The
+   Button type selector of UL.css also reaches CheckBox: the label turns #660000 while pressed (textSelectedColor) and
+   stays white on roll-over (textRollOverColor). */
 .options-check {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   min-height: 16px;
+  padding-top: 1px;
   color: #fff;
-  font: 12px/10px var(--interface-font);
-  letter-spacing: 2px;
+  font: 12px/10px "Unlight Option Mincho", var(--interface-font);
+  letter-spacing: 1px;
   cursor: pointer;
 }
 
+.options-check:active { color: #660000; }
+
+/* mx.skins.halo.CheckBoxIcon (14 x 14): global borderColor #B7BABC, fillColors and fillAlphas, highlightAlphas 0.3/0,
+   iconColor #2B333C; roll-over and press use the Application themeColor #FF0000. The fills are translucent, so the
+   panel shows through as in Flash. */
 .options-check input {
-  display: grid;
-  place-content: center;
   appearance: none;
   width: 14px;
   height: 14px;
   margin: 1px 0 0;
-  border: 1px solid #75808b;
-  border-radius: 2px;
-  background: linear-gradient(#f2f3f5, #a6afb9);
+  border: 0;
+  border-radius: 0;
+  background: var(--box-up);
   cursor: pointer;
 }
 
-.options-check input:checked::after {
-  width: 8px;
-  height: 5px;
-  border: solid #2b333c;
-  border-width: 0 0 2px 2px;
-  transform: translateY(-1px) rotate(-45deg);
-  content: "";
-}
+.options-check input:checked { background: var(--box-up-on); }
+.options-check:hover input { background: var(--box-over); }
+.options-check:hover input:checked { background: var(--box-over-on); }
+.options-check:active input { background: var(--box-down); }
+.options-check:active input:checked { background: var(--box-down-on); }
 
 .options-volume-fields {
   position: absolute;
@@ -140,18 +160,26 @@
 }
 
 .option-ticks {
-  top: 37px;
+  top: 38px;
   height: 3px;
   border-right: 1px solid #6f7777;
   background: repeating-linear-gradient(to right, #6f7777 0 1px, transparent 1px 10%);
 }
 
+/* SliderTrackSkin: a #484C4C (borderColor -50) top edge that runs one pixel past the right end, a trackColors row at
+   alpha 0.1 and a #919999 bottom row. SliderHighlightSkin paints themeColor at 0.7 and 0.4 over the middle row and
+   solid on the bottom one. */
 .option-rail {
-  top: 46px;
-  height: 2px;
+  top: 45px;
+  right: 5px;
+  height: 3px;
   background:
-    linear-gradient(#d90b11, #f00006) left top / var(--option-volume, 50%) 100% no-repeat,
-    linear-gradient(#919999, #e7e7e7);
+    linear-gradient(#f00, #f00) 0 2px / var(--option-volume, 50%) 1px no-repeat,
+    linear-gradient(rgb(255 0 0 / .82), rgb(255 0 0 / .82)) 0 1px / var(--option-volume, 50%) 1px no-repeat,
+    linear-gradient(#919999, #919999) 0 2px / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(rgb(231 231 231 / .1), rgb(231 231 231 / .1)) 0 1px / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(#484c4c, #484c4c) 1px 0 / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(#484c4c, #484c4c) 100% 1px / 1px 1px no-repeat;
 }
 
 .option-volume input {
@@ -167,24 +195,31 @@
 }
 
 .option-volume input::-webkit-slider-runnable-track { height: 24px; }
+/* SliderThumbSkin.drawThumbState (12 x 12): white backing at 0.6, a #919999 to #484C4C border ring and the
+   translucent fill; roll-over and press take the red theme colours. */
 .option-volume input::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
   height: 12px;
-  margin-top: 11px;
-  background: linear-gradient(#dae0e7, #b6bcc5);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  margin-top: 10px;
+  background: var(--thumb-up);
 }
+
+.option-volume input:hover::-webkit-slider-thumb { background: var(--thumb-over); }
+.option-volume input:active::-webkit-slider-thumb { background: var(--thumb-down); }
 
 .option-volume input::-moz-range-track { height: 24px; background: transparent; }
 .option-volume input::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border: 0;
-  background: linear-gradient(#dae0e7, #b6bcc5);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  transform: translateY(5px);
+  border-radius: 0;
+  background: var(--thumb-up);
+  transform: translateY(4px);
 }
+
+.option-volume input:hover::-moz-range-thumb { background: var(--thumb-over); }
+.option-volume input:active::-moz-range-thumb { background: var(--thumb-down); }
 
 #options-back {
   position: absolute;
@@ -229,5 +264,5 @@
 
 @media (forced-colors: active) {
   .options-check input, .option-volume input { appearance: auto; }
-  .options-check input:checked::after, .option-ticks, .option-rail { display: none; }
+  .option-ticks, .option-rail { display: none; }
 }

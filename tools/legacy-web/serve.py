@@ -1293,9 +1293,10 @@ def create_app(
             for artifact in sorted(invite_art.glob("*")):
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/lobby-friend-invite-art/{artifact.name}", serve_file(artifact))
-            for name in ("background.jpg", "back.png", "back-over.png"):
+            for name in ("background.jpg", "back.png", "back-over.png", "help-mincho.woff"):
                 filename = f"option-art/{name}"
-                app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
+                headers = {"Content-Type": "font/woff"} if name.endswith(".woff") else None
+                app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename, headers))
             quest_art = SOURCE_LOGIN_ROOT / "quest-art"
             for document in ("sources.json", "worlds.json"):
                 app.router.add_get(f"/source-login/quest-art/{document}", serve_file(quest_art / document))

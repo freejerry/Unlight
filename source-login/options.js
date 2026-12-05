@@ -27,7 +27,7 @@ const layout = `
           <div class="option-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
           <div class="option-ticks" aria-hidden="true"></div>
           <div class="option-rail" aria-hidden="true"></div>
-          <input id="option-${key}" name="${key}" type="range" min="0" max="100" step="1">
+          <input id="option-${key}" name="${key}" type="range" min="0" max="100" step="any">
         </div>`).join('')}
       </div>
     </section>
@@ -41,6 +41,25 @@ const layout = `
     <button id="options-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog"></button>
   </section>`;
 
+// HSlider width 200 with a 12 px thumb: the track starts 6 px in and is 188 px wide.
+const TRACK_WIDTH = 188;
+
+/**
+ * SliderThumb.keyDownHandler for a horizontal slider without snapInterval: Left and Right move the thumb one pixel,
+ * Home and End go to the ends, and the keys a vertical slider uses do nothing. Returns the new value, null for a key
+ * the slider swallows without moving, or undefined for keys it leaves alone.
+ */
+export function flexSliderKey(value, key) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return 100;
+  if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(key)) return null;
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return undefined;
+  // getXFromValue, then moveXPos clamps to the track and getValueFromX snaps within 0.002 of either end.
+  const x = Math.max(0, Math.min(TRACK_WIDTH, value * TRACK_WIDTH / 100 + (key === 'ArrowLeft' ? -1 : 1)));
+  const next = x * 100 / TRACK_WIDTH;
+  return next <= .002 ? 0 : 100 - next <= .002 ? 100 : next;
+}
+
 export function mountOptions(host, { session, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -50,12 +69,20 @@ export function mountOptions(host, { session, onBack, onFriendSearchInvalid, onF
   mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, idPrefix: 'options' });
 
   const controls = view.querySelectorAll('#options-help input, #options-sound input');
+  // The input serializes its value to about 14 digits; the Flex slider's Number is kept here.
+  const exact = new WeakMap();
+  const place = (control, value) => {
+    exact.set(control, value);
+    control.valueAsNumber = value;
+    control.closest('.option-volume').style.setProperty('--option-volume', `${value}%`);
+  };
   const paint = preferences => {
     for (const control of controls) {
       const value = preferences[control.name];
       if (control.type === 'range') {
-        control.valueAsNumber = value;
-        control.closest('.option-volume').style.setProperty('--option-volume', `${value}%`);
+        // The Flex slider keeps its Number value; Option stores it as an int, so a stored value that already
+        // matches the thumb leaves the thumb where it is.
+        if (Math.trunc(exact.get(control) ?? NaN) !== value) place(control, value);
       } else {
         control.checked = value;
       }
@@ -66,7 +93,22 @@ export function mountOptions(host, { session, onBack, onFriendSearchInvalid, onF
   for (const control of controls) {
     const isRange = control.type === 'range';
     control.addEventListener(isRange ? 'input' : 'change', () => {
-      setPreference(control.name, isRange ? control.valueAsNumber : control.checked);
+      if (isRange) {
+        // A pointer drag sets the input itself; a key step already stored its exact value.
+        if (!(Math.abs(exact.get(control) - control.valueAsNumber) <= 1e-9)) exact.set(control, control.valueAsNumber);
+        control.closest('.option-volume').style.setProperty('--option-volume', `${exact.get(control)}%`);
+      }
+      // SoundPanel hands SliderEvent.value (a Number) to Option's int setters, which truncate it.
+      setPreference(control.name, isRange ? Math.trunc(exact.get(control)) : control.checked);
+    }, { signal });
+    if (isRange) control.addEventListener('keydown', event => {
+      const value = exact.get(control) ?? control.valueAsNumber;
+      const step = flexSliderKey(value, event.key);
+      if (step === undefined) return;
+      event.preventDefault();
+      if (step === null || step === value) return;
+      place(control, step);
+      control.dispatchEvent(new Event('input', { bubbles: true }));
     }, { signal });
   }
 

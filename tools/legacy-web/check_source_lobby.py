@@ -724,9 +724,10 @@ def check_avatar_assets(responses, parts, favorite_id, favorite_image):
     expected_art.update(hover_path + frames[state] for frames in buttons.values() for state in ("up", "over"))
     assert {symbol for symbol, frames in buttons.items() if frames.get("animation")} == LOBBY_HOVER_TIMELINES.keys()
     expected_art.update(hover_path + buttons[symbol]["animation"]["file"] for symbol in LOBBY_HOVER_TIMELINES)
-    # The ranking board's art and the hint and news fonts load with the lobby as well.
+    # The ranking board's art and the hint and news fonts load with the lobby as well, and the sale ribbon while
+    # the isolated database has a sale running.
     extra = {path for path in art.keys() - expected_art
-             if not re.fullmatch(r"ranking[-\w]*\.(png|json)|[-\w]+\.woff", path[len(LOBBY_ART_PATH):])}
+             if not re.fullmatch(r"ranking[-\w]*\.(png|json)|[-\w]+\.woff|sale\.png", path[len(LOBBY_ART_PATH):])}
     assert not extra and expected_art <= art.keys(), (sorted(extra), sorted(expected_art - art.keys()))
     catalog = by_path["/source-login/avatar-catalog.json"]
     wardrobe = by_path["/source-login/avatar-wardrobe/index.json"]
@@ -864,6 +865,24 @@ def close_lobby_startup(page, stage):
               const node = document.querySelector('#lobby-achievement-notice[open][data-state="ready"]');
               return !node || JSON.stringify({...node.dataset}) !== shown;
             }""", arg=shown, timeout=TIMEOUT)
+    raise AssertionError("The lobby kept opening notices")
+
+
+def close_late_notices(page, settle=3000):
+    """Confirm the Lobby notices that open after the news, until none opens for `settle` ms."""
+    for _ in range(48):
+        try:
+            page.wait_for_function("""() => document.querySelector('#lobby-achievement-notice[open][data-state="ready"]')""",
+                                   timeout=settle)
+        except PlaywrightTimeoutError:
+            return
+        notice = page.locator("#lobby-achievement-notice")
+        shown = notice.evaluate("node => JSON.stringify({...node.dataset})")
+        page.locator("#lobby-achievement-notice-ok").click()
+        page.wait_for_function("""shown => {
+          const node = document.querySelector('#lobby-achievement-notice[open][data-state="ready"]');
+          return !node || JSON.stringify({...node.dataset}) !== shown;
+        }""", arg=shown, timeout=TIMEOUT)
     raise AssertionError("The lobby kept opening notices")
 
 
@@ -7313,7 +7332,8 @@ def check_lobby_hover(page, stage, directory):
 
 def check_option_values(page, settings):
     for name in ("bgm", "se", "cv"):
-        expect(page.locator(f"#option-{name}")).to_have_value(str(settings[name]))
+        # The thumb keeps the Flex slider's Number position; Option stores its int truncation.
+        assert page.locator(f"#option-{name}").evaluate("input => Math.trunc(input.valueAsNumber)") == settings[name]
     assert page.locator("#option-tooltip").is_checked() == settings["toolTip"]
     assert page.locator("#option-arrow").is_checked() == settings["arrow"]
 
@@ -7372,10 +7392,16 @@ def check_options_scene(page, stage, profile, parts, portrait, directory, *, edi
         page.mouse.down()
         page.mouse.move(box["x"] + 1, y, steps=9)
         page.mouse.up()
+        # SliderThumb moves one track pixel per arrow key: 188 px for 0-100, so End, Left is 99.47 (stored 99) and
+        # Home, Right, Right is 1.06 (stored 1).
         page.locator("#option-se").press("End")
         page.locator("#option-se").press("ArrowLeft")
         page.locator("#option-cv").press("Home")
         page.locator("#option-cv").press("ArrowRight")
+        page.locator("#option-cv").press("ArrowRight")
+        assert abs(page.locator("#option-se").evaluate("input => input.valueAsNumber") - 18700 / 188) < 1e-9
+        page.locator("#option-se").press("ArrowUp")
+        assert abs(page.locator("#option-se").evaluate("input => input.valueAsNumber") - 18700 / 188) < 1e-9
         page.locator("#option-tooltip").uncheck()
         page.locator("#option-arrow").uncheck()
         check_option_values(page, OPTION_EDITS)
@@ -7639,6 +7665,9 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     check_lobby(page, player_id, profile)
     expect(onboarding).to_be_hidden()
     close_lobby_news(page, stage, directory)
+    # The news now comes from the title's read (News is per page), so it can open before Ruby's rookie-start notice
+    # arrives; NoticePanel then shows that notice after the news, as Flash queues them.
+    close_late_notices(page)
     assert not quest_inventory(database, profile[0])
     check_quest_scene(page, stage, directory, database, player_id, profile, sockets, live, animate=verify_login_rose)
     parts = equipped_parts(database, profile[0])
