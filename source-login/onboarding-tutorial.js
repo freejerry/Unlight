@@ -404,13 +404,15 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const { button, art, definition, pulseAnimation } = state;
       const choice = entries.findLast(entry => entry.button === name && (!entry.stoppedOnly || stopped)
         && (entry.fromFrame ?? stop) <= frame && frame <= (entry.toFrame ?? stop));
-      const hit = choice?.hit ?? definition.hit;
+      const artHit = choice?.hit ?? definition.hit;
+      const hit = choice?.hitArea ?? artHit;
       const depth = choice?.depth ?? definition.depth;
       const visible = Boolean(choice);
       // Some source Returns receive clicks above the full-movie target while their art stays lower.
       const hitDepth = choice?.aboveContinue && coveringDepth !== undefined && depth < coveringDepth
         ? coveringDepth + 1 : depth;
-      const covered = coveringDepth !== undefined && hitDepth < coveringDepth;
+      // A clipped Continue leaves the exposed parts of lower choices hittable.
+      const covered = coveringDepth !== undefined && !segment.control?.clipPath && hitDepth < coveringDepth;
       const hittable = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false;
       const enabled = hittable && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
       // Deck's SimpleButtons take pointer states before the root frame registers their click handlers.
@@ -426,14 +428,15 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       else {
         button.disabled = !enabled && !pointerOnly;
         button.tabIndex = pointerOnly ? -1 : 0;
-        button.style.cursor = choice?.pointerBeforeEnabled || definition.handCursor ? 'pointer' : '';
+        button.style.cursor = choice?.pointerBeforeEnabled || choice?.handCursor || definition.handCursor ? 'pointer' : '';
         if (pointerOnly) button.setAttribute('aria-disabled', 'true');
         else button.removeAttribute('aria-disabled');
       }
       art.hidden = !visible;
       if (!visible) continue;
       place(button, hit);
-      place(art, hit);
+      button.style.clipPath = choice.clipPath ?? definition.clipPath ?? '';
+      place(art, artHit);
       button.style.zIndex = hitDepth ?? '';
       art.style.zIndex = depth ?? '';
       art.style.opacity = choice.opacity ?? '';
@@ -512,6 +515,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         movie.append(cueWindow);
       }
     }
+    advance.style.clipPath = segment.control?.clipPath ?? '';
     if (canAdvance) {
       place(advance, segment.control.hit);
       advance.style.zIndex = segment.control.depth ?? '';

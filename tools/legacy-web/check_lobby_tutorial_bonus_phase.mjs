@@ -465,6 +465,51 @@ test('Battle intro, Battle Reward and Event Card show the transparent hand befor
   }
 });
 
+test('Battle Draw keeps its outlined Continue and Return hit areas at their original depths', async () => {
+  const path = 'topic-2.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: path });
+  for (const frame of [27, 35, 42, 48, 54, 60, 66, 72]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(81);
+  run.choice('draw').button.events.click({ detail: 1 });
+  await tick();
+
+  const { button: preview } = run.choice('draw-continue-preview');
+  const { button: back, art } = run.choice('return');
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  const outline = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")';
+  await run.stopAt(82, (167 - 82) * 1000 / 24 + .1);
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.events.click, undefined);
+  assert.equal(preview.style.clipPath, outline);
+  assert.equal(back.style.clipPath, 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")');
+  assert.equal(back.style.left, '688px');
+  assert.equal(art.style.left, '709.5px');
+
+  await run.stopAt(168);
+  assert.equal(preview.hidden, true);
+  assert.equal(next.style.clipPath, outline);
+  assert.equal(next.style.zIndex, 162);
+  assert.equal(back.style.zIndex, 151);
+  assert.equal(back.disabled, false);
+  for (const frame of [190, 215, 231, 248, 265, 284]) {
+    await run.advance();
+    await run.stopAt(frame);
+  }
+  assert.equal(back.disabled, false);
+  assert.equal(back.style.left, '772px');
+  assert.equal(art.style.left, '793.5px');
+  back.events.click({ detail: 1 });
+  await tick();
+  await run.stopAt(81);
+  assert.equal(next.style.clipPath, '');
+  assert.equal(back.hidden, true);
+  run.controller.abort();
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));

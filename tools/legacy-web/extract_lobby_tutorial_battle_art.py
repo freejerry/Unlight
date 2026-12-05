@@ -44,6 +44,10 @@ ACTIONS = {stop - 24: (symbol, depth, hit, label) for (stop, (_, depth, hit, lab
            in zip(REGISTRATION_ACTIONS.items(), ACTION_SYMBOLS, strict=True)}
 CUE_ID, MENU_ID, MENU_PULSE, RETURN_ID, EXIT_ID, CONTINUE_ID = 32, 60, 58, 71, 14, 25
 RETURN_DEPTH, EXIT_DEPTH, CONTINUE_DEPTH = 151, 156, 162
+# Hit Shape 24 cuts out the lower-right Return region.
+DRAW_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
+# Ruffle also hits the solid five-sided background Shape 65 of Return 71.
+DRAW_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
 MENU = {
     'draw': ('抽牌', [136.05, 160, 161.95, 18.95], 26, LABELS['drwact']),
@@ -166,20 +170,35 @@ def describe_pause(segment, lane, display, returns):
     segment.update(control=control, cueDepth=depth, cuePosition=hit_at(cue, (0, 0), (32, 44)))
 
 
-def add_intro_continue_preview(segments, display):
-    stops = LANES['intro'][1][:-1]
-    placements = {
-        frame: row['placed']
-        for frame in range(1, MENU_STOP + 1)
-        if (row := display[frame].get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID
-    }
-    if placements != {frame: stop - 1 for stop in stops for frame in (stop - 1, stop)}:
-        raise ValueError('Unexpected original Battle Flow introduction continue placements')
-    for segment in segments:
-        stop = segment['stopFrame']
-        if stop in stops:
+def add_continue_previews(segments, display):
+    branches = (
+        ('intro', LANES['intro'][1][:-1], 'continue-preview'),
+        ('draw', LANES['draw'][1], 'draw-continue-preview'),
+    )
+    for lane, stops, button in branches:
+        start, lane_stops = LANES[lane]
+        placements = {
+            frame: row['placed']
+            for frame in range(start, lane_stops[-1] + 1)
+            if (row := display[frame].get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID
+        }
+        if placements != {frame: stop - 1 for stop in stops for frame in (stop - 1, stop)}:
+            raise ValueError(f'Unexpected original Battle Flow {lane} continue placements')
+        for segment in segments:
+            stop = segment['stopFrame']
+            if stop not in stops:
+                continue
             segment['control']['handCursor'] = True
-            segment['choices'] = [dict(button='continue-preview', fromFrame=stop - 1, toFrame=stop - 1)]
+            if lane == 'draw':
+                segment['control']['clipPath'] = DRAW_CONTINUE_CLIP
+                for choice in segment['choices']:
+                    if choice['button'] == 'return':
+                        x, y, _, _ = choice['hit']
+                        choice.pop('aboveContinue')
+                        choice.update(handCursor=True, hitArea=[x - 21.5, y - 4.5, 72, 50],
+                                      clipPath=DRAW_RETURN_CLIP)
+            segment.setdefault('choices', []).append(dict(button=button, fromFrame=stop - 1, toFrame=stop - 1))
+
 
 
 def shared_copy(output, files, layer, original, name, digests):
@@ -268,6 +287,7 @@ def control_art(source, definitions, java, scratch, output, files):
             row['clipPath'] = MOVE_FLIP_HIT_PATH
         buttons[name] = row
     buttons['continue-preview'] = dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE])
+    buttons['draw-continue-preview'] = buttons['continue-preview'] | dict(clipPath=DRAW_CONTINUE_CLIP)
     return next_button, buttons, cue
 
 
@@ -660,7 +680,7 @@ def extract(source, ffdec, output, scratch, lanes, checks):
             buttons[name]['flattened'] = flattened
     if len(segments) != 68 or sum(row['startFrame'] == LABELS['root'] for row in segments) != 1:
         raise ValueError('Unexpected Battle Flow stops or shared menu re-entry')
-    add_intro_continue_preview(segments, display)
+    add_continue_previews(segments, display)
     persistent = source_carries(source, java, scratch, output, files, segments, records, display)
     manifest.update(segments=segments, persistentHolds=persistent)
     referenced = set(file_descriptors(manifest))
