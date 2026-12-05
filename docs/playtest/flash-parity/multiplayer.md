@@ -38,7 +38,7 @@
 
 用原版 Ruby 錄下的同一組 Game 封包，在新版重播訪客原地、出牌、退牌、重放和確認。暫緩 `SC18` 時，`SC40(1)` 已啟動立繪位移，敵方 #39 保持蓋牌。兩封包相連重播時，已看到揭牌和立繪位移出現在同一個瀏覽器畫格。兩種重播的六筆用戶端封包都與錄檔一致，取樣內兩張立繪保持可見。 [暫緩與放行揭牌的 Chromium 實拍](images/match-first-move-reveal.jpg)
 
-移動箭頭沿用原版素材。Flash 的 `MoveArrow` 讓每支箭頭線性淡入 200 ms，到全亮時光暈轉為 `0xffff99`，之後用 100 ms 收掉光暈。同側相鄰箭頭相隔 100 ms 開始，首支起跑後等 800 ms，最後各自線性淡出 200 ms。重播原版 Ruby 真人 1vs1 的 Game `SC18 (0, -2)`，Chromium 驗到敵方兩支從舞台 `x=598/578` 出現，使用上述進出場時間。瀏覽器以 `drop-shadow` 近似 Flash `GlowFilter` 的模糊，尚無兩端異號抵銷的原版封包畫面。 [瀏覽器重播](../../../tools/legacy-web/check_match_move_arrows.py) · [原版 MoveArrow](../../../app/client/src/view/scene/game/MoveArrow.as#L109)
+移動箭頭沿用原版素材。Flash 的 `MoveArrow` 讓每支箭頭線性淡入 200 ms，到全亮時光暈轉為 `0xffff99`，之後用 100 ms 收掉光暈。同側相鄰箭頭相隔 100 ms 開始。原版的 `SleepThread(800)` 會以速度 1.7 縮放並取整為 470 ms。雙方移動點數異號時，從兩側最靠中央的箭頭開始，每 100 ms 啟動下一對，每對用 200 ms 線性移到舞台 x=380 並淡出。最後一對結束後再等 470 ms，剩餘箭頭各自線性淡出 200 ms，再收牌。重播原版 Ruby 1vs1 的 Game `SC18 (−2, +3)`，Chromium 驗證先消除 x=182/558，再消除 x=162/578，x=598 留到最後。另以 `(0, −2)` 驗證同側兩支。瀏覽器以 `drop-shadow` 近似 Flash `GlowFilter` 的模糊。 [瀏覽器重播](../../../tools/legacy-web/check_match_move_arrows.py) · [原版 MoveArrow](../../../app/client/src/view/scene/game/MoveArrow.as#L109) · [異號抵銷修正前後](/workspace/shared/unlight-web-port/parity-continuation/move-arrow-opposed/comparison.jpg)
 
 ### 真人 1vs1 首組普通攻防
 

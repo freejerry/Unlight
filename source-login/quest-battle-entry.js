@@ -19,7 +19,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, SPEED, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -2547,6 +2547,7 @@ async function showMoveArrows(battle, assets, result, signal) {
   if (!from || reduced() || signal.aborted || !(result.playerPower || result.opponentPower)) return;
   const { playerX, foeX, y, step, staggerMs, showMs, glowTailMs = 100, holdMs, hideMs, cancelTargetX } = assets.arrowLayout;
   const entranceMs = showMs + glowTailMs;
+  const holdTime = Math.trunc(holdMs / SPEED); // Flash SleepThread passes this delay to Thread.sleep(uint).
   const graphics = layer(battle, 'quest-battle-move-arrows', 31, 'quest-battle-move-arrows');
   const pairs = [];
   try {
@@ -2568,23 +2569,27 @@ async function showMoveArrows(battle, assets, result, signal) {
       pairs.push(side);
     }
     if (!graphics.childElementCount) return;
-    // The Flash entrance threads play without blocking the 800 ms hold.
-    await wait(holdMs, signal);
+    // The Flash entrance threads play while the first hold runs.
+    await wait(holdTime, signal);
     if (signal.aborted) return;
     if (result.playerPower * result.opponentPower < 0 && pairs.length === 2) {
       const pairsToCancel = Math.min(...pairs.map(side => side.length));
       const canceled = pairs.flatMap(side => side.slice(-pairsToCancel).reverse());
       await Promise.all(canceled.map(async (arrow, i) => {
         const dx = cancelTargetX - Number.parseFloat(arrow.style.left);
-        await animate(arrow, [{ opacity: 1 }, { opacity: 0, translate: `${dx}px 0` }], hideMs, signal, i % pairsToCancel * staggerMs);
+        // A heavily staggered arrow can still be fading in when the cancellation group takes its starting values.
+        const opacity = Number(getComputedStyle(arrow).opacity);
+        await animate(arrow, [{ opacity }, { opacity: 0, translate: `${dx}px 0` }],
+          hideMs, signal, i % pairsToCancel * staggerMs, 'linear');
         arrow.remove();
       }));
-      await wait(holdMs, signal);
+      await wait(holdTime, signal);
     }
     if (signal.aborted) return;
     const remaining = Array.from(graphics.children);
     if (remaining.length) {
-      await Promise.all(remaining.map(arrow => animate(arrow, [{ opacity: 1 }, { opacity: 0 }], hideMs, signal, 0, 'linear')));
+      await Promise.all(remaining.map(arrow => animate(arrow,
+        [{ opacity: Number(getComputedStyle(arrow).opacity) }, { opacity: 0 }], hideMs, signal, 0, 'linear')));
     } else {
       await wait(hideMs, signal);
     }

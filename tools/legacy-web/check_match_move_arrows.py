@@ -4,12 +4,13 @@ import argparse
 import json
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
+parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
 args = parser.parse_args()
 
 # Game host through the first Move in native-duel-reward-items/proof.json (Ruby 015d92e).
@@ -35,6 +36,12 @@ opening = {"roomId": "move-arrows", "stage": 1, "rule": 1, "multi": False, "dist
            "deckSize": 57, "playerEventDeckSize": 18, "opponentEventDeckSize": 18,
            "playerCardIds": [21], "opponentCardIds": [1], "opponentPlayerId": 3, "opponentName": "訪客驗收"}
 
+if args.opposed:
+    trace = json.loads((Path(__file__).parent / "fixtures/match-opposed-move.json").read_text(encoding="utf-8"))
+    packets = trace["traces"]["host"]["packets"]
+    player_power, foe_power = trace["traces"]["host"]["power"]
+    pair_count = min(abs(player_power), abs(foe_power))
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=args.chromium, args=["--disable-gpu", "--renderer-process-limit=1"])
     page = browser.new_page(viewport={"width": 780, "height": 680}, reduced_motion="no-preference")
@@ -44,7 +51,7 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets, capture }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -77,15 +84,28 @@ with sync_playwright() as p:
       };
       window.gameWrites = writes;
       const arrows = window.arrowTweens = [];
+      window.arrowPauses = [];
+      window.arrowWaits = [];
+      const schedule = window.setTimeout;
+      window.setTimeout = function (callback, delay, ...args) {
+        if (delay >= 400 && document.getElementById('quest-battle-move-arrows')) window.arrowWaits.push(delay);
+        return schedule.call(this, callback, delay, ...args);
+      };
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
         if (!this.closest('#quest-battle-move-arrows')) return animation;
-        arrows.push({ frames, timing, x: this.style.left, group: this.id === 'quest-battle-move-arrows' });
-        if (capture && arrows.length <= 2) {
+        const tween = { frames, timing, x: this.style.left, group: this.id === 'quest-battle-move-arrows',
+                        start: performance.now() };
+        arrows.push(tween);
+        const paired = frames.at(-1).translate !== undefined;
+        if (paired) {
+          animation.finished.then(() => { tween.end = performance.now(); }, () => {});
+        }
+        if ((opposed && paired) || (!opposed && capture && arrows.length <= 2)) {
           animation.pause();
-          animation.currentTime = 190;
-          this.addEventListener('resume-test-tween', () => animation.play(), { once: true });
+          animation.currentTime = opposed ? 150 : 190;
+          window.arrowPauses.push(animation);
         }
         return animation;
       };
@@ -96,24 +116,85 @@ with sync_playwright() as p:
         document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
       });
       await render(document.querySelector('#match'));
-    }""", {"opening": opening, "packets": packets, "capture": bool(args.capture)})
+    }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture)})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
-    page.locator('[data-move-command="stay"]').click()
-    page.locator('[data-move-command="done"]').click()
-    page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
+    expected_writes = [packet for packet in packets if packet.startswith("CS ")]
+    for packet in expected_writes[1:]:
+        body = bytes.fromhex(packet[3:])
+        command = int.from_bytes(body[:2], "big")
+        if command == 8:
+            direction = {255: "forward", 0: "stay", 1: "back"}[body[2]]
+            page.locator(f'[data-move-command="{direction}"]').click()
+        elif command in (9, 17):
+            card_id = int.from_bytes(body[2:6], "big")
+            card = page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]')
+            if command == 17:
+                expect(card.locator('.quest-battle-card-primary')).to_have_attribute('aria-disabled', 'false')
+                card.locator('.quest-battle-card-rotate').evaluate('button => button.click()')
+                expect(card).to_have_attribute('data-up', str(bool(body[-1])).lower())
+                page.wait_for_timeout(300)
+            else:
+                primary = card.locator('.quest-battle-card-primary')
+                expect(primary).to_have_attribute('aria-disabled', 'false')
+                primary.click(position={"x": 27, "y": 18})
+                page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]').wait_for()
+                page.wait_for_timeout(300)
+        elif command == 11:
+            page.locator('[data-move-command="done"]').click()
+        else:
+            raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.opposed:
+        page.wait_for_function("count => window.arrowPauses.length === 2 * count", arg=pair_count, timeout=12000)
+        in_flight = page.evaluate("""window.arrowPauses.map(animation => {
+          const target = animation.effect.target;
+          const style = getComputedStyle(target);
+          const origin = Number.parseFloat(target.style.left);
+          return { origin, position: origin + Number.parseFloat(style.translate), opacity: Number(style.opacity),
+                   delay: animation.effect.getTiming().delay };
+        })""")
+    else:
+        page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
     if args.capture:
         page.screenshot(path=args.capture)
-        page.evaluate("""() => {
-          for (const arrow of document.querySelector('#quest-battle-move-arrows').children)
-            arrow.dispatchEvent(new Event('resume-test-tween'));
-        }""")
+    page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
     page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
     moves = page.evaluate("window.arrowTweens")
     writes = page.evaluate("window.gameWrites")
-    print(json.dumps({"writes": writes, "arrows": moves}))
+    holds = page.evaluate("window.arrowWaits")
+    print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
+                      **({"inFlight": in_flight} if args.opposed else {})}))
     browser.close()
 
-assert writes == ["CS 0007", "CS 000800", "CS 000b00000000"]
+assert writes == expected_writes
+if args.opposed:
+    pair_moves = [move for move in moves if "translate" in move["frames"][-1]]
+    player_x = [162 + index * 20 for index in range(abs(player_power))]
+    foe_x = [598 - index * 20 for index in range(abs(foe_power))]
+    expected_pairs = {
+        x: {"delay": index * 100, "translate": f"{380 - x}px 0"}
+        for side in (player_x, foe_x)
+        for index, x in enumerate(reversed(side[-pair_count:]))
+    }
+    assert len(pair_moves) == pair_count * 2
+    assert min(move["start"] for move in pair_moves) - moves[0]["start"] >= 455
+    for move in pair_moves:
+        original = expected_pairs[int(move["x"][:-2])]
+        assert move["timing"]["delay"] == original["delay"]
+        assert move["frames"][-1]["translate"] == original["translate"]
+        assert move["timing"]["duration"] == 200 and move["timing"]["easing"] == "linear"
+    for arrow in in_flight:
+        fraction = (150 - arrow["delay"]) / 200
+        assert abs(arrow["opacity"] - (1 - fraction)) < 0.001
+        expected_x = arrow["origin"] + (380 - arrow["origin"]) * fraction
+        assert abs(arrow["position"] - expected_x) < 0.05
+    left_over = moves[abs(player_power) + abs(foe_power) + pair_count * 2:]
+    assert {int(move["x"][:-2]) for move in left_over} == set(player_x + foe_x) - expected_pairs.keys()
+    assert left_over and min(move["start"] for move in left_over) - max(move["end"] for move in pair_moves) >= 455
+    assert holds == [470, 470]
+    raise SystemExit(0)
+
+
+assert holds == [470]
 shows, hides = moves[:2], moves[2:]
 assert [(a["x"], a["timing"]["delay"]) for a in shows] == [("598px", 0), ("578px", 100)]
 assert all(a["timing"]["easing"] == "linear" and a["timing"]["duration"] == 300 for a in shows)
