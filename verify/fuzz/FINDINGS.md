@@ -38,6 +38,7 @@
 | D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22；f92d3c13 已修） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
 | D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
 | D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
+| D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
 
 ## 每一項的細節與重現
 
@@ -364,6 +365,18 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - USR1、USR2、ALRM：三套都結束；原版 `AUTH_SV13001.log` 在訊號當下有 `Player: Logout id:7`、`Connection unbind`，`players` 為 0 與當下時間；Rust 為 1 與舊時間。d5b57a22（`sig2_USR1old`）與 f92d3c13 都是這樣。
 - 這幾個訊號正式環境不常用，是否照做請改寫方決定。
 
+### D28 資料庫被鎖住時的等待時間（f92d3c13）
+
+原版 `Sequel.connect("sqlite://...")` 沒給 `:timeout`，sequel-4.49.0 `adapters/sqlite.rb:113` 用 `db.busy_timeout(opts.fetch(:timeout, 5000))`，所以 SQLite 忙碌時等 5 秒就丟 `SQLite3::BusyException`。Rust `server-rs/crates/unlight-server/src/db/mod.rs` 的 `connect_with` 設 `.busy_timeout(Duration::from_secs(10))`。13 個服務共用同一個 SQLite 檔，任何一方（或外部腳本）持有寫鎖 5 到 10 秒時，原版這段時間內的指令失敗，Rust 照常完成。
+
+重現（`lockrun.sh`、`dblock.py`：difffuzz 開始 6 秒後，另一個行程對三套資料庫同時 `BEGIN EXCLUSIVE` 並持有 7 秒）：
+
+```
+FZ_RSBIN=.../unlight-server ./lockrun.sh lk1 /tmp/fz/seed4.db 6 7 --seed 401 --players 0-2 --steps 30 --services lobby --malformed 0 --exclude cs_draw_lot,cs_clamps_click
+```
+
+鎖在 09:49:47.6 取得、09:49:54.6 放開。fz0000 第 13 步 `cs_create_avatar`：兩份原版都沒有回覆，Lobby log 在 09:49:53.07 記 `FATAL ... SQLite3::BusyException: database is locked`；Rust 在 09:49:54.74 放鎖後完成建角，回 `sc_create_avatar_success` 等訊息，資料庫多出角色、卡片、道具、成就等 90 列。同樣參數改持有 3 秒（`lk2`）：原版沒有 BusyException，三套都等到放鎖後完成；剩下的差異是登入獎勵亂數（difffuzz 沒有固定 `login_at`）帶出的卡片編號，與鎖無關。超過 10 秒的情況沒有跑（fuzzlib 的 barrier 只等 8 秒）。修正方向：`busy_timeout` 改成 5 秒。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -522,6 +535,12 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 
 - TERM 以外的訊號（`sigsweep.sh`：INT、HUP、QUIT、USR1、USR2、PIPE、ALRM，玩家連著 Auth 與 Match 或 Game；HUP、QUIT、PIPE、USR1 另測 Lobby）：INT 一致；HUP、QUIT、PIPE 三套都忽略；USR1、USR2、ALRM 是 D27。
 - 這一輪新增的工具：`sigsweep.sh`。
+
+第十七輪（f92d3c13）：
+
+- memcached 停機（`mcdown.sh`：起三套後停掉 11211、11212、11215，跑 difffuzz 30 名玩家 × 40 步，lobby、data、quest、raid-data、raid-chat）：指令回覆 0 差異。登入有兩筆不同，查證後是亂數：原版這兩次登入獎勵抽到卡片或道具，`CharaCard[id]`／`AvatarItem[id]` 經 Sequel caching 的 `cache_set`（不受 `ignore_exceptions` 保護）丟 `Dalli::RingError`，登入停在 `login_cert`；Rust 剛好抽到寶石。用 `UNLIGHT_LOGIN_BONUS_INDEX=3`（卡片）強制 Rust 抽卡時，Rust 一樣停在 `login_cert`，與原版相同；index 15（寶石）兩邊都完成登入。
+- SQLite 被其他行程鎖住（`lockrun.sh`、`dblock.py`）：D28。
+- 這一輪新增的工具：`mcdown.sh`、`lockrun.sh`、`dblock.py`。
 
 ## 沒有涵蓋
 
