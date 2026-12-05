@@ -459,10 +459,18 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - D24 與時間修正（d5b57a22）：D24 重驗一致（見上）。時間邊界那輪用 `tj.sh tj2` 重跑（40 名玩家、10 個跨年／跨週／跨月／閏年時點）：3 個非 nd 的步驟都是前面隨機登入獎勵造成的 inv_id 錯開（同一筆成就獎勵，編號差 1～3；不存在的卡片 id 因而在 Rust 回錯誤 6），與 tj1 同類，沒有新差異。
 - 這一輪新增的工具：`raidsolo.py`／`raidsolo.sh`、`multisvc.py`／`multisvc_alt.sh`（`FZ_ALLSTEPS=1` 印每一步，`=2` 連三套回覆一起印）、`qprobe.py`／`qprobe.sh`、`tj.sh`；`raidconc.sh` 加 `RC_DB`、`RC_NOSEED`，`raidcheck.py` 加擊倒者檢查。
 
+第十二輪（rust-backend d5b57a22）：
+
+- Raid 通知大量並發（`raidwatch.py`、`raidwatch.sh`，快照 `raid_watch.db` = `raid_conc2.db` 加玩家角色卡 HP 60）：攻擊者 fz0023–0026 依序打同一隻首領（固定種子、鎖步，一次一場所以可比），8 名旁觀者（fz0027–0034）同時掛在 RaidChat 與 RaidData。攻擊者每走一步，旁觀者全部同時（執行緒）送兩個服務的 `cs_update_boss_hp`（帶上次看到的傷害），並隨機加 `cs_request_ranking_list`、`cs_request_rank_info`、`cs_request_notice`；留言（`cs_set_comment`、`cs_request_comment`）一次只讓一人送，否則到達順序是時序。四場對戰三套逐訊息相同，三套的 `profound_logs` 完全相同。旁觀者有 544 步兩份原版彼此不同：首領回血的紀錄由計時器寫入，輪詢早晚決定這一步看不看得到；而且 `ProfoundLog.get_now_damage` 的快取鍵 `prf_log_nowdmg_角色_渦` 由 RaidChat 與 RaidData 共用，一邊讀過的紀錄另一邊就不再算進傷害，旁觀者看到的累計傷害會永久分歧（原版行為）。這 544 步 Rust 每一步都等於其中一份原版（實際上全部等於 ruby2），沒有落在兩份原版之外的回覆。
+- 亂數路徑改比分布（以前只比有沒有回覆、格式）：
+  - 抽獎（`lotdist.sh`、`lotcmp.py`，快照 `lot.db` 給 fz0040–0045 各 4000 張抽獎券）：三種抽獎各 3000／1300／800 次 × 3 套。中獎品項的雙樣本卡方檢定：Rust 對兩份原版合併 p = 0.70、0.43、0.54；兩份原版彼此 p = 0.47、0.84、0.14。Rust 沒有抽出原版不會出的品項，未中的兩張展示卡稀有度分布也相近。
+  - 登入獎勵（`bonusdist.sh`、`bonuscmp.py`）：每次登入前把 `players.login_at` 改成 2000 年，每套約 1420 次。22 種獎勵三套都有；Rust 對原版 p = 0.95，原版彼此 p = 0.32。
+  - 取得任務的稀有度（`questpick.sh`、`questpickcmp.py`、`questpickfit.py`，快照 `questpick.db`：fz0050 行動力 99999、地圖旗標 20，在地圖 4 取任務後立刻刪掉）：搜尋時間 0–3 各 600 次，再加時間 3 的 2000 次。和 `MAP_REALITY` 表的理論機率做適合度檢定：第一次 Rust 時間 3 是 p = 0.008（12 個檢定之一），重跑 2000 次三套是 0.07／0.08／0.78，屬於機率波動。
+- 這一輪新增的工具：`raidwatch.py`／`raidwatch.sh`、`lotdist.py`／`lotdist.sh`／`lotcmp.py`、`bonusdist.py`／`bonusdist.sh`／`bonuscmp.py`、`questpick.py`／`questpick.sh`（`QP_TIMERS` 指定搜尋時間）／`questpickcmp.py`／`questpickfit.py`。
+
 ## 沒有涵蓋
 
-- Raid 通知的大量並發（Chat、GlobalChat 已做）。
-- 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
+- 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），其他亂數路徑（對戰骰子以外的掉落、渦的發現）只比格式。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
 
 ## 環境備註（照原版 master 原樣執行需要的調整）
