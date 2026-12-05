@@ -498,6 +498,19 @@
 #quest-map-inventory > li {
   position: relative;
   height: 16px;
+  pointer-events: none;
+}
+
+/* QuestItem's mouse area is its row art (from x 24) and its 20 px Labels, so it starts right of the state icon and
+   reaches 4 px into the next row; a later row lies on top of the one before. */
+#quest-map-inventory > li::before {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 0;
+  right: 0;
+  height: 21px; /* Flash's hit test takes the Label's bottom edge too */
+  pointer-events: auto;
 }
 
 #quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:focus-visible)) {
@@ -540,7 +553,7 @@
   display: block;
 }
 
-.quest-map-row-open { inset: 0; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 
 #quest-map-capacity {
   top: 174px;
