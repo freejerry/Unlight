@@ -371,6 +371,57 @@ test('an authored Return can receive the click above Continue while its art stay
   run.controller.abort();
 });
 
+test('Change shows its transparent Continue hand exactly one frame before each normal stop', async () => {
+  const firstHoverFrames = [16, 23, 33, 42, 50, 98, 121, 140, 173, 203, 226, 242, 286, 310, 403, 420, 443, 458];
+  assert.deepEqual(changeManifest.buttons['early-continue'], { hit: [0, 0, 760, 680], depth: 155, hoverOnly: true });
+  const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
+  const { button: hover, art } = run.choice('early-continue');
+  assert.equal(hover.type, 'span');
+  assert.equal(hover.getAttribute('aria-hidden'), 'true');
+  assert.equal(hover.tabIndex, undefined);
+  assert.equal(hover.events.click, undefined);
+  assert.equal(art.children.length, 0);
+  const seen = [];
+  for (const { startFrame, stopFrame, control } of changeManifest.segments) {
+    await run.stopAt(startFrame, (stopFrame - 2 - startFrame) * 1000 / 24 + .1);
+    assert.equal(hover.hidden, true, `frame ${stopFrame - 2}`);
+    await run.stopAt(startFrame, (stopFrame - 1 - startFrame) * 1000 / 24 + .1);
+    if (control?.type === 'continue') {
+      assert.equal(hover.hidden, false, `frame ${stopFrame - 1}`);
+      assert.equal(hover.style.pointerEvents, '');
+      assert.equal(hover.style.width, '760px');
+      assert.equal(hover.style.zIndex, 155);
+      seen.push(stopFrame - 1);
+    } else {
+      assert.equal(hover.hidden, true, `frame ${stopFrame - 1}`);
+      assert.equal(run.choice('action-332').button.hidden, true);
+    }
+    await run.advance();
+    assert.equal(run.frame(), startFrame);
+    await run.stopAt(stopFrame);
+    assert.equal(hover.hidden, true);
+    if (control?.type === 'continue') {
+      const activeContinue = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+      assert.equal(activeContinue.style.cursor, 'pointer');
+    }
+    if (stopFrame === 332) {
+      const gate = run.choice('action-332').button;
+      assert.equal(gate.hidden, false);
+      await run.advance();
+      assert.equal(run.frame(), 332);
+      gate.events.click({ detail: 1 });
+      await tick();
+      assert.equal(run.frame(), 333);
+    } else if (control?.type === 'continue') {
+      await run.advance();
+      assert.equal(run.frame(), stopFrame + 1);
+    }
+  }
+  assert.deepEqual(seen, firstHoverFrames);
+  assert.deepEqual(run.events, ['start']);
+  run.controller.abort();
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));

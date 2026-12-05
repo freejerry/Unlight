@@ -230,6 +230,21 @@ def button_definition(rows, authored, *, label=None, offset=(0, 0)):
     return definition | (dict(label=label) if label else dict(hoverOnly=True))
 
 
+def add_change_continue_hover(display, segments, buttons):
+    for segment in segments:
+        control = segment.get('control')
+        if not control or control['type'] != 'continue':
+            continue
+        frame = segment['stopFrame'] - 1
+        # The transparent clic exists here before the stop adds its CLICK listener and page cue.
+        if source_cue(display[frame]):
+            raise ValueError(f'Unexpected original Change cue before stop at frame {frame}')
+        authored = (CONTINUE_ID, control['depth'], control['hit'])
+        buttons['early-continue'] = button_definition(display[frame], authored)
+        control['handCursor'] = True
+        segment['choices'] = [dict(button='early-continue', fromFrame=frame, toFrame=frame)]
+
+
 def stopped_choice(name, frame, definition, target=None):
     choice = dict(button=name, fromFrame=frame, stoppedOnly=True, depth=definition['depth'])
     if target is not None:
@@ -437,7 +452,8 @@ def extract(source, ffdec, name, film, output, scratch):
     records, frame_ends = source_records(all_tags, film, name)
     stops = film['stops']
     enter = film['enter_frame']
-    display = timeline(all_tags, set(stops) | {1, enter - 1, *range(enter, enter + len(film['fade']))})
+    early_frames = {stop - 1 for stop in stops[:-1] if stop != CHANGE_GATE[0]} if name == 'change' else set()
+    display = timeline(all_tags, set(stops) | early_frames | {1, enter - 1, *range(enter, enter + len(film['fade']))})
     definitions = [(kind, data) for kind, data in records if kind not in DETACHED_TAGS]
     movie = scratch / f'{name}.swf'
     movie.write_bytes(export_swf(source, VIEWPORT, records, stops[-1]))
@@ -496,6 +512,8 @@ def extract(source, ffdec, name, film, output, scratch):
         segments.append(segment)
         print(f'{name} frames {start}–{stop}, {count} encoded', flush=True)
         start = stop + 1
+    if name == 'change':
+        add_change_continue_hover(display, segments, buttons)
     topic = film['topic']
     manifest = dict(source=f'public/image/tutorial/tut_{name}_ch.swf', sourceSha256=film['digest'],
                     rendererSha256=FFDEC_SHA256, stage=STAGE, movieStage=MOVIE_STAGE,

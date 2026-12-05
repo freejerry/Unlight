@@ -501,6 +501,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     if (canAdvance) {
       place(advance, segment.control.hit);
       advance.style.zIndex = segment.control.depth ?? '';
+      advance.style.cursor = segment.control.handCursor ? 'pointer' : '';
       advance.setAttribute('aria-label', segment.control.label ?? '下一步');
       advance.dataset.targetFrame = String(segments[continueIndex(segment)].startFrame);
       advance.hidden = ending;
