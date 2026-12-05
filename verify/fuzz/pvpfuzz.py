@@ -180,6 +180,11 @@ def run_pair(i, steps, seed, rule, out, watch=False):
         for k in range(steps):
             if views[0].finished and views[1].finished:
                 break
+            if k == drop_at and os.environ.get('FZ_DROP') == 'term':
+                import subprocess
+                subprocess.run(['/tmp/fz/work/termall.sh'])
+                cmds.append(['X', 'term', []])
+                break
             if k == drop_at:
                 par(*[lambda s=s: s.drop(drop_who) for s in st])
                 cmds.append(['X', 'drop', [drop_who]]); dropped = True

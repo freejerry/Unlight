@@ -519,6 +519,12 @@ def run_player(user, steps, seed, q, mon, inv, out, noise):
     for k in range(steps):
         if v.finished:
             break
+        if k == drop_at and os.environ.get('FZ_DROP') == 'term':
+            # FZ_DROP=term: every server of the three stacks gets SIGTERM at this step (termall.sh)
+            import subprocess
+            subprocess.run(['/tmp/fz/work/termall.sh'])
+            cmds.append(['X:term', []])
+            break
         if k == drop_at:
             par(*[lambda s=s: s.conn.close() for s in st])
             cmds.append(['X:drop', []])

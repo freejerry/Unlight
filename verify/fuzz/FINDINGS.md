@@ -35,6 +35,7 @@
 | D22 | 快取重新整理 | Match `cs_add_quickmatch_list`、`cs_create_room`、加入房間（一般、CPU、CPU 快速比賽），之後同一連線的 `cs_achievement_clear_check` | 檢查行動力的 `duel_check_energy` 先呼叫 `Avatar#refresh`，清掉角色的關聯快取；下一次成就檢查從資料庫重讀成就清單，已過期而被移出角色的活動成就（例：288、429）不再出現 | `duel_check_energy` 只查 `avatars` 兩欄，沒有清掉 `Achievements` 的快取；下一次成就檢查仍列出這些成就（狀態 2） |
 | D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
 | D24 | 關機 | Auth 收到 SIGTERM（d5b57a22 已修）（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
+| D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
 
 ## 每一項的細節與重現
 
@@ -325,6 +326,18 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 這是原版在本環境 Ruby 2.7.8 下的實際行為；若以 Ruby 1.9（trap 內可用 Mutex）為準則兩邊一致。是否照做請改寫方決定。
 - d5b57a22 重驗：TERM 後三套都留 `2|1 3|1 4|1 210|2 211|2 212|2`，各自重啟後兩邊都剩 `2|1 3|1 4|1`；`d24c.sh` 兩邊都能用舊 `session_key` 進 Lobby。一致。
 
+### D25 Match、Game 的 SIGTERM 關機處理（d5b57a22）
+
+```
+./d25.sh /tmp/fz/seed4.db                                       # 只對三套的 Match 送 TERM，印關機前後的 channels.state
+./termrun.sh term1p pvp /tmp/fz/pvp.db 10 100 102 104 106       # PvP 對戰中途對三套全部服務送 TERM（FZ_DROP=term），比對關機後資料庫
+```
+
+- Match：關機前三套 `channels.state` 都是 0；TERM 後兩份原版仍是 0，Rust 是 1。原版 `ruby-match.out`：`channel.rb:110:in shut_down` ← `matching.rb:46` 的 `ThreadError: can't be called from trap context`，`super`（逐一登出線上玩家）也沒有執行。
+- Game：4 組 PvP 都一樣。原版 `ruby-game.out`：`avatar.rb:3801:in duel_energy_use` ← `game_controller.rb:363:in do_logout` ← `ulserver.rb:230:in exit_server` 的同一個 `ThreadError`，資料庫沒有變化。Rust：後加入的一方（fz0101、0103、0105、0107）`avatars.free_duel_count` 3 → 2，先建房的一方 Game 連線多收到 `sc_error_no(4)`。
+- 同樣在對戰中途 TERM 的任務（fz0002–0005，duel.db）與 Raid（fz0023–0026，raid.db）三套資料庫一致：這兩個服務的登出在碰到資料庫之前沒有可觀察的效果。
+- 和 D24 一樣，這是原版在 Ruby 2.7.8 的實際行為（Ruby 1.9 的 trap 裡可以拿 Mutex）。是否照做請改寫方決定。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -467,6 +480,11 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
   - 登入獎勵（`bonusdist.sh`、`bonuscmp.py`）：每次登入前把 `players.login_at` 改成 2000 年，每套約 1420 次。22 種獎勵三套都有；Rust 對原版 p = 0.95，原版彼此 p = 0.32。
   - 取得任務的稀有度（`questpick.sh`、`questpickcmp.py`、`questpickfit.py`，快照 `questpick.db`：fz0050 行動力 99999、地圖旗標 20，在地圖 4 取任務後立刻刪掉）：搜尋時間 0–3 各 600 次，再加時間 3 的 2000 次。和 `MAP_REALITY` 表的理論機率做適合度檢定：第一次 Rust 時間 3 是 p = 0.008（12 個檢定之一），重跑 2000 次三套是 0.07／0.08／0.78，屬於機率波動。
 - 這一輪新增的工具：`raidwatch.py`／`raidwatch.sh`、`lotdist.py`／`lotdist.sh`／`lotcmp.py`、`bonusdist.py`／`bonusdist.sh`／`bonuscmp.py`、`questpick.py`／`questpick.sh`（`QP_TIMERS` 指定搜尋時間）／`questpickcmp.py`／`questpickfit.py`。
+
+第十三輪（rust-backend d5b57a22）：
+
+- 對戰中途所有服務收到 SIGTERM（`termrun.sh`，`duelfuzz.py`／`pvpfuzz.py` 的 `FZ_DROP=term` 在隨機步驟呼叫 `termall.sh`，同時對三套全部伺服器送 TERM，4 秒後列出還活著的程序）：任務 4 場、Raid 4 場一致；PvP 4 組都是 D25。三套的程序在 TERM 後都結束。
+- 這一輪新增的工具：`termall.sh`、`termrun.sh`、`d25.sh`。
 
 ## 沒有涵蓋
 
