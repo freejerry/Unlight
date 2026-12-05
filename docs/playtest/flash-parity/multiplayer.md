@@ -158,7 +158,7 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 - **分頁按鈕左緣。** `tab_a/b/c` 的圖從 x 452 起，前兩欄是白色。Flash 的 `TextArea`（168,560 285×68）加在 `ChatBase` 之上，底色蓋住第一欄，所以只看得到 x 453 的一欄白邊。新版原本把紀錄底色放在分頁圖下方，露出兩欄白邊；現在底色排在分頁圖之後。三個分頁各自選取時，x 449–456 的像素與 Flash 相同。
 - **分頁文字。** `ChatArea.initializeTab` 給 Label 加 `GlowFilter(0xffffff,1,2,2,16)`；新版補上 1px 白色描邊，行高由 24px 改為 18px（原本文字低 3px）。
 - **捲軸。** 新版的捲軸節點少了 `flex-scrollbar` class，箭頭與滑塊都沒有定位。Flash 的 Flex `VScrollBar` 寬 16px、在文字區內側（x 437–452），外框 1px 灰、軌道 `#1a1a1a`，`GameChatScrollBar` 的 10px 箭頭與 8px 滑塊置中。新版照此繪製，出現捲軸時文字右側留 18px。
-- 尚未對齊：Ruffle 以 cwming 顯示時紀錄行距約 12px，新版沿用先前量到的 15.5px（當時 Ruffle 沒有中文字形）。真正的 Flash Player 用哪個裝置字型無法在此確認，先不動。
+- **紀錄行距。** 用原版 Ruby 同一場 1vs1 發送五則短繁中訊息，Ruffle 載入 cwming 後，五行的首個黃色像素在 y 562、574、586、598、610。原版 `GameChatArea` 設 10 px 字級與 2 px leading。新版從 15.5 px 改成 12 px，修正後五行出現在原版位置，五行全顯示時收起捲軸。超過可見行數時，實跑確認滾輪每格移動三行（36 px），點一次箭頭移動一行（12 px）。新版也讓捲軸本身接收指標事件，保留 Chat、Game、All 各自的內容。 [行距對照](multiplayer-chat/log-line-spacing.png)（上原版、中修正前、下修正後）。
 
 - **落敗的 LOSE。** 同日另跑兩場 1vs1（Flash 訪客落敗、新版訪客落敗）。`maincall.swf` 的 `lose` 影片本來就有血跡：血跡圖在遮罩下，第 18 到 25 格由上往下揭開，字母在遮罩之上。兩版停格時血跡的外接框相同（面板內 x 280–497、y 116–303），新版沒有需要修改的地方。 [落敗對照](/mnt/project-files/duel-chat-ui/lose-flash-vs-new.png)
 
