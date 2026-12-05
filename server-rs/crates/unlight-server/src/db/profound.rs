@@ -501,6 +501,8 @@ impl Profound {
         let r = crate::db::live_avatar_quest::get_realty(pow);
         let q = Self::search_profound(pool, by_map, key, prf_type, r).await?;
         if q.is_empty() {
+            // Ruby evaluates q[rand(q.count)] on the empty array, drawing a Float before returning nil.
+            crate::rule::rng::kernel_float();
             return Ok(None);
         }
         let data = &q[crate::rule::rng::kernel_below(q.len() as u64) as usize];

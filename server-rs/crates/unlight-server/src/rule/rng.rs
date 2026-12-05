@@ -230,3 +230,8 @@ pub fn duel_rng(seed: Option<u64>) -> RubyRandom {
 pub fn kernel_below(n: u64) -> u64 {
     kernel().as_mut().unwrap().below(n)
 }
+
+/// `Kernel#rand` without a bound (also `Kernel#rand(0)`).
+pub(crate) fn kernel_float() -> f64 {
+    kernel().as_mut().unwrap().float()
+}
