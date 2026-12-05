@@ -103,6 +103,10 @@
 
 隔離 Ruby 實跑有普通旗標 `0`、`3` 及教學旗標 `2008`。旗標 `3` 的角色初次進入普通第二頁，只能點已解鎖的黑森林。MAP 回第一頁時可點三個原版地標，並以地圖箭頭往返。切區、開關預覽及試選時間全程維持相同 Quest 連線、AP、裝備和庫存。未修補的原版另曾在從 MemoryLand 選回 HexRealm 後保留前一張底圖，已留存該次差異。[新版第二頁實跑](/workspace/shared/unlight-web-port/flash-parity/quest-preview/root-01-native-region2.png) · [原版畫面與步驟](/workspace/shared/unlight-web-port/flash-parity/quest-map/picker-preview/README.md)
 
+### 搜尋面板與取得結果游標
+
+使用原版 Ruby `015d92e`、繁中相容 SWF `26364783` 與新版 `/source-login/`，各從大廳進魔女山谷並完成 0 分鐘搜尋。搜尋窗的 OK 與關閉鈕在兩版均為手形。HSlider、標題及縮圖是箭頭。取得結果的 Flex OK 與文字、面板區均是箭頭，十個測點一致。 [原版搜尋窗](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/quest-flash-search.png) · [新版取得結果](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/quest-native-result.png) · [游標紀錄](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/quest-panel-cursors.json)
+
 ### 送出搜尋與到期
 
 - 未修補繁中 SWF 從空清單實跑魔女山谷。即時取得落日大蝙蝠後顯示 `(270,280)` 起 250×130 的共用面板，內文為任務名稱及「取得」，確認鍵約在 `(395,371)`。接著在同一 Quest 連線提交 3 分鐘搜尋。實際 Ruby 係數為 100，玩家等待自然到期，該筆在伺服器記錄的期限過後約 1.29 秒更新為 NEW。兩次搜尋各扣 1 AP，返回大廳後 SQLite 仍為 AP 3/5、庫存 2/4。[原版即時取得](/workspace/shared/unlight-web-port/flash-parity/quest-search/03-instant-acquired.png) · [原版到期](/workspace/shared/unlight-web-port/flash-parity/quest-search/09-timed-natural-new.png) · [原版步驟、來源與封包](/workspace/shared/unlight-web-port/flash-parity/quest-search/README.md)

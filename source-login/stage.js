@@ -40,13 +40,19 @@ function fitFullScreen() {
   const root = document.documentElement;
   const full = document.fullscreenElement === root;
   const zoom = full ? Math.min(window.innerWidth / ART_WIDTH, window.innerHeight / ART_HEIGHT) : 1;
-  if (zoom === (Number.parseFloat(root.style.getPropertyValue("--fullscreen-zoom")) || 1) && full === "fullscreen" in root.dataset) return;
   if (full) {
+    const left = `${(window.innerWidth / zoom - ART_WIDTH) / 2}px`;
+    const top = `${(window.innerHeight / zoom - ART_HEIGHT) / 2}px`;
+    if ("fullscreen" in root.dataset &&
+        root.style.getPropertyValue("--fullscreen-zoom") === String(zoom) &&
+        root.style.getPropertyValue("--fullscreen-left") === left &&
+        root.style.getPropertyValue("--fullscreen-top") === top) return;
     root.dataset.fullscreen = "";
     root.style.setProperty("--fullscreen-zoom", String(zoom));
-    root.style.setProperty("--fullscreen-left", `${(window.innerWidth / zoom - ART_WIDTH) / 2}px`);
-    root.style.setProperty("--fullscreen-top", `${(window.innerHeight / zoom - ART_HEIGHT) / 2}px`);
+    root.style.setProperty("--fullscreen-left", left);
+    root.style.setProperty("--fullscreen-top", top);
   } else {
+    if (!("fullscreen" in root.dataset)) return;
     delete root.dataset.fullscreen;
     for (const name of ["--fullscreen-zoom", "--fullscreen-left", "--fullscreen-top"]) root.style.removeProperty(name);
   }

@@ -220,11 +220,55 @@ def check_panel_alpha(page, panel):
     raise AssertionError(mismatch)
 
 
+def check_fullscreen(browser, origin, screenshot):
+    page = browser.new_page(viewport={"width": 1600, "height": 1360}, device_scale_factor=2,
+                            reduced_motion="reduce")
+    try:
+        assert page.goto(origin + ENTRY).ok
+        stage = page.locator("#stage")
+        root = page.locator("html")
+        expect(stage).to_have_attribute("data-entry", "ready")
+        page.keyboard.press("F12")
+        expect(root).to_have_attribute("data-fullscreen", "")
+        # Change the letterbox without changing the 2x stage zoom in either direction.
+        for width, height in ((1600, 1360), (1800, 1360), (1520, 1400), (1520, 1600)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_function("""({width, height}) => {
+              const stage = document.getElementById('stage');
+              const rect = stage.getBoundingClientRect();
+              return innerWidth === width && innerHeight === height &&
+                getComputedStyle(document.documentElement).zoom === '2' &&
+                Math.abs(rect.left - (width - 1520) / 2) < 1 &&
+                Math.abs(rect.top - (height - 1360) / 2) < 1;
+            }""", arg={"width": width, "height": height})
+        expect(stage).to_have_css("clip-path", "inset(0px 20px 0px 0px)")
+        # DPR 2 times a 1.25x stage zoom uses the fractional nine-slice canvas.
+        page.set_viewport_size({"width": 1100, "height": 850})
+        skin = page.locator("#login > .stage-panel-skin")
+        expect(skin).to_have_count(1)
+        assert skin.evaluate("""canvas => {
+          const panel = canvas.parentElement;
+          const scale = devicePixelRatio * Number(getComputedStyle(document.documentElement).zoom);
+          return scale === 2.5 && canvas.width === Math.round(panel.offsetWidth * scale) &&
+            canvas.height === Math.round(panel.offsetHeight * scale);
+        }""")
+        if screenshot:
+            page.screenshot(path=screenshot, scale="css")
+        page.evaluate("document.exitFullscreen()")
+        expect(root).not_to_have_attribute("data-fullscreen", "")
+        expect(stage).to_have_css("clip-path", "none")
+    finally:
+        page.close()
+    print("DPR 2 fullscreen centering, fractional panel canvas and exit passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4389)
     parser.add_argument("--chromium", default="/usr/bin/chromium")
-    parser.add_argument("--screenshot", help="Save the 780×680 login view")
+    parser.add_argument("--screenshot", help="Save the login or fullscreen view")
+    parser.add_argument("--fullscreen", action="store_true",
+                        help="Check F12 title centering at DPR 2 and exit")
     parser.add_argument("--alert-screenshot", help="Save the centered stage and error dialog at 1040×900")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -233,6 +277,9 @@ def main():
         browser = tool.chromium.launch(executable_path=args.chromium, args=[
             *CHROMIUM_GRAPHICS, *STRICT_AUTOPLAY,
         ])
+        if args.fullscreen:
+            check_fullscreen(browser, origin, args.screenshot)
+            return
         for gesture in ("blank stage", "field", "keyboard", "touch", "button", "loading touch"):
             check_music_activation(browser, origin, gesture)
         page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)

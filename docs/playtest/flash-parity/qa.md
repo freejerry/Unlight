@@ -1095,9 +1095,13 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 `python3 -B tools/legacy-web/capture_quest_buffs.py --port <閘道> --server <Ruby 工作目錄> --out <輸出> --map 23 --quest 580 --roster 131` 進漆黑的沼澤（舞台 12）。舞台 14 的格子都在深處：把 Ruby 主資料庫副本的 `quests.quest_land_id_0_1`（Quest 584）改成 20194 後以 `--master` 啟動新的工作目錄，閘道也要讀同樣改過的任務目錄（閘道從 `app/server/data/csv/{ja,tcn}/Quests.csv` 讀，用暫存副本並在包裝腳本設定 `serve.SERVER_CSV`，不要改程式庫內的 CSV），再用 `--quest 584`。只改資料庫或只改目錄時，新版會因首格舞台不符而顯示「無法確認地形移動結果」。
 
+## 重跑全螢幕
+
+`python3 -Bu tools/legacy-web/check_source_login.py --port 4390 --fullscreen` 從正式登入入口以 Chromium DPR 2 按 F12。在維持 2 倍縮放時分別改視窗寬與高，確認 760×680 內容重新置中且裁掉右側灰邊。另驗 1.25 倍縮放時，登入面板以 2.5 倍裝置像素繪製九宮格畫布，退出後恢復通常版面。此為瀏覽器虛擬高 DPI 驗收，實體螢幕待驗。 [DPR 2 畫面](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/fullscreen-fractional-dpr2.png)
+
 ## 待驗收
 
-- 游標逐點比對待辦（2026-12-05 暫停時）：已比對並修正大廳、牌組、合成、成長、道具、商店與購買確認、序號、戰績、建房窗、Raid 主畫面與輸入代碼面板、任務地圖與任務詳情地圖（工具 `curscan.py`，見 lobby-views.md「Flex 按鈕游標」）。尚未用 Ruffle 逐點比對、只依原始碼改成箭頭的：好友確認窗、成就選單（`AchievementNotice` ComboBox）、任務搜索面板與取得結果窗（魔女山谷點地標開 `GetSendPanel`，選 0 分取得）、Raid 放棄／求援／開戰／複製面板、好友邀請視窗。F12 全螢幕尚未在實體螢幕與高 DPR 實測九宮格畫布。
+- 游標逐點比對待辦（2026-12-05 暫停時）：已比對並修正大廳、牌組、合成、成長、道具、商店與購買確認、序號、戰績、建房窗、Raid 主畫面與輸入代碼面板、任務地圖與任務詳情地圖（工具 `curscan.py`，見 lobby-views.md「Flex 按鈕游標」）。尚未用 Ruffle 逐點比對、只依原始碼改成箭頭的：好友確認窗、成就選單（`AchievementNotice` ComboBox）、Raid 放棄／求援／開戰／複製面板、好友邀請視窗。任務搜尋與取得結果窗已以 Ruffle 和新版核對十個控制項與面板測點。 [任務搜尋及取得結果](quest-pve.md#搜尋面板與取得結果游標)
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
 - 以可控制的真實 Ruby 結果重測多版本瀏覽器、實體觸控、GPU、DPR2 動畫及 WebGL 失效。現有 Chromium 軟體渲染效能、CDP 模擬觸控及在缺少音訊裝置的 Ruffle Desktop 紀錄各有環境限制。另補目標裝置可聽的整體混音及實際公告重載。 [原版瀏覽器環境](../../../tools/legacy-web/README.md) · [Chromium 音訊測試](../../../tools/legacy-web/check_source_login.py#L116)
 - （2026-12-04：教學動畫／互動、任務場景與大廳全部入口的真流程都已接通並兩版實跑，見 shell.md、quest-pve.md、lobby-views.md。）角色圖集已於 2026-12-05 全數驗收：`capture_avatar_parts.py` 以 150 套裝扮涵蓋 `avatar-catalog.json` 全部 824 個部件，164 支會隨機選格的部件影片補匯出 1,991 個款式，兩版大廳角色超過 40 階色差的像素中位 0.50%、最大 0.92%（見 lobby-views.md）。任務世界地圖的 36 個旗標也已兩版對照（見 quest-pve.md）。 [大廳來源資產](../../../source-login/README.md) · [角色圖集](../../../source-login/avatar-wardrobe/index.json)

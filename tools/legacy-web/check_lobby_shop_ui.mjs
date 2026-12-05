@@ -118,10 +118,14 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
     },
   });
   const skin = new SourceTextModule(read('panel-skin.js'), { context });
-  await skin.link(() => new SyntheticModule(['drawPanel', 'panelLayout'], function () {
-    this.setExport('drawPanel', drawPanel);
-    this.setExport('panelLayout', panelLayout);
-  }, { context }));
+  await skin.link(specifier => {
+    if (specifier === './stage-zoom.js') return new SourceTextModule(read('stage-zoom.js'), { context });
+    assert.equal(specifier, '/panel.js');
+    return new SyntheticModule(['drawPanel', 'panelLayout'], function () {
+      this.setExport('drawPanel', drawPanel);
+      this.setExport('panelLayout', panelLayout);
+    }, { context });
+  });
   await skin.evaluate();
   await waitForUpdate();
   assert.equal(attempts, 1, 'Preload the skin while the confirmation is hidden.');
