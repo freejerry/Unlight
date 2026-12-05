@@ -94,7 +94,8 @@
   color: #fff;
   font: 12px/10px "Unlight Option Mincho", var(--interface-font);
   letter-spacing: 1px;
-  cursor: pointer;
+  /* Halo CheckBox and HSlider leave the arrow cursor (no buttonMode); Ruffle's cursor scan agrees. */
+  cursor: default;
 }
 
 .options-check:active { color: #660000; }
@@ -111,7 +112,7 @@
   border: 0;
   border-radius: 0;
   background: var(--box-up);
-  cursor: pointer;
+  cursor: default;
 }
 
 .options-check input:checked { background: var(--box-up-on); }
@@ -193,7 +194,7 @@
   height: 24px;
   margin: 0;
   background: transparent;
-  cursor: pointer;
+  cursor: default;
 }
 
 .option-volume input::-webkit-slider-runnable-track { height: 24px; }
