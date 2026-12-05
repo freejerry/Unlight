@@ -2,11 +2,11 @@
 """Export the original BuffImage clips (status icons, their value frames and the turn counter).
 
 Use: python3 -B tools/legacy-web/extract_quest_buff_art.py ASSET_ROOT OUTPUT \
-    --ffdec /path/to/ffdec_26.6.0/ffdec.jar --font /path/to/wt004.ttf
+    --ffdec /path/to/ffdec_26.6.0/ffdec.jar
 
 Every frame of every named root child of buff.swf is rendered at the root placement, so a cell's top-left corner
-is BuffImage's own (0,0). Identical frames share one atlas cell. The Traditional Chinese help captions come from
-BuffClip.as, with the subset of the original tooltip font they need.
+is BuffImage's own (0,0). Identical frames share one atlas cell. Traditional Chinese help captions come from BuffClip.as.
+The client displays them using its shared device font.
 """
 
 import argparse
@@ -21,7 +21,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from extract_battle_card_art import FFDEC_SHA256
-from extract_character_card_art import FONT_SHA, REVISION, checked_source, font_subset
+from extract_character_card_art import REVISION, checked_source
 from extract_quest_detail_art import DEFINITION_TAGS, TWIPS, nested_tags, png_bytes
 from extract_quest_hit_art import bits, swf_tag
 from source_stage_art import tags
@@ -137,14 +137,6 @@ def generate(args):
     pixels = png_bytes(atlas)
     (args.output / "buffs.png").write_bytes(pixels)
     help_text, clip_digest = captions()
-    font, font_provenance = font_subset(args.font, "help-mincho.woff", "wt004.ttf", FONT_SHA,
-                                        {ord(char) for line in help_text for char in line},
-                                        [{"source": CLIP_SOURCE.as_posix(), "sourceSha256": clip_digest, "locale": "TCN"}])
-    # The original font has no glyph for 呪 in the curse caption; Flash also falls back to a device font there.
-    if font_provenance["missingGlyphs"] != "呪":
-        raise ValueError(f'Original tooltip font lacks {font_provenance["missingGlyphs"]}')
-    font_provenance["licenseFile"] = "../card-art/FONT-LICENSE.txt"
-    (args.output / "help-mincho.woff").write_bytes(font)
     relative, digest = SOURCE
     manifest = {
         "assetRevision": REVISION, "assetRepository": "https://github.com/ni-light/Unlight-Images",
@@ -155,7 +147,7 @@ def generate(args):
         "turn": timelines["turn"],
         "buffs": {str(buff_id): timelines[name] for buff_id, name in enumerate(BUFF_NAME) if buff_id},
         "captions": {str(buff_id): line for buff_id, line in enumerate(help_text, 1)},
-        "captionSource": CLIP_SOURCE.as_posix(), "captionSourceSha256": clip_digest, "font": font_provenance,
+        "captionSource": CLIP_SOURCE.as_posix(), "captionSourceSha256": clip_digest,
     }
     (args.output / "index.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
@@ -165,7 +157,6 @@ def main():
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--ffdec", type=Path, required=True)
-    parser.add_argument("--font", type=Path, required=True)
     generate(parser.parse_args())
 
 

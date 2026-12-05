@@ -1355,7 +1355,7 @@ def create_app(
             app.router.add_get("/source-login/battle-card-art/index.json", serve_file(battle_card_art / "index.json"))
             for artifact in sorted(battle_card_art.glob("*.png")):
                 app.router.add_get(f"/source-login/battle-card-art/{artifact.name}", serve_file(artifact))
-            for name in ("index.json", "buffs.png", "help-mincho.woff"):
+            for name in ("index.json", "buffs.png"):
                 filename = f"quest-buff-art/{name}"
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             quest_hit_art = SOURCE_LOGIN_ROOT / "quest-hit-art"

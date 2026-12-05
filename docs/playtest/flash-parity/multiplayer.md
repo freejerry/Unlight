@@ -184,7 +184,7 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 清單規則依 `CharaCardClip` 與 `CharaBuffsTable`：同一 ID 再次附加時沿用原位置並改寫回合與數值；移除與倒數要 ID 和數值都相同；倒數後回合上限 9，歸零即移除；解除會清掉控制（25）以外的全部狀態。數值為 0 的狀態不換格，停在第一格。
 
-畫面有兩處。桌面每方最多顯示 4 個，依剩餘回合、再依 ID 排序，我方從 x=310 往左、對手從 x=410 往右，間距 44，y=314。桌面圖示在補牌、攻擊、防禦與等待階段開始時以 1 秒淡入，決定攻防點數、兩種換角與收場時淡出。淡出期間新增的狀態要到下一次淡入才看得見。角色卡正面則依附加順序列出全部狀態，位置 (25, 50)、間距 25，翻到背面時隱藏。滑鼠停在圖示上 0.5 秒顯示 `BuffClip.as` 的繁中說明，沿用提示開關。圖示、十格數值與 100 格回合數字由 `extract_quest_buff_art.py` 從 `buff.swf` 逐格匯出，說明文字用原提示字型的子集（原字型沒有「呪」，Flash 同樣改用裝置字型）。 [圖示模組](../../../source-login/quest-battle-buff.js) · [匯出工具](../../../tools/legacy-web/extract_quest_buff_art.py)
+畫面有兩處。桌面每方最多顯示 4 個，依剩餘回合、再依 ID 排序，我方從 x=310 往左、對手從 x=410 往右，間距 44，y=314。桌面圖示在補牌、攻擊、防禦與等待階段開始時以 1 秒淡入，決定攻防點數、兩種換角與收場時淡出。淡出期間新增的狀態要到下一次淡入才看得見。角色卡正面則依附加順序列出全部狀態，位置 (25, 50)、間距 25，翻到背面時隱藏。滑鼠停在圖示上 0.5 秒顯示 `BuffClip.as` 的繁中說明，沿用提示開關。圖示、十格數值與 100 格回合數字由 `extract_quest_buff_art.py` 從 `buff.swf` 逐格匯出，說明文字沿用原版 Flex 的裝置字型。新版共用繁中介面的 cwTeX 明體，涵蓋所有 28 段說明。 [圖示模組](../../../source-login/quest-battle-buff.js) · [匯出工具](../../../tools/legacy-web/extract_quest_buff_art.py)
 
 狀態變化與傷害、技能、骰子共用演出順序。核心替每筆變化記下抵達時的回合與階段；攻防中抵達的排進該組攻防的演出佇列，其餘在畫面演到同一階段時套用，所以不會早於同時抵達的傷害出現。
 
@@ -206,10 +206,10 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 - `ToolTipManagerImpl.positionTip` 把 ToolTip 放在游標 + (11, 22)，但 `ToolTipBorder` 的可見外框畫在 ToolTip 內縮左 3、上 1、右 3、下 3 的位置，所以外框左上角在游標 + (14, 23)。Ruffle 裡實測的外框左上角正是游標 (332, 326) 的 (346, 349)。貼齊舞台邊界時，外框停在距右緣與下緣 3 px 處。舞台寬 780，比戰鬥盤面寬 20 px，靠右的提示會伸到那一條上，新版改把提示掛在舞台層。
 - 外框底下先畫 95% 的黑底（圓角 2），再疊 `help.png`，所以原版幾乎不透出場景；下方另有一道 `RectangularDropShadow`（距離 3、40%）。新版補上黑底、圓角與陰影。
-- 文字欄位的四邊各有 2 px 邊距，再加上 4 px 與 2 px 的 padding：文字左右各離外框 6 px，上方 4 px。每行另帶 Flex 預設的 2 px 行距，單行外框高 25 px（原本 23），最寬 294 px（文字 282 px）。
+- 文字欄位的四邊各有 2 px 邊距，再加上 4 px 與 2 px 的 padding：文字左右各離外框 6 px，上方 4 px。每行另帶 Flex 預設的 2 px 行距。繁中 cwTeX 明體的單行文字高 12 px，含行距與邊距的外框高 22 px，最寬 294 px（文字 282 px）。
 - 牌組編輯的 COST 提示是同一個 Flex `ToolTip`，一併修正：外框從游標 + (14, 23) 起、兩行高 42 px、靠右時停在 x 777。`deck-monster-first` 案例以原版 Ruby 重跑通過。
 
-Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動值變為0。」在 Ruffle 裡只畫出唯一的半形字「0」，提示框也只有一個字寬（圖示消失後還留在原處，是 Ruffle 沒收到移出事件）。所以能比對的只有外框左上角的位置與底色；文字的字形、寬度與行高沒有畫面可比，行高以 Verdana 12 px 的 15 px 加行距推定，陰影在 Ruffle 也看不出來，以原始碼為準。新版三端實跑：滑鼠停在訪客桌面圖示 (332, 326) 時外框在 (346, 349)，停在角色卡圖示 (47, 502) 時在 (61, 525)，寬 151、高 25 px。
+在原版 Ruffle 載入繁中裝置字型後，用同一組狀態事件在原版 Ruby 上實跑。中毒提示寬約 166 px、麻痺約 139 px，外框都高 22 px。新版原先套了另一份明體且高 25 px，現在沿用 cwTeX 明體並調整行高。桌面三個位置與角色卡一處都量到游標 + (14, 23)；原版狀態圖示各自只顯示自己的提示，新版也會先攔住下層出牌區和角色卡的說明。放大比對仍可看見 Ruffle 與瀏覽器在外框邊角和文字抗鋸齒上的像素差。[繁中狀態提示 Flash 與新版對照](multiplayer-buffs/12-device-font-tooltip.jpg)
 
 [Flash 與新版桌面圖示](multiplayer-buffs/01-table-flash-vs-native.jpg) · [房主角色卡與觀戰端](multiplayer-buffs/02-host-card-and-spectator.jpg) · [麻痺與中途進場](multiplayer-buffs/03-paralysis-and-join.jpg) · [中毒扣血先於倒數（房主、訪客、稍後的房主、觀眾）](multiplayer-buffs/04-poison-tick.jpg) · [解除與回合末回血（訪客）](multiplayer-buffs/05-cure-and-party-heal.jpg) · [我方桌面與角色卡圖示（Flash 訪客與新版訪客）](multiplayer-buffs/06-player-side-flash-vs-native.jpg) · [說明提示的外框位置（Flash 與新版）](multiplayer-buffs/07-help-face-position.jpg) · [任務中的狀態圖示](multiplayer-buffs/08-quest-statuses.jpg) · [任務中敵人施加的中毒](multiplayer-buffs/09-quest-enemy-poison.jpg) · [重跑步驟](qa.md#重跑狀態效果圖示)
 
@@ -234,7 +234,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 
-尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）。`sc_buff_off_event` 以技能事件探針實跑（`--duel-events '1:buff=1/1/3,buff=2/1/3;2:unbuff=1'`）：第 1 回合兩方都帶中毒與麻痺，第 2 回合解除中毒後，Flash 與新版的桌面與角色卡都只剩麻痺並補到第一格。 [解除狀態對照](multiplayer-buffs/11-buff-off-flash-vs-native.jpg)
+`sc_buff_off_event` 以技能事件探針實跑（`--duel-events '1:buff=1/1/3,buff=2/1/3;2:unbuff=1'`）：第 1 回合兩方都帶中毒與麻痺，第 2 回合解除中毒後，Flash 與新版的桌面與角色卡都只剩麻痺並補到第一格。 [解除狀態對照](multiplayer-buffs/11-buff-off-flash-vs-native.jpg)
 
 ### 閒置警告與中斷
 

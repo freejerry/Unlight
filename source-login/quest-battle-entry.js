@@ -2739,6 +2739,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       }],
       // The result scene covers the duel stage.
       ['#quest-battle-result', null],
+      // A BuffClip owns its own tooltip, over both the card and the drop table.
+      ['.quest-battle-buff', null],
       ['.quest-battle-hand-card', node => (node.dataset.eventHelp === undefined ? actionHelp : `－－事件卡－－\n${node.dataset.eventHelp}`)],
       ['.quest-battle-dealt-back', actionHelp],
       ['button[data-move-command], button[data-combat-command]',
