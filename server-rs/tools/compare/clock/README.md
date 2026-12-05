@@ -70,3 +70,7 @@
 - Long strings (2026-12-05): 65000-byte and 20000-kana values arrive in several reads; both servers drop the
   split frame and the rest of that read (no reply, nothing written). 3000-byte and 1000-kana deck names, quest log,
   find_avatar and channel chat: replies and tables identical.
+- `../frame/halfclose.py PORT N [GAP]` (D29): N keep-alives in one write, then shutdown(SHUT_WR). EventMachine
+  writes at most 16 outbound pages per reactor turn and the read that finds EOF closes, so Ruby answers
+  min(N,16); with a 0.5 s gap before the half close all N. Rust now queues pages the same way (ConnCtx::backlog,
+  write_pages): N = 1..200 equal, rawframe.py still all equal.

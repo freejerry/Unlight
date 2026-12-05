@@ -167,6 +167,8 @@ pub struct ConnCtx<C> {
     crypt: Crypt,
     out: mpsc::UnboundedSender<Vec<u8>>,
     pending: Vec<Vec<u8>>,
+    /// EventMachine's outbound page queue: what a handler sent and the reactor has not written yet.
+    backlog: std::collections::VecDeque<Vec<u8>>,
     control_tx: ControlTx<C>,
     closing: bool,
     keep_pending: bool,
@@ -192,7 +194,22 @@ impl<C> ConnCtx<C> {
             self.pending.clear();
             return;
         }
-        for f in self.pending.drain(..) {
+        self.backlog.extend(self.pending.drain(..));
+    }
+
+    /// One reactor turn's write: `ConnectionDescriptor::_WriteOutboundData` hands at most 16 outbound
+    /// pages (one per `send_data`) to `writev`.
+    fn write_pages(&mut self) {
+        for _ in 0..16 {
+            let Some(f) = self.backlog.pop_front() else { break };
+            let _ = self.out.send(f);
+        }
+    }
+
+    /// Everything queued goes out (the connection is going away on the server's side).
+    fn flush_all(&mut self) {
+        self.flush();
+        for f in self.backlog.drain(..) {
             let _ = self.out.send(f);
         }
     }
@@ -529,7 +546,7 @@ async fn exit_logouts<S: Service>(
                 break;
             }
         }
-        ctx.flush();
+        ctx.flush_all();
     }
 }
 
@@ -562,6 +579,7 @@ async fn run_conn<S: Service>(
         crypt: Crypt::none(),
         out: out_tx,
         pending: Vec::new(),
+        backlog: Default::default(),
         control_tx,
         closing: false,
         keep_pending: false,
@@ -569,12 +587,38 @@ async fn run_conn<S: Service>(
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
+    // Data the reactor turn's read found while pages were still queued.
+    let mut early: Option<usize> = None;
     'conn: while !ctx.closing {
-        let ev = tokio::select! {
+        if early.is_none() && !ctx.backlog.is_empty() {
+            // A reactor turn: up to 16 pages are written, then the socket is read if it is readable.
+            // A read that finds the end of the stream unbinds and closes; the rest of the queue is lost.
+            ctx.write_pages();
+            let polled = {
+                let mut fut = std::pin::pin!(rd.read(&mut buf));
+                std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
+            };
+            let polled = match polled {
+                std::task::Poll::Ready(r) => Some(r),
+                std::task::Poll::Pending => None,
+            };
+            match polled {
+                Some(Ok(0)) | Some(Err(_)) => {
+                    ctx.backlog.clear();
+                    break;
+                }
+                Some(Ok(n)) => early = Some(n),
+                None => {
+                    tokio::task::yield_now().await;
+                    continue;
+                }
+            }
+        }
+        let ev = if let Some(n) = early.take() { Ev::Read(n) } else { tokio::select! {
             n = rd.read(&mut buf) => match n { Ok(0) | Err(_) => break, Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
-        };
+        } };
         match ev {
             Ev::Read(n) => {
                 let Some(_reactor) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else {
@@ -634,7 +678,7 @@ async fn run_conn<S: Service>(
         let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
         service.unbind(&mut conn, &mut ctx).await;
         service.after(&mut conn, &mut ctx).await;
-        ctx.flush();
+        ctx.flush_all();
     }
     while service.lingers(&conn, &ctx) {
         tokio::select! {
