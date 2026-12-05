@@ -141,16 +141,27 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
     }
     return [];
   };
+  // Outside a modal dialog the page is inert, so Chromium aims the pointer at the dialog itself: only a point inside
+  // its box is over the panel (Flex rolls out of a PopUpManager panel as soon as the pointer leaves it).
+  const outside = ({ target, clientX, clientY }) => {
+    if (!(target instanceof Element) || target.localName !== 'dialog') return false;
+    const box = target.getBoundingClientRect();
+    return clientX < box.left || clientX >= box.right || clientY < box.top || clientY >= box.bottom;
+  };
   const roll = event => {
     if (event.pointerType === 'touch' || !enabled()) return;
-    const [next, text] = regions ? findAt(event) : find(event.target);
+    const [next, text] = regions ? findAt(event) : outside(event) ? [] : find(event.target);
     if (next === owner && text === caption) return;
     [owner, caption] = [next, text];
     if (owner) arm(event);
     else hide();
   };
   root.addEventListener(regions ? 'pointermove' : 'pointerover', roll, { signal });
-  root.addEventListener('pointermove', event => { pointer = event; }, { signal });
+  root.addEventListener('pointermove', event => {
+    pointer = event;
+    // Moving across a modal dialog's edge does not change the target, so no pointerover fires.
+    if (!regions && event.target instanceof Element && event.target.localName === 'dialog') roll(event);
+  }, { signal });
   root.addEventListener('pointerleave', () => { owner = caption = undefined; hide(); }, { signal });
   // A press takes the tip away; the clip that then changes under the cursor (a slider thumb) rolls over again.
   root.addEventListener('pointerdown', event => { if (owner && event.pointerType !== 'touch' && enabled()) arm(event); }, { signal });

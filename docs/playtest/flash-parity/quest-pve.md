@@ -82,6 +82,8 @@
 
 - 世界地圖全旗標對照（2026-12-05）：`capture_quest_world.py` 把 36 個帳號的 `quest_flag` 依序設為 0–35，從大廳進 Quest 後拍兩版舞台。36 張最新區域的地圖、飾帶、地名、通關量計位置與數字都一致，地圖區（780×500）超過 40 階色差的像素佔 1.39%–2.15%。剩下的差異都已歸類：左上的 Flash 除錯文字、刻意改成九宮格的入口提示框、半尺寸牌組卡的取樣邊緣，以及角色配件每次載入隨機選的款式（兩版各自隨機）。對照找出通關量數字的外框太細：原版 `QuestClearGauge._numLabel` 是 `GlowFilter(0x000000, 1, 4, 4, 3, 1)`，新版原本只疊兩層 2px 陰影，現改成和任務詳情標題同樣的六層，數字區色差從 9.5% 降到 5.9%。 [原版量計](../../../app/client/src/view/scene/quest/QuestClearGauge.as#L118) · [比對腳本](../../../tools/legacy-web/capture_quest_world.py)
 
+- 搜尋面板（2026-12-05 兩版同帳號截圖）：時間滑桿的滑塊改用和設定頁相同的 `SliderThumbSkin` 外框滑塊（12×12，`tools/legacy-web/halo_skins.py` 產生），面板區超過 40 階色差的像素 0.95%。同次對照找出新版的「搜索的設定」提示在指標離開面板後不消失：模態對話框外的頁面是惰性的，Chromium 把指標事件交給對話框本身，所以收不到離開事件。現在指標落在對話框外框以外就收起提示，和 Flex 從 PopUpManager 面板移出時一樣。 [原版面板提示](../../../app/client/src/view/scene/quest/QuestWorldMap.as) · [新版提示](../../../source-login/flex-tooltip.js)
+
 ### 固定舞台的交付與後續驗收
 
 固定舞台第一個驗收案例由大廳 `btn_b` 進真正的普通任務地圖。新角色應看到魔女山谷 `0/3`、空庫存 `0/4`、實際 Deck 1、角色與 AP。既有角色另驗已發現和搜尋中列共存，依持有 ID 把 Quest 登入重播與角色快照對位。Back 使用 `(712,0)` 的原圖，播放 `ulse01.mp3`，退場後送一次 `Quest CS2` 並等該連線關閉。回大廳驗既有四條連線和任務入口焦點。[原版進入](../../../app/client/src/view/QuestView.as#L288) · [原版退出](../../../app/client/src/view/QuestView.as#L466) · [Ruby 登入重播](../../../app/server/src/controller/quest_controller.rb#L515)

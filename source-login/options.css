@@ -98,7 +98,8 @@
 
 .options-check:active { color: #660000; }
 
-/* mx.skins.halo.CheckBoxIcon (14 x 14): global borderColor #B7BABC, fillColors and fillAlphas, highlightAlphas 0.3/0,
+/* mx.skins.halo.CheckBoxIcon (14 x 14), from tools/legacy-web/halo_skins.py: global borderColor #B7BABC,
+   fillColors and fillAlphas, highlightAlphas 0.3/0,
    iconColor #2B333C; roll-over and press use the Application themeColor #FF0000. The fills are translucent, so the
    panel shows through as in Flash. */
 .options-check input {
@@ -195,7 +196,8 @@
 }
 
 .option-volume input::-webkit-slider-runnable-track { height: 24px; }
-/* SliderThumbSkin.drawThumbState (12 x 12): white backing at 0.6, a #919999 to #484C4C border ring and the
+/* SliderThumbSkin.drawThumbState (12 x 12, tools/legacy-web/halo_skins.py): white backing at 0.6, a #919999 to
+   #484C4C border ring and the
    translucent fill; roll-over and press take the red theme colours. */
 .option-volume input::-webkit-slider-thumb {
   appearance: none;
