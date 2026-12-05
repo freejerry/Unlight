@@ -165,6 +165,8 @@ pub struct LiveAvatar {
     pub(crate) pool: SqlitePool,
     pub row: Row,
     pub(crate) decks: Option<Vec<DeckRow>>,
+    /// Deck cost of the associated Player's current avatar for quest treasures.
+    pub(crate) quest_treasure_cost: Option<i64>,
     /// `avatar_notice` (`Some(None)`: loaded, no row).
     pub(crate) notice: Option<Option<(i64, String)>>,
     /// `profound_inventories` (cached until `refresh`).
@@ -223,6 +225,7 @@ impl LiveAvatar {
             pool: pool.clone(),
             row,
             decks: None,
+            quest_treasure_cost: None,
             notice: None,
             prf_invs: None,
             ach,
@@ -259,6 +262,7 @@ impl LiveAvatar {
     pub fn apply_refresh(&mut self, r: Row) {
         self.row = r;
         self.decks = None;
+        self.quest_treasure_cost = None;
         self.notice = None;
         self.prf_invs = None;
         self.ach.reset();
@@ -278,6 +282,7 @@ impl LiveAvatar {
                 Some(r) => {
                     self.row = *r;
                     self.decks = None;
+                    self.quest_treasure_cost = None;
                     self.notice = None;
                     self.prf_invs = None;
                 }

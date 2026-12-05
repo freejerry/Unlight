@@ -1002,7 +1002,6 @@ impl LiveAvatar {
         // `TreasureData[self.get_land_treasure(inv, land_no)]` reads the land again.
         let t = quest.position_treasure(&self.pool, land_no).await?;
         let Some((td, alloc, alloc_id)) = full_treasure(&self.pool, t).await? else { return Ok(()) };
-        self.refresh().await?;
         let floor = n(self.row.floor_count);
         let tower = [71, 61, 51, 41, 31, 21, 11];
         let trs = if quest.quest_map_id == QM_EV_INFINITE_TOWER && tower.contains(&floor) {
@@ -1027,10 +1026,19 @@ impl LiveAvatar {
 
     /// `TreasureData#get_treasure` for `TREASURE_ALLOC_TYPE_COST`.
     async fn allocated_treasure(&mut self, alloc_id: &str) -> anyhow::Result<Option<(i64, i64, i64)>> {
-        let deck = self.deck_at(n(self.row.current_deck)).await?;
-        let cost = match deck {
-            Some((id, _)) => crate::db::avatar::deck_current_cost(&self.pool, self.id(), id).await?,
-            None => anyhow::bail!("undefined method `current_cost' for nil:NilClass"),
+        // Ruby loads player.current_avatar on the first lookup and reuses
+        // its deck data until the Quest avatar refreshes its associations.
+        let cost = match self.quest_treasure_cost {
+            Some(cost) => cost,
+            None => {
+                let row = Self::refreshed_row(&self.pool, self.id()).await?;
+                let Some((deck, _)) = self.deck_at(n(row.current_deck)).await? else {
+                    anyhow::bail!("undefined method `current_cost' for nil:NilClass");
+                };
+                let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;
+                self.quest_treasure_cost = Some(cost);
+                cost
+            }
         };
         static COND: std::sync::LazyLock<regex::Regex> =
             std::sync::LazyLock::new(|| regex::Regex::new(r"([\d~]+):(\d+)").unwrap());
