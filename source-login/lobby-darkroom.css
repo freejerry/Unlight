@@ -79,7 +79,8 @@
   width: 600px;
   height: 80px;
   z-index: 3;
-  font: 14px/19px 'Unlight Darkroom Mincho', serif;
+  /* Flex TextArea: wt004 at 14px is 14.42px tall, plus the default leading 2 between lines. */
+  font: 14px/16.42px 'Unlight Darkroom Mincho', serif;
   letter-spacing: 2px;
   white-space: pre-wrap;
   pointer-events: none;
