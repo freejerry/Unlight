@@ -131,7 +131,9 @@
 .lobby-friend-invite > span,
 #lobby-friend-search-submit > span {
   color: #fff;
-  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+  /* GlowFilter(0x000000, 1, 2, 2, 16) saturates into a solid black outline. */
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
 }
 
 .lobby-friend-level {
@@ -164,7 +166,8 @@
   color: #fff;
   font: 12px/20px 'Unlight Friend Ming', var(--interface-font, serif);
   text-align: center;
-  text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 1px #000, 0 0 1px #000;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
 }
 
 .lobby-friend-card-remove { opacity: 0; pointer-events: none; }
