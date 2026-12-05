@@ -447,7 +447,13 @@ async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: i64, time: i64,
             break;
         }
     }
-    let ret = if q.is_empty() { 1 } else { q[crate::rule::rng::kernel_below(q.len() as u64) as usize] };
+    let ret = if q.is_empty() {
+        // Ruby evaluates q[rand(q.count)] for an empty array. rand(0) still draws a float.
+        crate::rule::rng::kernel_float();
+        1
+    } else {
+        q[crate::rule::rng::kernel_below(q.len() as u64) as usize]
+    };
     tracing::info!("<UID:>QuestServer: [get_quest_id] ret:{ret}");
     Ok(ret)
 }
