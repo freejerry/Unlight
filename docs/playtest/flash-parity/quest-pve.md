@@ -23,6 +23,7 @@
 4. 對應畫面錨點為 QuestBG 的 `quest_base.swf`，正常區域地圖 `map01.swf` 至 `map06.swf`，`select_map.swf`、`questlist.swf`、`QuestCaption`、`QuestDeck`、角色 HUD。QuestView 依 24 FPS × SPEED，世界地圖、背景、標題、HUD、庫存、牌組各有原版合成層級，另有搜尋、戰鬥結果、寶箱、選地圖容器。選區域窗原版由 y−500 以 0.3 秒 ease-out sine 入場。場景進入 `MatchBGM` 對應 `ulbgm03.mp3`。Back 後恢復已現存的大廳 `ulbgm02.mp3`。固定舞台已接上 Quest 音樂與原版兩秒淡出。[QuestView 佈局](../../../app/client/src/view/QuestView.as#L244) · [QuestView 顯示層](../../../app/client/src/view/QuestView.as#L318) · [選地圖滑入](../../../app/client/src/view/scene/quest/QuestSelectMapWindow.as#L70) · [地圖素材](../../../app/client/src/view/image/quest/WorldMapImage.as#L28) · [任務主題曲](../../../app/client/src/sound/bgm/MatchBGM.as#L13)
 
 - 任務地圖游標網格（2026-12-05，Ruffle 游標與新版逐點比對 1,326 點）：右下 ITEM 是 `QuestView` 在 depth 37 加的 `ItemListButton`，Flash 可開道具窗；新版原本只畫圖，現在接上與大廳相同的道具窗（兩版開窗畫面一致），戰鬥中、對話框開啟或畫面停用時不開。任務列是沒有 buttonMode 的 clip，改成箭頭游標。牌組盒的 chara／equip／event 是 `DeckCase` 的 SimpleButton，`QuestDeck` 不呼叫 `initializeEvent`，所以只有手形與 over 圖、按了沒有動作，新版照做。地區旗幟的 hitTest 與新版矩形一致，但 `QuestClearGauge` 的計量條與 60×30 數字標籤蓋在旗幟上，那一塊不亮也不能點，新版也讓計量接住滑鼠。 [道具鍵](../../../app/client/src/view/QuestView.as#L334) · [牌組盒分頁](../../../app/client/src/view/image/edit/DeckCase.as#L78) · [完成度標籤](../../../app/client/src/view/scene/quest/QuestClearGauge.as#L113)
+- 任務詳情地圖游標網格（2026-12-05，選任務後 644 點）：右下 Land Data 的說明 `QuestDataClip._dataText` 是可選取的 mx `Text`，(473,412) 80×70，沒滑到地形時也在，Flash 整格是 I 形游標；新版原本把說明放在只有滑到地形才顯示的區塊裡，而且不接收滑鼠，現在獨立出來、常駐並用文字游標（提示同為「地形的詳細資訊。」），其餘點一致。
 
 ## 搜尋、發現、選擇和開始
 

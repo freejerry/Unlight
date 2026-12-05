@@ -110,8 +110,8 @@ const layout = `
       <section id="quest-map-detail-land-data" aria-labelledby="quest-map-detail-land-name" hidden>
         <div class="quest-map-detail-land-art"></div>
         <h3 id="quest-map-detail-land-name"></h3>
-        <p id="quest-map-detail-land-caption"></p>
       </section>
+      <p id="quest-map-detail-land-caption"></p>
       <p id="quest-map-detail-status" class="sr-only" role="status"></p>
     </section>
     <img class="quest-map-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
@@ -1609,7 +1609,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       // In a Quest: QuestLandClip (a land that can be entered), QuestCharaClip, QuestDataClip and QuestMapClip.
       ['button.quest-map-detail-land', '現在可以開始的任務。'],
       ['#quest-map-detail-pawn > *', '角色的當前位置。'],
-      ['#quest-map-detail-land-data > *', '地形的詳細資訊。'],
+      ['#quest-map-detail-land-data > *, #quest-map-detail-land-caption', '地形的詳細資訊。'],
       // QuestPassClip and a QuestLandClip that cannot be entered set an empty tip, which stops the walk up to
       // QuestMapClip. Its Back button and QuestDataClip's command buttons have no tip and show the map's.
       ['.quest-map-detail-route > *', null],

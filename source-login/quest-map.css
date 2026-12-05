@@ -728,7 +728,11 @@ button.quest-map-detail-land {
 }
 
 #quest-map-detail-land-name { left: 468px; top: 335px; width: 90px; }
-#quest-map-detail-land-caption { left: 473px; top: 412px; width: 80px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* QuestDataClip._dataText is a selectable mx Text, 80x70: an I-beam over the whole box, even when empty. */
+#quest-map-detail-land-caption {
+  left: 473px; top: 412px; width: 80px; height: 70px; white-space: pre-wrap; overflow-wrap: anywhere;
+  pointer-events: auto; cursor: text; user-select: text;
+}
 
 #quest-map-deck-previous[aria-disabled="true"], #quest-map-deck-next[aria-disabled="true"] { cursor: default; }
 
