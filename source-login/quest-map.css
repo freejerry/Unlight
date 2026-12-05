@@ -815,7 +815,7 @@ button.quest-map-detail-land {
   text-shadow: 0 0 2px #000, 0 0 2px #000;
 }
 
-#quest-map-search-name { top: 29px; left: 230px; width: 135px; font-size: 13px; }
+#quest-map-search-name { top: 30px; left: 230px; width: 135px; }
 #quest-map-search-time-value { top: 43px; left: 25px; width: 200px; }
 #quest-map-search-thumbnail { position: absolute; top: 58px; left: 252px; }
 
