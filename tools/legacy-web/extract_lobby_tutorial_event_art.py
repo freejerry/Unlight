@@ -125,8 +125,9 @@ def page_control(display, stop):
     scale, skew, origin = cue['matrix']
     if skew != (0, 0) or origin != (14080, 11840) or scale != (65536, 65611):
         raise ValueError(f'Unexpected original Event cue placement at frame {stop}')
-    return dict(control=dict(type='continue', depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE]),
-                cuePosition=[704, 592, 32, 44 * 65611 / 65536], cueDepth=CUE_DEPTH)
+    return dict(control=dict(type='continue', depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE], handCursor=True),
+                cuePosition=[704, 592, 32, 44 * 65611 / 65536], cueDepth=CUE_DEPTH,
+                choices=[dict(button='continue-preview', fromFrame=stop - 1, toFrame=stop - 1)])
 
 
 def extract(source, ffdec, output, scratch):
@@ -134,9 +135,13 @@ def extract(source, ffdec, output, scratch):
     java = ['java', '-Djava.awt.headless=true', '-Xms16m', '-Xmx160m', '-XX:ActiveProcessorCount=2',
             '-jar', ffdec, '-ignorebackground', '-onerror', 'abort']
     records, frame_ends = source_records(source)
-    selections = {frame for _, _, start, stops in ROUTES
-                  for frame in (*stops, start, *range(stops[-1] - 5, stops[-1] + 1))}
-    display = timeline(list(tags(source)), selections)
+    display = timeline(list(tags(source)), range(1, FRAME_COUNT + 1))
+    continue_frames = {frame: row['placed'] for frame, layers in display.items()
+                       if (row := layers.get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID}
+    if continue_frames != {frame: stop - 1 for _, _, _, stops in ROUTES for stop in stops[:-1]
+                           for frame in (stop - 1, stop)}:
+        raise ValueError('Unexpected transparent continue placements in the Event routes')
+    buttons = {'continue-preview': dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE])}
     movie = scratch / 'event.swf'
     movie.write_bytes(export_swf(source, VIEWPORT, records, FRAME_COUNT))
     next_button, cue, shared_files = event_controls(source, records, java, scratch, output)
@@ -173,7 +178,7 @@ def extract(source, ffdec, output, scratch):
                                       stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE,
                                       frameCount=FRAME_COUNT, labels=LABELS, startLabel=label,
                                       nextButton=next_button, outerPositions=positions, cue=cue,
-                                      segments=segments, files=files)))
+                                      buttons=buttons, segments=segments, files=files)))
     for topic, manifest in manifests:
         temporary = output / f'.topic-{topic}.tmp'
         temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')

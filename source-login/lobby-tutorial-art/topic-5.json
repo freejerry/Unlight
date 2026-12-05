@@ -131,6 +131,18 @@
       "height": 1716
     }
   },
+  "buttons": {
+    "continue-preview": {
+      "hoverOnly": true,
+      "depth": 32,
+      "hit": [
+        0,
+        0,
+        760,
+        680
+      ]
+    }
+  },
   "segments": [
     {
       "startFrame": 1,
@@ -157,7 +169,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -165,7 +178,14 @@
         32,
         44.05035400390625
       ],
-      "cueDepth": 22
+      "cueDepth": 22,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 24,
+          "toFrame": 24
+        }
+      ]
     },
     {
       "startFrame": 26,
@@ -192,7 +212,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -201,6 +222,13 @@
         44.05035400390625
       ],
       "cueDepth": 22,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 45,
+          "toFrame": 45
+        }
+      ],
       "holdLayers": [
         {
           "file": "event-hold-base-46.webp",

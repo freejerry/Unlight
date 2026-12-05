@@ -838,7 +838,8 @@
           "y": 46,
           "depth": 20
         }
-      ]
+      ],
+      "cueThroughFrame": 243
     },
     {
       "startFrame": 242,
@@ -1568,7 +1569,7 @@
     "duel-hold-67-241.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
     "duel-hold-77-241.webp": "c84ddfd9bf0bb2b24f1046fa555f1235dc9971db6e2a596b48fbe875a79c3eea",
     "duel-hold-base-241.webp": "b42880e37d383c1b5d10233d2a1cba2300a10b44029cbdc0deb7e18ac82b0daf",
-    "duel-play-242-274.webp": "c2da1fb408936e5303cc09de500132089feef0d7f5ecd6e1836d57c99e2ce622",
+    "duel-play-242-274.webp": "6e73a7be98a1ffedbdb9c8ca8db002c68f31fddd05d9d5f3d4caea47c802ace2",
     "duel-stop-274.webp": "f34c5c67ffe3e0de804b92e894a2c1f7e42119c4423f69eafb32bfb06e6128e3",
     "duel-hold-83-274.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
     "duel-hold-base-274.webp": "05cd74c691843ca0ff543242ea1f8234f23837af8a648684673d2ef5acfc5d2d",

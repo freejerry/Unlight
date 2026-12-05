@@ -316,6 +316,36 @@ def carry_room_indicators(source, java, scratch, output, files, segments, record
              path=[[first, 0, x, y], [last, 1, x, y]]),
     ]
 
+
+def carry_room_cue(source, java, scratch, output, files, segments, records, display, cue):
+    first, last = 241, 243
+    before = next(segment for segment in segments if segment['stopFrame'] == first)
+    after = next(segment for segment in segments if segment['startFrame'] == first + 1)
+    depth = before['cueDepth']
+    row = display[first][depth]
+    if (row['symbol'] != CUE_ID or row['placed'] != first or depth in display[last + 1]
+            or any(display[frame].get(depth) != row for frame in range(first + 1, last + 1))):
+        raise ValueError('Unexpected original Duel Room cue lifetime')
+
+    spec = dict(fromFrame=first, throughFrame=last, depth=depth)
+    bare = list(carry_records(records, [(spec, None, row)], display))
+    movie = scratch / 'duel-room-cue-bare.swf'
+    movie.write_bytes(export_swf(source, VIEWPORT, bare, STOPS[-1]))
+    work = render(movie, java, scratch, first + 1, last)
+    name = after['motion']['file']
+    previous = list(root_images(output / name))
+    strip = load(output / cue['strip']['file'])
+    x, y, width, height = (int(value) for value in before['cuePosition'])
+    for index, background in enumerate(work):
+        top = (index + 1) * height
+        preview = background.copy()
+        preview.alpha_composite(strip.crop((0, top, width, top + height)), (x, y))
+        if difference(preview, previous[index]) > 1:
+            raise ValueError(f'Duel Room cue does not reconstruct frame {first + index + 1}')
+    after['motion'], _ = motion_asset(output, files, name, [*work, *previous[len(work):]])
+    before['cueThroughFrame'] = last
+
+
 def extract(source, ffdec, output, scratch):
     output.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -367,6 +397,7 @@ def extract(source, ffdec, output, scratch):
     segments.append(return_segment)
     marker = carry_channel_marker(source, java, scratch, output, files, segments, records, raw_display)
     room = carry_room_indicators(source, java, scratch, output, files, segments, records, ends, raw_display)
+    carry_room_cue(source, java, scratch, output, files, segments, records, raw_display, cue)
     manifest = dict(source=SOURCE, sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256,
                     stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE, frameCount=STOPS[-1],
                     labels=LABELS, startLabel='duel', nextButton=button, outerPositions=outer, cue=cue,

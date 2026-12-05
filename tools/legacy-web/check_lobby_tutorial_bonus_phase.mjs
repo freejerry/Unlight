@@ -423,6 +423,42 @@ test('Change shows its transparent Continue hand exactly one frame before each n
   run.controller.abort();
 });
 
+test('Battle Reward and Event Card show the transparent hand before their four clickable stops', async () => {
+  for (const [topic, stops] of [[5, [25, 46, 61]], [6, [86, 108, 127]]]) {
+    const path = `topic-${topic}.json`;
+    const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+    const run = await mount({ film, topic: path });
+    const { button: hover, art } = run.choice('continue-preview');
+    assert.equal(hover.type, 'span');
+    assert.equal(hover.events.click, undefined);
+    assert.equal(hover.getAttribute('aria-hidden'), 'true');
+    assert.equal(art.children.length, 0);
+    assert.deepEqual(film.segments.map(segment => segment.stopFrame), stops);
+    for (const { startFrame, stopFrame } of film.segments) {
+      const advances = stopFrame !== stops.at(-1);
+      const through = frame => (frame - startFrame) * 1000 / 24 + .1;
+      await run.stopAt(startFrame, through(stopFrame - 2));
+      assert.equal(hover.hidden, true);
+      await run.stopAt(startFrame, through(stopFrame - 1));
+      assert.equal(hover.hidden, !advances);
+      if (advances) {
+        assert.equal(hover.style.width, '760px');
+      }
+      await run.advance();
+      assert.equal(run.frame(), startFrame);
+      await run.stopAt(stopFrame);
+      assert.equal(hover.hidden, true);
+      const active = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+      assert.equal(active.hidden, !advances);
+      if (advances) assert.equal(active.style.cursor, 'pointer');
+      await run.advance();
+      assert.equal(run.frame(), stopFrame + Number(advances));
+    }
+    assert.deepEqual(run.events, ['start']);
+    run.controller.abort();
+  }
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));
@@ -620,6 +656,10 @@ test('Duel Room carries both indicator clocks over frame 242 on that frame’s b
   await run.advance();
   await run.stopAt(241);
   const indicator = depth => run.activeTracks().find(node => node.dataset.persistentDepth === depth);
+  const carriedCue = () => run.host.firstElementChild.children.find(node => node.className === 'onboarding-tutorial-cue');
+  const cue = carriedCue();
+  assert.ok(cue);
+  assert.equal(cue.getAttribute('aria-hidden'), 'true');
   const marker = indicator('16');
   const guide = indicator('20');
   assert.ok(marker);
@@ -640,9 +680,15 @@ test('Duel Room carries both indicator clocks over frame 242 on that frame’s b
   assert.match(guideImage().src, /duel-hold-77-242\.webp$/);
   for (const clock of [markerClock, ...guideClocks]) assert.equal(clock.currentTime, wait);
 
+  assert.equal(carriedCue(), cue);
   await run.stopAt(242, 1000 / 24 + .1);
   assert.deepEqual(run.activeTracks(), []);
   assert.ok([markerClock, ...guideClocks].every(clock => clock.cancelled));
+  assert.equal(carriedCue(), cue);
+  await run.stopAt(242, 2 * 1000 / 24 + .1);
+  assert.equal(carriedCue(), undefined);
+  await run.stopAt(274);
+  assert.ok(run.movie.children.find(node => node.className === 'onboarding-tutorial-cue'));
   run.controller.abort();
 });
 

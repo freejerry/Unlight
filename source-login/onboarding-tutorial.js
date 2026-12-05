@@ -63,6 +63,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   let stage;
   let prefetchChoices;
   let cue;
+  let carriedCue;
   let index = 0;
   let ending = false;
 
@@ -472,8 +473,14 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     void play(refocus);
   }
 
+  function clearCarriedCue() {
+    carriedCue?.node.remove();
+    carriedCue = undefined;
+  }
+
   function waitAt(segment, { still, hold, holdLayers }, refocus) {
     if (signal.aborted) return;
+    clearCarriedCue();
     const base = hold ?? still;
     cancelHold();
     movie.replaceChildren(base);
@@ -496,7 +503,14 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         cueWindow.style.transform = `scale(${width / cue.width}, ${height / cue.height})`;
       }
       cueWindow.append(cue.image);
-      movie.append(cueWindow);
+      if (segment.cueThroughFrame > segment.stopFrame) {
+        // Keep this same CSS animation while playback replaces the movie layers.
+        cueWindow.setAttribute('aria-hidden', 'true');
+        view.append(cueWindow);
+        carriedCue = { node: cueWindow, throughFrame: segment.cueThroughFrame };
+      } else {
+        movie.append(cueWindow);
+      }
     }
     if (canAdvance) {
       place(advance, segment.control.hit);
@@ -554,6 +568,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     view.dataset.frame = String(startFrame);
     cancelHold();
     movie.replaceChildren(result.motion);
+    if (carriedCue) {
+      if (startFrame > carriedCue.throughFrame) clearCarriedCue();
+      else if (stopFrame > carriedCue.throughFrame) atFrame(startFrame, carriedCue.throughFrame + 1, clearCarriedCue);
+    }
     timePersistentHolds(startFrame, stopFrame);
     timeAmbience(startFrame, stopFrame);
     timeOuter(segment, startFrame, stopFrame, true);

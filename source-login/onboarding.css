@@ -178,7 +178,7 @@
 
 .onboarding-tutorial-ambience img { opacity: .19921875; mix-blend-mode: plus-lighter; }
 
-.onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; }
+.onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; pointer-events: none; }
 :is(.onboarding-tutorial-hold-tile, .onboarding-tutorial-pulse-tile) { position: absolute; overflow: hidden; }
 .onboarding-tutorial-hold-parts { position: absolute; inset: 0; pointer-events: none; }
 
