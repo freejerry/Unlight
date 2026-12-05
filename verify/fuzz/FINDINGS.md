@@ -40,6 +40,7 @@
 | D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有；6382a7a9 已修） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
 | D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
 | D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9；b62644b4 已修） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
+| D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
 
 ## 每一項的細節與重現
 
@@ -392,6 +393,18 @@ N=15：三套都收到 15 則。N=18：原版 16 則，Rust 18 則。N=60：原�
 
 同一批指令最後接 `logout`（伺服器自己 `close_connection`）時，三套都是 0 則（`lo` 模式），Rust 這部分已照原版；`logout` 隔 0.5 秒才送時三套都收到全部回覆（`lo2`）。Flash 用戶端不會半關閉，影響只在自寫的用戶端或代理。
 
+### D30 檔案描述符上限（b62644b4）
+
+原版 13 個入口檔（authentication.rb、lobby.rb 等）都在 `EM.epoll` 前呼叫 `EM.set_descriptor_table_size(10000)`。eventmachine-1.2.7 的 `set_rlimit_nofile` 把軟上限設成 10000（超過硬上限時也試著提高硬上限，沒有權限就不會成功）。Rust 沒有對應的設定，沿用啟動時的上限。
+
+重現（`fdflood.sh`、`fdflood.py`：三套在 `ulimit -Sn 1024`（硬上限 20000）下啟動，對 Lobby 開 1100 條閒置連線，同時讓 fz0019 登入 Lobby 並送 keep-alive，之後關掉閒置連線再試一次）：
+
+```
+FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
+```
+
+`/proc/PID/limits`：兩份原版的 Lobby 是 10000／20000，Rust 是 1024／20000。連線開著時，兩份原版登入成功；Rust 登入失敗，log 是 `LobbyServer: accept failed Too many open files (os error 24)`。關掉閒置連線後三套都能登入。用 `ulimit -n 1024`（軟、硬上限都是 1024）啟動時，原版也提高不了，三套都失敗，結果一致。修正方向：每個服務啟動時照 EM 的做法把軟上限設成 10000。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -577,6 +590,11 @@ N=15：三套都收到 15 則。N=18：原版 16 則，Rust 18 則。N=60：原�
 - 隨機切割（`splitrand.sh`：每組 12 個隨機指令，包含含換行與 NUL 的序號字串和牌組改名，接起來後在 1 到 4 個隨機位置切開，每段間隔 0.15 秒寫出）：6382a7a9 跑 360 組，b62644b4 跑 80 組。回覆名稱與內容的雜湊每組三套相同。
 - D29 在 b62644b4 重驗（`pipeprobe.sh` 半關閉 15／18／60／300、接登出、3000 筆大量寫出、90 筆不等待）：三套一致。
 - 這一輪新增的工具：`splitprobe.py`／`splitprobe.sh`、`splitrand.py`／`splitrand.sh`。
+
+第二十一輪（b62644b4）：
+
+- 大量同時連線（`fdflood.sh`）：D30。
+- 這一輪新增的工具：`fdflood.py`、`fdflood.sh`。
 
 ## 沒有涵蓋
 
