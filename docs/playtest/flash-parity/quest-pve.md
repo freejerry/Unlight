@@ -782,6 +782,8 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 觀戰端的房主牌由 WatchServer 遮住牌號，只有消耗通知 `SC54` 帶公開的實體 ID。原版 `Duel.useActionCard` 與 `AudienceHand.openEventCardsHandler` 翻開桌上最後一張牌，再把這張牌掃走。新版按這個順序處理，其他桌牌維持蓋牌。牌面目錄無法取得時跳過牌面貼圖，通知仍會移除蓋牌並繼續對局。用原版 Ruby 015d92e 錄下 `#1429` 與 `#1430` 在第一回合同一組攻防的 `SC54`，納入 `check_watch_duel.mjs`，驗證兩側桌牌張數與第二回合開始。
 
+以 `cce7e952`、原版 Ruby `015d92e4` 與原版 Flash（Ruffle）實跑同一局 1vs1。房主先放一張普通牌，再使用機會卡 2（實體 #871）。原版觀眾依序收到放牌、`Watch SC54`、`SC72`，新版觀眾收到同一次 `SC54(1,871)`，翻出牌面後掃入棄牌區。原版 `Watch SC17` 到達時仍可能正在播開場，錄影須等戰鬥桌面出現後繼續跟到觀戰命令實際執行。
+
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 
 `Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。
