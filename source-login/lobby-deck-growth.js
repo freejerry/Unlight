@@ -204,26 +204,14 @@ export function mountLobbyDeckGrowth(view, {
     detailScope?.abort();
     detailScope = new AbortController();
     const detailDefinition = definitions?.get(recipe.cardId);
-    let detailCard;
     if (inspectCard && detailDefinition) {
       // _cccSelect comes from getShowThread like DataArea's card: its turn button shows the silver CLICK cue and a
       // click flips it to the skill side.
-      detailCard = element(cardDetails, 'div', 'detail-card', 'lobby-deck-growth-card');
+      const detailCard = element(cardDetails, 'div', 'detail-card', 'lobby-deck-growth-card');
       place(detailCard, 580, 304, 168, 240);
       inspectCard(detailCard, detailDefinition, AbortSignal.any([signal, detailScope.signal]));
     } else {
       card(cardDetails, recipe.cardId, 580, 304, 1);
-      detailCard = cardDetails.lastElementChild;
-    }
-    // CharaCardClip's Flex labels own the _GAME_HELP tips: name (32,10 110x20), HP/ATK/DEF (18/66/127,214 30x20).
-    // They sit over the turn button, and their click still reaches the card, which turns it.
-    for (const [x, y, width, help] of [[32, 10, 110, '角色名稱。'], [18, 214, 30, '角色的最大生命值'],
-      [66, 214, 30, '角色的攻擊力。\n影響攻擊骰子的數量。'], [127, 214, 30, '角色的防禦力。\n影響防禦骰子的數量。']]) {
-      const label = element(detailCard, 'span', null, 'lobby-deck-growth-label');
-      place(label, x, y, width, 20);
-      label.dataset.help = help;
-      label.addEventListener('click', () => detailCard.querySelector('.quest-battle-character-flip:not([hidden])')?.click(),
-        { signal: detailScope.signal });
     }
     recipe.requirements.forEach((requirement, index) => {
       const material = element(cardDetails, 'div');

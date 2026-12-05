@@ -160,5 +160,3 @@
 }
 
 #lobby-deck-growth-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
-.lobby-deck-growth-label { position: absolute; pointer-events: auto; }
-#lobby-deck-growth-detail-card:has(> [data-face="back"]) > .lobby-deck-growth-label { display: none; }

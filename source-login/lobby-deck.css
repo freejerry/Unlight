@@ -38,6 +38,10 @@
 #lobby-deck-chrome, #lobby-deck-party, #lobby-deck-details, #lobby-deck-avatar-layer { pointer-events: none; }
 #lobby-deck-details { z-index: 1; }
 #lobby-deck-binder { z-index: 2; clip-path: inset(42px 123px 256px 5px); }
+/* BinderArea._binderBase is an empty UIComponent: only the cards take the mouse (and its wheel), so DataArea's card
+   at x580 stays reachable under the binder's 652 px box (2026-12-05). */
+#lobby-deck-binder { pointer-events: none; }
+#lobby-deck-binder > * { pointer-events: auto; }
 #lobby-deck-party {
   z-index: 2;
   /* MainView's 15° field of view, projected about the center of the stage. */
@@ -334,7 +338,7 @@
 #lobby-deck-card-atk, #lobby-deck-card-def { top: 436px; width: 40px; }
 #lobby-deck-card-rarity, #lobby-deck-card-cost { top: 454px; width: 40px; }
 #lobby-deck-card-fields :is(#lobby-deck-card-hp, #lobby-deck-card-def, #lobby-deck-card-cost) { left: 707px; }
-#lobby-deck-card-fields #lobby-deck-card-id { top: 472px; left: 630px; width: 112px; }
+#lobby-deck-card-fields #lobby-deck-card-id { top: 472px; left: 630px; width: 112px; height: 49px; }
 #lobby-deck-card-fields #lobby-deck-card-caption { top: 508px; left: 597px; width: 136px; height: 62px; white-space: normal; }
 
 #lobby-deck-slot-details > * {
@@ -383,6 +387,13 @@
 #lobby-deck-card-fields > span:not(#lobby-deck-card-rarity, #lobby-deck-card-cost, #lobby-deck-card-id),
 #lobby-deck-slot-details > :not(#lobby-deck-slot-timing),
 #lobby-deck-total, .lobby-deck-member-cost { pointer-events: auto; }
+/* DataArea._status fields are mx Text, selectable by default: an I-beam over each whole box, empty ones
+   included (2026-12-05 cursor grid with a card selected). */
+:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > * {
+  pointer-events: auto;
+  cursor: text;
+  user-select: text;
+}
 
 /* DataArea._dupeCount: a Text at (553,639) 128×32 in EditCharaCardParam with GlowFilter(0x111111, 1, 2, 2, 16). */
 #lobby-deck-dupe-count {
@@ -486,3 +497,6 @@
   -webkit-text-stroke: 2px #fff;
   paint-order: stroke fill;
 }
+
+.lobby-deck-character-label { position: absolute; pointer-events: auto; }
+.quest-battle-character-inspect[data-face="back"] > .lobby-deck-character-label { display: none; }

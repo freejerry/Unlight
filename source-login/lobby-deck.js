@@ -395,13 +395,13 @@ function mountDupeSendPanel(view, signal) {
   });
 }
 
-function control(parent, name, label, { up, over }) {
+function control(parent, name, label, { up, over, hit = [up.x, up.y, up.width, up.height] }) {
   const button = element(parent, 'button', 'lobby-deck-art-button', name);
   button.type = 'button';
   button.setAttribute('aria-label', label);
-  place(button, up.x, up.y, up.width, up.height);
-  draw(button, up, up.x, up.y).dataset.skin = 'up';
-  draw(button, over, up.x, up.y).dataset.skin = 'over';
+  place(button, ...hit);
+  draw(button, up, hit[0], hit[1]).dataset.skin = 'up';
+  draw(button, over, hit[0], hit[1]).dataset.skin = 'over';
   return button;
 }
 
@@ -482,7 +482,7 @@ export function mountLobbyDeck(host, {
     rules: [
       // RequirementsView: the selected recipe's card (getShowThread, _GAME_HELP) has no tip of its own, only its
       // name and HP/ATK/DEF labels; every other card there is _EDIT_HELP.
-      ['.lobby-deck-growth-label', node => node.dataset.help],
+      ['.lobby-deck-character-label', node => node.dataset.help],
       ['.lobby-deck-growth-card:not(#lobby-deck-growth-details > *), .lobby-deck-growth-target', '所擁有的角色卡。'],
       ['.lobby-deck-card:not(.lobby-deck-slot-card)', '所擁有的角色卡。'],
       ['#lobby-deck-name > :first-child', '牌組的編號。'],
@@ -985,7 +985,8 @@ export function mountLobbyDeck(host, {
     // BG.deckdelete (the 「reset」 plate): DeckEditView.pushDeleteButtonHandler plays SE.playClick and runs
     // DeckEditor.deleteDeck, which refuses a deck in a Raid with CharaCardDeck.checkUseRaidDuel's alert and otherwise
     // sends every character back to the Binder from the last position to the first, keeping the deck itself.
-    const remove = control(controls, 'delete', '清空牌組', manifest.buttons.delete);
+    // edit_deck_base deckdelete's hitTest shape is (4,2) 56x20 inside its 65x24 art at (216,632).
+    const remove = control(controls, 'delete', '清空牌組', { ...manifest.buttons.delete, hit: [220, 634, 56, 20] });
     remove.disabled = !session?.removeDeckCard;
     listen(remove, 'click', () => {
       if (busy() || signal.aborted) return;

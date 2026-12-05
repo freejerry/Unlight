@@ -837,8 +837,22 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
 
 export function mountDeckCharacterInspection(parent, definition, signal, view,
   { readNextGrowth, showTurnCue, elementId = 'lobby-deck-preview-character' }) {
-  return inspectCharacter(parent, definition, definition.id, 0, signal, 0, elementId, view,
+  const inspection = inspectCharacter(parent, definition, definition.id, 0, signal, 0, elementId, view,
     { sidebar: true, recoverFront: true, readNextGrowth, showTurnCue });
+  // DataArea / RequirementsView show this card with getShowThread (_GAME_HELP): the card has no tip, but its Flex
+  // name label (32,10 110x20) and HP/ATK/DEF labels (18/66/127,214 30x20) do. They lie over the turn button, so the
+  // CLICK cue drops while the pointer is on one; their click bubbles to the card, which turns it.
+  for (const [x, y, width, help] of [[32, 10, 110, '角色名稱。'], [18, 214, 30, '角色的最大生命值'],
+    [66, 214, 30, '角色的攻擊力。\n影響攻擊骰子的數量。'], [127, 214, 30, '角色的防禦力。\n影響防禦骰子的數量。']]) {
+    const label = document.createElement('span');
+    label.className = 'lobby-deck-character-label';
+    label.dataset.help = help;
+    place(label, x, y, width, 20);
+    label.addEventListener('click', () => inspection.card.querySelector('.quest-battle-character-flip:not([hidden])')?.click(),
+      { signal });
+    inspection.card.append(label);
+  }
+  return inspection;
 }
 
 function createStandEffectScopes(standees, signal, activeRoster) {
