@@ -39,6 +39,7 @@
 | D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入；6382a7a9 已修） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
 | D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有；6382a7a9 已修） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
 | D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
+| D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
 
 ## 每一項的細節與重現
 
@@ -377,6 +378,20 @@ FZ_RSBIN=.../unlight-server ./lockrun.sh lk1 /tmp/fz/seed4.db 6 7 --seed 401 --p
 
 鎖在 09:49:47.6 取得、09:49:54.6 放開。fz0000 第 13 步 `cs_create_avatar`：兩份原版都沒有回覆，Lobby log 在 09:49:53.07 記 `FATAL ... SQLite3::BusyException: database is locked`；Rust 在 09:49:54.74 放鎖後完成建角，回 `sc_create_avatar_success` 等訊息，資料庫多出角色、卡片、道具、成就等 90 列。同樣參數改持有 3 秒（`lk2`）：原版沒有 BusyException，三套都等到放鎖後完成；剩下的差異是登入獎勵亂數（difffuzz 沒有固定 `login_at`）帶出的卡片編號，與鎖無關。超過 10 秒的情況沒有跑（fuzzlib 的 barrier 只等 8 秒）。修正方向：`busy_timeout` 改成 5 秒。
 
+### D29 半關閉時送出的回覆數（6382a7a9）
+
+原版 `ULServer#receive_data` 在同一次讀取裡執行完所有指令，回覆以每次 `send_data` 一頁排進 EventMachine 的輸出佇列。下一輪事件迴圈先寫一次（eventmachine-1.2.7 `ext/ed.cpp:1080`：`// Max of 16 outbound pages at a time`，`writev` 最多 16 個 iovec），再讀到 EOF，`unbind` 並關閉連線，佇列裡剩下的回覆丟掉。Rust 會把全部回覆寫完才關閉。指令的副作用兩邊相同（Lobby log 都執行了 100 次 `cs_request_achievement_info`），只有送到用戶端的回覆數不同。
+
+重現（`pipeprobe.sh`、`pipeprobe.py`：Lobby 登入後，把 N 個指令（`cs_request_achievement_info`、`cs_event_serial_code`、`cs_keep_alive` 輪流）一次寫出，接著 `shutdown(SHUT_WR)`，讀到伺服器關閉為止）：
+
+```
+FZ_RSBIN=.../unlight-server ./pipeprobe.sh /tmp/fz/seed4_nb.db fz0013 "half 15 3" "half 18 3" "half 60 3"
+```
+
+N=15：三套都收到 15 則。N=18：原版 16 則，Rust 18 則。N=60：原版 16 則，Rust 50 則（序號錯誤超過 20 次後不再回覆，所以不是 60）。N=300（fz0012）：原版 16 則，Rust 221 則。
+
+同一批指令最後接 `logout`（伺服器自己 `close_connection`）時，三套都是 0 則（`lo` 模式），Rust 這部分已照原版；`logout` 隔 0.5 秒才送時三套都收到全部回覆（`lo2`）。Flash 用戶端不會半關閉，影響只在自寫的用戶端或代理。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -549,6 +564,12 @@ FZ_RSBIN=.../unlight-server ./lockrun.sh lk1 /tmp/fz/seed4.db 6 7 --seed 401 --p
 - 清空快取（`mcbounce.sh MODE=flush`，每 3 秒 `flush_all`，30 名玩家）：指令差異 0，資料庫差異 0。
 - 測試腳本的陷阱：memcached 停掉後馬上用 `memcached -d` 啟動，如果舊程序還沒退出，新程序綁不到埠就會安靜地結束。第一次重啟測試（rs_new10）的 111 步差異就是這個原因，所以現在的腳本會等舊程序消失，再確認新程序確實在跑。
 - 這一輪新增的工具：`mcbounce.sh`、`mcprobe.py`／`mcprobe.sh`、`recheck11.sh`。
+
+第十九輪（6382a7a9）：
+
+- 管線化與回壓（`pipeprobe.sh` `burst`）：3000 個指令一次寫出，20 秒不讀，再一次讀回。三套都只回了 1191 則：原版 `data2command` 不會跨讀取保留斷掉的封包，被 16 KB 讀取切開的指令就丟了，Rust 也一樣。ruby2 多 1 則 keep_alive，是讀取切點的時序差。90 個指令不等待：三套相同。
+- 半關閉：D29。指令後接 `logout`（同一次寫出，或 0.5 秒後再寫）：三套一致。
+- 這一輪新增的工具：`pipeprobe.py`、`pipeprobe.sh`。
 
 ## 沒有涵蓋
 
