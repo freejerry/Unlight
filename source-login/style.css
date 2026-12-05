@@ -60,6 +60,12 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   background: #15202c;
 }
 
+/* F12 full screen (MainView fullScreenSourceRect 0,0,760,680): the page is zoomed so the 760x680 art fills the
+   screen's shorter side, centred on black, and the 20 px gutter at the stage's right is cut off. */
+:root[data-fullscreen] { zoom: var(--fullscreen-zoom); overflow: hidden; background: #000; }
+:root[data-fullscreen] body { min-inline-size: 0; padding: 0; }
+:root[data-fullscreen] #stage { margin: var(--fullscreen-top) 0 0 var(--fullscreen-left); clip-path: inset(0 20px 0 0); }
+
 #stage-background {
   position: absolute;
   inset: 0;

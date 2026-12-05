@@ -1,4 +1,5 @@
 import { drawPanel, panelLayout } from '/panel.js';
+import { pageZoom, stageRect } from './stage-zoom.js';
 
 const guides = { left: 42, right: 78, top: 60, bottom: 64 };
 const stage = document.getElementById('stage');
@@ -8,6 +9,7 @@ const resized = new ResizeObserver(entries => {
   for (const { target } of entries) paint(target);
 });
 let pixelRatio;
+let scale = 1;
 let image;
 let imageLoad;
 let resolution;
@@ -16,23 +18,23 @@ let shopRepaint;
 function shopSkinBox(rect) {
   // The stage can be centered between device pixels. Match the two snapped
   // panel edges so Chromium does not resample an independently rounded canvas.
-  const left = Math.round(rect.left * pixelRatio);
-  const top = Math.round(rect.top * pixelRatio);
-  const right = Math.round(rect.right * pixelRatio);
-  const bottom = Math.round(rect.bottom * pixelRatio);
+  const left = Math.round(rect.left * scale);
+  const top = Math.round(rect.top * scale);
+  const right = Math.round(rect.right * scale);
+  const bottom = Math.round(rect.bottom * scale);
   return {
     left,
     top,
-    width: (right - left) / pixelRatio,
-    height: (bottom - top) / pixelRatio,
-    offsetX: left / pixelRatio - rect.left,
-    offsetY: top / pixelRatio - rect.top,
+    width: (right - left) / scale,
+    height: (bottom - top) / scale,
+    offsetX: left / scale - rect.left,
+    offsetY: top / scale - rect.top,
   };
 }
 
 function drawShopPanel(canvas, rect, box) {
-  canvas.width = Math.round(box.width * pixelRatio);
-  canvas.height = Math.round(box.height * pixelRatio);
+  canvas.width = Math.round(box.width * scale);
+  canvas.height = Math.round(box.height * scale);
   // Software Canvas2D keeps the clipped joins opaque when accelerated draws antialias their edges.
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Canvas2D is unavailable');
@@ -40,10 +42,10 @@ function drawShopPanel(canvas, rect, box) {
 
   const { slices } = panelLayout(image, rect.width, rect.height, guides, 1);
   for (const { source, destination: [x, y, width, height] } of slices) {
-    const left = (rect.left + x) * pixelRatio;
-    const top = (rect.top + y) * pixelRatio;
-    const right = (rect.left + x + width) * pixelRatio;
-    const bottom = (rect.top + y + height) * pixelRatio;
+    const left = (rect.left + x) * scale;
+    const top = (rect.top + y) * scale;
+    const right = (rect.left + x + width) * scale;
+    const bottom = (rect.top + y + height) * scale;
     const snappedLeft = Math.round(left);
     const snappedTop = Math.round(top);
     // Give each slice whole device pixels while sampling the art at its stage coordinates.
@@ -57,7 +59,7 @@ function drawShopPanel(canvas, rect, box) {
 }
 
 function positionShopCanvas(canvas, rect, { width, height, offsetX, offsetY }) {
-  const integerRatio = Number.isInteger(pixelRatio);
+  const integerRatio = Number.isInteger(scale);
   // At integer DPR, lay out on a whole CSS pixel and composite the fractional remainder.
   const left = integerRatio ? Math.round(rect.left) - rect.left : offsetX;
   const top = integerRatio ? Math.round(rect.top) - rect.top : offsetY;
@@ -68,10 +70,12 @@ function positionShopCanvas(canvas, rect, { width, height, offsetX, offsetY }) {
 function paint(panel) {
   const state = panels.get(panel);
   if (!state) return;
-  const rect = panel.getBoundingClientRect();
+  // The F12 full-screen zoom draws each stage pixel on more device pixels.
+  scale = pixelRatio * pageZoom(panel);
+  const rect = stageRect(panel);
   if (!rect.width || !rect.height) return;
   const shop = panel.id === 'lobby-shop-buy-confirm';
-  if (shop && [pixelRatio, rect.left, rect.top].every(Number.isInteger)) {
+  if (shop && [scale, rect.left, rect.top].every(Number.isInteger)) {
     state.canvas?.remove();
     state.canvas = null;
     return;
@@ -82,13 +86,13 @@ function paint(panel) {
   }
   const box = shop ? shopSkinBox(rect) : rect;
   const { width, height, offsetX, offsetY } = box;
-  if (state.canvas && state.width === width && state.height === height && state.ratio === pixelRatio
+  if (state.canvas && state.width === width && state.height === height && state.ratio === scale
       && state.offsetX === offsetX && state.offsetY === offsetY) return;
 
   const canvas = state.canvas ?? document.createElement('canvas');
   try {
     if (shop) drawShopPanel(canvas, rect, box);
-    else drawPanel(canvas, image, width, height, guides, pixelRatio);
+    else drawPanel(canvas, image, width, height, guides, scale);
   } catch {
     canvas.remove();
     state.canvas = null;
@@ -100,7 +104,7 @@ function paint(panel) {
     canvas.setAttribute('aria-hidden', 'true');
     panel.prepend(canvas);
   }
-  Object.assign(state, { canvas, width, height, offsetX, offsetY, ratio: pixelRatio });
+  Object.assign(state, { canvas, width, height, offsetX, offsetY, ratio: scale });
 }
 
 async function loadSkin() {
@@ -119,9 +123,10 @@ function ensureSkin() {
 }
 
 function panelSelector() {
-  if (!Number.isInteger(pixelRatio)) return '.stage-panel';
+  const ratio = pixelRatio * pageZoom();
+  if (!Number.isInteger(ratio)) return '.stage-panel';
   // An integer DPR can still put the centered Shop at a fractional CSS origin.
-  return pixelRatio > 1 ? '#lobby-shop-buy-confirm' : null;
+  return ratio > 1 ? '#lobby-shop-buy-confirm' : null;
 }
 
 function syncPanels() {
@@ -164,9 +169,11 @@ function scheduleShopRepaint() {
   });
 }
 
+let lastZoom = 1;
 function resizeViewport() {
-  if ((window.devicePixelRatio || 1) !== pixelRatio) watchResolution();
+  if ((window.devicePixelRatio || 1) !== pixelRatio || pageZoom() !== lastZoom) watchResolution();
   else scheduleShopRepaint();
+  lastZoom = pageZoom();
 }
 
 function containsPanel(nodes, selector) {

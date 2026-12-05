@@ -1,5 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
+import { stageRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -453,7 +454,7 @@ export function mountLobbyAchievementNotices(view, {
 
   function position() {
     if (!modal) return;
-    const { left, top } = view.getBoundingClientRect();
+    const { left, top } = stageRect(view);
     place(modal.dialog, left, top, 780, 680);
   }
 

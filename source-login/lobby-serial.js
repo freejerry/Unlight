@@ -1,3 +1,4 @@
+import { stageRect } from './stage-zoom.js';
 // SerialInputPanel: the Flex TitleWindow behind the lobby's btn_serial, with the three LOCALE_TCN tabs.
 const tabs = [
   // [label, message, serial length, serial pattern, has a password row]
@@ -82,7 +83,7 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
 
   function position() {
     const stage = view.closest('#stage') ?? view;
-    const { left, top } = stage.getBoundingClientRect();
+    const { left, top } = stageRect(stage);
     dialog.style.left = `${left + 280}px`;
     dialog.style.top = `${top + 235}px`;
   }

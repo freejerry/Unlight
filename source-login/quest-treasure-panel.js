@@ -1,5 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
+import { stageRect } from './stage-zoom.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const width = 780;
@@ -236,7 +237,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   dialog.addEventListener('cancel', event => event.preventDefault(), { signal: visual });
 
   function position() {
-    const { left, top } = view.getBoundingClientRect();
+    const { left, top } = stageRect(view);
     dialog.style.left = `${left}px`;
     dialog.style.top = `${top}px`;
   }

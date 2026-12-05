@@ -14,6 +14,7 @@ import {
   DEFAULT_QUEST_SEARCH_TIME, QUEST_SEARCH_TIMES, ordinaryQuestProgressMap, ordinaryQuestRegions,
   questProgressAtCap, tutorialQuestProgressMap, tutorialQuestRegion,
 } from './quest-preview-data.js';
+import { stageRect } from './stage-zoom.js';
 
 const art = '/source-login/quest-art/';
 const resultArt = '/source-login/quest-result-art/';
@@ -184,7 +185,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
 
   function position() {
     if (!dialog.open) return;
-    const { left, top } = view.getBoundingClientRect();
+    const { left, top } = stageRect(view);
     place(dialog, [left + origin[0], top + origin[1]]);
   }
 
@@ -217,7 +218,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
     }
     onDismiss?.();
     if (slide && !reducedMotion.matches) {
-      const offset = dialog.getBoundingClientRect().top - Number.parseFloat(dialog.style.top);
+      const offset = stageRect(dialog).top - Number.parseFloat(dialog.style.top);
       const leaving = animate(offset, -500);
       await leaving.finished.catch(() => {});
       if (signal.aborted) return;

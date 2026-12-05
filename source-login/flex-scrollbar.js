@@ -1,3 +1,5 @@
+import { pageZoom } from './stage-zoom.js';
+
 // The Flex VScrollBar with UL.css GameChatScrollBar: 10 px arrows, an 8 px scale-9 thumb and a black track. A Flex
 // TextArea shows it once the text is taller than the area, and the text then wraps 10 px narrower. `root` scrolls
 // natively with its own scrollbar hidden and the wheel moves it by TextField lines; `bar` is a positioned element
@@ -60,7 +62,7 @@ export function mountFlexScrollBar(bar, root, { line = 16 } = {}) {
   bar.addEventListener('pointerdown', event => {
     if (event.target !== bar) return;
     const page = root.clientHeight - line;
-    root.scrollTop += event.offsetY < thumb.offsetTop ? -page : page;
+    root.scrollTop += event.offsetY / pageZoom(bar) < thumb.offsetTop ? -page : page;
   });
   attachFlexTextWheel(root, line);
   root.addEventListener('scroll', sync, { passive: true });

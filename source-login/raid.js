@@ -15,6 +15,7 @@ import { mountLobbyItem } from './lobby-item.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { mountRaidNotice } from './raid-notice.js';
+import { stageRect } from './stage-zoom.js';
 
 const artwork = '/source-login/raid-art/';
 // QuestDeck places the tray 100 px left of its clip origin and the three cards inside it.
@@ -539,7 +540,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       // Flex Label.truncateToFit: while the text and its 5 px padding pass the 20 px box, a character goes and
       // "..." follows what is left, down to one character.
       let shown = label.textContent;
-      const tooWide = () => label.firstChild.getBoundingClientRect().width + 5 > 20;
+      const tooWide = () => stageRect(label.firstChild).width + 5 > 20;
       const measure = document.createElement('span');
       measure.textContent = shown;
       label.replaceChildren(measure);

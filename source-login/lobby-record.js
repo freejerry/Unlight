@@ -1,3 +1,4 @@
+import { stageRect } from './stage-zoom.js';
 const art = new URL('./lobby-record-art/', import.meta.url);
 const categories = [
   ['all', 'ALL', null], ['avatar', 'Avatar', 0], ['duel', 'Duel', 1],
@@ -240,7 +241,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     const instance = current;
     if (!instance || instance.panel.dataset.state === 'closing') return false;
     const { panel, shell, controller, transition } = instance;
-    const translate = panel.getBoundingClientRect().top - shell.getBoundingClientRect().top - instance.Y;
+    const translate = stageRect(panel).top - stageRect(shell).top - instance.Y;
     panel.dataset.state = 'closing';
     panel.inert = true;
     transition.abort();
@@ -282,7 +283,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     current = { shell, panel, controller, transition, Y };
     const stage = view.closest('#stage') ?? view;
     function position() {
-      const box = stage.getBoundingClientRect();
+      const box = stageRect(stage);
       place(shell, box.left, box.top, 780, 680);
     }
     const window = view.ownerDocument.defaultView;

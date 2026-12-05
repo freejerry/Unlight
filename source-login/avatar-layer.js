@@ -3,6 +3,7 @@ import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
+import { stageRect } from './stage-zoom.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
@@ -116,9 +117,9 @@ export async function prepareLobbyArt(view, signal) {
     ]);
     if (signal.aborted) return;
 
-    const scene = view.getBoundingClientRect();
+    const scene = stageRect(view);
     for (const { anchor, x, y, idle, hovered, animation } of sprites) {
-      const bounds = anchor.getBoundingClientRect();
+      const bounds = stageRect(anchor);
       const oldArt = anchor.querySelector(':scope > img');
       const overLayer = document.createElement('span');
       idle.className = 'lobby-art-up';

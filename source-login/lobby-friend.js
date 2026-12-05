@@ -1,6 +1,7 @@
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { playBackClick } from './bgm.js';
 import { mountLobbyFriendInvite } from './lobby-friend-invite.js';
+import { stageRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-friend-art/', import.meta.url);
 const tabs = [
@@ -183,7 +184,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     const instance = current;
     if (!instance || instance.panel.dataset.state === 'closing') return false;
     const { shell, panel, controller, opening, stopRequests, stopRefresh, writeScope, y, start } = instance;
-    const yOffset = panel.getBoundingClientRect().top - shell.getBoundingClientRect().top - y;
+    const yOffset = stageRect(panel).top - stageRect(shell).top - y;
     panel.dataset.state = 'closing';
     panel.inert = true;
     opening.abort();
@@ -234,7 +235,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     const stage = view.closest('#stage') ?? view;
     const window = view.ownerDocument.defaultView;
     function position() {
-      const box = stage.getBoundingClientRect();
+      const box = stageRect(stage);
       place(shell, box.left, box.top, 780, 680);
     }
     window.addEventListener('resize', position, { signal: scope });

@@ -1,5 +1,6 @@
 import { encodeFriendInviteCode } from './friend-invite-code.js';
 import { playBackClick } from './bgm.js';
+import { stageRect } from './stage-zoom.js';
 
 const duration = 50;
 // Original immediate ease-out curves sampled at eighths for browser interpolation.
@@ -66,7 +67,7 @@ export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen,
     dialog.dataset.state = 'opening';
 
     function position() {
-      const { left, top } = stage.getBoundingClientRect();
+      const { left, top } = stageRect(stage);
       dialog.style.left = `${left + 260}px`;
       dialog.style.top = `${top + 220}px`;
     }

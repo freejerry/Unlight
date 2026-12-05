@@ -1,4 +1,5 @@
 import { playStoryVoice } from './voice.js';
+import { stageRect } from './stage-zoom.js';
 const assets = new URL('./lobby-story-art/', import.meta.url);
 const frameMs = 1000 / 24;
 const viewport = [38, 113, 695, 475];
@@ -52,14 +53,14 @@ function characterBounds(node, index) {
   const range = node.ownerDocument.createRange();
   range.setStart(node, index);
   range.setEnd(node, index + 1);
-  return range.getBoundingClientRect();
+  return stageRect(range);
 }
 
 // TransitionTextField shifts the previous paragraph when a new paragraph starts
 // beyond the current view. Measure the original <br> starts after the story font loads.
 function storyParagraphs(sentences, viewport, body) {
-  const bounds = viewport.getBoundingClientRect();
-  const bodyTop = body.getBoundingClientRect().top;
+  const bounds = stageRect(viewport);
+  const bodyTop = stageRect(body).top;
   const height = bounds.bottom - bounds.top;
   const paragraphs = [{ offset: -1, top: 0, page: 0 }];
   let start = true;
@@ -117,7 +118,7 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
     if (!mark) return;
     const last = characterBounds(node, text.trimEnd().length - 1);
     if (!last || !last.height) return;
-    const origin = reader.getBoundingClientRect();
+    const origin = stageRect(reader);
     // The Flash glyph location uses the mincho line's baseline. Its four-pixel
     // descent at 20 px is outside that position.
     place(mark, last.left - origin.left + markArt.x, last.bottom - 4 - origin.top + markArt.y,

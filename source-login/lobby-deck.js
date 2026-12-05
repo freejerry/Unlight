@@ -20,6 +20,7 @@ import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
 import { flashWheelDelta } from './flex-scrollbar.js';
+import { stagePoint, stageRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -377,7 +378,7 @@ function mountDupeSendPanel(view, signal) {
   return focus => new Promise(resolve => {
     const win = view.ownerDocument.defaultView;
     function position() {
-      const stage = view.getBoundingClientRect();
+      const stage = stageRect(view);
       place(dialog, stage.left, stage.top, 760, 680);
     }
     const listeners = new AbortController();
@@ -457,15 +458,16 @@ export function mountLobbyDeck(host, {
     costTipPointer = event;
     costTipShow = setTimeout(() => {
       if (slotDetails.hidden || !slotCost.textContent || !getPreferences().toolTip) return;
-      const origin = view.getBoundingClientRect();
-      const x = costTipPointer.clientX - origin.left + 14;
-      const y = costTipPointer.clientY - origin.top + 23;
+      const origin = stageRect(view);
+      const pointer = stagePoint(costTipPointer, view);
+      const x = pointer.clientX - origin.left + 14;
+      const y = pointer.clientY - origin.top + 23;
       costTooltip.hidden = false;
       // Flex moves its ToolTip to cursor + (11, 22) and keeps it on the stage; the face sits (3, 1) inside it and
       // ends 3 px short of its right and bottom.
       const placeTip = () => {
         if (costTooltip.hidden) return;
-        const { width, height } = costTooltip.getBoundingClientRect();
+        const { width, height } = stageRect(costTooltip);
         costTooltip.style.left = `${Math.min(x, origin.width - 3 - width)}px`;
         costTooltip.style.top = `${Math.min(y, origin.height - 3 - height)}px`;
       };
@@ -834,11 +836,12 @@ export function mountLobbyDeck(host, {
     // A fresh press from the same pointer supersedes a gesture whose release was lost.
     if (drag?.id === event.pointerId) finishDrag(null, false);
     if (busy() || editBlocked()) return;
-    const stage = view.getBoundingClientRect();
-    const { left, top, width, height } = button.getBoundingClientRect();
+    const stage = stageRect(view);
+    const { left, top, width, height } = stageRect(button);
+    const pointer = stagePoint(event, view);
     drag = {
       id: event.pointerId, button, row, submit, dropZone, left: left - stage.left, top: top - stage.top,
-      startX: event.clientX - stage.left, startY: event.clientY - stage.top, width: width ?? parseFloat(button.style.width),
+      startX: pointer.clientX - stage.left, startY: pointer.clientY - stage.top, width: width ?? parseFloat(button.style.width),
       height: height ?? parseFloat(button.style.height), ghost: null,
     };
     if (row.slotKey) button.dataset.grabbed = 'true';
@@ -850,9 +853,10 @@ export function mountLobbyDeck(host, {
     const active = drag;
     if (!active || active.id !== event.pointerId) return;
     // Like Flash's stageX/stageY, use the stage's current origin after page scroll or resize.
-    const origin = view.getBoundingClientRect();
-    const x = event.clientX - origin.left;
-    const y = event.clientY - origin.top;
+    const origin = stageRect(view);
+    const pointer = stagePoint(event, view);
+    const x = pointer.clientX - origin.left;
+    const y = pointer.clientY - origin.top;
     const dx = x - active.startX;
     const dy = y - active.startY;
     if (!active.ghost && Math.hypot(dx, dy) < 4) return;

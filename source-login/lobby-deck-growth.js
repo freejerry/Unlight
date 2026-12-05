@@ -1,5 +1,6 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { UNKNOWN_CHARACTER_CARD } from './character-card.js';
+import { stageRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-deck-growth-art/', import.meta.url);
 const targetPositions = [[246], [142, 350], [38, 246, 454], [142, 246, 350, 454], [38, 142, 246, 350, 454]];
@@ -361,12 +362,12 @@ export function mountLobbyDeckGrowth(view, {
     no.autofocus = true;
 
     function position() {
-      const stage = view.getBoundingClientRect();
+      const stage = stageRect(view);
       place(dialog, stage.left, stage.top, 760, 680);
     }
     function fitPanel() {
       // Keep both scale-9 edges on stage pixels when the text has a fractional width.
-      const half = Math.floor(message.getBoundingClientRect().width / 2);
+      const half = Math.floor(stageRect(message).width / 2);
       if (!half) return;
       panel.style.width = `${2 * half}px`;
       panel.style.left = `${380 - half}px`;

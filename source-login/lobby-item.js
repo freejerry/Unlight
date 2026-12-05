@@ -1,3 +1,4 @@
+import { stageRect } from './stage-zoom.js';
 const art = new URL('./lobby-item-art/', import.meta.url);
 const listStates = new WeakMap();
 const empty = { status: 'unknown', rows: [] };
@@ -118,7 +119,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const instance = current;
     if (!instance || instance.panel.dataset.state === 'closing') return false;
     const { shell, panel, controller, opening, x, start } = instance;
-    const xOffset = panel.getBoundingClientRect().left - shell.getBoundingClientRect().left - x;
+    const xOffset = stageRect(panel).left - stageRect(shell).left - x;
     panel.dataset.state = 'closing';
     panel.inert = true;
     opening.abort();
@@ -165,7 +166,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const stage = view.closest('#stage') ?? view;
     const window = view.ownerDocument.defaultView;
     function position() {
-      const box = stage.getBoundingClientRect();
+      const box = stageRect(stage);
       place(shell, box.left, box.top, 780, 680);
     }
     window.addEventListener('resize', position, { signal: scope });

@@ -23,12 +23,43 @@ let loadingMovie;
 let beginLoginTransition;
 
 // MainView.startTitle (RELEASE): from the title on, the stage's KEY_DOWN F1 flips Option.help, which saves toolTip and
-// tells the option page, the same as its tooltip checkbox.
+// tells the option page, the same as its tooltip checkbox. F12 sets displayState FULL_SCREEN with fullScreenSourceRect
+// (0,0,760,680): that rectangle is scaled to fit the screen and the rest is black.
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "F1" || stage?.dataset.entry === "loading") return;
-  event.preventDefault();
-  setPreference("toolTip", !getPreferences().toolTip);
+  if (stage?.dataset.entry === "loading") return;
+  if (event.key === "F1") {
+    event.preventDefault();
+    setPreference("toolTip", !getPreferences().toolTip);
+  } else if (event.key === "F12") {
+    event.preventDefault();
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  }
 });
+
+function fitFullScreen() {
+  const root = document.documentElement;
+  const full = document.fullscreenElement === root;
+  const zoom = full ? Math.min(window.innerWidth / ART_WIDTH, window.innerHeight / ART_HEIGHT) : 1;
+  if (zoom === (Number.parseFloat(root.style.getPropertyValue("--fullscreen-zoom")) || 1) && full === "fullscreen" in root.dataset) return;
+  if (full) {
+    root.dataset.fullscreen = "";
+    root.style.setProperty("--fullscreen-zoom", String(zoom));
+    root.style.setProperty("--fullscreen-left", `${(window.innerWidth / zoom - ART_WIDTH) / 2}px`);
+    root.style.setProperty("--fullscreen-top", `${(window.innerHeight / zoom - ART_HEIGHT) / 2}px`);
+  } else {
+    delete root.dataset.fullscreen;
+    for (const name of ["--fullscreen-zoom", "--fullscreen-left", "--fullscreen-top"]) root.style.removeProperty(name);
+  }
+  // Panels placed from the stage's screen box follow the new zoom the way they follow a window resize.
+  queueMicrotask(() => window.dispatchEvent(new Event("resize")));
+}
+document.addEventListener("fullscreenchange", fitFullScreen);
+window.addEventListener("resize", fitFullScreen);
+
+// FULL_SCREEN (not FULL_SCREEN_INTERACTIVE) takes no typed text: text fields keep focus but get no characters.
+document.addEventListener("beforeinput", (event) => {
+  if (document.fullscreenElement && /^(insert|delete)/.test(event.inputType)) event.preventDefault();
+}, true);
 
 if (canvas) {
   canvas.dataset.state = "loading";

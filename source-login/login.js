@@ -21,6 +21,7 @@ import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
+import { stageRect } from './stage-zoom.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -145,7 +146,7 @@ function openAlert(kind, heading, message, field = null, layout = '') {
   loginAlert.showModal();
   // A max-content alert is centred with translate(-50%): keep it a whole, even width so the nine-slice
   // border-image lands on device pixels instead of leaving hairline seams between its slices.
-  const width = loginAlert.getBoundingClientRect().width;
+  const width = stageRect(loginAlert).width;
   const even = Math.ceil(width / 2) * 2;
   if (width && even !== width) loginAlert.style.inlineSize = `${even}px`;
   playTitleAlert();
