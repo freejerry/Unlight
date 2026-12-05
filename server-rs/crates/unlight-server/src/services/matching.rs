@@ -26,7 +26,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{NaiveDateTime, Timelike};
-use rand::Rng;
 use serde_json::json;
 use sqlx::SqlitePool;
 use unlight_protocol::r#match::{send, Request};
@@ -679,7 +678,7 @@ impl MatchServer {
         level: i64,
         cpu_card_data_id: i64,
     ) -> anyhow::Result<String> {
-        let seed = time::now().and_utc().timestamp() + rand::thread_rng().gen_range(0..1024);
+        let seed = time::now().and_utc().timestamp() + crate::rule::rng::kernel_below(1024) as i64;
         let id = format!("{:x}", md5::compute(seed.to_string().as_bytes()))[..11].to_string();
         let room = Room {
             id: id.clone(),
@@ -904,7 +903,8 @@ impl MatchServer {
         let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
         let check_val = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
         let bp: Option<i64> = sqlx::query_scalar("SELECT point FROM avatars WHERE id = ?").bind(aid).fetch_one(&self.pool).await?;
-        let limit = rand::thread_rng().gen_range(60..=120);
+        // `MATCHING_TIME_LIMIT[rand(MATCHING_TIME_LIMIT.size)]` over (60..120).to_a.
+        let limit = 60 + crate::rule::rng::kernel_below(61) as i64;
         st.waiting.push((
             pid,
             Waiting {
@@ -1140,7 +1140,7 @@ impl MatchServer {
     async fn create_quickmatch_room(&self, st: &mut State, out: &mut Out, pid: i64, rule: i64) -> anyhow::Result<Option<String>> {
         let ch = Self::channel(st)?;
         if Self::match_id(st, pid).is_none() && ch.is_radder() {
-            let stage = rand::thread_rng().gen_range(0..STAGE_GATE);
+            let stage = crate::rule::rng::kernel_below(STAGE_GATE as u64) as i64;
             let id = self.create_room(st, pid, b"QuickMatch", Some(stage), rule, 0, 0, PLAYER_MATCH).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
@@ -1387,7 +1387,7 @@ impl MatchServer {
                     None => false,
                 };
                 if ok {
-                    let pick_id = ids[rand::thread_rng().gen_range(0..ids.len())];
+                    let pick_id = ids[crate::rule::rng::kernel_below(ids.len() as u64) as usize];
                     return pick(by_id(pick_id).await?);
                 }
             }
@@ -1397,7 +1397,7 @@ impl MatchServer {
             .fetch_all(&self.pool)
             .await?;
         if !rs.is_empty() {
-            let r = rs[rand::thread_rng().gen_range(0..rs.len())].clone();
+            let r = rs[crate::rule::rng::kernel_below(rs.len() as u64) as usize].clone();
             return pick(Some(r));
         }
         pick(by_id(1).await?)

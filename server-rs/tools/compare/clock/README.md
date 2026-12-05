@@ -60,3 +60,7 @@
   players at once. 2026-12-05: mutual friend apply/confirm/delete, mutual block, Data invite/comeback, the same
   account twice on Lobby/Data/Quest/Match, room create+join, room delete during join, global and channel chat: all
   identical. Quick match of cq/cq2 registers on both but never pairs (same IP, DUEL_IP_CHECK), same on both.
+  Ranked channel (`update channels set rule=4, cpu_matching_type=0` on both, flush memcached, wait 70 s for the
+  check_boot refresh): cq and cq2 are paired on both. The quick-match stage, room id, time limit, CPU room pick and
+  the negotiation sign now use the Kernel generator (kernel-srand twin) instead of the thread generator, so the
+  match_logs rows are equal. The order in which two idle probes close at the same moment is a race on both.

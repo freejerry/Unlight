@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use chrono::Timelike;
-use rand::Rng;
 use sqlx::SqlitePool;
 
 use crate::db::player::Player;
@@ -155,7 +154,7 @@ impl Session {
         match player {
             Some(p) if p.is_login() => {
                 self.uid = id;
-                let sign = rand::thread_rng().gen_range(0..10000).to_string();
+                let sign = crate::rule::rng::kernel_below(10000).to_string();
                 self.nego_crypt = Some(sign.clone());
                 // `Crypt::XOR.new(nil)`: `[nil].pack('H*')` raises TypeError, which
                 // the rescue logs; the crypt stays and no nego_cert is sent.
