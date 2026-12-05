@@ -304,8 +304,6 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     const list = add(panel, 'div', 'rows');
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', '紀錄清單');
-    const status = add(panel, 'div', 'status');
-    status.setAttribute('role', 'status');
     const prev = artButton(panel, 'prev', '上一頁', manifest.buttons.previous);
     const next = artButton(panel, 'next', '下一頁', manifest.buttons.next);
     const page = add(panel, 'output', 'page');
@@ -424,8 +422,6 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         visibleRows.push({ row, entry });
       }
       visibleRows.sort((left, right) => left.entry.kind - right.entry.kind || left.row.achievementId - right.row.achievementId);
-      status.hidden = snapshot.status === 'ready';
-      status.textContent = snapshot.status === 'partial' ? '尚未收到完整紀錄。' : '尚未收到紀錄。';
       const pages = display.pages[display.tab];
       const max = Math.max(1, Math.ceil(visibleRows.length / pageSize));
       const index = pages[display.category] = Math.min(pages[display.category], max - 1);

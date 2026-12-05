@@ -638,6 +638,14 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 腳本獨立解壓原始 Data `SC7`，比對 SQLite，再從大廳與設定驗證分頁、分類、進度、關閉焦點、面板動畫及既有 BGM。瀏覽清單前後比對四條登入連線的送出計數與資料庫。用另一位原版 q3 測試角色加 `--quest-complete-q3 --lobby-achievements --lobby-record`，核對從同一 Lobby 收到的 `SC56`，以及 #2 與 #31 從進行中切到完成。[驗收腳本](../../../tools/legacy-web/check_source_lobby.py) · [紀錄來源](lobby-views.md#右側紀錄清單)
 
+以全新帳號驗收首次創角同一登入時，改用 `--first-avatar-record`。腳本註冊帳號、創角並完成教學，確認沒有 Data `SC7`，等待原版 Ruby 回傳清通知後的完整 Lobby 紀錄，將兩個分頁逐筆和 SQLite 比對，也驗證瀏覽期間四條登入連線的送出計數不變。
+
+```bash
+python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
+  --database /path/to/isolated/game_dev2.db \
+  --first-avatar-record --screens /tmp/unlight-first-avatar-record
+```
+
 ### 重跑右側道具速查
 
 以相同 offset 啟動隔離 Ruby 及新版 gateway。用三位已完成教學、已初始化成就的 Lv1 角色。每位用 `Avatar.regist`、`avatar.init` 及 `avatar.get_avatar_info_set` 建立角色和原始抽獎券。`populated` 再用 `get_item` 加入原始道具 `[1, 1, 2, 3, 25, 26, 27, 28]`。`empty` 保留原有抽獎券。`potion` 再加入 `[3, 3]`，以 `energy_use(1)` 把 AP 降至 4/5，並在自然回復之前測試。原始 SQLite 留在隔離環境。[隔離服務](../../../tools/legacy-server/README.md)

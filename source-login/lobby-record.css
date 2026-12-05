@@ -160,13 +160,6 @@
 
 #lobby-record-category-menu > .lobby-record-category-active { background: #ff8080; }
 
-#lobby-record-status {
-  position: absolute;
-  top: 50px;
-  right: 14px;
-  font-size: 11px;
-}
-
 #lobby-record-page {
   position: absolute;
   left: 320px;

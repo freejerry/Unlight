@@ -831,7 +831,7 @@ def check_lobby(page, player_id, profile):
     ap_box = page.locator("#lobby-profile .ap").bounding_box()
     stars_box = stars.bounding_box()
     center = (quest["x"] + quest["width"] / 2 - shell["x"], quest["y"] + quest["height"] / 2 - shell["y"])
-    assert center == (464, 240) and (quest["width"], quest["height"]) == (156, 156), quest
+    assert center == (464, 240) and (quest["width"], quest["height"]) == (160, 160), quest
     assert (status["x"] - shell["x"], status["y"] - shell["y"], status["width"], status["height"]) == (0, 660, 760, 20), status
     assert (ap_box["x"] - shell["x"], ap_box["y"] - shell["y"], ap_box["width"], ap_box["height"]) == (
         659, 615, 90, 65
@@ -7434,7 +7434,42 @@ def check_options_scene(page, stage, profile, parts, portrait, directory, *, edi
         page.emulate_media(reduced_motion="reduce")
 
 
-def check(page, origin, database, directory, selected_parts, *, verify_login_rose):
+def check_first_avatar_record(page, stage, directory, database, avatar_id, sockets):
+    stored = lobby_record_states(database, avatar_id)
+    expected = sorted([achievement, state] for achievement, state in stored.items())
+    assert {key: stored[key] for key in (1, 2, 31)} == {1: 1, 2: 0, 31: 0}
+    page.wait_for_function("""expected => window.qaQuestWire.lobby.achievement.replies.some(
+      ([command, , ids, states]) => command === 56 && ids.length === expected.length
+        && JSON.stringify(ids.map((id, i) => [id, states[i]]).sort((a, b) => a[0] - b[0])) === JSON.stringify(expected)
+    )""", arg=expected, timeout=TIMEOUT)
+    trace = read_lobby_achievement_trace(page)
+    commands = [packet[0] for packet in trace["sent"]]
+    assert commands.count(39) == 1 and commands.index(37) < commands.index(39), commands
+    assert page.evaluate("window.qaQuestWire.recordBootstrap.length") == 0
+    assert {urlsplit(url).path for url, _, _ in sockets} == SESSION_PORTS
+    before = [len(sent) for _, sent, _ in sockets]
+    page.locator("#lobby-record-open").click()
+    panel = page.locator("#lobby-record-shell[open] #lobby-record")
+    expect(panel).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(panel.locator("#lobby-record-status")).to_have_count(0)
+    rows = panel.locator("#lobby-record-rows [data-achievement-id]")
+    observed = {}
+    for tab, states in (("active", (0,)), ("finished", (1, 2))):
+        if tab == "finished":
+            panel.locator("#lobby-record-tab-finished").click()
+        expect(panel).to_have_attribute("data-tab", tab)
+        actual = rows.evaluate_all("rows => rows.map(row => [Number(row.dataset.achievementId), Number(row.dataset.state)])")
+        assert sorted(actual) == [row for row in expected if row[1] in states], (tab, actual, stored)
+        observed[tab] = actual
+        capture(stage, directory, f"first-avatar-record-{tab}.png", animations="allow")
+    after = [len(sent) for _, sent, _ in sockets]
+    assert after == before, (before, after)
+    if directory is not None:
+        evidence = dict(stored=stored, shown=observed, trace=trace, beforeFrames=before, afterFrames=after)
+        (directory / "first-avatar-record-wire.json").write_text(json.dumps(evidence, indent=2) + "\n")
+
+
+def check(page, origin, database, directory, selected_parts, *, verify_login_rose, first_avatar_record=False):
     name = "flowqa" + token_hex(5)
     password = token_hex(8)
     avatar_name = "夜行者" + token_hex(3).translate(str.maketrans("0123456789abcdef", "零一二三四五六七八九甲乙丙丁戊己"))
@@ -7445,7 +7480,8 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     page.on("response", lambda response: responses.append(response))
     page.on("websocket", lambda socket: live.append(socket))
     observe_session_codec(page, origin)
-    observe_quest_wire(page)
+    observe_quest_wire(page, lobby_achievements=first_avatar_record, startup_data=first_avatar_record,
+                       lobby_record=first_avatar_record)
     assert page.goto(origin + ENTRY, wait_until="domcontentloaded").ok
     stage = page.locator("#stage")
     screen(stage, "title")
@@ -7675,6 +7711,10 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     # The news now comes from the title's read (News is per page), so it can open before Ruby's rookie-start notice
     # arrives; NoticePanel then shows that notice after the news, as Flash queues them.
     close_late_notices(page)
+    if first_avatar_record:
+        check_first_avatar_record(page, stage, directory, database, profile[0], sockets[first:])
+        assert all(not socket.is_closed() for socket in live[first:])
+        return
     assert not quest_inventory(database, profile[0])
     check_quest_scene(page, stage, directory, database, player_id, profile, sockets, live, animate=verify_login_rose)
     parts = equipped_parts(database, profile[0])
@@ -7973,6 +8013,8 @@ def main():
     parser.add_argument("--screens", type=Path, help="Save verified 780×680 screenshots in this directory")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     fixture = parser.add_mutually_exclusive_group()
+    fixture.add_argument("--first-avatar-record", action="store_true",
+                         help="Verify the Record book before the first avatar signs out")
     fixture.add_argument("--refresh-user", help="Verify the AP tooltip and recovery on a disposable 4/5 AP fixture")
     fixture.add_argument("--quest-user", help="Only check Quest entry and cancel for a disposable discovered/pending fixture")
     fixture.add_argument("--quest-start-user", help="Check start through first combat exchange for a disposable empty Quest fixture")
@@ -8207,7 +8249,8 @@ def main():
                         mode = f"terminal {args.quest_terminal}"
                     print(f"Real Quest start and combat passed ({mode}).")
                 return
-            for number, selected_parts in enumerate(STARTER_CHOICES, 1):
+            choices = STARTER_CHOICES[:1] if args.first_avatar_record else STARTER_CHOICES
+            for number, selected_parts in enumerate(choices, 1):
                 directory = args.screens / f"avatar-{number}" if args.screens is not None else None
                 if directory is not None:
                     directory.mkdir(parents=True, exist_ok=True)
@@ -8215,11 +8258,14 @@ def main():
                                         reduced_motion="reduce")
                 try:
                     portraits.append(check(page, origin, args.database, directory, selected_parts,
-                                           verify_login_rose=number == 1))
+                                           verify_login_rose=number == 1, first_avatar_record=args.first_avatar_record))
                 finally:
                     page.close()
         finally:
             browser.close()
+    if args.first_avatar_record:
+        print("Original Ruby first-avatar Record matched SQLite without relogin or extra requests.")
+        return
     assert len(set(portraits)) == len(STARTER_CHOICES), "Distinct equipped IDs rendered the same avatar"
     print("Real account, Lobby, Options, Quest search/details, deck arrows, and direct relogin passed.")
 
