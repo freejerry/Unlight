@@ -81,3 +81,6 @@
   the CPU player only inside `CpuCardData.all.each`, and each model's table check + create is one IMMEDIATE
   transaction so that 13 servers started at once on a new file do not race. 13 services on a missing and on a
   0-byte file: all alive, 73 tables, no players.
+- One hour idle (2026-12-05): cq on Lobby and cq2 on Data, silent for 3750 s: both get one sc_keep_alive from the
+  hourly check_connection (registration minute slot) about 3600 s after login (the 60 s timer's phase differs by a
+  few seconds), stay connected, tables identical.
