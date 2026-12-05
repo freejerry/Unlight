@@ -792,6 +792,10 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 原版 `WatchServer.scEntrantUseActionCardEvent` 先把用牌排入命令佇列。`WatchCtrl.commandUpdate` 由 `GameView.eventWait` 每輪取一筆，等本輪視圖序列結束才進下一輪。#979 的 +38.697 秒包含先前回合的畫面排播，單張牌的變化從 `FoeHand` 的開牌工作開始。`ActionCardFrame.onReverse` 直接選用 `acframe.swf` 的靜態正面。該 SWF 有 5 個靜態舞台格，DefineSprite 數量為 0。新版客方即時事件牌在原桌牌節點直接切換牌面，跟隨 `FoeHand.OpenTableCardsThread` 的 100 ms 等待、下一舞台格交接及 300 ms 等待，再掃掉該牌。`Monitor` 的 timeout 以時間運作，`EnterFrameThreadExecutor` 在舞台格執行下一步。以原版 #1430 `SC54` 封包的單張 Chromium 回放核對同一牌背、相鄰兩個等待與掃牌順序（`tools/legacy-web/check_watch_event_card_positions.py`）。
 
+觀戰相鄰回合回放以原版 `watchFromStart` 從第 1 回合移動開始。畫面仍在第 1 回合時，一次送達原版 Ruby 封包直到第 2 回合 `SC19` 移動結果。修正前第 2 回合抽完牌直接揭牌，跳過 `SC17` 的移動展示。原版 `DuelTable.moveCardDropPhaseStartHandler` 平行執行 `DropTable` 與 `PhaseTimer` 的 0.3 秒進場，`GameView.eventWait` 排在後續命令之前。新版觀戰等 `SC16` 事件補牌播完，再呈現 Move，最後播放已到達的移動結果。Chromium 以 `tools/legacy-web/check_watch_adjacent_turn.py` 回放，第二回合呈現 Draw、Move、揭牌、掃牌及結算，Move 至揭牌相隔約 301 ms。
+
+觀戰準備期仍有一種特殊補牌待移植。原版「機知」在例行事件補牌前可送一筆特殊事件牌，新版尚未把這筆加入準備期的補牌序列。[原版機知流程](../../../app/server/src/rule/event/chara_card_event.rb#L1276)
+
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 
 `Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。

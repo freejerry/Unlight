@@ -2919,6 +2919,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let heldChange;
   let heldChangeFailure;
   let renderedState;
+  let bufferedWatchMove;
   let endCutIns;
   let moveCutInExit;
   let presentedMove = false;
@@ -4636,7 +4637,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
 
     advanceDraw(latest.draw);
-    if (!drawn) return;
+    if (!drawn || bufferedWatchMove) return;
+    if (audience && renderedState === 'draw' && observedMoves.has(visibleTurn)) {
+      // Draw's refill has settled. A queued SC19 must wait for SC17's Move entrance. DuelTable starts
+      // DropTable and PhaseTimer's 300 ms entrance threads in parallel, and GameView waits before reading the next command.
+      paint('move');
+      bufferedWatchMove = wait(reduced() ? 0 : 300, drawing.signal);
+      void bufferedWatchMove.then(() => {
+        bufferedWatchMove = undefined;
+        advance();
+      });
+      return;
+    }
     if (advanceExtraDeal(null)) {
       if (renderedState === 'draw' && latest.phase === 'move') paint('move');
       if (!holdingOpponentChanceTable(null) && ['move', 'committing', 'settling'].includes(latest.phase)
