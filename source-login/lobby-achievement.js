@@ -1,6 +1,7 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 import { stageRect } from './stage-zoom.js';
+import { mountFlexListScroll } from './flex-combo.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -354,6 +355,8 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
     return row;
   });
 
+  const scrollbar = mountFlexListScroll(menu, () => rows[0].offsetHeight || 1, signal);
+
   function highlight(position) {
     cursor = Math.min(rows.length - 1, Math.max(0, position));
     const current = rows[cursor];
@@ -375,10 +378,12 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
       for (const row of rows) delete row.dataset.active;
       menu.scrollTop = selected < 0 ? 0 : Math.max(0, rows[selected].offsetTop - menu.clientHeight + rows[selected].offsetHeight);
     }
+    scrollbar.sync();
   }
 
   function close() {
     menu.hidden = true;
+    scrollbar.hide();
     combo.setAttribute('aria-expanded', 'false');
     combo.removeAttribute('aria-activedescendant');
   }

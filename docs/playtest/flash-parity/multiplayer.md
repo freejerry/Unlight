@@ -387,6 +387,9 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 
 ### 新版襲擊實作
 
+原版 Ruby `015d92e` 上以繁中 Ruffle 和新版比對開戰、放棄、代碼及求援四個面板，共 28 個測點。開戰 OK／X 是手形，回合選單與各 Flex 按鈕是箭頭。代碼面板說明、代碼與權限區及求援訊息原本有 9 處文字游標差異。新版補回文字游標及選取後，28 個測點一致，並以實際雙擊選取 Raid 代碼。 [原版代碼面板](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/raid-flash-copy.png) · [新版代碼面板](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/raid-patched-copy.png) · [逐點紀錄](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/raid-panel-cursors.json)
+
+
 - **服務。** `run.py serve --raid` 啟動 Raid、RaidRank、RaidChat、RaidData，兩個閘道加 `--raid` 轉送。`session.enterRaid()` 開四條連線並各自登入、維持 CS3／SC3，從 RaidData 讀 `sc_resend_profound_inventory` 到 `sc_resend_profound_inventory_finish`，連上後送 `cs_request_notice`。 [raid-data.js](../../../web-client/raid-data.js) · [RaidDataCtrl](../../../app/client/src/controller/RaidDataCtrl.as#L150)
 - **入口畫面。** 大廳「襲擊」經 `openLobbyScene` 進入 `#lobby-raid`，播放配對曲，0.8／SPEED 秒淡入淡出。圖層順序依 `RaidView.show2`：外框、世界地圖、角色、牌組、清單外框。外框的菱格地板、底列、`Profound /10` 計數板、「輸入Raid代碼」、牌組箭頭、Chat／Close 標籤，地圖與 12 個區域（`RaidMap.MAP_NAMES` 順序的註冊點與寬高），清單外框與三顆排序鍵、翻頁鍵，都由 `extract_raid_art.py` 從固定雜湊的繁中 SWF 匯出。計數取 `ProfoundInventory.battleProfoundCount` 的條件（未結束、未消失、未放棄），Bradley 40px 右對齊加黑色外光。 [RaidView.show2](../../../app/client/src/view/RaidView.as#L436) · [RaidBG](../../../app/client/src/view/image/raid/RaidBG.as#L56) · [raid.js](../../../source-login/raid.js) · [新版入口](raid/02-new-raid-entry.jpg) · [Flash 入口](raid/01-flash-raid-entry.jpg)
 - **牌組。** 沿用任務牌組匣與卡面（`RaidDeck extends QuestDeck`，原點 `(125,475)`、名稱 `(65,635)`）。箭頭經 RaidData 送 `cs_update_current_deck_index`，以伺服器回傳的 `sc_update_current_deck_index` 為準更新目前牌組；實跑由 Deck 1 切到 Deck 2。回覆遺失時關閉四條連線並顯示斷線。 [RaidDeck](../../../app/client/src/view/scene/raid/RaidDeck.as#L60) · [Ruby](../../../app/server/src/controller/raid_data_controller.rb#L88)

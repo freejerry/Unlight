@@ -277,6 +277,9 @@
 
 #### 好友確認與關係寫入
 
+兩版實跑好友移除的確認窗，YES 與 NO 及名稱訊息均為箭頭。新版的標題與訊息依原版 Flex Label 停用文字選取。邀請視窗的複製與關閉鈕也都是箭頭。原版 Flex TextArea 的無字區域仍是 I 形，新版把邀請說明的文字游標延伸至同一區域，並實際核對複製結果。 [新版確認窗](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/friend-native-confirm-after.png) · [邀請窗](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/friend-native-invite-after.png) · [測點](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/friend-cursor-after.json)
+
+
 - 搜尋角色卡的「申請」、等待分頁收到的「認證」與卡片滑入後的 X 共用原版 `ConfirmPanel`。窗體在 `y280`，高 150，寬為內文寬加 60，水平以遊戲區的 `x380` 為中心。YES 與 NO 中心為 `(345,391)` 與 `(415,391)`。底層覆原版半透明深灰。取消只收起確認窗。原版 X 在開確認前播放 `ulse01`，YES／NO 操作也播放該音效，伺服器拒絕另走 `Alerter` 的「警告」與 `ulse02`。[原版確認窗](../../../app/client/src/view/utils/ConfirmPanel.as#L50) · [好友操作](../../../app/client/src/view/scene/common/FriendListContainer.as#L1234)
 
 | 操作 | 原版列狀態 | Lobby 封包 | 真實 SQLite |
@@ -305,6 +308,9 @@
 - 新版用同一 Lobby 的唯讀 `CS3` 及 Pong 確認此批回覆完整。等候期間依原回覆更新錢包和庫存，通知依原版佇列規則等收齊後才開始。暫緩真 Pong 的實跑已核對四筆真通知、3,124 Gem 及尚未開啟的 Record，放行後依原版順序顯示。新版再進任務和 Back 時實際送新一輪檢查，維持同一 Lobby 且沒有重發。[等候原回覆的畫面](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-live/q3/native/42-lobby-records-awaiting-actual-pong.png) · [兩版四筆並排與封包](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-live/q3/README.md)
 
 ### 新挑戰與可選角色卡
+
+繁中 Ruffle 和新版實跑 Lv3 成就的獎勵選單。按鈕、列表和選項的六個代表性測點皆為箭頭。原版有顯示 Halo 捲軸，新版畫面的瀏覽器捲軸沒有顯示。新版改為沿用對戰與 Raid 的 Halo 捲軸，實跑核對七列高的選單、箭頭一次捲一列、滾輪一格捲三列、Home／End／Esc 及點選後預覽卡片。 [原版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-flash-open.png) · [新版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-native-halo.png) · [游標測點](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-panel-cursors.json)
+
 
 - 「新挑戰」接續直接獎勵進入同一通知佇列，採用 `info_login.swf` 的標誌及既有大廳外框。新手及一般版本各用原始標誌。#2 的條件為 Lv3，按 OK 由客戶端確認，沒有領獎封包。參考 Ruffle 實跑可見完整面板，三處 OK 點擊及 Tab 未能關閉面板。新版按 ActionScript 定義提供本機確認。[原始處理](../../../app/client/src/view/scene/lobby/NoticePanel.as) · [原版畫面及封包](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-original/README.md)
 - Level 3 的 `26:2` 有 21 個按原始索引排列的角色卡。閉合選單在舞台 `(300,493)`、`160×18`。選擇時使用 `ulse22`，預覽翻牌使用 `ulse23`。未選擇時 OK 停用，瀏覽選項及預覽不寫入庫存。新版收到 `SC54` 待領通知，取原成就資料的選項，重新確認單筆待領後送一次 `CS51(成就,索引)`。 [畫面、佇列及音效](../../../source-login/lobby-achievement.js) · [Lobby 封包](../../../app/server/src/protocol/command/lobbycommand.rb)

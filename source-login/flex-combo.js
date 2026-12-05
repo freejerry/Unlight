@@ -1,23 +1,8 @@
-// A Flex ComboBox: a trigger button with a listbox of options below it. The caller places and styles both nodes.
-export function mountFlexComboBox(trigger, options, label, values, onChange, signal) {
-  const document = trigger.ownerDocument;
-  const text = trigger.querySelector('span');
-  const choices = [];
-  let selected = 0;
-  let active = 0;
-  const setActive = (index, scroll = false) => {
-    active = index;
-    trigger.setAttribute('aria-activedescendant', choices[active].id);
-    choices.forEach((option, position) => { option.dataset.active = String(position === active); });
-    if (scroll) {
-      const { offsetTop, offsetHeight } = choices[active];
-      const bottom = offsetTop + offsetHeight - options.clientHeight;
-      options.scrollTop = Math.min(offsetTop, Math.max(options.scrollTop, bottom));
-    }
-  };
-  // Lists taller than their box get the Halo scroll bar (style.css .flex-combobox-bar) and scroll by whole rows.
+// A scrollable Flash List uses the Halo bar and moves by whole rows.
+export function mountFlexListScroll(options, rowHeight, signal) {
+  const document = options.ownerDocument;
+  const hide = () => { if (bar) bar.hidden = true; };
   let bar;
-  const rowHeight = () => choices[0].offsetHeight || 1;
   const scrollRows = rows => {
     const range = options.scrollHeight - options.clientHeight;
     options.scrollTop = Math.max(0, Math.min(range, (Math.round(options.scrollTop / rowHeight()) + rows) * rowHeight()));
@@ -25,7 +10,7 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
   const syncBar = () => {
     const range = options.scrollHeight - options.clientHeight;
     options.dataset.scrollable = String(range > 0);
-    if (range < 1) return;
+    if (range < 1) { hide(); return; }
     if (!bar) {
       const part = name => {
         const node = document.createElement('span');
@@ -79,9 +64,30 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
     event.preventDefault();
     scrollRows(Math.sign(event.deltaY) * 3);
   }, { signal, passive: false });
+  return { sync: syncBar, hide };
+}
+
+// A Flex ComboBox: a trigger button with a listbox of options below it. The caller places and styles both nodes.
+export function mountFlexComboBox(trigger, options, label, values, onChange, signal) {
+  const document = trigger.ownerDocument;
+  const text = trigger.querySelector('span');
+  const choices = [];
+  let selected = 0;
+  let active = 0;
+  const setActive = (index, scroll = false) => {
+    active = index;
+    trigger.setAttribute('aria-activedescendant', choices[active].id);
+    choices.forEach((option, position) => { option.dataset.active = String(position === active); });
+    if (scroll) {
+      const { offsetTop, offsetHeight } = choices[active];
+      const bottom = offsetTop + offsetHeight - options.clientHeight;
+      options.scrollTop = Math.min(offsetTop, Math.max(options.scrollTop, bottom));
+    }
+  };
+  const scrollbar = mountFlexListScroll(options, () => choices[0].offsetHeight || 1, signal);
   const close = () => {
     options.hidden = true;
-    if (bar) bar.hidden = true;
+    scrollbar.hide();
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
   };
@@ -90,7 +96,7 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
     trigger.setAttribute('aria-expanded', 'true');
     setActive(selected);
     options.scrollTop = Math.max(0, selected - 1) * choices[0].offsetHeight;
-    syncBar();
+    scrollbar.sync();
   };
   const show = index => {
     selected = index;

@@ -41,8 +41,10 @@
 
 #lobby-friend-invite-message {
   position: absolute;
-  inset: 31px 10px auto;
+  /* Flash's selectable TextArea extends through the empty space above the Copy row. */
+  inset: 31px 10px 43px;
   margin: 0;
+  cursor: text;
   font: 12px/14px 'Unlight Friend Ming', serif;
   letter-spacing: 1px;
   text-align: center;

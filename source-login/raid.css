@@ -308,6 +308,9 @@
   color: #fff;
   font: 12px/14px 'Times New Roman', Times, serif;
   overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+  pointer-events: auto;
 }
 #lobby-raid .raid-panel-dim { opacity: .5; }
 #lobby-raid .raid-flex-button {

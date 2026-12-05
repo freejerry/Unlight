@@ -197,7 +197,7 @@
   padding: 0;
   max-height: calc(var(--achievement-choice-rows) * 21px);
   overflow: auto;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   background: #fff;
   color: #111;
   list-style: none;
@@ -217,23 +217,8 @@
 
 #lobby-achievement-notice-choice-list [aria-selected="true"] { background: #ffd0cf; }
 #lobby-achievement-notice-choice-list [data-active="true"] { background: #ffb2b2; }
-#lobby-achievement-notice-choice-list::-webkit-scrollbar { width: 15px; background: #ddd; }
-#lobby-achievement-notice-choice-list::-webkit-scrollbar-track { border: 1px solid #b5b8ba; background: #eee; }
-#lobby-achievement-notice-choice-list::-webkit-scrollbar-thumb { border: 1px solid #8a8c8e; background: linear-gradient(#fff, #d2d2d2); }
-#lobby-achievement-notice-choice-list::-webkit-scrollbar-button:single-button {
-  height: 16px;
-  border: 1px solid #8a8c8e;
-  background-color: #eee;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 6px 4px;
-}
-#lobby-achievement-notice-choice-list::-webkit-scrollbar-button:decrement {
-  background-image: conic-gradient(from 150deg at 50% 0, #222 60deg, transparent 0);
-}
-#lobby-achievement-notice-choice-list::-webkit-scrollbar-button:increment {
-  background-image: conic-gradient(from 330deg at 50% 100%, #222 60deg, transparent 0);
-}
+#lobby-achievement-notice-choice-list[data-scrollable='true'] [role='option'] { margin-right: 16px; }
+#lobby-achievement-notice-choice-list + .flex-combobox-bar { cursor: default; }
 
 #lobby-achievement-notice-status {
   z-index: 3;
