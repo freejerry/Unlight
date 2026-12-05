@@ -100,6 +100,8 @@
   pointer-events: none;
 }
 
+.lobby-record-row > .lobby-record-row-hit { pointer-events: auto; }
+
 .lobby-record-red { color: #f00; }
 
 .lobby-record-category-frame {

@@ -386,6 +386,10 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         button.setAttribute('aria-pressed', String(row.achievementId === selected));
         sprite(button, manifest.rows.selected, 'lobby-record-art lobby-record-selected', -hitX, -hitY);
         sprite(button, manifest.rows.icons[entry.kind], null, -hitX, -hitY);
+        // AchievementClip: the row's mouse area is its skin plus the two 28 px Labels, _name (x 34, 355 wide) and
+        // _endTime (x 415, 355 wide), so a press right of the deadline or on the next row's upper half still picks it.
+        const hit = add(button, 'span', null, 'lobby-record-row-hit');
+        place(hit, 34 - hitX, -hitY, 736, 28);
         const name = add(button, 'span', null, 'lobby-record-row-name');
         place(name, 34 - hitX, -hitY, 355, 16);
         name.textContent = displayText(entry.caption);
