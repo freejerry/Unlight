@@ -788,6 +788,8 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 觀戰客方的即時事件牌同樣由 `Watch SC54` 公開牌號。原版 `FoeEntrant.openEventCard` 以正向開啟 `FoeHand` 最後一張蓋牌，再掃除同一張牌。原版 Ruby `015d92e4` 的 #1430 攻防封包回放證實，先前的放牌通知維持蓋牌。另一局以三個新版 Chromium 帳號連同一套 Ruby 實跑，客方在移動階段使用回復 2 #961，觀戰端以正向翻開並掃掉最後的牌，保留牌背維持 x=388。客方機會卡的 `SC54`、`SC72` 另外以封包回歸核對其補牌配對。[新版觀戰翻牌與掃牌](multiplayer-watch/16-watch-guest-event-card.jpg)
 
+原版 Flash／Ruffle 與新版 `d1609de6` 在原版 Ruby `015d92e4` 同局觀戰。客方第 2 回合移動使用回復 3 #979，兩端收到同一 `SC54`，皆以正向翻開左側事件牌後掃除，右側蓋牌原位保留。紅心在舞台 x=356–383、y=120–143 的取樣範圍一致，兩端分別量到 388 個紅色像素。以原版收包為共同基準，原版牌面在 +38.697 秒首次出現，新版在 +1.665 秒出現；原版收包時仍顯示第 1 回合。錄影估算的牌面可見時長為原版 1.250–1.717 秒、新版 0.650–1.033 秒，原版翻牌與停留的常數為 100 與 300 ms，新版使用同一組數值。固定幀率的動畫時間仍待核對。[原版翻牌流程](../../../app/client/src/view/scene/game/FoeHand.as#L421) · [同局畫格對照](multiplayer-watch/17-watch-guest-event-flash-vs-native.jpg)
+
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 
 `Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。
