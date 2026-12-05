@@ -518,7 +518,20 @@
 #lobby-raid #lobby-raid-chat-type:active { background: linear-gradient(#d1d1cc, #f7f7f7); }
 /* At 48 x 14 the Flex arrow skin has no room: the box shows its label alone. */
 #lobby-raid #lobby-raid-chat-type::before, #lobby-raid #lobby-raid-chat-type::after { content: none; }
-#lobby-raid #lobby-raid-chat-types { left: 8px; top: 495px; width: 95px; height: 60px; font: 9px/20px 'Unlight Friend Ming', serif; }
+/* The list inherits RaidChatChannelDropBox (minchoB 9, #000, centred, letterSpacing 1) inside the Halo #B7BABC frame. */
+#lobby-raid #lobby-raid-chat-types {
+  left: 8px;
+  top: 495px;
+  width: 95px;
+  height: 62px;
+  box-sizing: border-box;
+  border: 1px solid #b7babc;
+  color: #000;
+  font: 9px/20px 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+}
+#lobby-raid #lobby-raid-chat-types [role='option'] { padding: 0 0 2px; line-height: 18px; }
 @media (prefers-reduced-motion: reduce) {
   #lobby-raid :is(.raid-chat-box, #lobby-raid-chat-type, #lobby-raid-chat-types) { transition: none; }
 }
