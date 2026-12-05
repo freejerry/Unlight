@@ -167,3 +167,12 @@ mod float_time_tests {
         assert_eq!(super::float_micros_floor(3.0), 3_000_000);
     }
 }
+
+/// Sequel `save` of a new row: `before_save` sets `updated_at = Time.now.utc`, then `before_create`
+/// sets `created_at = Time.now.utc`, each with its own clock read (created_at is the later one).
+/// Returns `(created_at, updated_at)`, formatted.
+pub fn save_stamps() -> (String, String) {
+    let updated = format(now());
+    let created = format(now());
+    (created, updated)
+}

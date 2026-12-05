@@ -852,15 +852,15 @@ impl AvatarState {
             QUEST_CHARA_VOTE_ID => QUEST_CHARA_VOTE_MAP_END,
             _ => QUEST_EVENT_MAP_START,
         };
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         sqlx::query(
             "INSERT INTO event_quest_flag_inventories (avatar_id, event_id, quest_flag, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
         )
         .bind(avatar_id)
         .bind(event_id)
         .bind(map_start)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?;
         Ok((map_start, 0))

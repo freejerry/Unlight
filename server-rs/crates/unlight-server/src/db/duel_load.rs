@@ -376,13 +376,13 @@ pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
             let ai: Vec<i64> =
                 sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id").bind(ROLE_CPU).fetch_all(pool).await?;
             if ai.is_empty() {
-                let now = crate::time::format(crate::time::now());
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query(
                     "INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
                 )
                 .bind(ROLE_CPU)
-                .bind(&now)
-                .bind(&now)
+                .bind(&st_c)
+                .bind(&st_u)
                 .execute(pool)
                 .await?;
                 anyhow::bail!("undefined method `charactor_id' for nil:NilClass");
@@ -525,11 +525,11 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
                 sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id LIMIT 1").bind(ROLE_CPU).fetch_optional(pool).await?;
             if pid.is_none() {
                 // Player.create then Avatar.regist("CPU", pid, [], []), which fails on the empty card list.
-                let now = crate::time::format(crate::time::now());
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query("INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)")
                     .bind(ROLE_CPU)
-                    .bind(&now)
-                    .bind(&now)
+                    .bind(&st_c)
+                    .bind(&st_u)
                     .execute(pool)
                     .await?;
             }
@@ -582,22 +582,24 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
         }
         if keep.is_none() {
             let now = crate::time::format(crate::time::now());
+            let (st_c, st_u) = crate::time::save_stamps();
             let deck = sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
                 .bind(&name)
                 .bind(cpu)
-                .bind(&now)
-                .bind(&now)
+                .bind(&st_c)
+                .bind(&st_u)
                 .execute(pool)
                 .await?
                 .last_insert_rowid();
             let Some(cards) = chara_cards_id()? else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
             for (i, c) in cards.iter().enumerate() {
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
                     .bind(deck)
                     .bind(c)
                     .bind(i as i64)
-                    .bind(&now)
-                    .bind(&now)
+                    .bind(&st_c)
+                    .bind(&st_u)
                     .execute(pool)
                     .await?;
             }

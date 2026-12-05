@@ -171,12 +171,12 @@ pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool
     if player.is_some() || exists.is_some() {
         return Ok(false);
     }
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(pid)
         .bind(crate::db::raw(uid))
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?;
     Ok(true)
@@ -194,14 +194,14 @@ pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bo
     if exists.is_some() {
         return Ok(false);
     }
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query(
         "INSERT INTO comeback_logs (send_player_id, comebacked_player_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)",
     )
     .bind(pid)
     .bind(crate::db::raw(uid))
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?;
     Ok(true)
@@ -417,7 +417,7 @@ async fn friend_max_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option
 }
 
 async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: Option<i64>) -> sqlx::Result<()> {
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query(
         "INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?)",
@@ -426,8 +426,8 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64
     .bind(b)
     .bind(kind.unwrap_or(TYPE_CONFIRM))
     .bind(st)
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?;
     Ok(())

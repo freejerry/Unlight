@@ -337,15 +337,15 @@ pub async fn infection_serial_check(
     if used > 0 || !check_infection_serial(serial) {
         return Ok(false);
     }
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query(
         "INSERT INTO infection_collabo_serials (serial, player_id, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     )
     .bind(&set_serial)
     .bind(player_id)
     .bind(server_type)
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?;
     Ok(true)

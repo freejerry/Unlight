@@ -510,6 +510,8 @@ impl Profound {
         let hash = Self::make_profound_hash();
         let map_id = crate::rule::rng::kernel_below(PRF_MAP_ID_MAX as u64) as i64;
         let pos_idx = crate::rule::rng::kernel_below(PRF_POS_IDX_MAX as u64) as i64;
+        // `Profound.new { close_at = Time.now.utc + ttl ... }`, then save's before_save / before_create.
+        let (st_c, st_u) = time::save_stamps();
         let id = sqlx::query(
             "INSERT INTO profounds (data_id, profound_hash, close_at, state, map_id, pos_idx, copy_type, found_avatar_id, \
              server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -523,8 +525,8 @@ impl Profound {
         .bind(PRF_COPY_TYPE_OWNER)
         .bind(found_avatar_id)
         .bind(server_type)
-        .bind(time::format(now))
-        .bind(time::format(now))
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid();
@@ -1045,7 +1047,7 @@ impl ProfoundInventory {
         start_score: Option<i64>,
     ) -> anyhow::Result<Self> {
         let state = if owner { PRF_INV_ST_INPROGRESS } else { PRF_INV_ST_NEW };
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let id = sqlx::query(
             "INSERT INTO profound_inventories (avatar_id, profound_id, found, state, score, created_at, updated_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -1055,8 +1057,8 @@ impl ProfoundInventory {
         .bind(owner)
         .bind(state)
         .bind(start_score)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid();
@@ -1805,7 +1807,7 @@ impl ProfoundLog {
         b_name: Option<&str>,
         atk_chara: Option<i64>,
     ) -> anyhow::Result<i64> {
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let id = sqlx::query(
             "INSERT INTO profound_logs (profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor, \
              created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1817,8 +1819,8 @@ impl ProfoundLog {
         .bind(b_name)
         .bind(dmg)
         .bind(atk_chara)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid();
@@ -1986,7 +1988,7 @@ fn comments_from(v: &Value) -> Vec<Comment> {
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
 pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
         "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
@@ -1994,8 +1996,8 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
     .bind(a_id)
     .bind(a_name)
     .bind(comment)
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?
     .last_insert_rowid();

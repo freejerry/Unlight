@@ -42,12 +42,12 @@ fn subset_unique(a: &[i64], allowed: &[i64]) -> bool {
 }
 
 async fn insert_deck(pool: &SqlitePool, avatar_id: i64, name: &str) -> anyhow::Result<i64> {
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     Ok(sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
         .bind(name)
         .bind(avatar_id)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid())
@@ -69,7 +69,7 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
         }
     }
     crate::db::live_avatar_parts::attach_registered_part(pool, avatar_id, part.as_ref()).await?;
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query(
         "INSERT INTO part_inventories (avatar_id, avatar_part_id, used, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
@@ -77,8 +77,8 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
     .bind(part_id)
     .bind(used)
     .bind(end_at)
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?;
     Ok(())
@@ -86,12 +86,12 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
 
 /// `InviteLog::invite(pid, name, false)`.
 pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Result<()> {
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(inviter)
         .bind(crate::db::raw(name))
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?;
     Ok(())
@@ -138,14 +138,14 @@ async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> 
                         crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, *pre)
                             .await?
                             .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
-                        let now = time::format(time::now());
+                        let (st_c, st_u) = crate::time::save_stamps();
                         sqlx::query(
                             "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
                              VALUES (NULL, ?, 0, NULL, ?, ?)",
                         )
                         .bind(pre)
-                        .bind(&now)
-                        .bind(&now)
+                        .bind(&st_c)
+                        .bind(&st_u)
                         .execute(pool)
                         .await?;
                     }
@@ -207,7 +207,7 @@ pub async fn regist(
     if taken > 0 {
         return Ok(None);
     }
-    let now = time::format(time::now());
+    let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
         "INSERT INTO avatars (name, player_id, energy, energy_max, gems, current_deck, server_type, favorite_chara_id, \
          part_inventory_max, recovery_interval, created_at, updated_at) VALUES (CAST(? AS TEXT), ?, 5, 5, 100, 1, ?, ?, ?, ?, ?, ?)",
@@ -218,8 +218,8 @@ pub async fn regist(
     .bind(fav)
     .bind(int("AP_INV_MAX"))
     .bind(crate::db::avatar::AVATAR_RECOVERY_SEC)
-    .bind(&now)
-    .bind(&now)
+    .bind(&st_c)
+    .bind(&st_u)
     .execute(pool)
     .await?
     .last_insert_rowid();
@@ -228,11 +228,12 @@ pub async fn regist(
     let deck = insert_deck(pool, id, "Deck 1").await?;
     insert_deck(pool, id, "Deck 2").await?;
     insert_deck(pool, id, "Deck 3").await?;
+    let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)")
         .bind(deck)
         .bind(cards[0])
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?;
     for p in parts.iter().chain(ints("DEFAULT_CLOTHES").iter()) {

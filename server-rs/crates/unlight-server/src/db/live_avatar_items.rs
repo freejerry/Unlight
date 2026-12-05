@@ -588,7 +588,7 @@ impl LiveAvatar {
             max_cost += 1;
             level += 1;
         }
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let deck = sqlx::query(
             "INSERT INTO chara_card_decks (name, avatar_id, exp, level, max_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
@@ -597,8 +597,8 @@ impl LiveAvatar {
         .bind(exp)
         .bind(level)
         .bind(max_cost)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid();
@@ -785,6 +785,7 @@ async fn update_total_ranking_rows(
             r.save(pool, table, &now).await?;
         }
         None => {
+            let (st_c, st_u) = crate::time::save_stamps();
             sqlx::query(&format!(
                 "INSERT INTO {table} (avatar_id, name, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
             ))
@@ -792,8 +793,8 @@ async fn update_total_ranking_rows(
             .bind(name)
             .bind(point)
             .bind(crate::db::ranking::st_sql(st))
-            .bind(&now)
-            .bind(&now)
+            .bind(&st_c)
+            .bind(&st_u)
             .execute(pool)
             .await?;
         }

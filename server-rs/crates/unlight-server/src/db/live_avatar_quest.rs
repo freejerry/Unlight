@@ -734,7 +734,7 @@ impl LiveAvatar {
     }
 
     async fn insert_quest_inv(&self, quest_id: i64, status: i64, find_at: Option<String>) -> anyhow::Result<i64> {
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         Ok(sqlx::query(
             "INSERT INTO avatar_quest_inventories (avatar_id, quest_id, status, find_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
         )
@@ -742,8 +742,8 @@ impl LiveAvatar {
         .bind(quest_id)
         .bind(status)
         .bind(find_at)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid())
@@ -1248,7 +1248,7 @@ impl LiveAvatar {
 
     /// `set_quest_log(body)` (`QuestLog::write_log`): the new log id.
     pub async fn set_quest_log(&self, body: &str) -> anyhow::Result<i64> {
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         Ok(sqlx::query(
             "INSERT INTO quest_logs (avatar_id, type_no, type_id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
@@ -1257,8 +1257,8 @@ impl LiveAvatar {
         .bind(self.id())
         .bind(&self.row.name)
         .bind(body)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid())

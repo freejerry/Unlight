@@ -165,6 +165,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
             (Some(&(a_id, point)), None) => {
                 let arrow = create_arrow(&before, a_id, i);
                 let name = avatar_name(a_id).await?.map_or(Some(String::new()), |n| n.0);
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query(
                     "INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 )
@@ -173,8 +174,8 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 .bind(point)
                 .bind(arrow)
                 .bind(server_type)
-                .bind(&now)
-                .bind(&now)
+                .bind(&st_c)
+                .bind(&st_u)
                 .execute(pool)
                 .await?;
             }
@@ -187,12 +188,13 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 w.save(pool, &now).await?;
             }
             (None, None) => {
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query(
                     "INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type, created_at, updated_at) VALUES (0, '', 0, 0, ?, ?, ?)",
                 )
                 .bind(server_type)
-                .bind(&now)
-                .bind(&now)
+                .bind(&st_c)
+                .bind(&st_u)
                 .execute(pool)
                 .await?;
             }
@@ -214,14 +216,15 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                     w.save(pool, &now).await?;
                 }
                 None => {
+                    let (st_c, st_u) = crate::time::save_stamps();
                     sqlx::query(
                         "INSERT INTO weekly_duel_rankings (avatar_id, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                     )
                     .bind(a_id)
                     .bind(point)
                     .bind(server_type)
-                    .bind(&now)
-                    .bind(&now)
+                    .bind(&st_c)
+                    .bind(&st_u)
                     .execute(pool)
                     .await?;
                 }
@@ -243,12 +246,12 @@ async fn reset_table(pool: &SqlitePool) -> anyhow::Result<()> {
                 // `EstimationRanking[cnt+1]`
                 let found = crate::db::model_cache::lookup(pool, &crate::db::model_cache::ESTIMATION_RANKING, cnt + 1).await?;
                 if found.is_none() {
-                    let now = time::format(time::now());
+                    let (st_c, st_u) = crate::time::save_stamps();
                     sqlx::query("INSERT INTO estimation_rankings (rank_type, server_type, created_at, updated_at) VALUES (?, ?, ?, ?)")
                         .bind(rank_type)
                         .bind(server_type)
-                        .bind(&now)
-                        .bind(&now)
+                        .bind(&st_c)
+                        .bind(&st_u)
                         .execute(pool)
                         .await?;
                 }

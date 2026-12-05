@@ -118,12 +118,12 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
         let cpus: Vec<(i64, String, Option<i64>)> =
             sqlx::query_as("SELECT id, name, server_type FROM players WHERE (role = 4)").fetch_all(pool).await?;
         let avatar: Option<i64> = if cpus.is_empty() {
-            let now = time::format(time::now());
+            let (st_c, st_u) = crate::time::save_stamps();
             let id = sqlx::query(
                 "INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', 4, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
             )
-            .bind(&now)
-            .bind(&now)
+            .bind(&st_c)
+            .bind(&st_u)
             .execute(pool)
             .await?
             .last_insert_rowid();

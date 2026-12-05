@@ -96,7 +96,7 @@ impl MatchLog {
         get_bp: i64,
         channel_rule: i64,
     ) -> anyhow::Result<i64> {
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let id = sqlx::query(
             "INSERT INTO match_logs (channel_id, match_name, match_stage, match_rule, a_avatar_id, b_avatar_id, state, \
              cpu_card_data_id, watch_mode, get_bp, channel_set_rule, server_type, created_at, updated_at) \
@@ -114,8 +114,8 @@ impl MatchLog {
         .bind(get_bp)
         .bind(channel_rule)
         .bind(server_type)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid();

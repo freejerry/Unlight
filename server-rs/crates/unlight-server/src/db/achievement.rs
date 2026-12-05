@@ -872,7 +872,6 @@ impl Achievements {
 
     /// `AchievementInventory.new { ... ; save_changes }`.
     async fn create_inv(&self, ach_id: i64, state: Option<i64>, end_at: Option<NaiveDateTime>) -> anyhow::Result<Inv> {
-        let now = time::format(time::now());
         let mut cols = vec!["avatar_id", "achievement_id"];
         if state.is_some() {
             cols.push("state");
@@ -893,7 +892,8 @@ impl Achievements {
         if let Some(e) = end_at {
             q = q.bind(time::format(e));
         }
-        let id = q.bind(&now).bind(&now).execute(&self.pool).await?.last_insert_rowid();
+        let (st_c, st_u) = time::save_stamps();
+        let id = q.bind(&st_c).bind(&st_u).execute(&self.pool).await?.last_insert_rowid();
         let row: InvRow = sqlx::query_as(&format!("SELECT {INV_COLS} FROM achievement_inventories WHERE id = ?"))
             .bind(id)
             .fetch_one(&self.pool)
@@ -1810,11 +1810,12 @@ impl Achievements {
             }
             None => {
                 self.notice_seen = Some(None);
+                let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query("INSERT INTO avatar_notices (avatar_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(self.avatar_id)
                     .bind(b)
-                    .bind(&now)
-                    .bind(&now)
+                    .bind(&st_c)
+                    .bind(&st_u)
                     .execute(&self.pool)
                     .await?;
             }
@@ -2025,14 +2026,14 @@ impl Achievements {
         if !self.exists("avatar_parts", part_id).await? {
             return Ok(0);
         }
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let inv = sqlx::query(
             "INSERT INTO part_inventories (avatar_id, avatar_part_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
         )
         .bind(self.avatar_id)
         .bind(part_id)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid();
@@ -2054,7 +2055,7 @@ impl Achievements {
             };
             let item_id = item.i64("id")?;
             let st = self.avatar().await?.server_type;
-            let now = time::format(time::now());
+            let (st_c, st_u) = crate::time::save_stamps();
             let inv = sqlx::query(
                 "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
                  VALUES (?, ?, ?, ?, ?, ?)",
@@ -2063,8 +2064,8 @@ impl Achievements {
             .bind(item_id)
             .bind(ITEM_STATE_NOT_USE)
             .bind(st)
-            .bind(&now)
-            .bind(&now)
+            .bind(&st_c)
+            .bind(&st_u)
             .execute(&self.pool)
             .await?
             .last_insert_rowid();
@@ -2160,14 +2161,14 @@ impl Achievements {
     /// `CardInventory.new { c.chara_card_id = id; c.save }`; id may be nil.
     pub async fn insert_card_inventory_opt(&mut self, card_id: Option<i64>) -> anyhow::Result<i64> {
         let binder = self.binder_id().await?;
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         Ok(sqlx::query(
             "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
         )
         .bind(binder)
         .bind(card_id)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid())
@@ -2177,14 +2178,14 @@ impl Achievements {
     /// end of `exchange`, which sends no `chara_card_get` event).
     pub async fn add_chara_card(&mut self, card_id: i64) -> anyhow::Result<i64> {
         let binder = self.binder_id().await?;
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let inv = sqlx::query(
             "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
         )
         .bind(binder)
         .bind(card_id)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(&self.pool)
         .await?
         .last_insert_rowid();

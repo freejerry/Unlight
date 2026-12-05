@@ -168,7 +168,7 @@ impl Player {
         for v in [email, salt, verifier] {
             crate::db::sql_literal_check(v)?;
         }
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         sqlx::query(
             "INSERT INTO players (name, email, salt, verifier, server_type, created_at, updated_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -178,8 +178,8 @@ impl Player {
         .bind(salt)
         .bind(verifier)
         .bind(server_type)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?;
         tracing::info!("Player: registed.:{name}");
@@ -203,14 +203,14 @@ impl Player {
             crate::db::cache::set(pool, "prf_owner", &serde_json::json!(p.id), 0).await?;
             return Ok(p);
         }
-        let now = time::format(time::now());
+        let (st_c, st_u) = crate::time::save_stamps();
         let id = sqlx::query(
             "INSERT INTO players (name, role, email, salt, created_at, updated_at) \
              VALUES ('prf_owner', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
         )
         .bind(ROLE_ADMIN)
-        .bind(&now)
-        .bind(&now)
+        .bind(&st_c)
+        .bind(&st_u)
         .execute(pool)
         .await?
         .last_insert_rowid();
@@ -383,11 +383,11 @@ impl Player {
                             crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, pre)
                                 .await?
                                 .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
-                            let now = time::format(time::now());
+                            let (st_c, st_u) = crate::time::save_stamps();
                             sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) VALUES (NULL, ?, 0, NULL, ?, ?)")
                                 .bind(pre)
-                                .bind(&now)
-                                .bind(&now)
+                                .bind(&st_c)
+                                .bind(&st_u)
                                 .execute(pool)
                                 .await?;
                         }
