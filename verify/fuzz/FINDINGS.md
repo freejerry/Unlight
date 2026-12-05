@@ -35,7 +35,8 @@
 | D22 | 快取重新整理 | Match `cs_add_quickmatch_list`、`cs_create_room`、加入房間（一般、CPU、CPU 快速比賽），之後同一連線的 `cs_achievement_clear_check` | 檢查行動力的 `duel_check_energy` 先呼叫 `Avatar#refresh`，清掉角色的關聯快取；下一次成就檢查從資料庫重讀成就清單，已過期而被移出角色的活動成就（例：288、429）不再出現 | `duel_check_energy` 只查 `avatars` 兩欄，沒有清掉 `Achievements` 的快取；下一次成就檢查仍列出這些成就（狀態 2） |
 | D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
 | D24 | 關機 | Auth 收到 SIGTERM（d5b57a22 已修）（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
-| D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
+| D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22；f92d3c13 已修） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
+| D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
 
 ## 每一項的細節與重現
 
@@ -338,6 +339,18 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 同樣在對戰中途 TERM 的任務（fz0002–0005，duel.db）與 Raid（fz0023–0026，raid.db）三套資料庫一致：這兩個服務的登出在碰到資料庫之前沒有可觀察的效果。
 - 和 D24 一樣，這是原版在 Ruby 2.7.8 的實際行為（Ruby 1.9 的 trap 裡可以拿 Mutex）。是否照做請改寫方決定。
 
+### D26 關機時仍連著 Auth 的玩家（f92d3c13）
+
+```
+./termsweep.sh tsw2 /tmp/fz/seed4.db fz0005 lobby data quest chat match game watch raid raid-chat raid-data raid-rank global-chat
+./d24.sh /tmp/fz/seed4.db fz0005 lobby      # 單一服務版：fz0005 連著 Auth 與 Lobby 時對三套全部服務送 TERM
+```
+
+- f92d3c13 的 D25 修正（關機期間第一次碰資料庫就結束程序）讓 Match 頻道與 PvP 對戰中關機都和原版一致（`d25.sh`：三套 `channels.state` 都留 0；`termrun.sh` PvP 4 組、任務 2 場、Raid 2 場一致；D24 `d24b.sh` 一致）。
+- 但 12 個服務各跑一次（玩家同時連著 Auth 與該服務）全部出現新的不同：兩份原版 `players` 該列 `state` 0、`logout_at` 是關機當下；Rust `state` 1、`logout_at` 留在快照的 2026-12-03。d5b57a22 時三套一致（`tsw1`）。
+- 原版過程：Auth 的 `exit_server` 在 trap 裡 `Player.auth_off_all` 丟 `ThreadError`，例外離開 `EM.run` 時 EventMachine 對還開著的連線呼叫 `unbind`；`AuthServer#unbind` 不在 trap 裡，`@player.auth_off`、`@player.logout` 都成功（`AUTH_SV13001.log` 有 `Player: Logout id:7`、`[online num] 0`、`Connection unbind`，沒有 `log writing failed`）。D24 的 `d24b.sh` 裡那些玩家關機時已經沒有連線，所以留下 1／2／3。
+- `dbdiff.py` 把 `players.state`／`logout_at` 當成時間或狀態欄位略過，這一項要看 `d24.sh` 印的那一列。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -485,6 +498,11 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 
 - 對戰中途所有服務收到 SIGTERM（`termrun.sh`，`duelfuzz.py`／`pvpfuzz.py` 的 `FZ_DROP=term` 在隨機步驟呼叫 `termall.sh`，同時對三套全部伺服器送 TERM，4 秒後列出還活著的程序）：任務 4 場、Raid 4 場一致；PvP 4 組都是 D25。三套的程序在 TERM 後都結束。
 - 這一輪新增的工具：`termall.sh`、`termrun.sh`、`d25.sh`。
+
+第十四輪（d5b57a22，之後 f92d3c13 重驗）：
+
+- 每個服務各自有玩家在線時對三套全部服務送 TERM（`termsweep.sh`，12 個服務：lobby、data、quest、chat、match、game、watch、raid、raid-chat、raid-data、raid-rank、global-chat）：d5b57a22 三套一致；f92d3c13 全部出現 D26。
+- 這一輪新增的工具：`termsweep.sh`。
 
 ## 沒有涵蓋
 
