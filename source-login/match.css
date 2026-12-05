@@ -399,9 +399,10 @@
   outline: none;
 }
 
-/* The open or focused Flex ComboBox takes the theme colour border. */
-:is(#lobby-match, #lobby-raid) .match-create-picker:is(:focus-visible, [aria-expanded='true']) { border-color: #650000 #5a0000 #4c0000; }
-.match-create-picker:is(:focus-visible, [aria-expanded='true'])::before { background: #5a0000; }
+/* ComboBoxArrowSkin draws the theme colour border in its over and down states only: the arrow is a Button, so UL.css
+   gives it themeColor #660000. An open list with the pointer elsewhere keeps the up skin (Ruffle capture 2026-12-05). */
+:is(#lobby-match, #lobby-raid) .match-create-picker:is(:hover, :active, :focus-visible) { border-color: #650000 #5a0000 #4c0000; }
+.match-create-picker:is(:hover, :active, :focus-visible)::before { background: #5a0000; }
 
 .match-create-picker::before {
   position: absolute;
