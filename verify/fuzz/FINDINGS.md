@@ -43,7 +43,7 @@
 | D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4；3194829f 已修） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
 | D31 | 啟動 | 資料庫檔不存在，或是空檔（新安裝）時啟動服務（b62644b4；cafee856 已修） | 檔案不存在時 SQLite 自己建檔，各 model 的 `create_table unless table_exists?` 建好全部資料表，13 個服務都啟動。`initialize_CPU_deck` 只對每筆 `CpuCardData` 查 CPU 玩家，資料表是空的就什麼都不做，所以 Quest、Game、Watch、Raid 也會啟動，`players` 維持空的 | 檔案不存在時 13 個服務都結束（`unable to open database file`，`create_if_missing(false)`）。空檔時會建表，但 Quest、Game、Watch、Raid 啟動時一定先找 CPU 角色，找不到就插入一筆 CPU 玩家後結束（`undefined method charactor_id ... (no CPU avatar)`）。13 個同時啟動時，Chat、Game、Match 還會因為搶著建表而結束（`table ... already exists`） |
 | D32 | 時間戳記 | 用 `before_create`／`before_save` 設時間的 model 新增一列時（cafee856；f46ea273 已修）：friend_links、invite_logs、comeback_logs、profound_comments、profounds 等 | Sequel 先跑 `before_save`（`updated_at = Time.now.utc`），再跑 `before_create`（`created_at = Time.now.utc`），兩次分別取時間，所以 `updated_at` 比 `created_at` 早約 20–50 µs。`Profound` 的 `close_at = Time.now.utc + ttl` 在 `Profound.new` 區塊裡取時間，比兩者更早（約 0.15 ms） | 同一列的 `created_at`、`updated_at`（以及 `profounds.close_at − ttl`）用同一個時間，三者相等 |
-| D33 | 閒置連線 | Match、Game 的閒置連線檢查（`check_connection_sec`），伺服器時鐘被調整時（NTP 校時跳動、手動改時間）（f46ea273） | `last_connect = Time.now`，檢查時比 `last_connect < Time.now − 180`，用的是牆上時鐘。時鐘往前跳 10 分鐘，下一輪檢查（約 20 秒內）就切斷；往後跳 10 分鐘，要再等 13 分鐘才切 | `last_connect` 用 `Instant`（單調時鐘），一律在最後一次 keep-alive 後約 180 秒切斷，不受時鐘調整影響 |
+| D33 | 閒置連線 | Match、Game 的閒置連線檢查（`check_connection_sec`），伺服器時鐘被調整時（NTP 校時跳動、手動改時間）（f46ea273；a7c86706 已修） | `last_connect = Time.now`，檢查時比 `last_connect < Time.now − 180`，用的是牆上時鐘。時鐘往前跳 10 分鐘，下一輪檢查（約 20 秒內）就切斷；往後跳 10 分鐘，要再等 13 分鐘才切 | `last_connect` 用 `Instant`（單調時鐘），一律在最後一次 keep-alive 後約 180 秒切斷，不受時鐘調整影響 |
 
 ## 每一項的細節與重現
 
@@ -675,6 +675,11 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 
 - 時鐘跳動（D33）：見上。`clockjump.py` 的 `FZ_KA_STOP` 之後改用 `collect` 被動讀取（`barrier` 會自己送 keep-alive）。
 - D32 重驗（`recheck32.sh`）：ts1 同樣工作量步驟差異 0、資料列差異 0；`tsorder.py` 每張表 created_at／updated_at 先後三套相同；`tstouch.py` 被改到的列三套相同；渦 300 個 `close_at − ttl` 一律早於 `updated_at`。剩下的只是速度：Rust 兩次讀時鐘相隔 0–2 µs，原版 12 µs 以上，所以 Rust 的 profounds 300 列中有 2 列 created_at 與 updated_at 同一微秒而相等。
+
+第二十六輪（f46ea273、a7c86706）：時區與 D33 重驗
+
+- 非 UTC 時區（`tzrun.sh NAME TZ 本地時間`、`tzq.sh`）：三套伺服器都用同一個 `TZ`，libfaketime 把本地時間設在邊界前 3 分鐘，跑 20 個玩家 × 60 步（Lobby、Data、Quest、RaidData、RaidChat）。Asia/Kolkata（+5:30）從週六 23:57 跨到週日，America/St_Johns（−3:30）從 2026-12-31 23:57 跨年。兩次步驟差異都是 0。Kolkata 資料列差異 0；St_Johns 只有 avatars 20 的 gems 不同，是登入獎勵亂數（三套分別拿到卡片、道具、寶石，那一步兩套原版也不同）。
+- D33 重驗（a7c86706，`cjq.sh`）：+600 秒三套都在跳動後 Match 18 秒、Game 13 秒切斷；−600 秒三套 260 秒內都不切。
 
 ## 沒有涵蓋
 
