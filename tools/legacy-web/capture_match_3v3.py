@@ -701,7 +701,8 @@ def main():
                 else:
                     wait_move(host)
                     wait_move(guest)
-                host.screenshot(path=str(args.out / "host-before-leave.png"))
+                stage = host.locator("#stage")
+                stage.screenshot(path=str(args.out / "host-before-leave.png"))
                 print(round(time.monotonic(), 1), "guest leaves; host phase",
                       host.locator("#quest-map-battle").get_attribute("data-phase")
                       if host.locator("#quest-map-battle").count() else "no battle yet", flush=True)
@@ -712,7 +713,7 @@ def main():
                     host.wait_for_timeout(500)
                     alert = host.locator("#login-alert")
                     if alert.count() and alert.is_visible():
-                        host.screenshot(path=str(args.out / "host-leave-alert.png"))
+                        stage.screenshot(path=str(args.out / "host-leave-alert.png"))
                         print(round(time.monotonic(), 1), "host alert", alert.inner_text().replace("\n", " / "), flush=True)
                         host.locator("#login-alert-ok").click()
                         if not args.leave_early and host.locator("#quest-map-battle").count():
@@ -721,7 +722,7 @@ def main():
                     if rooms.count() and rooms.is_visible() and not host.locator("#quest-map-battle").count():
                         # ERROR_GAME_ABORT or ERROR_GAME_NOT_START sends the host back to the room list.
                         print(round(time.monotonic(), 1), "host back in the room list", flush=True)
-                        host.screenshot(path=str(args.out / "host-leave-rooms.png"))
+                        stage.screenshot(path=str(args.out / "host-leave-rooms.png"))
                         back = True
                         # The returned MatchView must be able to host again on the same connections.
                         host.locator("#lobby-match-create-room").click()
@@ -737,7 +738,7 @@ def main():
                 if not back:
                     # The original AI now plays the guest's seat.
                     actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
-                host.screenshot(path=str(args.out / "host-leave-end.png"))
+                stage.screenshot(path=str(args.out / "host-leave-end.png"))
             elif args.scenario == "finish":
                 try:
                     actors["host"]["finished"] = play_to_finish(
