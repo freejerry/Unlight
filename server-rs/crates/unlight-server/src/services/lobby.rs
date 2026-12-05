@@ -319,10 +319,12 @@ impl LobbyServer {
         let Some(login_at) = login_at else { anyhow::bail!("login_bonus_set: login_at is nil") };
         use chrono::Datelike;
         let ret = login_at.ordinal() != now.ordinal() || login_at + chrono::Duration::days(1) < now;
+        // `update_login_at`: `login_at = Time.now.utc`, then save_changes' before_save reads the clock again.
         let s = time::format(time::now());
+        let u = time::format(time::now());
         sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
             .bind(&s)
-            .bind(&s)
+            .bind(&u)
             .bind(player_id)
             .execute(&self.pool)
             .await?;
