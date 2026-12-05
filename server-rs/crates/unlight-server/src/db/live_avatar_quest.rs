@@ -146,9 +146,11 @@ pub struct QuestInv {
     pub hp2: Option<i64>,
     pub before_avatar_id: Option<i64>,
     pub find_at: Option<String>,
+    created_at: Option<String>,
 }
 
-const INV_COLS: &str = "id, avatar_id, quest_id, status, progress, deck_index, hp0, hp1, hp2, before_avatar_id, find_at";
+const INV_COLS: &str =
+    "id, avatar_id, quest_id, status, progress, deck_index, hp0, hp1, hp2, before_avatar_id, find_at, created_at";
 
 impl QuestInv {
     /// `AvatarQuestInventory[id]`.
@@ -733,20 +735,64 @@ impl LiveAvatar {
         Ok(())
     }
 
-    async fn insert_quest_inv(&self, quest_id: i64, status: i64, find_at: Option<String>) -> anyhow::Result<i64> {
-        let (st_c, st_u) = crate::time::save_stamps();
+    async fn insert_quest_inv(&self, quest_id: i64) -> anyhow::Result<i64> {
+        let (created, updated) = time::save_stamps();
         Ok(sqlx::query(
-            "INSERT INTO avatar_quest_inventories (avatar_id, quest_id, status, find_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO avatar_quest_inventories (avatar_id, quest_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
         )
         .bind(self.id())
         .bind(quest_id)
-        .bind(status)
-        .bind(find_at)
-        .bind(&st_c)
-        .bind(&st_u)
+        .bind(QS_NEW)
+        .bind(created)
+        .bind(updated)
         .execute(&self.pool)
         .await?
         .last_insert_rowid())
+    }
+
+    async fn insert_pending_quest_inv(&self, quest_id: i64, timer: i64, find_pow: i64) -> anyhow::Result<i64> {
+        let times = ints(&C["QFT_SET"]);
+        let seconds = crate::db::live_avatar::ruby_index(times.len(), timer).map_or(times[10], |i| times[i]);
+        let find_at = time::now() + chrono::Duration::seconds(seconds * find_pow / 100);
+        let (created, updated) = time::save_stamps();
+        // Ruby's set_find_time calls save_changes on the new model before the caller assigns QS_PENDING.
+        let id = sqlx::query(
+            "INSERT INTO avatar_quest_inventories (avatar_id, quest_id, find_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(self.id())
+        .bind(quest_id)
+        .bind(time::format(find_at))
+        .bind(created)
+        .bind(updated)
+        .execute(&self.pool)
+        .await?
+        .last_insert_rowid();
+
+        let inv = QuestInv::load(&self.pool, id).await?.ok_or_else(|| anyhow::anyhow!("Record not found"))?;
+        // Sequel refreshes the inserted row, then save writes its values and a fresh updated_at.
+        let result = sqlx::query(
+            "UPDATE avatar_quest_inventories
+             SET avatar_id = ?, quest_id = ?, status = ?, progress = ?, deck_index = ?, hp0 = ?, hp1 = ?, hp2 = ?,
+                 before_avatar_id = ?, find_at = ?, created_at = ?, updated_at = ?
+             WHERE id = ?",
+        )
+        .bind(inv.avatar_id)
+        .bind(inv.quest_id)
+        .bind(QS_PENDING)
+        .bind(inv.progress)
+        .bind(inv.deck_index)
+        .bind(inv.hp0)
+        .bind(inv.hp1)
+        .bind(inv.hp2)
+        .bind(inv.before_avatar_id)
+        .bind(inv.find_at)
+        .bind(inv.created_at)
+        .bind(time::format(time::now()))
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        anyhow::ensure!(result.rows_affected() == 1, "Record not found");
+        Ok(id)
     }
 
     /// `get_quest(quest_map_id, timer)`: 0 or an error number.
@@ -779,7 +825,7 @@ impl LiveAvatar {
         let cleared = flag >= map_id;
         if timer == Some(0) {
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, cleared).await?;
-            let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
+            let inv = self.insert_quest_inv(qid).await?;
             let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
@@ -789,11 +835,7 @@ impl LiveAvatar {
             let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
             let Some(timer) = timer else { anyhow::bail!("no implicit conversion from nil to integer") };
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
-            // set_find_time(timer, f_pow)
-            let qft = ints(&C["QFT_SET"]);
-            let secs = qft.get(timer as usize).copied().unwrap_or(qft[10]);
-            let find_at = time::now() + chrono::Duration::seconds(secs * f_pow / 100);
-            let inv = self.insert_quest_inv(qid, QS_PENDING, Some(time::format(find_at))).await?;
+            let inv = self.insert_pending_quest_inv(qid, timer, f_pow).await?;
             self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
             let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
@@ -1422,18 +1464,14 @@ impl LiveAvatar {
         let (_, clear_num) = self.quest_progress(map_id).await?;
         if timer == 0 {
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, false).await?;
-            let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
+            let inv = self.insert_quest_inv(qid).await?;
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
         } else {
             self.refresh().await?;
             // get_quest_find_pow: `nil < 1` raises.
             let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, false).await?;
-            // set_find_time(timer, f_pow)
-            let qft = ints(&C["QFT_SET"]);
-            let secs = qft.get(timer as usize).copied().unwrap_or(qft[10]);
-            let find_at = time::now() + chrono::Duration::seconds(secs * f_pow / 100);
-            let inv = self.insert_quest_inv(qid, QS_PENDING, Some(time::format(find_at))).await?;
+            let inv = self.insert_pending_quest_inv(qid, timer, f_pow).await?;
             self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
         }
         Ok(0)
@@ -1475,7 +1513,7 @@ impl LiveAvatar {
                 .await?;
             let boss_quest_id = if q.is_empty() { 1 } else { q[crate::rule::rng::kernel_below(q.len() as u64) as usize] };
             if boss_quest_id != 1 {
-                let inv = self.insert_quest_inv(boss_quest_id, QS_NEW, None).await?;
+                let inv = self.insert_quest_inv(boss_quest_id).await?;
                 self.qpush(QuestEvent::Get(inv, boss_quest_id, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
             }
         }
@@ -1649,4 +1687,63 @@ impl LiveAvatar {
 
 fn q_id(inv: &QuestInv) -> i64 {
     inv.quest_id.unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn timed_quest_saves_find_time_before_pending_status() -> anyhow::Result<()> {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await?;
+        crate::db::create_schema(&pool).await?;
+        sqlx::raw_sql(
+            "INSERT INTO avatars (id) VALUES (7);
+             CREATE TABLE quest_saves (operation TEXT, inventory_id INTEGER, status INTEGER, find_at TEXT, updated_at TEXT);
+             CREATE TRIGGER track_quest_insert AFTER INSERT ON avatar_quest_inventories
+             BEGIN
+               INSERT INTO quest_saves VALUES ('insert', NEW.id, NEW.status, NEW.find_at, NEW.updated_at);
+             END;
+             CREATE TRIGGER track_quest_update AFTER UPDATE ON avatar_quest_inventories
+             BEGIN
+               INSERT INTO quest_saves VALUES ('update', NEW.id, NEW.status, NEW.find_at, NEW.updated_at);
+             END;",
+        )
+        .execute(&pool)
+        .await?;
+        let avatar = LiveAvatar::load(&pool, 7).await?.expect("fixture avatar");
+
+        let start = time::now();
+        let id = avatar.insert_pending_quest_inv(3, 1, 80).await?;
+        let end = time::now();
+
+        let saves: Vec<(String, Option<i64>, String, String)> =
+            sqlx::query_as("SELECT operation, status, find_at, updated_at FROM quest_saves WHERE inventory_id = ? ORDER BY rowid")
+                .bind(id)
+                .fetch_all(&pool)
+                .await?;
+        let [inserted, updated] = saves.as_slice() else { panic!("expected two saves, got {saves:?}") };
+        assert_eq!((inserted.0.as_str(), inserted.1), ("insert", None));
+        assert_eq!((updated.0.as_str(), updated.1), ("update", Some(QS_PENDING)));
+        assert_eq!(inserted.2, updated.2);
+        assert!(updated.3 >= inserted.3);
+        let find_at = time::parse(&updated.2).expect("parseable find_at");
+        let delay = chrono::Duration::seconds(144); // a three-minute search at 80%
+        assert!((start + delay - chrono::Duration::microseconds(1)..=end + delay).contains(&find_at));
+
+        sqlx::query(
+            "CREATE TRIGGER reject_quest_update BEFORE UPDATE ON avatar_quest_inventories
+             BEGIN SELECT RAISE(ABORT, 'test update failure'); END",
+        )
+        .execute(&pool)
+        .await?;
+        assert!(avatar.insert_pending_quest_inv(4, 1, 80).await.is_err());
+        let row: (Option<i64>, Option<String>) =
+            sqlx::query_as("SELECT status, find_at FROM avatar_quest_inventories WHERE quest_id = 4")
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!(row.0, None);
+        assert!(row.1.is_some());
+        Ok(())
+    }
 }
