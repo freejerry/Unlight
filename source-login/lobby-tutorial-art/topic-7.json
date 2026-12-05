@@ -64,6 +64,18 @@
       }
     }
   },
+  "buttons": {
+    "continue-preview": {
+      "hoverOnly": true,
+      "depth": 43,
+      "hit": [
+        0,
+        0,
+        760,
+        680
+      ]
+    }
+  },
   "outerPositions": [
     {
       "frame": 184,
@@ -114,7 +126,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -122,7 +135,14 @@
         32,
         44.05035400390625
       ],
-      "cueDepth": 33
+      "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 24,
+          "toFrame": 24
+        }
+      ]
     },
     {
       "startFrame": 26,
@@ -149,7 +169,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -158,6 +179,13 @@
         44.05035400390625
       ],
       "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 47,
+          "toFrame": 47
+        }
+      ],
       "holdLayers": [
         {
           "file": "entrance-hold-base-48.webp",
@@ -207,7 +235,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -216,6 +245,13 @@
         44.05035400390625
       ],
       "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 62,
+          "toFrame": 62
+        }
+      ],
       "holdLayers": [
         {
           "file": "entrance-hold-base-63.webp",
@@ -265,7 +301,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -274,6 +311,13 @@
         44.05035400390625
       ],
       "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 77,
+          "toFrame": 77
+        }
+      ],
       "holdLayers": [
         {
           "file": "entrance-hold-base-78.webp",
@@ -323,7 +367,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -331,7 +376,14 @@
         32,
         44.05035400390625
       ],
-      "cueDepth": 33
+      "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 90,
+          "toFrame": 90
+        }
+      ]
     },
     {
       "startFrame": 92,
@@ -358,7 +410,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -367,6 +420,13 @@
         44.05035400390625
       ],
       "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 112,
+          "toFrame": 112
+        }
+      ],
       "holdLayers": [
         {
           "file": "entrance-hold-base-113.webp",
@@ -416,7 +476,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -424,7 +485,14 @@
         32,
         44.05035400390625
       ],
-      "cueDepth": 33
+      "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 131,
+          "toFrame": 131
+        }
+      ]
     },
     {
       "startFrame": 133,
@@ -451,7 +519,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -460,6 +529,13 @@
         44.05035400390625
       ],
       "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 154,
+          "toFrame": 154
+        }
+      ],
       "holdLayers": [
         {
           "file": "entrance-hold-base-155.webp",
@@ -509,7 +585,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704,
@@ -517,7 +594,14 @@
         32,
         44.05035400390625
       ],
-      "cueDepth": 33
+      "cueDepth": 33,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 171,
+          "toFrame": 171
+        }
+      ]
     },
     {
       "startFrame": 173,

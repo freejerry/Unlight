@@ -29,7 +29,8 @@ HOLD_SYMBOLS = {48: 41, 63: 41, 78: 41, 113: 66, 155: 83}
 HOLD_DEPTH, HOLD_FRAMES = 13, 40
 CUE_ID, CUE_DEPTH, CUE_FRAMES = 36, 33, 39
 EXIT_ID, EXIT_DEPTH, EXIT_PULSE_ID, EXIT_PULSE_FRAMES = 17, 37, 10, 40
-CONTINUE_DEPTH = 43
+CONTINUE_ID, CONTINUE_DEPTH = 29, 43
+CONTINUE_HIT = [0, 0, *MOVIE_STAGE]
 EXIT_START = [773.8, 570.8, 80.4, 80.4]
 EXIT_END = [663.8, 567.8, 80.4, 80.4]
 # Boolean union of the authored HIT shapes #15 and #12, positioned within the root button.
@@ -174,6 +175,14 @@ def extract(source, ffdec, output, scratch):
     java = ['java', '-Djava.awt.headless=true', '-Xms16m', '-Xmx160m', '-XX:ActiveProcessorCount=2',
             '-jar', ffdec, '-ignorebackground', '-onerror', 'abort']
     records, frame_ends = source_records(source)
+    authored = timeline(tags(source), range(1, STOPS[-1] + 1))
+    continue_frames = {
+        frame: row['placed']
+        for frame, layers in authored.items()
+        if (row := layers.get(CONTINUE_DEPTH)) and row['symbol'] == CONTINUE_ID
+    }
+    if continue_frames != {frame: stop - 1 for stop in STOPS[:-1] for frame in (stop - 1, stop)}:
+        raise ValueError('Unexpected transparent Entrance continue placements')
     display = timeline(records, HOLD_SYMBOLS)
     movie = scratch / 'entrance.swf'
     movie.write_bytes(export_swf(source, VIEWPORT, records, STOPS[-1]))
@@ -190,8 +199,9 @@ def extract(source, ffdec, output, scratch):
         segment = dict(startFrame=start, stopFrame=stop, motion=motion,
                        still=compact_still(output, files, f'entrance-stop-{stop}.webp', still))
         if stop != STOPS[-1]:
-            segment.update(control=dict(type='continue', depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE]),
-                           cuePosition=[704, 592, 32, 44 * 65611 / 65536], cueDepth=CUE_DEPTH)
+            segment.update(control=dict(type='continue', depth=CONTINUE_DEPTH, hit=CONTINUE_HIT, handCursor=True),
+                           cuePosition=[704, 592, 32, 44 * 65611 / 65536], cueDepth=CUE_DEPTH,
+                           choices=[dict(button='continue-preview', fromFrame=stop - 1, toFrame=stop - 1)])
         if stop in HOLD_SYMBOLS:
             position = display[stop][HOLD_DEPTH]
             if position['symbol'] != HOLD_SYMBOLS[stop]:
@@ -201,9 +211,11 @@ def extract(source, ffdec, output, scratch):
         segments.append(segment)
         print(f'Entrance frames {start}–{stop}, {encoded_frames} encoded', flush=True)
         start = stop + 1
+    buttons = {'continue-preview': dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=CONTINUE_HIT)}
     manifest = dict(source=SOURCE, sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256,
                     stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE, frameCount=STOPS[-1],
-                    labels={'ent': 1}, nextButton=next_button, outerPositions=[dict(frame=184, hit=EXIT_END)],
+                    labels={'ent': 1}, nextButton=next_button, buttons=buttons,
+                    outerPositions=[dict(frame=184, hit=EXIT_END)],
                     cue=cue, segments=segments, files=files)
     (output / 'topic-7.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
