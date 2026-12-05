@@ -555,7 +555,18 @@
 
 #quest-map-capacity.quest-map-capacity-full { color: #f00; }
 .quest-map-pages > * { top: 176px; }
-#quest-map-list-page { left: 96px; width: 60px; text-align: center; }
+/* QuestList._pageNo (560,210 60x20): PageLabel, the Flex default 10px device font in #000 under
+   GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); drawn like the binder page number, whose label y is its glyph box top. */
+#quest-map-list-page {
+  top: 174px;
+  left: 96px;
+  width: 60px;
+  color: #000;
+  font: 10px/14px var(--interface-font);
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
 .quest-map-pages > button { width: 16px; height: 16px; padding: 0; border: 0; cursor: pointer; }
 .quest-map-page-prev { left: 24px; background: url("./quest-art/quest-list-page-back.png") no-repeat; }
 .quest-map-page-next { left: 216px; background: url("./quest-art/quest-list-page-next.png") no-repeat; }
