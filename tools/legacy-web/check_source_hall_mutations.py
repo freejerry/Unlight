@@ -112,6 +112,9 @@ def deliver_reply(page, next_response=None):
 
 def open_hall(stage, name, view_id):
     stage.locator(f"#lobby-{name}-open").click()
+    # Leave the Entrance button before its fade ends so the original tooltip rolls out.
+    origin = stage.bounding_box()
+    stage.page.mouse.move(origin["x"] + 766, origin["y"] + 390)
     screen(stage, name)
     expect(stage).not_to_have_attribute("data-lobby-transition", re.compile(".+"), timeout=TIMEOUT)
     view = stage.locator(view_id)
