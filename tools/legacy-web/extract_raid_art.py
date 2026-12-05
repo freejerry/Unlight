@@ -242,11 +242,13 @@ def extract(assets, output, swfdump):
         # Frame 2 (the selected vortex) repaints the backdrop as a flat tint and shifts both layers by (-0.05, 1).
         chosen, = (node for node in selected if 'name' not in node)
         tinted, moved = (movie.offset(child, chosen) for child in next(timeline(movie.symbol(chosen)))[1])
-        tint = re.fullmatch(r'0r\+(\d+) 0g\+(\d+) 0b\+(\d+)', tinted.get('cxform', ''))
+        # swfdump may print the unchanged alpha channel explicitly. Keep the authored RGB tint in the manifest.
+        tint_rgb = tinted.get('cxform', '').removesuffix(' 256a+0')
+        tint = re.fullmatch(r'0r\+(\d+) 0g\+(\d+) 0b\+(\d+)', tint_rgb)
         if not tint or tinted['idref'] != '3' or moved['idref'] != '20' or chosen['matrix'] != 't-1,20':
             raise ValueError(f'Unexpected original Raid {kind} selected vortex')
         result['selectedBack'] = capture(f'vortex-{kind}-back-selected.png', name,
-                                         [tinted | dict(cxform=tinted['cxform'] + ' 256a+0')], sourceFrame=2, sourceSprite=38,
+                                         [tinted | dict(cxform=tint_rgb + ' 256a+0')], sourceFrame=2, sourceSprite=38,
                                          sourceColorAdd=[int(value) for value in tint.groups()])
         first = result['swirl'][0]
         result['selectedSwirlOffset'] = [pixels(moved)[0] - pixels(swirl)[0], pixels(moved)[1] - pixels(swirl)[1]]
@@ -257,14 +259,15 @@ def extract(assets, output, swfdump):
         if (movie.original_id(ended) != 41 or movie.original_id(still) != 40
                 or [record['idref'] for record in button_records(movie, ended, 'up')] != ['40']):
             raise ValueError(f'Unexpected original Raid {kind} finished vortex')
-        if not re.fullmatch(r'64r\+\d+ 64g\+\d+ 64b\+\d+', still.get('cxform', '')):
+        finished_tint_rgb = still.get('cxform', '').removesuffix(' 256a+0')
+        if not re.fullmatch(r'64r\+\d+ 64g\+\d+ 64b\+\d+', finished_tint_rgb):
             raise ValueError(f'Unexpected original Raid {kind} finished selected vortex')
         result['finished'] = dict(hit=button_hit(movie, ended),
                                   **capture(f'vortex-{kind}-finished.png', name, [ended], sourceFrame=3, sourceButton=41))
         # Frame 4 keeps the finished mark under a quarter-strength tint of the same hue.
         result['finishedSelected'] = capture(f'vortex-{kind}-finished-selected.png', name,
-                                             [still | dict(cxform=still['cxform'] + ' 256a+0')], sourceFrame=4, sourceShape=40,
-                                             sourceColorTransform=still['cxform'])
+                                             [still | dict(cxform=finished_tint_rgb + ' 256a+0')], sourceFrame=4, sourceShape=40,
+                                             sourceColorTransform=finished_tint_rgb)
         rare = movie.instance('rare')
         if len(list(timeline(movie.symbol(rare)))) != 10:
             raise ValueError(f'Unexpected original Raid {kind} rarity icon')
@@ -306,11 +309,13 @@ def extract(assets, output, swfdump):
     blink = []
     for _, nodes in timeline(info.symbol(limit)):
         (bar,) = nodes
-        match = re.fullmatch(r'(\d+)r\+(\d+) (\d+)g\+(\d+) (\d+)b\+(\d+)', bar.get('cxform', '256r+0 256g+0 256b+0'))
+        tint_rgb = bar.get('cxform', '256r+0 256g+0 256b+0').removesuffix(' 256a+0')
+        match = re.fullmatch(r'(\d+)r\+(\d+) (\d+)g\+(\d+) (\d+)b\+(\d+)', tint_rgb)
         if not match or len({match[1], match[3], match[5]}) != 1 or len({match[2], match[4], match[6]}) != 1:
             raise ValueError('Unexpected original Raid time limit blink')
         blink.append([int(match[1]), int(match[2])])
-    if len(blink) != 21 or blink[0] != [256, 0] or blink[10] != [0, 255] or blink[20] != [0, 0]:
+    # An empty CXFORMWITHALPHA resets the final frame to identity.
+    if len(blink) != 21 or blink[0] != [256, 0] or blink[10] != [0, 255] or blink[20] != [256, 0]:
         raise ValueError('Unexpected original Raid time limit timeline')
     time_limit = capture('info-timelimit.png', 'info', [limit | dict(spriteFrame=1)], sourceFrame=1, sourceInstance='timelimit')
     for key, name in INFO_BUTTONS.items():

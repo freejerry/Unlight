@@ -705,7 +705,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     const limit = get('.raid-info-limit');
     place(limit, [spec.timeLimit.x, spec.timeLimit.y, spec.timeLimit.width, spec.timeLimit.height]);
     limit.append(sprite(document, { ...spec.timeLimit, x: 0, y: 0 }), document.createElement('span'));
-    // "timelimit" multiplies its bar towards 0 while adding white, then ends on one black frame.
+    // "timelimit" blinks the bar white and restores its original color in the last frame.
     limit.lastChild.animate(spec.blink.map(([multiply, add]) => ({
       backgroundColor: add ? '#fff' : '#000', opacity: String(1 - multiply / 256),
     })), { duration: spec.blink.length * 1000 / spec.frameRate, iterations: Infinity, easing: `steps(${spec.blink.length}, jump-none)` });
