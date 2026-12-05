@@ -223,3 +223,15 @@
   .lobby-darkroom-preview, .lobby-darkroom-tier { transition: none; }
   .lobby-darkroom-button-glow { animation: none; opacity: .6; }
 }
+
+/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
+   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
+#lobby-darkroom-subtitle {
+  padding: 0 0 0 2px;
+  color: #000;
+  font-size: 10px;
+  line-height: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
