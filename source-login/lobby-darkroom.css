@@ -195,6 +195,12 @@
   overflow-wrap: anywhere;
 }
 
+/* ItemCardClip and its kin put GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1) on _name and _caption: a solid white outline. */
+:is(.lobby-darkroom-prize-name, .lobby-darkroom-prize-caption) {
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
 .lobby-darkroom-prize-name { left: 0; top: 5px; width: 164px; font: 12px/15px 'Unlight Darkroom Mincho', serif; }
 .lobby-darkroom-prize-caption { left: 15px; top: 180px; width: 144px; font: 9px/11px 'Unlight Darkroom Mincho', serif; }
 .lobby-darkroom-prize-quantity {
