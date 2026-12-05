@@ -164,7 +164,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     <section class="match-chat" aria-label="頻道聊天" data-connected="false">
       <p id="lobby-match-chat-message" role="log"></p>
       <input id="lobby-match-chat-input" class="match-chat-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-label="訊息" disabled>
-      <button id="lobby-match-chat-send" type="button" aria-label="送出訊息" disabled></button>
+      <button id="lobby-match-chat-send" type="button" aria-label="送出訊息"></button>
       <button id="lobby-match-chat-channel" class="match-chat-channel" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-match-chat-channel-options" disabled><span></span></button>
       <div id="lobby-match-chat-channel-options" class="match-create-options match-chat-channel-options" role="listbox" aria-label="聊天頻道" hidden></div>
     </section>
@@ -350,7 +350,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     chatMessage.scrollTop = chatMessage.scrollHeight;
   };
   const setChatEnabled = enabled => {
-    for (const control of [chatInput, chatSend, chatChannel]) control.disabled = !enabled;
+    // ChatCtrl connects only once a channel is chosen and ChatArea masks itself until then, but the send button
+    // belongs to MatchBG: it keeps its over and down states and pushChatButtonHandler's send goes nowhere.
+    for (const control of [chatInput, chatChannel]) control.disabled = !enabled;
     if (!enabled) chatChoice.close();
   };
   listen(chatInput, 'keydown', event => {
