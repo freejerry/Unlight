@@ -209,7 +209,9 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 - 文字欄位的四邊各有 2 px 邊距，再加上 4 px 與 2 px 的 padding：文字左右各離外框 6 px，上方 4 px。每行另帶 Flex 預設的 2 px 行距。繁中 cwTeX 明體的單行文字高 12 px，含行距與邊距的外框高 22 px，最寬 294 px（文字 282 px）。
 - 牌組編輯的 COST 提示是同一個 Flex `ToolTip`，一併修正：外框從游標 + (14, 23) 起、兩行高 42 px、靠右時停在 x 777。`deck-monster-first` 案例以原版 Ruby 重跑通過。
 
-在原版 Ruffle 載入繁中裝置字型後，用同一組狀態事件在原版 Ruby 上實跑。中毒提示寬約 166 px、麻痺約 139 px，外框都高 22 px。新版原先套了另一份明體且高 25 px，現在沿用 cwTeX 明體並調整行高。桌面三個位置與角色卡一處都量到游標 + (14, 23)；原版狀態圖示各自只顯示自己的提示，新版也會先攔住下層出牌區和角色卡的說明。放大比對仍可看見 Ruffle 與瀏覽器在外框邊角和文字抗鋸齒上的像素差。[繁中狀態提示 Flash 與新版對照](multiplayer-buffs/12-device-font-tooltip.jpg)
+在原版 Ruffle 載入繁中裝置字型後，用同一組狀態事件在原版 Ruby 上實跑。中毒提示寬約 166 px、麻痺約 139 px，外框都高 22 px。新版原先套了另一份明體且高 25 px，現在沿用 cwTeX 明體並調整行高。桌面三個位置與角色卡一處都量到游標 + (14, 23)；原版狀態圖示各自只顯示自己的提示，新版也會先攔住下層出牌區和角色卡的說明。[繁中狀態提示 Flash 與新版對照](multiplayer-buffs/12-device-font-tooltip.jpg)
+
+放大仍能看見邊角與文字抗鋸齒的差異。原版 SWF 明確宣告 `help.png` 的九宮格為 12／37 px，但 Ruffle 的麻痺外框可用整張 48 × 48 貼圖以最近鄰縮成 139 × 22 px 重現。比對無文字的上 4 排和下 5 排，99.6% 以上的像素每個色階差都在 2 以內。新版依 SWF 宣告保留九宮格，Adobe 播放器的實際外框仍待確認。[原版樣式](../../../app/client/data/css/UL.css.cn#L52)
 
 [Flash 與新版桌面圖示](multiplayer-buffs/01-table-flash-vs-native.jpg) · [房主角色卡與觀戰端](multiplayer-buffs/02-host-card-and-spectator.jpg) · [麻痺與中途進場](multiplayer-buffs/03-paralysis-and-join.jpg) · [中毒扣血先於倒數（房主、訪客、稍後的房主、觀眾）](multiplayer-buffs/04-poison-tick.jpg) · [解除與回合末回血（訪客）](multiplayer-buffs/05-cure-and-party-heal.jpg) · [我方桌面與角色卡圖示（Flash 訪客與新版訪客）](multiplayer-buffs/06-player-side-flash-vs-native.jpg) · [說明提示的外框位置（Flash 與新版）](multiplayer-buffs/07-help-face-position.jpg) · [任務中的狀態圖示](multiplayer-buffs/08-quest-statuses.jpg) · [任務中敵人施加的中毒](multiplayer-buffs/09-quest-enemy-poison.jpg) · [重跑步驟](qa.md#重跑狀態效果圖示)
 
