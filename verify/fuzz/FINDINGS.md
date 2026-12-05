@@ -622,9 +622,15 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 - D31 重驗（cafee856）：`bootseq.sh`、`bootseq.sh empty` 13 個服務都啟動；`bootdb.sh /tmp/fz/empty.db` 三套同時啟動，13 個都在聽。原版與 Rust 新建資料庫的 `sqlite_master`（type、name、tbl_name、建表 SQL 原文）逐列相同，都是 73 張表，`players` 0 筆。
 - 這一輪新增的工具：`chanrun.sh`。
 
+第二十四輪（cafee856）：亂數路徑改比分布（續第十二輪）
+
+- 渦的發現（`profdist.sh`、`profdist.py`、`profcmp.py`；快照 `prof.db`：fz0046／角色 48 有 3000 個 α型渦探知機 II（item 80，`find_group_profound` 群組 200））：每套用 2900 次，每次用完刪掉 `profound_inventories`，避免碰到 10 個上限。三套每次都回 `sc_use_item`，每次都產生一個渦。`data_id`（25 種）兩兩卡方 p = 0.10–0.48，`map_id`（12 種）p = 0.57–0.77，`pos_idx`（10 種）p = 0.73–0.81，稀有度 1／6 為 2767／133、2763／137、2757／143。`state`、`copy_type` 全部相同。存在時間 0.5 小時的那種渦，`close_at − created_at` 四捨五入成 0 或 1 小時的比例不同（Rust 對 ruby2 p = 0.004）。原因是原版的 `close_at` 在 `Profound.new` 區塊裡取時間，比 `created_at` 早約 0.15 ms；Rust 三個欄位用同一個時間，所以剛好 1800 秒會落在四捨五入的邊界。只差微秒，遊戲判斷以秒或分為單位，不算差異。
+- 武器合成（`combdist.sh`、`combdist.py`、`combcmp.py`；`prof.db` 給 fz0047 的 Binder 1500 把基底武器 9000，以及素材 10000、5005、5013 各 500 個；`prof2.db` 改成 1500 個素材 6001）：每次都用新的基底，所以每次從同樣的狀態開始。5005（`shift_base_point_rnd`）三種結果，p = 0.49–0.89；10000 與 5013 在這把基底上結果固定，三套相同；6001（`limited` 600 群組 46 選 1 的 `choose_one`）46 種結果，p = 0.14–0.60。回覆的組成（`sc_update_combine_weapon_data` 後接 `sc_combine_result`）每次都相同。
+- 這一輪新增的工具：`profdist.py`／`profdist.sh`／`profcmp.py`、`combdist.py`／`combdist.sh`／`combcmp.py`。
+
 ## 沒有涵蓋
 
-- 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），其他亂數路徑（對戰骰子以外的掉落、渦的發現）只比格式。
+- 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
 
 ## 環境備註（照原版 master 原樣執行需要的調整）
