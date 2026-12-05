@@ -526,7 +526,7 @@ impl LiveAvatar {
             }
         }
         let max_ttl = ProfoundData::get_max_ttl(&pool).await?;
-        let border = time::now() - chrono::Duration::microseconds((max_ttl * 1e6) as i64);
+        let border = time::sub_float_secs(time::now(), max_ttl);
         if friend_pl_ids.is_empty() {
             return Ok(ret);
         }

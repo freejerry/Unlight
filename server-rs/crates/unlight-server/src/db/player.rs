@@ -292,6 +292,7 @@ impl Player {
         Ok(())
     }
 
+    #[allow(dead_code)]
     /// `Player.logout_all` (server shutdown).
     pub async fn logout_all(pool: &SqlitePool) -> sqlx::Result<()> {
         let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM players WHERE state = ?")

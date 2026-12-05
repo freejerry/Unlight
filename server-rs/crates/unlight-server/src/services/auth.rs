@@ -228,12 +228,12 @@ impl Service for AuthServer {
         "AuthServer"
     }
 
-    /// `AuthServer.exit_server`: `Player.auth_off_all`, `Player.logout_all`, no `super`.
+    /// `AuthServer.exit_server`: `Player.auth_off_all`, `Player.logout_all`, no `super`. It runs in
+    /// the TERM trap, where Sequel's first query (`auth_off_all`'s table update) raises
+    /// `ThreadError: can't be called from trap context`, so neither update happens: players keep
+    /// their state and session keys.
     async fn exit_server(&self) -> anyhow::Result<()> {
-        crate::db::player::Player::auth_off_all(&self.pool).await?;
-        crate::db::player::Player::logout_all(&self.pool).await?;
-        tracing::info!("AuthServer: ShutDown!");
-        Ok(())
+        anyhow::bail!("can't be called from trap context")
     }
 
     fn exit_logs_out(&self) -> bool {

@@ -106,3 +106,64 @@ mod parse_tests {
         assert_eq!(f(""), None);
     }
 }
+
+/// `floor(x * 1e6)` of a Float, exactly (Ruby turns a Float into the exact binary rational).
+fn float_micros_floor(x: f64) -> i64 {
+    if x == 0.0 || !x.is_finite() {
+        return 0;
+    }
+    let bits = x.abs().to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64;
+    let frac = (bits & ((1u64 << 52) - 1)) as i128;
+    let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | (1i128 << 52), exp - 1075) };
+    let num = m * 1_000_000;
+    let (q, exact) = if e >= 0 {
+        (num << e, true)
+    } else if -e >= 120 {
+        (0, num == 0)
+    } else {
+        let den = 1i128 << -e;
+        (num / den, num % den == 0)
+    };
+    let q = q as i64;
+    if x > 0.0 {
+        q
+    } else if exact {
+        -q
+    } else {
+        -q - 1
+    }
+}
+
+/// Ruby `time - float` as stored (Sequel keeps whole microseconds, `usec` truncates).
+pub fn sub_float_secs(t: NaiveDateTime, s: f64) -> NaiveDateTime {
+    t + chrono::Duration::microseconds(float_micros_floor(-s))
+}
+
+/// Ruby `time + float` as stored.
+pub fn add_float_secs(t: NaiveDateTime, s: f64) -> NaiveDateTime {
+    t + chrono::Duration::microseconds(float_micros_floor(s))
+}
+
+/// Ruby `Float#divmod` (fmod, then the quotient rounded).
+pub fn float_divmod(x: f64, y: f64) -> (f64, f64) {
+    let mut m = if x == 0.0 || (y.is_infinite() && !x.is_infinite()) { x } else { x % y };
+    let mut d = if x.is_infinite() && !y.is_infinite() { x } else { ((x - m) / y).round() };
+    if y * m < 0.0 {
+        m += y;
+        d -= 1.0;
+    }
+    (d, m)
+}
+
+#[cfg(test)]
+mod float_time_tests {
+    #[test]
+    fn micros_floor() {
+        assert_eq!(super::float_micros_floor(1.9), 1_899_999);
+        assert_eq!(super::float_micros_floor(1.1), 1_100_000);
+        assert_eq!(super::float_micros_floor(-1.1), -1_100_001);
+        assert_eq!(super::float_micros_floor(-0.5), -500_000);
+        assert_eq!(super::float_micros_floor(3.0), 3_000_000);
+    }
+}

@@ -505,7 +505,7 @@ impl Profound {
         }
         let data = &q[crate::rule::rng::kernel_below(q.len() as u64) as usize];
         let now = time::now();
-        let close = now + chrono::Duration::microseconds((data.ttl_secs() * 1e6) as i64);
+        let close = time::add_float_secs(now, data.ttl_secs());
         // `profound_hash` is assigned before `map_id` and `pos_idx` draw.
         let hash = Self::make_profound_hash();
         let map_id = crate::rule::rng::kernel_below(PRF_MAP_ID_MAX as u64) as i64;

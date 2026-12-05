@@ -470,11 +470,10 @@ impl LiveAvatar {
         };
         // Float#divmod
         let i = self.recovery_interval() as f64;
-        let q = (t / i).floor();
-        let m = t - q * i;
+        let (q, m) = time::float_divmod(t, i);
         if q > 0.0 {
             self.recovery_energy(q as i64, false).await?;
-            let last = time::now() - chrono::Duration::microseconds((m * 1e6) as i64);
+            let last = time::sub_float_secs(time::now(), m);
             self.row.last_recovery_at = Some(time::format(last));
             self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
             let remain = if self.energy_max_p() { 0 } else { (i - m) as i64 };
