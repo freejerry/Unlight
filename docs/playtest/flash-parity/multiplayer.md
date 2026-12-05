@@ -36,6 +36,8 @@
 
 新版雙帳號從原連線進首回合，暫緩訪客真實 Ready 時兩端仍等候，放行後才發出首手牌。兩版每人各取五張行動牌及一張事件牌，行動牌庫由 50 降到 40。新版實測旋轉、放牌、撤回、重放及雙方確認，對手端的牌背帶著同一物件來回，只有 `SC18` 後才渲染牌面。另跑一方前進、一方待機，真正 `SC40(1)` 已更新畫面至近距離而 `SC18` 仍暫緩，兩張立繪可見且牌仍蓋牌。兩個新版實跑都核對原版 Game 身分、原始回執與戰局記錄。移動顯示限時 60 秒，Ruby 仍以 120 秒為階段期限。 [新版驗收與對照截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/README.md) · [近距離、揭牌暫緩](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/distance-change/16-native-host-public-move-reveal-held.png)
 
+用原版 Ruby 錄下的同一組 Game 封包，在新版重播訪客原地、出牌、退牌、重放和確認。暫緩 `SC18` 時，`SC40(1)` 已啟動立繪位移，敵方 #39 保持蓋牌。兩封包相連重播時，已看到揭牌和立繪位移出現在同一個瀏覽器畫格。兩種重播的六筆用戶端封包都與錄檔一致，取樣內兩張立繪保持可見。 [暫緩與放行揭牌的 Chromium 實拍](images/match-first-move-reveal.jpg)
+
 ### 真人 1vs1 首組普通攻防
 
 移動結束後，原版 Game 由 `SC21` 指定攻擊者。攻擊者放牌／撤回使用 `CS13`／`CS14`，防禦者使用 `CS15`／`CS16`。雙方收到 `SC35`／`SC36`，對手端牌號遮為 0。攻擊者按 OK 送 `CS18`，收到 `SC38`、`SC22` 揭露攻擊牌，接著 `SC23` 才進防禦。防禦者按 OK 送 `CS19`，收到 `SC39`、`SC24` 揭露防禦牌，隨後 `SC25` 收桌、`SC26` 擲骰。兩個 OK 指令均有兩個空字串欄位。有傷害時由 `SC43` 確認傷害，原版也可推送 `SC49` 表示絕對血量。雙方存活時，以反向的 `SC21` 開始同回合下一組攻防。 [原版 Ruby 階段回覆](../../../app/server/src/controller/duel_controller.rb#L545) · [Flash 接收時序](../../../app/client/src/net/server/GameServer.as#L589) · [封包與 UI 盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md)
@@ -169,6 +171,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)
 
 狀態訊息的時機：Ruby 的 `pl_entrant_buff_on_event_handler` 先送狀態圖示（Game `SC73`），緊接著送「__NAME__ 得到「X」狀態」（`SC6` 的 `11:編號,名字`）。Flash 的 `Server.commandPush` 讓每個指令等前一個指令的畫面播完，所以訊息一定在圖示出現之後。攻防中的狀態本來就依攻防佇列排序；攻防以外（例如移動階段開始時的狀態）新版原本收到就寫入，比發牌動畫與圖示都早。現在這類訊息記下它所跟隨的狀態事件序號，等圖示真正出現才寫入，後面的訊息依序排在它後面。以 `--duel-events '2:buff=1/1/9'` 實跑：第 2 回合發牌動畫結束、兩側毒圖示出現後，雙端才依序寫出兩行「得到「毒」狀態」，接著進入移動階段。 [重播測例](../../../tools/legacy-web/check_game_duel.mjs) · [原版送出順序](../../../app/server/src/controller/duel_controller.rb#L1308)
+
+原版 Ruby 在普通真人對戰先送防禦完畢（Game `SC24`），再送決定攻擊力的訊息（`SC6 7:點數`），接著送整組攻防牌（`SC25`）。Flash 將訊息排在防禦牌的翻牌之後、整組牌退場之前。新版依此處理沒有前置技能、補牌或生命值等演出的攻防。重播原版 3vs3 敗方封包並暫停 `SC25` 時，修正後在防禦結束就能看到「決定攻擊力 15 點」。恢復封包後，才出現「你受到了5點傷害」。 [訊息修正前後](/workspace/shared/unlight-web-port/parity-continuation/match-defence-log/comparison.jpg) · [瀏覽器重播](../../../tools/legacy-web/check_match_defence_log.py) · [Ruby 送出順序](../../../app/server/src/controller/duel_controller.rb#L611) · [Flash 接收順序](../../../app/client/src/net/server/GameServer.as#L618)
 
 ### 聊天
 

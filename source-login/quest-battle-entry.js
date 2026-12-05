@@ -2924,6 +2924,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let shownTurn;
   let drawing;
   const observedExchanges = new Map();
+  const defencePointLines = new Map();
   const observedMoves = new Map();
   const observedMoveDistances = new Map();
   const observedMoveHeals = new Map();
@@ -4051,6 +4052,11 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
       return;
     }
+    const pointLines = defencePointLines.get(key);
+    if (pointLines) {
+      defencePointLines.delete(key);
+      for (const write of pointLines) active.view.queueLine(undefined, write, true);
+    }
     active.view.update({ ...latest, exchange: source, result: observedMoves.get(source.turn) ?? latest.result });
     if (!active.settled && !active.waitingForSkills && skillPresentation.waiting(active.key)) {
       active.waitingForSkills = true;
@@ -4790,8 +4796,14 @@ async function renderBattleHud(battle, sourceAvatar, {
       return true;
     }
     if (message.exchangeKey) {
-      return combatView?.key === message.exchangeKey
-        && combatView.view.queueLine?.(message.presentationOrder, write) === true;
+      if (combatView?.key === message.exchangeKey) {
+        return combatView.view.queueLine(message.presentationOrder, write, message.afterDefenceDrop);
+      }
+      if (!message.afterDefenceDrop) return false;
+      const lines = defencePointLines.get(message.exchangeKey) ?? [];
+      lines.push(write);
+      defencePointLines.set(message.exchangeKey, lines);
+      return true;
     }
     // An HP change outside an exchange (poison at the end of Move) is still playing: the line follows it.
     if (!phaseHpTail) return false;

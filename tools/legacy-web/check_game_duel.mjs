@@ -235,6 +235,7 @@ test('Game log lines from SC5/SC6 land in the battle snapshot as DuelMessage tex
   const { messages } = duel.snapshot;
   assert.equal(Object.isFrozen(messages), true);
   assert.deepEqual(messages.map(({ text }) => text), lines.filter(Boolean));
+  assert.equal(messages.find(({ text }) => text === ' 決定攻擊力 15 點')?.afterDefenceDrop, true);
   assert.ok(messages.some(({ text }) => text === '你受到了5點傷害'));
   assert.deepEqual(messages.map(({ sequence }) => sequence), messages.map((_, index) => index + 1));
 });

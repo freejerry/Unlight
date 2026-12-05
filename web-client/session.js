@@ -5641,29 +5641,36 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function receiveDuelMessage(reply) {
     if (phase === 'closed' || !onStateChange) return;
     let text = null;
-    let changed = false;
-    let state = false;
+    let dialogId;
     try {
       const value = reply.string(DUEL_MESSAGE_LIMIT, true);
       reply.done();
-      text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
-      // DUEL_MSGDLG_CHANGE_CHARA follows the foe's change action, whose stand swap plays first.
-      changed = reply.command !== QUEST_MESSAGE_REPLY && Number.parseInt(value, 10) === 6;
-      state = reply.command !== QUEST_MESSAGE_REPLY && Number.parseInt(value, 10) === 11;
+      const dialog = reply.command !== QUEST_MESSAGE_REPLY;
+      text = dialog ? formatDuelMessage(value) : value;
+      if (dialog) dialogId = Number.parseInt(value, 10);
     } catch { return; }
     if (!text) return;
     // Server.commandPush: a log line is one more queued command, written once the commands before it have played.
     // Inside a resolving exchange it takes its place after the events already received.
     const resolving = exchange && sceneCombat?.exchange === exchange
       && ['resolving', 'complete', 'terminal'].includes(exchange.phase);
+    const exchangeKey = resolving ? `${exchange.turn}:${exchange.index}` : undefined;
+    // Game's BTL_POINT is queued after SC24 and before SC25. Earlier effects keep their presentation order.
+    const afterDefenceDrop = gameDuel?.abortable && !audience && dialogId === 7 && resolving
+      && exchange.defenceCards && !exchange.cards && !sceneCombat.healthEvents.length
+      && !unrevealedFeats.some(feat => feat.exchangeKey === exchangeKey)
+      && !extraDeals.some(deal => deal.exchangeKey === exchangeKey);
     // The distance line follows the determine-move command, whose reveal and tween play first.
     const moved = !resolving && phase === 'moved' && exchange?.turn === turn && exchange.index === 1
       && exchange.phase === 'awaiting-attack';
     duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY,
-      ...(resolving ? { exchangeKey: `${exchange.turn}:${exchange.index}`, presentationOrder: presentationOrder + 0.5 } : {}),
-      ...(moved ? { moveTurn: turn } : {}), ...(changed ? { changeTurn: turn } : {}),
+      ...(exchangeKey ? { exchangeKey, presentationOrder: presentationOrder + 0.5 } : {}),
+      ...(afterDefenceDrop ? { afterDefenceDrop: true } : {}),
+      ...(moved ? { moveTurn: turn } : {}),
+      // DUEL_MSGDLG_CHANGE_CHARA follows the foe's change action, whose stand swap plays first.
+      ...(dialogId === 6 ? { changeTurn: turn } : {}),
       // DUEL_MSGDLG_STATE follows the sc_buff_on_event that set the status: the icon appears first.
-      ...(state && !resolving && buffEvents.length ? { buffSequence: buffEvents.at(-1).sequence } : {}) }));
+      ...(dialogId === 11 && !resolving && buffEvents.length ? { buffSequence: buffEvents.at(-1).sequence } : {}) }));
     if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
     publishBattlePhase(true);
   }

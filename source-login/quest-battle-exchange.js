@@ -113,6 +113,7 @@ export function createQuestBattleExchange(battle, {
   let healthEventCount = 0;
   let earlyHp = [];
   let earlyLines = [];
+  const afterDefenceLines = [];
   let interrupted = false;
   let holdingFeatResult = false;
   let presentationTail = Promise.resolve();
@@ -538,6 +539,9 @@ export function createQuestBattleExchange(battle, {
       } else if (!reduced()) await wait(300, signal);
     });
     revealTask = phaseReveal = pending;
+    if (stage === 'defense') {
+      for (const play of afterDefenceLines.splice(0)) revealTask = revealTask.then(play);
+    }
     void pending.then(() => {
       if (phaseReveal !== pending || !live()) return;
       phaseReveal = undefined;
@@ -630,9 +634,15 @@ export function createQuestBattleExchange(battle, {
      * A server log line that arrived inside this exchange: the command queue writes it after the events received
      * before it. Returns false when nothing here will play it.
      */
-    queueLine(order, write) {
-      if (!live() || interrupted || !latestState?.exchange) return false;
+    queueLine(order, write, afterDefenceDrop = false) {
+      if (!live() || interrupted) return false;
       const play = () => { try { write(); } catch { /* The log left with the battle. */ } };
+      if (afterDefenceDrop && !seenReveal) {
+        if (phaseCloses.has('defense')) revealTask = revealTask.then(play);
+        else afterDefenceLines.push(play);
+        return true;
+      }
+      if (!latestState?.exchange) return false;
       const { cards, boundary } = latestState.exchange;
       if (!cards && !boundary) earlyLines.push({ order, play, always: true });
       else presentationTail = presentationTail.then(play);
