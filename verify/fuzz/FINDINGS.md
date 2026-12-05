@@ -681,6 +681,20 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 非 UTC 時區（`tzrun.sh NAME TZ 本地時間`、`tzq.sh`）：三套伺服器都用同一個 `TZ`，libfaketime 把本地時間設在邊界前 3 分鐘，跑 20 個玩家 × 60 步（Lobby、Data、Quest、RaidData、RaidChat）。Asia/Kolkata（+5:30）從週六 23:57 跨到週日，America/St_Johns（−3:30）從 2026-12-31 23:57 跨年。兩次步驟差異都是 0。Kolkata 資料列差異 0；St_Johns 只有 avatars 20 的 gems 不同，是登入獎勵亂數（三套分別拿到卡片、道具、寶石，那一步兩套原版也不同）。
 - D33 重驗（a7c86706，`cjq.sh`）：+600 秒三套都在跳動後 Match 18 秒、Game 13 秒切斷；−600 秒三套 260 秒內都不切。
 
+第二十七輪（a7c86706 → 2f4b4781；使用者要求停工，到此暫停）
+
+- 超大帳號（`huge.db`：fz0010／角色 12 有 4 萬個道具、8 千張卡、3 千個配件、約 200 個好友；`hugeq.sh`、`hugeprobe.sh`）：24 條序列（Lobby 12、Data／Quest／RaidData 12）步驟差異 0、資料列差異 0；Data 登入的 `sc_avatar_info` 約 61 萬字元，兩邊逐字相同。
+- 玩家在線時強制結束（`kill9.sh NAME KILL|TERM SNAP`）：20 人同時在 Lobby、Data、Quest、Match 上線，三套一起 kill -9／TERM，用同一份資料庫與 memcached 重啟（`stack.sh` 新增 `FZ_KEEP_DB=1`、`FZ_SIG`）後再跑 40 步：兩次步驟差異 0、資料列差異 0。channels.count 停在 16／19／19（原版兩套之間也不同，是時序）。
+- 測試環境修正：`stack.sh up` 之前只清 Rust 的 memcached，原版兩套的快取會跨執行留下（主要是 CharaCard、AvatarPart 等靜態資料與排行榜）。現在三套都清；`fl1` 重跑 ts1 工作量仍是 0 差異。
+- 共用亂數產生器（c41323fa）：`seedduel.rb` 新增 `FZ_KERNEL_SRAND`（每個收到的命令前 `srand(N)`，對應 Rust 的 `UNLIGHT_KERNEL_SRAND`）。一般序列（`ksq.sh`，20 人、任務為主、含抽獎）新舊版都 0 差異、0 nd。6 人同時任務對戰（`qconc.py`，全域鎖讓三套看到同樣的命令交錯）：舊版第 2 步就全部不同；2f4b4781 大致一致，但 fz0003 有幾次 Rust 不同。用 `qsolo.sh`／`qrep.sh` 單人重跑同一組命令，原版自己每次的結果也不同（例如 `cs_move_card_add` 卡 0 之後再出卡 50，原版有時回成功、有時沒有），所以目前判斷是時序，沒有列成差異。
+- NULL 欄位掃描（`nullsweep.sh players avatars`，fz0000–fz0009 的該欄設 NULL，2f4b4781）：players 跑完 17 欄就停工，avatars 還沒跑。結果在 `nullsweep_partial.txt`。
+
+待辦（停工時未完成）：
+1. NULL 掃描有兩個線索還沒查：`players.salt`（步驟 0 差異，但資料列 10 列不同）、`players.server_type`（步驟 1 個差異、資料列 3 列不同）。重跑：`./nullsweep.sh players` 後看 `/tmp/fz/runs/nl_players_salt`、`nl_players_server_type` 的 dbdiff.txt 與 steps.jsonl。
+2. players 剩下的 updated_at 欄，以及 avatars 全部欄位的 NULL 掃描；之後可擴到其他資料表。
+3. 同時多場任務對戰的 fz0003（`/tmp/fz/runs/qc18`、`qs3e`）：若要確認，需找出原版每次結果不同的來源（CPU 計時器或例外後的狀態），再決定 Rust 那幾次是不是差異。
+4. 沒有涵蓋的亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）仍只比格式；有了 `FZ_KERNEL_SRAND` 之後可改成逐筆比對。
+
 ## 沒有涵蓋
 
 - 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。

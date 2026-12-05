@@ -1,0 +1,17 @@
+players.name steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.email steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.salt steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 10 nondeterministic rows skipped 1
+players.verifier steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.role steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.state steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.game_session steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.login_at steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.logout_at steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.total_time steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.last_ip steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.data_ver steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.penalty steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.session_key steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.tutorial steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11
+players.server_type steps: TOTAL step diffs 1 | 0 nd | TOTAL differing rows 3 nondeterministic rows skipped 11
+players.created_at steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 11

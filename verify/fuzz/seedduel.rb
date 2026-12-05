@@ -32,3 +32,36 @@ if ENV['FZ_NEGO_KEEP_RNG']
   end
   $fz_nego_tp.enable
 end
+
+# FZ_KERNEL_SRAND=N (test aid, twin of Rust's UNLIGHT_KERNEL_SRAND): srand(N) right before every received command
+# in do_command, so each command (and whatever timers draw after it) starts from a known Kernel#rand state.
+if ENV['FZ_KERNEL_SRAND']
+  $fz_ks_tp = TracePoint.new(:end) do |tp|
+    if tp.self.is_a?(Class) && tp.self.name == 'Unlight::Protocol::ULServer' && !tp.self.instance_variable_get(:@fz_ks)
+      tp.self.instance_variable_set(:@fz_ks, true)
+      tp.self.class_eval <<-'RUBY'
+        def do_command
+          while cmd = @command_list.shift
+            srand(Integer(ENV['FZ_KERNEL_SRAND']))
+            if cmd[0] > @func_list.size
+              SERVER_LOG.error("#{@@class_name}: [invalid comanndNo.] >> #{cmd[0]}")
+              if @error_count > COMMAND_ERROR_MAX
+                SERVER_LOG.error("#{@@class_name}: [ErrorMAX disconnect!] >> #{cmd[0]}")
+                logout
+              else
+                @error_count += 1
+              end
+            else
+              begin
+                @func_list[cmd[0]].call(cmd[1])
+              rescue => e
+                SERVER_LOG.fatal("#{@@class_name}: [docommand:] fatal error #{e}:#{e.backtrace}")
+              end
+            end
+          end
+        end
+      RUBY
+    end
+  end
+  $fz_ks_tp.enable
+end
