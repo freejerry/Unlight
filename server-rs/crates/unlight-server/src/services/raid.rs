@@ -815,7 +815,7 @@ impl RaidServer {
         let Some(inv) = st.prf_inv.as_mut() else { anyhow::bail!("undefined method `btl_count' for nil:NilClass") };
         let mut rand = |k: i64| match world.as_mut() {
             Some(w) => w.rand(k),
-            None => rand::Rng::gen_range(&mut rand::thread_rng(), 0..k.max(1)),
+            None => crate::rule::rng::kernel_below(k.max(1) as u64) as i64,
         };
         // A nil use_ap failed `check_energy` in the set-up.
         let r = av.profound_duel_start(inv, use_ap.unwrap_or(0), &mut rand).await;

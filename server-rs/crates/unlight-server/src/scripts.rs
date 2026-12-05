@@ -134,7 +134,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
         } else if cpus.len() == 1 {
             cpu_avatar_id(pool).await?
         } else {
-            let pid = cpus[rand::thread_rng().gen_range(0..cpus.len())].0;
+            let pid = cpus[crate::rule::rng::kernel_below(cpus.len() as u64) as usize].0;
             sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(pid).fetch_optional(pool).await?
         };
         // A player without an avatar gets an unsaved `Avatar.new`, whose id is nil.
@@ -229,8 +229,7 @@ pub async fn debug_item_ins(pool: &SqlitePool) -> anyhow::Result<()> {
 /// `script/update_const_keys.rb`: write fresh client keys to `../server/script/constdata_keys_jp.rb`.
 pub fn update_const_keys() -> anyhow::Result<()> {
     const STR: &[u8] = b"0123456789abcdefghijklmnoprstuvwxyzABCDEFGHIJKLMNOPRSTUVWXYZ";
-    let mut rng = rand::thread_rng();
-    let mut gen = |len: usize| -> String { (0..len).map(|_| STR[rng.gen_range(0..STR.len())] as char).collect() };
+    let gen = |len: usize| -> String { (0..len).map(|_| STR[crate::rule::rng::kernel_below(STR.len() as u64) as usize] as char).collect() };
     let (secret1, secret2) = (gen(48), gen(48));
     std::fs::write(
         "../server/script/constdata_keys_jp.rb",
