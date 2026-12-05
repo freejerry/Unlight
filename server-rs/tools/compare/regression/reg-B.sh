@@ -1,8 +1,8 @@
 #!/bin/bash
 # full regression stream B on Rust with the latest frontend
 cd /tmp/accept
-./sop-lobby.sh 'refresh|apqa|--refresh-user USER --refresh-password-file PW|' >> /tmp/accept/reg-B.out 2>&1; echo "## 1/32 done" >> /tmp/accept/reg-B.out
-./sop-lobby.sh 'questmap|questqa|--quest-user USER --quest-password-file PW|/tmp/accept/questqa.rb' >> /tmp/accept/reg-B.out 2>&1; echo "## 2/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'refresh|apqa|--refresh-user USER --refresh-password-file PW||--playtest-first-quest' >> /tmp/accept/reg-B.out 2>&1; echo "## 1/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'questmap|questqa|--quest-user USER --quest-password-file PW|/tmp/accept/questqa.rb|--playtest-first-quest' >> /tmp/accept/reg-B.out 2>&1; echo "## 2/32 done" >> /tmp/accept/reg-B.out
 ./sop-lobby.sh 'qstart|qsa|--quest-start-user USERq --quest-start-password-file PW|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 3/32 done" >> /tmp/accept/reg-B.out
 ./sop-lobby.sh 'fault-start|qfa|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault start|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 4/32 done" >> /tmp/accept/reg-B.out
 ./sop-lobby.sh 'fault-land|qfb|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault land|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 5/32 done" >> /tmp/accept/reg-B.out
