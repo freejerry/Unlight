@@ -67,3 +67,6 @@
 - Idle connections (2026-12-05): a Match player with a room, silent for 250 s, gets sc_keep_alive at the same
   seconds on both and is unbound after 3 minutes (room exit, channel exit); a silent Game connection gets the same
   keep-alives and stays. Replies and tables identical.
+- Long strings (2026-12-05): 65000-byte and 20000-kana values arrive in several reads; both servers drop the
+  split frame and the rest of that read (no reply, nothing written). 3000-byte and 1000-kana deck names, quest log,
+  find_avatar and channel chat: replies and tables identical.
