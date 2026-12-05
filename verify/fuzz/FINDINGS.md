@@ -37,6 +37,7 @@
 | D24 | 關機 | Auth 收到 SIGTERM（d5b57a22 已修）（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
 | D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22；f92d3c13 已修） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
 | D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
+| D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
 
 ## 每一項的細節與重現
 
@@ -352,6 +353,17 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - `dbdiff.py` 把 `players.state`／`logout_at` 當成時間或狀態欄位略過，這一項要看 `d24.sh` 印的那一列。
 - Game 也一樣（`termrun.sh term2p pvp /tmp/fz/pvp.db 10 100 102 104 106`，f92d3c13；`FZ_WATCH=1 … term3w … 11 100 102 104` 加觀戰者）：PvP 對戰中途 TERM，原版 `match_logs` 那一列 `state` 3、`turn_num` 1（`GameServer#unbind` → `logout` → `do_logout` 在 trap 外再跑一次，`abort_match` 成功），Rust `state` 1、`turn_num` 0。兩名對戰者與觀戰者的 `players` 也是上面的情形（原版 0 與關機時間，Rust 1 與舊時間）。對戰與觀戰串流三套相同。d5b57a22 時 `match_logs` 一致（當時 Rust 的差異是 D25）。
 
+### D27 TERM、INT 以外會結束程序的訊號（d5b57a22、f92d3c13）
+
+```
+./sigsweep.sh sig1_USR1 USR1 /tmp/fz/seed4.db fz0005 match game     # 也可換 USR2、ALRM；lobby 等其他服務相同
+```
+
+- `sigsweep.sh`：fz0005 連著 Auth 與指定服務時，對三套全部服務送指定訊號，4 秒後列出還活著的程序與當下的 `players` 那一列（`pre.txt`），之後再用 TERM 收掉。
+- INT：三套都結束、玩家都被登出，一致。HUP、QUIT、PIPE：三套都不結束（`nohup` 啟動忽略 HUP；QUIT、PIPE 兩邊都不理會），收尾前那一列三套相同。
+- USR1、USR2、ALRM：三套都結束；原版 `AUTH_SV13001.log` 在訊號當下有 `Player: Logout id:7`、`Connection unbind`，`players` 為 0 與當下時間；Rust 為 1 與舊時間。d5b57a22（`sig2_USR1old`）與 f92d3c13 都是這樣。
+- 這幾個訊號正式環境不常用，是否照做請改寫方決定。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -505,6 +517,11 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 每個服務各自有玩家在線時對三套全部服務送 TERM（`termsweep.sh`，12 個服務：lobby、data、quest、chat、match、game、watch、raid、raid-chat、raid-data、raid-rank、global-chat）：d5b57a22 三套一致；f92d3c13 全部出現 D26。
 - PvP 對戰中有觀戰者時 TERM（`termrun.sh` 加 `FZ_WATCH=1`，3 組，f92d3c13）：串流三套相同，資料庫只有 D26（`match_logs` 與 `players`）。`termrun.sh` 現在會列出狀態不為 0 或有新登出時間的玩家（`players.txt`）。
 - 這一輪新增的工具：`termsweep.sh`。
+
+第十六輪（f92d3c13，USR1 另在 d5b57a22 重跑）：
+
+- TERM 以外的訊號（`sigsweep.sh`：INT、HUP、QUIT、USR1、USR2、PIPE、ALRM，玩家連著 Auth 與 Match 或 Game；HUP、QUIT、PIPE、USR1 另測 Lobby）：INT 一致；HUP、QUIT、PIPE 三套都忽略；USR1、USR2、ALRM 是 D27。
+- 這一輪新增的工具：`sigsweep.sh`。
 
 ## 沒有涵蓋
 
