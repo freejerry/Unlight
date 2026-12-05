@@ -48,6 +48,8 @@
 
 新版的固定亂數測例由訪客以近距離 #26 攻擊，房主翻轉 #2 防禦。兩端收到實際 2 點命中對 1 點格擋，房主的血量在骰子退場後才由 7 降為 6。只有訪客收到 `SC67(1,1)`。顯示初擊圖樣時仍為 `Bonus 0`，圖樣離場後才改成 `Bonus 1`。原始 SWF 圖樣已保留，外光使用 CSS 近似。實拍亦驗了左上角對手角色卡可展開和翻面。快照依實際角色、距離與取樣時點而異。戰鬥訊息欄的出牌及傷害文字待接入。 [新版固定亂數測例](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/seeded-wound/README.md) · [擲骰與扣血後並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/06-hp-and-bonus-after.png)
 
+原版 `DiceResult` 啟動未被格擋的命中圖樣後，子影片在 500 ms 結果停留期間自行播放。固定回放原版房主空桌防禦，`SC26` 有七點攻擊命中及零點格擋。修正前新版先播完整段命中影片，才開始計算停留時間。`tools/legacy-web/check_match_dice_hit_hold.py` 用房主的原版操作與回覆驗證最後一個命中從啟動到淡出約 500 ms，`SC43` 傷害仍在圖樣淡出後更新。 [Chromium 修正前後](/workspace/shared/unlight-web-port/parity-continuation/match-dice-hit-hold/comparison.jpg)
+
 ### 真人 1vs1 第二組攻防與次回合
 
 繁中 Flash 以兩個一般帳號在誘惑森林實跑。首回合都選原地並提交一張移動牌。兩人輪流空攻擊，在防禦時各提交一張普通牌。第二組依序收到 `SC24`、`SC25`、`SC26`，由空攻擊骰的路徑完成收桌，血量維持。第二筆 `SC26` 後，兩端在同一條 Game 連線依序收到 `SC30(true,2)` 重置移動、`SC13(2)` 開新回合、`SC14` 補行動牌、`SC15` 補事件牌和 `SC16` 開移動。 [原版雙帳號實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/README.md) · [原始流程](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md)

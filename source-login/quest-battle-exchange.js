@@ -251,14 +251,19 @@ export function createQuestBattleExchange(battle, {
         const x = Number.parseFloat(marker.style.left) - row.art.normal.x;
         const y = Number.parseFloat(marker.style.top) - row.art.normal.y;
         if (!reduced()) await wait(index * 100, signal);
-        for (const frame of frames.frames) {
-          if (!live()) return;
-          if (frame?.file) {
-            marker.src = `${BATTLE_CARD_ART}${frame.file}`;
-            place(marker, x + frame.x, y + frame.y, frame.width, frame.height);
+        const playFrames = async () => {
+          for (const frame of frames.frames) {
+            if (!live() || !marker.isConnected) return;
+            if (frame?.file) {
+              marker.src = `${BATTLE_CARD_ART}${frame.file}`;
+              place(marker, x + frame.x, y + frame.y, frame.width, frame.height);
+            }
+            if (!reduced()) await waitStageFrames(BATTLE_FPS / frames.framesPerSecond, signal);
           }
-          if (!reduced()) await waitStageFrames(BATTLE_FPS / frames.framesPerSecond, signal);
-        }
+        };
+        // DiceResult's hit command starts an internal movie clip and returns. Only a paired crash blocks the hold.
+        if (index < pairs) await playFrames();
+        else void playFrames();
       } else if (index < pairs) await animate(marker, [{ opacity: 1 }, { opacity: 0, scale: 1.2 }], 500, signal, index * 100);
       if (index < pairs) marker.hidden = true;
     })));
