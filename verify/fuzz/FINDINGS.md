@@ -42,6 +42,7 @@
 | D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9；b62644b4 已修） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
 | D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4；3194829f 已修） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
 | D31 | 啟動 | 資料庫檔不存在，或是空檔（新安裝）時啟動服務（b62644b4；cafee856 已修） | 檔案不存在時 SQLite 自己建檔，各 model 的 `create_table unless table_exists?` 建好全部資料表，13 個服務都啟動。`initialize_CPU_deck` 只對每筆 `CpuCardData` 查 CPU 玩家，資料表是空的就什麼都不做，所以 Quest、Game、Watch、Raid 也會啟動，`players` 維持空的 | 檔案不存在時 13 個服務都結束（`unable to open database file`，`create_if_missing(false)`）。空檔時會建表，但 Quest、Game、Watch、Raid 啟動時一定先找 CPU 角色，找不到就插入一筆 CPU 玩家後結束（`undefined method charactor_id ... (no CPU avatar)`）。13 個同時啟動時，Chat、Game、Match 還會因為搶著建表而結束（`table ... already exists`） |
+| D32 | 時間戳記 | 用 `before_create`／`before_save` 設時間的 model 新增一列時（cafee856）：friend_links、invite_logs、comeback_logs、profound_comments、profounds 等 | Sequel 先跑 `before_save`（`updated_at = Time.now.utc`），再跑 `before_create`（`created_at = Time.now.utc`），兩次分別取時間，所以 `updated_at` 比 `created_at` 早約 20–50 µs。`Profound` 的 `close_at = Time.now.utc + ttl` 在 `Profound.new` 區塊裡取時間，比兩者更早（約 0.15 ms） | 同一列的 `created_at`、`updated_at`（以及 `profounds.close_at − ttl`）用同一個時間，三者相等 |
 
 ## 每一項的細節與重現
 
@@ -418,6 +419,25 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 
 只影響全新安裝；正式資料庫裡有 CPU 資料時兩邊都正常。
 
+### D32 新增列的時間戳記先後（cafee856）
+
+原版每個 model 都寫成：
+
+```
+before_create do
+   self.created_at = Time.now.utc
+end
+before_save do
+   self.updated_at = Time.now.utc
+end
+```
+
+Sequel 4.49 的 `save` 先呼叫 `before_save`，再呼叫 `before_create`，各自取一次 `Time.now`，所以新列的 `updated_at < created_at`（差幾十微秒）。`Profound.get_new_profound_for_map`／`_for_group` 在 `Profound.new do |pr| ... pr.close_at = Time.now.utc + data.ttl.to_f*60*60 ... pr.save end` 裡先算 `close_at`，所以 `close_at − ttl < updated_at < created_at`。Rust 這些欄位用同一個值。
+
+重現：
+- `chanrun.sh ts1 "" /tmp/fz/seed4_nb.db --seed 801 --players 0-19 --steps 40 --services lobby,data,quest,raid-data,raid-chat --malformed 0 --exclude cs_draw_lot,cs_clamps_click`，然後 `python3 tsorder.py /tmp/fz/runs/ts1 "2026-12-05 13:"`（第二個參數是這次執行開始的時間）。結果：comeback_logs 15 列、invite_logs 13 列、friend_links 1 列、profound_comments 80 列。兩份原版全部是 `created_at > updated_at`，Rust 全部相等。quest_clear_logs 在原版的 `QuestClearLog.new` 區塊裡自己設定兩個欄位，三套都相等，一致。
+- 渦（第二十四輪的 `profdist.sh`）：原版例子 `close_at 13:03:56.015840`、`created_at 12:33:56.015988`、`updated_at 12:33:56.015970`；Rust `13:03:55.204711`、`12:33:55.204711`、`12:33:55.204711`。0.5 小時的渦用 `round((close_at − created_at) 小時)` 算出的 0／1 比例因此不同（第二十四輪，Rust 對 ruby2 p = 0.004）。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -624,7 +644,7 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 
 第二十四輪（cafee856）：亂數路徑改比分布（續第十二輪）
 
-- 渦的發現（`profdist.sh`、`profdist.py`、`profcmp.py`；快照 `prof.db`：fz0046／角色 48 有 3000 個 α型渦探知機 II（item 80，`find_group_profound` 群組 200））：每套用 2900 次，每次用完刪掉 `profound_inventories`，避免碰到 10 個上限。三套每次都回 `sc_use_item`，每次都產生一個渦。`data_id`（25 種）兩兩卡方 p = 0.10–0.48，`map_id`（12 種）p = 0.57–0.77，`pos_idx`（10 種）p = 0.73–0.81，稀有度 1／6 為 2767／133、2763／137、2757／143。`state`、`copy_type` 全部相同。存在時間 0.5 小時的那種渦，`close_at − created_at` 四捨五入成 0 或 1 小時的比例不同（Rust 對 ruby2 p = 0.004）。原因是原版的 `close_at` 在 `Profound.new` 區塊裡取時間，比 `created_at` 早約 0.15 ms；Rust 三個欄位用同一個時間，所以剛好 1800 秒會落在四捨五入的邊界。只差微秒，遊戲判斷以秒或分為單位，不算差異。
+- 渦的發現（`profdist.sh`、`profdist.py`、`profcmp.py`；快照 `prof.db`：fz0046／角色 48 有 3000 個 α型渦探知機 II（item 80，`find_group_profound` 群組 200））：每套用 2900 次，每次用完刪掉 `profound_inventories`，避免碰到 10 個上限。三套每次都回 `sc_use_item`，每次都產生一個渦。`data_id`（25 種）兩兩卡方 p = 0.10–0.48，`map_id`（12 種）p = 0.57–0.77，`pos_idx`（10 種）p = 0.73–0.81，稀有度 1／6 為 2767／133、2763／137、2757／143。`state`、`copy_type` 全部相同。存在時間 0.5 小時的那種渦，`close_at − created_at` 四捨五入成 0 或 1 小時的比例不同（Rust 對 ruby2 p = 0.004）。原因是原版的 `close_at` 在 `Profound.new` 區塊裡取時間，比 `created_at` 早約 0.15 ms；Rust 三個欄位用同一個時間，所以剛好 1800 秒會落在四捨五入的邊界。這是 D32。
 - 武器合成（`combdist.sh`、`combdist.py`、`combcmp.py`；`prof.db` 給 fz0047 的 Binder 1500 把基底武器 9000，以及素材 10000、5005、5013 各 500 個；`prof2.db` 改成 1500 個素材 6001）：每次都用新的基底，所以每次從同樣的狀態開始。5005（`shift_base_point_rnd`）三種結果，p = 0.49–0.89；10000 與 5013 在這把基底上結果固定，三套相同；6001（`limited` 600 群組 46 選 1 的 `choose_one`）46 種結果，p = 0.14–0.60。回覆的組成（`sc_update_combine_weapon_data` 後接 `sc_combine_result`）每次都相同。
 - 這一輪新增的工具：`profdist.py`／`profdist.sh`／`profcmp.py`、`combdist.py`／`combdist.sh`／`combcmp.py`。
 
