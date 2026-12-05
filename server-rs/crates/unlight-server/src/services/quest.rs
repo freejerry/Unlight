@@ -200,6 +200,7 @@ impl QuestServer {
         let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
         conn.reset_current_param();
         let av = conn.avatar.insert(av);
+        av.quest_listener = true;
         let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM action_cards").fetch_one(&self.pool).await?;
         ctx.send(send::sc_actioncard_length(count as u32));
         av.resend_quest_inventory().await?;
@@ -230,7 +231,7 @@ impl QuestServer {
             }
             Request::CsQuestConfirm { inv_id, deck_index } => {
                 if let Some(mut inv) = QuestInv::load(pool, inv_id as i64).await? {
-                    av.update_quest_state(&mut inv, q::QS_UNSOLVE, deck_index as i64).await?;
+                    av.update_quest_state_opt(&mut inv, q::QS_UNSOLVE, (!last_nil).then_some(deck_index as i64)).await?;
                 }
             }
             Request::CsQuestCheckFind { inv_id } => av.check_find_quest(inv_id as i64).await?,
@@ -913,6 +914,7 @@ impl Service for QuestServer {
                     | Request::CsSendQuest { .. }
                     | Request::CsQuestStart { .. }
                     | Request::CsQuestAbort { .. }
+                    | Request::CsQuestConfirm { .. }
                     | Request::CsQuestNextLand { .. }
                     | Request::CsSetDirection { .. }
                     | Request::CsMoveCardAdd { .. }

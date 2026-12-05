@@ -482,6 +482,8 @@ impl Service for LobbyServer {
                     | Request::CsSetAvatarPart { .. }
                     | Request::CsAchievementSpecialClearCheck { .. }
                     | Request::CsProfoundNoticeClear { .. }
+                    | Request::CsChangeFavoriteCharaId { .. }
+                    | Request::CsBlockApply { .. }
             )
         {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
@@ -565,7 +567,12 @@ impl Service for LobbyServer {
                 let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) else {
                     anyhow::bail!("undefined method `[]' for false");
                 };
-                let ret = social::create_block_link(pool, p.id, id as i64, p.server_type).await?;
+                let other = (!last_nil).then_some(id as i64);
+                let ret = social::create_block_link(pool, p.id, other, p.server_type).await?;
+                if ret == 0 && last_nil {
+                    // sc_friend_block_success(nil) raises in pack.
+                    anyhow::bail!("no implicit conversion of nil into Integer");
+                }
                 ctx.send(if ret == 0 { send::sc_friend_block_success(id) } else { send::sc_error_no(ret) });
             }
             Request::CsFriendConfirm { id } => {
@@ -863,6 +870,11 @@ impl LobbyServer {
             }
             Request::CsChangeFavoriteCharaId { id } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_change_favorite_chara_id] set id:{id}");
+                if last_nil {
+                    // `favorite_chara_id = nil; save_changes`, then the event packs nil and raises.
+                    av.set_favorite_chara_id_nil().await?;
+                    anyhow::bail!("no implicit conversion of nil into Integer");
+                }
                 av.set_favorite_chara_id(id as i64).await?;
             }
             Request::CsChangeResultImage { id, image_no } => {

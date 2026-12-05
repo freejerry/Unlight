@@ -176,6 +176,8 @@ pub struct LiveAvatar {
     pub(crate) present_has_received: bool,
     /// No `@event` (regist_avatar_event never ran): avatar events are dropped.
     pub(crate) events_off: bool,
+    /// The Quest controller listens to quest_deck_state_update (its handler packs the values).
+    pub(crate) quest_listener: bool,
     /// The lobby character script being played.
     pub(crate) lobby_script: crate::db::scenario::LobbyScript,
 }
@@ -194,6 +196,7 @@ impl LiveAvatar {
             last_check_time: None,
             present_has_received: false,
             events_off: false,
+            quest_listener: false,
             lobby_script: Default::default(),
         }))
     }
@@ -567,6 +570,15 @@ impl LiveAvatar {
     }
 
     /// `set_favorite_chara_id(id)`.
+    /// `set_favorite_chara_id(nil)` up to the event.
+    pub async fn set_favorite_chara_id_nil(&mut self) -> anyhow::Result<()> {
+        if self.row.favorite_chara_id.is_some() {
+            self.row.favorite_chara_id = None;
+            self.save(&[("favorite_chara_id", Val::I(None))]).await?;
+        }
+        Ok(())
+    }
+
     pub async fn set_favorite_chara_id(&mut self, id: i64) -> anyhow::Result<()> {
         if self.row.favorite_chara_id != Some(id) {
             self.row.favorite_chara_id = Some(id);

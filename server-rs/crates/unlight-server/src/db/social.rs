@@ -497,11 +497,12 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
 }
 
 /// `FriendLink::create_block_link`: `Ok(0)` or an error number.
-pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<u32> {
+/// `other` is nil when the client sent no id (Sequel compares with IS NULL).
+pub async fn create_block_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<u32> {
     let blocked = count(
         pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
-        &[Some(other), Some(me), st],
+        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id IS ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
+        &[other, Some(me), st],
     )
     .await?;
     if blocked != 0 {
@@ -516,9 +517,9 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Optio
     if mine >= MAX_BLOCK_NUM {
         return Ok(ERROR_BLOCK_MAX);
     }
-    delete_friend_link(pool, me, Some(other), st).await?;
-    insert_link(pool, me, Some(other), Some(TYPE_BLOCK), st).await?;
-    delete_link_cache(pool, Some(me), Some(other)).await?;
+    delete_friend_link(pool, me, other, st).await?;
+    insert_link(pool, me, other, Some(TYPE_BLOCK), st).await?;
+    delete_link_cache(pool, Some(me), other).await?;
     Ok(0)
 }
 

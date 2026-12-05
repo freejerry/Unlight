@@ -508,6 +508,17 @@ impl LiveAvatar {
         self.push(AchEvent::Quest(e));
     }
 
+    /// `@event.quest_deck_state_update_event(inv.deck_index, inv.status, inv.hp0, inv.hp1, inv.hp2)`: the Quest
+    /// handler's `sc_deck_state_update` packs them, so a nil one raises there (other servers do not listen).
+    fn deck_state_event(&mut self, inv: &QuestInv) -> anyhow::Result<()> {
+        if self.quest_listener && [inv.deck_index, inv.status, inv.hp0, inv.hp1, inv.hp2].iter().any(|v| v.is_none()) {
+            anyhow::bail!("no implicit conversion of nil into Integer");
+        }
+        let [a, b, c] = inv.damage_set();
+        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), a, b, c));
+        Ok(())
+    }
+
     /// `check_energy(ap)` (refreshes).
     pub(crate) async fn check_energy(&mut self, ap: Option<i64>) -> anyhow::Result<bool> {
         let Some(ap) = ap else { return Ok(false) };
@@ -812,6 +823,11 @@ impl LiveAvatar {
 
     /// `update_quest_state(inv, state, deck_index)`.
     pub async fn update_quest_state(&mut self, inv: &mut QuestInv, state: i64, deck_index: i64) -> anyhow::Result<()> {
+        self.update_quest_state_opt(inv, state, Some(deck_index)).await
+    }
+
+    /// `update_quest_state` with a nil `deck_index` allowed (`nil == 0` is false: the column is set to nil).
+    pub async fn update_quest_state_opt(&mut self, inv: &mut QuestInv, state: i64, deck_index: Option<i64>) -> anyhow::Result<()> {
         if inv.avatar_id != Some(self.id()) {
             return Ok(());
         }
@@ -822,9 +838,9 @@ impl LiveAvatar {
                 cols.push(("status", Some(state)));
             }
             inv.status = Some(state);
-            if deck_index != 0 && inv.deck_index != Some(deck_index) {
-                inv.deck_index = Some(deck_index);
-                cols.push(("deck_index", Some(deck_index)));
+            if deck_index != Some(0) && inv.deck_index != deck_index {
+                inv.deck_index = deck_index;
+                cols.push(("deck_index", deck_index));
             }
             inv.save(&self.pool, &cols).await?;
             self.qpush(QuestEvent::StateUpdate(inv.id, state, n(inv.quest_id)));
@@ -1117,7 +1133,7 @@ impl LiveAvatar {
     ) -> anyhow::Result<()> {
         // set_damage_set(inv, [0, 0, 0])
         inv.set_damage_set(&self.pool, [0, 0, 0]).await?;
-        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), 0, 0, 0));
+        self.deck_state_event(inv)?;
         self.clear_quest_deck(deck_index).await?;
         self.quest_delete(inv, win).await?;
         let qp = self.create_clear_log(inv.id, no, r).await?;
@@ -1369,8 +1385,7 @@ impl LiveAvatar {
     /// `set_damage_set(inv, damage_set)`.
     pub async fn set_damage_set_event(&mut self, inv: &mut QuestInv, set: &[i64]) -> anyhow::Result<()> {
         inv.set_damage_list(&self.pool, set).await?;
-        let [a, b, c] = inv.damage_set();
-        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), a, b, c));
+        self.deck_state_event(inv)?;
         Ok(())
     }
 
@@ -1537,8 +1552,7 @@ impl LiveAvatar {
                             // damage_heal([v, v, v])
                             let set = aqi.damage_set().map(|h| (h - v).max(0));
                             aqi.set_damage_set(&self.pool, set).await?;
-                            let [a, b, c] = aqi.damage_set();
-                            self.qpush(QuestEvent::DeckStateUpdate(n(aqi.deck_index), n(aqi.status), a, b, c));
+                            self.deck_state_event(&aqi)?;
                         }
                         ret = 0;
                     }
