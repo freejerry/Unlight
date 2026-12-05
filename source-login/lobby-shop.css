@@ -85,7 +85,17 @@
 
 #lobby-shop-title:focus { outline: none; }
 #lobby-shop-back { z-index: 4; }
-.lobby-shop-subtab-label { position: absolute; pointer-events: none; color: #fff; font-size: 10px; letter-spacing: 1px; }
+/* ItemInventoryPanelImage tab names: Labels at (38 + 96i, 63) 80x30 in ItemListPanelTabLabel (white minchoB 10,
+   letterSpacing 1, left), drawn 2px in, as on the item page. */
+.lobby-shop-subtab-label {
+  position: absolute;
+  padding: 0 2px;
+  pointer-events: none;
+  color: #fff;
+  font: 10px/14px 'Unlight Main Item Labels', 'Unlight Dialogue Mincho', var(--interface-font, serif);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
 .lobby-shop-price {
   position: absolute;
   inset: 72px auto auto 7px;
