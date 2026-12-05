@@ -94,7 +94,8 @@ def hp_label(page):
 def logged_damage(database, profound):
     with sqlite3.connect(database) as db:
         rows = db.execute("select avatar_id, damage from profound_logs where profound_id = ?", (profound,)).fetchall()
-    return sum(damage for _, damage in rows), rows
+    # ProfoundLog.get_all_damage: avatar rows are damage, avatar_id 0 rows are the boss healing itself.
+    return sum(damage if avatar > 0 else -damage for avatar, damage in rows), rows
 
 
 def main():

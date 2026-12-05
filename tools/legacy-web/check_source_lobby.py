@@ -1732,9 +1732,9 @@ def check_quest_movement(page, stage, directory, initial_hand, *, drop_reply):
         expect(revealed.locator("canvas")).to_have_count(len(known))
         # A dealt back is still on its way over while the card flips; measure once the faces replaced them.
         expect(revealed.locator("canvas.quest-battle-card-full-back")).to_have_count(0)
-        page.wait_for_timeout(400)
+        # The read below awaits the cards' own animations, so start at once: the table only lasts until combat begins.
         # A slow machine can still be moving or replacing the cards here; read them once two reads agree.
-        geometry = None
+        geometry = full = None
         for _ in range(60):
             reading = revealed.evaluate_all("""async cards => {
               await Promise.allSettled(cards.flatMap(card =>
@@ -1747,6 +1747,13 @@ def check_quest_movement(page, stage, directory, initial_hand, *, drop_reply):
                 });
               });
             }""")
+            # Ruby can send the next phase right after SC48 (e.g. when an SC77 heal ran first): the sweep may then
+            # empty the table before two reads agree, so keep the last read that still held every revealed card.
+            if len(reading) == len(known) and all(all(reading_node) for reading_node in reading):
+                full = reading
+            elif not reading and full is not None:
+                geometry = full
+                break
             if reading == geometry:
                 break
             geometry = reading
