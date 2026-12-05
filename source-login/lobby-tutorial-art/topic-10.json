@@ -456,24 +456,28 @@
           "button": "binder",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 212
         },
         {
           "button": "card",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 815
         },
         {
           "button": "deck",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 487
         },
         {
           "button": "level",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 916
         }
       ]
@@ -2629,24 +2633,28 @@
           "button": "binder",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 212
         },
         {
           "button": "card",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 815
         },
         {
           "button": "deck",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 487
         },
         {
           "button": "level",
           "fromFrame": 202,
           "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
           "targetFrame": 916
         }
       ]

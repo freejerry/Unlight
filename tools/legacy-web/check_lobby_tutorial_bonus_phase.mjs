@@ -8,6 +8,7 @@ const sourceRoot = new URL('../../source-login/', import.meta.url);
 const source = await readFile(new URL('onboarding-tutorial.js', sourceRoot), 'utf8');
 const manifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-4.json', sourceRoot), 'utf8'));
 const changeManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-3.json', sourceRoot), 'utf8'));
+const deckManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-10.json', sourceRoot), 'utf8'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const selectors = [
   'h1', '.onboarding-tutorial-movie', '.onboarding-tutorial-ambience',
@@ -36,7 +37,9 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
     get firstElementChild() { return this.children[0]; }
     focus() { document.activeElement = this; }
     closest() { return null; }
-    setAttribute() {}
+    setAttribute(key, value) { (this.attributes ??= {})[key] = String(value); }
+    getAttribute(key) { return this.attributes?.[key] ?? null; }
+    removeAttribute(key) { if (this.attributes) delete this.attributes[key]; }
     toggleAttribute() {}
     addEventListener(event, listener) { this.events[event] = listener; }
     append(...nodes) {
@@ -62,7 +65,7 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
       return file === holdMotion ? decoding : Promise.resolve();
     }
     animate(cells, timing) {
-      this.animation = { cells, timing, currentTime: 0, cancel() { this.cancelled = true; } };
+      this.animation = { cells, timing, currentTime: 0, play() { this.cancelled = false; }, cancel() { this.cancelled = true; } };
       return this.animation;
     }
   }
@@ -407,5 +410,43 @@ test('Change keeps each nested card loop on its own clock across stops until the
   assert.notEqual(later.get('63'), cards.get('63'));
   assert.equal(clock('63').cancelled, true);
   assert.equal(later.get('63').dataset.persistentHold, '174');
+  run.controller.abort();
+});
+
+
+test('Deck choices take the pointer from frame 202 and activate from frame 209', async () => {
+  const run = await mount({ film: deckManifest, topic: 'topic-10.json' });
+  for (const stop of [31, 50, 75, 98, 113, 134, 156, 192]) {
+    await run.stopAt(stop);
+    await run.advance();
+  }
+  await run.stopAt(193, 9 * 1000 / 24 + 0.1);
+  for (const name of ['binder', 'card', 'deck', 'level']) {
+    const { button, art } = run.choice(name);
+    assert.equal(art.hidden, false);
+    assert.equal(button.disabled, false, name);
+    assert.equal(button.getAttribute('aria-disabled'), 'true');
+    assert.equal(button.tabIndex, -1);
+    assert.equal(button.style.cursor, 'pointer');
+    button.events.click({ detail: 1 });
+    await tick();
+    assert.equal(run.frame(), 193);
+  }
+  await run.stopAt(193, 16 * 1000 / 24 + 0.1);
+  const binder = run.choice('binder').button;
+  assert.equal(binder.getAttribute('aria-disabled'), null);
+  assert.equal(binder.tabIndex, 0);
+  assert.equal(binder.style.cursor, 'pointer');
+  binder.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 212);
+  for (const stop of [229, 253, 274, 312, 336, 468, 486]) {
+    await run.stopAt(stop);
+    await run.advance();
+  }
+  assert.equal(run.frame(), 202);
+  assert.equal(binder.getAttribute('aria-disabled'), 'true');
+  assert.equal(binder.style.cursor, 'pointer');
+  assert.deepEqual(run.events, ['start']);
   run.controller.abort();
 });

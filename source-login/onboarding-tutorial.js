@@ -410,8 +410,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const hitDepth = choice?.aboveContinue && coveringDepth !== undefined && depth < coveringDepth
         ? coveringDepth + 1 : depth;
       const covered = coveringDepth !== undefined && hitDepth < coveringDepth;
-      const enabled = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false
-        && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
+      const hittable = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false;
+      const enabled = hittable && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
+      // Deck's SimpleButtons take pointer states before the root frame registers their click handlers.
+      const pointerOnly = hittable && choice.pointerBeforeEnabled && frame < choice.enabledFromFrame;
       state.target = enabled && !definition.hoverOnly ? choice.targetFrame : null;
       const wasVisible = !button.hidden;
       if (visible !== wasVisible) {
@@ -420,7 +422,13 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       }
       button.hidden = !visible;
       if (definition.hoverOnly) button.style.pointerEvents = enabled ? '' : 'none';
-      else button.disabled = !enabled;
+      else {
+        button.disabled = !enabled && !pointerOnly;
+        button.tabIndex = pointerOnly ? -1 : 0;
+        button.style.cursor = choice?.pointerBeforeEnabled ? 'pointer' : '';
+        if (pointerOnly) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
+      }
       art.hidden = !visible;
       if (!visible) continue;
       place(button, hit);
