@@ -426,6 +426,11 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 多人同時搶同一個 Match 房間（`matchrace.py`、`matchrace.sh`）：16 個房間，每間 3 人用同一道屏障同時 `cs_room_join`，比對每間「成功幾人、各錯誤碼幾人、房主收到幾次 `sc_match_join_ok`」。三套都是一人進房、其他人 `ERROR_DUEL_ALREADY_START`(51)，牌組不符的 `ERROR_NO_RULE_MATCH`(3) 也一致。跑了兩次：第二次一致；第一次最後兩間 Rust 的房主被登出（`sc_room_exit_success`、`sc_channel_exit_success`），是房主連線閒置超過 3 分鐘被連線檢查切掉，那一輪 Rust 段跑得比較久。用 `idlecut.py` 單獨量：三套都在最後一次送出後約 200 秒（3 分鐘加上每分鐘分 10 段的檢查時點）登出，行為相同，不是差異。
 - 這一輪新增的工具：`mk_lowhp_db.py`、`lowhprun.sh`、`droprun.sh`／`droprun_alt.sh`、`questdrop.sh`、`pvp_replay.py`／`pvp_replay.sh`（逐步重播含斷線的 PvP）、`matchrace.py`／`matchrace.sh`、`idlecut.py`；`duelfuzz.py` 加 `FZ_DROP`、`FZ_WAIT_FOE`、任務／Raid 的技能計畫出牌；`pvpfuzz.py` 加 `FZ_DROP`、`FZ_QUIET`；`seedduel.rb` 加 `FZ_NEGO_KEEP_RNG`。
 
+第九輪（rust-backend 56f0508；2ee927b 之後只加比對工具，伺服器程式相同，沿用 2ee927b 的建置）：
+
+- 好友操作同時發生（`socialrace.py`、`socialrace.sh`）：20 組玩家在 Lobby 同時操作，7 個階段：互相申請、同時確認、一方刪除一方封鎖、一方申請一方確認、互相封鎖、一方申請一方刪除、查好友。每個階段所有人用同一道屏障一起送出。哪一方先被處理是時序，兩份原版每組的結果也會不同，所以改比「每組（A 的回覆, B 的回覆）組合」：Rust 出現的每一種組合都在兩份原版出現過的組合之內（7 個階段都是），沒有原版不會產生的結果。
+- 觀戰中對戰一方斷線再重新登入（`droprun_alt.sh` 加 `FZ_WATCH=1`，`FZ_NEGO_KEEP_RNG=1`）：7 組，觀戰串流 7 組都一致（1 組兩份原版本身不同）；對戰串流有 2 組是自己的動作與斷線方 AI 代打動作的先後不同（每回合多重集相同，時序），其餘一致；資料庫一致。
+
 ## 沒有涵蓋
 
 - Raid 通知的大量並發（Chat、GlobalChat 已做）。
