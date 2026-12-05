@@ -433,8 +433,9 @@
   width: max-content;
   max-width: 294px;
   white-space: pre-line;
-  /* The device font's lines are 14 px apart; the padding keeps a one-line tip 25 px high. */
-  padding: 3.5px 5px 5.5px;
+  /* The device font's lines are 14 px apart. This box is ToolTipBorder's visible face, which Flash draws 22 px high
+     for one line with the text 2 px under its top (measured on the lobby Option tip, 2026-12-05). */
+  padding: 1.5px 5px 4.5px;
   border: 1px solid transparent;
   border-radius: 2px;
   border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
