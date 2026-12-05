@@ -784,7 +784,7 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 以 `cce7e952`、原版 Ruby `015d92e4` 與原版 Flash（Ruffle）實跑同一局 1vs1。房主先放一張普通牌，再使用機會卡 2（實體 #871）。原版觀眾依序收到放牌、`Watch SC54`、`SC72`，新版觀眾收到同一次 `SC54(1,871)`，翻出牌面後掃入棄牌區。原版 `Watch SC17` 到達時仍可能正在播開場，錄影須等戰鬥桌面出現後繼續跟到觀戰命令實際執行。
 
-同樣的流程於第一回合移動階段用回復 2（實體 #961）再跑一次。原版 `WatchServer` 確認 `SC54` 的牌號，新版與原版皆拍到牌面及掃除後剩下的牌。原版 `BaseHand.getWipeTableCardsThread` 不重新排列留在桌上的牌，新版卻在事件牌還亮著時就將剩餘牌重新置中約 30 px，與亮出的牌短暫重疊。待修正新版觀戰桌牌的重新排列時機。[翻牌和掃牌畫格對照](multiplayer-watch/15-event-card-reveal-and-sweep.jpg)
+同樣的流程於第一回合移動階段用回復 2（實體 #961）再跑一次。原版 `WatchServer` 確認 `SC54` 的牌號，新版與原版皆拍到牌面及掃除後剩下的牌。原版 `BaseHand.getWipeTableCardsThread` 不重新排列留在桌上的牌，修正前的新版卻在事件牌還亮著時就將剩餘牌重新置中約 30 px，與亮出的牌短暫重疊。新版現在保留其他蓋牌的位置。以 `check_watch_event_card_positions.py` 在 Chromium 回放實體 #1429 的原版封包，確認翻牌與掃除後位置一致，下一次收牌或放牌才重新排列。[翻牌和掃牌畫格對照](multiplayer-watch/15-event-card-reveal-and-sweep.jpg)
 
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 

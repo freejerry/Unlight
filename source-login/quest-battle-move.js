@@ -346,6 +346,7 @@ export function createQuestBattleMove({
   let timedOut = false;
   let autoSent = false;
   let compactSignature;
+  let audienceTableSwept = false;
   let drawn = false;
   let combat = false;
   let turn = 1;
@@ -536,7 +537,7 @@ export function createQuestBattleMove({
     node.dataset.moveHint = String(type === expected && node.dataset.locked !== 'true' && getPreferences().arrow);
   }
 
-  function syncZone(parent, entries, zone) {
+  function syncZone(parent, entries, zone, keepPlacement = false) {
     parent.dataset.count = String(entries.length);
     entries.forEach((entry, i) => {
       const record = cards.get(entry.id);
@@ -557,6 +558,7 @@ export function createQuestBattleMove({
       if (flipped) playQuestBattleEffect(entry.locked ? 'reveal' : 'reveal-locked', signal);
 
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
+      if (keepPlacement) return;
       const target = zone === 'hand' ? questHandCardPosition(i, entries.length)
         : { x: 380 + (i - (entries.length - 1) / 2) * 60, y: 389, scale: 1 };
       const flight = placeCard(node, target, signal, record.flight);
@@ -674,6 +676,7 @@ export function createQuestBattleMove({
       node.dataset.playable = 'false';
       node.dataset[used ? 'cardUseSequence' : 'handDiscardSequence'] = String(sequence);
       discardLayer.append(node);
+      if (revealedId) audienceTableSwept = true;
       from.dataset.count = String(from.children.length);
       cards.delete(id);
       const options = { signal, live, animate, wait };
@@ -711,8 +714,12 @@ export function createQuestBattleMove({
         compactSignature = signature;
         const visible = new Set([...entries, ...table].map(({ id }) => id));
         for (const [id, { node }] of cards) if (!visible.has(id)) node.remove();
+        // BaseHand.getWipeTableCardsThread leaves the other drops in place until the next table change.
+        const placed = hands.playerTable.children;
+        audienceTableSwept = audienceTableSwept && table.length === placed.length
+          && table.every(({ id }, index) => String(id) === placed[index].dataset.cardId);
         syncZone(hands.player, entries, 'hand');
-        syncZone(hands.playerTable, table, 'table');
+        syncZone(hands.playerTable, table, 'table', audienceTableSwept);
       } else {
         for (const entry of [...entries, ...table]) {
           if (cards.has(entry.id)) cards.get(entry.id).entry = entry;
@@ -770,6 +777,7 @@ export function createQuestBattleMove({
       timedOut = false;
       autoSent = false;
       compactSignature = undefined;
+      audienceTableSwept = false;
       hands.playerTable.replaceChildren();
       hands.playerTable.hidden = false;
       update(readBattle());
@@ -787,6 +795,7 @@ export function createQuestBattleMove({
       timedOut = false;
       autoSent = false;
       compactSignature = undefined;
+      audienceTableSwept = false;
       const visible = new Set(survivors.map(({ id }) => id));
       for (const [id, { node }] of cards) if (!visible.has(id)) node.remove();
       syncZone(hands.player, survivors, 'hand');
