@@ -418,7 +418,10 @@
 #quest-map-deck-previous, #quest-map-deck-next { top: 632px; z-index: 2; width: 16px; height: 24px; }
 #quest-map-deck-previous { left: 8px; }
 #quest-map-deck-next { left: 40px; }
-.quest-map-item-art { top: 576px; left: 712px; z-index: 8; }
+.quest-map-item-art { top: 576px; left: 712px; z-index: 8; pointer-events: none; }
+.quest-map-item-over { display: none; }
+.quest-map-board:has(> #quest-map-item-open:not(:disabled):is(:hover, :focus-visible)) .quest-map-item-over { display: block; }
+.quest-map-board > #quest-map-item-open { z-index: 8; }
 .quest-map-world img { pointer-events: none; }
 .quest-map-landmark-hit, .quest-map-art-button {
   display: block;
@@ -435,6 +438,10 @@
 .quest-map-landmark:has(.quest-map-landmark-hit:not(:disabled):is(:hover, :focus-visible, :active)) .quest-map-landmark-over { visibility: visible; }
 
 #quest-map-progress { z-index: 100; pointer-events: none; }
+/* QuestClearGauge sits over the region ribbons: its gauge and 60x30 _numLabel take the pointer, so the ribbon under
+   "0/3" neither lights nor opens there (Flash cursor scan: arrow at x 330-370, y 350). */
+#quest-map-progress > :is(span, progress) { pointer-events: auto; cursor: default; }
+#quest-map-progress > span { height: 30px; }
 
 #quest-map-progress progress,
 #quest-map-progress::before {
@@ -553,7 +560,7 @@
   display: block;
 }
 
-.quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: default; pointer-events: auto; }
 
 #quest-map-capacity {
   top: 174px;
@@ -586,6 +593,13 @@
 
 #quest-map-deck { inset: 0; z-index: 5; pointer-events: none; }
 .quest-map-deck-case { top: 475px; left: 25px; }
+/* DeckCase tabs at (305, 10/57/102) of the case: SimpleButtons that only change to their over skin here. */
+.quest-map-deck-tab { position: absolute; left: 330px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.quest-map-deck-tab[data-tab='character'] { top: 485px; height: 47px; }
+.quest-map-deck-tab[data-tab='weapon'] { top: 532px; height: 45px; }
+.quest-map-deck-tab[data-tab='event'] { top: 577px; height: 47px; }
+.quest-map-deck-tab > img { position: absolute; inset: 0; visibility: hidden; }
+.quest-map-deck-tab:is(:hover, :active) > img { visibility: visible; }
 #quest-map-active-deck-name {
   top: 636px; /* the label's y 635 plus the TextField gutter the device font leaves above the glyphs */
   left: 65px;

@@ -2,6 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { mountLobbyFriend } from './lobby-friend.js';
+import { mountLobbyItem } from './lobby-item.js';
 import { attachFlexComponentToolTip, attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
@@ -91,6 +92,11 @@ const layout = `
     </section>
     <section id="quest-map-deck" aria-label="在任務中使用的牌組">
       <img class="quest-map-deck-case" src="${art}quest-deck-case.png" width="329" height="156" alt="">
+      <!-- DeckCase keeps tab_chara/tab_equip/tab_event as live SimpleButtons; QuestDeck never calls initializeEvent,
+           so they only hover. -->
+      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="character"><img src="/source-login/lobby-deck-art/case-character-over.png" width="24" height="47" alt=""></button>
+      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="weapon"><img src="/source-login/lobby-deck-art/case-weapon-over.png" width="24" height="45" alt=""></button>
+      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="event"><img src="/source-login/lobby-deck-art/case-event-over.png" width="24" height="47" alt=""></button>
       <span id="quest-map-active-deck-name"></span>
       <ol id="quest-map-deck-cards"></ol>
     </section>
@@ -108,6 +114,8 @@ const layout = `
       <p id="quest-map-detail-status" class="sr-only" role="status"></p>
     </section>
     <img class="quest-map-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
+    <img class="quest-map-item-art quest-map-item-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
+    <button id="quest-map-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog"></button>
     <p id="quest-map-status" role="status" hidden></p>
     <p id="quest-map-search-status" class="sr-only" role="status"></p>
     <button id="quest-map-back" type="button" aria-label="返回大廳">
@@ -1610,7 +1618,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['.quest-map-detail-route > *', null],
       ['#quest-map-detail-back, .quest-map-detail-commands > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
       // QuestDeck holds a CharaCardDeckClip with its own tip; the deck name label falls back to QuestDeck's.
-      ['#quest-map-deck .quest-map-deck-case', '所擁有的牌組。\n顯示牌組中的卡片。'],
+      ['#quest-map-deck :is(.quest-map-deck-case, .quest-map-deck-tab, .quest-map-deck-tab > img)', '所擁有的牌組。\n顯示牌組中的卡片。'],
       ['#quest-map-active-deck-name', '在任務中使用的牌組。'],
       ['.quest-map-list', node => (node.querySelector('#quest-map-inventory > li:hover') ? '' : '現在可以開始的任務一覽。')],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
@@ -1817,6 +1825,11 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }
   paintRows();
   void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
+  // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
+  // clear and treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
+  mountLobbyItem(view, { session, signal, trigger: get('#quest-map-item-open'),
+    canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog[open]'),
+    onRowClick: playBackClick, onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options) });
   displayDeck();
   host.append(view);
   back.focus({ preventScroll: true });
