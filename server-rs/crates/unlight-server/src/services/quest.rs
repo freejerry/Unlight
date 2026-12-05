@@ -201,6 +201,7 @@ impl QuestServer {
         conn.reset_current_param();
         let av = conn.avatar.insert(av);
         av.quest_listener = true;
+        av.listen = crate::db::live_avatar::listen_quest;
         let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM action_cards").fetch_one(&self.pool).await?;
         ctx.send(send::sc_actioncard_length(count as u32));
         av.resend_quest_inventory().await?;
@@ -900,194 +901,205 @@ impl Service for QuestServer {
     }
 
     async fn handle(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
-        let uid = conn.session.uid;
-        // A nil last field (Ruby unpack of a short slice) runs only these
-        // handlers the way the original does; elsewhere it raises first.
-        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
-        let last_nil = nils != 0;
-        if last_nil
-            && !matches!(
-                req,
-                Request::Negotiation { .. }
-                    | Request::CsGetQuest { .. }
-                    | Request::CsAvatarUseItem { .. }
-                    | Request::CsSendQuest { .. }
-                    | Request::CsQuestStart { .. }
-                    | Request::CsQuestAbort { .. }
-                    | Request::CsQuestConfirm { .. }
-                    | Request::CsQuestNextLand { .. }
-                    | Request::CsSetDirection { .. }
-                    | Request::CsMoveCardAdd { .. }
-                    | Request::CsMoveCardRemove { .. }
-                    | Request::CsMoveDone { .. }
-                    | Request::CsAttackCardAdd { .. }
-                    | Request::CsAttackCardRemove { .. }
-                    | Request::CsDeffenceCardAdd { .. }
-                    | Request::CsDeffenceCardRemove { .. }
-                    | Request::CsCardRotate { .. }
-                    | Request::CsCharaChange { .. }
-                    | Request::CsDebugCode { .. }
-                    | Request::CsSelectGameSession { .. }
-                    | Request::CsRequestActioncardInfo { .. }
-                    | Request::CsRequestActioncardVerInfo { .. }
-            )
-        {
-            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
-        }
-        let pool = &self.pool;
-        match req {
-            Request::Negotiation { uid } => {
-                if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
-                    ctx.send(send::nego_cert(sign, "are you ok"));
-                }
+        let r: anyhow::Result<()> = async {
+            let uid = conn.session.uid;
+            // A nil last field (Ruby unpack of a short slice) runs only these
+            // handlers the way the original does; elsewhere it raises first.
+            let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+            let last_nil = nils != 0;
+            if last_nil
+                && !matches!(
+                    req,
+                    Request::Negotiation { .. }
+                        | Request::CsGetQuest { .. }
+                        | Request::CsAvatarUseItem { .. }
+                        | Request::CsSendQuest { .. }
+                        | Request::CsQuestStart { .. }
+                        | Request::CsQuestAbort { .. }
+                        | Request::CsQuestConfirm { .. }
+                        | Request::CsQuestNextLand { .. }
+                        | Request::CsSetDirection { .. }
+                        | Request::CsMoveCardAdd { .. }
+                        | Request::CsMoveCardRemove { .. }
+                        | Request::CsMoveDone { .. }
+                        | Request::CsAttackCardAdd { .. }
+                        | Request::CsAttackCardRemove { .. }
+                        | Request::CsDeffenceCardAdd { .. }
+                        | Request::CsDeffenceCardRemove { .. }
+                        | Request::CsCardRotate { .. }
+                        | Request::CsCharaChange { .. }
+                        | Request::CsDebugCode { .. }
+                        | Request::CsSelectGameSession { .. }
+                        | Request::CsRequestActioncardInfo { .. }
+                        | Request::CsRequestActioncardVerInfo { .. }
+                )
+            {
+                return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
             }
-            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
-                LoginStep::Accepted { previous } => {
-                    let id = conn.session.player.as_ref().unwrap().id;
-                    if let Some((_, is_self)) = previous {
-                        tracing::info!("<UID:{id}>QuestServer: [login push out] pushed out");
-                        // pushout: online_list[id].player.logout(true), then online_list[id].logout.
-                        conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
-                        if is_self {
-                            self.logout(conn, ctx).await;
+            let pool = &self.pool;
+            match req {
+                Request::Negotiation { uid } => {
+                    if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
+                        ctx.send(send::nego_cert(sign, "are you ok"));
+                    }
+                }
+                Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+                    LoginStep::Accepted { previous } => {
+                        let id = conn.session.player.as_ref().unwrap().id;
+                        if let Some((_, is_self)) = previous {
+                            tracing::info!("<UID:{id}>QuestServer: [login push out] pushed out");
+                            // pushout: online_list[id].player.logout(true), then online_list[id].logout.
+                            conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
+                            if is_self {
+                                self.logout(conn, ctx).await;
+                                return Ok(());
+                            }
+                            if let Some((_, tx)) = self.online.get(id) {
+                                self.online.delete_player(id);
+                                let (ack, done) = crate::net::ack_pair();
+                                let _ = tx.send(Control::PushOut(ack));
+                                done.await;
+                            }
+                        }
+                        self.online.regist(ctx, id);
+                        ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                        let r = self.do_login(conn, ctx).await;
+                        if let Some(av) = conn.avatar.as_mut() {
+                            Self::flush(ctx, av);
+                        }
+                        r?;
+                    }
+                    LoginStep::Rejected => {
+                        ctx.send(send::login_fail());
+                        ctx.close();
+                    }
+                    LoginStep::Ignored => {}
+                },
+                Request::Logout => self.logout(conn, ctx).await,
+                Request::CsKeepAlive => {
+                    ctx.send(send::sc_keep_alive());
+                    tracing::info!("<UID:{uid}> QuestServer : KeepAlive!");
+                }
+                Request::CsRequestQuestMapInfo { region } => {
+                    // QuestMap::get_quest_map_list: cached under "region:#{reg}" with no expiry.
+                    let key = format!("region:{region}");
+                    let list: Vec<i64> = match crate::db::cache::get(pool, &key).await? {
+                        Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
+                        None => {
+                            let l: Vec<i64> =
+                                sqlx::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
+                            crate::db::cache::set(pool, &key, &serde_json::json!(l), 0).await?;
+                            l
+                        }
+                    };
+                    if !list.is_empty() {
+                        let s = list.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                        ctx.send(send::sc_quest_map_info(region, &s));
+                        tracing::info!("<UID:{uid}>QuestServer: [sc_quest_map_info] {s}");
+                    }
+                }
+                Request::CsGetQuestLogInfo { id } => {
+                    tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_info] {id}");
+                    let t = q::quest_log_text(pool, id as i64).await?.unwrap_or_default();
+                    ctx.send(send::sc_quest_log_info(id, t));
+                }
+                Request::CsGetQuest { quest_map_id, find_time } => {
+                    tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest] {quest_map_id} time:{find_time}");
+                    if conn.session.player.is_some() {
+                        let Some(av) = conn.avatar.as_mut() else {
+                            let ret = q::get_quest_without_avatar(pool, quest_map_id as i64).await?;
+                            if ret > 0 {
+                                ctx.send(send::sc_error_no(ret as u32));
+                            }
                             return Ok(());
-                        }
-                        if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
-                            let (ack, done) = crate::net::ack_pair();
-                            let _ = tx.send(Control::PushOut(ack));
-                            done.await;
-                        }
-                    }
-                    self.online.regist(ctx, id);
-                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
-                    let r = self.do_login(conn, ctx).await;
-                    if let Some(av) = conn.avatar.as_mut() {
+                        };
+                        let r = av.get_quest(quest_map_id as i64, (!last_nil).then_some(find_time as i64)).await;
                         Self::flush(ctx, av);
-                    }
-                    r?;
-                }
-                LoginStep::Rejected => {
-                    ctx.send(send::login_fail());
-                    ctx.close();
-                }
-                LoginStep::Ignored => {}
-            },
-            Request::Logout => self.logout(conn, ctx).await,
-            Request::CsKeepAlive => {
-                ctx.send(send::sc_keep_alive());
-                tracing::info!("<UID:{uid}> QuestServer : KeepAlive!");
-            }
-            Request::CsRequestQuestMapInfo { region } => {
-                // QuestMap::get_quest_map_list: cached under "region:#{reg}" with no expiry.
-                let key = format!("region:{region}");
-                let list: Vec<i64> = match crate::db::cache::get(pool, &key).await? {
-                    Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
-                    None => {
-                        let l: Vec<i64> =
-                            sqlx::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
-                        crate::db::cache::set(pool, &key, &serde_json::json!(l), 0).await?;
-                        l
-                    }
-                };
-                if !list.is_empty() {
-                    let s = list.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-                    ctx.send(send::sc_quest_map_info(region, &s));
-                    tracing::info!("<UID:{uid}>QuestServer: [sc_quest_map_info] {s}");
-                }
-            }
-            Request::CsGetQuestLogInfo { id } => {
-                tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_info] {id}");
-                let t = q::quest_log_text(pool, id as i64).await?.unwrap_or_default();
-                ctx.send(send::sc_quest_log_info(id, t));
-            }
-            Request::CsGetQuest { quest_map_id, find_time } => {
-                tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest] {quest_map_id} time:{find_time}");
-                if conn.session.player.is_some() {
-                    let Some(av) = conn.avatar.as_mut() else {
-                        let ret = q::get_quest_without_avatar(pool, quest_map_id as i64).await?;
+                        let ret = r?;
                         if ret > 0 {
                             ctx.send(send::sc_error_no(ret as u32));
                         }
-                        return Ok(());
+                    }
+                }
+                Request::CsSetQuestLog { .. }
+                | Request::CsSelectGameSession { .. }
+                | Request::CsRequestActioncardInfo { .. }
+                | Request::CsRequestActioncardVerInfo { .. } => {
+                    // The controller defines none of these.
+                    anyhow::bail!("undefined method `{}'", req.name());
+                }
+                Request::CsDebugCode { code } => {
+                    let admin: Option<Option<i64>> = match conn.session.player.as_ref() {
+                        Some(p) => sqlx::query_scalar("SELECT role FROM players WHERE id = ?").bind(p.id).fetch_optional(pool).await?,
+                        None => None,
                     };
-                    let r = av.get_quest(quest_map_id as i64, (!last_nil).then_some(find_time as i64)).await;
-                    Self::flush(ctx, av);
-                    let ret = r?;
-                    if ret > 0 {
-                        ctx.send(send::sc_error_no(ret as u32));
+                    if admin == Some(Some(ROLE_ADMIN)) {
+                        self.debug_code(conn, ctx, duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0)).await?;
+                    }
+                }
+                Request::CsResultUp => self.reward_command(conn, ctx, "up_event").await?,
+                Request::CsResultDown => self.reward_command(conn, ctx, "down_event").await?,
+                Request::CsResultCancel => self.reward_command(conn, ctx, "cancel_event").await?,
+                Request::CsRetryReward => self.reward_command(conn, ctx, "retry_reward_event").await?,
+                Request::CsStartOk
+                | Request::CsSetDirection { .. }
+                | Request::CsMoveCardAdd { .. }
+                | Request::CsMoveCardRemove { .. }
+                | Request::CsInitDone { .. }
+                | Request::CsMoveDone { .. }
+                | Request::CsAttackCardAdd { .. }
+                | Request::CsAttackCardRemove { .. }
+                | Request::CsDeffenceCardAdd { .. }
+                | Request::CsDeffenceCardRemove { .. }
+                | Request::CsCardRotate { .. }
+                | Request::CsAttackDone { .. }
+                | Request::CsDeffenceDone { .. }
+                | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req, nils).await?,
+                Request::CsAvatarUseItem { inv_id, quest_map_no } => {
+                    if conn.avatar.is_none() {
+                        return Ok(());
+                    }
+                    let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64, (!last_nil).then_some(quest_map_no as i64)).await;
+                    if let Some(av) = conn.avatar.as_mut() {
+                        Self::flush(ctx, av);
+                    }
+                    if let Err(e) = r {
+                        anyhow::bail!("cs_avatar_use_item: {e}");
+                    }
+                }
+                other => {
+                    if conn.avatar.is_none() {
+                        return Ok(());
+                    }
+                    let name = other.name();
+                    let r = self.avatar_command(conn, ctx, uid, other, last_nil).await;
+                    if let Some(av) = conn.avatar.as_mut() {
+                        Self::flush(ctx, av);
+                    }
+                    let r = match r {
+                        Ok(Some(start)) => self.start_quest_duel(conn, ctx, start).await,
+                        Ok(None) => Ok(()),
+                        Err(e) => Err(e),
+                    };
+                    if let Some(av) = conn.avatar.as_mut() {
+                        Self::flush(ctx, av);
+                    }
+                    if let Err(e) = r {
+                        anyhow::bail!("{name}: {e}");
                     }
                 }
             }
-            Request::CsSetQuestLog { .. }
-            | Request::CsSelectGameSession { .. }
-            | Request::CsRequestActioncardInfo { .. }
-            | Request::CsRequestActioncardVerInfo { .. } => {
-                // The controller defines none of these.
-                anyhow::bail!("undefined method `{}'", req.name());
-            }
-            Request::CsDebugCode { code } => {
-                let admin: Option<Option<i64>> = match conn.session.player.as_ref() {
-                    Some(p) => sqlx::query_scalar("SELECT role FROM players WHERE id = ?").bind(p.id).fetch_optional(pool).await?,
-                    None => None,
-                };
-                if admin == Some(Some(ROLE_ADMIN)) {
-                    self.debug_code(conn, ctx, duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0)).await?;
-                }
-            }
-            Request::CsResultUp => self.reward_command(conn, ctx, "up_event").await?,
-            Request::CsResultDown => self.reward_command(conn, ctx, "down_event").await?,
-            Request::CsResultCancel => self.reward_command(conn, ctx, "cancel_event").await?,
-            Request::CsRetryReward => self.reward_command(conn, ctx, "retry_reward_event").await?,
-            Request::CsStartOk
-            | Request::CsSetDirection { .. }
-            | Request::CsMoveCardAdd { .. }
-            | Request::CsMoveCardRemove { .. }
-            | Request::CsInitDone { .. }
-            | Request::CsMoveDone { .. }
-            | Request::CsAttackCardAdd { .. }
-            | Request::CsAttackCardRemove { .. }
-            | Request::CsDeffenceCardAdd { .. }
-            | Request::CsDeffenceCardRemove { .. }
-            | Request::CsCardRotate { .. }
-            | Request::CsAttackDone { .. }
-            | Request::CsDeffenceDone { .. }
-            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req, nils).await?,
-            Request::CsAvatarUseItem { inv_id, quest_map_no } => {
-                if conn.avatar.is_none() {
-                    return Ok(());
-                }
-                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64, (!last_nil).then_some(quest_map_no as i64)).await;
-                if let Some(av) = conn.avatar.as_mut() {
-                    Self::flush(ctx, av);
-                }
-                if let Err(e) = r {
-                    anyhow::bail!("cs_avatar_use_item: {e}");
-                }
-            }
-            other => {
-                if conn.avatar.is_none() {
-                    return Ok(());
-                }
-                let name = other.name();
-                let r = self.avatar_command(conn, ctx, uid, other, last_nil).await;
-                if let Some(av) = conn.avatar.as_mut() {
-                    Self::flush(ctx, av);
-                }
-                let r = match r {
-                    Ok(Some(start)) => self.start_quest_duel(conn, ctx, start).await,
-                    Ok(None) => Ok(()),
-                    Err(e) => Err(e),
-                };
-                if let Some(av) = conn.avatar.as_mut() {
-                    Self::flush(ctx, av);
-                }
-                if let Err(e) = r {
-                    anyhow::bail!("{name}: {e}");
-                }
+            Ok(())
+        }
+        .await;
+        // The original sends each event from its listener as it fires, so the
+        // events before a raise went out.
+        if r.is_err() {
+            if let Some(av) = conn.avatar.as_mut() {
+                Self::flush(ctx, av);
             }
         }
-        Ok(())
+        r
     }
 
     async fn control(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {

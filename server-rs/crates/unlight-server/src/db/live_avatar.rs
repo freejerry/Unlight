@@ -180,6 +180,39 @@ pub struct LiveAvatar {
     pub(crate) quest_listener: bool,
     /// The lobby character script being played.
     pub(crate) lobby_script: crate::db::scenario::LobbyScript,
+    /// Which of the avatar's value events the controller listens to: its
+    /// handler packs the values, so a nil among them raises there.
+    pub(crate) listen: fn(Ev) -> bool,
+}
+
+/// The avatar events that carry column values to a send method.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ev {
+    Energy,
+    RemainTime,
+    FreeDuelCount,
+    EnergyMax,
+    Exp,
+    LevelUp,
+    DeckExp,
+    DeckLevelUp,
+    Result,
+    Gems,
+}
+
+/// No controller listener (the default).
+pub fn listen_none(_: Ev) -> bool {
+    false
+}
+
+/// `LobbyController#regist_avatar_event`: all of them.
+pub fn listen_lobby(_: Ev) -> bool {
+    true
+}
+
+/// `QuestController#regist_avatar_event`.
+pub fn listen_quest(e: Ev) -> bool {
+    matches!(e, Ev::Exp | Ev::LevelUp | Ev::EnergyMax | Ev::Gems | Ev::Energy)
 }
 
 impl LiveAvatar {
@@ -198,6 +231,7 @@ impl LiveAvatar {
             events_off: false,
             quest_listener: false,
             lobby_script: Default::default(),
+            listen: listen_none,
         }))
     }
 
@@ -280,6 +314,17 @@ impl LiveAvatar {
         self.ach.events.push(e);
     }
 
+    /// Fire a value event: a listened one with a nil value raises in its
+    /// handler's `pack`, before anything after it runs.
+    pub(crate) fn push_vals(&mut self, ev: Ev, vals: &[Option<i64>], e: impl FnOnce(&[i64]) -> AchEvent) -> anyhow::Result<()> {
+        if !self.events_off && (self.listen)(ev) && vals.iter().any(|v| v.is_none()) {
+            anyhow::bail!("no implicit conversion of nil into Integer");
+        }
+        let v: Vec<i64> = vals.iter().map(|v| n(*v)).collect();
+        self.push(e(&v));
+        Ok(())
+    }
+
     // ---- decks ------------------------------------------------------------
 
     /// `chara_card_decks` (cached).
@@ -301,10 +346,12 @@ impl LiveAvatar {
     }
 
     /// `chara_card_decks[current_deck]`; Ruby raises on a missing deck.
+    /// `chara_card_decks[current_deck]` (a negative index counts from the end;
+    /// nil raises TypeError, a missing deck is nil and its `level` raises).
     async fn current_deck_row(&mut self) -> anyhow::Result<DeckRow> {
-        let cd = self.current_deck();
+        let Some(cd) = self.row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
         let d = self.decks().await?;
-        usize::try_from(cd).ok().and_then(|i| d.get(i)).cloned().ok_or_else(|| anyhow::anyhow!("no deck {cd}"))
+        ruby_index(d.len(), cd).and_then(|i| d.get(i)).cloned().ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (deck {cd})"))
     }
 
     /// `duel_deck` (refreshes first).
@@ -388,8 +435,10 @@ impl LiveAvatar {
 
     // ---- energy -----------------------------------------------------------
 
-    fn recovery_interval(&self) -> i64 {
-        n(self.row.recovery_interval).max(1)
+    /// `get_recovery_interval`: `recovery_interval < 1 ? 1 : recovery_interval`.
+    fn recovery_interval(&self) -> anyhow::Result<i64> {
+        let Some(i) = self.row.recovery_interval else { anyhow::bail!("undefined method `<' for nil:NilClass") };
+        Ok(i.max(1))
     }
 
     fn energy_max_p(&self) -> bool {
@@ -410,7 +459,7 @@ impl LiveAvatar {
                 self.row.last_recovery_at = Some(time::format(t));
                 self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
             }
-            ret = self.recovery_interval() - secs(t - last) as i64;
+            ret = self.recovery_interval()? - secs(t - last) as i64;
         }
         Ok(ret.max(0))
     }
@@ -421,9 +470,8 @@ impl LiveAvatar {
             self.refresh().await?;
         }
         let next = self.get_next_recovery_time(r).await?;
-        let e = n(self.row.energy);
-        self.push(AchEvent::Energy(e, next));
-        Ok(())
+        let e = self.row.energy;
+        self.push_vals(Ev::Energy, &[e, Some(next)], |v| AchEvent::Energy(v[0], v[1]))
     }
 
     /// `use_free_duel_count_event(r)`.
@@ -431,9 +479,8 @@ impl LiveAvatar {
         if r {
             self.refresh().await?;
         }
-        let f = n(self.row.free_duel_count);
-        self.push(AchEvent::FreeDuelCount(f));
-        Ok(())
+        let f = self.row.free_duel_count;
+        self.push_vals(Ev::FreeDuelCount, &[f], |v| AchEvent::FreeDuelCount(v[0]))
     }
 
     /// `recovery_energy(x, r)`.
@@ -441,8 +488,10 @@ impl LiveAvatar {
         if r {
             self.refresh().await?;
         }
-        if n(self.row.energy_max) > n(self.row.energy) {
-            let e = (n(self.row.energy) + x).min(n(self.row.energy_max));
+        let Some(max) = self.row.energy_max else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        let Some(energy) = self.row.energy else { anyhow::bail!("comparison of Integer with nil failed") };
+        if max > energy {
+            let e = (energy + x).min(max);
             if self.row.energy != Some(e) {
                 self.row.energy = Some(e);
                 self.save(&[("energy", Val::I(Some(e)))]).await?;
@@ -472,7 +521,7 @@ impl LiveAvatar {
             }
         };
         // Float#divmod
-        let i = self.recovery_interval() as f64;
+        let i = self.recovery_interval()? as f64;
         let (q, m) = time::float_divmod(t, i);
         if q > 0.0 {
             self.recovery_energy(q as i64, false).await?;
@@ -480,9 +529,9 @@ impl LiveAvatar {
             self.row.last_recovery_at = Some(time::format(last));
             self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
             let remain = if self.energy_max_p() { 0 } else { (i - m) as i64 };
-            self.push(AchEvent::RemainTime(n(self.row.energy), remain));
+            self.push_vals(Ev::RemainTime, &[self.row.energy, Some(remain)], |v| AchEvent::RemainTime(v[0], v[1]))?;
         } else {
-            self.push(AchEvent::RemainTime(n(self.row.energy), (i - m) as i64));
+            self.push_vals(Ev::RemainTime, &[self.row.energy, Some((i - m) as i64)], |v| AchEvent::RemainTime(v[0], v[1]))?;
         }
         Ok(())
     }
@@ -494,27 +543,30 @@ impl LiveAvatar {
         let _ = (deck.level, deck.exp);
         self.energy_recovery_check(r).await?;
         let row = self.row.clone();
+        if self.events_off {
+            return Ok(());
+        }
         if old.exp != row.exp {
-            self.push(AchEvent::Exp(n(row.exp)));
+            self.push_vals(Ev::Exp, &[row.exp], |v| AchEvent::Exp(v[0]))?;
         }
         if old.gems != row.gems {
-            self.push(AchEvent::Gems(n(row.gems)));
+            self.push_vals(Ev::Gems, &[row.gems], |v| AchEvent::Gems(v[0]))?;
         }
         self.use_energy_event(false).await?;
         self.use_free_duel_count_event(false).await?;
         if old.energy_max != row.energy_max {
-            self.push(AchEvent::EnergyMax(n(row.energy_max)));
+            self.push_vals(Ev::EnergyMax, &[row.energy_max], |v| AchEvent::EnergyMax(v[0]))?;
         }
         if old.level != row.level {
-            self.push(AchEvent::LevelUp(n(row.level)));
+            self.push_vals(Ev::LevelUp, &[row.level], |v| AchEvent::LevelUp(v[0]))?;
         }
         if old.win != row.win || old.lose != row.lose || old.draw != row.draw || old.point != row.point {
-            self.push(AchEvent::Result([n(row.point), n(row.win), n(row.lose), n(row.draw)]));
+            self.push_vals(Ev::Result, &[row.point, row.win, row.lose, row.draw], |v| AchEvent::Result([v[0], v[1], v[2], v[3]]))?;
         }
         let d = self.duel_deck().await?;
-        self.push(AchEvent::DeckExp(n(d.exp)));
+        self.push_vals(Ev::DeckExp, &[d.exp], |v| AchEvent::DeckExp(v[0]))?;
         let d = self.duel_deck().await?;
-        self.push(AchEvent::DeckLevelUp(n(d.level)));
+        self.push_vals(Ev::DeckLevelUp, &[d.level], |v| AchEvent::DeckLevelUp(v[0]))?;
         Ok(())
     }
 

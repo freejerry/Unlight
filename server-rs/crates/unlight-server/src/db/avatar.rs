@@ -246,6 +246,11 @@ fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
     v.into_iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")
 }
 
+/// `Array#join` of column values: a nil element joins as "".
+fn join_opt(v: impl IntoIterator<Item = Option<i64>>) -> String {
+    v.into_iter().map(|x| x.map_or(String::new(), |x| x.to_string())).collect::<Vec<_>>().join(",")
+}
+
 /// `CharaCard[id]`.
 pub(crate) async fn chara_card(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<CharaCardRow>> {
     match crate::db::model_cache::lookup(pool, &crate::db::model_cache::CHARA_CARD, id).await? {
@@ -809,7 +814,8 @@ impl AvatarState {
     /// `get_next_recovery_time(false)`.
     async fn next_recovery_time(&mut self, pool: &SqlitePool) -> sqlx::Result<i64> {
         let r = &mut self.row;
-        let max = r.energy.unwrap_or(0) >= r.energy_max.unwrap_or(0);
+        // energy_max?: `energy == energy_max` (nil == nil holds).
+        let max = r.energy == r.energy_max;
         let mut ret = 0;
         if let (Some(last), false) = (r.last_recovery_at.as_deref().and_then(time::parse), max) {
             let t = time::now();
@@ -1041,32 +1047,32 @@ impl AvatarState {
             draw: r.draw.unwrap_or(0),
             part_num: parts.len() as i64,
             part_inv_id: join(parts.iter().map(|p| p.id)),
-            part_array: join(parts.iter().map(|p| p.avatar_part_id.unwrap_or(0))),
-            part_used: join(parts.iter().map(|p| p.used.unwrap_or(0))),
+            part_array: join_opt(parts.iter().map(|p| p.avatar_part_id)),
+            part_used: join_opt(parts.iter().map(|p| p.used)),
             part_end_at: join(parts.iter().map(|p| p.end_at_secs(now))),
             item_num: items.len() as i64,
             item_inv_id: join(items.iter().map(|i| i.id)),
-            item_array: join(items.iter().map(|i| i.avatar_item_id.unwrap_or(0))),
-            item_state_array: join(items.iter().map(|i| i.state.unwrap_or(0))),
+            item_array: join_opt(items.iter().map(|i| i.avatar_item_id)),
+            item_state_array: join_opt(items.iter().map(|i| i.state)),
             deck_num: decks.len() as i64,
             deck_name: decks.iter().map(|d| d.deck.name.clone().unwrap_or_default()).collect::<Vec<_>>().join(","),
-            deck_kind: join(decks.iter().map(|d| d.deck.kind.unwrap_or(0))),
-            deck_level: join(decks.iter().map(|d| d.deck.level.unwrap_or(0))),
-            deck_exp: join(decks.iter().map(|d| d.deck.exp.unwrap_or(0))),
-            deck_status: join(decks.iter().map(|d| d.deck.status.unwrap_or(0))),
+            deck_kind: join_opt(decks.iter().map(|d| d.deck.kind)),
+            deck_level: join_opt(decks.iter().map(|d| d.deck.level)),
+            deck_exp: join_opt(decks.iter().map(|d| d.deck.exp)),
+            deck_status: join_opt(decks.iter().map(|d| d.deck.status)),
             deck_cost: join(costs),
-            deck_max_cost: join(decks.iter().map(|d| d.deck.max_cost.unwrap_or(0))),
+            deck_max_cost: join_opt(decks.iter().map(|d| d.deck.max_cost)),
             card_num: cards.len() as i64,
             card_inv_id: join(cards.iter().map(|c| c.id)),
-            card_array: join(cards.iter().map(|c| c.chara_card_id.unwrap_or(0))),
+            card_array: join_opt(cards.iter().map(|c| c.chara_card_id)),
             deck_index: join(cards.iter().map(|c| {
                 decks.iter().position(|d| Some(d.deck.id) == c.chara_card_deck_id).map_or(String::new(), |i| i.to_string())
             })),
             deck_position: join(cards.iter().map(|c| c.position)),
             slots_num: slots.len() as i64,
             slot_inv_id: join(slots.iter().map(|(_, s)| s.id)),
-            slot_array: join(slots.iter().map(|(_, s)| s.card_id.unwrap_or(0))),
-            slot_type: join(slots.iter().map(|(_, s)| s.kind.unwrap_or(0))),
+            slot_array: join_opt(slots.iter().map(|(_, s)| s.card_id)),
+            slot_type: join_opt(slots.iter().map(|(_, s)| s.kind)),
             slot_combined: join(slots.iter().map(|(_, s)| s.combined())),
             slot_combine_data: join(slots.iter().filter(|(_, s)| s.combined()).map(|(_, s)| {
                 format!(
@@ -1089,9 +1095,9 @@ impl AvatarState {
             quest_status: join(self.quests.iter().map(|q| q.status.map_or(String::new(), |v| v.to_string()))),
             quest_find_time: join(find_times),
             quest_ba_name: ba_names.join(","),
-            // No `|| 0` here in the original: a nil fails in `pack`.
-            quest_flag: crate::db::live_avatar::pk(r.quest_flag)?,
-            quest_clear_num: crate::db::live_avatar::pk(r.quest_clear_num)?,
+            // No `|| 0` here in the original: a nil fails in `pack` (`encode`).
+            quest_flag: r.quest_flag,
+            quest_clear_num: r.quest_clear_num,
             friend_max: r.friend_max.unwrap_or(10),
             part_max: r.part_inventory_max.unwrap_or(30),
             free_duel_count: r.free_duel_count.unwrap_or(0),
@@ -1167,8 +1173,8 @@ pub struct AvatarInfo {
     pub quest_status: String,
     pub quest_find_time: String,
     pub quest_ba_name: String,
-    pub quest_flag: i64,
-    pub quest_clear_num: i64,
+    pub quest_flag: Option<i64>,
+    pub quest_clear_num: Option<i64>,
     pub friend_max: i64,
     pub part_max: i64,
     pub free_duel_count: i64,
@@ -1193,7 +1199,7 @@ macro_rules! avatar_info_call {
         let i = |v: i64| v as u32;
         let c = |v: i64| v as i8;
         let s = $s;
-        $f(
+        Ok($f(
             i(s.id), &s.name, i(s.gems), i(s.exp), i(s.level), i(s.energy), i(s.energy_max),
             i(s.recov_inter), i(s.remain_time), i(s.point), i(s.win), i(s.lose), i(s.draw),
             i(s.part_num), &s.part_inv_id, &s.part_array, &s.part_used, &s.part_end_at,
@@ -1203,24 +1209,24 @@ macro_rules! avatar_info_call {
             &s.deck_position, i(s.slots_num), &s.slot_inv_id, &s.slot_array, &s.slot_type,
             &s.slot_combined, &s.slot_combine_data, &s.slot_deck_index, &s.slot_deck_position,
             &s.slot_card_position, c(s.quest_max), c(s.quest_num), &s.quest_inv_id, &s.quest_array,
-            &s.quest_status, &s.quest_find_time, &s.quest_ba_name, i(s.quest_flag), i(s.quest_clear_num),
+            &s.quest_status, &s.quest_find_time, &s.quest_ba_name, i(crate::db::live_avatar::pk(s.quest_flag)?), i(crate::db::live_avatar::pk(s.quest_clear_num)?),
             i(s.friend_max), i(s.part_max), c(s.free_duel_count), i(s.exp_pow), i(s.gem_pow),
             i(s.quest_find_pow), c(s.current_deck), c(s.sale_type), i(s.sale_limit_rest_time),
             i(s.favorite_chara_id), i(s.floor_count), i(s.event_quest_flag), i(s.event_quest_clear_num),
             i(s.tutorial_quest_flag), i(s.tutorial_quest_clear_num), i(s.chara_vote_quest_flag),
             i(s.chara_vote_quest_clear_num),
-        )
+        ))
     }};
 }
 
 impl AvatarInfo {
     /// Encode as the Data server's `sc_avatar_info` (`int` packs as `N`, `char` as `c`).
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> anyhow::Result<Vec<u8>> {
         avatar_info_call!(self, unlight_protocol::data::send::sc_avatar_info)
     }
 
     /// The same values as the Lobby server's `sc_avatar_info`.
-    pub fn encode_lobby(&self) -> Vec<u8> {
+    pub fn encode_lobby(&self) -> anyhow::Result<Vec<u8>> {
         avatar_info_call!(self, unlight_protocol::lobby::send::sc_avatar_info)
     }
 }

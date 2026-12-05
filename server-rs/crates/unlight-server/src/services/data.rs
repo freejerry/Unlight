@@ -100,14 +100,19 @@ impl DataServer {
         let player_id = conn.session.player.as_ref().map(|p| p.id).unwrap_or_default();
         match model::Avatar::first_of_player(&self.pool, player_id).await? {
             Some(avatar) => {
-                if let Some(mut st) = AvatarState::load(&self.pool, avatar.id).await? {
+                // `@avatar` is set before the rest of the login, which may raise.
+                let avatar_id = avatar.id;
+                conn.rank_points = rank_points(&self.pool, avatar_id).await?;
+                conn.avatar = Some(avatar);
+                conn.avatar_without_events = false;
+                if let Some(mut st) = AvatarState::load(&self.pool, avatar_id).await? {
                     st.deck_clean_up_all(&self.pool).await?;
                     st.quest_all_out(&self.pool).await?;
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
-                    let mut ach = Achievements::new(&self.pool, avatar.id).await?;
+                    let mut ach = Achievements::new(&self.pool, avatar_id).await?;
                     if ach.get_apology_items().await? {
                         // write_notice refreshed the avatar: its associations are read again.
-                        st = AvatarState::load(&self.pool, avatar.id).await?.unwrap_or(st);
+                        st = AvatarState::load(&self.pool, avatar_id).await?.unwrap_or(st);
                     }
                     Self::send_achievement_events(ctx, &mut ach);
                     let info = st.info_set(&self.pool).await?;
@@ -118,13 +123,10 @@ impl DataServer {
                     let list = CardList { is_update: false, list: cards };
                     ach.achievement_check(Some(ids), Some(list), 0, true, false).await?;
                     Self::send_achievement_events(ctx, &mut ach);
-                    ctx.send(info.encode());
+                    ctx.send(info.encode()?);
                     let [a, b, c, d, e] = ach.info_set().await?;
                     ctx.send(send::sc_achievement_info(a, b, c, d, e));
                 }
-                conn.rank_points = rank_points(&self.pool, avatar.id).await?;
-                conn.avatar = Some(avatar);
-                conn.avatar_without_events = false;
             }
             None => {
                 tracing::info!("<UID:{player_id}>DataServer: [regist start]");

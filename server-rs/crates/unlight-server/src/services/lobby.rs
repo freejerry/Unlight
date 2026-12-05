@@ -339,7 +339,8 @@ impl LobbyServer {
             .fetch_optional(&self.pool)
             .await?;
         let Some((avatar_id,)) = first else { return Ok(()) };
-        let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
+        let Some(mut av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
+        av.listen = crate::db::live_avatar::listen_lobby;
         let av = conn.avatar.insert(av);
         // TAG_COLLECT_EVENT_ON / XMAS_EVENT_ON are false in the shipped locale.
         let Some(login_at) = player.login_at.as_deref().and_then(time::parse) else {
@@ -462,239 +463,250 @@ impl Service for LobbyServer {
     }
 
     async fn handle(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
-        let uid = conn.session.uid;
-        // A nil last field (Ruby unpack of a short slice) runs only these
-        // handlers the way the original does; elsewhere it raises first.
-        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
-        let last_nil = nils != 0;
-        if last_nil
-            && !matches!(
-                req,
-                Request::Negotiation { .. }
-                    | Request::CsUpdateCardInventoryInfo { .. }
-                    | Request::CsCreateAvatar { .. }
-                    | Request::CsRequestExchange { .. }
-                    | Request::CsAvatarBuyItem { .. }
-                    | Request::CsAvatarBuySlotCard { .. }
-                    | Request::CsAvatarBuyCharaCard { .. }
-                    | Request::CsAvatarBuyPart { .. }
-                    | Request::CsFriendApply { .. }
-                    | Request::CsFriendDelete { .. }
-                    | Request::CsCopyCard { .. }
-                    | Request::CsSetAvatarPart { .. }
-                    | Request::CsAchievementSpecialClearCheck { .. }
-                    | Request::CsProfoundNoticeClear { .. }
-                    | Request::CsChangeFavoriteCharaId { .. }
-                    | Request::CsBlockApply { .. }
-            )
-        {
-            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
-        }
-        let pool = &self.pool;
-        // Entry logs written before the `if @avatar` checks.
-        match &req {
-            Request::CsProfoundNoticeClear { num } => {
-                let n = if last_nil { String::new() } else { num.to_string() };
-                tracing::info!("<UID:{uid}>RaidDataServer: [cs_profound_notice_clear] n:{n}")
+        let r: anyhow::Result<()> = async {
+            let uid = conn.session.uid;
+            // A nil last field (Ruby unpack of a short slice) runs only these
+            // handlers the way the original does; elsewhere it raises first.
+            let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+            let last_nil = nils != 0;
+            if last_nil
+                && !matches!(
+                    req,
+                    Request::Negotiation { .. }
+                        | Request::CsUpdateCardInventoryInfo { .. }
+                        | Request::CsCreateAvatar { .. }
+                        | Request::CsRequestExchange { .. }
+                        | Request::CsAvatarBuyItem { .. }
+                        | Request::CsAvatarBuySlotCard { .. }
+                        | Request::CsAvatarBuyCharaCard { .. }
+                        | Request::CsAvatarBuyPart { .. }
+                        | Request::CsFriendApply { .. }
+                        | Request::CsFriendDelete { .. }
+                        | Request::CsCopyCard { .. }
+                        | Request::CsSetAvatarPart { .. }
+                        | Request::CsAchievementSpecialClearCheck { .. }
+                        | Request::CsProfoundNoticeClear { .. }
+                        | Request::CsChangeFavoriteCharaId { .. }
+                        | Request::CsBlockApply { .. }
+                )
+            {
+                return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
             }
-            Request::CsDeckMaxCheck => tracing::info!("*** deck max check"),
-            Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => tracing::info!(
-                "<UID:{uid}>LobbyServer: [cs_update_slot_cardinventory_info] kind:{kind} id:{inv_id} index:{index} position:{deck_position}, cardPsition:{card_position} "
-            ),
-            _ => {}
-        }
-        match req {
-            Request::Negotiation { uid } => {
-                if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
-                    ctx.send(send::nego_cert(sign, "are you ok"));
+            let pool = &self.pool;
+            // Entry logs written before the `if @avatar` checks.
+            match &req {
+                Request::CsProfoundNoticeClear { num } => {
+                    let n = if last_nil { String::new() } else { num.to_string() };
+                    tracing::info!("<UID:{uid}>RaidDataServer: [cs_profound_notice_clear] n:{n}")
                 }
+                Request::CsDeckMaxCheck => tracing::info!("*** deck max check"),
+                Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => tracing::info!(
+                    "<UID:{uid}>LobbyServer: [cs_update_slot_cardinventory_info] kind:{kind} id:{inv_id} index:{index} position:{deck_position}, cardPsition:{card_position} "
+                ),
+                _ => {}
             }
-            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
-                LoginStep::Accepted { previous } => {
-                    if let Some((_, is_self)) = previous {
-                        tracing::info!("<UID:{uid}>LobbyServer: [login push out] pushed out");
-                        if is_self {
-                            ctx.close();
-                            conn.session.player = None;
-                            return Ok(());
-                        }
-                        if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
-                            let (ack, done) = crate::net::ack_pair();
-                            let _ = tx.send(Control::PushOut(ack));
-                            done.await;
-                        }
+            match req {
+                Request::Negotiation { uid } => {
+                    if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
+                        ctx.send(send::nego_cert(sign, "are you ok"));
                     }
-                    let id = conn.session.player.as_ref().unwrap().id;
-                    self.online.regist(ctx, id);
-                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
-                    let r = self.do_login(conn, ctx).await;
-                    if let Some(av) = conn.avatar.as_mut() {
-                        Self::flush(ctx, av);
-                    }
-                    r?;
                 }
-                LoginStep::Rejected => {
-                    ctx.send(send::login_fail());
-                    ctx.close();
-                }
-                LoginStep::Ignored => {}
-            },
-            Request::Logout => self.logout(conn, ctx).await,
-            Request::CsKeepAlive => {
-                ctx.send(send::sc_keep_alive());
-                tracing::info!("<UID:{uid}> LobbyServer : KeepAlive!");
-            }
-            Request::CsCreateDeck => {}
-            Request::CsCreateAvatar { name, parts, cards, invite_code } => {
-                self.create_avatar(conn, ctx, &text(&name), &text(&parts), &text(&cards), invite_code as i64).await?;
-            }
-            Request::CsCheckAvatarName { name } => {
-                let code = self.name_check(&text(&name)).await?;
-                ctx.send(send::sc_check_avatar_name(code));
-            }
-            Request::CsFriendApply { id } => {
-                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_apply] {id}");
-                let mut ret = social::ERROR_FRIEND_APPLY;
-                let o_id = (!last_nil).then_some(id as i64);
-                if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
-                    ret = social::create_friend_link(pool, p.id, o_id, p.server_type).await?;
-                }
-                if ret == 0 && last_nil {
-                    anyhow::bail!("no implicit conversion from nil to integer");
-                }
-                ctx.send(if ret == 0 { send::sc_friend_apply_success(id) } else { send::sc_error_no(ret) });
-            }
-            Request::CsBlockApply { id } => {
-                tracing::info!("<UID:{uid}>LobbyServer: [cs_block_apply] {id}");
-                let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) else {
-                    anyhow::bail!("undefined method `[]' for false");
-                };
-                let other = (!last_nil).then_some(id as i64);
-                let ret = social::create_block_link(pool, p.id, other, p.server_type).await?;
-                if ret == 0 && last_nil {
-                    // sc_friend_block_success(nil) raises in pack.
-                    anyhow::bail!("no implicit conversion of nil into Integer");
-                }
-                ctx.send(if ret == 0 { send::sc_friend_block_success(id) } else { send::sc_error_no(ret) });
-            }
-            Request::CsFriendConfirm { id } => {
-                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_confirm] {id}");
-                let mut ok = false;
-                if let Some(p) = &conn.session.player {
-                    ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type).await?;
-                }
-                ctx.send(if ok { send::sc_friend_confirm_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_CONFIRM) });
-            }
-            Request::CsFriendDelete { id } => {
-                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_delete] {id}");
-                let mut ok = false;
-                if let Some(p) = &conn.session.player {
-                    ok = social::delete_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type).await?;
-                }
-                if ok && last_nil {
-                    anyhow::bail!("no implicit conversion from nil to integer");
-                }
-                ctx.send(if ok { send::sc_friend_delete_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_DELETE) });
-            }
-            Request::CsUpdateCardInventoryInfo { inv_id, index, position } => {
-                tracing::info!(
-                    "<UID:{uid}>LobbyServer: [cs_update_card_inventory_info] id:{inv_id} index:{index} position:{position} "
-                );
-                let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
-                let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                self.set_updating(pid, false, true).await?;
-                let e = av.update_chara_card_deck(inv_id as i64, index as i64, (!last_nil).then_some(position as i64)).await;
-                Self::flush(ctx, av);
-                let e = e?;
-                if e != 0 {
-                    ctx.send(send::sc_error_no(e));
-                }
-                self.set_updating(pid, false, false).await?;
-                ctx.send(send::sc_update_card_inventory_info_finish());
-            }
-            Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => {
-                let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
-                let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                self.set_updating(pid, true, true).await?;
-                // An exception leaves the flag set, as the memcached entry in the original.
-                let ret = av
-                    .update_slot_card_deck(
-                        inv_id as i64,
-                        index as i64,
-                        kind as i64,
-                        deck_position as i64,
-                        card_position as i64,
-                    )
-                    .await?;
-                if let Some((e, f)) = ret {
-                    ctx.send(send::sc_update_slot_card_inventory_failed(
-                        kind,
-                        e,
-                        f.inv_id as u32,
-                        f.deck_index as i8,
-                        f.deck_position as i8,
-                        f.card_position as i8,
-                    ));
-                }
-                self.set_updating(pid, true, false).await?;
-                ctx.send(send::sc_update_slot_card_inventory_info_finish());
-            }
-            Request::CsRequestShopInfo { shop_type } => {
-                let list = live_avatar_items::sale_list(pool, shop_type as i64).await?;
-                if !list.is_empty() {
-                    let s = live_avatar_items::sale_list_str(&list);
-                    tracing::info!("<UID:{uid}>LobbyServer: [sc_shop_info] {s}");
-                    ctx.send(send::sc_shop_info(shop_type, s));
-                }
-            }
-            Request::CsRequestRealMoneyItemInfo => {
-                let (size, list) = money::real_money_sale_list(pool).await?;
-                if size > 0 {
-                    // The size goes out as one signed byte.
-                    ctx.send(send::sc_real_money_item_info(size as i8, list));
-                }
-            }
-            Request::CsEventSerialCode { serial, pass } => {
-                let (serial, pass) = (text(&serial), text(&pass));
-                self.event_serial_code(ctx, conn.avatar.as_mut(), uid, &serial, &pass).await?;
-            }
-            Request::CsInventoryUpdateCheck => {
-                let (mut c, mut s) = (false, false);
-                if conn.avatar.is_some() {
-                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
-                    c = self.updating(pid, false).await?;
-                    s = self.updating(pid, true).await?;
-                }
-                ctx.send(send::sc_inventory_update_check(c, s));
-            }
-            other => {
-                let Some(av) = conn.avatar.as_mut() else {
-                    if matches!(other, Request::CsDeckMaxCheck) {
-                        anyhow::bail!("cs_deck_max_check without an avatar");
-                    }
-                    if matches!(other, Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo) {
-                        anyhow::bail!("undefined method `{}'", other.name());
-                    }
-                    match other {
-                        Request::CsClampsAppearCheck => anyhow::bail!("undefined method `get_num_of_retries' for nil:NilClass"),
-                        Request::CsClampsClick => anyhow::bail!("undefined method `present_has_received?' for nil:NilClass"),
-                        Request::CsLobbyCharaDialogueStart => anyhow::bail!("undefined method `first' for nil:NilClass"),
-                        Request::CsInfectionCollaboSerialCode { serial } => {
-                            tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{}", text(&serial));
-                            if let Some(c) = self.serial_errors(true, uid).await?.filter(|c| *c > 20) {
-                                tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
+                Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+                    LoginStep::Accepted { previous } => {
+                        if let Some((_, is_self)) = previous {
+                            tracing::info!("<UID:{uid}>LobbyServer: [login push out] pushed out");
+                            if is_self {
+                                ctx.close();
+                                conn.session.player = None;
+                                return Ok(());
+                            }
+                            if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
+                                let (ack, done) = crate::net::ack_pair();
+                                let _ = tx.send(Control::PushOut(ack));
+                                done.await;
                             }
                         }
-                        _ => {}
+                        let id = conn.session.player.as_ref().unwrap().id;
+                        self.online.regist(ctx, id);
+                        ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                        let r = self.do_login(conn, ctx).await;
+                        if let Some(av) = conn.avatar.as_mut() {
+                            Self::flush(ctx, av);
+                        }
+                        r?;
                     }
-                    return Ok(());
-                };
-                let r = self.avatar_command(av, ctx, uid, other, last_nil).await;
+                    LoginStep::Rejected => {
+                        ctx.send(send::login_fail());
+                        ctx.close();
+                    }
+                    LoginStep::Ignored => {}
+                },
+                Request::Logout => self.logout(conn, ctx).await,
+                Request::CsKeepAlive => {
+                    ctx.send(send::sc_keep_alive());
+                    tracing::info!("<UID:{uid}> LobbyServer : KeepAlive!");
+                }
+                Request::CsCreateDeck => {}
+                Request::CsCreateAvatar { name, parts, cards, invite_code } => {
+                    self.create_avatar(conn, ctx, &text(&name), &text(&parts), &text(&cards), invite_code as i64).await?;
+                }
+                Request::CsCheckAvatarName { name } => {
+                    let code = self.name_check(&text(&name)).await?;
+                    ctx.send(send::sc_check_avatar_name(code));
+                }
+                Request::CsFriendApply { id } => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_apply] {id}");
+                    let mut ret = social::ERROR_FRIEND_APPLY;
+                    let o_id = (!last_nil).then_some(id as i64);
+                    if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
+                        ret = social::create_friend_link(pool, p.id, o_id, p.server_type).await?;
+                    }
+                    if ret == 0 && last_nil {
+                        anyhow::bail!("no implicit conversion from nil to integer");
+                    }
+                    ctx.send(if ret == 0 { send::sc_friend_apply_success(id) } else { send::sc_error_no(ret) });
+                }
+                Request::CsBlockApply { id } => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [cs_block_apply] {id}");
+                    let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) else {
+                        anyhow::bail!("undefined method `[]' for false");
+                    };
+                    let other = (!last_nil).then_some(id as i64);
+                    let ret = social::create_block_link(pool, p.id, other, p.server_type).await?;
+                    if ret == 0 && last_nil {
+                        // sc_friend_block_success(nil) raises in pack.
+                        anyhow::bail!("no implicit conversion of nil into Integer");
+                    }
+                    ctx.send(if ret == 0 { send::sc_friend_block_success(id) } else { send::sc_error_no(ret) });
+                }
+                Request::CsFriendConfirm { id } => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_confirm] {id}");
+                    let mut ok = false;
+                    if let Some(p) = &conn.session.player {
+                        ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type).await?;
+                    }
+                    ctx.send(if ok { send::sc_friend_confirm_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_CONFIRM) });
+                }
+                Request::CsFriendDelete { id } => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_delete] {id}");
+                    let mut ok = false;
+                    if let Some(p) = &conn.session.player {
+                        ok = social::delete_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type).await?;
+                    }
+                    if ok && last_nil {
+                        anyhow::bail!("no implicit conversion from nil to integer");
+                    }
+                    ctx.send(if ok { send::sc_friend_delete_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_DELETE) });
+                }
+                Request::CsUpdateCardInventoryInfo { inv_id, index, position } => {
+                    tracing::info!(
+                        "<UID:{uid}>LobbyServer: [cs_update_card_inventory_info] id:{inv_id} index:{index} position:{position} "
+                    );
+                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                    let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
+                    self.set_updating(pid, false, true).await?;
+                    let e = av.update_chara_card_deck(inv_id as i64, index as i64, (!last_nil).then_some(position as i64)).await;
+                    Self::flush(ctx, av);
+                    let e = e?;
+                    if e != 0 {
+                        ctx.send(send::sc_error_no(e));
+                    }
+                    self.set_updating(pid, false, false).await?;
+                    ctx.send(send::sc_update_card_inventory_info_finish());
+                }
+                Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => {
+                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                    let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
+                    self.set_updating(pid, true, true).await?;
+                    // An exception leaves the flag set, as the memcached entry in the original.
+                    let ret = av
+                        .update_slot_card_deck(
+                            inv_id as i64,
+                            index as i64,
+                            kind as i64,
+                            deck_position as i64,
+                            card_position as i64,
+                        )
+                        .await?;
+                    if let Some((e, f)) = ret {
+                        ctx.send(send::sc_update_slot_card_inventory_failed(
+                            kind,
+                            e,
+                            f.inv_id as u32,
+                            f.deck_index as i8,
+                            f.deck_position as i8,
+                            f.card_position as i8,
+                        ));
+                    }
+                    self.set_updating(pid, true, false).await?;
+                    ctx.send(send::sc_update_slot_card_inventory_info_finish());
+                }
+                Request::CsRequestShopInfo { shop_type } => {
+                    let list = live_avatar_items::sale_list(pool, shop_type as i64).await?;
+                    if !list.is_empty() {
+                        let s = live_avatar_items::sale_list_str(&list);
+                        tracing::info!("<UID:{uid}>LobbyServer: [sc_shop_info] {s}");
+                        ctx.send(send::sc_shop_info(shop_type, s));
+                    }
+                }
+                Request::CsRequestRealMoneyItemInfo => {
+                    let (size, list) = money::real_money_sale_list(pool).await?;
+                    if size > 0 {
+                        // The size goes out as one signed byte.
+                        ctx.send(send::sc_real_money_item_info(size as i8, list));
+                    }
+                }
+                Request::CsEventSerialCode { serial, pass } => {
+                    let (serial, pass) = (text(&serial), text(&pass));
+                    self.event_serial_code(ctx, conn.avatar.as_mut(), uid, &serial, &pass).await?;
+                }
+                Request::CsInventoryUpdateCheck => {
+                    let (mut c, mut s) = (false, false);
+                    if conn.avatar.is_some() {
+                        let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                        c = self.updating(pid, false).await?;
+                        s = self.updating(pid, true).await?;
+                    }
+                    ctx.send(send::sc_inventory_update_check(c, s));
+                }
+                other => {
+                    let Some(av) = conn.avatar.as_mut() else {
+                        if matches!(other, Request::CsDeckMaxCheck) {
+                            anyhow::bail!("cs_deck_max_check without an avatar");
+                        }
+                        if matches!(other, Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo) {
+                            anyhow::bail!("undefined method `{}'", other.name());
+                        }
+                        match other {
+                            Request::CsClampsAppearCheck => anyhow::bail!("undefined method `get_num_of_retries' for nil:NilClass"),
+                            Request::CsClampsClick => anyhow::bail!("undefined method `present_has_received?' for nil:NilClass"),
+                            Request::CsLobbyCharaDialogueStart => anyhow::bail!("undefined method `first' for nil:NilClass"),
+                            Request::CsInfectionCollaboSerialCode { serial } => {
+                                tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{}", text(&serial));
+                                if let Some(c) = self.serial_errors(true, uid).await?.filter(|c| *c > 20) {
+                                    tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
+                                }
+                            }
+                            _ => {}
+                        }
+                        return Ok(());
+                    };
+                    let r = self.avatar_command(av, ctx, uid, other, last_nil).await;
+                    Self::flush(ctx, av);
+                    r?;
+                }
+            }
+            Ok(())
+        }
+        .await;
+        // The original sends each event from its listener as it fires, so the
+        // events before a raise went out.
+        if r.is_err() {
+            if let Some(av) = conn.avatar.as_mut() {
                 Self::flush(ctx, av);
-                r?;
             }
         }
-        Ok(())
+        r
     }
 
     async fn control(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
@@ -782,6 +794,8 @@ impl LobbyServer {
             av.events_off = true;
         }
         r?;
+        // regist_avatar_event
+        av.listen = crate::db::live_avatar::listen_lobby;
         ctx.send(send::sc_create_avatar_success(true));
         if let Some(mut st) = AvatarState::load(pool, av.id()).await? {
             let info = st.info_set(pool).await?;
@@ -789,7 +803,7 @@ impl LobbyServer {
             let ids = achievement::card_check_achievement_ids(None);
             av.ach.achievement_check(Some(ids), Some(CardList { is_update: false, list }), 0, true, false).await?;
             av.sync().await?;
-            Self::reply(ctx, av, info.encode_lobby());
+            Self::reply(ctx, av, info.encode_lobby()?);
         }
         av.ach.all_week_record_check().await?;
         av.sync().await?;
