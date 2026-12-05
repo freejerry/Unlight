@@ -3656,10 +3656,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return true;
   }
 
+  function readSkillDeal(reply) {
+    const deal = readQuestSkillDealReply(reply, masked);
+    const hideEventCards = audience && reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
+    // DuelTable.dealHandler shows a blank Watch hand even when SC60 names the event card.
+    return unmask(hideEventCards ? { ...deal, cards: deal.cards.map(({ up }) => ({ id: 0, up })) } : deal);
+  }
+
   // Feats also hand out cards from the discard pile (Ruby grave_dealed_event, Flash Duel.graveDealEvent) and event
   // cards made on the spot (special_event_card_dealed_event, Duel.specialEventCardDealEvent).
   function receiveSkillDeal(reply) {
-    const { player, cards, opponentDrawCount } = unmask(readQuestSkillDealReply(reply, masked));
+    const { player, cards, opponentDrawCount } = readSkillDeal(reply);
     if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish
         || !hand) {
       return false;
@@ -5375,9 +5382,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (audience && reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY && phase === 'preparing'
           && QUEST_TURN_REPLIES[readyStep] === QUEST_EVENT_REFILL_REPLY) {
-        // 機知 runs before the normal event refill. Flash Watch hides the host's SC60 IDs in the hand.
-        const extra = readQuestSkillDealReply(reply, masked);
-        const deal = unmask({ ...extra, cards: extra.cards.map(({ up }) => ({ id: 0, up })) });
+        // 機知 runs before the normal event refill.
+        const deal = readSkillDeal(reply);
         combatChanged = recordDrawRefill(reply.command, deal);
         readyParts.event ??= { cards: [], opponentDrawCount: 0 };
         readyParts.event.cards.push(...deal.cards);

@@ -796,6 +796,8 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 觀戰的「機知」在 Ruby `UseWitPassiveDrawEvent` 進入一般事件牌補充前觸發。以原版 `WatchController` 與 `Command` 序列化的主、客方 `SC60` 放入第 2 回合 `SC15` 與 `SC16` 之間。修正前第一張主方補牌讓觀戰進入無法確認的狀態。新版依序播完每次 `SC60`，保留主方牌背及客方手牌數，再播 `SC16` 和 `SC17`。用 `tools/legacy-web/check_watch_adjacent_turn.py --wit` 回放，`check_watch_duel.mjs` 也查核手牌順序與張數。
 
+觀戰在移動結算中收到布勞 Ex Clockworks 的 `SC60` 時，封包帶有主方實際事件牌 ID。原版 `DuelTable.dealHandler` 的觀戰分支仍會用大牌背發到手上。以 Ruby 原版序列化的技能與補牌命令插在原觀戰 `SC18` 與 `SC19` 間，`check_watch_special_event_back.py` 驗證主方回復 2 保持牌背，移動結算接續播完。實際用牌的公開 `SC54` 維持原有翻牌流程。
+
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 
 `Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。

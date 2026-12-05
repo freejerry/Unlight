@@ -7,7 +7,7 @@ import { readWatchSession, readWatchStart } from '../../web-client/match-watch-d
 
 import { watchFromStart, watchFromTurnThree, watchToTurnLimit } from './fixtures/match-watch-traces.mjs';
 
-const hitPoints = new Map([[1, 8], [21, 7], [31, 7], [41, 7], [141, 6], [191, 7], [351, 6]]);
+const hitPoints = new Map([[1, 8], [21, 7], [31, 7], [41, 7], [141, 6], [191, 7], [351, 6], [387, 9]]);
 
 function installCatalog(t) {
   const original = globalThis.fetch;
@@ -157,6 +157,29 @@ test('Watch deals Wit event cards face down before its normal event refill', t =
   assert.ok(received.every(({ id, event, playable }) => id < 0 && event && !playable));
   assert.equal(new Set(received.map(({ id }) => id)).size, 3);
   assert.deepEqual(received.map(({ id }) => id), snapshot.ready.event.cards.map(({ id }) => id));
+});
+
+test('Watch masks the event card Ex Clockworks deals after movement locks', t => {
+  installCatalog(t);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/watch-clockworks-draw.json', import.meta.url), 'utf8'));
+  const { play, receive } = watchPeer(t, { ...watchOpening(watchFromStart), playerCardIds: [fixture.playerCardId] });
+  const replay = watchFromStart.slice(watchFromStart.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const finish = replay.indexOf('SC 0012');
+  for (const packet of replay.slice(0, finish + 1)) receive(packet);
+  const before = play.snapshot;
+  for (const packet of fixture.packets) receive(packet);
+  const after = play.snapshot;
+  assert.equal(after.phase, 'settling');
+  assert.equal(after.hand.length, before.hand.length + 1);
+  assert.equal(after.opponentHandCount, before.opponentHandCount);
+  assert.equal(after.extraDeals.at(-1).command, 90);
+  const card = after.hand.at(-1);
+  assert.ok(card.id < 0 && card.event && !card.playable, 'the new host card is a covered event');
+  assert.deepEqual(after.extraDeals.at(-1).cards, [{ id: card.id, up: true }]);
+  const result = replay.findIndex((line, index) => index > finish && line.startsWith('SC 0013'));
+  for (const packet of replay.slice(finish + 1, result + 1)) receive(packet);
+  assert.equal(play.snapshot.phase, 'moved');
+  assert.equal(play.snapshot.result.distance, 2);
 });
 
 test('a spectator drops follow the host hand positions and return on removal', async t => {
