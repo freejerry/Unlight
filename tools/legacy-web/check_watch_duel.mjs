@@ -141,7 +141,7 @@ test('a spectator drops follow the host hand positions and return on removal', a
   assert.deepEqual([play.snapshot.hand.length, play.snapshot.moveTable.length], [6, 0]);
 });
 
-test('original Watch SC54 opens and removes only the last host drop without a card catalog', async t => {
+test('original Watch SC54 discloses only the spent event card on either side', async t => {
   installCatalog(t); // The fixture supplies roster HP without an action-card catalog.
   const { trace } = JSON.parse(readFileSync(new URL('./fixtures/watch-event-card-use.json', import.meta.url), 'utf8'));
   const { play, receive } = watchPeer(t, watchOpening(trace));
@@ -167,7 +167,14 @@ test('original Watch SC54 opens and removes only the last host drop without a ca
       hostUse = true;
     } else if (line === 'SC 00360000000596') {
       assert.equal(exchange.opponentTableCount, before.opponentTableCount - 1);
+      assert.deepEqual(play.snapshot.extraDeals.at(-1), {
+        command: 84, sequence: usedCards.at(-1).sequence + 1, turn: 1, exchangeKey: '1:1',
+        revealedOpponentCardId: 1430, opponentTableCountBefore: 3, opponentCountBefore: 0,
+      });
       guestUse = true;
+    } else if (!guestUse) {
+      assert.ok(!play.snapshot.extraDeals.some(step => step.revealedOpponentCardId !== undefined),
+        'The guest SC54 is the first packet that exposes the event face');
     }
   }
   assert.equal(hostUse, true);
@@ -195,6 +202,29 @@ test('a watched host Chance draw follows its own revealed card in the active exc
   assert.equal(hand.length, handCount + 1);
   assert.deepEqual(deal.cards, [{ id: hand.at(-1).id, up: false }]);
   assert.ok(hand.at(-1).id < 0, 'the drawn card stays masked');
+});
+
+test('a watched opponent Chance still pairs its SC54 with the masked SC72 draw', async t => {
+  installCatalog(t);
+  const { trace } = JSON.parse(readFileSync(new URL('./fixtures/watch-event-card-use.json', import.meta.url), 'utf8'));
+  const { play, receive } = watchPeer(t, watchOpening(trace));
+  const replay = trace.slice(trace.indexOf('CS 0005') + 1, trace.indexOf('SC 00360000000596'));
+  for (const line of replay) if (line.startsWith('SC ')) receive(line);
+  const before = play.snapshot;
+  // Replace the guest's immediate replay use with Chance 1 and the other side's one covered draw.
+  receive('SC 00360000000343');
+  assert.deepEqual(play.snapshot.opponentDealPending, { turn: 1, exchangeKey: '1:1' });
+  receive('SC 004800000000000000000000000001');
+  await settle();
+  const { exchange, extraDeals, opponentDealPending, opponentHandCount } = play.snapshot;
+  assert.equal(opponentDealPending, null);
+  assert.equal(exchange.phase, before.exchange.phase);
+  assert.equal(exchange.opponentTableCount, before.exchange.opponentTableCount - 1);
+  assert.equal(opponentHandCount, before.opponentHandCount + 1);
+  assert.equal(extraDeals.at(-1).command, 102);
+  assert.equal(extraDeals.at(-1).opponentDrawCount, 1);
+  assert.deepEqual(extraDeals.at(-1).cards, []);
+  assert.ok(extraDeals.every(step => step.revealedOpponentCardId === undefined));
 });
 
 test('WatchServer abort and room-out end the replay', async t => {

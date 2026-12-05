@@ -3478,6 +3478,23 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return true;
   }
 
+  function consumeOpponentCard(id, opensEvent) {
+    const combat = phase === 'moved' && sceneCombat?.exchange === exchange;
+    const movement = ['move', 'committing', 'settling'].includes(phase);
+    const count = combat ? sceneCombat.opponentTableCount : movement ? opponentMoveCount : null;
+    if (!(count > 0)) return false;
+    if (combat) sceneCombat.opponentTableCount -= 1;
+    else opponentMoveCount -= 1;
+    if (audience && opensEvent) {
+      // FoeHand opens only the last drop with the public ID in Watch SC54. The other cards stay covered.
+      const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
+      extraDeals.push(Object.freeze({ command: QUEST_ACTION_CARD_USED_REPLY, sequence: ++handDiscardSequence,
+        turn, exchangeKey, revealedOpponentCardId: id, opponentTableCountBefore: count, opponentCountBefore: opponentHeldCount }));
+      if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
+    }
+    return true;
+  }
+
   function currentPlayerChance() {
     const use = playerChance;
     if (!use || use.action !== pending || use.action.turn !== turn || use.action.exchange !== exchange
@@ -5436,18 +5453,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             combatChanged = true;
             return;
           }
-          if ([QUEST_ACTION_CARD_USED_REPLY, QUEST_TABLE_DISCARD_REPLY].includes(reply.command) && id > 0) {
-            // Consume the provisional back without exposing a physical ID or adding a card back to the foe hand.
-            if (['move', 'committing', 'settling'].includes(phase) && opponentMoveCount > 0) {
-              opponentMoveCount -= 1;
-              combatChanged = true;
-              return;
-            }
-            if (phase === 'moved' && sceneCombat?.exchange === exchange && sceneCombat.opponentTableCount > 0) {
-              sceneCombat.opponentTableCount -= 1;
-              combatChanged = true;
-              return;
-            }
+          const opensEvent = reply.command === QUEST_ACTION_CARD_USED_REPLY;
+          if ((opensEvent || reply.command === QUEST_TABLE_DISCARD_REPLY) && id > 0 && consumeOpponentCard(id, opensEvent)) {
+            combatChanged = true;
+            return;
           }
         } else if (onStateChange && reply.command === QUEST_EVENT_CARD_ROTATE_REPLY && phase !== 'preparing') {
           combatChanged = receiveEventRotation(reply);

@@ -786,6 +786,8 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 同樣的流程於第一回合移動階段用回復 2（實體 #961）再跑一次。原版 `WatchServer` 確認 `SC54` 的牌號，新版與原版皆拍到牌面及掃除後剩下的牌。原版 `BaseHand.getWipeTableCardsThread` 不重新排列留在桌上的牌，修正前的新版卻在事件牌還亮著時就將剩餘牌重新置中約 30 px，與亮出的牌短暫重疊。新版現在保留其他蓋牌的位置。以 `check_watch_event_card_positions.py` 在 Chromium 回放實體 #1429 的原版封包，確認翻牌與掃除後位置一致，下一次收牌或放牌才重新排列。[翻牌和掃牌畫格對照](multiplayer-watch/15-event-card-reveal-and-sweep.jpg)
 
+觀戰客方的即時事件牌同樣由 `Watch SC54` 公開牌號。原版 `FoeEntrant.openEventCard` 以正向開啟 `FoeHand` 最後一張蓋牌，再掃除同一張牌。原版 Ruby `015d92e4` 的 #1430 攻防封包回放證實，先前的放牌通知維持蓋牌。另一局以三個新版 Chromium 帳號連同一套 Ruby 實跑，客方在移動階段使用回復 2 #961，觀戰端以正向翻開並掃掉最後的牌，保留牌背維持 x=388。客方機會卡的 `SC54`、`SC72` 另外以封包回歸核對其補牌配對。[新版觀戰翻牌與掃牌](multiplayer-watch/16-watch-guest-event-card.jpg)
+
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 
 `Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。

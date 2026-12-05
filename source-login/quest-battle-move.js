@@ -310,12 +310,33 @@ export function createCoveredOpponentCards(hands, signal) {
       while (stagger) await stagger.done;
       return Promise.allSettled([...active.values()].map(animation => animation.finished));
     },
-    async sweepLast(tableCount, { signal, live, animate, wait }) {
+    async sweepLast(tableCount, { signal, live, animate, wait, revealedId, loadActionCards }) {
       const node = table.lastElementChild;
       if (table.children.length !== tableCount || !node?.classList.contains('quest-battle-dealt-back')) return;
       playQuestBattleEffect('event-card', signal);
-      // Keep the original event-open interval while withholding the opponent card face.
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await wait(400, signal);
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (revealedId !== undefined) {
+        // FoeEntrant.openEventCard sends dir=true. FoeHand turns that same clip upright and brings it in front.
+        const lookup = AbortSignal.any([signal, AbortSignal.timeout(300)]);
+        const definitions = await loadActionCards([revealedId], lookup);
+        const definition = definitions.get(revealedId);
+        const face = document.createElement('canvas');
+        const painted = definition && await renderActionCard(face, definition, { signal, reversed: false });
+        if (!live() || node.parentNode !== table) return;
+        playQuestBattleEffect('reveal', signal);
+        if (painted) {
+          node.style.zIndex = String(tableCount + 1);
+          if (!reduced) await animate(node, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
+          if (!live() || node.parentNode !== table) return;
+          node.width = face.width;
+          node.height = face.height;
+          node.getContext('2d').drawImage(face, 0, 0);
+          node.dataset.revealedEventCardId = String(revealedId);
+          node.dataset.up = 'true';
+          if (!reduced) await animate(node, [{ scale: '.02 1' }, { scale: '1 1' }], 50, signal);
+        } else if (!reduced) await wait(100, signal);
+        if (!reduced) await wait(300, signal);
+      } else if (!reduced) await wait(400, signal);
       if (!live() || node.parentNode !== table) return;
       await throwQuestCard(node, tableCount - 1, { signal, live, animate, wait });
       if (!live() || node.parentNode !== table) return;

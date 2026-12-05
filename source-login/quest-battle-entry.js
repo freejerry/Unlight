@@ -4352,7 +4352,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function holdingOpponentChanceTable(exchangeKey) {
     const step = nextExtraPresentation(exchangeKey);
-    return step?.useSequence === null && (step.command === 101 || step.deckRebuildSequence !== undefined);
+    return step?.revealedOpponentCardId !== undefined ||
+      (step?.useSequence === null && (step.command === 101 || step.deckRebuildSequence !== undefined));
   }
 
   function markExtraDeal(exchangeKey, state) {
@@ -4409,6 +4410,16 @@ async function renderBattleHud(battle, sourceAvatar, {
             markExtraDeal(exchangeKey, 'consuming');
             await covered.sweepLast(count, { signal: drawSignal, live, animate, wait });
           }
+          return;
+        }
+        if (step.revealedOpponentCardId !== undefined) {
+          const count = step.opponentTableCountBefore;
+          hands.opponentTable.hidden = false;
+          covered.draw(step.opponentCountBefore, count);
+          await covered.settled();
+          if (live()) await covered.sweepLast(count, {
+            signal: drawSignal, live, animate, wait, revealedId: step.revealedOpponentCardId, loadActionCards: actionCards,
+          });
           return;
         }
         await move.cardUseSettled(step.useSequence);
