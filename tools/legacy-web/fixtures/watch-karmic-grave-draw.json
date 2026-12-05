@@ -1,0 +1,10 @@
+{
+  "source": "Ruby 015d92e4 WatchController and Command, Jedd (63) using Time of Fate (79) with four Special after the first exchange damage in watchFromTurnThree",
+  "playerCardId": 63,
+  "afterDamage": "SC 002c010300",
+  "recoveredIds": [17, 31, 11, 40, 16, 62],
+  "packets": [
+    "SC 0050010000004f",
+    "SC 003a010000001131372c33312c31312c34302c31362c36320000003f00000006"
+  ]
+}

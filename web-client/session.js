@@ -3658,9 +3658,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function readSkillDeal(reply) {
     const deal = readQuestSkillDealReply(reply, masked);
-    const hideEventCards = audience && reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
-    // DuelTable.dealHandler shows a blank Watch hand even when SC60 names the event card.
-    return unmask(hideEventCards ? { ...deal, cards: deal.cards.map(({ up }) => ({ id: 0, up })) } : deal);
+    // DuelTable deals Watch hand cards face down, including grave and special event cards with named IDs.
+    return unmask(audience && deal.player ? { ...deal, cards: deal.cards.map(({ up }) => ({ id: 0, up })) } : deal);
   }
 
   // Feats also hand out cards from the discard pile (Ruby grave_dealed_event, Flash Duel.graveDealEvent) and event
