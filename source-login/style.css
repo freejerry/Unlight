@@ -549,15 +549,22 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) #login-alert-title {
-  padding-block-start: 4px;
+  padding-block-start: 2px;
   color: #000;
-  font: 12px/1.3 'Unlight Friend Ming', serif;
+  /* friend-mincho is a cwTeXMing subset; Unlight Device is the full cwTeXMing for every other message. */
+  font: 12px/1.3 'Unlight Friend Ming', var(--interface-font);
 }
 
+/* Alerter.showWithSize centres the message between the 38px header and the OK button at y68. */
 #login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body {
+  box-sizing: border-box;
+  min-block-size: 30px;
+  align-content: center;
+  padding-block: 0;
   color: #999;
-  font: 11px/1.3 'Unlight Friend Ming', serif;
+  font: 11px/1.3 'Unlight Friend Ming', var(--interface-font);
 }
+#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body > form { display: contents; }
 
 #login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) {
   inline-size: max-content;

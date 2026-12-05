@@ -141,7 +141,13 @@ function openAlert(kind, heading, message, field = null, layout = '') {
   loginAlertTitle.lang = heading === 'Error' ? 'en' : 'zh-Hant-TW';
   loginAlertMessage.textContent = message;
   alertReturnFocus = field;
+  loginAlert.style.removeProperty('inline-size');
   loginAlert.showModal();
+  // A max-content alert is centred with translate(-50%): keep it a whole, even width so the nine-slice
+  // border-image lands on device pixels instead of leaving hairline seams between its slices.
+  const width = loginAlert.getBoundingClientRect().width;
+  const even = Math.ceil(width / 2) * 2;
+  if (width && even !== width) loginAlert.style.inlineSize = `${even}px`;
   playTitleAlert();
 }
 
