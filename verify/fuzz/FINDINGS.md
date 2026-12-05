@@ -36,9 +36,9 @@
 | D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
 | D24 | 關機 | Auth 收到 SIGTERM（d5b57a22 已修）（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
 | D25 | 關機 | Match、Game 收到 SIGTERM（d5b57a22；f92d3c13 已修） | 和 D24 同一個原因：`exit_server` 在 trap 裡第一次碰資料庫就丟 `ThreadError`，程序直接結束。Match：`Channel#shut_down` 存檔失敗，`channels.state` 留在 0（DSS_OK），到重啟前頻道仍顯示可連。Game：對戰中的玩家 `do_logout` 在 `duel_energy_use` 的 `refresh` 失敗，沒有扣免費對戰次數，對手也收不到任何訊息 | Match 把頻道存成 1（DSS_DOWN）；Game 把對戰中的玩家正常登出：一方 `free_duel_count` 少 1，對手收到 `sc_error_no(4)` |
-| D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
-| D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
-| D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
+| D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入；6382a7a9 已修） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
+| D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有；6382a7a9 已修） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
+| D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
 
 ## 每一項的細節與重現
 
@@ -541,6 +541,14 @@ FZ_RSBIN=.../unlight-server ./lockrun.sh lk1 /tmp/fz/seed4.db 6 7 --seed 401 --p
 - memcached 停機（`mcdown.sh`：起三套後停掉 11211、11212、11215，跑 difffuzz 30 名玩家 × 40 步，lobby、data、quest、raid-data、raid-chat）：指令回覆 0 差異。登入有兩筆不同，查證後是亂數：原版這兩次登入獎勵抽到卡片或道具，`CharaCard[id]`／`AvatarItem[id]` 經 Sequel caching 的 `cache_set`（不受 `ignore_exceptions` 保護）丟 `Dalli::RingError`，登入停在 `login_cert`；Rust 剛好抽到寶石。用 `UNLIGHT_LOGIN_BONUS_INDEX=3`（卡片）強制 Rust 抽卡時，Rust 一樣停在 `login_cert`，與原版相同；index 15（寶石）兩邊都完成登入。
 - SQLite 被其他行程鎖住（`lockrun.sh`、`dblock.py`）：D28。
 - 這一輪新增的工具：`mcdown.sh`、`lockrun.sh`、`dblock.py`。
+
+第十八輪（6382a7a9）：
+
+- 重驗：D26（`termsweep.sh` 12 個服務、`termrun.sh` PvP 3 組與加觀戰 3 組）、D27（`sigsweep.sh` USR1、USR2、ALRM、INT，match、game）、D28（`lockrun.sh` 鎖 7 秒）、D25（`d25.sh`）全部三套一致；全部程序結束，玩家 `state` 0、`logout_at` 寫入（`recheck11.sh`）。
+- memcached 重啟（`mcbounce.sh MODE=restart`，每 4 秒同時重啟三套的 memcached，30 名玩家 × 40 步）：只有 fz0018 一個長指令不同。第 24 步 `cs_achievement_clear_check` 要送出 138 則以上的訊息，原版處理到一半時 memcached 剛好被停掉，`Achievement.get_new_list` 的 `CACHE.set` 丟 `Dalli::RingError`；Rust 處理得快，在停掉前就做完。接著第 27 步 `cs_avatar_buy_chara_card` 原版還在 Dalli 的 `down_retry_delay`（1 秒）內，所以 `Shop.get_sale_list` 的 `CACHE.get` 失敗，Rust 沒有進入停機狀態，所以成功。同一個種子重跑 3 次都一樣，因為重啟的時間點是固定的。用固定步驟逐一比（`mcprobe.sh`：停掉後送指令、在 1 秒內重啟後再送、等 1.2 秒後再送、停掉後馬上重啟再送），三套每一步都相同，包括舊連線斷掉後重連，以及停機 1 秒內不重試。結論是處理速度造成的時序差異，不是邏輯差異。
+- 清空快取（`mcbounce.sh MODE=flush`，每 3 秒 `flush_all`，30 名玩家）：指令差異 0，資料庫差異 0。
+- 測試腳本的陷阱：memcached 停掉後馬上用 `memcached -d` 啟動，如果舊程序還沒退出，新程序綁不到埠就會安靜地結束。第一次重啟測試（rs_new10）的 111 步差異就是這個原因，所以現在的腳本會等舊程序消失，再確認新程序確實在跑。
+- 這一輪新增的工具：`mcbounce.sh`、`mcprobe.py`／`mcprobe.sh`、`recheck11.sh`。
 
 ## 沒有涵蓋
 
