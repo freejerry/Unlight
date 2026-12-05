@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from extract_lobby_tutorial_change_bonus_art import exit_hit, hold_layers, hold_regions, motion_asset
-from extract_lobby_tutorial_battle_art import carry_records, root_images
+from extract_lobby_tutorial_battle_art import carried_cell, carry_records, root_images
 from extract_lobby_tutorial_entrance_art import MOVIE_STAGE, VIEWPORT, controls
 from extract_lobby_tutorial_event_art import original_opacity
 from extract_onboarding_tutorial_art import (FFDEC_SHA256, FRAME_RATE, STAGE, export_swf, load,
@@ -265,6 +265,57 @@ def carry_channel_marker(source, java, scratch, output, files, segments, records
     return dict(fromFrame=first, throughFrame=last, depth=depth, transparent=True, frames=period,
                 phase=phase, holdFiles=[], atlases=atlases, path=path)
 
+
+def carry_room_indicators(source, java, scratch, output, files, segments, records, ends, display):
+    first, last = 241, 242
+    stops = {segment['stopFrame']: segment for segment in segments}
+    _, marker, guide = stops[first]['holdLayers']
+    for layer, symbol in ((marker, 67), (guide, 77)):
+        depth = layer['depth']
+        row = display[first][depth]
+        if row['symbol'] != symbol or row != display[last][depth] or depth in display[last + 1]:
+            raise ValueError(f'Unexpected original Duel Room indicator at depth {depth}')
+
+    # The illustrations under the guide change at frame 242. Export its loop on
+    # that frame's own backdrop and switch atlases without restarting the clock.
+    period = marker['sheet']['frames']
+    held = list(quiet_cue(records[:ends[last - 1]]))
+    held.extend((1, b'') for _ in range(period - 1))
+    movie = scratch / 'duel-room-held.swf'
+    movie.write_bytes(export_swf(source, VIEWPORT, held, last + period - 1))
+    original = render(movie, java, scratch, last, last + period - 1)
+    motion = next(root_images(output / stops[274]['motion']['file']))
+    x, y = guide['x'], guide['y']
+    guide_box = (x, y, x + guide['width'], y + guide['height'])
+    mx, my = marker['x'], marker['y']
+    marker_box = (mx, my, mx + marker['width'], my + marker['height'])
+    for box in (guide_box, marker_box):
+        if difference(original[0].crop(box), motion.crop(box)):
+            raise ValueError('The exported Duel Room backdrop differs at frame 242')
+
+    marker_atlas = load(output / marker['file'])
+    guide_cells = [frame.crop(guide_box) for frame in original]
+    guide_period = guide['sheet']['frames']
+    for wait, frame in enumerate(original):
+        if (difference(carried_cell(marker_atlas, marker, wait + 1), frame.crop(marker_box))
+                or difference(guide_cells[wait], guide_cells[wait % guide_period])
+                or guide_cells[wait].getchannel('A').getextrema() != (255, 255)):
+            raise ValueError(f'Duel Room indicator phase differs after {wait} frames')
+    phase = (guide['sheet']['phase'] + 1) % guide_period
+    cells = guide_cells[:guide_period]
+    next_guide = phase_sheet(output, files, 'duel-hold-77-242.webp', cells[-phase:] + cells[:-phase])
+
+    def atlas(layer):
+        return dict(file=layer['file'], width=layer['width'], height=layer['height'],
+                    columns=layer['sheet']['columns'])
+
+    return [
+        dict(fromFrame=first, throughFrame=last, holdFiles=[marker['file']]),
+        dict(fromFrame=first, throughFrame=last, depth=guide['depth'], frames=guide_period,
+             phase=guide['sheet']['phase'], holdFiles=[guide['file']], atlases=[atlas(guide), atlas(next_guide)],
+             path=[[first, 0, x, y], [last, 1, x, y]]),
+    ]
+
 def extract(source, ffdec, output, scratch):
     output.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -315,11 +366,12 @@ def extract(source, ffdec, output, scratch):
         start = stop + 1
     segments.append(return_segment)
     marker = carry_channel_marker(source, java, scratch, output, files, segments, records, raw_display)
+    room = carry_room_indicators(source, java, scratch, output, files, segments, records, ends, raw_display)
     manifest = dict(source=SOURCE, sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256,
                     stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE, frameCount=STOPS[-1],
                     labels=LABELS, startLabel='duel', nextButton=button, outerPositions=outer, cue=cue,
                     buttons=buttons, prefetchChoices=True, segments=segments, files=files,
-                    persistentHolds=[marker, *persistent_holds(segments, files)])
+                    persistentHolds=[marker, *room, *persistent_holds(segments, files)])
     (output / 'topic-11.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
 

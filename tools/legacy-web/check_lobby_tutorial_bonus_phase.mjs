@@ -605,6 +605,47 @@ test('Duel Channel keeps the marker clock while the root moves it across a stop'
   run.controller.abort();
 });
 
+test('Duel Room carries both indicator clocks over frame 242 on that frame’s backdrop', async () => {
+  const path = 'topic-11.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: path });
+  for (const frame of [32, 52, 77, 102, 127]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(149);
+  run.choice('room').button.events.click({ detail: 1 });
+  await tick();
+  await run.stopAt(233);
+  await run.advance();
+  await run.stopAt(241);
+  const indicator = depth => run.activeTracks().find(node => node.dataset.persistentDepth === depth);
+  const marker = indicator('16');
+  const guide = indicator('20');
+  assert.ok(marker);
+  assert.ok(guide);
+  const markerClock = marker.firstElementChild.animation;
+  const guideClocks = guide.children.map(layer => layer.firstElementChild.animation);
+  const guideImage = () => guide.children.find(layer => !layer.hidden).firstElementChild;
+  assert.match(guideImage().src, /duel-hold-77-241\.webp$/);
+  const wait = 7 * 1000 / 24;
+  for (const clock of [markerClock, ...guideClocks]) clock.currentTime = wait;
+
+  await run.advance();
+  assert.equal(run.frame(), 242);
+  assert.equal(indicator('16'), marker);
+  assert.equal(indicator('20'), guide);
+  assert.equal(marker.firstElementChild.animation, markerClock);
+  assert.equal(guideImage().animation, guideClocks[1]);
+  assert.match(guideImage().src, /duel-hold-77-242\.webp$/);
+  for (const clock of [markerClock, ...guideClocks]) assert.equal(clock.currentTime, wait);
+
+  await run.stopAt(242, 1000 / 24 + .1);
+  assert.deepEqual(run.activeTracks(), []);
+  assert.ok([markerClock, ...guideClocks].every(clock => clock.cancelled));
+  run.controller.abort();
+});
+
 const earlyMenus = [
   { name: 'Battle', topic: 2, intro: [27, 35, 42, 48, 54, 60, 66, 72],
     start: 73, from: 74, enabled: 81, stop: 81, button: 'draw', branch: 82 },

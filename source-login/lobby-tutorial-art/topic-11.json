@@ -1614,7 +1614,8 @@
     "duel-channel-marker-0.webp": "a3e0ae9d40681fd8f4220f2aeb02e39efbdaf10975df220670524419cad55c62",
     "duel-channel-marker-1.webp": "71c784dcbfa8b2b9a4c670602a0b9eaa07c517619ecf76fd71da900af28ca367",
     "duel-channel-marker-2.webp": "49eaae463f03d4d6820eeb10abebc21d81036c29af8c34c6a3d579ce0b76a2a1",
-    "duel-channel-marker-3.webp": "62df525d772ad1e4dcad0efe736c6e1c9461760cc8ba6a15a00a7a3a2ec1a6cc"
+    "duel-channel-marker-3.webp": "62df525d772ad1e4dcad0efe736c6e1c9461760cc8ba6a15a00a7a3a2ec1a6cc",
+    "duel-hold-77-242.webp": "3e6a18bbcab94ffc17967011a579534c4e80a1148601cacc4f4cb9bab99c31dc"
   },
   "persistentHolds": [
     {
@@ -1681,6 +1682,51 @@
           0,
           189,
           40
+        ]
+      ]
+    },
+    {
+      "fromFrame": 241,
+      "throughFrame": 242,
+      "holdFiles": [
+        "duel-hold-67-241.webp"
+      ]
+    },
+    {
+      "fromFrame": 241,
+      "throughFrame": 242,
+      "depth": 20,
+      "frames": 12,
+      "phase": 1,
+      "holdFiles": [
+        "duel-hold-77-241.webp"
+      ],
+      "atlases": [
+        {
+          "file": "duel-hold-77-241.webp",
+          "width": 27,
+          "height": 48,
+          "columns": 12
+        },
+        {
+          "file": "duel-hold-77-242.webp",
+          "width": 27,
+          "height": 48,
+          "columns": 12
+        }
+      ],
+      "path": [
+        [
+          241,
+          0,
+          263,
+          46
+        ],
+        [
+          242,
+          1,
+          263,
+          46
         ]
       ]
     },
