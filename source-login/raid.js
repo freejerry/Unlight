@@ -3,7 +3,7 @@ import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { mountFlexComboBox } from './flex-combo.js';
-import { attachFlexTextWheel } from './flex-scrollbar.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import {
   battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
   isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds, createProfoundLogs, formatProfoundMessage,
@@ -167,6 +167,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       <button id="lobby-raid-chat-type" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-raid-chat-types"><span></span></button>
       <div id="lobby-raid-chat-types" class="match-create-options" role="listbox" aria-label="紀錄種類" hidden></div>
       ${logTypes.map(([name], index) => `<div class="raid-chat-box" data-type="${index}">
+        <div class="raid-chat-scroll" aria-hidden="true" hidden></div>
         <div class="raid-chat-log" role="log" aria-label="${name}" tabindex="0"></div>
         <input class="raid-chat-input" type="text" maxlength="${RAID_COMMENT_MAX}" autocomplete="off" aria-label="輸入留言" disabled>
       </div>`).join('')}
@@ -267,7 +268,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatWindow = get('.raid-chat-window');
   const chatArea = get('.raid-chat-area');
   const chatBoxes = [...view.querySelectorAll('.raid-chat-box')];
-  for (const box of chatBoxes) attachFlexTextWheel(box.querySelector('.raid-chat-log'), 18, lifetime);
+  // The fixed 363 × 130 Raid TextArea shows six complete log rows and one trailing blank row.
+  const chatScrolls = chatBoxes.map(box => mountFlexScrollBar(box.querySelector('.raid-chat-scroll'), box.querySelector('.raid-chat-log'), {
+    line: 18, arrowHeight: 16, minimumThumb: 16, pageRows: 6, signal: lifetime,
+  }));
   const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
   // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.
   const commentListeners = new Set();
@@ -577,6 +581,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         line.dataset.comment = String(comment);
         return line;
       }));
+      chatScrolls[index]();
       area.scrollTop = area.scrollHeight;
     }
   }

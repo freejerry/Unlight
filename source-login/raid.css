@@ -483,22 +483,27 @@
 }
 /* RaidLogTextArea ends every line with a line break, so the newest line sits one row above the bottom. */
 #lobby-raid .raid-chat-log:not(:empty)::after { content: ''; display: block; height: 18px; }
-/* UL.css RaidChatScrollBar: 16 px Halo scroll bar with the raid/scl_chat_* skins; the thumb keeps its scale-9 grid. */
-#lobby-raid .raid-chat-log::-webkit-scrollbar { width: 16px; }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-track { background: url(/source-login/raid-art/chat-scroll-guide.png) 0 0 / 100% 100% no-repeat; }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-thumb {
-  border-style: solid; border-width: 3px 11px 7px 2px; background: none;
+/* RaidChatScrollBar: Halo's 16 px arrows and thumb with the original scale-9 insets. */
+#lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log { right: 16px; scrollbar-width: none; }
+#lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log::-webkit-scrollbar { display: none; }
+#lobby-raid .raid-chat-scroll {
+  position: absolute;
+  inset: 0 0 28px auto;
+  width: 16px;
+  background: url(/source-login/raid-art/chat-scroll-guide.png) 0 0 / 100% 100% no-repeat;
+  user-select: none;
+}
+#lobby-raid .raid-chat-scroll > span { position: absolute; left: 0; width: 16px; height: 16px; }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-up { background-image: url(/source-login/raid-art/chat-scroll-up0.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-up:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-up1.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-down { background-image: url(/source-login/raid-art/chat-scroll-dn0.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-down:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-dn1.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-thumb {
+  box-sizing: border-box;
+  border-style: solid; border-width: 3px 11px 7px 2px;
   border-image: url(/source-login/raid-art/chat-scroll-bar0.png) 3 11 7 2 fill stretch;
 }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-thumb:is(:hover, :active) { border-image-source: url(/source-login/raid-art/chat-scroll-bar1.png); }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background: 0 0 / 16px 16px no-repeat; }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url(/source-login/raid-art/chat-scroll-up0.png); }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:decrement:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-up1.png); }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url(/source-login/raid-art/chat-scroll-dn0.png); }
-#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:increment:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-dn1.png); }
-@supports not selector(::-webkit-scrollbar) {
-  #lobby-raid .raid-chat-log { scrollbar-color: #b8b7b7 #181515; scrollbar-width: auto; }
-}
+#lobby-raid .raid-chat-scroll .flex-scrollbar-thumb:is(:hover, :active) { border-image-source: url(/source-login/raid-art/chat-scroll-bar1.png); }
 #lobby-raid .raid-chat-log > p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 #lobby-raid .raid-chat-log > p[data-comment='true'] { color: #ff0; }
 #lobby-raid .raid-chat-input {
