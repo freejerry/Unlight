@@ -84,7 +84,7 @@ impl<C> OnlineList<C> {
     }
 
     pub fn regist(&self, ctx: &ConnCtx<C>, player_id: i64) {
-        let minute = chrono::Utc::now().minute();
+        let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
         {
             let mut c = self.check.lock().unwrap();
             c.min.insert(ctx.id, minute);
@@ -121,7 +121,7 @@ impl<C> OnlineList<C> {
 
     /// Senders registered in the current minute (`check_connection`).
     pub fn due_this_minute(&self) -> Vec<crate::net::ControlTx<C>> {
-        let minute = chrono::Utc::now().minute();
+        let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
         self.due_in_minutes(&[minute])
     }
 }
