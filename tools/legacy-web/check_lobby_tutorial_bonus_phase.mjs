@@ -450,3 +450,48 @@ test('Deck choices take the pointer from frame 202 and activate from frame 209',
   assert.deepEqual(run.events, ['start']);
   run.controller.abort();
 });
+
+const earlyMenus = [
+  { name: 'Battle', topic: 2, intro: [27, 35, 42, 48, 54, 60, 66, 72],
+    start: 73, from: 74, enabled: 81, stop: 81, button: 'draw', branch: 82 },
+  { name: 'Match', topic: 11, intro: [32, 52, 77, 102, 127],
+    start: 128, from: 141, enabled: 147, stop: 149, button: 'channel', branch: 150 },
+  { name: 'Weapon Combine', topic: 14, intro: [35, 56, 94],
+    start: 95, from: 107, enabled: 114, stop: 116, button: 'synthesis', branch: 117 },
+];
+for (const {name, topic, intro, start, from, enabled, stop, button, branch} of earlyMenus) {
+  test(`${name} keeps early pointer feedback separate from branch clicks`, async () => {
+    const path = `topic-${topic}.json`;
+    const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+    const run = await mount({ film, topic: path });
+    for (const frame of intro) {
+      await run.stopAt(frame);
+      if (topic === 14 && frame === 56) {
+        run.choice('action-56').button.events.click({ detail: 1 });
+        await tick();
+      } else {
+        await run.advance();
+      }
+    }
+    await run.stopAt(start, (from - start) * 1000 / 24 + .1);
+    for (const choice of film.segments.find(segment => segment.startFrame === start).choices) {
+      const { button: early } = run.choice(choice.button);
+      assert.equal(early.style.cursor, 'pointer');
+      assert.equal(early.getAttribute('aria-disabled'), 'true');
+      assert.equal(early.tabIndex, -1);
+      early.events.click({ detail: 1 });
+      await tick();
+      assert.equal(run.frame(), start);
+    }
+    await run.stopAt(enabled === stop ? stop : start, (enabled - start) * 1000 / 24 + .1);
+    const { button: action } = run.choice(button);
+    assert.equal(action.getAttribute('aria-disabled'), null);
+    assert.equal(action.tabIndex, 0);
+    assert.equal(action.style.cursor, 'pointer');
+    action.events.click({ detail: 1 });
+    await tick();
+    assert.equal(run.frame(), branch);
+    assert.deepEqual(run.events, ['start']);
+    run.controller.abort();
+  });
+}

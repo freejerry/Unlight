@@ -1120,24 +1120,28 @@
           "button": "draw",
           "targetFrame": 82,
           "fromFrame": 74,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 81
         },
         {
           "button": "movement",
           "targetFrame": 289,
           "fromFrame": 74,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 81
         },
         {
           "button": "defense",
           "targetFrame": 1482,
           "fromFrame": 74,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 81
         },
         {
           "button": "attack",
           "targetFrame": 879,
           "fromFrame": 74,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 81
         }
       ]

@@ -457,7 +457,8 @@ def extract(source, ffdec, output, scratch):
         segment = dict(startFrame=start, stopFrame=stop, motion=motion, still=still_description)
 
         if stop == MENU_STOP:
-            choices = [dict(button=name, fromFrame=MENU_FRAME, enabledFromFrame=MENU_ENABLED, targetFrame=spec[3])
+            choices = [dict(button=name, fromFrame=MENU_FRAME, pointerBeforeEnabled=True,
+                            enabledFromFrame=MENU_ENABLED, targetFrame=spec[3])
                        for name, spec in MENU.items()]
             segment['choices'] = choices
             return_segment = segment | dict(startFrame=LABELS['root'], motion=alternate,

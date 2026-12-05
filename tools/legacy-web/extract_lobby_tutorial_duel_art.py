@@ -149,8 +149,8 @@ def menu_controls(source, java, scratch, definitions, authored_display, output, 
         sx, sy = MENU_MATRIX[0]
         buttons[name] = dict(label=label, hit=[568, y, 161.95 * sx / 65536, 18.95 * sy / 65536],
                              depth=depth, up=up, over=over, down=over, pulse=dict(still=still, atlas=atlas))
-        choices.append(dict(button=name, fromFrame=LABELS['root'], enabledFromFrame=MENU_ENABLED,
-                            toFrame=MENU_STOP, targetFrame=target))
+        choices.append(dict(button=name, fromFrame=LABELS['root'], pointerBeforeEnabled=True,
+                            enabledFromFrame=MENU_ENABLED, toFrame=MENU_STOP, targetFrame=target))
     return buttons, choices
 
 

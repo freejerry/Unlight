@@ -549,6 +549,7 @@
         {
           "button": "channel",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 150
@@ -556,6 +557,7 @@
         {
           "button": "room",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 219
@@ -563,6 +565,7 @@
         {
           "button": "quick",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 339
@@ -1521,6 +1524,7 @@
         {
           "button": "channel",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 150
@@ -1528,6 +1532,7 @@
         {
           "button": "room",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 219
@@ -1535,6 +1540,7 @@
         {
           "button": "quick",
           "fromFrame": 141,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 147,
           "toFrame": 149,
           "targetFrame": 339

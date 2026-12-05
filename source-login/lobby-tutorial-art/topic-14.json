@@ -231,12 +231,14 @@
         {
           "button": "synthesis",
           "fromFrame": 107,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 114,
           "targetFrame": 117
         },
         {
           "button": "crest",
           "fromFrame": 107,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 114,
           "targetFrame": 462
         }
@@ -1383,12 +1385,14 @@
         {
           "button": "synthesis",
           "fromFrame": 109,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 114,
           "targetFrame": 117
         },
         {
           "button": "crest",
           "fromFrame": 109,
+          "pointerBeforeEnabled": true,
           "enabledFromFrame": 114,
           "targetFrame": 462
         }

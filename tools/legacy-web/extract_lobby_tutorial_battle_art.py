@@ -134,7 +134,8 @@ def control_tracks(display):
 
 def page_choices(lane, start, stop, returns):
     if stop == MENU_STOP:
-        return [dict(button=name, targetFrame=target, fromFrame=74, enabledFromFrame=MENU_STOP)
+        return [dict(button=name, targetFrame=target, fromFrame=74, pointerBeforeEnabled=True,
+                     enabledFromFrame=MENU_STOP)
                 for name, (_, _, _, target) in MENU.items()]
     choices = [dict(button='return', targetFrame=LABELS['root'], fromFrame=max(start, first),
                     toFrame=min(stop, last), opacity=opacity, hit=hit, aboveContinue=True)
