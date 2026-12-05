@@ -614,19 +614,6 @@
           "width": 780,
           "height": 680,
           "depth": 0
-        },
-        {
-          "file": "duel-hold-67-169.webp",
-          "width": 3,
-          "height": 10,
-          "sheet": {
-            "columns": 24,
-            "frames": 24,
-            "phase": 11
-          },
-          "x": 21,
-          "y": 43,
-          "depth": 16
         }
       ]
     },
@@ -672,19 +659,6 @@
           "width": 780,
           "height": 680,
           "depth": 0
-        },
-        {
-          "file": "duel-hold-67-192.webp",
-          "width": 3,
-          "height": 10,
-          "sheet": {
-            "columns": 24,
-            "frames": 24,
-            "phase": 10
-          },
-          "x": 197,
-          "y": 43,
-          "depth": 16
         }
       ]
     },
@@ -1579,12 +1553,10 @@
     "duel-play-141-149.webp": "6c3738a28becb7dc2578f75682b330d023d09dc15c903ab1e635700c9958bada",
     "duel-play-150-169.webp": "46b6b28d0c736d71a36b1b93be5aada747c02799e50f2f5c978d6e5ff2ef648c",
     "duel-stop-169.webp": "0768ad375c468d85a93153ced8943637f4a9f9886a3fb8ff6826f8705ec75262",
-    "duel-hold-67-169.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
-    "duel-hold-base-169.webp": "79421fcfe466f19a2350434b2944bbcbc3826f6217d6bc42aab98680151c5346",
-    "duel-play-170-192.webp": "18f7ccdaa9e40d5a6eca37c8505c8a427d50499a00de2b3de3db2e0fe3607bae",
+    "duel-hold-base-169.webp": "c025fffc214a8491f316c3e36df2741deb6e9d4d96ee347e980c3d0c421fc616",
+    "duel-play-170-192.webp": "da4ec1267a573e08f96d9c997e0e9fa9058944f95788d495d62949a07775dacc",
     "duel-stop-192.webp": "aed8614449410590c35c4e5e274a56088dbc604d0a63c5454eb8f0200277ef80",
-    "duel-hold-67-192.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
-    "duel-hold-base-192.webp": "0e42ef9759ddbc5852365546df7b98fbd851aec55b2cbe52ee55e129576d8963",
+    "duel-hold-base-192.webp": "ce0dea19909ab3c3808509b93bb51a7195863fee33aa0b47651f016f187e8c43",
     "duel-play-193-206.webp": "d9584597d635b175095bed145aa08bdcc2bcd3c2f1d66752480669a8aa480528",
     "duel-stop-206.webp": "35e9ce4d34b349c4c1f2d6cf58b983df7eec0bcee7bdfc308104bd1aea3d2780",
     "duel-play-207-218.webp": "f07e7d28963e8db76b8ad0c947dcf8813985b81730c2651f96c92409fa1d6904",
@@ -1638,9 +1610,80 @@
     "duel-hold-97-403.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
     "duel-hold-base-403.webp": "301609909ec118d7dc38794d0b2f8ec684582b0c27a8902aaa8ec85087b7cac6",
     "duel-play-404-419.webp": "10f4830f3195b5393f84e4f482716d36adcbad0fd3fbe12ceab4246a9aef16f2",
-    "duel-stop-419.webp": "fcde9d75d19174a1920467a83545b58828bccce954ab5aee01debdf1ce581ae9"
+    "duel-stop-419.webp": "fcde9d75d19174a1920467a83545b58828bccce954ab5aee01debdf1ce581ae9",
+    "duel-channel-marker-0.webp": "a3e0ae9d40681fd8f4220f2aeb02e39efbdaf10975df220670524419cad55c62",
+    "duel-channel-marker-1.webp": "71c784dcbfa8b2b9a4c670602a0b9eaa07c517619ecf76fd71da900af28ca367",
+    "duel-channel-marker-2.webp": "49eaae463f03d4d6820eeb10abebc21d81036c29af8c34c6a3d579ce0b76a2a1",
+    "duel-channel-marker-3.webp": "62df525d772ad1e4dcad0efe736c6e1c9461760cc8ba6a15a00a7a3a2ec1a6cc"
   },
   "persistentHolds": [
+    {
+      "fromFrame": 169,
+      "throughFrame": 192,
+      "depth": 16,
+      "transparent": true,
+      "frames": 24,
+      "phase": 11,
+      "holdFiles": [],
+      "atlases": [
+        {
+          "file": "duel-channel-marker-0.webp",
+          "width": 167,
+          "height": 68,
+          "columns": 12
+        },
+        {
+          "file": "duel-channel-marker-1.webp",
+          "width": 185,
+          "height": 76,
+          "columns": 11
+        },
+        {
+          "file": "duel-channel-marker-2.webp",
+          "width": 179,
+          "height": 73,
+          "columns": 11
+        },
+        {
+          "file": "duel-channel-marker-3.webp",
+          "width": 173,
+          "height": 71,
+          "columns": 11
+        }
+      ],
+      "path": [
+        [
+          169,
+          0,
+          13,
+          40
+        ],
+        [
+          170,
+          1,
+          180,
+          34
+        ],
+        [
+          171,
+          2,
+          183,
+          36
+        ],
+        [
+          172,
+          3,
+          186,
+          38
+        ],
+        [
+          173,
+          0,
+          189,
+          40
+        ]
+      ]
+    },
     {
       "fromFrame": 304,
       "throughFrame": 338,

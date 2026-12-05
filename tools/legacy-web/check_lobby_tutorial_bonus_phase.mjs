@@ -562,6 +562,49 @@ test('Deck choices take the pointer from frame 202 and activate from frame 209',
   run.controller.abort();
 });
 
+test('Duel Channel keeps the marker clock while the root moves it across a stop', async () => {
+  const path = 'topic-11.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: path });
+  for (const frame of [32, 52, 77, 102, 127]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(149);
+  run.choice('channel').button.events.click({ detail: 1 });
+  await tick();
+  await run.stopAt(169);
+  const marker = run.active();
+  assert.ok(marker);
+  assert.equal(marker.dataset.persistentDepth, '16');
+  const clocks = marker.children.map(cell => cell.firstElementChild.animation);
+  const visible = () => marker.children.find(cell => !cell.hidden);
+  assert.equal(visible().style.transform, 'translate(13px, 40px)');
+  const dwell = 7 * 1000 / 24;
+  for (const clock of clocks) clock.currentTime = dwell;
+
+  await run.advance();
+  const positions = [[170, 'translate(180px, 34px)'], [171, 'translate(183px, 36px)'],
+    [172, 'translate(186px, 38px)'], [173, 'translate(189px, 40px)']];
+  for (const [frame, transform] of positions) {
+    await run.stopAt(170, (frame - 170) * 1000 / 24 + .1);
+    assert.equal(run.active(), marker);
+    assert.equal(visible().style.transform, transform);
+    assert.equal(visible().firstElementChild.animation.currentTime, dwell);
+  }
+  await run.stopAt(192);
+  assert.equal(run.active(), marker);
+  assert.equal(visible().style.transform, 'translate(189px, 40px)');
+  assert.equal(visible().firstElementChild.animation, clocks[0]);
+  assert.equal(clocks[0].currentTime, dwell);
+  await run.advance();
+  assert.equal(run.frame(), 193);
+  assert.equal(run.active(), undefined);
+  assert.ok(clocks.every(clock => clock.cancelled));
+  assert.deepEqual(run.events, ['start']);
+  run.controller.abort();
+});
+
 const earlyMenus = [
   { name: 'Battle', topic: 2, intro: [27, 35, 42, 48, 54, 60, 66, 72],
     start: 73, from: 74, enabled: 81, stop: 81, button: 'draw', branch: 82 },

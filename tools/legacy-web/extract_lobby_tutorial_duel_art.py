@@ -12,13 +12,15 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from extract_lobby_tutorial_change_bonus_art import exit_hit, hold_layers, hold_regions, motion_asset
+from extract_lobby_tutorial_battle_art import carry_records, root_images
 from extract_lobby_tutorial_entrance_art import MOVIE_STAGE, VIEWPORT, controls
 from extract_lobby_tutorial_event_art import original_opacity
 from extract_onboarding_tutorial_art import (FFDEC_SHA256, FRAME_RATE, STAGE, export_swf, load,
                                             publish_animation, publish_layer)
 from extract_onboarding_tutorial_battle_art import compact_still
 from extract_onboarding_tutorial_battle_hold_art import (DETACHED_TAGS, IDENTITY, authored_sprite_tag, depth_of,
-                                                        difference, phase_sheet, placement, render, snapshot, timeline)
+                                                        difference, phase_sheet, placement, render, rendered_phase,
+                                                        snapshot, timeline)
 from extract_quest_hit_art import swf_tag
 from source_stage_art import tags
 
@@ -200,6 +202,69 @@ def persistent_holds(segments, files):
     return tracks
 
 
+
+def carry_channel_marker(source, java, scratch, output, files, segments, records, display):
+    first, last, depth, symbol, period = 169, 192, 16, 67, 24
+    stops = {segment['stopFrame']: segment for segment in segments}
+    first_stop, last_stop = stops[first], stops[last]
+    initial = display[first][depth]
+    if initial['symbol'] != symbol or initial['placed'] != 158 or depth in display[last + 1]:
+        raise ValueError('Unexpected original Duel Channel marker lifetime')
+
+    # Cut out this one placement while retaining the original viewport and all other actors.
+    hidden = dict(fromFrame=first - 1, throughFrame=last, depth=depth)
+    bare = list(carry_records(records, [(hidden, None, initial)], display))
+    movie = scratch / 'duel-channel-bare.swf'
+    movie.write_bytes(export_swf(source, VIEWPORT, bare, STOPS[-1]))
+    motion = render(movie, java, scratch, first + 1, last - 1)
+    frame_ends = [index + 1 for index, (kind, _) in enumerate(bare) if kind == 1]
+    stills = {frame: snapshot(source, java, scratch, list(quiet_cue(bare[:frame_ends[frame - 1]])), frame)
+              for frame in (first, last)}
+    motion.append(stills[last])
+
+    # Use one atlas per authored scale and subpixel origin, sharing the phase across them.
+    definitions = [(kind, data) for kind, data in records if kind not in DETACHED_TAGS and kind != 0]
+    origin = 100
+    atlases, poses, path = [], {}, []
+    phase = (first - initial['placed']) % period
+    reference = [load(output / first_stop['still']['file']), *root_images(output / last_stop['motion']['file'])]
+    for frame, background, original in zip(range(first, last + 1), [stills[first], *motion], reference, strict=True):
+        row = display[frame][depth]
+        if (row['symbol'], row['placed'], row['color']) != (symbol, initial['placed'], initial['color']):
+            raise ValueError(f'Unexpected original Duel Channel marker at frame {frame}')
+        scale, skew, (tx, ty) = row['matrix']
+        fractional = (scale, skew, (origin * 20 + tx % 20, origin * 20 + ty % 20))
+        if fractional not in poses:
+            index = len(atlases)
+            (left, top), cells = rendered_phase(
+                source, java, scratch, definitions, row | dict(matrix=fractional), period)
+            atlas = phase_sheet(output, files, f'duel-channel-marker-{index}.webp', cells)
+            atlases.append(dict(file=atlas['file'], width=atlas['width'], height=atlas['height'],
+                                columns=atlas['sheet']['columns']))
+            poses[fractional] = index, left - origin, top - origin, cells
+        index, left, top, cells = poses[fractional]
+        x, y = left + tx // 20, top + ty // 20
+        entry = [frame, index, x, y]
+        if not path or path[-1][1:] != entry[1:]:
+            path.append(entry)
+        combined = background.copy()
+        combined.alpha_composite(cells[(phase + frame - first) % period], (x, y))
+        if difference(combined, original):
+            raise ValueError(f'Duel Channel marker does not reconstruct original frame {frame}')
+
+    for stop in (first_stop, last_stop):
+        backdrop, old_marker = stop['holdLayers']
+        if old_marker['depth'] != depth or old_marker['sheet']['frames'] != period:
+            raise ValueError(f"Unexpected Duel Channel hold layers at frame {stop['stopFrame']}")
+        bare_still = compact_still(output, files, backdrop['file'], stills[stop['stopFrame']])
+        stop['holdLayers'] = [bare_still | dict(depth=backdrop['depth'])]
+        (output / old_marker['file']).unlink()
+        del files[old_marker['file']]
+
+    last_stop['motion'], _ = motion_asset(output, files, last_stop['motion']['file'], motion)
+    return dict(fromFrame=first, throughFrame=last, depth=depth, transparent=True, frames=period,
+                phase=phase, holdFiles=[], atlases=atlases, path=path)
+
 def extract(source, ffdec, output, scratch):
     output.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -249,11 +314,12 @@ def extract(source, ffdec, output, scratch):
         print(f'Duel frames {start}–{stop}, {count} encoded', flush=True)
         start = stop + 1
     segments.append(return_segment)
+    marker = carry_channel_marker(source, java, scratch, output, files, segments, records, raw_display)
     manifest = dict(source=SOURCE, sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256,
                     stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE, frameCount=STOPS[-1],
                     labels=LABELS, startLabel='duel', nextButton=button, outerPositions=outer, cue=cue,
                     buttons=buttons, prefetchChoices=True, segments=segments, files=files,
-                    persistentHolds=persistent_holds(segments, files))
+                    persistentHolds=[marker, *persistent_holds(segments, files)])
     (output / 'topic-11.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
 
