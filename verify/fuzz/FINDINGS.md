@@ -41,7 +41,7 @@
 | D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
 | D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9；b62644b4 已修） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
 | D30 | 程序設定 | 13 個服務啟動時的檔案描述符上限（b62644b4；3194829f 已修） | 每個入口檔在 `EM.run` 前呼叫 `EM.set_descriptor_table_size(10000)`，把 `RLIMIT_NOFILE` 軟上限設成 10000（硬上限允許時）：從預設 1024 啟動也能同時開約 10000 條連線；軟上限原本更高時反而降到 10000 | 不改上限，沿用啟動時的值：一般環境軟上限 1024 時，同時約 1000 條連線後 `accept` 失敗（`Too many open files`），新玩家登不進來 |
-| D31 | 啟動 | 資料庫檔不存在，或是空檔（新安裝）時啟動服務（b62644b4） | 檔案不存在時 SQLite 自己建檔，各 model 的 `create_table unless table_exists?` 建好全部資料表，13 個服務都啟動。`initialize_CPU_deck` 只對每筆 `CpuCardData` 查 CPU 玩家，資料表是空的就什麼都不做，所以 Quest、Game、Watch、Raid 也會啟動，`players` 維持空的 | 檔案不存在時 13 個服務都結束（`unable to open database file`，`create_if_missing(false)`）。空檔時會建表，但 Quest、Game、Watch、Raid 啟動時一定先找 CPU 角色，找不到就插入一筆 CPU 玩家後結束（`undefined method charactor_id ... (no CPU avatar)`）。13 個同時啟動時，Chat、Game、Match 還會因為搶著建表而結束（`table ... already exists`） |
+| D31 | 啟動 | 資料庫檔不存在，或是空檔（新安裝）時啟動服務（b62644b4；cafee856 已修） | 檔案不存在時 SQLite 自己建檔，各 model 的 `create_table unless table_exists?` 建好全部資料表，13 個服務都啟動。`initialize_CPU_deck` 只對每筆 `CpuCardData` 查 CPU 玩家，資料表是空的就什麼都不做，所以 Quest、Game、Watch、Raid 也會啟動，`players` 維持空的 | 檔案不存在時 13 個服務都結束（`unable to open database file`，`create_if_missing(false)`）。空檔時會建表，但 Quest、Game、Watch、Raid 啟動時一定先找 CPU 角色，找不到就插入一筆 CPU 玩家後結束（`undefined method charactor_id ... (no CPU avatar)`）。13 個同時啟動時，Chat、Game、Match 還會因為搶著建表而結束（`table ... already exists`） |
 
 ## 每一項的細節與重現
 
@@ -615,6 +615,12 @@ FZ_RSBIN=.../unlight-server ./fdflood.sh 1024 1100
 - D30 重驗（`fdflood.sh`，軟上限 1024／硬上限 20000，以及 `FZ_HARD=1` 軟硬都 1024）：三套一致。
 - `stack.sh` 加了 `FZ_NO_MC=1`（不替 Rust 啟動 memcached），`fdflood.sh` 加了 `FZ_HARD=1`。
 - 這一輪新增的工具：`bootmc.sh`、`bootdb.sh`、`bootseq.sh`、`bootseq_rb.sh`。
+
+第二十三輪（3194829f，D31 在 cafee856 重驗）：
+
+- 頻道設定異常（`chanrun.sh`，`stack.sh` 新增 `FZ_CH_MODE`）：`none`（channels 表沒有任何列）、`dup`（兩列相同主機與埠）、`wrong`（列的埠不是本機 Match 埠）。三套在 Match 與 Lobby 混合跑 12 名玩家 × 40 步，指令差異 0，資料庫差異 0，channels 的 state 與 count 三套相同。第一次 `wrong` 有 3 步不同，是因為沒有排除亂數指令（`cs_clamps_click`、`cs_draw_lot`）；排除後重跑為 0。
+- D31 重驗（cafee856）：`bootseq.sh`、`bootseq.sh empty` 13 個服務都啟動；`bootdb.sh /tmp/fz/empty.db` 三套同時啟動，13 個都在聽。原版與 Rust 新建資料庫的 `sqlite_master`（type、name、tbl_name、建表 SQL 原文）逐列相同，都是 73 張表，`players` 0 筆。
+- 這一輪新增的工具：`chanrun.sh`。
 
 ## 沒有涵蓋
 
