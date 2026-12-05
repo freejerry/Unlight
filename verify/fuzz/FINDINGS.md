@@ -39,7 +39,7 @@
 | D26 | 關機 | 所有服務收到 SIGTERM 時仍連著 Auth 的玩家（f92d3c13 帶入；6382a7a9 已修） | Auth 的 trap 丟 `ThreadError` 後，EventMachine 收尾時對每條還開著的連線呼叫 `unbind`，這時已不在 trap 裡：`auth_off`、`logout` 成功，玩家 `state` 變 0、`logout_at` 寫入關機時間（Auth log：`Player: Logout id:7`、`Connection unbind`） | 第一次碰資料庫就結束程序，`unbind` 的登出沒有發生，`state` 留在 1、`logout_at` 不變 |
 | D27 | 關機 | 所有服務收到 SIGUSR1、SIGUSR2、SIGALRM（d5b57a22、f92d3c13 都有；6382a7a9 已修） | Ruby 對這些訊號丟 `SignalException`，例外離開 `EM.run` 時對還開著的連線呼叫 `unbind`，連著 Auth 的玩家被登出（`state` 0、`logout_at` 為當下） | 程序依訊號預設動作直接結束，沒有任何收尾，`state` 留 1、`logout_at` 不變 |
 | D28 | 資料庫鎖 | 其他行程（同一個 SQLite 檔的另一個服務、管理腳本、備份）持有寫鎖超過 5 秒時的任何指令（f92d3c13；6382a7a9 已修） | Sequel SQLite 轉接器預設 `busy_timeout(opts.fetch(:timeout, 5000))`：等 5 秒後丟 `SQLite3::BusyException: database is locked`，由 docommand 記 FATAL，這個指令沒有回覆也沒有寫入 | `db/mod.rs` 設 `busy_timeout(10 s)`：等到 10 秒，鎖在 5–10 秒間放開時指令照常完成（回覆與寫入都有） |
-| D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
+| D29 | 連線 | 用戶端送出一批指令後關閉寫入端（`shutdown(SHUT_WR)`，半關閉），回覆超過 16 則（6382a7a9；b62644b4 已修） | 指令全部執行，但 EventMachine 一次 `writev` 最多 16 個輸出頁（ed.cpp:1081），下一輪讀到 EOF 就關閉連線，其餘回覆丟掉：用戶端只收到前 16 則 | 全部執行並把全部回覆送完才關閉 |
 
 ## 每一項的細節與重現
 
@@ -567,9 +567,16 @@ N=15：三套都收到 15 則。N=18：原版 16 則，Rust 18 則。N=60：原�
 
 第十九輪（6382a7a9）：
 
-- 管線化與回壓（`pipeprobe.sh` `burst`）：3000 個指令一次寫出，20 秒不讀，再一次讀回。三套都只回了 1191 則，數字完全一樣。原因沒有逐一查證，推測是原版 `data2command` 不會跨讀取保留斷掉的封包，被讀取切開的指令就丟了，而 Rust 照做。ruby2 多 1 則 keep_alive，是讀取切點的時序差。90 個指令不等待：三套相同。
+- 管線化與回壓（`pipeprobe.sh` `burst`）：3000 個指令一次寫出，20 秒不讀，再一次讀回。三套都只回了 1191 則，數字完全一樣。原因沒有逐一查證，原版 `data2command` 不會跨讀取保留斷掉的封包，被讀取切開的指令就丟了，Rust 也照做（第二十輪的切割測試證實了這點）。ruby2 多 1 則 keep_alive，是讀取切點的時序差。90 個指令不等待：三套相同。
 - 半關閉：D29。指令後接 `logout`（同一次寫出，或 0.5 秒後再寫）：三套一致。
 - 這一輪新增的工具：`pipeprobe.py`、`pipeprobe.sh`。
+
+第二十輪（6382a7a9，b62644b4 重跑）：
+
+- 一個指令分兩次寫出（`splitprobe.sh`：keep-alive、成就資訊、序號三種指令，12 種切點，間隔 0.3 秒，後面接一個完整指令）：三套都丟掉被切開的指令。剩下的半段會被當成新封包解析，三套結果也相同。
+- 隨機切割（`splitrand.sh`：每組 12 個隨機指令，包含含換行與 NUL 的序號字串和牌組改名，接起來後在 1 到 4 個隨機位置切開，每段間隔 0.15 秒寫出）：6382a7a9 跑 360 組，b62644b4 跑 80 組。回覆名稱與內容的雜湊每組三套相同。
+- D29 在 b62644b4 重驗（`pipeprobe.sh` 半關閉 15／18／60／300、接登出、3000 筆大量寫出、90 筆不等待）：三套一致。
+- 這一輪新增的工具：`splitprobe.py`／`splitprobe.sh`、`splitrand.py`／`splitrand.sh`。
 
 ## 沒有涵蓋
 
