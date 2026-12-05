@@ -92,7 +92,7 @@ impl LiveAvatar {
                 .await?;
         let pow = crate::rule::reward::C["RADDER_DUEL_DECK_EXP_POW"].as_i64().unwrap();
         let calc = i + i * is_get_bp as f64 * (pow - 1) as f64;
-        let mut exp_v = trunc(exp.unwrap_or(0) as f64 + calc);
+        let exp_v = trunc(exp.unwrap_or(0) as f64 + calc);
         let pool = self.pool.clone();
         let id = d.id;
         let save = |cols: Vec<(&'static str, i64)>| {
@@ -129,9 +129,9 @@ impl LiveAvatar {
             max_cost += 1;
             level += 1;
             save(vec![("max_cost", max_cost), ("level", level)]).await?;
+            // Ruby reads the active deck for the event and keeps leveling the awarded deck.
             let d = self.duel_deck().await?;
             self.push(AchEvent::DeckLevelUp(n(d.level)));
-            exp_v = n(d.exp);
         }
         let d = self.duel_deck().await?;
         self.push(AchEvent::DeckExp(n(d.exp)));
