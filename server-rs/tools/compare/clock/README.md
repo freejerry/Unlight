@@ -53,3 +53,6 @@
   USR2, ALRM, INT all identical; every process ends.
 - `../cmd-cov/chaosduel.sh TAG CHAOS_SEED [PCT]`: seeded first quest duel with `PROBE_CHAOS` (repeated and
   out-of-phase duel commands, odd card ids). 2026-12-05: 20 of 24 runs identical, the rest rerun below.
+  All 24 identical on rerun. Seed 11 chaos 3,60 run 4 more times: three identical, and in the fourth Ruby itself
+  took another branch (150 differences from the earlier Ruby runs). A command that lands right as an AI phase timer
+  fires is a race in the original too, so a single divergent run needs a rerun before it counts.
