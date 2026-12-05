@@ -51,7 +51,7 @@ use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, MSG_WATCH, RULE_1VS1, 
 use crate::ticks;
 use crate::net::{ConnCtx, Service};
 use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_LOSE, RESULT_WIN};
-use crate::rule::{Master, Obj, RubyRandom, World, V};
+use crate::rule::{Master, Obj, World, V};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 use crate::time;
 
@@ -804,7 +804,7 @@ impl GameServer {
         let rule = n(ml.match_rule);
         let stage = n(ml.match_stage);
         let m = self.master().await?;
-        let seed = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(rand::random);
+        let seed: Option<u64> = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok());
         let mut started = None;
         if rule == RULE_1VS1 || rule == RULE_3VS3 {
             let multi = rule == RULE_3VS3;
@@ -829,7 +829,7 @@ impl GameServer {
                     ups: [0; 3],
                     wild_items: None,
                 };
-                let w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), time::now_micros(), p));
+                let w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), time::now_micros(), p));
                 let id = st.new_id();
                 st.duels.insert(
                     id,
@@ -889,7 +889,7 @@ impl GameServer {
                     ups: [0; 3],
                     wild_items: duel_load::wild_items(pool, cpu).await?,
                 };
-                let w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), time::now_micros(), p));
+                let w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), time::now_micros(), p));
                 let id = st.new_id();
                 st.duels.insert(
                     id,

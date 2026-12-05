@@ -9,6 +9,8 @@ const M: usize = 397;
 pub struct RubyRandom {
     mt: [u32; N],
     i: usize,
+    /// Draw from the process generator (`Kernel#rand`) instead of this state.
+    shared: bool,
 }
 
 impl RubyRandom {
@@ -23,7 +25,7 @@ impl RubyRandom {
         if key.is_empty() {
             key.push(0);
         }
-        let mut r = Self { mt: [0; N], i: N };
+        let mut r = Self { mt: [0; N], i: N, shared: false };
         // Ruby 2.7's rand_init seeds a one-word key with init_genrand.
         if key.len() == 1 {
             r.init_genrand(key[0]);
@@ -87,6 +89,9 @@ impl RubyRandom {
     }
 
     pub fn genrand_int32(&mut self) -> u32 {
+        if self.shared {
+            return kernel().as_mut().unwrap().genrand_int32();
+        }
         if self.i >= N {
             self.next_state();
         }
@@ -176,10 +181,10 @@ mod tests {
     }
 }
 
-/// The process generator behind `Kernel#rand` outside duels. With the test aid
-/// `UNLIGHT_KERNEL_SRAND=N` every received command starts it over from seed N
-/// (the twin of `srand(N)` before each command of the original's `do_command`,
-/// tools/compare/kernel-srand), otherwise it is the thread generator.
+/// The process generator behind `Kernel#rand`, shared by the duels. With the
+/// test aid `UNLIGHT_KERNEL_SRAND=N` every received command starts it over from
+/// seed N (the twin of `srand(N)` before each command of the original's
+/// `do_command`, tools/compare/kernel-srand), otherwise it is seeded randomly.
 static KERNEL: std::sync::Mutex<Option<RubyRandom>> = std::sync::Mutex::new(None);
 
 /// Reseed at a received command when `UNLIGHT_KERNEL_SRAND` is set.
@@ -195,10 +200,33 @@ pub fn kernel_srand(n: u64) {
     *KERNEL.lock().unwrap() = Some(RubyRandom::new(n));
 }
 
+/// The process generator, randomly seeded at first use like Ruby's default
+/// `Random` at start.
+fn kernel() -> std::sync::MutexGuard<'static, Option<RubyRandom>> {
+    let mut k = KERNEL.lock().unwrap();
+    if k.is_none() {
+        *k = Some(RubyRandom::new(rand::random()));
+    }
+    k
+}
+
+/// The generator of a new duel. The original's duels draw from the one
+/// process `Kernel#rand` (`rand`, `shuffle`, `sample`), together with every
+/// other draw of the server and every other duel of the process, so a duel
+/// shares the process generator; `seed` (UNLIGHT_DUEL_SEED and the like, test
+/// aids) gives the duel its own.
+pub fn duel_rng(seed: Option<u64>) -> RubyRandom {
+    match seed {
+        Some(s) => RubyRandom::new(s),
+        None => {
+            let mut r = RubyRandom::new(0);
+            r.shared = true;
+            r
+        }
+    }
+}
+
 /// `Kernel#rand(n)` for a positive integer n.
 pub fn kernel_below(n: u64) -> u64 {
-    match KERNEL.lock().unwrap().as_mut() {
-        Some(r) => r.below(n),
-        None => rand::Rng::gen_range(&mut rand::thread_rng(), 0..n),
-    }
+    kernel().as_mut().unwrap().below(n)
 }

@@ -10,3 +10,17 @@
 - 時間欄位用固定時刻寫入兩邊，避免兩次寫入相差一秒造成假差異。
 
 2026-12-04 種子 1（2 案）、3（40 案）：全部一致。
+
+## Concurrent boss duels (clock stage)
+
+`concboss.sh TAG [DATA_ID] [HP_DONE]` on the clock stage (`clock/stage.sh`): cq and cq2 fight the same boss at once
+(profound 990), through `clock/conc.sh`. `BSEND=` runs cq alone; `QSQL` adds SQL first (e.g. `update chara_cards set
+ap=60, dp=60 where id in (1,21,31)` to reach the kill; undo it afterwards); `TURN`, `WAIT`, `PTO` (probe timeout),
+`DELAY_B`, `REALCLK=1`. It flushes both memcached (Ruby's port is MEMCACHE_CONFIG in cr db_config.rb: a stale Ruby
+CharaCard cache looks like a backend difference).
+
+Found: the original's duels draw from the one process `Kernel#rand`, shared with every other duel and every other
+draw; Rust gave each duel its own generator. Now `rule::rng::duel_rng` shares the process generator (a seed from
+UNLIGHT_DUEL_SEED still gives a duel its own). 2026-12-05: cq alone (with and without the kill) identical; two
+players to the kill identical when both sides' 1 s AI timer phase puts cq2's turns on the same tick offset
+(DELAY_B=0.9 run). Otherwise the numbers differ only because the AI tick phase differs between the two servers.

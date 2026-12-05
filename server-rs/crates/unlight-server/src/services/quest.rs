@@ -20,7 +20,7 @@ use crate::db::achievement::AchEvent;
 use crate::db::duel_load;
 use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, RULE_3VS3};
 use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_WIN};
-use crate::rule::{Master, Obj, RubyRandom, World, V};
+use crate::rule::{Master, Obj, World, V};
 use crate::db::live_avatar::{n, ruby_index, LiveAvatar};
 use crate::db::live_avatar_items::{WorldReward, SHOP_ITEM};
 use crate::db::live_avatar_quest::{self as q, QuestEvent, QuestInv};
@@ -423,15 +423,15 @@ impl QuestServer {
         // Ruby's Kernel#rand is seeded at process start; UNLIGHT_DUEL_SEED pins it for comparisons.
         // A comma list gives one seed per quest duel in start order (the last one repeats).
         static SEEDED_DUELS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let seed = std::env::var("UNLIGHT_DUEL_SEED")
+        let seed: Option<u64> = std::env::var("UNLIGHT_DUEL_SEED")
             .ok()
             .and_then(|s| {
                 let list: Vec<&str> = s.split(',').collect();
                 let n = SEEDED_DUELS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 list.get(n).or(list.last()).and_then(|v| v.trim().parse().ok())
             })
-            .unwrap_or_else(rand::random);
-        let mut w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), crate::time::now_micros(), p));
+            ;
+        let mut w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), crate::time::now_micros(), p));
         // do_determine_session
         let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let map_id = quest.quest_map_id;

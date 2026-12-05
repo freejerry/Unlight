@@ -29,7 +29,7 @@ use crate::net::{ConnCtx, Service};
 use crate::ticks;
 use crate::rule::duel::{AiType, DuelParams, RESULT_LOSE, RESULT_WIN};
 use crate::rule::event::Listener;
-use crate::rule::{Master, Obj, RubyRandom, World, V};
+use crate::rule::{Master, Obj, World, V};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 use crate::time;
 
@@ -760,8 +760,8 @@ impl RaidServer {
             wild_items: None,
         };
         // Ruby's Kernel#rand is seeded at process start; UNLIGHT_DUEL_SEED pins it for comparisons.
-        let seed = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(rand::random);
-        let mut w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), time::now_micros(), p));
+        let seed: Option<u64> = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok());
+        let mut w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), time::now_micros(), p));
         // The boss's states run by the clock, not by the turn.
         for c in &mut w.charas[1] {
             c.status_update = false;
