@@ -85,7 +85,7 @@ def native_lobby(browser, origin, name, password):
     return page, stage
 
 
-def flash_lobby(browser, origin, name, password, path):
+def flash_lobby(browser, origin, name, password, path, clicks=()):
     context = browser.new_context(viewport={"width": 900, "height": 760}, service_workers="block")
     page = context.new_page()
     cf.cb.route_original_debug_bridge(page, origin)
@@ -101,6 +101,8 @@ def flash_lobby(browser, origin, name, password, path):
     page.keyboard.type(password, delay=60)
     cf.at(page, 614, 154, 35000)
     cf.at(page, 380, 540, 3000)  # news OK
+    for x, y, wait in clicks:
+        cf.at(page, x, y, wait)
     page.mouse.move(5, 5)
     page.wait_for_timeout(6000)
     page.screenshot(path=str(path), clip={"x": cf.STAGE_X, "y": cf.STAGE_Y, "width": 780, "height": 680})

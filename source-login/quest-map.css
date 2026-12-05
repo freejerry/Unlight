@@ -472,7 +472,8 @@
   left: -20px;
   width: 60px;
   color: #ff1010;
-  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  /* QuestClearGauge._numLabel: GlowFilter(0x000000, 1, 4, 4, 3, 1), the same stack as the detail heading. */
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
   font: 24px/30px "Bradley Gratis", Georgia, serif;
   letter-spacing: 2px;
   text-align: center;
