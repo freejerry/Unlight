@@ -244,12 +244,15 @@
   text-shadow: 0 0 2px #111;
 }
 
-#lobby-match-battle-point { top: 450px; }
-#lobby-match-battle-record { top: 487px; }
+/* AvatarArea puts these Text fields at (380,450/487) and the cost at (486,522); against a 2026-12-05 Flash capture the
+   Bradley glyphs land 1px right and 1px higher than the CSS line box places them (the cost 2px right). */
+#lobby-match-battle-point { top: 450px; translate: 1px -1px; }
+#lobby-match-battle-record { top: 487px; translate: 1px -1px; }
 
 #lobby-match-deck-cost {
   left: 486px;
   top: 522px;
+  translate: 2px -1px;
   font-size: 16px;
   line-height: 18px;
   text-shadow: 0 0 2px #000;
