@@ -4,7 +4,6 @@
 //! the order of the questions are kept.
 
 use chrono::{Duration, NaiveDateTime};
-use rand::Rng;
 use sqlx::SqlitePool;
 
 use crate::db::achievement::ruby_to_i;
