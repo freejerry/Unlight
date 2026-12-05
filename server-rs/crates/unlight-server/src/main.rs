@@ -76,6 +76,8 @@ async fn main() -> anyhow::Result<()> {
         db::create_schema(&db::connect(&args.db).await?).await?;
     }
     let pool = db::connect_server(&args.db).await?;
+    // `EM.set_descriptor_table_size(10000)` before `EM.run` in every server's entry file.
+    unlight_server::net::set_rlimit_nofile(10000);
     // The cache every model shares (memcached in the original).
     db::cache::ensure(&pool).await?;
     db::cache::flush_all(&pool).await?;

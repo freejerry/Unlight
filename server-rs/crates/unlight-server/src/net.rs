@@ -62,6 +62,23 @@ pub fn request_stop(how: Stop) {
     let _ = stop_channel().send(how);
 }
 
+/// EventMachine 1.2.7 `EventMachine_t::SetRlimitNofile`: the soft RLIMIT_NOFILE becomes `n` (lowered too, when
+/// it was higher), the hard limit is raised to `n` when below it; a refused `setrlimit` (no privilege) changes nothing.
+pub fn set_rlimit_nofile(n: u64) {
+    #[cfg(unix)]
+    unsafe {
+        let mut rl = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut rl) != 0 {
+            return;
+        }
+        rl.rlim_cur = n as libc::rlim_t;
+        if (n as libc::rlim_t) > rl.rlim_max {
+            rl.rlim_max = n as libc::rlim_t;
+        }
+        let _ = libc::setrlimit(libc::RLIMIT_NOFILE, &rl);
+    }
+}
+
 /// Wait for SIGTERM or SIGINT and stop the servers the way the original does.
 pub fn spawn_signal_watch() {
     tokio::spawn(async {
