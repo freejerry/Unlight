@@ -2875,6 +2875,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait, audience: matchPlay?.audience === true,
+    loadActionCards: actionCards,
     holdCardUse({ sequence, turn, exchangeKey }) {
       return latest?.extraDeckRebuilds?.some(step => step.turn === turn && step.exchangeKey === exchangeKey
         && step.useSequence === sequence && step.sequence > extraDeckRebuildSequence);

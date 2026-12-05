@@ -141,6 +141,62 @@ test('a spectator drops follow the host hand positions and return on removal', a
   assert.deepEqual([play.snapshot.hand.length, play.snapshot.moveTable.length], [6, 0]);
 });
 
+test('original Watch SC54 opens and removes only the last host drop without a card catalog', async t => {
+  installCatalog(t); // The fixture supplies roster HP without an action-card catalog.
+  const { trace } = JSON.parse(readFileSync(new URL('./fixtures/watch-event-card-use.json', import.meta.url), 'utf8'));
+  const { play, receive } = watchPeer(t, watchOpening(trace));
+  const replay = trace.slice(trace.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  let hostUse = false;
+  let guestUse = false;
+  for (const line of replay) {
+    const before = play.snapshot.exchange;
+    receive(line);
+    await settle();
+    const { exchange, phase, usedCards } = play.snapshot;
+    assert.notEqual(phase, 'uncertain', line);
+    assert.notEqual(exchange?.phase, 'uncertain', line);
+    if (line === 'SC 00360100000595') {
+      const beforeIds = before.battleTable.map(({ id }) => id);
+      assert.equal(beforeIds.length, 3);
+      const receipt = usedCards.at(-1);
+      assert.deepEqual([receipt.turn, receipt.exchangeKey, receipt.id, receipt.revealedId],
+        [1, '1:1', beforeIds.at(-1), 1429]);
+      assert.deepEqual(exchange.battleTable.map(({ id }) => id), beforeIds.slice(0, -1));
+      assert.ok(!play.snapshot.hand.some(({ id }) => id === beforeIds.at(-1)));
+      assert.ok(exchange.battleTable.every(({ id }) => id < 0), 'the other drops stay covered until the shared reveal');
+      hostUse = true;
+    } else if (line === 'SC 00360000000596') {
+      assert.equal(exchange.opponentTableCount, before.opponentTableCount - 1);
+      guestUse = true;
+    }
+  }
+  assert.equal(hostUse, true);
+  assert.equal(guestUse, true);
+  assert.deepEqual([play.snapshot.turn, play.snapshot.phase], [2, 'move']);
+});
+
+test('a watched host Chance draw follows its own revealed card in the active exchange', async t => {
+  installCatalog(t);
+  const { trace } = JSON.parse(readFileSync(new URL('./fixtures/watch-event-card-use.json', import.meta.url), 'utf8'));
+  const { play, receive } = watchPeer(t, watchOpening(trace));
+  const replay = trace.slice(trace.indexOf('CS 0005') + 1, trace.indexOf('SC 00360100000595'));
+  for (const line of replay) if (line.startsWith('SC ')) receive(line);
+  const handCount = play.snapshot.hand.length;
+
+  // Replace the captured host's immediate use with a Chance 1 use and its one masked draw (Watch SC72).
+  receive('SC 00360100000343');
+  receive('SC 00480100000001300000000000000001');
+  await settle();
+  const { exchange, hand, usedCards, extraDeals } = play.snapshot;
+  const use = usedCards.at(-1);
+  const deal = extraDeals.at(-1);
+  assert.deepEqual([exchange.phase, use.revealedId, deal.exchangeKey, deal.useSequence, deal.usedCardId],
+    ['attack', 835, '1:1', use.sequence, 835]);
+  assert.equal(hand.length, handCount + 1);
+  assert.deepEqual(deal.cards, [{ id: hand.at(-1).id, up: false }]);
+  assert.ok(hand.at(-1).id < 0, 'the drawn card stays masked');
+});
+
 test('WatchServer abort and room-out end the replay', async t => {
   installCatalog(t);
   const opening = watchOpening(watchFromStart);
@@ -255,6 +311,13 @@ test('a join restated in a phase without a drop table holds until the next turn'
   assert.deepEqual([play.snapshot.turn, play.snapshot.phase, play.snapshot.exchange], [3, 'preparing', null]);
   assert.deepEqual([play.snapshot.audienceHold, play.snapshot.hand.length, play.snapshot.opponentHandCount,
     play.snapshot.deckReset.count], [true, 6, 6, 27]);
+  // The host's late drops and a use alter the restated table without playing an offstage sweep.
+  const [kept, used] = play.snapshot.hand;
+  for (const line of ['SC 0024010000000000', 'SC 0024010000000000',
+    'SC 00360100000595', 'SC 0025010000000000']) receive(line);
+  assert.deepEqual(play.snapshot.usedCards, []);
+  assert.ok(play.snapshot.hand.some(({ id }) => id === kept.id));
+  assert.ok(!play.snapshot.hand.some(({ id }) => id === used.id));
   // SC55 spends the tables; turn 4 then deals two actions and one event to each side.
   for (const line of ['SC 001a000000000000000000000000000000000000', 'SC 001f0102', 'SC 000e04',
     refill('000f', '0,0', 1), refill('0010', '0', 1), 'SC 0011']) receive(line);
@@ -263,7 +326,7 @@ test('a join restated in a phase without a drop table holds until the next turn'
   assert.deepEqual([snapshot.turn, snapshot.phase, snapshot.startDistance], [4, 'move', 2]);
   assert.equal(snapshot.audienceHold, false);
   assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
-    [9, 1, 8]);
+    [8, 1, 8]);
 });
 
 test('a 3vs3 spectator joining during a dead character change takes the masked rosters and each change from SC42', async t => {

@@ -780,7 +780,7 @@ Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰�
 
 實跑：`capture_match_3v3.py --scenario finish --aggressive --rule 0 --host-roster 48 --host-events 38,40,61,59,62 --guest-roster 30 --guest-events 46,37,39,105,38,59`（`match-3v3-fixture.rb` 的第 6 個參數把事件卡裝進第一名角色的槽）。原版 Ruby 對戰 10 回合完賽，兩端共收到 11 次 Game `SC54`（#943、#961、#962、#979、#997、#1123、#1429、#1430、#1465、#1483、#3564）與 2 次 `SC55`，全程沒有進入無法確認，兩端都完成結算。`SC88`／`SC90` 只有單元測試（`check_game_duel.mjs` 注入 Game 58／59／60），尚未遇到會發出它們的實戰技能。
 
-尚未處理：卡片目錄尚未載入就被使用的事件卡仍會進入無法確認。
+觀戰端的房主牌由 WatchServer 遮住牌號，只有消耗通知 `SC54` 帶公開的實體 ID。原版 `Duel.useActionCard` 與 `AudienceHand.openEventCardsHandler` 翻開桌上最後一張牌，再把這張牌掃走。新版按這個順序處理，其他桌牌維持蓋牌。牌面目錄無法取得時跳過牌面貼圖，通知仍會移除蓋牌並繼續對局。用原版 Ruby 015d92e 錄下 `#1429` 與 `#1430` 在第一回合同一組攻防的 `SC54`，納入 `check_watch_duel.mjs`，驗證兩側桌牌張數與第二回合開始。
 
 ### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
 

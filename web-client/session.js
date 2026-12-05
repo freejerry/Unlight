@@ -3454,10 +3454,28 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       throw new SessionError('protocol');
     }
     table.splice(index, 1);
-    const receipt = Object.freeze({ sequence: ++handDiscardSequence, id, turn, exchangeKey, ...(kind ? { kind } : {}) });
+    return recordEventCardUse({ id, exchangeKey, ...(kind ? { kind } : {}) });
+  }
+
+  function recordEventCardUse(fields) {
+    const receipt = Object.freeze({ sequence: ++handDiscardSequence, turn, ...fields });
     usedCards.push(receipt);
     if (usedCards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) usedCards.shift();
     return receipt;
+  }
+
+  function consumeAudienceEventCard(revealedId) {
+    // Duel.useActionCard calls AudienceHand.openEventCardsHandler on the last face-down drop. The Watch SC supplies
+    // its public face; the placeholder held by the spectator has never had a catalog ID.
+    const combat = phase === 'moved' && exchange?.playerAttacks != null && exchange.phase !== 'complete';
+    const moving = ['move', 'committing', 'settling'].includes(phase);
+    const table = combat ? exchange.battleTable : moving ? moveTable : audienceJoin?.playerTable;
+    const card = table?.pop();
+    // During a held late join the restated table is bookkeeping only. Do not queue a sweep for a table offstage.
+    if (!card || (!combat && !moving)) return false;
+    const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
+    recordEventCardUse({ id: card.id, exchangeKey, revealedId });
+    return true;
   }
 
   function currentPlayerChance() {
@@ -3536,11 +3554,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) return false;
     const { player, cards, opponentDrawCount } = unmask(readQuestChanceDealReply(reply, masked));
     if (audience && player) {
-      // A spectator never placed the host's Chance card; its draw is masked like any other.
+      // The host's draw is masked too. Link it to the preceding public use so it follows the reveal and sweep.
+      const exchangeKey = phase === 'moved' && exchange?.playerAttacks != null ? `${turn}:${exchange.index}` : null;
+      const lastUse = usedCards.at(-1);
+      const use = lastUse?.turn === turn && lastUse.exchangeKey === exchangeKey && questChanceLimit(lastUse.revealedId) > 0
+        ? lastUse : null;
       hand?.push(...cards);
-      extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn, exchangeKey: null,
-        cards: freezeCards(cards), opponentDrawCount: 0, opponentCountBefore: opponentHeldCount, useSequence: null,
-        usedCardId: null }));
+      extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn, exchangeKey,
+        cards: freezeCards(cards), opponentDrawCount: 0, opponentCountBefore: opponentHeldCount,
+        useSequence: use?.sequence ?? null, usedCardId: use?.revealedId ?? null }));
       if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
       return true;
     }
@@ -5387,6 +5409,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
               } else if (reply.command === QUEST_TABLE_DISCARD_REPLY) {
                 // Entrant#discard_table: Duel.discardTable sweeps that one card off the player's table (SWEEP_PLAYER).
                 try { combatChanged = Boolean(consumeEventCard(id, 'table-discard', true)); } catch { uncertain(); }
+              } else if (audience) {
+                combatChanged = consumeAudienceEventCard(id);
               } else if (eventCards.get(id) === 'recovery') {
                 combatChanged = Boolean(consumeEventCard(id));
               } else if (eventCards.get(id) === 'chance') {

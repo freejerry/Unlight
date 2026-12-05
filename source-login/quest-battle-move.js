@@ -330,7 +330,7 @@ export function createCoveredOpponentCards(hands, signal) {
 export function createQuestBattleMove({
   battle, scene, readBattle = () => scene?.snapshot?.adventure?.battle,
   encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
-  beforeCardUse, holdCardUse, audience = false,
+  beforeCardUse, holdCardUse, loadActionCards, audience = false,
 }) {
   const cards = new Map();
   const buttons = new Map();
@@ -614,11 +614,32 @@ export function createQuestBattleMove({
     }
   }
 
+  async function revealAudienceEventCard({ node, primary }, revealedId) {
+    // AudienceHand opens only the last drop. The art lookup is presentation-only, and cannot hold the Watch replay.
+    const lookupSignal = AbortSignal.any([signal, AbortSignal.timeout(300)]);
+    const definitions = await loadActionCards([revealedId], lookupSignal);
+    if (!live()) return;
+    const definition = definitions.get(revealedId);
+    const canvas = document.createElement('canvas');
+    const painted = definition && await renderActionCard(canvas, definition, { signal }).catch(() => false);
+    if (!live()) return;
+    playQuestBattleEffect('reveal', signal);
+    const back = primary.firstElementChild;
+    if (painted && back) await animate(back, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
+    if (!live()) return;
+    if (painted) {
+      node.dataset.revealedEventCardId = String(revealedId);
+      primary.replaceChildren(canvas);
+      await animate(canvas, [{ scale: '.02 1' }, { scale: '1 1' }], 50, signal);
+    } else if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await wait(100, signal);
+    if (live() && !matchMedia('(prefers-reduced-motion: reduce)').matches) await wait(300, signal);
+  }
+
   function discardCards(discards, used = false) {
     if (!drawn || (!combat && !moveEnabled)) return;
     const kind = used ? 'uses' : 'discards';
     for (const receipt of discards ?? []) {
-      const { sequence, id, turn: receiptTurn, exchangeKey: receiptExchange } = receipt;
+      const { sequence, id, revealedId, turn: receiptTurn, exchangeKey: receiptExchange } = receipt;
       if (sequence <= removalSequence[kind] || receiptTurn !== turn || receiptExchange !== (combat ? exchangeKey : null)) continue;
       const card = cards.get(id);
       if (!card) {
@@ -627,7 +648,7 @@ export function createQuestBattleMove({
       }
       const { node, primary, rotate } = card;
       const from = used ? hands.playerTable : hands.player;
-      if (used && receipt.kind === 'chance' && node.parentNode === hands.player) {
+      if (used && (receipt.kind === 'chance' || revealedId) && node.parentNode === hands.player) {
         // A single presentation update can contain both the confirmed placement and use.
         const placed = Array.from(from.children).flatMap(child => {
           const entry = cards.get(Number(child.dataset.cardId))?.entry;
@@ -656,7 +677,9 @@ export function createQuestBattleMove({
       from.dataset.count = String(from.children.length);
       cards.delete(id);
       const options = { signal, live, animate, wait };
-      const throwCard = used ? Promise.all([card.placement, beforeCardUse?.(receipt)]).then(() => {
+      const throwCard = used ? Promise.all([card.placement, beforeCardUse?.(receipt)]).then(async () => {
+        if (!live()) return;
+        if (revealedId) await revealAudienceEventCard(card, revealedId);
         if (!live()) return;
         playQuestBattleEffect('event-card', signal);
         return throwQuestCard(node, index, options);
