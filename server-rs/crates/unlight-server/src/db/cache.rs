@@ -42,7 +42,7 @@ fn server() -> Option<&'static str> {
 /// (`up!`) clears the count. `Client#perform` retries an operation after a
 /// failure until the server is down or the operation succeeds.
 mod mc {
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, SystemTime};
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -52,7 +52,8 @@ mod mc {
     struct Server {
         sock: Option<TcpStream>,
         fail_count: u32,
-        last_down_at: Option<Instant>,
+        /// `@last_down_at = Time.now`: the wall clock.
+        last_down_at: Option<SystemTime>,
     }
 
     static SERVER: Mutex<Server> = Mutex::const_new(Server { sock: None, fail_count: 0, last_down_at: None });
@@ -111,7 +112,7 @@ mod mc {
             self.fail_count += 1;
             self.sock = None;
             if self.fail_count >= SOCKET_MAX_FAILURES {
-                self.last_down_at = Some(Instant::now());
+                self.last_down_at = Some(SystemTime::now());
             } else {
                 tokio::time::sleep(SOCKET_FAILURE_DELAY).await;
             }
@@ -123,7 +124,7 @@ mod mc {
             if self.sock.is_some() {
                 return true;
             }
-            if self.last_down_at.is_some_and(|t| t + DOWN_RETRY_DELAY >= Instant::now()) {
+            if self.last_down_at.is_some_and(|t| t + DOWN_RETRY_DELAY >= SystemTime::now()) {
                 return false;
             }
             let r: anyhow::Result<TcpStream> = async {

@@ -30,7 +30,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use chrono::Timelike;
 use serde_json::json;
@@ -127,7 +127,8 @@ struct Side {
     reward: Option<(u64, usize)>,
     /// `@avatar.get_reward`.
     avatar_reward: Option<(u64, usize)>,
-    last_connect: Option<Instant>,
+    /// `@last_connect = Time.now`: the wall clock (a clock change moves it, as in Ruby).
+    last_connect: Option<chrono::DateTime<chrono::Utc>>,
     closed: bool,
 }
 
@@ -1441,7 +1442,7 @@ impl Service for GameServer {
                             watch: None,
                             reward: None,
                             avatar_reward: None,
-                            last_connect: Some(Instant::now()),
+                            last_connect: Some(chrono::Utc::now()),
                             closed: false,
                         },
                     );
@@ -1457,7 +1458,7 @@ impl Service for GameServer {
                 let mut st = self.st.lock().await;
                 match st.sides.get_mut(&ctx.id) {
                     Some(s) => {
-                        s.last_connect = Some(Instant::now());
+                        s.last_connect = Some(chrono::Utc::now());
                         send_to(&mut st, ctx.id, send::sc_keep_alive());
                     }
                     None => ctx.send(send::sc_keep_alive()),
@@ -1492,7 +1493,7 @@ impl Service for GameServer {
                         Some(_) => send_to(&mut st, ctx.id, send::sc_keep_alive()),
                         None => ctx.send(send::sc_keep_alive()),
                     }
-                    lc.is_none_or(|t| t.elapsed() > Duration::from_secs(GAME_CHECK_CONNECT_TIME_INTERVAL))
+                    lc.is_none_or(|t| t < chrono::Utc::now() - chrono::Duration::seconds(GAME_CHECK_CONNECT_TIME_INTERVAL as i64))
                 };
                 if stale {
                     tracing::info!("<UID:{}>GameServer: [unbind] last_connect", conn.session.uid);

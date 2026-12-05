@@ -296,7 +296,8 @@ pub struct MatchServer {
 pub struct MatchConn {
     session: Session,
     avatar: Option<LiveAvatar>,
-    last_connect: Option<std::time::Instant>,
+    /// `@last_connect = Time.now`: the wall clock (a clock change moves it, as in Ruby).
+    last_connect: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 async fn penalty(pool: &SqlitePool, uid: i64) -> anyhow::Result<bool> {
@@ -1670,7 +1671,7 @@ impl Service for MatchServer {
                     }
                     let id = conn.session.player.as_ref().unwrap().id;
                     self.online.regist(ctx, id);
-                    conn.last_connect = Some(std::time::Instant::now());
+                    conn.last_connect = Some(chrono::Utc::now());
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                     self.do_login(conn, ctx).await?;
                 }
@@ -1690,7 +1691,7 @@ impl Service for MatchServer {
                     }
                     None => ctx.send(send::sc_keep_alive()),
                 }
-                conn.last_connect = Some(std::time::Instant::now());
+                conn.last_connect = Some(chrono::Utc::now());
                 tracing::info!("<UID:{uid}> MatchServer : KeepAlive!");
             }
             Request::CsAchievementClearCheck => {
@@ -1727,7 +1728,7 @@ impl Service for MatchServer {
                 ctx.send(send::sc_keep_alive());
                 let stale = conn
                     .last_connect
-                    .is_none_or(|t| t.elapsed() > Duration::from_secs(GAME_CHECK_CONNECT_TIME_INTERVAL));
+                    .is_none_or(|t| t < chrono::Utc::now() - chrono::Duration::seconds(GAME_CHECK_CONNECT_TIME_INTERVAL as i64));
                 if stale {
                     tracing::info!("<UID:{}>MatchServer: [unbind] last_connect", conn.session.uid);
                     self.unbind(conn, ctx).await;
