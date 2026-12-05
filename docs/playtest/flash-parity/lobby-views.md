@@ -251,6 +251,8 @@
 - 搜尋以三至十二個 UTF-16 碼元為限，使用 Enter 或按鈕。非空短名稱顯示 `Error` 和「最少需要3個字」，不送封包。有效搜尋由 Data `CS15` 與 `SC26` 確認同伺服器的角色名稱前綴，收到結果後維持原版的一秒等候，再更新名單。無結果清單清空。好友、等待及封鎖分頁顯示原版「邀請」與「邀請Code」，搜尋時兩者收起。關閉會觸發 Lobby `CS35(true)` 成就檢查。[搜尋控制器](../../../app/client/src/view/FriendListView.as#L377) · [原版搜尋限制](../../../app/server/src/controller/data_controller.rb#L152) · [關閉行為](../../../app/client/src/view/FriendListView.as#L319)
 - **已實跑。** 原版與新版均驗證 10+1 分頁、等待與封鎖的兩個方向、空清單、短名稱、同服搜尋及設定。原 `SC26` 回傳角色 ID 20、19，原版畫面依序呈現 19、20，新版沿用該畫面次序。鼠標點選後的橙字皮膚跨設定保留。關閉時檢查成就，瀏覽前後關係列一致。[原版搜尋物件迭代](../../../app/client/src/view/scene/common/FriendListContainer.as#L514) · [並排截圖及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-friend-live/README.md)
 
+- **游標與按鈕狀態（2026-12-05）。** 以 [friend-fixture.rb](../../../tools/legacy-server/friend-fixture.rb) 種 12 位好友，在兩版逐點比對游標。原版好友卡的「送信」接 `clickMail`，在 `FRIEND_MAIL_ON` 下只寫紀錄；左上「邀請」（`_inviteButton`）沒有點擊處理。兩者仍是可用的 SimpleButton，會顯示手形和懸停、按下外框，按了沒有反應。新版原本停用這兩顆，現在改為可懸停但不動作。刪除鈕只在滑入卡片時出現，從卡片內移過去時兩版相同；從卡片外直接落在右上角時，原版卡片在該處沒有點擊區，新版仍會先觸發卡片懸停。首次開窗時原版名稱 Label（卡片 y100–128）先疊在按鈕上方，按鈕頂端約 6px 顯示箭頭；換頁或換分頁重新呼叫 `setStatus` 後，按鈕會回到最上層，新版依照之後的狀態。 [送信處理](../../../app/client/src/view/scene/common/FriendListContainer.as#L1401) · [邀請按鈕](../../../app/client/src/view/FriendListView.as#L365) · [刪除鈕出現時機](../../../app/client/src/view/scene/common/FriendListContainer.as#L1181)
+
 #### 好友定時刷新與邀請碼
 
 - 好友窗開啟時即檢查一次，開著時每 300 秒再檢查。距本次登入上一輪啟動刷新超過 300 秒時，等三秒後讀取當時的分類及頁次。搜尋分頁略過刷新。新版接收已認證 Data 的 `CS8`／`SC12`，收到正確分類與頁次前保留原名單。大廳與設定共用同一登入的刷新時間。原版關閉時停止週期計時。新版也取消已排程的讀取，避免關窗後才送出查詢。[原版計時及開關](../../../app/client/src/view/FriendListView.as#L249) · [原版讀取分頁](../../../app/client/src/model/FriendLink.as#L175) · [新版好友窗](../../../source-login/lobby-friend.js)

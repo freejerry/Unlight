@@ -132,7 +132,6 @@ function addCard(parent, row, index, grid, source, wording, present) {
   if (label && source.action) {
     const action = artButton(card, null, label, source.action);
     action.classList.add('lobby-friend-card-action');
-    action.disabled = true;
     buttonText(action, label, source.actionText, source.action.hit);
     if (presenting) {
       action.dataset.friendAction = 'present';
@@ -141,6 +140,9 @@ function addCard(parent, row, index, grid, source, wording, present) {
       action.dataset.friendAction = row.status === 1 ? 'accept' : 'apply';
       actions.push(action);
     }
+    // FriendListContainer gives a friend's 送信 FriendButton clickMail, which only traces under
+    // CONFIG::FRIEND_MAIL_ON: the SimpleButton stays live (hand cursor, over/down skins) and does nothing.
+    action.disabled = Boolean(action.dataset.friendAction);
   }
   if (source.remove && !present) {
     const label = row.status === 7 ? wording.block ?? '封鎖' : row.status === 3 ? wording.unblock : wording.delete;
@@ -250,7 +252,9 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       if (!invite) continue;
       const button = artButton(panel, id, invite.label, invite.button);
       button.classList.add('lobby-friend-invite');
-      button.disabled = true;
+      // FriendListView never gives _inviteButton a click handler, so the SNS 邀請 button is live but inert;
+      // _inviteButton2 opens NewInvitePanel once the player id is known.
+      button.disabled = id === 'invite-code';
       buttonText(button, invite.label, invite.buttonText, invite.button.hit);
       invites.push(button);
       if (id === 'invite-code') inviteCodeTrigger = button;
