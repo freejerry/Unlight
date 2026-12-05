@@ -574,8 +574,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
 
-#login-alert:is([data-kind="lobby-deck-combine-rejected"], [data-kind="lobby-deck-duplicate-character"]) #login-alert-title { translate: 0 -2px; }
-#login-alert:is([data-kind="lobby-deck-combine-rejected"], [data-kind="lobby-deck-duplicate-character"]) .login-alert-body { padding-block-start: 9px; }
+/* Measured with the message line top at y47, 1px under the centred default. */
+#login-alert:is([data-kind="lobby-deck-combine-rejected"], [data-kind="lobby-deck-duplicate-character"]) .login-alert-body { padding-block-start: 2px; }
 
 #login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
     [data-kind="lobby-deck-combine-level-parameter-notice"]) {
@@ -622,12 +622,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
 
-#login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) #login-alert-title {
-  padding-block-start: 2px;
-}
-
 #login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) .login-alert-body {
-  padding-block-start: 9px;
+  padding-block-start: 2px;
   font-family: 'Unlight Card Description Mincho', 'Noto Serif TC', serif;
 }
 
