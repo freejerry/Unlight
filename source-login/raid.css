@@ -191,6 +191,9 @@
   pointer-events: auto;
 }
 #lobby-raid .raid-map { pointer-events: auto; }
+#lobby-raid .raid-map-hover-hit { position: absolute; cursor: pointer; }
+#lobby-raid .raid-map-hover-art { visibility: hidden; }
+#lobby-raid .raid-map-hover-hit:hover + .raid-map-hover-art { visibility: visible; }
 
 #lobby-raid .raid-mini-info { position: absolute; z-index: 18; width: 128px; height: 48px; pointer-events: none; }
 #lobby-raid .raid-mini-info > * { position: absolute; }

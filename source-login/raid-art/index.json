@@ -222,6 +222,21 @@
         "height": 64
       }
     },
+    "map": {
+      "hit": [
+        8.0,
+        448.0,
+        28.0,
+        28.0
+      ],
+      "over": {
+        "file": "map-over.png",
+        "x": 0.0,
+        "y": 124.0,
+        "width": 760,
+        "height": 356
+      }
+    },
     "listBack": {
       "hit": [
         657.0,
@@ -2167,6 +2182,26 @@
       "sourceFrame": 1,
       "sourceDepths": [
         1
+      ]
+    },
+    "map-over.png": {
+      "source": "data/image/raid/raid_map_ch.swf",
+      "sourceSha256": "50f71f185217519bdfa2349b637a1d368f8de1a9d1dd64eccf8fb07705f2e47a",
+      "sha256": "1c393bb95ff52bce40025ff53f86ef915574cf710b94ef381364846bb9ee04cd",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ],
+      "sourceButton": 6,
+      "sourceStates": [
+        "over",
+        "down"
       ]
     },
     "list.png": {

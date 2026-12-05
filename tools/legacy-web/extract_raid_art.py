@@ -181,6 +181,21 @@ def extract(assets, output, swfdump):
     _, placed = next(timeline(world.root))
     plate, = (node for node in placed if 'name' not in node)
     layers['map'] = capture('map.png', 'map', [plate], sourceFrame=1, sourceDepths=[int(plate['depth'])])
+
+    # The unnamed map SimpleButton has a small hit rectangle above Chat and an added bitmap on over/down.
+    map_hit = button_hit(world, plate)
+    map_up = button_records(world, plate, 'up')
+    map_over = button_records(world, plate, 'over')
+    if (world.original_id(plate) != 6 or plate['matrix'] != 't0,640' or map_hit != [8, 448, 28, 28]
+            or map_over != button_records(world, plate, 'down') or map_over[:1] != map_up):
+        raise ValueError('Unexpected original Raid map button')
+    overlay, = map_over[1:]
+    if world.original_id(overlay) != 4 or overlay['matrix'] != 't0,1840':
+        raise ValueError('Unexpected original Raid map hover overlay')
+    buttons['map'] = dict(hit=map_hit, over=capture(
+        'map-over.png', 'map', [overlay | dict(matrix='t0,2480')], sourceFrame=1,
+        sourceDepths=[int(plate['depth'])], sourceButton=world.original_id(plate), sourceStates=['over', 'down'],
+    ))
     regions = []
     for name in MAP_NAMES:
         node = world.instance(name)

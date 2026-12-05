@@ -1300,7 +1300,14 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     art = await response.json();
     if (lifetime.aborted) return;
     const { layers, buttons } = art;
-    get('.raid-map').append(sprite(document, layers.map));
+    // RaidMap's unnamed SimpleButton uses the map's ordinary unselect click handler.
+    const mapHit = document.createElement('span');
+    mapHit.className = 'raid-map-hover-hit';
+    mapHit.setAttribute('aria-hidden', 'true');
+    place(mapHit, buttons.map.hit);
+    const mapOverlay = sprite(document, buttons.map.over);
+    mapOverlay.classList.add('raid-map-hover-art');
+    mapWorld.append(sprite(document, layers.map), mapHit, mapOverlay);
     get('.raid-list-art').append(sprite(document, layers.list));
     get('.raid-floor').append(sprite(document, layers.floor));
     get('.raid-count-art').append(sprite(document, layers.count));
