@@ -350,6 +350,7 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 但 12 個服務各跑一次（玩家同時連著 Auth 與該服務）全部出現新的不同：兩份原版 `players` 該列 `state` 0、`logout_at` 是關機當下；Rust `state` 1、`logout_at` 留在快照的 2026-12-03。d5b57a22 時三套一致（`tsw1`）。
 - 原版過程：Auth 的 `exit_server` 在 trap 裡 `Player.auth_off_all` 丟 `ThreadError`，例外離開 `EM.run` 時 EventMachine 對還開著的連線呼叫 `unbind`；`AuthServer#unbind` 不在 trap 裡，`@player.auth_off`、`@player.logout` 都成功（`AUTH_SV13001.log` 有 `Player: Logout id:7`、`[online num] 0`、`Connection unbind`，沒有 `log writing failed`）。D24 的 `d24b.sh` 裡那些玩家關機時已經沒有連線，所以留下 1／2／3。
 - `dbdiff.py` 把 `players.state`／`logout_at` 當成時間或狀態欄位略過，這一項要看 `d24.sh` 印的那一列。
+- Game 也一樣（`termrun.sh term2p pvp /tmp/fz/pvp.db 10 100 102 104 106`，f92d3c13；`FZ_WATCH=1 … term3w … 11 100 102 104` 加觀戰者）：PvP 對戰中途 TERM，原版 `match_logs` 那一列 `state` 3、`turn_num` 1（`GameServer#unbind` → `logout` → `do_logout` 在 trap 外再跑一次，`abort_match` 成功），Rust `state` 1、`turn_num` 0。兩名對戰者與觀戰者的 `players` 也是上面的情形（原版 0 與關機時間，Rust 1 與舊時間）。對戰與觀戰串流三套相同。d5b57a22 時 `match_logs` 一致（當時 Rust 的差異是 D25）。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
@@ -502,6 +503,7 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 第十四輪（d5b57a22，之後 f92d3c13 重驗）：
 
 - 每個服務各自有玩家在線時對三套全部服務送 TERM（`termsweep.sh`，12 個服務：lobby、data、quest、chat、match、game、watch、raid、raid-chat、raid-data、raid-rank、global-chat）：d5b57a22 三套一致；f92d3c13 全部出現 D26。
+- PvP 對戰中有觀戰者時 TERM（`termrun.sh` 加 `FZ_WATCH=1`，3 組，f92d3c13）：串流三套相同，資料庫只有 D26（`match_logs` 與 `players`）。`termrun.sh` 現在會列出狀態不為 0 或有新登出時間的玩家（`players.txt`）。
 - 這一輪新增的工具：`termsweep.sh`。
 
 ## 沒有涵蓋
