@@ -72,6 +72,7 @@
 
 ### 最愛角色與大廳立繪
 
+- **全角色立繪對照（2026-12-05）。** `tools/legacy-web/capture_lobby_favorites.py` 把 `favorite-stands.json` 的 102 個角色（含復活角色 4001 起）逐一寫進隔離帳號的 `favorite_chara_id`，分別登入新版與 Ruffle 中的原版 Flash 拍大廳。立繪範圍（舞台 x 0–300、y 80–330）每個角色差超過 40 階的像素都是 0.71%，全落在 Flash 除錯版左上角的 `GCS[...]` 連線字樣上，立繪本身一致。
 - 原版最愛按鈕在持有的角色列 `(512,134)` 起，每列相隔 24 px。選中位置顯示原版靜態標記，未持有角色及怪物無可按的最愛入口。點擊立即送出 Lobby `CS43`，Ruby 保存 `avatars.favorite_chara_id` 後以 `SC63` 回傳同一 ID，這時才換標記。Back 只返回大廳。新版等待回覆時避免重複送出。 [Flash 清單與按鈕](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1619) · [Ruby 寫入](../../../app/server/src/model/avatar.rb#L4927) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-favorite/README.md)
 - 大廳從圖書館設定的最愛角色 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例維持牌組首位為古魯瓦爾多 #21，同時在最愛設定依序選取艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
 
