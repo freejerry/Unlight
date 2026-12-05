@@ -297,6 +297,11 @@ impl QuestServer {
                     if !duel_load::deck_card_ids(pool, cpu_deck).await?.is_empty() {
                         return Ok(Some(DuelStart { inv, quest, enemy, cpu_deck, deck_index: di, next }));
                     }
+                } else {
+                    // Ruby calls AI.chara_card_deck before checking enemy != 0.
+                    // Looking up the random CPU deck consumes a draw even when there is no duel.
+                    let no = crate::rule::rng::kernel_below(4) as i64;
+                    let _ = duel_load::cpu_deck_id(pool, no, None).await?;
                 }
                 av.land_clear(&mut inv, next).await?;
                 let error_no = av.check_end_position(&inv, next).await?;
