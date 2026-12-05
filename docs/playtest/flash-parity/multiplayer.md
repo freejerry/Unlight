@@ -246,6 +246,8 @@ Flash 動畫佇列對照（2026-12-04）：雲端 Ruffle 每秒只畫 2 至 3 �
 
 觀戰也用同一方法比對（`capture_match_watch.py --flash-console` 記 Flash 觀戰端佇列，`--host-trace` 記新版觀戰端的對戰區 DOM 變化，存成 `watch-dom-trace.json`）：1vs1 觀戰時移動結算的加成提示 161516→163100 ms、特寫 163103、骰子 165008、之後才是攻擊方結算，與 Flash 觀戰端的佇列先後相同，沒有差異。
 
+觀戰時右下角的房主名稱是 `DuelAvatars._nameLabel`：(510,660) 250×30 的預設 Label，只設白色與靠右。新版原本用 11px、行高 30px 置中，字比 Flash 低約 5px；現在照 Flex 預設 Label 用 10px、行高 14px 貼頂、左右各留 2px，1vs1 觀戰實拍的字形亮點範圍與 Flash 相同（x 705–756、y 663–670）。 [Flash 標籤](../../../app/client/src/view/scene/game/DuelAvatars.as#L119)
+
 和局、時間到與最後一回合陣亡換角也逐一比對（任務 1 蝙蝠 `1:turn=18,steal=0/99,damage=0/14` 和局；`2:turn=17` 角色 10,20,30 時間到；`2:turn=15` 加 `--enemy 10061` 讓第 18 回合陣亡換角後直接結束）。Flash 收到 `SC41` 後的 view sequence 是停 BGM、`SleepThread(1500)`、全部收場、清手牌，最後才是結果畫面；新版在和局與時間到都是同樣的先後（結算後約 1.5 秒收場、再出結果）。差異出在第三種：`SC57` 陣亡換角之後，Ruby 接著送換角、`SC58` 與 `SC41`，Flash 的 `endGame` 排在換角的 view sequence（新角色登場約 1 秒）之後，新版原本在 `SC41` 一到就開始 1.5 秒的等待，等待與換角動畫重疊，收場提早約 1 秒。現在 `presentDuelResult` 先等尚未完成的換角演出，再開始 1.5 秒等待。重跑：換角完成 131108 ms，收場 132609，結果 133146。 [新版](../../../source-login/quest-battle-entry.js) · [Flash 收場](../../../app/client/src/view/QuestView.as#L962)
 
 陷阱與變身（`2:transform=0,trap=276/2/3/1;3:spring=276/2,restore`）：Ruby 在回合開始一口氣送出 `SC43` 到 `SC46`、`SC113` 變身、`SC95` 陷阱設置，Flash 依佇列先補牌（約 3 秒）、補事件牌、移動階段開始（頭像進場），然後雙方變身各自先讓 DropTable 的頭像 `outFace` 離場（`addViewSequence`，站姿替換則是 `addNoWaitViewSequence` 不等），最後才放上陷阱標記；第 3 回合的觸發與還原也排在移動階段開始之後。新版原本一收到就畫陷阱標記並替換站姿，比 Flash 早約 7 秒（上一回合的攻防還沒播完）。現在陷阱與站姿事件也記下所在回合與階段，跟狀態圖示一樣等畫面到達才套用；移動階段的那批等頭像進場後才開始，變身先等該方頭像離場再處理下一個。重跑：移動階段 68607 ms，我方頭像離場 69118、站姿 69136，對手頭像離場 69363，陷阱標記 69368。霧走同一條路（`2:fog=2;3:light=2/1+2;4:unfog=2`）：Flash 的 `SC96` 與 `SC117`／`SC118` 在移動階段開始之後才執行，新版改動後同樣在補牌結束、移動階段出現時才進霧與出霧（66757、125053 ms），不再在上一回合攻防時就變暗。

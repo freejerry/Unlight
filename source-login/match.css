@@ -479,7 +479,8 @@
 #quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-up { visibility: hidden; }
 #quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-over { visibility: visible; }
 #quest-battle-watch-out:disabled { cursor: default; }
-#quest-battle-watch-owner { position: absolute; overflow: hidden; font: 11px/30px var(--interface-font); white-space: nowrap; }
+/* DuelAvatars._nameLabel: a default Label (Flex 10px device font, 2px gutter) with only colour and textAlign set. */
+#quest-battle-watch-owner { position: absolute; box-sizing: border-box; overflow: hidden; padding: 0 2px; font: 10px/14px var(--interface-font); white-space: nowrap; }
 
 #lobby-match-host-message {
   margin: 0;
