@@ -19,6 +19,7 @@ use crate::rule::num::Num;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use chrono::NaiveDateTime;
 use serde_json::{json, Value};
 use sqlx::{FromRow, SqlitePool};
 
@@ -447,15 +448,22 @@ impl Profound {
     }
 
     /// `Profound::make_profound_hash`.
-    fn make_profound_hash() -> String {
+    fn make_profound_hash(now: NaiveDateTime) -> String {
         // `Time.now.to_s`: local time with its offset.
-        let now = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(time::now(), chrono::Utc)
+        let now = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(now, chrono::Utc)
             .with_timezone(&chrono::Local)
             .format("%Y-%m-%d %H:%M:%S %z")
             .to_string();
         let src = format!("{now}profound{}", crate::rule::rng::kernel_below(1024));
         let hex = format!("{:x}", md5::compute(src.as_bytes()));
         hex[..11].to_string()
+    }
+
+    fn hash_and_deadline(ttl_seconds: f64, mut now: impl FnMut() -> NaiveDateTime) -> (String, NaiveDateTime) {
+        // The original assigns the hash, then takes a fresh clock reading for the TTL.
+        let hash = Self::make_profound_hash(now());
+        let close_at = time::add_float_secs(now(), ttl_seconds);
+        (hash, close_at)
     }
 
     /// `Profound::search_profound(cond, rarity)`; `by_map` selects
@@ -506,10 +514,7 @@ impl Profound {
             return Ok(None);
         }
         let data = &q[crate::rule::rng::kernel_below(q.len() as u64) as usize];
-        let now = time::now();
-        let close = time::add_float_secs(now, data.ttl_secs());
-        // `profound_hash` is assigned before `map_id` and `pos_idx` draw.
-        let hash = Self::make_profound_hash();
+        let (hash, close) = Self::hash_and_deadline(data.ttl_secs(), time::now);
         let map_id = crate::rule::rng::kernel_below(PRF_MAP_ID_MAX as u64) as i64;
         let pos_idx = crate::rule::rng::kernel_below(PRF_POS_IDX_MAX as u64) as i64;
         // `Profound.new { close_at = Time.now.utc + ttl ... }`, then save's before_save / before_create.
@@ -2045,4 +2050,19 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
         cache::set(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME).await?;
     }
     Ok((ret, last_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raid_discovery_counts_ttl_from_clock_read_after_hash() {
+        let hash_at = time::parse("2023-11-14 22:13:20").unwrap();
+        let deadline_base = time::parse("2023-11-14 22:13:21").unwrap();
+        let mut clock = [hash_at, deadline_base].into_iter();
+        let (_, close_at) = Profound::hash_and_deadline(6.0 * 60.0 * 60.0, || clock.next().unwrap());
+        assert_eq!(close_at, time::parse("2023-11-15 04:13:21").unwrap());
+        assert_eq!(clock.next(), None);
+    }
 }
