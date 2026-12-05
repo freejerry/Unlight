@@ -27,6 +27,7 @@
   border-image: url("./assets/panel_gene.png") 60 42 32 42 fill stretch;
   image-rendering: pixelated;
 }
+#lobby-serial:focus { outline: none; }
 #lobby-serial > *, #lobby-serial-body > form > * { position: absolute; box-sizing: border-box; margin: 0; }
 #lobby-serial-title {
   inset: 6px auto auto 12px;
@@ -46,7 +47,9 @@
 #lobby-serial-close:hover { background-image: url("./lobby-friend-invite-art/close-over.png"); }
 #lobby-serial-close:active { background-image: url("./lobby-friend-invite-art/close-down.png"); }
 
-#lobby-serial-tabs { inset: 34px auto auto 4px; display: flex; block-size: 21px; }
+/* The TabNavigator sits at the panel's paddingTop 33. TabSkin leaves the tab's last row (h - 1) undrawn, so the
+   panel shows through between the 21 px tabs and the content. */
+#lobby-serial-tabs { inset: 33px auto auto 4px; display: flex; align-items: flex-start; block-size: 22px; }
 /* Halo tab skin; tabStyleName ItemListPanelTabLabel: white minchoB 10 px, letterSpacing 1. */
 #lobby-serial-tabs > button {
   block-size: 21px;

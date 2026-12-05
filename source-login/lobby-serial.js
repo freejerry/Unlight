@@ -11,6 +11,7 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
   const doc = view.ownerDocument;
   const dialog = doc.createElement('dialog');
   dialog.id = 'lobby-serial';
+  dialog.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', 'lobby-serial-title');
   dialog.innerHTML = `
     <h2 id="lobby-serial-title" lang="en">Serial CodeInput</h2>
@@ -91,7 +92,8 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
     position();
     // TopView.enable(false): the scene below stops taking input; the window itself appears at once.
     dialog.showModal();
-    pages.find(({ page }) => !page.hidden).serial.focus({ preventScroll: true });
+    // SerialInputPanel never calls setFocus: the window opens with no field focused and no caret.
+    dialog.focus({ preventScroll: true });
     return true;
   }
 
