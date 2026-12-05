@@ -51,7 +51,7 @@
 .avatar-layer:is([data-avatar-mode="options"], [data-avatar-mode="quest-map"]) :is(.avatar-status, .side-entries > li),
 .avatar-layer[data-avatar-mode="lobby-main-item"] .avatar-status { pointer-events: auto; }
 .source-lobby .entrance-layer { pointer-events: none; }
-.source-lobby .entrance-layer :is([data-symbol], button) { pointer-events: auto; }
+.source-lobby .entrance-layer button { pointer-events: auto; }
 
 .source-lobby .entrance-layer ul, .avatar-layer .side-entries {
   margin: 0;
@@ -94,7 +94,7 @@
   height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
   cursor: pointer;
 }
@@ -104,7 +104,17 @@
 .source-lobby .utility-entries li { height: 27px; }
 .source-lobby .options { left: 536px; top: 160px; width: 104px; }
 .source-lobby .tutorial { left: 640.05px; top: 159.95px; width: 119.95px; }
-#lobby-tutorial-open { position: absolute; top: 4.05px; left: 6.95px; width: 113px; height: 26px; }
+/* entrance.swf hitTest records (EntranceSet). Only the buttons take the pointer, so each one is its own hit shape:
+   btn_f/btn_b/btn_k hit a 160 px circle (shape 20, radius 1600 twips; btn_k scaled 1.0006) round the placement;
+   Chrome pixel-snaps hit boxes, so the twentieth-pixel offsets are rounded to whole pixels here;
+   btn_e adds a 124x124 square (shape 77) to its 112 px tile, reaching y 156; btn_j is 208 wide; btn_h is
+   104x32 at (536.05, 160); btn_d is 120x32 at (640.05, 159.95); btn_serial is 103.95x23.95. */
+.source-lobby .play-entries button { position: absolute; inset: -2px auto auto -2px; width: 160px; height: 160px; border-radius: 50%; }
+#lobby-main-item-open { position: absolute; inset: 0 auto auto 0; width: 124px; height: 124px; }
+#lobby-darkroom-open { width: 208px; }
+#lobby-option-open { position: absolute; inset: 0 auto auto 0; width: 104px; height: 32px; }
+#lobby-tutorial-open { position: absolute; inset: .0625px auto auto -.05px; width: 120px; height: 32px; }
+#lobby-serial-open { width: 104px; height: 24px; }
 .source-lobby .serial { left: 652px; top: 200px; width: 108px; }
 
 .avatar-layer .side-entries {

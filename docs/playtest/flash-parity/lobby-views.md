@@ -25,6 +25,11 @@
 
 [全場景入口與返回](../../../app/client/src/view/LobbyView.as#L484) · [設定與牌組](../../../app/client/src/view/LobbyView.as#L784) · [道具與商店](../../../app/client/src/view/LobbyView.as#L915) · [暗房與圖書館](../../../app/client/src/view/LobbyView.as#L1060) · [序號與事件資訊入口](../../../app/client/src/view/scene/lobby/Entrance.as#L763)
 
+## 大廳入口點擊範圍
+
+- 2026-12-05 依 `entrance.swf` 各 DefineButton2 的 hitTest 記錄重做：DUEL、QUEST、RAID 是半徑 80 px 的圓（shape 20，RAID 另縮放 1.0006），新版原本是 156 px 方塊，四角多、圓邊少。ITEM 除了 112 px 方塊還有 124×124 的 shape 77，所以 ITEM 圖下方到 y 156 的字帶也會亮；暗房寬 208（不是 grid 的 216）；設定是 (536,160) 104×32，教學是 (640,160) 120×32，原本只有 97×29、113×26；序號 104×24。外框 `li` 不再接滑鼠，只有按鈕本身是點擊範圍，按鈕不再有 8px 圓角。
+- 量測方式：新的游標比對腳本讀 Ruffle 播放器的 CSS 游標（SimpleButton 上會變成 pointer），與新版 `elementFromPoint` 的游標逐點比對。大廳 195 點網格原本 8 點不同。修正後剩下的差異都在 Ruffle 自身：它的圓形 hitTest 在對角方向到 84 px、下方到 82 px，並把右緣算進去，與 SWF 幾何不符，新版照 SWF 幾何。
+
 ## 大廳 AP 懸停與到期
 
 - 原版 `social_ap.swf` 提供 AP 心形。提示由 ActionScript 建立，舞台固定右緣 `x=760`、上緣 `y=610`、高 20 px，依滿值、秒、分、時使用寬 120、158、176、196 px。使用原版 `minchoB` 10 px、1 px 字距、黑底與淺灰邊。滑入與滑出都以 200 ms sine-out 淡變，沒有播放音效，也不依全域工具提示開關改變。新版保留心形圖層並提供鍵盤焦點。[原版尺寸及動作](../../../app/client/src/view/image/common/ActionPointGauge.as#L268) · [原版樣式](../../../app/client/data/css/UL.css.cn#L1378) · [新版樣式](../../../source-login/lobby-ap-tooltip.css)
