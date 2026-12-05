@@ -37,3 +37,9 @@
 
 `truncfz.py [SERVICES]`：12 個服務每個接收指令送截斷封包（空內容、只有第一欄；`ALLCUTS=1` 每個截斷位置），每 6 個一批，比對回覆與資料表；有差異時把 Rust 資料庫從原版還原後再跑下一批（`KEEPGOING=1`）。2026-12-05 找到並照原版修正：`cs_change_favorite_chara_id` 缺值時先存 nil 再在通知出錯、`cs_block_apply` 缺值時建立對象為 nil 的封鎖再出錯、`cs_quest_confirm` 缺牌組時把 deck_index 存成 nil、之後放棄任務在牌組狀態通知（Quest 有監聽）出錯而不刪任務。修正後 42 批只剩 Match／Raid 的頻道人數：兩版都由 60 秒計時器寫入，差在計時器相位，等一分鐘後兩邊都是 0。
 `ALLCUTS=1` 48 批（c469357 後）只有開房的房間代碼不同（原本就是亂數）。
+
+- `extfz.py SEED [SERVICES]`: extreme integers (0, -1, 2^31, 2^32-2, ...) and long/odd strings in every command field.
+  Seeds 1-4 (54 batches each): only channels.count differs (60 s timer phase).
+- `termcmp.sh`: SIGTERM each service (match, game, quest, raid-data, lobby, auth) on both stacks while cq is logged in,
+  then compare databases. Ruby 2.7 ends at the first database access inside the TERM trap (Sequel mutex ThreadError);
+  Rust copies this with `db::set_in_trap` (D24/D25). 2026-12-05: all six identical, channels.state stays 0 on both.

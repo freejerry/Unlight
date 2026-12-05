@@ -323,6 +323,7 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     // The TERM trap runs between two callbacks, and its logouts before any other.
     let reactor = if how == Stop::Term { Some(REACTOR.lock().await) } else { None };
     if how == Stop::Term {
+        crate::db::set_in_trap(true);
         match service.exit_server().await {
             Ok(()) => logout = service.exit_logs_out(),
             Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
@@ -331,6 +332,8 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     let _ = conn_stop.send((how, logout));
     drop(exit_tx);
     while exit_rx.recv().await.is_some() {}
+    // `exit` leaves the trap: the reactor's unbinds run outside it.
+    crate::db::set_in_trap(false);
     drop(reactor);
     while conns.join_next().await.is_some() {}
     Ok(())

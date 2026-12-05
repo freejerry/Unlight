@@ -46,7 +46,30 @@ async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
         .busy_timeout(std::time::Duration::from_secs(10))
         // Sequel's SQLite adapter turns this on for every connection: LIKE is case sensitive.
         .pragma("case_sensitive_like", "1");
-    Ok(SqlitePoolOptions::new().max_connections(max).connect_with(opts).await?)
+    Ok(SqlitePoolOptions::new()
+        .max_connections(max)
+        .before_acquire(|_, _| Box::pin(async { trap_check().map(|_| true) }))
+        .after_connect(|_, _| Box::pin(async { trap_check() }))
+        .connect_with(opts)
+        .await?)
+}
+
+/// Set while `Signal.trap(:TERM){exit_server}` runs.
+static IN_TRAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_in_trap(on: bool) {
+    IN_TRAP.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Sequel's connection pool takes a Mutex, which Ruby (2.0 and later) refuses in a trap handler:
+/// `ThreadError: can't be called from trap context` leaves the trap and ends the process before
+/// EventMachine writes anything more. The first database use inside `exit_server` does the same.
+fn trap_check() -> Result<(), sqlx::Error> {
+    if IN_TRAP.load(std::sync::atomic::Ordering::SeqCst) {
+        tracing::error!("ThreadError: can't be called from trap context");
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 /// `DB.transaction do ... end`: `BEGIN` now; `transaction_end` commits
