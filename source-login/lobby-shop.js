@@ -346,6 +346,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const subtabs = add(chrome, 'div', 'lobby-shop-subtabs', 'lobby-shop-plane');
     const products = add(chrome, 'div', 'lobby-shop-products', 'lobby-shop-plane');
     products.setAttribute('aria-label', '商品');
+    // BaseItemListPanel._selectItemCaption is an mx Text, selectable by default: the I-beam covers its 165x100 box
+    // even while no product is chosen.
+    add(chrome, 'span', 'lobby-shop-caption-area');
     const details = add(chrome, 'div', 'lobby-shop-details', 'lobby-shop-plane');
     const pager = {};
     for (const [key, state] of Object.entries(art.pager)) {
