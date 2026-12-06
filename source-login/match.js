@@ -239,7 +239,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const chatRows = Math.floor(chatHeight / chatLine);
   mountFlexScrollBar(get('.match-chat-log-bar'), chatMessage, {
     line: chatLine, arrowHeight: 16, minimumThumb: 16, pageRows: chatRows,
-    retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, signal: lifetime,
+    retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, repeatTrack: true, signal: lifetime,
   });
   const chatInput = get('#lobby-match-chat-input');
   const chatSend = get('#lobby-match-chat-send');

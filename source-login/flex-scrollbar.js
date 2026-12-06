@@ -6,7 +6,7 @@ import { pageZoom } from './stage-zoom.js';
 // as tall as the area.
 export function mountFlexScrollBar(bar, root, {
   line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0,
-  retainDraggedOffset = false, repeatDelay = 80, repeatInterval = 80, signal,
+  retainDraggedOffset = false, repeatDelay = 80, repeatInterval = 80, repeatTrack = false, signal,
 } = {}) {
   bar.hidden = true;
   const part = name => {
@@ -43,16 +43,18 @@ export function mountFlexScrollBar(bar, root, {
   };
   let repeat;
   const stopRepeat = () => clearTimeout(repeat);
+  const startRepeat = (step, delay) => {
+    stopRepeat();
+    const tick = () => {
+      if (step() !== false) repeat = setTimeout(tick, repeatInterval);
+    };
+    repeat = setTimeout(tick, delay);
+  };
   const hold = (node, step) => {
     node.addEventListener('pointerdown', event => {
       event.preventDefault();
       root.scrollTop += step;
-      stopRepeat();
-      const repeatStep = () => {
-        root.scrollTop += step;
-        repeat = setTimeout(repeatStep, repeatInterval);
-      };
-      repeat = setTimeout(repeatStep, repeatDelay);
+      startRepeat(() => { root.scrollTop += step; }, repeatDelay);
     }, { signal });
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
       node.addEventListener(type, stopRepeat, { signal });
@@ -93,11 +95,67 @@ export function mountFlexScrollBar(bar, root, {
     thumb.addEventListener('pointerup', end, { signal });
     thumb.addEventListener('pointercancel', end, { signal });
   }, { signal });
-  bar.addEventListener('pointerdown', event => {
-    if (event.target !== bar) return;
+  const pageScroll = direction => {
     const page = pageRows ? pageRows * line : root.clientHeight - line;
-    root.scrollTop += event.offsetY / pageZoom(bar) < thumb.offsetTop ? -page : page;
-  }, { signal });
+    root.scrollTop += direction * page;
+  };
+  if (repeatTrack) {
+    let trackPress;
+    const trackY = event => {
+      const bounds = bar.getBoundingClientRect();
+      return (event.clientY - bounds.top) * bar.offsetHeight / bounds.height;
+    };
+    const stepTrack = () => {
+      const { direction, y } = trackPress;
+      const top = thumb.offsetTop;
+      // Flex ScrollBar holds its original direction and pages until the thumb passes the pointer.
+      if (bar.hidden || (direction < 0 ? top < y : top + thumb.offsetHeight > y)) return false;
+      pageScroll(direction);
+      sync();
+      trackPress.delay = repeatInterval;
+    };
+    bar.addEventListener('pointerdown', event => {
+      if (event.target !== bar || event.button !== 0) return;
+      event.preventDefault();
+      const y = trackY(event);
+      const top = thumb.offsetTop;
+      const direction = y < top ? -1 : y > top + thumb.offsetHeight ? 1 : 0;
+      if (!direction) return;
+      trackPress = { pointerId: event.pointerId, direction, y, delay: repeatDelay };
+      pageScroll(direction);
+      sync();
+      startRepeat(stepTrack, repeatDelay);
+    }, { signal });
+    bar.addEventListener('pointermove', event => {
+      if (trackPress?.pointerId === event.pointerId) trackPress.y = trackY(event);
+    }, { signal });
+    bar.addEventListener('pointerout', event => {
+      if (event.target === bar && trackPress?.pointerId === event.pointerId) stopRepeat();
+    }, { signal });
+    const endTrack = event => {
+      if (!trackPress || (event.pointerId !== undefined && event.pointerId !== trackPress.pointerId)) return;
+      trackPress = undefined;
+      stopRepeat();
+    };
+    bar.addEventListener('pointerover', event => {
+      if (event.target !== bar || trackPress?.pointerId !== event.pointerId) return;
+      if (!(event.buttons & 1)) {
+        endTrack(event);
+        return;
+      }
+      trackPress.y = trackY(event);
+      startRepeat(stepTrack, trackPress.delay);
+    }, { signal });
+    const ownerWindow = bar.ownerDocument.defaultView;
+    ownerWindow.addEventListener('pointerup', endTrack, { signal, capture: true });
+    ownerWindow.addEventListener('pointercancel', endTrack, { signal, capture: true });
+    ownerWindow.addEventListener('blur', endTrack, { signal });
+  } else {
+    bar.addEventListener('pointerdown', event => {
+      if (event.target !== bar) return;
+      pageScroll(event.offsetY / pageZoom(bar) < thumb.offsetTop ? -1 : 1);
+    }, { signal });
+  }
   attachFlexTextWheel(root, line, signal);
   if (pageRows) attachFlexTextWheel(root, line, signal, bar);
   root.addEventListener('scroll', sync, { passive: true, signal });

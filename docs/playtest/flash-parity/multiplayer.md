@@ -232,6 +232,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 配對紀錄溢出後，原版在舞台 (348,468) 顯示 16px 寬、140px 高的 `LobbyChatScrollBar`。新版接回七張原圖，滑塊沿用原九宮格。固定測例第 10 行開始顯示捲軸。上下箭頭、點軌道和拖曳實測的滑塊 y 座標依序為 541、535、541、490、526，與繁中 Flash 一致。操作按原版的 14px 列距和 9 列頁高，按住箭頭先等 500ms，再每 35ms 重複。 [新舊對照截圖與操作量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-scrollbar/README.md)
 
+長按軌道另用 54 則原版 Ruby 訊息實跑。按下立刻翻一頁，500ms 後以 35ms 間隔續翻，保持按下時的方向。兩版的滑塊在固定游標處停止，向上停在 y521，向下停在 y554。離開軌道會暫停，持續按住移回才可續翻，在軌外放開可終止。555ms 定時放開及移回軌道的取樣畫格仍出現不同頁數。 [長按、停點與放開的量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-track-hold/README.md)
+
 對戰中依 `view/scene/game/ChatArea.as`：開場送 `CS10`（`cs_channel_out`）離開所有頻道，輸入框在 (169,631) 258×20，白字透明底（`GameChatInput`），按 Enter 送 `CS6`（`cs_message_duel`），對象是 Game `SC7` 給的對手玩家 ID。Ruby 把 `SC4` 回給雙方，兩邊的 Chat 與 All 分頁都以黃字顯示，Game 分頁不顯示。對手的發言會讓 `talk.swf` 說話圖示（`ChatTalk`，位於 (172,61)）淡入 0.3 秒、停 0.5 秒、淡出 0.5 秒，自己的發言不會。圖示動畫依原檔：第 40 格跳回第 8 格，循環顯示一到四個點。圖示屬於 GameView 深度 6 的 `BaseCardFrameScene`，會被深度 14 的階段列蓋住，Flash 實跑時畫面上看不到，新版放在同一深度。對戰結束後送 `CS9(0)` 回到 A 頻道。Flash 回配對畫面時建立新的 `MatchView`，選單回到 Ch:A 並再送一次 `CS9(0)`，頻道記錄在開戰時清空，新版照做。
 
 實跑：兩個新版帳號在原版 Ruby 上互傳頻道訊息、切到 Ch:B 後互相收不到、再開 1vs1 互傳對戰訊息，並檢查分頁、黃字與說話圖示的透明度。另與 Ruffle 中的原版 Flash 在同頻道和 1vs1 對戰中互傳英文訊息，雙方都收到 `名字:內容`，對戰的 Chat 分頁兩邊都是黃字、行距 16px。下拉清單的位置、行高與選中底色已和 Flash 截圖對齊。Ruffle 缺中文字形，所以只能比對英數字。 [頻道選單比對](multiplayer-chat/01-channel-list-flash-vs-native.jpg) · [頻道記錄比對](multiplayer-chat/02-channel-log-flash-vs-native.jpg) · [對戰聊天比對](multiplayer-chat/03-duel-chat-flash-vs-native.jpg) · [重跑腳本](../../../tools/legacy-web/check_match_chat.py)
