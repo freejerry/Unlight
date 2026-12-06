@@ -107,7 +107,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, hideDropTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
-  presentBuff, onDamage, playResolutionDeal, matchPlay = false, fadeResultTimer = false,
+  presentBuff, onDamage, playResolutionDeal, matchPlay = false, fadeResultTimer = false, holdOpeningInput = false,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -118,6 +118,7 @@ export function createQuestBattleExchange(battle, {
   let tableAwaitingExit = false;
   const queuedDeals = new Set();
   let stopTimer;
+  let inputEntrance;
   let clearCutIn;
   let cutInExit;
   let seenReveal = false;
@@ -184,6 +185,7 @@ export function createQuestBattleExchange(battle, {
     const next = presentation(exchange, distance, battle.dataset);
     if (!next) {
       if (shown && (exchange.attackCards || exchange.defenceCards)) {
+        inputEntrance = undefined;
         stopTimer?.freeze?.();
         shown.timer = false;
         combatControls.hidden = true;
@@ -194,6 +196,10 @@ export function createQuestBattleExchange(battle, {
     const ownDrop = ['attack', 'defense'].includes(next.role);
     const activeInput = ownDrop && exchange.inputAvailable !== false;
     if (revealOpponentCards && (ownDrop ? exchange.submitted : exchange.opponentSubmitted)) next.timer = false;
+    const roleChanged = next.role !== shown?.role;
+    if (roleChanged || !next.timer || interrupted) inputEntrance = undefined;
+    const entrance = holdOpeningInput && ownDrop && roleChanged && next.timer && !interrupted ? {} : undefined;
+    if (entrance) inputEntrance = entrance;
     battle.dataset.combatRole = next.role;
     const label = { attack: '攻擊階段', defense: '防禦階段', waiting: '等待對手', result: '結算攻防' }[next.role];
     if (exchange.phase === 'uncertain') {
@@ -201,10 +207,11 @@ export function createQuestBattleExchange(battle, {
       status.className = 'quest-battle-status';
     } else if (shown?.role !== next.role) status.value = label;
     combatControls.hidden = !activeInput;
-    move.setCombatRole(activeInput ? next.role : undefined);
+    move.setCombatRole(activeInput && !inputEntrance ? next.role : undefined);
+    let tableEntrance;
     if (next.table !== shown?.table || (tableAwaitingExit && interrupted)) {
       tableAwaitingExit = Boolean(hideDropTable && !interrupted && next.role === 'result' && exchange.cards);
-      showTable(next.table ?? 'blank', tableAwaitingExit);
+      tableEntrance = showTable(next.table ?? 'blank', tableAwaitingExit);
     }
     if (next.banner !== undefined && next.banner !== shown?.banner) showPhase(next.banner, activeInput);
     if (next.side !== shown?.side) {
@@ -222,7 +229,19 @@ export function createQuestBattleExchange(battle, {
         stopTimer?.();
         // The preceding exchange's determine-points phase hid PhaseTimer before this exchange begins.
         const revealFromHidden = !shown && exchange.index === 2;
-        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined, revealFromHidden) : undefined;
+        const ready = entrance ? () => {
+          // DuelTable joins the timer and status-table threads before it binds Done and enables the hand.
+          const enable = () => {
+            if (!live() || inputEntrance !== entrance) return;
+            inputEntrance = undefined;
+            const current = latestState?.exchange ?? exchange;
+            if (interrupted || current.inputAvailable === false || current.submitted || current.phase !== next.role) return;
+            move.setCombatRole(next.role);
+          };
+          if (tableEntrance) void tableEntrance.then(enable, enable);
+          else enable();
+        } : undefined;
+        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined, revealFromHidden, ready) : undefined;
       }
     }
     if (ownDrop && next.role !== shown?.role) playQuestBattleEffect('phase', signal);
@@ -566,6 +585,7 @@ export function createQuestBattleExchange(battle, {
     if (!reveal || phaseCloses.has(stage)) return;
     phaseCloses.add(stage);
     opponentDisclosed ||= opponentDropped;
+    inputEntrance = undefined;
     stopTimer?.freeze?.();
     combatControls.hidden = true;
     move.setCombatRole(undefined);
@@ -670,6 +690,7 @@ export function createQuestBattleExchange(battle, {
       // Done stays available during the flight. Freeze the displayed clock on the real submission or phase close.
       if (exchange.submitted || (shown?.role === 'attack' && exchange.attackCards)
           || (shown?.role === 'defense' && exchange.defenceCards) || exchange.cards || exchange.boundary) {
+        inputEntrance = undefined;
         stopTimer?.freeze?.();
       }
     },

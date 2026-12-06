@@ -62,6 +62,8 @@
 
 結算 `SC25` 後，原版先隱藏計時條。下一個 `SC21` 開啟同回合第二組攻防時，計時條以 300 毫秒 Sine Out 從透明回到滿長全亮，然後開始倒數。以原版房主實際放 #18 移動牌、#36 防禦牌的封包重播，驗證再次入場時先淡入再倒數。後續同一組的攻守切換延續可見的計時條。[原版結算後隱藏](../../../app/client/src/view/scene/game/DuelTable.as#L609) · [第二組出場截圖與驗收](/workspace/shared/unlight-web-port/parity-continuation/game-combat-timer-reentry/README.md)
 
+`DuelTable` 的攻擊與防禦階段等桌面、計時條和狀態圖示的進場完成後，才綁定完成鍵並開放手牌操作。新版真人對戰沿用同一時點，進場期間保留 OK 圖樣。Chromium 重播原版房主攻擊與訪客防禦封包，在 300 毫秒動畫的第 100 毫秒嘗試操作手牌、旋轉及 OK。修正前曾嘗試送出放牌 `CS13`。修正後兩邊都是零筆送出嘗試，進場完成後依錄檔原樣放牌、撤牌、重放並送出 `CS18`／`CS19`。 同回合第二組攻防也在動畫第 100 毫秒擋住操作，進場完成後才送出原錄檔的攻擊完成指令。 [原版 DuelTable](../../../app/client/src/view/scene/game/DuelTable.as#L544) · [重播畫面與封包](/workspace/shared/unlight-web-port/parity-continuation/game-combat-input-entrance/README.md)
+
 真人對戰的 `SC24` 凍結計時條。收到 `SC25` 後先完成雙方收桌，再以 200 毫秒 Sine Out 淡出計時條，並在 `SC26` 擲骰前移除。原版房主 #37、訪客 #46 的封包重播顯示，兩次收桌期間計時條保留相同長度，淡出期間停止計時。[原版結算畫面佇列](../../../app/client/src/view/scene/game/DuelTable.as#L609) · [原版淡出](../../../app/client/src/view/scene/game/PhaseTimer.as#L266) · [重播與畫格](/workspace/shared/unlight-web-port/parity-continuation/game-combat-timer-hide/README.md)
 
 同一組 `SC25` 收桌時保留正在播放的 `DropTable` 圖層和時間軸。最後一張牌離桌後，桌面與計時條並行以 200 毫秒 Sine Out 淡出，再由 `SC26` 擲骰。原服房主 #37／訪客 #46 的重播核對到兩次收桌期間都是同一套遠距離桌面素材，完成淡出後才清除。 [原版桌面退場](../../../app/client/src/view/scene/game/DropTable.as#L1252) · [淡出畫格](/workspace/shared/unlight-web-port/parity-continuation/game-drop-table-exit/stage-during-fade.jpg) · [重跑紀錄](/workspace/shared/unlight-web-port/parity-continuation/game-drop-table-exit/README.md)

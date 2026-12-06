@@ -4139,7 +4139,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         showTable(state, keepArtwork) {
           if (keepArtwork) return;
           showTable(state);
-          void buffs.setShown(state !== 'blank');
+          return buffs.setShown(state !== 'blank');
         },
         hideDropTable: scene || matchPlay ? () => Promise.all([hideTableArtwork(), buffs.setShown(false)]) : undefined,
         presentBuff: buffs.present,
@@ -4163,7 +4163,9 @@ async function renderBattleHud(battle, sourceAvatar, {
         },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
         fadeResultTimer: Boolean(scene || matchPlay),
-        startTimer: (onTimeout, revealFromHidden) => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden),
+        holdOpeningInput: Boolean(matchPlay && !audience && !raidBoss),
+        startTimer: (onTimeout, revealFromHidden, onRevealed) =>
+          startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden, onRevealed),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, playHeal: playHealVoiced, getEffectSignal: standEffectScopes.get,

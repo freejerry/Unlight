@@ -26,7 +26,11 @@ timer_modes.add_argument("--move-input-entrance", action="store_true",
                          help="Check the hand and Done input boundary on the first two original Move phases.")
 timer_modes.add_argument("--combat-timer", choices=("host", "guest", "next-exchange"),
                          help="Check the first Attack or Defense clock, or the second exchange reentry.")
+parser.add_argument("--combat-input-entrance", action="store_true",
+                    help="With --combat-timer, check input during the entrance and replay the original Done.")
 args = parser.parse_args()
+if args.combat_input_entrance and not args.combat_timer:
+    parser.error("--combat-input-entrance requires --combat-timer")
 timer_probe = args.move_timer or args.combat_timer
 combat_role = {"host": "attack", "guest": "defense", "next-exchange": "attack"}.get(args.combat_timer)
 next_exchange = args.combat_timer == "next-exchange"
@@ -94,7 +98,15 @@ elif middle or timer_probe or args.move_input_entrance:
         if args.combat_timer == "guest":
             opening.update(playerCardIds=[1], opponentCardIds=[21], opponentPlayerId=2, opponentName="館舍驗收")
         end = "SC 001501" if combat_role == "attack" else "SC 001701"
-        packets = packets[:packets.index(end) + 1]
+        entrance = packets.index(end)
+        if args.combat_input_entrance:
+            finish = "CS 001200000000" if combat_role == "attack" else "CS 001300000000"
+            done = packets.index(finish, entrance + 1)
+            assert packets[done + 1] == ("SC 002601" if combat_role == "attack" else "SC 002701")
+            entrance_write_index = sum(frame.startswith("CS ") for frame in packets[:entrance])
+            packets = packets[:done + 2]
+        else:
+            packets = packets[:entrance + 1]
 elif args.opposed:
     trace = json.loads((Path(__file__).parent / "fixtures/match-opposed-move.json").read_text(encoding="utf-8"))
     packets = trace["traces"]["host"]["packets"]
@@ -126,7 +138,7 @@ with sync_playwright() as p:
 
     if (hiding or args.fog_light or (timer_probe and not next_exchange)) and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role, nextExchange, moveInput }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role, nextExchange, moveInput, combatInput }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -283,6 +295,14 @@ with sync_playwright() as p:
         if (timerProbe && this.classList.contains('quest-battle-phase-timer') && this.querySelector(timerSelector)) {
           window.phaseTimerTweens.push({ frames, timing, at: performance.timeOrigin + performance.now() });
         }
+        if (combatInput && !window.combatInputEntrance && timing.duration === 300
+          && this.classList.contains('quest-battle-phase-timer') && this.querySelector(timerSelector)) {
+          const stage = this.closest('#quest-map-battle');
+          if (stage.dataset.combatRole !== combatRole || (nextExchange && stage.dataset.exchangeIndex !== '2')) return animation;
+          animation.pause();
+          animation.currentTime = 100;
+          window.combatInputEntrance = { animation, duration: timing.duration };
+        }
         if (fogExit && this.dataset.fogCopy) {
           const copy = Number(this.dataset.fogCopy);
           const at = performance.timeOrigin + performance.now();
@@ -324,7 +344,7 @@ with sync_playwright() as p:
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
            "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light,
            "timerProbe": bool(timer_probe), "combatRole": combat_role, "role": role, "nextExchange": next_exchange,
-           "moveInput": args.move_input_entrance})
+           "moveInput": args.move_input_entrance, "combatInput": args.combat_input_entrance})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     move_turns = []
 
@@ -377,8 +397,42 @@ with sync_playwright() as p:
             path = args.capture.with_name(f"{args.capture.stem}-turn{turn}-ready.jpg")
             page.screenshot(path=str(path), type="jpeg", quality=87)
         move_turns.append(inspection)
+    def probe_combat_input():
+        page.wait_for_function("() => Boolean(window.combatInputEntrance)", timeout=18000)
+        inspection = page.evaluate("""() => {
+          const { animation, duration } = window.combatInputEntrance;
+          const hand = document.getElementById('quest-battle-player-hand');
+          const card = hand.querySelector('.quest-battle-card-primary');
+          const rotate = hand.querySelector('.quest-battle-card-rotate');
+          const done = document.querySelector('[data-combat-command="done"]');
+          const disabled = node => node.getAttribute('aria-disabled');
+          return { position: animation.currentTime, duration, input: [disabled(card), disabled(rotate), disabled(done)],
+            rotateHidden: rotate.hidden, doneVisible: Boolean(done.offsetWidth), tabIndex: card.tabIndex };
+        }""")
+        attempts = page.evaluate("window.gameWriteAttempts.length")
+        page.evaluate("""() => {
+          for (const selector of ['#quest-battle-player-hand .quest-battle-card-primary',
+              '#quest-battle-player-hand .quest-battle-card-rotate', '[data-combat-command="done"]']) {
+            document.querySelector(selector).click();
+          }
+        }""")
+        early = page.evaluate("window.gameWriteAttempts")[attempts:]
+        print(json.dumps({"duringCombatEntrance": inspection, "earlyWriteAttempts": early}), flush=True)
+        assert inspection == {"position": 100, "duration": 300, "input": ["true"] * 3,
+                              "rotateHidden": True, "doneVisible": True, "tabIndex": -1}, inspection
+        assert not early, early
+        if args.capture:
+            page.screenshot(path=args.capture, type="jpeg", quality=87)
+        page.evaluate("() => window.combatInputEntrance.animation.finish()")
+        expect(page.locator('[data-combat-command="done"]')).to_have_attribute("aria-disabled", "false")
+        if args.capture:
+            ready = args.capture.with_name(f"{args.capture.stem}-ready.jpg")
+            page.screenshot(path=ready, type="jpeg", quality=87)
+
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for index, packet in enumerate(expected_writes[1:], 1):
+        if args.combat_input_entrance and index == entrance_write_index:
+            probe_combat_input()
         body = bytes.fromhex(packet[3:])
         command = int.from_bytes(body[:2], "big")
         if command == 8:
@@ -387,7 +441,7 @@ with sync_playwright() as p:
                 probe_move_entrance(len(move_turns) + 1, direction)
             else:
                 page.locator(f'[data-move-command="{direction}"]').click()
-        elif command in (9, 15, 17):
+        elif command in (9, 15, 17) or (args.combat_input_entrance and command == 13):
             card_id = int.from_bytes(body[2:6], "big")
             card = page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]')
             if command == 17:
@@ -402,7 +456,7 @@ with sync_playwright() as p:
                 page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]').wait_for()
                 if not args.move_input_entrance:
                     page.wait_for_timeout(300)
-        elif command == 10:
+        elif command == 10 or (args.combat_input_entrance and command in (14, 16)):
             card_id = int.from_bytes(body[2:6], "big")
             table = page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]')
             primary = table.locator('.quest-battle-card-primary')
@@ -414,7 +468,7 @@ with sync_playwright() as p:
             if (args.open_cards or args.range_entrance) and args.capture:
                 screen = start_capture()
             page.locator('[data-move-command="done"]').click()
-        elif command in (18, 19) and (args.fog_exit or next_exchange or args.move_input_entrance):
+        elif command in (18, 19) and (args.fog_exit or next_exchange or args.move_input_entrance or args.combat_input_entrance):
             done = page.locator('[data-combat-command="done"]')
             expect(done).to_have_attribute("aria-disabled", "false", timeout=15000)
             if args.capture and index == len(expected_writes) - 1 and not args.move_input_entrance:
@@ -422,6 +476,12 @@ with sync_playwright() as p:
             done.click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.combat_input_entrance:
+        writes = page.evaluate("window.gameWrites")
+        assert writes == expected_writes
+        print(json.dumps({"combatRole": combat_role, "writes": writes}))
+        browser.close()
+        raise SystemExit(0)
     if args.move_input_entrance:
         assert [state["turn"] for state in move_turns] == [1, 2]
         assert page.evaluate("window.gameWriteAttempts") == expected_writes
