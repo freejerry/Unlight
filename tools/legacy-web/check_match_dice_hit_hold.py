@@ -61,7 +61,8 @@ with sync_playwright() as p:
         document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
       });
       const hits = new Map();
-      const measurement = { hits, writes, captions: [] };
+      const hitBevel = 'invert(1) brightness(0.5) invert(1)';
+      const measurement = { hits, writes, captions: [], bevels: [], hitBevel };
       window.diceTiming = measurement;
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, options) {
@@ -70,6 +71,19 @@ with sync_playwright() as p:
           measurement.fadeDuration = options.duration;
         }
         const animation = animate.call(this, frames, options);
+        if (options?.composite === 'add' && frames?.filter?.[0] === hitBevel) {
+          const layer = this.matches('canvas.quest-battle-hit-effect') ? 'impact'
+            : this.matches('img.quest-battle-stand') ? 'stand'
+            : this.matches('.quest-battle-standees > img[data-side]') ? 'shadow' : 'unexpected';
+          const bevel = { node: this, layer, side: this.dataset.side, started: performance.now() };
+          measurement.bevels.push(bevel);
+          requestAnimationFrame(() => { bevel.painted = getComputedStyle(this).filter.endsWith(hitBevel); });
+          const cancel = animation.cancel.bind(animation);
+          animation.cancel = () => {
+            bevel.cancelled ??= performance.now();
+            return cancel();
+          };
+        }
         if (options?.delay === 300 && this.matches('.quest-battle-damage-number, img[src$="/dice-damage-label.png"]')) {
           measurement.captions.push({ node: this, animation, properties: Object.keys(frames[0]) });
         }
@@ -124,13 +138,25 @@ with sync_playwright() as p:
         return { opacity: Number(opacity), scale: Number(scale), animations };
       });
     }""")
-    print(json.dumps({**timing, "sample": sample, "captions": captions}, indent=2))
+    page.wait_for_function("window.diceTiming.bevels.some(bevel => bevel.cancelled !== undefined)", timeout=5000)
+    bevels = page.evaluate("""() => {
+      const { bevels, hitBevel } = window.diceTiming;
+      return bevels.map(({ node, layer, side, started, cancelled, painted }) => ({
+        layer, side, painted, duration: cancelled - started,
+        cleared: !getComputedStyle(node).filter.includes(hitBevel),
+      }));
+    }""")
+    print(json.dumps({**timing, "sample": sample, "captions": captions, "bevels": bevels}, indent=2))
     browser.close()
 assert timing["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
 assert timing["fadeDuration"] == 300
 assert timing["hpZero"] - timing["fade"] >= 250, "Damage must still follow the results fade."
 assert 240 <= timing["lastHitToFade"] <= 390, "Flash scales the 500 ms results hold to 294 ms."
 assert not sample["hasSymbols"], "The scaled hold and 300 ms fade must finish before the sample."
+assert sorted((bevel["side"], bevel["layer"]) for bevel in bevels) == [
+    ("player", "impact"), ("player", "shadow"), ("player", "stand"),
+], bevels
+assert all(bevel["painted"] and bevel["cleared"] and 90 <= bevel["duration"] <= 155 for bevel in bevels), bevels
 for caption in captions:
     assert caption["animations"] == [
         {"properties": ["opacity"], "duration": 200, "delay": 300},

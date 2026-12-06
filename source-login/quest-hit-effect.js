@@ -6,6 +6,10 @@ const stageWidth = 780;
 const stageHeight = 680;
 const standY = 416;
 const standX = { player: [288, 184, 80, 184], opponent: [472, 576, 680, 576] };
+const shakeStart = 200;
+const shakeEnd = 320;
+// StandCharaImage's zero-distance white GradientBevel leaves alpha intact and blends the RGB midpoint.
+const hitBevel = 'invert(1) brightness(0.5) invert(1)';
 const images = new Map();
 const tracks = new Map();
 const shakes = new WeakMap();
@@ -119,8 +123,8 @@ function sineIn(time) {
 }
 
 function shakeAt(time) {
-  if (time <= 200 || time >= 320) return 0;
-  const interval = (time - 200) / 40;
+  if (time <= shakeStart || time >= shakeEnd) return 0;
+  const interval = (time - shakeStart) / 40;
   const step = Math.floor(interval);
   const stops = [0, 5, -1, 0];
   return stops[step] + (stops[step + 1] - stops[step]) * sineIn(interval - step);
@@ -239,7 +243,13 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
   if (context) bounds.insertBefore(canvas, targets.at(-1)?.nextSibling ?? null);
 
   const token = {};
-  for (const node of targets) shakes.set(node, { token, translate: shakes.get(node)?.translate ?? node.style.translate });
+  const struckLayers = Array.from(bounds.children).filter(node => node.dataset.side === side
+    && (node.tagName === 'IMG' || node.classList.contains('quest-battle-hit-effect')));
+  for (const node of struckLayers) {
+    const current = shakes.get(node);
+    current?.bevel?.cancel();
+    shakes.set(node, { token, translate: current?.translate ?? node.style.translate, bevel: null });
+  }
   const impact = effectPlacement();
   const close = distance === 1;
   const over = close ? null : effectPlacement();
@@ -256,12 +266,20 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
   try {
     const completed = await runFrames(2500, signal, time => {
       const shake = shakeAt(time);
-      for (const node of targets) {
+      const bevelVisible = time >= shakeStart && time < shakeEnd;
+      for (const node of struckLayers) {
         const state = shakes.get(node);
         if (state?.token !== token) continue;
-        node.style.translate = shake ? `${shake}px 0` : state.translate;
+        if (node.tagName === 'IMG') node.style.translate = shake ? `${shake}px 0` : state.translate;
+        if (bevelVisible) {
+          // Append to the current filter, including any fog updates, without changing its underlying style.
+          state.bevel ??= node.animate({ filter: [hitBevel, hitBevel] }, { duration: 1, fill: 'both', composite: 'add' });
+        } else if (state.bevel) {
+          state.bevel.cancel();
+          state.bevel = null;
+        }
       }
-      if (!tracks) return !artSettled || time < 320;
+      if (!tracks) return !artSettled || time < shakeEnd;
       context.clearRect(0, 0, stageWidth, stageHeight);
       if (close || time < 1000) {
         context.save();
@@ -287,10 +305,11 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
     });
     return completed && (painted || targets.length > 0);
   } finally {
-    for (const node of targets) {
+    for (const node of struckLayers) {
       const state = shakes.get(node);
       if (state?.token !== token) continue;
-      node.style.translate = state.translate;
+      state.bevel?.cancel();
+      if (node.tagName === 'IMG') node.style.translate = state.translate;
       shakes.delete(node);
     }
     canvas.remove();
