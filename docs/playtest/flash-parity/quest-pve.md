@@ -139,6 +139,8 @@
 
 原版 Ruby 與 Rust 以正式 Quest、Lobby 服務重跑好友贈送「藏寶庫2」。受贈者走 1→4→7 通關後，贈送者只領一次 350 Gem，受贈者領 130 Gem 和事件卡 #37。首格後放棄則保留首格 30 Gem，贈送者維持原餘額。兩個案例都解除牌組鎖定，合計 103 個回覆和 34 次 SQLite 快照逐位元組一致，涵蓋重送與重連。 [兩個測例及重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-gift-completion-settlement/README.md)
 
+「藏寶庫2」另驗正式贈送的收件上限。受贈者有四格持有上限時，第 20 筆包含待揭露的搜尋，好友再次贈送收到 82，AP 和持有列維持原值。受贈者以 `CS15` 刪除自己的一筆任務後，送出者以原連線重送同一持有 ID，扣 2 AP 後成功移轉。受贈者重連可讀到原始贈送者和大廳禮物通知，已移轉的任務重送回 81。兩端各 60 個 Quest／Lobby 回覆及 SQLite 快照逐位元組一致。 [回覆與存檔](quest-gift-capacity-parity.json) · [原版容量規則](../../../app/server/src/model/avatar.rb#L4779)
+
 
 ### 任務道具與搜尋倒數
 
@@ -546,6 +548,8 @@ Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1
 另一組原版 Ruby 測例先選擇在移動階段主動換角，玩家實際送出 `CS35(1)`。原版 `SC72` 先回傳己方換角和敵方原欄，`SC50` 確認結束換角後，再送 `SC112` 及 `SC111`。新版以原版封包回放驗證兩種收件情況，分批抵達和同批抵達時都先呈現己方換角，再更新敵方同欄角色。 [原版換角封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/flash-prepared-turn17-elective-stock-wire.json) · [Flash 指令序列](../../../app/client/src/view/QuestView.as#L906)
 
 新版從第 1 回合實際玩到第 18 回合。停留回復玩家 1 HP，炎之聖女在移動清桌後於左上同欄從 #20020 的 40/40 換為 #20011 的 70/70。切換王座 16 後才開放 Defense，左上新卡可滑入、翻面及收合。送出防禦 OK 後，30 顆攻骰和 9 顆防骰逐顆符合相同種子的原版資料。此測例使用原版末格配置和隔離玩家血量 512。 [變身前](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/06-q973-turn18-living-creator-before-move.png) · [特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/07-q973-turn18-creator-before-combat.png) · [王座 16 與第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/08-q973-turn18-same-slot-new-vesta-raised-front.png) · [新版封包及畫面順序](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/battle-numbered-wire.json) · [重跑步驟](qa.md#重跑聖女玉座第-18-回合存活變身)
+
+繁中正式主檔中，「創造主」#7 只配置在 #20020 與已變身的 #20011。唯一會觸發變身的 #20020 位於任務 CPU #10061 的第 0 格。任務由玩家先入場、CPU 第二方入場，因此此資料下會走 Rust 的第二方首席分支。已核對正式 CPU 房、襲擊及玩家卡片取得路徑。致死與第 18 回合存活的 Ruby／Rust 測例都涵蓋該席變身。Rust 目前的變身實作範圍是第二方首席。 [原版被動配置](../../../app/server/data/csv/tcn/PassiveSkillInventories.csv#L54) · [原版任務入場](../../../app/server/src/controller/quest_controller.rb#L169) · [Rust 致死測例](https://github.com/freejerry/Unlight/blob/38c8a2a12e7c057186db6cc93a412ca1cd2b0719/server-rs/tools/compare/plans/q973-transform.json) · [第 18 回合測例](https://github.com/freejerry/Unlight/blob/38c8a2a12e7c057186db6cc93a412ca1cd2b0719/server-rs/tools/compare/plans/q973-turn18.json)
 
 ### 聖女玉座正式三格與頭目劇情
 
