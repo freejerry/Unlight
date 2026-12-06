@@ -2505,6 +2505,17 @@ function opponentRevealKey({ opponentLocked, opponentBackCount = 0, opponentCard
   return JSON.stringify([opponentLocked, opponentBackCount, opponentCards.map(({ id, up }) => [id, up])]);
 }
 
+function retainsOpponentReveal(table, reveal, count) {
+  if (!reveal || table.children.length !== count || reveal.opponentCards.length !== count ||
+      table.dataset.locked !== String(reveal.opponentLocked)) return false;
+  return reveal.opponentCards.every(({ id, up }, index) => {
+    const card = table.children[index];
+    return card.classList.contains('quest-battle-reveal-card') && (reveal.opponentLocked
+      ? card.dataset.locked === 'true'
+      : card.dataset.cardId === String(id) && card.dataset.up === String(up));
+  });
+}
+
 function bonusEntrance() {
   // BetweenAS3 Bounce.easeIn, sampled for the source's 100ms move from x=-140 to x=10.
   return Array.from({ length: 31 }, (_, tick) => {
@@ -4142,7 +4153,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           return bonusTail;
         },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
-        fadeResultTimer: Boolean(matchPlay && !audience && !raidBoss),
+        fadeResultTimer: Boolean((scene || matchPlay) && !audience && !raidBoss),
         startTimer: (onTimeout, revealFromHidden) => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
@@ -4192,9 +4203,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     const active = combatView;
     if (advanceExtraDeal(key, source.phase)) {
       active.view.holdCardDeal(source);
-      if (!holdingOpponentChanceTable(key) && Number.isSafeInteger(source.opponentTableCount)) {
+      const count = source.opponentTableCount;
+      if (!holdingOpponentChanceTable(key) && Number.isSafeInteger(count)) {
         hands.opponentTable.hidden = false;
-        covered.draw(null, source.opponentTableCount, false);
+        // The defender's Chance adds to their hand without covering the attack cards opened at SC52.
+        const revealedAttack = !matchPlay && source.playerAttacks === false ? source.attackCards : null;
+        if (!retainsOpponentReveal(hands.opponentTable, revealedAttack, count)) covered.draw(null, count, false);
       }
       return;
     }
