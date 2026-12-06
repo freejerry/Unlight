@@ -226,7 +226,9 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 滾輪（2026-12-05）：頻道訊息 `LogTextArea` 是 Flex `TextArea`，`TextArea.mouseWheelHandler` 只停止事件傳遞，由裡面的 TextField 捲動 `MouseEvent.delta` 行；Flash Player 外掛的 delta 是瀏覽器 wheelDelta 除以 40，滾一格捲 3 行。新版原本用瀏覽器預設捲動（一格約 100 px），現在對戰室聊天、Raid 聊天、戰鬥紀錄與大廳消息都照每格 3 行（`attachFlexTextWheel`）。
 
-實跑送入三次相同英數訊息及「繁體好友灣」後，固定繁中 Flash 的三列起始像素在舞台 y=485、499、513，繁中列在 y=526。新版套用原版 `cwming.ttf` 的完整 26,775 字元對照表，並將首列與 14px 行高調到實跑位置。完整 WOFF 沿用原字形及 GPL 授權。頻道連線後，記錄區接收滑鼠滾輪。實測向上滾一格使 `scrollTop` 從 114 變成 72，對應原版的三行。兩個渲染器的已測英數列右緣仍差 3px，原版 `LobbyChatScrollBar` 外觀另待移植。 [無損畫格與量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/README.md)
+實跑送入三次相同英數訊息及「繁體好友灣」後，固定繁中 Flash 的三列起始像素在舞台 y=485、499、513，繁中列在 y=526。新版套用原版 `cwming.ttf` 的完整 26,775 字元對照表，並將首列與 14px 行高調到實跑位置。完整 WOFF 沿用原字形及 GPL 授權。頻道連線後，記錄區接收滑鼠滾輪。實測向上滾一格使 `scrollTop` 從 114 變成 72，對應原版的三行。兩個渲染器的已測英數列右緣仍差 3px。 [無損畫格與量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/README.md)
+
+配對紀錄溢出後，原版在舞台 (348,468) 顯示 16px 寬、140px 高的 `LobbyChatScrollBar`。新版接回七張原圖，滑塊沿用原九宮格。固定測例第 10 行開始顯示捲軸。上下箭頭、點軌道和拖曳實測的滑塊 y 座標依序為 541、535、541、490、526，與繁中 Flash 一致。操作按原版的 14px 列距和 9 列頁高，按住箭頭先等 500ms，再每 35ms 重複。 [新舊對照截圖與操作量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-scrollbar/README.md)
 
 對戰中依 `view/scene/game/ChatArea.as`：開場送 `CS10`（`cs_channel_out`）離開所有頻道，輸入框在 (169,631) 258×20，白字透明底（`GameChatInput`），按 Enter 送 `CS6`（`cs_message_duel`），對象是 Game `SC7` 給的對手玩家 ID。Ruby 把 `SC4` 回給雙方，兩邊的 Chat 與 All 分頁都以黃字顯示，Game 分頁不顯示。對手的發言會讓 `talk.swf` 說話圖示（`ChatTalk`，位於 (172,61)）淡入 0.3 秒、停 0.5 秒、淡出 0.5 秒，自己的發言不會。圖示動畫依原檔：第 40 格跳回第 8 格，循環顯示一到四個點。圖示屬於 GameView 深度 6 的 `BaseCardFrameScene`，會被深度 14 的階段列蓋住，Flash 實跑時畫面上看不到，新版放在同一深度。對戰結束後送 `CS9(0)` 回到 A 頻道。Flash 回配對畫面時建立新的 `MatchView`，選單回到 Ch:A 並再送一次 `CS9(0)`，頻道記錄在開戰時清空，新版照做。
 

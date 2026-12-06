@@ -1930,6 +1930,41 @@
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
       "codepoints": 26775
+    },
+    "scl_chat_bar0.png": {
+      "source": "data/image/match/scl_chat_bar0.png",
+      "sourceSha256": "f66ef6cf2cde56a7c1fb27febde40675b512aa65e8bfb4605b492f7a4a9b5f17",
+      "sha256": "f66ef6cf2cde56a7c1fb27febde40675b512aa65e8bfb4605b492f7a4a9b5f17"
+    },
+    "scl_chat_bar1.png": {
+      "source": "data/image/match/scl_chat_bar1.png",
+      "sourceSha256": "f087cdfb9c2ff86723d0f4a4f04eca5931c16518f4879ff0996ef732802c1df0",
+      "sha256": "f087cdfb9c2ff86723d0f4a4f04eca5931c16518f4879ff0996ef732802c1df0"
+    },
+    "scl_chat_dn0.png": {
+      "source": "data/image/match/scl_chat_dn0.png",
+      "sourceSha256": "b69fc87f7fa0f043580c82d87a8aa94ae06900bb76c61113d1c81ec5f09859d2",
+      "sha256": "b69fc87f7fa0f043580c82d87a8aa94ae06900bb76c61113d1c81ec5f09859d2"
+    },
+    "scl_chat_dn1.png": {
+      "source": "data/image/match/scl_chat_dn1.png",
+      "sourceSha256": "b059dab480f5e77cac12c9b3d2d19a4bd1b6f171f3c4e3e9a8c48dc6907ac8f3",
+      "sha256": "b059dab480f5e77cac12c9b3d2d19a4bd1b6f171f3c4e3e9a8c48dc6907ac8f3"
+    },
+    "scl_chat_guide.png": {
+      "source": "data/image/match/scl_chat_guide.png",
+      "sourceSha256": "37a33f1a2f3d3cae907693ddbc2e6a91a1be2059d16609b133a33826ce091807",
+      "sha256": "37a33f1a2f3d3cae907693ddbc2e6a91a1be2059d16609b133a33826ce091807"
+    },
+    "scl_chat_up0.png": {
+      "source": "data/image/match/scl_chat_up0.png",
+      "sourceSha256": "1bad899da1f50bc1b43b07a219935daef9880d0d608ddc8e1b6fcf9bd01e0f6c",
+      "sha256": "1bad899da1f50bc1b43b07a219935daef9880d0d608ddc8e1b6fcf9bd01e0f6c"
+    },
+    "scl_chat_up1.png": {
+      "source": "data/image/match/scl_chat_up1.png",
+      "sourceSha256": "712f52f230dd6fd2b4b3355d8f06545cfd4b13555d922f12248f589568bb7fb8",
+      "sha256": "712f52f230dd6fd2b4b3355d8f06545cfd4b13555d922f12248f589568bb7fb8"
     }
   },
   "channel": {

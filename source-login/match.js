@@ -9,7 +9,7 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountFlexComboBox as mountRoomPicker } from './flex-combo.js';
-import { attachFlexTextWheel } from './flex-scrollbar.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 
@@ -164,6 +164,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     </div>
     <section class="match-chat" aria-label="頻道聊天" data-connected="false">
       <p id="lobby-match-chat-message" role="log"></p>
+      <div class="match-chat-log-bar flex-scrollbar" aria-hidden="true" hidden></div>
       <input id="lobby-match-chat-input" class="match-chat-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-label="訊息" disabled>
       <button id="lobby-match-chat-send" type="button" aria-label="送出訊息"></button>
       <button id="lobby-match-chat-channel" class="match-chat-channel" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-match-chat-channel-options" disabled><span></span></button>
@@ -232,7 +233,14 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const roomTitle = get('#lobby-match-room-title');
   const chat = get('.match-chat');
   const chatMessage = get('#lobby-match-chat-message');
-  attachFlexTextWheel(chatMessage, Number.parseFloat(getComputedStyle(chatMessage).lineHeight), lifetime);
+  const chatStyle = getComputedStyle(chatMessage);
+  const chatLine = Number.parseFloat(chatStyle.lineHeight);
+  const chatHeight = chatMessage.clientHeight - Number.parseFloat(chatStyle.paddingTop) - Number.parseFloat(chatStyle.paddingBottom);
+  const chatRows = Math.floor(chatHeight / chatLine);
+  mountFlexScrollBar(get('.match-chat-log-bar'), chatMessage, {
+    line: chatLine, arrowHeight: 16, minimumThumb: 16, pageRows: chatRows,
+    retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, signal: lifetime,
+  });
   const chatInput = get('#lobby-match-chat-input');
   const chatSend = get('#lobby-match-chat-send');
   const chatChannel = get('#lobby-match-chat-channel');

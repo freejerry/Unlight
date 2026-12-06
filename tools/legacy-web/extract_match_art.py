@@ -21,6 +21,15 @@ from extract_quest_detail_art import Movie, authored_primitives, png_bytes, rast
 
 
 MATCH = 'data/image/match'
+MATCH_SCROLL_ART = {
+    'scl_chat_bar0.png': 'f66ef6cf2cde56a7c1fb27febde40675b512aa65e8bfb4605b492f7a4a9b5f17',
+    'scl_chat_bar1.png': 'f087cdfb9c2ff86723d0f4a4f04eca5931c16518f4879ff0996ef732802c1df0',
+    'scl_chat_dn0.png': 'b69fc87f7fa0f043580c82d87a8aa94ae06900bb76c61113d1c81ec5f09859d2',
+    'scl_chat_dn1.png': 'b059dab480f5e77cac12c9b3d2d19a4bd1b6f171f3c4e3e9a8c48dc6907ac8f3',
+    'scl_chat_guide.png': '37a33f1a2f3d3cae907693ddbc2e6a91a1be2059d16609b133a33826ce091807',
+    'scl_chat_up0.png': '1bad899da1f50bc1b43b07a219935daef9880d0d608ddc8e1b6fcf9bd01e0f6c',
+    'scl_chat_up1.png': '712f52f230dd6fd2b4b3355d8f06545cfd4b13555d922f12248f589568bb7fb8',
+}
 PINS = {
     'lobby': (f'{MATCH}/b_lobby_base_ch.swf', '2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52'),
     'channel': (f'{MATCH}/lobby_channel_ch.swf', 'fadfa75d9824343c1e897ae654f0063dd6b46454a20a3b84f3145f9899a5985e'),
@@ -323,6 +332,11 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
                  deck=dict(origin=[432, 543], scale=.5, firstCard=[396, 553], stepX=44.5, cardScale=.25),
                  entrance=dict(durationMs=800 / 1.7, ease='ease-out-sine'),
                  gameOpening=game_opening_art(movies['gameOpeningDown'], capture), **occupied)
+    for file, digest in MATCH_SCROLL_ART.items():
+        relative = f'{MATCH}/{file}'
+        original = checked_source(assets, (relative, digest))
+        (output / file).write_bytes(original.read_bytes())
+        files[file] = dict(source=relative, sourceSha256=digest, sha256=digest)
     manifest = output / 'index.json'
     temporary = output / '.index.tmp'
     temporary.write_text(json.dumps(index, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

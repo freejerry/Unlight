@@ -5,7 +5,8 @@ import { pageZoom } from './stage-zoom.js';
 // natively with its own scrollbar hidden and the wheel moves it by TextField lines; `bar` is a positioned element
 // as tall as the area.
 export function mountFlexScrollBar(bar, root, {
-  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0, signal,
+  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0,
+  retainDraggedOffset = false, repeatDelay = 80, repeatInterval = 80, signal,
 } = {}) {
   bar.hidden = true;
   const part = name => {
@@ -17,6 +18,9 @@ export function mountFlexScrollBar(bar, root, {
   const up = part('up');
   const thumb = part('thumb');
   const down = part('down');
+  let draggedOffset;
+  let draggedScroll;
+  let draggedRange;
   const sync = () => {
     const range = root.scrollHeight - root.clientHeight;
     const needed = range > 1;
@@ -24,24 +28,34 @@ export function mountFlexScrollBar(bar, root, {
       bar.hidden = !needed;
       root.dataset.scrollable = String(needed);
     }
-    if (!needed) return;
+    if (!needed) {
+      draggedOffset = undefined;
+      return;
+    }
     const track = bar.offsetHeight - 2 * arrowHeight;
     // TextArea.adjustScrollBars supplies visible rows and the scrollable remainder, including wrapped rows.
     const fraction = pageRows ? pageRows / (pageRows + Math.round(range / line)) : root.clientHeight / root.scrollHeight;
     const size = Math.max(minimumThumb, Math.round(fraction * track));
     thumb.style.height = `${size}px`;
-    thumb.style.top = `${arrowHeight + Math.round(root.scrollTop / range * (track - size))}px`;
+    if (root.scrollTop !== draggedScroll || range !== draggedRange) draggedOffset = undefined;
+    const offset = draggedOffset ?? Math.round(root.scrollTop / range * (track - size));
+    thumb.style.top = `${arrowHeight + offset}px`;
   };
   let repeat;
+  const stopRepeat = () => clearTimeout(repeat);
   const hold = (node, step) => {
     node.addEventListener('pointerdown', event => {
       event.preventDefault();
       root.scrollTop += step;
-      clearInterval(repeat);
-      repeat = setInterval(() => { root.scrollTop += step; }, 80);
+      stopRepeat();
+      const repeatStep = () => {
+        root.scrollTop += step;
+        repeat = setTimeout(repeatStep, repeatInterval);
+      };
+      repeat = setTimeout(repeatStep, repeatDelay);
     }, { signal });
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
-      node.addEventListener(type, () => clearInterval(repeat), { signal });
+      node.addEventListener(type, stopRepeat, { signal });
     }
   };
   hold(up, -line);
@@ -52,11 +66,22 @@ export function mountFlexScrollBar(bar, root, {
     const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
     const startY = event.clientY;
     const startTop = root.scrollTop;
+    const startOffset = thumb.offsetTop - arrowHeight;
     const move = moved => {
       const travel = bar.offsetHeight - 2 * arrowHeight - thumb.offsetHeight;
       if (travel > 0) {
-        const offset = startTop + (moved.clientY - startY) / scale / travel * (root.scrollHeight - root.clientHeight);
+        const displacement = (moved.clientY - startY) / scale;
+        const range = root.scrollHeight - root.clientHeight;
+        const slideOffset = Math.max(0, Math.min(travel, startOffset + displacement));
+        // Flex ScrollThumb maps its absolute position to the discrete TextArea.scrollV.
+        const offset = retainDraggedOffset ? slideOffset / travel * range : startTop + displacement / travel * range;
         root.scrollTop = pageRows ? Math.round(offset / line) * line : offset;
+        if (retainDraggedOffset) {
+          draggedOffset = slideOffset;
+          draggedScroll = root.scrollTop;
+          draggedRange = range;
+          sync();
+        }
       }
     };
     const end = () => {
@@ -77,15 +102,20 @@ export function mountFlexScrollBar(bar, root, {
   if (pageRows) attachFlexTextWheel(root, line, signal, bar);
   root.addEventListener('scroll', sync, { passive: true, signal });
   const changes = new MutationObserver(() => {
+    // A text or tab change recalculates the thumb from the scroll position.
+    draggedOffset = undefined;
     // The narrower wrap can add lines; keep the newest line in view, as LogTextArea.update does.
     const before = bar.hidden;
     sync();
     if (before !== bar.hidden) { root.scrollTop = root.scrollHeight; sync(); }
   });
   changes.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tab', 'hidden'] });
+  const size = retainDraggedOffset ? new ResizeObserver(sync) : null;
+  size?.observe(root);
   signal?.addEventListener('abort', () => {
     changes.disconnect();
-    clearInterval(repeat);
+    size?.disconnect();
+    stopRepeat();
   }, { once: true });
   sync();
   return sync;
