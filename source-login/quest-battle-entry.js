@@ -3879,15 +3879,17 @@ async function renderBattleHud(battle, sourceAvatar, {
     return !signal.aborted && isCurrent();
   }
 
-  function applyMoveDistance(distance) {
-    if (Number(battle.dataset.distance) === distance) return;
-    range?.remove();
+  function applyMoveDistance(distance, announceMiddle = false) {
+    const changed = Number(battle.dataset.distance) !== distance;
     const name = rangeNames[distance - 1];
     const timeline = hud.rangeAnimation?.[name];
+    if (!changed && !(announceMiddle && name === 'middle' && timeline)) return;
+    range?.remove();
     range = sprite(main, timeline?.frames.find(Boolean) ?? hud.range?.[name]);
     range?.classList.add('quest-battle-range');
     // RangeImage advances its authored frames alongside the actors' move.
     if (range && timeline) void playFrames(range, timeline, signal, true);
+    if (!changed) return;
     battle.dataset.distance = String(distance);
     return moveStands(standees, distance, signal, distanceArt);
   }
@@ -3901,7 +3903,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!await settleMoveTable() || visibleTurn !== turn || ['uncertain', 'closed'].includes(latest.phase)) return;
       await moveSettlementLead();
       if (signal.aborted || !isCurrent() || visibleTurn !== turn) return;
-      moveDistanceAnimation = applyMoveDistance(distance) ?? moveDistanceAnimation;
+      // Duel.setDistance also announces an unchanged middle distance for the public Move command.
+      moveDistanceAnimation = applyMoveDistance(distance, true) ?? moveDistanceAnimation;
     });
   }
 
@@ -3962,7 +3965,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.moveResult = 'sweeping';
     await sweepQuestTableCards(hands, result, { signal, isCurrent, animate, wait });
     if (signal.aborted || !isCurrent()) return;
-    const shift = applyMoveDistance(result.distance) ?? moveDistanceAnimation;
+    // SC18/SC48 enqueue another Duel.setDistance after the reveal and sweep.
+    const shift = applyMoveDistance(result.distance, true) ?? moveDistanceAnimation;
     battle.dataset.initiative = result.playerInitiative ? 'player' : 'opponent';
     const change = latest.characterChange ?? latest.lastCharacterChange;
     const approachingChange = latest.direction === 3 || (change?.kind === 'movement' && change.turn === visibleTurn);

@@ -3,6 +3,8 @@
 import argparse
 import base64
 import json
+import subprocess
+from itertools import groupby
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -13,13 +15,13 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
 parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
-parser.add_argument("--range-entrance", choices=("short", "long"), nargs="?", const="long",
-                    help="Check the short range banner, or the long banner with --opposed.")
+parser.add_argument("--range-entrance", choices=("short", "middle", "long"), nargs="?", const="long",
+                    help="Check the short or middle range banner, or the long banner with --opposed.")
 args = parser.parse_args()
 if args.open_cards and not args.opposed:
     parser.error("--open-cards requires --opposed")
 if args.range_entrance and (args.range_entrance == "long") != args.opposed:
-    parser.error("Use --range-entrance short by itself or --range-entrance long with --opposed")
+    parser.error("Only the long range fixture requires --opposed")
 if args.open_cards and args.range_entrance:
     parser.error("Choose one capture target")
 
@@ -46,7 +48,17 @@ opening = {"roomId": "move-arrows", "stage": 1, "rule": 1, "multi": False, "dist
            "deckSize": 57, "playerEventDeckSize": 18, "opponentEventDeckSize": 18,
            "playerCardIds": [21], "opponentCardIds": [1], "opponentPlayerId": 3, "opponentName": "訪客驗收"}
 
-if args.opposed:
+middle = args.range_entrance == "middle"
+if middle:
+    # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
+    opening.update(deckSize=50, playerEventDeckSize=5, opponentEventDeckSize=5)
+    fixture = Path(__file__).with_name("fixtures") / "match-duel-traces.mjs"
+    packets = json.loads(subprocess.check_output([
+        "node", "--input-type=module", "--eval",
+        "const { originalMove } = await import(process.argv[1]); console.log(JSON.stringify(originalMove.host));",
+        fixture.resolve().as_uri(),
+    ]))
+elif args.opposed:
     trace = json.loads((Path(__file__).parent / "fixtures/match-opposed-move.json").read_text(encoding="utf-8"))
     packets = trace["traces"]["host"]["packets"]
     player_power, foe_power = trace["traces"]["host"]["power"]
@@ -70,6 +82,7 @@ with sync_playwright() as p:
       const observers = new Set();
       const writes = [];
       let cursor = 0;
+      let receivedMiddle = false;
       const socket = {
         closed: new Promise(() => {}), assertOpen() {},
         observe(commands, receive) {
@@ -87,6 +100,7 @@ with sync_playwright() as p:
             for (const frame of packets.slice(start, cursor)) {
               const bytes = body(frame);
               const command = readReply(bytes).command;
+              if (frame === 'SC 002802') receivedMiddle = true;
               for (const observer of [...observers]) if (observer.commands.includes(command)) observer.receive(readReply(bytes));
             }
           });
@@ -105,21 +119,29 @@ with sync_playwright() as p:
       const scales = window.openingScales = [];
       const foeCard = '#quest-battle-opponent-table .quest-battle-reveal-card';
       const rangeFrames = window.rangeFrames = [];
+      const standMoves = window.standMoves = [];
       if (rangeEntrance) {
         const { stageFramesBetween } = await import('/source-login/stage-clock.js');
         let start;
-        let firstImage;
+        let currentImage;
+        let track = 0;
+        const distance = ['short', 'middle', 'long'].indexOf(rangeEntrance) + 1;
         new MutationObserver(() => {
-          const distance = rangeEntrance === 'short' ? 1 : 3;
-          const image = document.querySelector(`#quest-map-battle[data-distance="${distance}"] .quest-battle-range`);
+          if (rangeEntrance === 'middle' && !receivedMiddle) return;
+          const battle = document.querySelector(`#quest-map-battle[data-distance="${distance}"]`);
+          const image = battle?.querySelector('.quest-battle-range');
           if (!image) return;
           const file = new URL(image.src).pathname.split('/').at(-1);
           const last = rangeFrames.at(-1);
-          if (last?.file === file && last.hidden === image.hidden) return;
           const at = performance.now();
-          start ??= at;
-          firstImage ??= image;
-          rangeFrames.push({ file, hidden: image.hidden, sameImage: firstImage === image,
+          if (image !== currentImage) {
+            currentImage = image;
+            start = at;
+            track++;
+          } else if (last?.file === file && last.hidden === image.hidden) {
+            return;
+          }
+          rangeFrames.push({ file, hidden: image.hidden, track, moveResult: battle.dataset.moveResult,
             at: performance.timeOrigin + at, stageFrames: stageFramesBetween(start, at), imageWidth: image.naturalWidth });
         }).observe(document.body, { childList: true, subtree: true, attributes: true,
           attributeFilter: ['data-distance', 'src', 'hidden'] });
@@ -143,6 +165,9 @@ with sync_playwright() as p:
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
+        if (receivedMiddle && this.matches('[data-stand-offset-x]') && frames.some(frame => frame.left !== undefined)) {
+          standMoves.push(frames);
+        }
         if (openCards && this.closest(foeCard) && frames?.[0]?.scale !== undefined) scales.push({ frames, timing });
         if (!this.closest('#quest-battle-move-arrows')) return animation;
         const tween = { frames, timing, x: this.style.left, group: this.id === 'quest-battle-move-arrows',
@@ -190,6 +215,14 @@ with sync_playwright() as p:
                 primary.click(position={"x": 27, "y": 18})
                 page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]').wait_for()
                 page.wait_for_timeout(300)
+        elif command == 10:
+            card_id = int.from_bytes(body[2:6], "big")
+            table = page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]')
+            primary = table.locator('.quest-battle-card-primary')
+            expect(primary).to_have_attribute('aria-disabled', 'false')
+            primary.click(position={"x": 27, "y": 18})
+            page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]').wait_for()
+            page.wait_for_timeout(300)
         elif command == 11:
             screen = None
             frames = []
@@ -214,6 +247,8 @@ with sync_playwright() as p:
           return { origin, position: origin + Number.parseFloat(style.translate), opacity: Number(style.opacity),
                    delay: animation.effect.getTiming().delay };
         })""")
+    elif middle:
+        page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
     else:
         page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
     faces = page.evaluate("window.openedFaces")
@@ -227,7 +262,8 @@ with sync_playwright() as p:
     if screen:
         screen.send("Page.stopScreencast")
         if args.range_entrance:
-            start, offset = range_frames[0]["at"], 175
+            first = next((frame for frame in range_frames if frame["hidden"]), range_frames[0])
+            start, offset = first["at"], 175
         else:
             start, offset = faces[0]["timeOrigin"] + faces[0]["at"], 25
         timestamp, frame = min((frame for frame in frames if frame[0] >= start),
@@ -239,13 +275,14 @@ with sync_playwright() as p:
     page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
     page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
     moves = page.evaluate("window.arrowTweens")
+    stand_moves = page.evaluate("window.standMoves")
     writes = page.evaluate("window.gameWrites")
     holds = page.evaluate("window.arrowWaits")
     print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
                       **({"inFlight": in_flight} if args.opposed else {}),
                       **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": capture_offset}
                          if args.open_cards else {}),
-                      **({"rangeFrames": range_frames, "captureOffsetMs": capture_offset}
+                      **({"rangeFrames": range_frames, "standMoves": stand_moves, "captureOffsetMs": capture_offset}
                          if args.range_entrance else {})}))
     browser.close()
 
@@ -254,18 +291,28 @@ if args.range_entrance:
     short = args.range_entrance == "short"
     stop = 21 if short else 17
     expected_files = [f"quest-battle-range-{args.range_entrance}-{frame:02}.png" for frame in range(2, stop)]
-    assert [frame["file"] for frame in range_frames] == [expected_files[0], *expected_files, final_file], (
-        f"Flash RangeImage shows empty frame 1 and runs the {args.range_entrance} sprite through frame {stop}."
-    )
-    assert range_frames[0]["hidden"] and all(not frame["hidden"] for frame in range_frames[1:])
-    assert all(frame["sameImage"] for frame in range_frames)
-    first_visible_tick = 2 if short else 1
-    for tick, frame in enumerate(range_frames[1:], start=first_visible_tick):
-        assert frame["stageFrames"] >= tick - 0.2, "An authored frame cannot appear before its stage tick."
-        if not args.capture:
-            assert frame["stageFrames"] <= tick + 3, "The range clip advances one frame per stage tick."
-            assert frame["imageWidth"] > 0, "Each visible source frame has been loaded."
-    assert range_frames[-1]["stageFrames"] <= tick + 3
+    tracks = [list(frames) for _, frames in groupby(range_frames, key=lambda frame: frame["track"])]
+    if middle:
+        # Distance 2 is already visible before the first acknowledgement is applied.
+        tracks = [track for track in tracks if track[0]["hidden"]]
+    assert len(tracks) == (2 if middle else 1), "Flash announces the middle range at both Move boundaries."
+    for track in tracks:
+        assert [frame["file"] for frame in track] == [expected_files[0], *expected_files, final_file], (
+            f"Flash RangeImage shows empty frame 1 and runs the {args.range_entrance} sprite through frame {stop}."
+        )
+        assert track[0]["hidden"] and all(not frame["hidden"] for frame in track[1:])
+        first_visible_tick = 2 if short else 1
+        for tick, frame in enumerate(track[1:], start=first_visible_tick):
+            assert frame["stageFrames"] >= tick - 0.2, "An authored frame cannot appear before its stage tick."
+            if not args.capture:
+                assert frame["stageFrames"] <= tick + 3, "The range clip advances one frame per stage tick."
+                assert frame["imageWidth"] > 0, "Each visible source frame has been loaded."
+        assert track[-1]["stageFrames"] <= tick + 3
+    if middle:
+        assert [track[0]["moveResult"] for track in tracks] == ["revealing", "sweeping"]
+        assert not stand_moves, "Reannouncing distance 2 leaves both actors in place."
+        assert not moves, "The original pair of ordinary cards yields no movement arrows."
+        raise SystemExit(0)
 if args.open_cards:
     assert [face["id"] for face in faces] == [37, 36, 25]
     assert all(face["width"] >= 0.98 for face in faces), "Flash shows each face at full width on opening."

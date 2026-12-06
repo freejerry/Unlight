@@ -24841,6 +24841,297 @@
       "width": 171,
       "height": 57,
       "sha256": "ea1c9387ba29586fb1ab9d2cb474f0d9fc626adbccfcce3bc97de2da3e4a611d"
+    },
+    "quest-battle-range-middle-02.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 2,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "14bac12cb8b200b208e49ad72e09c5ac2b4006d547912a64a4858e7cb6be8a42"
+    },
+    "quest-battle-range-middle-03.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 3,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "748129e3e20ffe0dc2473569bd9729413fafb44e59d6b94389768b419ab90ad8"
+    },
+    "quest-battle-range-middle-04.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 4,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "c7e0bbf515fe790cec8579da35f999ae307a1a9d65fb27cb06201309c546655b"
+    },
+    "quest-battle-range-middle-05.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 5,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "b30971f530d94a1cbfb2ba039fd80af1e0ba78d32c7f51ddfdb988a87b655e58"
+    },
+    "quest-battle-range-middle-06.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 6,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "3206cb378c8f6450f5608ecd51ebbfe67b99f06f8f1b0fede6753264737404bf"
+    },
+    "quest-battle-range-middle-07.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 7,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "94da51575f98b9bf1f7214cd564359bcb930220865531678cbf09bf89bdcf906"
+    },
+    "quest-battle-range-middle-08.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 8,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "a8b2b33a1635dc0f3d9f75918245e08fc18a81cee52dc459842cc4a3e8e483fd"
+    },
+    "quest-battle-range-middle-09.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 9,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 23,
+      "sha256": "4442ea2081f15b27e15b58b8ea784bdf2a0800ee5e9ab653e3a8605ebc489f31"
+    },
+    "quest-battle-range-middle-10.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 10,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "bbeba9267376c4667e4b28a0d908ddeecc8e63ede5c122bcd1f3ee9a1047a79c"
+    },
+    "quest-battle-range-middle-11.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 11,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "d0364f64c544bb74340694a507f213d51db993c93032f5e4f8cf5111b6da4260"
+    },
+    "quest-battle-range-middle-12.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 12,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "d6727ac557eb04cadd28829705327139fcbe384c048815560750b0650c86e143"
+    },
+    "quest-battle-range-middle-13.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 13,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "e0adba72d7af83ed4f085426e38f69cd13f306d015748e82d3b93c6d4763e0f6"
+    },
+    "quest-battle-range-middle-14.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 14,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "3647169aa260547c22b2db5dae978514adec9e2e561a48bc5ea01c1338c08571"
+    },
+    "quest-battle-range-middle-15.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 15,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "9d1f0f3f76e7e33324119051bbabea02d2164f9e0aaf13b879450a52fa6b83a1"
+    },
+    "quest-battle-range-middle-16.png": {
+      "source": "data/image/game/range_ch.swf",
+      "sourceSha256": "6be85aa381b5f4f81a021a305debf917886ca01c716f145dbfe694c7332a5b26",
+      "sourceFrame": 16,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        6,
+        9,
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "middle",
+      "spriteId": 13,
+      "x": 214.35,
+      "y": 182.95,
+      "width": 332,
+      "height": 58,
+      "sha256": "36066c107d1a556079f480d08a45b884a606ed3117cf2c57fe512bb0faf38659"
     }
   },
   "searchThumbnails": {
@@ -68459,6 +68750,124 @@
               "y": 183.0,
               "width": 171,
               "height": 57
+            }
+          ],
+          "framesPerSecond": 40.8
+        },
+        "middle": {
+          "frames": [
+            null,
+            {
+              "file": "quest-battle-range-middle-02.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-03.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-04.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-05.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-06.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-07.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-08.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-09.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 23
+            },
+            {
+              "file": "quest-battle-range-middle-10.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-11.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-12.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-13.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-14.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-15.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle-16.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
+            },
+            {
+              "file": "quest-battle-range-middle.png",
+              "x": 214.35,
+              "y": 182.95,
+              "width": 332,
+              "height": 58
             }
           ],
           "framesPerSecond": 40.8

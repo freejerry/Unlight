@@ -553,6 +553,7 @@ function setupQuestDetails(view, {
   let activeBattle;
   let pawnCard;
   let pawnOrigin;
+  let pawnRestart;
   let rendered;
 
   signal.addEventListener('abort', () => clearTimeout(terrainInputTimer), { once: true });
@@ -605,10 +606,13 @@ function setupQuestDetails(view, {
   function drawPawn(adventure, deck, firstLand) {
     if (!assets?.movement || !adventure || !firstLand) return;
     const { x, startY, yByColumn, durationMs } = assets.movement;
-    const slot = adventure.slot;
+    const { slot, restartCount = 0 } = adventure;
     const next = `${x[(slot ?? firstLand.slot) % 3]}px, ${slot === null ? startY : yByColumn[Math.floor(slot / 3)]}px`;
-    if (pawnOrigin !== next) {
-      pawn.style.transitionDuration = pawnOrigin ? `${durationMs}ms` : '0ms';
+    const restarting = pawnRestart !== restartCount;
+    pawnRestart = restartCount;
+    if (pawnOrigin !== next || restarting) {
+      // QuestView replaces the pawn at the entrance on a restart, bypassing its normal Walk thread.
+      pawn.style.transitionDuration = pawnOrigin && !restarting ? `${durationMs}ms` : '0ms';
       pawn.style.transform = `translate(${next})`;
       pawn.dataset.slot = slot === null ? 'start' : String(slot);
       pawnOrigin = next;
@@ -660,7 +664,7 @@ function setupQuestDetails(view, {
     return Math.max(0, terrainEventDelay - (performance.now() - adventure.terrainReceivedAt));
   }
 
-  function presentTerrainTreasure({ treasure, inventoryId, slot, visual, confirm, onDismiss }) {
+  function presentTerrainTreasure({ treasure, inventoryId, slot, restartCount = 0, visual, confirm, onDismiss }) {
     const artwork = loadResultAssets();
     const definitions = treasure.card ? loadCards([treasure.value]) : null;
     const elapsed = Number.isFinite(treasure.receivedAt) ? performance.now() - treasure.receivedAt : 0;
@@ -669,7 +673,7 @@ function setupQuestDetails(view, {
       if (visual.aborted) return;
       const card = cards?.get(treasure.value);
       const panel = mountQuestTreasurePanel(view, {
-        treasure, card, land: { inventoryId, slot }, assets, signal: visual, onSound: onBattleSound,
+        treasure, card, land: { inventoryId, slot, restartCount }, assets, signal: visual, onSound: onBattleSound,
         async onConfirm() {
           if (visual.aborted || await confirm?.() === false) return false;
           if (onDismiss && !visual.aborted) {
@@ -698,7 +702,7 @@ function setupQuestDetails(view, {
       return;
     }
     if (terrainReward || activeBattle || !scene?.confirmTerrainReward) return;
-    const { inventoryId, slot } = adventure;
+    const { inventoryId, slot, restartCount } = adventure;
     const lifetime = terrainReward = new AbortController();
     const visual = AbortSignal.any([signal, lifetime.signal]);
     board.inert = true;
@@ -708,7 +712,7 @@ function setupQuestDetails(view, {
       visual.addEventListener('abort', () => clearTimeout(hideEvent), { once: true });
     }
     presentTerrainTreasure({
-      treasure, inventoryId, slot, visual,
+      treasure, inventoryId, slot, restartCount, visual,
       async confirm() {
         if (visual.aborted) return false;
         focusNextLand = document.activeElement?.matches(':focus-visible') === true;
@@ -854,7 +858,7 @@ function setupQuestDetails(view, {
             }
             pawn.hidden = true;
             pawn.replaceChildren();
-            pawnCard = pawnOrigin = undefined;
+            pawnCard = pawnOrigin = pawnRestart = undefined;
             close(false);
             let clearShown = false;
             const showClear = (interactiveMap = Boolean(storyNo)) => {
@@ -1027,7 +1031,7 @@ function setupQuestDetails(view, {
     board.inert = true;
     pawn.hidden = true;
     pawn.replaceChildren();
-    pawnCard = pawnOrigin = undefined;
+    pawnCard = pawnOrigin = pawnRestart = undefined;
     close(false);
     const timer = setTimeout(async () => {
       const assets = await artwork;
@@ -1047,7 +1051,7 @@ function setupQuestDetails(view, {
     board.inert = true;
     pawn.hidden = true;
     pawn.replaceChildren();
-    pawnCard = pawnOrigin = undefined;
+    pawnCard = pawnOrigin = pawnRestart = undefined;
     close(false);
     const showClear = async (interactiveMap = false) => {
       const assets = await artwork;

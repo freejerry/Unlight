@@ -186,7 +186,8 @@ function rewardKey(treasure, card, land) {
       || (treasure.slotType !== undefined && treasure.slotType !== 1)
       || (treasure.value !== undefined && treasure.value !== treasure.amount)
       || !positiveInteger(land?.inventoryId) || !Number.isInteger(land.slot) || land.slot < 0 || land.slot >= 15) return null;
-  return `gem:${land.inventoryId}:${land.slot}:${treasure.treasureId}`;
+  // The restart door can award the same chest on the same land again.
+  return `gem:${land.inventoryId}:${land.restartCount ?? 0}:${land.slot}:${treasure.treasureId}`;
 }
 
 /** Present a confirmed fixed treasure and acknowledge it locally before advancing the quest. */

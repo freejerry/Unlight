@@ -11,6 +11,7 @@ import { applySessionKey, encodeCommand } from '../../web-client/wire.js';
 const source = new URL('../../web-client/session.js', import.meta.url);
 const directory = await mkdtemp(join(tmpdir(), 'unlight-quest-first-aid-'));
 let activeSession;
+let rewardKey;
 try {
   const code = (await readFile(source, 'utf8')).replace(
     /from '(\.\/[^']+\.js)'/g, (_, path) => `from '${new URL(path, source)}'`,
@@ -18,6 +19,13 @@ try {
   const file = join(directory, 'session.mjs');
   await writeFile(file, code + '\nexport { activeSession };\n');
   ({ activeSession } = await import(pathToFileURL(file)));
+  const treasureSource = new URL('../../source-login/quest-treasure-panel.js', import.meta.url);
+  const treasureCode = (await readFile(treasureSource, 'utf8')).replace(
+    /from '(\.\/[^']+\.js)'/g, (_, path) => `from '${new URL(path, treasureSource)}'`,
+  );
+  const treasureFile = join(directory, 'quest-treasure-panel.mjs');
+  await writeFile(treasureFile, treasureCode + '\nexport { rewardKey };\n');
+  ({ rewardKey } = await import(pathToFileURL(treasureFile)));
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
@@ -31,6 +39,9 @@ const ACTION_COUNT = '002000000000';
 const ACTIVE_Q32 = '00060000004700000020000000000000006402000000016e';
 const FOUND_Q32 = '00060000004700000020000000000000006401000000016e';
 const SECOND_ACTIVE = '00060000004800000020000000000000006402000000016e';
+const OTHER_UNSTARTED_Q32 = '00060000006300000020000000000000006401000000016e';
+// Matched Quest replies and wire-order from quest-restart-door-parity/expected.json.
+const DOOR_RESTART = ['00140102000000', '00130000004700000000', '0011000000470200000020'];
 const FIRST_AID = [
   [13, 81, '001401020b0300', '007f00000051', [11, 3, 0]],
   [14, 82, '00140102090100', '007f00000052', [9, 1, 0]],
@@ -51,9 +62,12 @@ function useBody(inventoryId) {
   return '0007' + inventoryId.toString(16).padStart(8, '0') + '00000004';
 }
 
-async function openScene(t, { itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false } = {}) {
+async function openScene(t, {
+  itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
+} = {}) {
   let quest;
   let holdPong = false;
+  let firstLandVisits = 0;
   const writes = [];
   const location = globalThis.location;
   const webSocket = globalThis.WebSocket;
@@ -90,7 +104,8 @@ async function openScene(t, { itemId = 13, inventoryId = 81, start = false, twoD
           break;
         case 1:
           assert.deepEqual(bytes, encodeCommand(1, ['yes, ok.', '7318'], KEY));
-          this.receive(CERTIFICATE, ACTION_COUNT, start ? FOUND_Q32 : ACTIVE_Q32, ...(twoDecks ? [SECOND_ACTIVE] : []));
+          this.receive(CERTIFICATE, ACTION_COUNT, start || worldMap ? FOUND_Q32 : ACTIVE_Q32,
+            ...(twoDecks ? [SECOND_ACTIVE] : []), ...(itemId === 21 ? [OTHER_UNSTARTED_Q32] : []));
           break;
         case 2:
           this.close(1000);
@@ -109,7 +124,9 @@ async function openScene(t, { itemId = 13, inventoryId = 81, start = false, twoD
           assert.ok(route);
           if (body.at(-1) === 1) {
             assert.equal(writes.at(-1), '0010000000470101');
-            this.receive('008001', '00130000004700000002', '000a00000c3a', '001905000000010000001e');
+            firstLandVisits += 1;
+            const gems = itemId === 21 ? (142 + firstLandVisits * 30).toString(16).padStart(8, '0') : '00000c3a';
+            this.receive('008001', '00130000004700000002', '000a' + gems, '001905000000010000001e');
           } else assert.equal(writes.at(-1), '0010000000470105');
           break;
         default:
@@ -131,13 +148,17 @@ async function openScene(t, { itemId = 13, inventoryId = 81, start = false, twoD
   let receiveLobby;
   const lobby = { ...idle, send(code, fields) { lobbyWrites.push([code, fields]); } };
   const deck = {
-    index: 1, name: 'Deck 1', status: start ? 0 : 1,
+    index: 1, name: 'Deck 1', status: start || worldMap ? 0 : 1,
     cards: [10, 21, 31].map((cardId, position) => ({ cardId, position, inventoryId: position + 30 })),
   };
   const otherDeck = { ...deck, index: 2, name: 'Deck 2', status: twoDecks ? 1 : 0 };
-  const rows = [{ inventoryId: 71, questId: 32, status: start ? 1 : 2 }];
+  const rows = [{ inventoryId: 71, questId: 32, status: start || worldMap ? 1 : 2 }];
   if (twoDecks) rows.push({ inventoryId: 72, questId: 32, status: 2 });
-  const items = [{ inventoryId, itemId, state: 0 }, { inventoryId: 95, itemId: 17, state: 0 }];
+  const items = [{ inventoryId, itemId, state: 0 }];
+  if (itemId === 21) {
+    rows.push({ inventoryId: 99, questId: 32, status: 1 });
+    items.push({ inventoryId: 122, itemId: 21, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
+  } else items.push({ inventoryId: 95, itemId: 17, state: 0 });
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
@@ -295,7 +316,7 @@ test('Pong alone does not prove refusal when every active deck has known wounds'
   assert.equal(scene.canUseAvatarItem(95), false);
 });
 
-test('between-land first aid is carried into the next authoritative encounter', async (t) => {
+function installQ32Route(t) {
   const positions = [
     {
       slot: 1, id: 10, name: '寂靜之丘', caption: '', stage: 6, nextMask: 5, enemyId: 0, eventNo: 0,
@@ -313,6 +334,10 @@ test('between-land first aid is carried into the next authoritative encounter', 
       ? Response.json({ quests: [{ id: 32, mapId: 4, kind: 0, mapClearTarget: 5, positions }] })
       : new Response(null, { status: 404 })
   ));
+}
+
+test('between-land first aid is carried into the next authoritative encounter', async (t) => {
+  installQ32Route(t);
   const { scene, receive } = await openScene(t, { start: true, route: true });
   await scene.enterLand(1);
   assert.equal(scene.snapshot.adventure.state, 'terrain-reward');
@@ -335,4 +360,170 @@ test('between-land first aid is carried into the next authoritative encounter', 
   assert.deepEqual(result.encounter.playerDamage, [11, 3, 0]);
   assert.equal(scene.snapshot.adventure.state, 'encounter');
   assert.equal(scene.canUseAvatarItem(95), false);
+});
+
+async function openDoorScene(t, { traveled = true, twoDecks = false } = {}) {
+  installQ32Route(t);
+  const fixture = await openScene(t, { start: true, route: true, itemId: 21, inventoryId: 121, twoDecks });
+  if (traveled) {
+    await fixture.scene.enterLand(1);
+    await fixture.scene.confirmTerrainReward();
+  }
+  return fixture;
+}
+
+test('Morpheus Door uses one physical copy and lets the same active quest enter its first land again', async (t) => {
+  const { scene, session, receive, writes } = await openDoorScene(t);
+  assert.equal(scene.snapshot.adventure.progress, 2);
+  assert.equal(scene.snapshot.adventure.restartCount, 0);
+  assert.equal(scene.canUseAvatarItem(121), true);
+  const firstVisit = scene.snapshot.adventure;
+  const firstChest = rewardKey(firstVisit.fixedGemTreasure, null, firstVisit);
+  assert.ok(firstChest);
+  const unrelated = scene.snapshot.rows.find(row => row.inventoryId === 99);
+
+  const use = scene.useAvatarItem(121, { mapIndex: 4 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007900000004', PONG]);
+  receive(...DOOR_RESTART);
+  await tick();
+  assert.equal(scene.snapshot.adventure.state, 'between-lands');
+  assert.equal(scene.snapshot.adventure.slot, 1);
+  assert.equal(scene.snapshot.adventure.restartCount, 0);
+  assert.ok(session.readAvatarItems().rows.some(row => row.inventoryId === 121));
+  receive('007f00000079', PONG);
+  assert.deepEqual(await use, { inventoryId: 121, itemId: 21, restart: { inventoryId: 71, questId: 32, deckIndex: 1 } });
+  assert.deepEqual(scene.snapshot.adventure, {
+    inventoryId: 71, questId: 32, deckIndex: 1, state: 'started', slot: null, restartCount: 1,
+    progress: 0, encounter: null, finish: null, damage: [0, 0, 0],
+    emptyTerrain: false, fixedGemTreasure: null, battle: null,
+  });
+  assert.deepEqual(scene.snapshot.rows.find(row => row.inventoryId === 99), unrelated);
+  assert.equal(scene.snapshot.rows.find(row => row.inventoryId === 71).status, 2);
+  assert.equal(scene.snapshot.deckChoices[0].status, 1);
+  assert.equal(scene.snapshot.energy, 4);
+  assert.equal(session.initialData.avatar.gems, 172);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 122]);
+
+  const atEntrance = scene.useAvatarItem(122, { mapIndex: 4 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007a00000004', PONG]);
+  receive(PONG);
+  assert.equal(await atEntrance, null);
+  assert.equal(scene.snapshot.adventure.restartCount, 1);
+  assert.equal(scene.canUseAvatarItem(122), true);
+  await scene.enterLand(1);
+  assert.equal(scene.snapshot.adventure.state, 'terrain-reward');
+  assert.equal(scene.snapshot.adventure.progress, 2);
+  assert.equal(session.initialData.avatar.gems, 202);
+  const secondVisit = scene.snapshot.adventure;
+  const secondChest = rewardKey(secondVisit.fixedGemTreasure, null, secondVisit);
+  assert.ok(secondChest);
+  assert.notEqual(firstChest, secondChest);
+  assert.equal(rewardKey({ ...secondVisit.fixedGemTreasure }, null, { ...secondVisit }), secondChest);
+  assert.equal(writes.filter(hex => hex === '0010000000470101').length, 2);
+  assert.equal(writes.filter(hex => hex.startsWith('000d')).length, 1);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  await scene.confirmTerrainReward();
+
+  const again = scene.useAvatarItem(122, { mapIndex: 4 });
+  await tick();
+  receive(...DOOR_RESTART, '007f0000007a', PONG);
+  await again;
+  assert.equal(scene.snapshot.adventure.restartCount, 2);
+  assert.equal(scene.snapshot.adventure.progress, 0);
+  assert.equal(scene.snapshot.adventure.slot, null);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81]);
+});
+
+test('Morpheus Door at the entrance is silent even when the original quest has wounds', async (t) => {
+  const { scene, session, receive } = await openDoorScene(t, { traveled: false });
+  const firstAid = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await firstAid;
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  const use = scene.useAvatarItem(121, { mapIndex: 4 });
+  await tick();
+  receive(PONG);
+  assert.equal(await use, null);
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  assert.equal(scene.snapshot.adventure.restartCount, 0);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [121, 122]);
+});
+
+test('Morpheus Door scopes each triplet to its own active inventory and bound deck', async (t) => {
+  const { scene, receive } = await openDoorScene(t, { twoDecks: true });
+  const use = scene.useAvatarItem(121, { mapIndex: 4 });
+  await tick();
+  receive('00140202000000', '00130000004800000000', '0011000000480200000020',
+    ...DOOR_RESTART, '007f00000079', PONG);
+  assert.deepEqual((await use).restart, { inventoryId: 71, questId: 32, deckIndex: 1 });
+  assert.equal(scene.snapshot.adventure.restartCount, 1);
+  assert.deepEqual(scene.snapshot.questDeckWounds, [
+    { deckIndex: 2, status: 2, damage: [0, 0, 0] },
+    { deckIndex: 1, status: 2, damage: [0, 0, 0] },
+  ]);
+  assert.equal(scene.snapshot.rows.find(row => row.inventoryId === 72).progress, 0);
+});
+
+test('Morpheus Door does not advance the pawn on malformed or partial receipts', async (t) => {
+  const [wounds, progress, status] = DOOR_RESTART;
+  for (const [name, frames, consumed] of [
+    ['wrong deck', ['00140202000000', progress, status, '007f00000079'], true],
+    ['unexpected wound', ['00140102010000', progress, status, '007f00000079'], true],
+    ['wrong progress', [wounds, '00130000004700000001', status, '007f00000079'], true],
+    ['wrong quest', [wounds, progress, '0011000000470200000021', '007f00000079'], true],
+    ['different inventory', [wounds, progress, '0011000000630200000020', '007f00000079'], true],
+    ['missing active update', [wounds, progress, '007f00000079'], true],
+    ['out of order', [progress, wounds, status, '007f00000079'], true],
+    ['wrong consumed physical copy', [wounds, progress, status, '007f0000007a'], false],
+    ['missing consume', [wounds, progress, status], false],
+    ['missing all replies on proven progress', [], false],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive, writes } = await openDoorScene(t);
+      const use = scene.useAvatarItem(121, { mapIndex: 4 });
+      const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.equal(scene.snapshot.adventure.state, 'uncertain');
+      assert.equal(scene.snapshot.adventure.slot, 1);
+      assert.equal(scene.snapshot.adventure.restartCount, 0);
+      assert.equal(scene.snapshot.adventure.progress, 2);
+      assert.equal(scene.canUseAvatarItem(121), false);
+      assert.equal(scene.canUseAvatarItem(122), false);
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 122] : [81, 121, 122]);
+      await assert.rejects(scene.enterLand(5), { kind: 'quest-land-uncertain' });
+      assert.equal(writes.filter(hex => hex.startsWith('0010')).length, 1);
+    });
+  }
+});
+
+test('Morpheus Door with stock SC29(72) preserves the current route and eligibility', async (t) => {
+  const { scene, receive } = await openDoorScene(t);
+  const use = scene.useAvatarItem(121, { mapIndex: 4 });
+  const rejected = assert.rejects(use, { kind: 'quest-item-rejected', code: 72 });
+  await tick();
+  receive('001d00000048', PONG);
+  await rejected;
+  assert.equal(scene.snapshot.adventure.state, 'between-lands');
+  assert.equal(scene.snapshot.adventure.progress, 2);
+  assert.equal(scene.snapshot.adventure.restartCount, 0);
+  assert.equal(scene.canUseAvatarItem(121), true);
+});
+
+test('Morpheus Door from the world map with no active quest is actionable and silent', async (t) => {
+  const { scene, session, receive, writes } = await openScene(t, { itemId: 21, inventoryId: 121, worldMap: true });
+  assert.equal(scene.canUseAvatarItem(121), true);
+  assert.equal(scene.snapshot.adventure, null);
+  const use = scene.useAvatarItem(121, { mapIndex: 0 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007900000000', PONG]);
+  receive(PONG);
+  assert.equal(await use, null);
+  assert.equal(scene.canUseAvatarItem(121), true);
+  assert.equal(scene.snapshot.adventure, null);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 121, 122]);
 });

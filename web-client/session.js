@@ -336,6 +336,7 @@ const MAX_QUEST_MAP_ID = 36; // Ordinary Traditional Chinese quest maps.
 const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.QUEST_MAP_NUM cumulative totals minus one.
 const QUEST_TIME_HOURGLASS_ITEMS = new Set([11, 12]); // Three-hour and three-day quest_time_go effects.
 const QUEST_FIRST_AID = new Map([[13, 1], [14, 3], [15, 5], [16, 10], [17, null]]);
+const QUEST_RESTART_DOOR = 21;
 const QUEST_ITEM_MISSING = 72;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -2576,6 +2577,7 @@ function questSceneAdventureSnapshot(current, operation) {
   const { inventoryId, questId, deckIndex } = current.selected;
   return Object.freeze({
     inventoryId, questId, deckIndex, state: current.state, slot: current.slot,
+    restartCount: current.restartCount ?? 0,
     progress: current.run.progress, encounter: current.encounter ?? null, finish: current.finish ?? null,
     damage: current.run.damage ? Object.freeze(current.run.damage.slice()) : null,
     emptyTerrain: current.emptyTerrain === true, fixedGemTreasure: current.fixedGemTreasure ?? null,
@@ -10551,7 +10553,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open' || scene.itemFenceUncertain || !initialData
         || avatarItemStatus !== 'ready' || item?.state !== 0) return false;
     const active = activeSceneAdventure(scene);
-    if (QUEST_FIRST_AID.has(item.itemId)) {
+    if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10565,12 +10567,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return wounds;
   }
 
-  async function useQuestFirstAid(scene, socket, signal, inventoryId, itemId, mapIndex) {
-    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== itemId) {
-      throw new SessionError('quest-item-unavailable');
-    }
-    const current = activeSceneAdventure(scene) ? scene.adventure : null;
-    const activeRows = questData.rows.filter((row) => row.status === QUEST_IN_PROGRESS);
+  function questItemActiveDecks(activeRows) {
     const activeDecks = new Set(activeRows.map(({ deckIndex }) => deckIndex).filter(index => index > 0));
     if (activeDecks.size < activeRows.length) {
       // Login replays report quest status without a binding. A CDS_QUEST deck can supply its identity.
@@ -10578,6 +10575,16 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         if (status === 1 && index > 0) activeDecks.add(index);
       }
     }
+    return activeDecks;
+  }
+
+  async function useQuestFirstAid(scene, socket, signal, inventoryId, itemId, mapIndex) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== itemId) {
+      throw new SessionError('quest-item-unavailable');
+    }
+    const current = activeSceneAdventure(scene) ? scene.adventure : null;
+    const activeRows = questData.rows.filter((row) => row.status === QUEST_IN_PROGRESS);
+    const activeDecks = questItemActiveDecks(activeRows);
     const woundsBeforeUse = new Map([...activeDecks].map((deckIndex) => [
       deckIndex, current?.selected.deckIndex === deckIndex ? current.run.damage : questDeckWounds.get(deckIndex)?.damage,
     ]));
@@ -10651,6 +10658,129 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  async function useQuestRestartDoor(scene, socket, signal, inventoryId, mapIndex) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== QUEST_RESTART_DOOR) {
+      throw new SessionError('quest-item-unavailable');
+    }
+    const current = activeSceneAdventure(scene) ? scene.adventure : null;
+    const currentState = current?.state;
+    const activeRows = questData.rows.filter((row) => row.status === QUEST_IN_PROGRESS);
+    const activeQuests = new Map(activeRows.map(row => [row.inventoryId, row]));
+    const activeDecks = questItemActiveDecks(activeRows);
+    const expectsRestart = current?.run.progress > 0 || activeRows.some(row => row.progress > 0);
+    const updated = new Map();
+    const updatedDecks = new Set();
+    let deckState = null;
+    let progressRow = null;
+    let dispatched = false;
+    let fenced = false;
+    let consumed = false;
+    let invalid = false;
+    let rejection = null;
+
+    // Ruby reports all active rows in SC20, SC19, SC17 groups before the one physical SC127.
+    const unsubscribe = socket.observeOperation([QUEST_DECK_STATE_REPLY, QUEST_PROGRESS_REPLY, QUEST_DISCOVERY_REPLY,
+      QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY], (reply) => {
+      if (invalid && reply.command !== QUEST_ITEM_CONSUMED_REPLY) return;
+      try {
+        if (consumed || rejection !== null) throw new SessionError('protocol');
+        switch (reply.command) {
+          case QUEST_DECK_STATE_REPLY: {
+            const update = readQuestDeckStateReply(reply);
+            if (deckState || updated.size >= activeQuests.size || !activeDecks.has(update.deckIndex)
+                || updatedDecks.has(update.deckIndex) || update.status !== QUEST_IN_PROGRESS
+                || update.damage.some(wound => wound !== 0)) {
+              throw new SessionError('protocol');
+            }
+            deckState = update;
+            break;
+          }
+          case QUEST_PROGRESS_REPLY: {
+            const { inventoryId: rowId, progress } = readQuestProgressReply(reply);
+            const row = activeQuests.get(rowId);
+            if (!deckState || progressRow || progress !== 0 || !row || updated.has(rowId)
+                || (row.deckIndex !== undefined && row.deckIndex !== deckState.deckIndex)) {
+              throw new SessionError('protocol');
+            }
+            progressRow = row;
+            break;
+          }
+          case QUEST_DISCOVERY_REPLY: {
+            const update = readQuestDiscoveryReply(reply);
+            if (!progressRow || update.inventoryId !== progressRow.inventoryId
+                || update.questId !== progressRow.questId || update.status !== QUEST_IN_PROGRESS) {
+              throw new SessionError('protocol');
+            }
+            updated.set(update.inventoryId, { row: progressRow, deckState });
+            updatedDecks.add(deckState.deckIndex);
+            deckState = progressRow = null;
+            break;
+          }
+          case QUEST_ITEM_CONSUMED_REPLY:
+            if (readQuestItemReply(reply).inventoryId !== inventoryId) throw new SessionError('protocol');
+            consumed = true;
+            if (!updated.size || deckState || updated.size !== activeQuests.size) invalid = true;
+            removeAvatarItem(inventoryId);
+            break;
+          case QUEST_ERROR_REPLY:
+            if (deckState || updated.size) throw new SessionError('protocol');
+            rejection = readQuestErrorReply(reply);
+            if (rejection !== QUEST_ITEM_MISSING) throw new SessionError('protocol');
+            break;
+        }
+      } catch {
+        invalid = true;
+      }
+    });
+
+    try {
+      signal.throwIfAborted();
+      socket.send(QUEST_ITEM_USE_REQUEST, [inventoryId, mapIndex]);
+      dispatched = true;
+      await finishQuestObservation(socket, signal, unsubscribe);
+      fenced = true;
+      if (invalid || deckState || (!consumed && (updated.size > 0 || expectsRestart && rejection === null))) {
+        throw new SessionError('protocol');
+      }
+      if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
+      if (!consumed) return null;
+
+      const bound = current && updated.get(current.selected.inventoryId);
+      if (current && (scene.adventure !== current || current.state !== currentState
+          || bound?.deckState.deckIndex !== current.selected.deckIndex)) {
+        throw new SessionError('protocol');
+      }
+      const restarted = bound ?? updated.values().next().value;
+      for (const { row, deckState: update } of updated.values()) {
+        row.progress = 0;
+        rememberQuestDeckWounds(update);
+      }
+      if (current) {
+        current.nonCombatObserver?.stop();
+        await current.battle?.stop('closed');
+        scene.adventure = {
+          selected: current.selected, deck: current.deck, state: 'started', slot: null,
+          restartCount: (current.restartCount ?? 0) + 1,
+          run: { ...questRun(), progress: 0, damage: questDeckWounds.get(bound.deckState.deckIndex).damage },
+        };
+        scene.lastOutcome = null;
+      }
+      const restart = Object.freeze({
+        inventoryId: restarted.row.inventoryId, questId: restarted.row.questId, deckIndex: restarted.deckState.deckIndex,
+      });
+      return Object.freeze({ inventoryId, itemId: QUEST_RESTART_DOOR, restart });
+    } catch (error) {
+      if (!dispatched || error.kind === 'quest-item-rejected') throw error;
+      if (!fenced) scene.itemFenceUncertain = true;
+      if (!consumed) blockedQuestItems.add(inventoryId);
+      // The old terrain cannot safely submit another CS16 after a possibly applied restart.
+      if (current && scene.adventure === current) current.state = 'uncertain';
+      throw new SessionError('quest-item-uncertain');
+    } finally {
+      unsubscribe();
+    }
+  }
+
   async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
@@ -10676,6 +10806,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (QUEST_FIRST_AID.has(itemId)) {
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestFirstAid(scene, socket, questSignal, inventoryId, itemId, mapIndex));
+    }
+    if (itemId === QUEST_RESTART_DOOR) {
+      return runQuestSceneOperation(scene, 'use-item', signal,
+        (socket, questSignal) => useQuestRestartDoor(scene, socket, questSignal, inventoryId, mapIndex));
     }
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;
