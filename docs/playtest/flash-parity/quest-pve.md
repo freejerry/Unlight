@@ -64,6 +64,8 @@
 
 [Ruby 戰鬥結算](../../../app/server/src/controller/quest_controller.rb#L554) · [Ruby quest_delete](../../../app/server/src/model/avatar.rb#L3034) · [quest_all_clear](../../../app/server/src/model/avatar.rb#L3295) · [Data 登入的清理](../../../app/server/src/controller/data_controller.rb#L223) · [Quest 原版視窗](../../../app/client/src/view/QuestView.as#L582) · [Reward handlers](../../../app/server/src/controller/duel_controller.rb#L88) · [獎勵回覆](../../../app/server/src/controller/duel_controller.rb#L1588) · [原生終局守衛](../../../web-client/session.js#L1395) · [目前中繼](../../../tools/legacy-web/serve.py#L404)
 
+任務 Q10001 正常出發後，在選擇第一格前直接關閉 Quest TCP。原版 Ruby 與 Rust 各有 35 筆應用層回覆，含 Data 壓縮資料與 SQLite 時間戳的證據一致。只重連 Quest 時，舊任務仍進行中，同牌組啟動另一個任務會收到錯誤 42。重新登入 Data 才寫入 `RESULT_PO_DELETE`、解鎖牌組，並保留尚待發現的任務與原有 AP。再次登入沒有重複寫入，後續可復用這個牌組開始另一任務，並在原定時間揭露保留的待發現任務。 [雙端封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-disconnect-data-relogin/README.md)
+
 ## 來源中另有入口的任務
 
 | 原版路徑 | 可達性及交付條件 |
