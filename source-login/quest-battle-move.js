@@ -10,6 +10,15 @@ const directions = [
 ];
 const constraintBits = { forward: 1, back: 2, stay: 4, change: 8 };
 const moveMs = 200 / 1.7;
+const printedCardFaces = new WeakMap();
+// BaseHand passes ms / SPEED to SleepThread, which divides the int again before Thread.sleep(uint).
+const rewrittenBeforeResetMs = Math.trunc(Math.trunc(600 / SPEED) / SPEED);
+const rewrittenAfterResetMs = Math.trunc(Math.trunc(300 / SPEED) / SPEED);
+
+export function rememberPrintedCardFace(card, canvas, definition, options) {
+  printedCardFaces.set(card, () => renderActionCard(canvas, definition, options));
+}
+
 const handMinScale = .68;
 const sweepEase = 'linear(0, 0.35158, 0.57955, 0.72737, 0.82322, 0.88537, 0.92567, 0.95181, 0.96875, 0.97974, 0.98686, 0.99148, 0.99448, 0.99642, 0.99768, 0.99849, 1)';
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
@@ -201,9 +210,16 @@ function throwQuestCard(card, index, { signal, live, animate, wait }) {
     return animate(card, [{ translate: '0 0', scale: card.style.scale || '1' },
       { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger * 1000 / SPEED, sweepEase);
   };
-  // A rewritten clip first waits 600 ms, takes its printed values back and waits 300 ms more.
-  if (card.dataset.rewritten === 'true') return wait(900 / 1.7, signal).then(() => live() && fly());
-  return fly();
+  if (card.dataset.rewritten !== 'true') return fly();
+  return wait(rewrittenBeforeResetMs, signal).then(async () => {
+    if (!live()) return;
+    await printedCardFaces.get(card)?.();
+    if (!live()) return;
+    printedCardFaces.delete(card);
+    delete card.dataset.rewritten;
+    await wait(rewrittenAfterResetMs, signal);
+    if (live()) await fly();
+  });
 }
 
 export function createCoveredOpponentCards(hands, signal) {
@@ -527,7 +543,8 @@ export function createQuestBattleMove({
     const { node, primary } = record;
     node.dataset.up = String(entry.up);
     node.setAttribute('aria-label', `${entry.event ? '事件牌' : '行動牌'} ${entry.id}，${entry.up ? '正向' : '反向'}`);
-    const card = withCardValues(definitions.get(entry.id), entry.values);
+    const printed = definitions.get(entry.id);
+    const card = withCardValues(printed, entry.values);
     const face = entry.up ? card?.upper : card?.lower;
     if (face) {
       node.dataset.faceType = String(face.type);
@@ -548,6 +565,7 @@ export function createQuestBattleMove({
     void renderActionCard(canvas, card, options).then(painted => {
       if (!painted || !live() || record.entry.up !== orientation || cardState(record.entry) !== state) return;
       primary.replaceChildren(canvas);
+      if (entry.values && !locked) rememberPrintedCardFace(node, canvas, printed, options);
       if (turned) displaced(canvas, [{ transform: orientation ? 'rotate(180deg)' : 'rotate(-180deg)' }, { transform: 'none' }], signal);
     });
   }

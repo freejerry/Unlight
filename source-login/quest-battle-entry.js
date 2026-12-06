@@ -11,7 +11,8 @@ import { createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
-  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
+  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition,
+  rememberPrintedCardFace, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
@@ -2440,8 +2441,10 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       if (signal.aborted) return;
       const { id, up } = cards[i];
       const canvas = document.createElement('canvas');
-      if (!locked && rewritten.has(id)) card.dataset.rewritten = 'true';
-      const definition = locked ? known.get(id) : withCardValues(known.get(id), rewritten.get(id));
+      const printed = known.get(id);
+      const values = locked ? undefined : rewritten.get(id);
+      if (values) card.dataset.rewritten = 'true';
+      const definition = withCardValues(printed, values);
       // ActionCardClip.flip: a locked card shows the large lock only after setLarge, which the player's own hand and a
       // spectator's AudienceHand call; FoeHand.openCardsHandler leaves the opponent's at the small one.
       const large = locked && (!foe || openPlayer);
@@ -2451,8 +2454,10 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       if (side) playQuestBattleEffect(locked ? 'reveal-locked' : 'reveal', signal);
       if (back && !locked) await animate(back, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
       if (signal.aborted) return;
-      if (painted) card.replaceChildren(canvas);
-      else if (!locked) card.textContent = `#${id}`;
+      if (painted) {
+        card.replaceChildren(canvas);
+        if (values) rememberPrintedCardFace(card, canvas, printed, { signal, reversed: !up });
+      } else if (!locked) card.textContent = `#${id}`;
       const duration = back && !locked ? 50 : 100;
       if (side && painted && !locked) await animate(canvas, [{ scale: '.02 1' }, { scale: '1 1' }], duration, signal);
       else if (side && !reduced()) await wait(duration, signal);
