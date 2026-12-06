@@ -2086,7 +2086,7 @@ async function sendQuestDiscovery(socket, signal, pending, markDispatched) {
   if (pending.status !== QUEST_PENDING || pending.questId !== 0) return null;
   const { inventoryId } = pending;
   let discovered = null;
-  const unsubscribe = socket.observe([QUEST_DISCOVERY_REPLY], (reply) => {
+  const unsubscribe = socket.observeOperation([QUEST_DISCOVERY_REPLY], (reply) => {
     try {
       const row = readQuestDiscoveryReply(reply);
       if (row.inventoryId === inventoryId && row.status === QUEST_NEW && row.questId > 0) {
@@ -9889,6 +9889,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function fenceQuestSceneLand(scene, signal) {
     const fence = Promise.resolve().then(async () => {
+      // SC20 can arrive while the independent discovery still owns the same peer's Pong.
+      if (scene.operation?.kind === 'discovery') await bounded(scene.operation.task, signal);
       if (scene.heartbeat) await bounded(scene.heartbeat, signal);
       if (questScene !== scene || scene.state !== 'open') throw new SessionError('network');
       if (scene.itemFenceUncertain) throw new SessionError('quest-item-uncertain');
@@ -9898,7 +9900,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       await fence;
     } finally {
-      if (scene.landFence === fence) scene.landFence = null;
+      if (scene.landFence === fence) {
+        scene.landFence = null;
+        scheduleQuestDiscovery(scene);
+      }
     }
   }
 
@@ -10532,7 +10537,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function scheduleQuestDiscovery(scene) {
     clearTimeout(scene.discoveryTimer);
-    if (scene.state !== 'open' || scene.operation || scene.itemFenceUncertain || activeSceneAdventure(scene) || !questData) return;
+    if (scene.state !== 'open' || scene.operation || scene.landFence || scene.itemFenceUncertain || !questData) return;
     let next;
     for (const row of questData.rows) {
       if (attemptedDiscoveries.has(row.inventoryId) || scene.failedDiscoveries.has(row.inventoryId)) continue;
@@ -10542,17 +10547,25 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!next) return;
     const { row, dueAt } = next;
     scene.discoveryTimer = setTimeout(() => {
-      if (scene.state !== 'open' || scene.operation) return;
+      if (scene.state !== 'open' || scene.operation || scene.landFence) return;
       if (performance.now() < dueAt) {
         scheduleQuestDiscovery(scene);
         return;
       }
       void runQuestSceneOperation(scene, 'discovery', undefined, async (socket, signal) => {
         // This operation may have waited for a heartbeat after the timer fired.
-        if (!questData.rows.includes(row) || activeSceneAdventure(scene)) return;
-        const update = await sendQuestDiscovery(socket, signal, row, () => {
-          attemptedDiscoveries.add(row.inventoryId);
-        });
+        if (!questData.rows.includes(row)) return;
+        let dispatched = false;
+        let update;
+        try {
+          update = await sendQuestDiscovery(socket, signal, row, () => {
+            dispatched = true;
+            attemptedDiscoveries.add(row.inventoryId);
+          });
+        } catch (error) {
+          if (dispatched) scene.itemFenceUncertain = true; // A late Pong cannot satisfy another request.
+          throw error;
+        }
         signal.throwIfAborted();
         if (!update) return;
         const index = questData.rows.indexOf(row);

@@ -1333,7 +1333,7 @@ const Q10001_LAND110 = [
   ['00100000004d0103', []],
 ];
 
-async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
+async function openShadowlandScene(t, steps, avatarItems) {
   t.mock.method(globalThis, 'fetch', async (input) => {
     if (input === '/api/quest-catalog?id=10001') {
       return Response.json({ quests: [{ id: 10001, mapId: 101, kind: 0, mapClearTarget: 99, positions: Q10001_POSITIONS }] });
@@ -1345,10 +1345,14 @@ async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
     }
     return new Response(null, { status: 404 });
   });
-  const fixture = await openScene(t, {
-    itemId: 31, inventoryId: 142, worldMap: true, emptyQuestInventory: true,
+  return openScene(t, {
+    itemId: 31, inventoryId: 142, worldMap: true, emptyQuestInventory: true, avatarItems,
     questClearNum: 0, replay: { actionCount: '0020000000cc', steps },
   });
+}
+
+async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
+  const fixture = await openShadowlandScene(t, steps);
   const { scene } = fixture;
   const pass = await scene.useAvatarItem(142, { mapIndex: 4 });
   assert.equal(pass.quest.questId, 10001);
@@ -1356,7 +1360,11 @@ async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
   await scene.start(77);
   const { encounter } = await scene.enterLand(1);
   assert.deepEqual(encounter.opponentCardIds, [1001]);
+  await playShadowlandFirstBattle(scene);
+  return fixture;
+}
 
+async function playShadowlandFirstBattle(scene) {
   await scene.readyBattle();
   await scene.chooseMove(-1);
   await scene.rotateMoveCard(22);
@@ -1367,7 +1375,6 @@ async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
   await scene.addBattleCard(49);
   await scene.commitBattle();
   await tick();
-  return fixture;
 }
 
 test('EX Shadowland Q10001 credits the first fixed enemy card and opens the three authored branches', async (t) => {
@@ -1745,6 +1752,161 @@ test('timed Moon discoveries preserve both the discounted 90-minute deadline and
       assert.deepEqual(obtained, []);
       assert.equal(scene.snapshot.energy, 4);
       assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+    });
+  }
+});
+
+test('a timed Moon pass reveals on the same peer after an active Q10082 land receipt without disturbing that adventure', async (t) => {
+  const advance = timedMoonClock(t);
+  const { shortGrant, longGrant, shortReveal, longReveal, confirm, start } = TIMED_MOON_WIRE;
+  const landCommand = '00100000004d0101';
+  const positions = [
+    [1, 38, '審判之丘', 6, 7, [3, 4, 5], 'fixedGemTreasure', { treasureId: 50003, type: 5, slotType: 1, value: 100 }],
+    [3, 26, '古代樹', 1, 2, [7], 'fixedGemTreasure', { treasureId: 50003, type: 5, slotType: 1, value: 100 }],
+    [4, 22, '嫩綠之林', 1, 2, [7], 'fixedGemTreasure', { treasureId: 50003, type: 5, slotType: 1, value: 100 }],
+    [5, 24, '★嫩綠之林', 1, 2, [7], 'fixedCharacterTreasure', { treasureId: 51, type: 1, slotType: 1, value: 51 }],
+    [7, 30005, '幸運草原', 1, 0, [], 'fixedGrantTreasure', { treasureId: 30005, type: 3, slotType: 1, value: 5 }],
+  ].map(([slot, id, name, stage, nextMask, nextSlots, kind, treasure]) => ({
+    slot, id, name, caption: '', stage, nextMask, nextSlots, enemyId: 0, eventNo: 0, emptyTerrain: false,
+    [kind]: treasure,
+  }));
+  t.mock.method(globalThis, 'fetch', async input => input === '/api/quest-catalog?id=10082'
+    ? Response.json({ quests: [{ id: 10082, mapId: 102, kind: 0, mapClearTarget: 99, positions }] })
+    : new Response(null, { status: 404 }));
+  const { scene, session, writes, receive } = await openScene(t, {
+    itemId: 35, inventoryId: 143, worldMap: true, emptyQuestInventory: true,
+    avatarItems: [{ inventoryId: 143, itemId: 35, state: 0 }, { inventoryId: 144, itemId: 36, state: 0 }],
+    replay: { steps: [shortGrant, longGrant, shortReveal, confirm, start, [landCommand, []], longReveal] },
+  });
+  const obtained = [];
+  const options = { mapIndex: 4, onQuestObtained: quest => obtained.push(quest) };
+  const short = (await scene.useAvatarItem(143, options)).quest;
+  await advance(1000);
+  const long = (await scene.useAvatarItem(144, options)).quest;
+  await advance(short.dueAt - long.receivedAt);
+  await scene.acknowledge(77);
+  await scene.start(77);
+  await advance(long.dueAt - short.dueAt - 1);
+
+  const entering = scene.enterLand(1);
+  await tick();
+  assert.equal(writes.at(-1), landCommand);
+  await advance(1);
+  assert.ok(!writes.includes(longReveal[0]));
+  // Genuine first_moon_land transfer and gem award before the already-due search can take the peer.
+  receive('008001', '00130000004d00000002', '000a000000f2', '0019050000000100000064');
+  await entering;
+  const previousRow = scene.snapshot.rows[0];
+  const previousAdventure = scene.snapshot.adventure;
+  assert.equal(previousAdventure.state, 'terrain-reward');
+  assert.equal(previousAdventure.slot, 1);
+  assert.equal(previousAdventure.progress, 2);
+  assert.equal(previousAdventure.fixedGemTreasure.amount, 100);
+  await advance(1);
+
+  assert.deepEqual(writes.slice(-2), [longReveal[0], PONG]);
+  assert.deepEqual(scene.snapshot.rows, [previousRow, { inventoryId: 78, questId: 10082, status: 0 }]);
+  assert.deepEqual(scene.snapshot.adventure, previousAdventure);
+  assert.equal(session.initialData.deckChoices[0].status, 1);
+  assert.deepEqual(scene.snapshot.questDecks, []);
+  assert.equal(scene.snapshot.energy, 1);
+  assert.equal(session.initialData.avatar.gems, 242);
+  assert.deepEqual(obtained, []);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  await scene.confirmTerrainReward();
+  assert.deepEqual(scene.snapshot.adventure.nextLands.map(land => land.slot), [3, 4, 5]);
+});
+
+test('due discovery and battle land settlement retain their observers and receive separate ordered Pongs', async (t) => {
+  const { longGrant, longReveal } = TIMED_MOON_WIRE;
+  for (const first of ['discovery', 'land settlement']) {
+    await t.test(first, async (t) => {
+      const advance = timedMoonClock(t);
+      const scout = { inventoryId: 144, itemId: 36, state: 0 };
+      const primary = { inventoryId: 142, itemId: 31, state: 0 };
+      const [shadowPass, ...battleSteps] = Q10001_LAND110.slice(0, -2);
+      const [commit, win] = Q10001_LAND110.at(-2);
+      const steps = [shadowPass, longGrant, ...battleSteps, [commit, win.slice(0, -1)], longReveal];
+      const { scene, session, writes, receive, holdNextPong } = await openShadowlandScene(t, steps, [primary, scout]);
+      await scene.useAvatarItem(142, { mapIndex: 4 });
+      await scene.useAvatarItem(144, { mapIndex: 4 });
+      await advance(259200000);
+      await scene.acknowledge(77);
+      await scene.start(77);
+      await scene.enterLand(1);
+      await playShadowlandFirstBattle(scene);
+      const battleOutcome = () => scene.snapshot.adventure.battle.outcome;
+      assert.equal(battleOutcome().state, 'awaiting-settlement');
+      const offset = writes.length;
+      const wounds = win.at(-1);
+      assert.equal(wounds, '00140102000000');
+      holdNextPong();
+      if (first === 'discovery') {
+        await advance(1);
+        assert.deepEqual(writes.slice(offset), [longReveal[0], PONG]);
+        receive(wounds);
+        await tick();
+        assert.deepEqual(writes.slice(offset), [longReveal[0], PONG]);
+        receive(PONG);
+        await tick();
+        assert.deepEqual(writes.slice(offset), [longReveal[0], PONG, PONG]);
+      } else {
+        receive(wounds);
+        await tick();
+        assert.deepEqual(writes.slice(offset), [PONG]);
+        await advance(1);
+        assert.deepEqual(writes.slice(offset), [PONG]);
+        receive(PONG);
+        await tick();
+        await advance(1);
+        assert.deepEqual(writes.slice(offset), [PONG, longReveal[0], PONG]);
+      }
+      assert.equal(battleOutcome().state, 'land-cleared');
+      assert.deepEqual(battleOutcome().receipt.cards, [{ inventoryId: 49, cardId: 1001 }]);
+      assert.deepEqual(scene.snapshot.rows[1], { inventoryId: 78, questId: 10082, status: 0 });
+      assert.equal(session.initialData.deckChoices[0].status, 1);
+      assert.equal(scene.snapshot.energy, 3);
+      assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+      await scene.returnFromBattle();
+      assert.equal((await scene.confirmTerrainReward()).card.cardId, 1001);
+    });
+  }
+});
+
+test('an unconfirmed discovery Pong cannot be borrowed by the current adventure', async (t) => {
+  const { longGrant, longReveal } = TIMED_MOON_WIRE;
+  for (const [name, discoveryReply] of [
+    ['SC17 without a timely Pong', longReveal],
+    ['confirmed silent discovery', [longReveal[0], []]],
+  ]) {
+    await t.test(name, async (t) => {
+      const advance = timedMoonClock(t);
+      const items = [{ inventoryId: 142, itemId: 31, state: 0 }, { inventoryId: 144, itemId: 36, state: 0 }];
+      const [shadowPass, confirm, start, opening] = Q10001_LAND110;
+      const steps = [shadowPass, longGrant, confirm, start, discoveryReply, opening];
+      const { scene, writes, receive, holdNextPong } = await openShadowlandScene(t, steps, items);
+      await scene.useAvatarItem(142, { mapIndex: 4 });
+      await scene.useAvatarItem(144, { mapIndex: 4 });
+      await scene.acknowledge(77);
+      await scene.start(77);
+      const current = scene.snapshot.adventure;
+      holdNextPong();
+      await advance(259200001);
+      assert.deepEqual(writes.slice(-2), [longReveal[0], PONG]);
+      const missingPong = discoveryReply[1].length > 0;
+      if (missingPong) await advance(8000);
+      receive(PONG);
+      await tick();
+      assert.deepEqual(scene.snapshot.adventure, current);
+      assert.equal(scene.snapshot.rows[1].status, 4);
+      if (missingPong) {
+        await assert.rejects(scene.enterLand(1), { kind: 'quest-item-uncertain' });
+        assert.ok(!writes.includes(opening[0]));
+      } else {
+        const { encounter } = await scene.enterLand(1);
+        assert.deepEqual(encounter.opponentCardIds, [1001]);
+        assert.ok(writes.includes(opening[0]));
+      }
     });
   }
 });

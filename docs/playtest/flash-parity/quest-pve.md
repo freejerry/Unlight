@@ -166,6 +166,8 @@ Ex影之大陸通行證 3（#33）和 Ex月之大陸通行證 1（#34）已接�
 
 Ex月之大陸通行證 2、3（#35、#36）沿用地圖 102 的原版發放，分別建立兩小時、三天搜尋。搜尋係數 75 時，兩小時通行證縮為 90 分鐘。搜尋中的任務也占欄位，欄滿時保留額外通行證。原版 Ruby 與 Rust 的 41 筆回覆和 22 次 SQLite 快照一致；新版重播真封包驗收雙筆搜尋、到期揭露及同一連線消耗 3 AP 開始「棕櫚森林1」。 [兩版實跑與新版測試](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-moonland-timed-pass-parity/README.md)
 
+到期查詢也已接回原版的任務生命週期。原版搜尋列即使離開舞台仍持續計時，真正返回大廳才解除。新版保持同一條 Quest 連線，等已送出的操作與戰鬥結算回覆完成，再送到期的 CS17；兩種回覆交錯及 Pong 逾時已有回歸。正式入口連 Rust 實測 #35 先揭露並開始「棕櫚森林1」。#36 到期時，審判之丘的 100 Gem 寶箱保持開啟，第二筆任務在原列揭露，AP、已鎖牌組、目前地形與完成度保持。這次瀏覽器驗收用 1% 搜尋係數與隔離時鐘縮時，兩小時與三天的標準期限另以原版 Ruby 與 Rust 對照。 [新版階段截圖](/workspace/shared/unlight-web-port/parity-continuation/quest-active-discovery-parity/native-active-flow.jpg) · [原版來源與驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-active-discovery-parity/README.md)
+
 Ex影之大陸 Q10001 的首戰「★通往集落之路1」已在原版 Ruby 和 Rust 實跑勝利，60 筆戰鬥請求與回覆逐位元相同。SC13 發放森林侏儒實體卡（#1001），SC25 確認寶箱，進度遮罩為 2。新版正式入口連 Rust 實跑首戰，先按戰鬥結果的 OK，再於原路線看到森林侏儒卡面。寶箱 OK 後棋子留在格 1，三條相鄰支線開放，並沿原連線走進格 3「☆寬廣高原1」與蝙蝠交戰。兩次確認不再送出戰鬥或領獎指令，卡只入庫一張。 [階段畫面與新版驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-shadowland-first-victory/README.md) · [首戰原始封包與存檔](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-long-and-moon-pass-parity/README.md)
 
 Q10001 左路（1 → 3 → 7 → 11）已用新版正式入口連 Rust 完整實玩。43 筆移動、出牌及確認的指令與原版實錄逐位元相同。四場勝利後依序翻出森林侏儒、劍1卡、蝙蝠與槍1卡。各寶箱的 OK 都在本地確認，四張卡各入庫一張。終點槍1寶箱確認後才顯示通關，牌組解鎖、傷勢歸零、任務移除，SQLite 只留一筆完成紀錄。原版 Ruby 與 Rust 亦已驗證此路線的 482 筆戰鬥封包一致，終點重送不會再次發放。 [新版階段畫面與封包](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-route-parity/README.md)
