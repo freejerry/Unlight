@@ -390,6 +390,8 @@ Flash 的影片、時間軸與 `Thread` 每個舞台格前進一步，所以跟�
 
 #### 新版觀戰實作
 
+觀戰收到 `SC23` 或 `SC25` 時，依原版先翻房主桌牌，再翻客方桌牌。封包標記鎖定的牌保持遮蔽。`SC26` 更新已知牌張並開始依原順序收桌；牌面相同時沿用原來的卡片。以原版回覆重播房主先攻、客方先攻及攻擊階段中途加入，修正前房主的牌會留到收桌才翻開，修正後在出牌階段結束就可見。三案都驗證牌往舞台 `(40,105)` 收完後桌面淡出並進入擲骰。此輪原始錄檔涵蓋一般牌，實際鎖牌、防禦階段中途加入與原版收桌逐幀畫面仍待驗收。 [重播畫面](multiplayer-watch/15-open-before-sweep.jpg) · [原始封包重播記錄](multiplayer-watch/watch-open-before-sweep.json) · [原版翻牌指令](../../../app/client/src/net/server/WatchServer.as#L545)
+
 滿房的房間在可旁觀頻道顯示原版觀戰鈕，確認後連上 WatchServer。`SC8` 帶入對手、兩隊角色與傷勢，`SC11` 帶入牌庫數與距離，之後依原版每次 10 筆的速度重播房主一側的事件。WatchServer 的命令編號與 Game 錯開：`SC5` 是觀戰取消，`SC6–51` 對應 Game 減一，`SC52–91` 相同，另加 `SC92` 結束、`SC93` 狀態、`SC94` 牌庫數、`SC95` 距離、`SC96` 離房。傷害兩筆為 char 而非 int。 [觀戰命令讀取](../../../web-client/match-watch-data.js) · [Ruby 命令表](../../../app/server/src/protocol/command/watchcommand.rb)
 
 畫面依原版觀戰分支：

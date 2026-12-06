@@ -18,10 +18,11 @@ def read_trace(case):
         packets = joined['trace']
         first_roll = next(i for i, line in enumerate(packets) if line.startswith('SC 001b'))
         return packets[:first_roll + 1], joined['hostName']
-    source = TRACE.read_text(encoding='utf-8').split('export const watchFromTurnThree', 1)[0]
+    source = TRACE.read_text(encoding='utf-8')
+    source = source.split('export const watchToTurnLimit', 1)[1] if case == 'guest-attack' else source.split('export const watchFromTurnThree', 1)[0]
     packets = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", source)
     first_roll = next(i for i, line in enumerate(packets) if line.startswith('SC 001b'))
-    return packets[:first_roll + 1], '對戰七丁丙己'
+    return packets[:first_roll + 1], '對戰七六七零' if case == 'guest-attack' else '對戰七丁丙己'
 
 
 def replay(page, origin, trace, host_name, case, directory):
@@ -67,7 +68,11 @@ def replay(page, origin, trace, host_name, case, directory):
           return { file: image.src.split('/').at(-1), token: tokens.get(image) };
         }) };
       };
-      const result = window.qaWatchClock = { readClock, readTableArtwork, delivered: [], writes: [], sweeps: [] };
+      const readCards = seat => [...document.querySelectorAll(`#quest-battle-${seat}-table > .quest-battle-reveal-card`)]
+        .filter(card => card.querySelector('canvas[aria-label]:not([aria-label="背面卡片"])'));
+      const readFaces = () => ['player', 'opponent'].map(seat => readCards(seat).map(card => Number(card.dataset.cardId)));
+      const rememberFaces = () => ['player', 'opponent'].flatMap(seat => readCards(seat));
+      const result = window.qaWatchClock = { readClock, readTableArtwork, readFaces, rememberFaces, delivered: [], writes: [], sweeps: [] };
       let deliver;
       const socket = {
         closed: new Promise(() => {}), assertOpen() {},
@@ -96,7 +101,8 @@ def replay(page, origin, trace, host_name, case, directory):
         if (!result.armed) return animation;
         if (this.dataset.sweep === 'discard') {
           const sweep = { side: this.parentElement.id, id: Number(this.dataset.cardId),
-            at: performance.now(), clock: readClock(), artwork: readTableArtwork() };
+            at: performance.now(), clock: readClock(), artwork: readTableArtwork(), timing, frames,
+            location: [parseFloat(this.style.left), parseFloat(this.style.top)], retainedIdentity: result.beforeSweep?.includes(this) };
           result.sweeps.push(sweep);
           animation.finished.then(() => { sweep.done = performance.now(); }, () => {});
         }
@@ -130,17 +136,43 @@ def replay(page, origin, trace, host_name, case, directory):
         expect(arena).to_have_attribute('data-combat-role', 'attack', timeout=TIMEOUT)
     else:
         expect(arena).to_have_attribute('data-phase', 'move', timeout=TIMEOUT)
-    page.evaluate("window.qaWatchClock.through('SC 001800')")
-    page.wait_for_function("""() => {
+    own_ids, foe_ids = {
+        'from-start': ([44, 45, 259], [48, 39, 459]),
+        'combat-join': ([9, 49], [50, 17, 64]),
+        'guest-attack': ([44, 57, 259], [40, 45, 460]),
+    }[case]
+    guest_attacks = case == 'guest-attack'
+    if case != 'combat-join':
+        page.evaluate("window.qaWatchClock.through('SC 0016')")
+        expect(arena).to_have_attribute('data-combat-role', 'waiting' if guest_attacks else 'attack', timeout=TIMEOUT)
+    assert page.evaluate('window.qaWatchClock.readFaces()') == [[], []], 'No public face before SC23.'
+    page.evaluate("window.qaWatchClock.through('SC 0017')")
+    after_attack = [[], foe_ids] if guest_attacks else [own_ids, []]
+    def check_faces(expected, phase):
+        try:
+            page.wait_for_function("expected => JSON.stringify(window.qaWatchClock.readFaces()) === JSON.stringify(expected)",
+                                   arg=expected, timeout=5000)
+        except Exception as error:
+            found = page.evaluate('window.qaWatchClock.readFaces()')
+            (directory / 'watch-reveal-failure.json').write_text(json.dumps(dict(phase=phase, expected=expected, found=found)))
+            page.screenshot(path=directory / 'watch-reveal-failure.jpg')
+            raise AssertionError(f'{phase}: expected {expected}, found {found}') from error
+    check_faces(after_attack, 'SC23')
+    page.screenshot(path=directory / 'watch-attack-open.jpg')
+    page.evaluate("window.qaWatchClock.through('SC 0018')")
+    page.wait_for_function("""role => {
       const clock = window.qaWatchClock.readClock();
       const stage = document.getElementById('quest-map-battle');
-      return stage.dataset.exchangeIndex === '1' && stage.dataset.combatRole === 'waiting'
+      return stage.dataset.exchangeIndex === '1' && stage.dataset.combatRole === role
         && clock?.opacity === 1 && clock?.output === '60';
-    }""", timeout=TIMEOUT)
+    }""", arg='defense' if guest_attacks else 'waiting', timeout=TIMEOUT)
     watching = page.evaluate('window.qaWatchClock.readClock()')
     assert watching['gauges'] == ['scaleX(1)', 'scaleX(1)']
     page.evaluate("window.qaWatchClock.through('SC 0019')")
     page.wait_for_function("window.qaWatchClock.readClock()?.output === null", timeout=TIMEOUT)
+    check_faces([own_ids, foe_ids], 'SC25')
+    page.screenshot(path=directory / 'watch-defense-open.jpg')
+    page.evaluate('window.qaWatchClock.beforeSweep = window.qaWatchClock.rememberFaces()')
     frozen = page.evaluate('window.qaWatchClock.readClock()')
     assert frozen['gauges'] == watching['gauges'] and frozen['opacity'] == 1
     prior_artwork = page.evaluate('window.qaWatchClock.readTableArtwork()')
@@ -180,7 +212,13 @@ def replay(page, origin, trace, host_name, case, directory):
     assert evidence['delivered'] == trace[trace.index('CS 0005') + 1:]
     own = [sweep for sweep in evidence['sweeps'] if sweep['side'] == 'quest-battle-player-table']
     foe = [sweep for sweep in evidence['sweeps'] if sweep['side'] == 'quest-battle-opponent-table']
-    own_ids, foe_ids = ([9, 49], [50, 17, 64]) if case == 'combat-join' else ([44, 45, 259], [48, 39, 459])
+    assert all(sweep['retainedIdentity'] for sweep in own + foe), 'Identical SC25/26 must keep both sets of face-up cards.'
+    for side in (own, foe):
+        for slot, sweep in enumerate(side, start=1):
+            assert abs(sweep['timing']['duration'] - 200 / 1.7) < .001
+            assert abs(sweep['timing']['delay'] - slot * 40 / 1.7) < .001
+            offset = [float(axis.removesuffix('px')) for axis in sweep['frames'][-1]['translate'].split()]
+            assert [value + delta for value, delta in zip(sweep['location'], offset)] == [40, 105]
     assert [sweep['id'] for sweep in own] == own_ids
     assert [sweep['id'] for sweep in foe] == foe_ids
     assert max(sweep['done'] for sweep in own) <= min(sweep['at'] for sweep in foe)
@@ -207,7 +245,7 @@ def main():
     parser.add_argument('--port', type=int, default=4840)
     parser.add_argument('--screens', type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=['from-start', 'combat-join'], default='from-start')
+    parser.add_argument('--case', choices=['from-start', 'combat-join', 'guest-attack'], default='from-start')
     parser.add_argument('--validate-trace', action='store_true')
     args = parser.parse_args()
     trace, host_name = read_trace(args.case)

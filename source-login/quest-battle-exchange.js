@@ -105,7 +105,7 @@ export function createQuestDamageEffect(battle, root, { art, sprite, place, anim
 
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, hideDropTable, showPhase, cutIn, startTimer, updateHp,
-  initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
+  initialHp, revealCards, revealOpponentCards, revealWatchDropCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
   presentBuff, onDamage, playResolutionDeal, matchPlay = false, fadeResultTimer = false, holdOpeningInput = false,
 }) {
@@ -325,7 +325,7 @@ export function createQuestBattleExchange(battle, {
 
   async function sweepPlayedCards(reveal) {
     root.dataset.sweepState = 'moving';
-    await sweepQuestTableCards(hands, reveal, { signal, isCurrent: live, animate, wait });
+    await sweepQuestTableCards(hands, reveal, { signal, isCurrent: live, animate, wait, audience: Boolean(revealWatchDropCards) });
     if (live()) root.dataset.sweepState = 'settled';
   }
 
@@ -592,9 +592,10 @@ export function createQuestBattleExchange(battle, {
     // Game's table opens the opponent's cards in each drop-finish command, before the next view command.
     const pending = revealTask.then(async () => {
       if (!live() || interrupted) return;
-      if (opponentDropped) {
+      if (revealWatchDropCards || opponentDropped) {
         root.dataset.revealStage = stage;
-        await revealOpponentCards(reveal);
+        if (revealWatchDropCards) await revealWatchDropCards(reveal);
+        else await revealOpponentCards(reveal);
       } else if (!reduced()) await wait(300, signal);
     });
     revealTask = phaseReveal = pending;

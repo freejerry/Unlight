@@ -2422,18 +2422,20 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands, tran
   };
 }
 
-function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both', openPlayer = false, cardValues = [] } = {}) {
+function revealMoveCards(hands, result, signal, {
+  holdEmptyOpponent = false, sides = 'both', openPlayer = false, watchTable = false, refresh = false, cardValues = [],
+} = {}) {
   // FoeHand.openCardsHandler: an opened card takes the values Duel keeps for a rewritten card.
   const rewritten = new Map(cardValues.map(({ id, ...values }) => [id, values]));
   const rows = [
-    [hands.playerTable, result.playerCards, false, 380, 389, false],
+    [hands.playerTable, result.playerCards, watchTable && result.playerLocked, 380, 389, false],
     [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
   ].filter(([, , , , , foe]) => sides === 'both' || sides === (foe ? 'opponent' : 'player'));
   const definitions = actionCards(rows.flatMap(([, cards, locked]) => locked ? [] : cards.map(card => card.id)), signal);
   // A spectator's AudienceHand opens its table with the same OpenTableCardsThread as FoeHand, before the foe's.
   const reveal = async ([parent, cards, locked, cx, cy, foe]) => {
-    const side = foe || openPlayer;
-    const backs = foe ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back'))
+    const side = !refresh && (foe || openPlayer);
+    const backs = refresh ? [] : foe ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back'))
       : side ? cards.map(() => {
         const back = document.createElement('canvas');
         back.className = 'quest-battle-card-full-back';
@@ -2493,7 +2495,7 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       } else if (!locked) card.textContent = `#${id}`;
       if (side && !reduced()) await wait(100, signal);
     }
-    if (side && (nodes.length || (foe && holdEmptyOpponent)) && !reduced()) await wait(300, signal);
+    if (side && (nodes.length || watchTable || (foe && holdEmptyOpponent)) && !reduced()) await wait(300, signal);
   };
   if (!openPlayer) return Promise.all(rows.map(reveal));
   return rows.reduce((previous, row) => previous.then(() => signal.aborted ? undefined : reveal(row)), Promise.resolve());
@@ -4121,8 +4123,32 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (!combatView) {
       const active = { key, turn: source.turn, index: source.index, settled: false };
       let shownOpponent;
+      const shownWatchRows = new Map();
       combatView = active;
       const live = () => !signal.aborted && combatView === active && isCurrent();
+      async function revealWatchCards(reveal, refresh = false) {
+        await Promise.all([covered.settled(), move.discardsSettled(), move.placementsSettled()]);
+        const cardValues = latest.cardValues ?? [];
+        const rows = [
+          ['player', hands.playerTable, reveal.playerCards, reveal.playerLocked],
+          ['opponent', hands.opponentTable, reveal.opponentCards, reveal.opponentLocked],
+        ];
+        // Watch SC23/25 opens the host first. SC26 refreshes card data and starts the sweep without a new flip.
+        for (const [side, table, cards, locked] of rows) {
+          if (!live()) return;
+          table.hidden = false;
+          const values = locked ? [] : cardValues.filter(({ id }) => cards.some(card => card.id === id));
+          const key = JSON.stringify(locked ? [true, cards.length] : [false, cards, values]);
+          const prior = shownWatchRows.get(side);
+          if (prior?.key === key && Array.from(table.children).every((node, i) => node === prior.nodes[i])
+              && table.children.length === prior.nodes.length) {
+            if (!refresh && !reduced()) await wait(300, signal);
+            continue;
+          }
+          await revealMoveCards(hands, reveal, signal, { sides: side, openPlayer: true, watchTable: true, refresh, cardValues });
+          shownWatchRows.set(side, { key, nodes: Array.from(table.children) });
+        }
+      }
       async function hideTableArtwork() {
         // An already blank or hidden spectator table has no fade to wait for.
         if (!audience || (table.childElementCount > 0 && getComputedStyle(table).opacity === '1')) {
@@ -4186,6 +4212,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           covered.draw(currentKey === key ? latest.opponentHandCount : null, count);
         },
         matchPlay,
+        revealWatchDropCards: audience ? revealWatchCards : undefined,
         // QuestServer opens the foe's cards in each drop-finish command, as GameServer does.
         revealOpponentCards: async reveal => {
           await covered.settled();
@@ -4201,8 +4228,11 @@ async function renderBattleHud(battle, sourceAvatar, {
           hands.opponentTable.hidden = false;
           const spent = new Set(reveal.playerCards.map(({ id }) => id));
           for (const card of Array.from(hands.player.children)) if (spent.has(Number(card.dataset.cardId))) card.remove();
-          const sides = shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
-          await revealMoveCards(hands, reveal, signal, { sides, openPlayer: audience, cardValues: latest.cardValues });
+          if (audience) await revealWatchCards(reveal, true);
+          else {
+            const sides = shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
+            await revealMoveCards(hands, reveal, signal, { sides, cardValues: latest.cardValues });
+          }
         },
       });
       covered.draw(null, 0, false);
@@ -4216,7 +4246,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!holdingOpponentChanceTable(key) && Number.isSafeInteger(count)) {
         hands.opponentTable.hidden = false;
         // The defender's Chance adds to their hand without covering the attack cards opened at SC52.
-        const revealedAttack = !matchPlay && source.playerAttacks === false ? source.attackCards : null;
+        const revealedAttack = (!matchPlay || audience) && source.playerAttacks === false ? source.attackCards : null;
         if (!retainsOpponentReveal(hands.opponentTable, revealedAttack, count)) covered.draw(null, count, false);
       }
       return;

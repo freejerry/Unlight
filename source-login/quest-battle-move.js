@@ -161,10 +161,10 @@ export function animateInitialDeckCount(total, paint, signal) {
   return cancel;
 }
 
-export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, animate, wait, retained = false }) {
+export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, animate, wait, retained = false, audience = false }) {
   const live = () => !signal.aborted && isCurrent();
   const sides = [
-    [hands.playerTable, reveal.playerCards, false, 0],
+    [hands.playerTable, reveal.playerCards, audience && reveal.playerLocked, 0],
     [hands.opponentTable, reveal.opponentCards, reveal.opponentLocked, reveal.opponentBackCount ?? 0],
   ];
 
@@ -768,7 +768,10 @@ export function createQuestBattleMove({
         audienceTableSwept = audienceTableSwept && table.length === placed.length
           && table.every(({ id }, index) => String(id) === placed[index].dataset.cardId);
         syncZone(hands.player, entries, 'hand');
-        syncZone(hands.playerTable, table, 'table', audienceTableSwept);
+        // Once the host is disclosed, keep the public row instead of reinserting anonymous Watch placeholders.
+        const hostDisclosed = audience && combat && (result.exchange.playerAttacks
+          ? result.exchange.attackCards : result.exchange.defenceCards);
+        if (!hostDisclosed) syncZone(hands.playerTable, table, 'table', audienceTableSwept);
       } else {
         for (const entry of [...entries, ...table]) {
           if (cards.has(entry.id)) cards.get(entry.id).entry = entry;
