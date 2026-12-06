@@ -3971,7 +3971,10 @@ async function renderBattleHud(battle, sourceAvatar, {
           translate: `${-(i % columns) * width}px ${-Math.floor(i / columns) * height}px`, easing: 'steps(1, end)',
         }));
         frames.push(frames[0]);
-        tableLoop = sheet.animate(frames, { duration: frameCount * 1000 / framesPerSecond, iterations: loop ? Infinity : 1 });
+        // DropTableClip stops the root label; its child keeps playing one atlas drawing every two stage frames.
+        tableLoop = followStageRate(sheet.animate(frames, {
+          duration: frameCount * 1000 / framesPerSecond, iterations: loop ? Infinity : 1,
+        }), BATTLE_FPS);
       }).catch(() => mask.remove());
     }
   }

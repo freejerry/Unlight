@@ -74,6 +74,8 @@
 
 新版以相同起手牌驗證槍點亮光、技能提示，以及 #9 翻至移動面、翻回、撤下與重放，攻擊值依序為 5、0、11、0、11、0、11。對手在攻擊揭牌前只看到牌背，揭牌後才看見攻擊 11。技能獎勵只由使用者看見，雙端各播放一次 `ulse13.mp3`，用原圖播放使用者視角與鏡射視角。切入期間保持攻防標示、凍結的計時條與角色小圖，收牌後才清除，接續原服的 11 顆攻擊骰與 10 顆防禦骰。切入本身使用原版 24 fps。全舞台暫時降幀已改由共用舞台時鐘處理，見[舞台格率](#舞台格率)。 [新版雙端實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [技能切入並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-precision-shot-comparisons/05-own-cutin.png)
 
+「精密射擊」生效時，Flash 的 `FeatScene` 把舞台從 40.8 降到 24 FPS。`DropTableClip` 只停住 `space.swf` 的外層標籤，防禦桌光帶的子影片仍按舞台播放。圖集每兩個原始影格取一張，正常防禦為 20.4 張／秒，降格時為 12 張／秒。重播原版房主封包，Chromium 在舞台已降格且防禦桌仍可見時確認同一個光帶動畫由 1 倍改為 24／40.8 倍。 [原版桌面](../../../app/client/src/view/image/game/DropTableClip.as#L138) · [原版技能格率](../../../app/client/src/view/scene/game/FeatScene.as#L89) · [瀏覽器重播](../../../tools/legacy-web/check_match_precision_table_clock.py)
+
 ### 真人 1vs1 致死、領獎與返場
 
 繁中 Flash 使用兩個普通帳號在誘惑森林實跑。測例固定起手洗牌、首組普通骰和勝方首次猜高低用的亂數來源。訪客用 #30 移到近距離後打出 #26 的劍 4，房主空防。兩端收到同樣的 8 顆攻擊骰及 5 顆防禦骰，七點命中使房主從 7 HP 降到 0。勝方獨收首傷與一擊擊倒獎勵，各端再收到自己的 `SC11` 並送出一次 Match `CS13`。 [原版勝敗畫面與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-terminal/README.md)
