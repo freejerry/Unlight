@@ -73,9 +73,8 @@ export function prepareQuestHealEffect() {
   return loadEffect('heal');
 }
 
-function runFrames(duration, signal, update) {
+function runFrames(duration, signal, update, startedAt = performance.now()) {
   if (signal?.aborted) return Promise.resolve(false);
-  const start = performance.now();
   return new Promise(resolve => {
     let frame;
     function finish(result) {
@@ -88,7 +87,7 @@ function runFrames(duration, signal, update) {
     }
     function tick(now) {
       if (signal?.aborted) return finish(false);
-      const time = Math.max(0, Math.min(duration, now - start));
+      const time = Math.max(0, Math.min(duration, now - startedAt));
       try {
         if (update(time) === false || time >= duration) return finish(true);
       } catch {
@@ -223,7 +222,7 @@ export async function playQuestHealEffect({ side, amount, battle, signal }) {
 }
 
 /** Start the authored target effect for a genuine positive Quest SC73 hit. */
-export async function playQuestHitEffect({ hit, distance, battle, signal }) {
+export async function playQuestHitEffect({ hit, distance, battle, signal, captionParts = [], startedAt }) {
   if (signal?.aborted || reducedMotion() || typeof hit?.player !== 'boolean'
       || !Number.isSafeInteger(hit.damage) || hit.damage <= 0 || !Number.isInteger(distance)) return false;
   const side = hit.player ? 'player' : 'opponent';
@@ -245,6 +244,9 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
   const token = {};
   const struckLayers = Array.from(bounds.children).filter(node => node.dataset.side === side
     && (node.tagName === 'IMG' || node.classList.contains('quest-battle-hit-effect')));
+  // The source caption shares the stand's filter and horizontal movement.
+  struckLayers.push(...captionParts);
+  const shakenNodes = new Set([...targets, ...captionParts]);
   for (const node of struckLayers) {
     const current = shakes.get(node);
     current?.bevel?.cancel();
@@ -270,7 +272,7 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
       for (const node of struckLayers) {
         const state = shakes.get(node);
         if (state?.token !== token) continue;
-        if (node.tagName === 'IMG') node.style.translate = shake ? `${shake}px 0` : state.translate;
+        if (shakenNodes.has(node)) node.style.translate = shake ? `${shake}px 0` : state.translate;
         if (bevelVisible) {
           // Append to the current filter, including any fog updates, without changing its underlying style.
           state.bevel ??= node.animate({ filter: [hitBevel, hitBevel] }, { duration: 1, fill: 'both', composite: 'add' });
@@ -302,14 +304,14 @@ export async function playQuestHitEffect({ hit, distance, battle, signal }) {
         }
       }
       return true;
-    });
+    }, startedAt);
     return completed && (painted || targets.length > 0);
   } finally {
     for (const node of struckLayers) {
       const state = shakes.get(node);
       if (state?.token !== token) continue;
       state.bevel?.cancel();
-      if (node.tagName === 'IMG') node.style.translate = state.translate;
+      if (shakenNodes.has(node)) node.style.translate = state.translate;
       shakes.delete(node);
     }
     canvas.remove();

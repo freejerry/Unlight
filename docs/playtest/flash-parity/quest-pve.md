@@ -606,7 +606,7 @@ QuestView、GameView 與 RaidView 都用同一個 Opening。它的 `SleepThread`
 
 原版在 `SC44` 和 `SC45` 到達時分別排入行動牌與事件牌。新版實跑暫緩 `SC46`，兩批新牌已先顯示，收到 `SC46` 才確認手牌並進入移動階段。[原版補牌入列](../../../app/client/src/net/server/QuestServer.as#L1033) · [新版暫緩 SC46 實拍](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/lobby-next-turn/22-next-draw-before-move-reply.png) · [可重跑步驟](qa.md#重跑同回合攻守互換與次回合)
 
-受擊震動保留原版 200–320 毫秒的白色斜面效果。新版對受擊方的立繪、影子和打擊素材混合一半白色及原色，並保持透明度。JPEXS 對原版濾鏡參數的像素取樣與 Lightspark 的混合式一致。Ruffle 略過此濾鏡，Adobe 播放器的邊緣像素仍待核對。 [原版參數、像素與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-hit-white-bevel/README.md) · [真人對戰封包重播](../../../tools/legacy-web/check_match_dice_hit_hold.py)
+受擊震動保留原版 200–320 毫秒的白色斜面效果。新版對受擊方的立繪、影子、打擊素材和當次傷害文字混合一半白色及原色，並保持透明度。傷害數字和標籤自第 300 毫秒淡入，和白光共用時鐘，在最後約 20 毫秒隨立繪一同震動。JPEXS 對原版濾鏡參數的像素取樣與 Lightspark 的混合式一致。Ruffle 略過此濾鏡，Adobe 播放器的邊緣像素仍待核對。 [原版參數、像素與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-hit-white-bevel/README.md) · [真人對戰封包重播](../../../tools/legacy-web/check_match_dice_hit_hold.py)
 
 ### 單格任務的勝敗、報酬與返回
 

@@ -72,15 +72,48 @@ with sync_playwright() as p:
         }
         const animation = animate.call(this, frames, options);
         if (options?.composite === 'add' && frames?.filter?.[0] === hitBevel) {
-          const layer = this.matches('canvas.quest-battle-hit-effect') ? 'impact'
+          const caption = this.matches('.quest-battle-damage-number') ? 'number'
+            : this.matches('img[src$="/dice-damage-label.png"]') ? 'label' : null;
+          const layer = caption ?? (this.matches('canvas.quest-battle-hit-effect') ? 'impact'
             : this.matches('img.quest-battle-stand') ? 'stand'
-            : this.matches('.quest-battle-standees > img[data-side]') ? 'shadow' : 'unexpected';
+            : this.matches('.quest-battle-standees > img[data-side]') ? 'shadow' : 'unexpected');
           const bevel = { node: this, layer, side: this.dataset.side, started: performance.now() };
+          if (caption) {
+            const distance = Number(document.getElementById('quest-map-battle').dataset.distance);
+            const playerX = [288, 184, 80][distance - 1];
+            const offset = caption === 'number' ? -240 : 23;
+            bevel.side = Number.parseFloat(this.style.left) === playerX + offset ? 'player' : 'unexpected';
+          }
+          const opacity = measurement.captions.find(entry =>
+            entry.node === this && entry.properties.includes('opacity'))?.animation;
           measurement.bevels.push(bevel);
-          requestAnimationFrame(() => { bevel.painted = getComputedStyle(this).filter.endsWith(hitBevel); });
+          requestAnimationFrame(() => {
+            bevel.painted = getComputedStyle(this).filter.endsWith(hitBevel);
+            if (!opacity) return;
+            // Exercise the 20 ms overlap at a fixed caption age, independent of display refresh.
+            const previousTime = opacity.currentTime;
+            try {
+              opacity.currentTime = 310;
+              const style = getComputedStyle(this);
+              bevel.overlap = { opacity: Number(style.opacity), painted: style.filter.endsWith(hitBevel) };
+            } finally {
+              opacity.currentTime = previousTime;
+            }
+            requestAnimationFrame(function sampleCaption() {
+              if (bevel.cancelled !== undefined || opacity.currentTime >= 320) return;
+              const style = getComputedStyle(bevel.node);
+              const alpha = Number(style.opacity);
+              if (alpha > 0 && style.filter.endsWith(hitBevel)) {
+                bevel.naturalOverlap = { age: opacity.currentTime, opacity: alpha, translate: bevel.node.style.translate };
+                return;
+              }
+              requestAnimationFrame(sampleCaption);
+            });
+          });
           const cancel = animation.cancel.bind(animation);
           animation.cancel = () => {
             bevel.cancelled ??= performance.now();
+            bevel.captionAgeAtEnd = opacity?.currentTime;
             return cancel();
           };
         }
@@ -119,6 +152,15 @@ with sync_playwright() as p:
       return { launches, writes, fade, fadeDuration, hpZero, lastHitToFade: fade - Math.max(...launches) };
     }""")
     page.wait_for_function("new Set(window.diceTiming.captions.map(entry => entry.node)).size === 2", timeout=5000)
+    page.wait_for_function("window.diceTiming.bevels.some(bevel => bevel.cancelled !== undefined)", timeout=5000)
+    bevels = page.evaluate("""() => {
+      const { bevels, hitBevel } = window.diceTiming;
+      return bevels.map(({ node, layer, side, started, cancelled, painted, overlap, naturalOverlap, captionAgeAtEnd }) => ({
+        layer, side, painted, overlap, naturalOverlap, captionAgeAtEnd, duration: cancelled - started,
+        cleared: !getComputedStyle(node).filter.includes(hitBevel),
+        translateAfter: node.style.translate,
+      }));
+    }""")
     captions = page.evaluate("""async () => {
       const captions = window.diceTiming.captions;
       for (const { animation } of captions) {
@@ -138,14 +180,6 @@ with sync_playwright() as p:
         return { opacity: Number(opacity), scale: Number(scale), animations };
       });
     }""")
-    page.wait_for_function("window.diceTiming.bevels.some(bevel => bevel.cancelled !== undefined)", timeout=5000)
-    bevels = page.evaluate("""() => {
-      const { bevels, hitBevel } = window.diceTiming;
-      return bevels.map(({ node, layer, side, started, cancelled, painted }) => ({
-        layer, side, painted, duration: cancelled - started,
-        cleared: !getComputedStyle(node).filter.includes(hitBevel),
-      }));
-    }""")
     print(json.dumps({**timing, "sample": sample, "captions": captions, "bevels": bevels}, indent=2))
     browser.close()
 assert timing["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
@@ -154,9 +188,16 @@ assert timing["hpZero"] - timing["fade"] >= 250, "Damage must still follow the r
 assert 240 <= timing["lastHitToFade"] <= 390, "Flash scales the 500 ms results hold to 294 ms."
 assert not sample["hasSymbols"], "The scaled hold and 300 ms fade must finish before the sample."
 assert sorted((bevel["side"], bevel["layer"]) for bevel in bevels) == [
-    ("player", "impact"), ("player", "shadow"), ("player", "stand"),
+    ("player", "impact"), ("player", "label"), ("player", "number"), ("player", "shadow"), ("player", "stand"),
 ], bevels
 assert all(bevel["painted"] and bevel["cleared"] and 90 <= bevel["duration"] <= 155 for bevel in bevels), bevels
+for bevel in bevels:
+    if bevel["layer"] in {"label", "number"}:
+        assert bevel["overlap"]["painted"] and 0.002 <= bevel["overlap"]["opacity"] <= 0.005, bevel
+        assert 300 < bevel["captionAgeAtEnd"] <= 337, bevel
+        assert bevel["translateAfter"] == "", bevel
+        if sample := bevel.get("naturalOverlap"):
+            assert 300 < sample["age"] < 320 and 0 < sample["opacity"] <= 0.013, bevel
 for caption in captions:
     assert caption["animations"] == [
         {"properties": ["opacity"], "duration": 200, "delay": 300},

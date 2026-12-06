@@ -263,9 +263,10 @@ function mountBattleStage(battle, layers, signal, incoming = false) {
   };
 }
 
-async function animate(node, frames, duration, signal, delay = 0, easing = sineOut) {
+async function animate(node, frames, duration, signal, delay = 0, easing = sineOut, startedAt) {
   if (!node || reduced() || signal.aborted) return;
   const animation = node.animate(frames, { duration, delay, easing, fill: 'both' });
+  if (startedAt !== undefined) animation.startTime = startedAt;
   const cancel = () => animation.cancel();
   signal.addEventListener('abort', cancel, { once: true });
   try { await animation.finished; } catch { /* Scene exit aborts the queued tween. */ }

@@ -59,20 +59,24 @@ export function createQuestDamageEffect(battle, root, { art, sprite, place, anim
   let damageLabel;
   void art.then(value => { damageLabel = value?.damage?.label; }, () => {});
 
-  async function damageCaption(hit, x, hitSignal) {
+  function mountDamageCaption(hit, x) {
     const number = append(root, 'span', undefined, 'quest-battle-damage-number');
     const parts = [number];
+    number.setAttribute('aria-hidden', 'true');
+    number.textContent = String(hit.damage);
+    place(number, x - 240, 139, 250, 120);
+    if (damageLabel) {
+      const marker = sprite(root, { ...damageLabel, x: x + 23, y: 216 }, BATTLE_CARD_ART);
+      if (marker) parts.push(marker);
+    }
+    return parts;
+  }
+
+  async function animateDamageCaption(parts, hitSignal, startedAt) {
     try {
-      number.setAttribute('aria-hidden', 'true');
-      number.textContent = String(hit.damage);
-      place(number, x - 240, 139, 250, 120);
-      if (damageLabel) {
-        const marker = sprite(root, { ...damageLabel, x: x + 23, y: 216 }, BATTLE_CARD_ART);
-        if (marker) parts.push(marker);
-      }
       await Promise.all(parts.flatMap(node => [
-        animate(node, [{ opacity: 0 }, { opacity: 1 }], 200, hitSignal, 300, damageOpacityEase),
-        animate(node, [{ scale: 4 }, { scale: 1 }], 250, hitSignal, 300, damageScaleEase),
+        animate(node, [{ opacity: 0 }, { opacity: 1 }], 200, hitSignal, 300, damageOpacityEase, startedAt),
+        animate(node, [{ scale: 4 }, { scale: 1 }], 250, hitSignal, 300, damageScaleEase, startedAt),
       ]));
       await wait(2200, hitSignal);
       if (hitSignal.aborted) return;
@@ -87,10 +91,13 @@ export function createQuestDamageEffect(battle, root, { art, sprite, place, anim
     if (!hitSignal || hitSignal.aborted) return;
     playQuestBattleEffect(distance === 1 ? 'slash' : 'bullet', hitSignal);
     if (reduced()) return;
+    // Flash starts the caption and shake in parallel. Use the same document timeline origin for both.
+    const startedAt = performance.now();
     const x = (hit.player ? [288, 184, 80, 184] : [472, 576, 680, 576])[distance - 1];
-    if (Number.isFinite(x)) void damageCaption(hit, x, hitSignal).catch(() => {});
+    const captionParts = Number.isFinite(x) ? mountDamageCaption(hit, x) : [];
+    if (captionParts.length) void animateDamageCaption(captionParts, hitSignal, startedAt).catch(() => {});
     if (playHit) void Promise.resolve().then(() => !hitSignal.aborted
-      && playHit({ hit, distance, battle, signal: hitSignal })).catch(() => {});
+      && playHit({ hit, distance, battle, signal: hitSignal, captionParts, startedAt })).catch(() => {});
   }
 
   return showDamage;
