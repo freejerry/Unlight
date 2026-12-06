@@ -353,7 +353,27 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     chatInput.value = '';
   };
   const renderChat = () => {
-    chatMessage.textContent = session.readMatchChannelChatLog();
+    const content = document.createDocumentFragment();
+    const unprinted = char => {
+      const span = document.createElement('span');
+      span.className = 'match-chat-unprinted';
+      span.textContent = char;
+      return span;
+    };
+    let buffer = '';
+    for (const [index, { text, welcome }] of session.readMatchChannelChatEntries().entries()) {
+      if (index) buffer += '\n';
+      if (!welcome) {
+        buffer += text;
+        continue;
+      }
+      // cwTeX has no 参 or 数. The original device renderer draws and advances neither glyph.
+      const count = text.lastIndexOf('[参加人数:') + 1;
+      content.append(buffer + text.slice(0, count), unprinted('参'), '加人', unprinted('数'));
+      buffer = text.slice(count + 4);
+    }
+    if (buffer) content.append(buffer);
+    chatMessage.replaceChildren(content);
     chatMessage.scrollTop = chatMessage.scrollHeight;
   };
   renderChat();

@@ -329,6 +329,49 @@ test('actual Match startup framing, separate Chat Back and exact four-peer reent
   assert.equal(session.initialData.avatar.id, 2);
 });
 
+test('Match marks only attributable system greetings and retains the original text', async (t) => {
+  const { session, peers, options } = authenticatedMatch(t);
+  const channels = await session.readMatchChannels();
+  options.earlyChatLines = [WELCOME];
+  const opened = await session.enterMatchChannel(channels[0].id);
+  assert.equal(opened.chat.message, WELCOME);
+  assert.deepEqual(session.readMatchChannelChatEntries?.(), [
+    { text: WELCOME, welcome: true }, { text: WELCOME, welcome: false },
+  ]);
+
+  const welcomeB = WELCOME.replace('チャンネルA', 'チャンネルB');
+  const welcomeC = WELCOME.replace('チャンネルA', 'チャンネルC');
+  options.chatChannelReply = welcomeB;
+  assert.equal(opened.selectChatChannel(1), true);
+  await tick();
+  const chat = peers[2];
+  chat.receive(channelMessage(welcomeB), channelMessage(welcomeC, 1));
+  await tick();
+
+  options.chatChannelReply = welcomeC;
+  assert.equal(opened.selectChatChannel(2), true);
+  await tick();
+  options.chatChannelReply = WELCOME;
+  assert.equal(opened.selectChatChannel(0), true);
+  await tick();
+  assert.deepEqual(session.readMatchChannelChatEntries(), [
+    { text: WELCOME, welcome: true }, { text: WELCOME, welcome: false },
+    { text: welcomeB, welcome: true }, { text: welcomeB, welcome: false },
+    { text: welcomeC, welcome: false }, { text: welcomeC, welcome: true },
+    { text: WELCOME, welcome: false },
+  ]);
+  assert.equal(session.readMatchChannelChatLog(),
+    [WELCOME, WELCOME, welcomeB, welcomeB, welcomeC, welcomeC, WELCOME].join('\n'));
+  const entries = session.readMatchChannelChatEntries();
+  assert.ok(Object.isFrozen(entries) && entries.every(Object.isFrozen));
+
+  await session.leaveMatchChannel();
+  assert.deepEqual(session.readMatchChannelChatEntries(), entries);
+  await session.close();
+  assert.equal(session.readMatchChannelChatLog(), '');
+  assert.deepEqual(session.readMatchChannelChatEntries(), []);
+});
+
 test('Match channel history survives peer and MatchView reentry within one authenticated session', async (t) => {
   const { session, peers, options } = authenticatedMatch(t);
   assert.equal(session.readMatchChannelChatLog(), '');

@@ -1292,6 +1292,7 @@ async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal, o
   const isMatch = peer.service === 'match';
   const { socket } = peer;
   let unsubscribe;
+  let awaitingInitialWelcome = true;
   // Ruby can send the channel acknowledgement or welcome in the certificate's TCP chunk.
   const notice = new Promise((resolve, reject) => {
     unsubscribe = socket.observe([isMatch ? MATCH_CHANNEL_JOINED_REPLY : MATCH_CHAT_WELCOME_REPLY], (reply) => {
@@ -1299,7 +1300,9 @@ async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal, o
         if (!peer.verified) throw new SessionError('protocol');
         if (!isMatch) {
           const welcome = readMatchChatWelcome(reply);
-          onChannelChat(welcome.message);
+          const initial = awaitingInitialWelcome;
+          awaitingInitialWelcome = false;
+          onChannelChat(welcome.message, initial);
           resolve(welcome);
           return;
         }
@@ -7360,9 +7363,16 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       name === speaker && matchChatBlockAvatars.has(avatarId));
   }
 
-  function recordMatchChannelChat(entry, shown) {
+  function recordMatchChannelChat(entry, text, welcomeChannel) {
     if (!initialData || matchEntry !== entry || entry.closing) return;
-    matchChannelChat.push(shown);
+    const channel = ['A', 'B', 'C'][welcomeChannel];
+    let welcome = false;
+    if (channel) {
+      const avatar = initialData.avatar.name.replace('_rename', '');
+      const prefix = `${avatar}:****** チャンネル${channel}にログイン [参加人数:`;
+      welcome = text.startsWith(prefix) && /^[1-9]\d*\] \*{5}$/.test(text.slice(prefix.length));
+    }
+    matchChannelChat.push(Object.freeze({ text, welcome }));
     if (matchChannelChat.length > MATCH_CHANNEL_CHAT_MAX_LINES) matchChannelChat.shift();
   }
 
@@ -7377,7 +7387,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const shown = message.text.replace('_rename', '');
     const blocked = message.kind !== 'all' && isMatchChatBlocked(entry, shown);
     if (!blocked) {
-      if (message.kind === 'channel') recordMatchChannelChat(entry, shown);
+      if (message.kind === 'channel') {
+        // cs_message_channel always emits channel ID 0. Only a B/C join can send its nonzero ID here.
+        recordMatchChannelChat(entry, shown, message.channelId || undefined);
+      }
       for (const { listener } of [...entry.chatSubscriptions]) {
         try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
       }
@@ -7545,9 +7558,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       const wait = entry.controller.signal;
       const confirmations = await Promise.all(entry.peers.map(async (peer) => {
-        const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait, text => {
+        const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait, (text, initial) => {
           const shown = text.replace('_rename', '');
-          if (!isMatchChatBlocked(entry, shown)) recordMatchChannelChat(entry, shown);
+          if (!isMatchChatBlocked(entry, shown)) recordMatchChannelChat(entry, shown, initial ? 0 : undefined);
         });
         if (peer.service === 'chat') {
           entry.chatSocket = peer.socket;
@@ -11359,7 +11372,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     chatVerified: true,
     get initialData() { return initialData; },
     readMatchChannels,
-    readMatchChannelChatLog: () => matchChannelChat.join('\n'),
+    readMatchChannelChatLog: () => matchChannelChat.map(({ text }) => text).join('\n'),
+    readMatchChannelChatEntries: () => Object.freeze(matchChannelChat.slice()),
     enterRaid,
     // GlobalChatCtrl.addHelpList: RaidHelpSendPanel sends the player ID as the key and the vortex's hash.
     sendRaidHelp(hash) {

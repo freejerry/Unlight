@@ -233,6 +233,12 @@
   border-image-source: url('./match-art/scl_chat_bar1.png');
 }
 
+.match-chat-unprinted {
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+}
+
 .match-chat-input {
   top: 612px;
   left: 8px;
