@@ -142,6 +142,7 @@
 
 - 有時效的權杖 #332、#333 已以固定時鐘對照原版 Ruby 與 Rust。裝備、卸下、重裝及同部位換裝都送 Lobby `CS32`，Gem 加成隨回覆切換為 150%、100%、150% 和 200%。到期時刻仍保有配件及其加成，晚一微秒才由 `CS33` 收回。若直接在到期後登入，原版第一次 `SC6` 還會帶那件配件的零秒資料，Gem 加成已重算為 100%，下一次登入的清單才移除。Rust 的封包與 SQLite 讀回一致。 [封包及存檔驗收](/workspace/shared/unlight-web-port/parity-continuation/lobby-timed-wand-parity/README.md)
 - 限時部件在自然到期查詢前仍可手動丟棄。隔離測例以容量 30、持有 31 件且部件未穿戴的角色走 Lobby `CS34`，截止前一微秒、截止當下與截止後一微秒都收到 `SC50` 且未開到期提示。若 `CS33` 先收回，才顯示到期提示，後續手動丟棄不會再移除。兩版的 11 筆 Lobby 操作、10 次 Data 登入及 SQLite 快照逐位元組一致。 [手動丟棄與自然到期驗收](/workspace/shared/unlight-web-port/parity-continuation/lobby-timed-part-discard/README.md)
+- 到期重穿的 `CS32` 與自然到期的 `CS33` 已連原版 Ruby 和 Rust 對照。截止當下仍可穿戴，晚於截止且仍持有時會收到 `SC50(true)` 與空 `SC43`，部件只移除一次。新版正式入口在截止後 172 毫秒實點已啟用而未穿戴的 #332，收到原版無標題提示，庫存從 8 變為 7。關閉提示後，#333 可正常啟用並裝備。 [階段截圖](/workspace/shared/unlight-web-port/parity-continuation/lobby-expired-part-re-equip/reequip-grace-stage.jpg) · [兩版封包與存檔](/workspace/shared/unlight-web-port/parity-continuation/lobby-expired-part-re-equip/README.md)
 
 ### 右側道具速查
 
