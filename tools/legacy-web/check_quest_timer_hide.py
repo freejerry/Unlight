@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the original Quest defense and verify the SC54/55/56 timer boundary."""
+"""Replay the original Quest defense and verify the SC54–56 timer and DropTable exit."""
 import argparse
 import json
 from pathlib import Path
@@ -44,19 +44,32 @@ def replay(page, origin, spec, directory):
       };
       const readOpponent = () => [...document.querySelectorAll('#quest-battle-opponent-table > *')]
         .map(card => ({ id: Number(card.dataset.cardId) || null, type: card.className, token: token(card) }));
-      const evidence = window.qaQuestTimer = { sweeps: [], opponent: [], readClock, readOpponent };
+      const tableArtwork = () => document.querySelector('#quest-map-battle .quest-battle-table');
+      const readTableArtwork = () => {
+        const node = tableArtwork();
+        const images = [...(node?.querySelectorAll('img') ?? [])];
+        return images.length ? { opacity: Number(getComputedStyle(node).opacity),
+          layers: images.map(image => ({ file: image.src.split('/').at(-1), token: token(image) })),
+          ready: images.some(image => image.complete && image.naturalWidth > 0) } : null;
+      };
+      const evidence = window.qaQuestTimer = { sweeps: [], opponent: [], readClock, readOpponent, readTableArtwork };
       let lastTable;
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = animate.call(this, frames, timing);
         if (evidence.armed && this.dataset.sweep === 'discard') {
-          const sweep = { id: Number(this.dataset.cardId), token: token(this), at: performance.now(), clock: readClock() };
+          const sweep = { id: Number(this.dataset.cardId), token: token(this), at: performance.now(),
+            clock: readClock(), artwork: readTableArtwork() };
           evidence.sweeps.push(sweep);
           animation.finished.then(() => { sweep.done = performance.now(); }, () => {});
         }
         if (evidence.armed && this === clock() && frames.at(-1)?.opacity === 0) {
           evidence.fade = { at: performance.now(), frames, timing };
           animation.finished.then(() => { evidence.fade.done = performance.now(); }, () => {});
+        }
+        if (evidence.armed && this === tableArtwork() && frames.at(-1)?.opacity === 0) {
+          evidence.artworkFade = { at: performance.now(), frames, timing, artwork: readTableArtwork() };
+          animation.finished.then(() => { evidence.artworkFade.done = performance.now(); }, () => {});
         }
         return animation;
       };
@@ -70,7 +83,7 @@ def replay(page, origin, spec, directory):
         }
         const dice = document.getElementById('quest-battle-dice-roll');
         if (evidence.armed && dice?.dataset.state === 'rolling' && !evidence.dice) {
-          evidence.dice = { at: performance.now(), clock: readClock() };
+          evidence.dice = { at: performance.now(), clock: readClock(), artwork: readTableArtwork() };
         }
       }).observe(document.getElementById('stage'), { subtree: true, attributes: true, childList: true });
     }''')
@@ -95,11 +108,13 @@ def replay(page, origin, spec, directory):
     frozen = page.evaluate('window.qaQuestTimer.readClock()')
     assert frozen and not frozen['running'] and frozen['opacity'] == 1
     prior_opponent = page.evaluate('window.qaQuestTimer.readOpponent()')
+    prior_artwork = page.evaluate('window.qaQuestTimer.readTableArtwork()')
     page.evaluate('''() => {
       window.qaQuestTimer.armed = true;
       window.qaBattleFixture.peer.release();
     }''')
     partial = None
+    partial_artwork = None
     failure = None
     try:
         page.wait_for_function("""(() => {
@@ -107,20 +122,23 @@ def replay(page, origin, spec, directory):
           const opacity = readClock()?.opacity;
           return (fade && opacity > .12 && opacity < .78) || (!fade && sweeps.length && !readClock()) || !!dice;
         })()""", timeout=TIMEOUT)
-        partial = page.evaluate('window.qaQuestTimer.readClock()')
+        partial, partial_artwork = page.evaluate(
+            '[window.qaQuestTimer.readClock(), window.qaQuestTimer.readTableArtwork()]'
+        )
         page.locator('#stage').screenshot(path=directory / 'quest-timer-hide.jpg', animations='allow')
         page.wait_for_function('window.qaQuestTimer.dice !== undefined', timeout=TIMEOUT)
     except Exception as error:
         failure = error
     result = page.evaluate("""() => {
-      const { sweeps, fade, dice, readClock, opponent } = window.qaQuestTimer;
+      const { sweeps, fade, artworkFade, dice, readClock, opponent } = window.qaQuestTimer;
       const stage = document.getElementById('quest-map-battle');
       const tables = [...stage.querySelectorAll('#quest-battle-player-table, #quest-battle-opponent-table')];
-      return { sweeps, fade, dice, opponent, phase: { ...stage.dataset },
+      return { sweeps, fade, artworkFade, dice, opponent, phase: { ...stage.dataset },
         tables: tables.map(table => [...table.children].map(card => ({ ...card.dataset }))),
         clock: readClock(), transcript: window.qaBattleFixture.peer.transcript };
     }""")
-    result.update(frozen=frozen, priorOpponent=prior_opponent, screenshotClock=partial)
+    result.update(frozen=frozen, priorOpponent=prior_opponent, priorArtwork=prior_artwork,
+                  screenshotClock=partial, screenshotArtwork=partial_artwork)
     (directory / 'quest-timer-hide.json').write_text(json.dumps(result, indent=2) + '\n')
     if failure:
         raise failure
@@ -147,7 +165,20 @@ def replay(page, origin, spec, directory):
     assert fade['frames'] == [{'opacity': 1}, {'opacity': 0}] and fade['timing']['duration'] == 200
     assert partial and 0 < partial['opacity'] < 1
     assert fade['done'] <= result['dice']['at'] and result['dice']['clock'] is None
-    print('Quest timer remained frozen, faded for 200 ms after both sweeps, and exited before the SC56 roll.')
+    assert prior_artwork and prior_artwork['ready'] and any(
+        layer['file'].startswith('quest-battle-table-def-') for layer in prior_artwork['layers']
+    )
+    assert all(sweep['artwork'] == prior_artwork for sweep in result['sweeps']), (
+        'SC55 must retain the same fully visible defense artwork during every card sweep.'
+    )
+    artwork_fade = result['artworkFade']
+    assert artwork_fade['artwork']['layers'] == prior_artwork['layers']
+    assert max(sweep['done'] for sweep in foe) <= artwork_fade['at'] <= artwork_fade['done'] <= result['dice']['at']
+    assert abs(artwork_fade['at'] - fade['at']) <= 20, 'The table and timer fade together.'
+    assert artwork_fade['frames'] == [{'opacity': 1}, {'opacity': 0}] and artwork_fade['timing']['duration'] == 200
+    assert partial_artwork and 0 < partial_artwork['opacity'] < 1
+    assert result['dice']['artwork'] is None
+    print('Quest retained the defense art and frozen timer through both sweeps, then faded them before SC56.')
 
 
 def main():

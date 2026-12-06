@@ -608,6 +608,8 @@ QuestView、GameView 與 RaidView 都用同一個 Opening。它的 `SleepThread`
 
 防禦中的 Chance 補牌保留 `SC52` 已揭露的敵方攻擊牌。收到 `SC54` 後計時條先凍結，`SC55` 依序收回雙方桌牌，兩邊收完後再以 200 毫秒淡出計時條，接著呈現 `SC56` 的擲骰。Q1 原服封包重播確認，Chance 前後沿用敵方 #46 和 #43 的兩個節點，結算時和我方 #25 同樣完成收牌。 [原版命令順序](../../../app/client/src/net/server/QuestServer.as#L1126) · [重播腳本](../../../tools/legacy-web/check_quest_timer_hide.py) · [階段截圖與封包](/workspace/shared/unlight-web-port/parity-continuation/quest-combat-timer-hide/README.md)
 
+同一個 Q1 測例確認 `SC55` 收桌期間保留同一組防禦桌面素材，雙方三張牌都收完才將桌面與計時條一起淡出 200 毫秒。到 `SC56` 擲骰時，兩者均已退出。 [淡出畫格](/workspace/shared/unlight-web-port/parity-continuation/quest-drop-table-exit/stage-during-fade.jpg) · [原版封包與驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-drop-table-exit/README.md)
+
 受擊震動保留原版 200–320 毫秒的白色斜面效果。新版對受擊方的立繪、影子、打擊素材和當次傷害文字混合一半白色及原色，並保持透明度。傷害數字和標籤自第 300 毫秒淡入，和白光共用時鐘，在最後約 20 毫秒隨立繪一同震動。JPEXS 對原版濾鏡參數的像素取樣與 Lightspark 的混合式一致。Ruffle 略過此濾鏡，Adobe 播放器的邊緣像素仍待核對。 [原版參數、像素與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-hit-white-bevel/README.md) · [真人對戰封包重播](../../../tools/legacy-web/check_match_dice_hit_hold.py)
 
 ### 單格任務的勝敗、報酬與返回
