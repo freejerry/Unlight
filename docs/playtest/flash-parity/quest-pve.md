@@ -168,6 +168,8 @@ Ex影之大陸 Q10001 的首戰「★通往集落之路1」已在原版 Ruby 和
 
 Q10001 的左路 (1 → 3 → 7 → 11) 已以原版 Ruby 與 Rust 在同一 Quest 連線完整打完，482 筆戰鬥請求與回覆相同。格 3 的劍1及格 11 的槍1都由 SC12 發實體、SC25 確認寶箱，格 7 發原版蝙蝠卡。終點清除傷勢、解鎖牌組、記錄一筆勝利；重送終點沒有二次發放。新版已接入事件卡寶箱結算，以真封包重播驗收發卡、傷勢銜接及任務結束；瀏覽器實戰目前驗到格 3 開始。後段回歸重播入場與結算封包，中間戰鬥操作另待新版實跑。 [Ruby／Rust 全程對照與新版回歸](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-route-parity/README.md)
 
+同一任務的中路（1 → 4 → 7 → 11）和右路（1 → 5 → 8 → 11）亦已以原版 Ruby 和 Rust 實跑通關。兩條路共 784 筆戰鬥請求與回覆逐位元一致。中路兩張槍1卡共用主檔 #9，分別保留不同實體，新增的前端回歸驗證兩張都出現在同一份庫存和大廳事件卡清單。右路第 8 格的寶箱為大蛙。兩條路都驗證終點只記錄一次通關，重送不重複發獎。 [中路與右路對照](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-alternate-routes/README.md)
+
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 
 ### 後續驗收

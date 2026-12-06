@@ -1340,7 +1340,7 @@ async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
     }
     if (input.startsWith('/api/quest-character-cards?')) {
       const ids = new URLSearchParams(input.split('?')[1]).get('ids').split(',').map(Number);
-      const hp = { 10: 15, 21: 7, 31: 7, 1001: 3, 1004: 1, 1013: 4 };
+      const hp = { 10: 15, 21: 7, 31: 7, 1001: 3, 1004: 1, 1010: 1, 1013: 4 };
       return Response.json({ cards: ids.map(id => ({ id, hp: hp[id] })) });
     }
     return new Response(null, { status: 404 });
@@ -1463,7 +1463,7 @@ const Q10001_LATER_SETTLEMENTS = {
   ],
 };
 
-async function enterShadowlandSwordLand(t, openings = Q10001_LATER_OPENINGS) {
+async function enterShadowlandBranch(t, openings, slot) {
   // The full-route account received physical #53 from the same first-land chest.
   const firstLand = Q10001_LAND110.slice(0, -1).map(([command, replies]) => [
     command, replies.map(reply => reply === '000d00000031000003e9' ? '000d00000035000003e9' : reply),
@@ -1472,9 +1472,14 @@ async function enterShadowlandSwordLand(t, openings = Q10001_LATER_OPENINGS) {
   const { scene } = fixture;
   await scene.returnFromBattle();
   await scene.confirmTerrainReward();
-  const { encounter } = await scene.enterLand(3);
-  assert.deepEqual(encounter.opponentCardIds, [1004]);
-  assert.equal(encounter.stage, 11);
+  const { encounter } = await scene.enterLand(slot);
+  return { ...fixture, encounter };
+}
+
+async function enterShadowlandSwordLand(t, openings = Q10001_LATER_OPENINGS) {
+  const fixture = await enterShadowlandBranch(t, openings, 3);
+  assert.deepEqual(fixture.encounter.opponentCardIds, [1004]);
+  assert.equal(fixture.encounter.stage, 11);
   return fixture;
 }
 
@@ -1567,4 +1572,70 @@ test('EX Shadowland refuses the sword chest without its matching physical event 
       await assert.rejects(scene.returnFromBattle({ encounterKey: '77:3' }), { kind: 'quest-return-uncertain' });
     });
   }
+});
+
+// Recorded middle route openings and settlement changes from the identical Ruby/Rust middle-*.json wire.
+test('EX Shadowland preserves both physical copies when the middle and final chests award the same event card master', async (t) => {
+  const openings = [
+    ['00100000004d0104', [
+      '008004',
+      '0025ffffffff000000034350550000000831302c32312c33310000000431303130000000000000000003000000000000',
+      '00283512120201',
+      '002400000002333a',
+    ]],
+    ['00100000004d0107', [
+      '008007',
+      '0025ffffffff000000034350550000000831302c32312c3331000000043130303400000000000000000b040000000000',
+      ...Q10001_LATER_OPENINGS[1][1].slice(2),
+    ]],
+    ['00100000004d010b', [
+      '00800b',
+      '0025ffffffff000000034350550000000831302c32312c33310000000431303133000000000000000006070000000000',
+      ...Q10001_LATER_OPENINGS[2][1].slice(2),
+    ]],
+  ];
+  const { session, scene, receive, encounter } = await enterShadowlandBranch(t, openings, 4);
+  assert.deepEqual(encounter.opponentCardIds, [1010]);
+  const stored = () => {
+    const { rows, status } = session.readLobbyEventCards();
+    assert.equal(status, 'ready');
+    assert.deepEqual(rows, session.initialData.slotInventory);
+    return rows.map(({ inventoryId, cardId, deckIndex }) => [inventoryId, cardId, deckIndex]);
+  };
+  receive(
+    '0029000000000d000000050000000000000064000000640000000d0000000500',
+    '000700000276',
+    '000a000000a6',
+    '00130000004d00000012',
+    '000c0000005b0000000200000009',
+    '0019020000000200000009',
+    '00140102040000',
+  );
+  await tick();
+  await scene.returnFromBattle({ encounterKey: '77:4' });
+  const first = await scene.confirmTerrainReward();
+  assert.deepEqual(first.grant, { item: false, inventoryId: 91, kind: 2, cardId: 9 });
+  assert.deepEqual(stored(), [[91, 9, 0]]);
+
+  const bat = await scene.enterLand(7);
+  assert.deepEqual(bat.encounter.playerDamage, [4, 0, 0]);
+  const batWin = Q10001_LATER_SETTLEMENTS[7];
+  receive(...batWin.slice(0, 2), '000a000000b2', '00130000004d00000092',
+    ...batWin.slice(4, -1), '00140102070000');
+  await tick();
+  await scene.returnFromBattle({ encounterKey: '77:7' });
+  await scene.confirmTerrainReward();
+
+  const terminal = await scene.enterLand(11);
+  assert.deepEqual(terminal.encounter.playerDamage, [7, 0, 0]);
+  const gun = Q10001_LATER_SETTLEMENTS[11];
+  receive(...gun.slice(0, 2), '000a000000bc', '00130000004d00000892',
+    ...gun.slice(4, 6), '001401020a0000', ...gun.slice(7, -1));
+  await tick();
+  assert.deepEqual(stored(), [[91, 9, 0]]);
+  receive(gun.at(-1));
+  await tick();
+  const { receipt } = await scene.returnFromBattle({ encounterKey: '77:11' });
+  assert.deepEqual(receipt.treasure.grant, { item: false, inventoryId: 92, kind: 2, cardId: 9 });
+  assert.deepEqual(stored(), [[91, 9, 0], [92, 9, 0]]);
 });
