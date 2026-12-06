@@ -6354,7 +6354,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const friendPages = new Map();
   const friendOrder = createFriendSearchOrder(dataReadLifetime.signal);
   const friendAvatars = new Map();
-  const matchChatBlockAvatars = new Set();
+  const chatBlockAvatars = new Set();
   const friendSubscriptions = new Set();
   const friendChangeSubscriptions = new Set();
   const friendChangedRows = new Map();
@@ -7357,10 +7357,26 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  function chatBlockAvatarReads(live, scope) {
+    return {
+      readChatBlockAvatarIds: () => live() ? [...chatBlockAvatars] : [],
+      async readChatBlockName(avatarId, { signal } = {}) {
+        const wait = signal ? AbortSignal.any([scope, signal]) : scope;
+        const seen = id => live() && chatBlockAvatars.has(id);
+        // Like Flash's OtherAvatar, a read name survives a scene exit. New Data reads require a current block link.
+        const cached = friendAvatars.get(avatarId);
+        if (cached && !wait.aborted && seen(avatarId)) return cached.name;
+        const references = id => seen(id) && knownFriendRows().some(row => row.avatarId === id && isChatBlockLink(row));
+        const { name } = await readReferencedFriendAvatar(avatarId, references, wait);
+        return name;
+      },
+    };
+  }
+
   function isMatchChatBlocked(entry, shown) {
     const speaker = shown.substring(0, shown.indexOf(':'));
     return Array.from(entry.chatBlockNames).some(([avatarId, name]) =>
-      name === speaker && matchChatBlockAvatars.has(avatarId));
+      name === speaker && chatBlockAvatars.has(avatarId));
   }
 
   function recordMatchChannelChat(entry, text, welcomeChannel) {
@@ -7534,7 +7550,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
       rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map(),
       chatSubscriptions: new Set(), chatTalkSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Map() };
-    for (const avatarId of matchChatBlockAvatars) {
+    for (const avatarId of chatBlockAvatars) {
       const name = friendAvatars.get(avatarId)?.name;
       if (name && name !== initialData.avatar.name) entry.chatBlockNames.set(avatarId, name);
     }
@@ -7591,22 +7607,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         readRooms: () => entry.rooms,
         // Match ChatArea: ChannelComboBox joins a channel and ChatTextInput(CHANNEL_LOG) speaks in it.
         get chatChannel() { return entry.chatChannel; },
-        readChatBlockAvatarIds() {
-          return matchEntry === entry && entry.ready && !entry.closing ? [...matchChatBlockAvatars] : [];
-        },
-        async readChatBlockName(avatarId, { signal } = {}) {
-          const wait = signal ? AbortSignal.any([entry.controller.signal, signal]) : entry.controller.signal;
-          const seen = id => matchEntry === entry && entry.ready && !entry.closing && matchChatBlockAvatars.has(id);
-          // A previously read name persists like Flash's OtherAvatar. Only a current link can request new profile data.
-          const cached = friendAvatars.get(avatarId);
-          if (cached && !wait.aborted && seen(avatarId)) return cached.name;
-          const references = id => seen(id) && knownFriendRows().some(row => row.avatarId === id && isChatBlockLink(row));
-          const { name } = await readReferencedFriendAvatar(avatarId, references, wait);
-          return name;
-        },
+        ...chatBlockAvatarReads(() => matchEntry === entry && entry.ready && !entry.closing, entry.controller.signal),
         setChatBlockNames(names) {
           entry.chatBlockNames = new Map(names.filter(([avatarId, name]) =>
-            matchChatBlockAvatars.has(avatarId) && typeof name === 'string' && name !== initialData.avatar.name));
+            chatBlockAvatars.has(avatarId) && typeof name === 'string' && name !== initialData.avatar.name));
         },
         selectChatChannel: (id) => selectMatchChatChannel(entry, id),
         sendChannelChat: (text) => sendMatchChat(entry, MATCH_CHAT_CHANNEL_REQUEST, text, entry.chatChannel),
@@ -7940,6 +7944,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       entry.ready = true;
       return Object.freeze({
         closed,
+        ...chatBlockAvatarReads(live, wait),
         readProfounds: () => Object.freeze([...entry.profounds.values()]),
         // RaidDataCtrl.addNotice reads each sc_add_notice body once.
         takeNotices: () => entry.notices.splice(0),
@@ -8349,8 +8354,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     else friendChangedRows.set(playerId, { row: result, receivedAt: performance.now() });
     friendSearchRows = Object.freeze(friendSearchRows.filter(row => row.playerId !== playerId));
     friendOrder.write(result);
-    if (definition.status === 3) matchChatBlockAvatars.add(avatarId);
-    if (definition.status === null) matchChatBlockAvatars.delete(avatarId);
+    if (definition.status === 3) chatBlockAvatars.add(avatarId);
+    if (definition.status === null) chatBlockAvatars.delete(avatarId);
     complete(result);
     publishFriendRequests(before);
     publishFriendChange(friendChangeSubscriptions, result);
@@ -9239,7 +9244,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       friendWrite = undefined;
       friendPages.clear();
       friendAvatars.clear();
-      matchChatBlockAvatars.clear();
+      chatBlockAvatars.clear();
       friendChangedRows.clear();
       uncertainFriendReads.clear();
       friendSearchRows = [];
@@ -11561,7 +11566,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const before = hasIncomingLobbyFriendRequest();
         for (const row of page.rows) {
           friendChangedRows.delete(row.playerId);
-          if (row.avatarId > 0 && isChatBlockLink(row)) matchChatBlockAvatars.add(row.avatarId);
+          if (row.avatarId > 0 && isChatBlockLink(row)) chatBlockAvatars.add(row.avatarId);
         }
         friendPages.set(key, { avatarId, page, revision: friendRevision, receivedAt: performance.now() });
         friendOrder.page(page, viewedAt);
@@ -11592,11 +11597,6 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     },
     clearLobbyFriendSearchOrder() {
       friendOrder.clear();
-    },
-    // FriendLink.__blockSet: every block link (FR_ST_BLOCK 3, FR_ST_BLOCKED 4) read so far in this session; Flash asks
-    // for the avatar of each as the link is made.
-    readKnownBlockAvatarIds() {
-      return [...new Set(knownFriendRows().filter(({ status }) => status === 3 || status === 4).map(({ avatarId }) => avatarId))];
     },
     readLobbyFriendAvatar(avatarId, { signal } = {}) {
       return readReferencedFriendAvatar(avatarId, referencesFriendAvatar, signal);

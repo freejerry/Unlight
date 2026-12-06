@@ -344,15 +344,18 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, 
       if (profoundId !== 0) push(profoundId, [PROFOUND_LOG.profound, PROFOUND_LOG.all], Object.freeze({ text: clean(text), comment: false }));
     },
     /** RaidChatCtrl.updateComment. */
-    receive({ profoundId, comments, lastId }) {
-      for (const comment of comments) {
-        if (comments.length <= COMMENT_NOWAIT) addComment(profoundId, comment);
-        else {
-          stock.push([profoundId, comment]);
-          if (stock.length > COMMENT_STOCK_MAX) stock.shift();
+    receive({ profoundId, comments, lastId }, show = add => add()) {
+      if (!comments.length) return;
+      entry(profoundId).lastId = lastId;
+      show(() => {
+        for (const comment of comments) {
+          if (comments.length <= COMMENT_NOWAIT) addComment(profoundId, comment);
+          else {
+            stock.push([profoundId, comment]);
+            if (stock.length > COMMENT_STOCK_MAX) stock.shift();
+          }
         }
-        entry(profoundId).lastId = lastId;
-      }
+      });
     },
     /** RaidChatCtrl.setStockMsg, on its five-second timer. */
     popStock() {

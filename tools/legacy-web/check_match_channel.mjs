@@ -7,6 +7,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
+import { createProfoundLogs, PROFOUND_LOG } from '../../web-client/raid-data.js';
 import { applySessionKey, encodeCommand, readReply } from '../../web-client/wire.js';
 
 const source = new URL('../../web-client/session.js', import.meta.url);
@@ -26,6 +27,7 @@ try {
 const PLAYER_ID = 2;
 const PLAYER_KEY = Uint8Array.from({ length: 20 }, (_, index) => index + 17);
 const PEER_PORTS = [12016, 12004, 12010, 12080];
+const RAID_TEST_PORTS = [12050, 12100, 12090, 12070];
 const WELCOME = '館舍驗收:****** チャンネルAにログイン [参加人数:1] *****';
 const CHANNEL_PACKET = '000e789c6360606034646060107ab663cd8b95cb5eb4af7a3e65e3cb05bb5f364e068a321a00091623030310cd6ea007864026ab9181a5b11990c16968640e1635848a1a9960133536c0143584980ab642e8e5ac292f672f82d8fb72e5f46753b6c1a430080098ec26e7';
 const EMPTY_ROOM_PACKET = '0005789c63606070d735d4a1060200dfb20d0c';
@@ -105,7 +107,7 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
     constructor(url) {
       assert.equal(url.origin, 'ws://127.0.0.1:4330');
       this.port = Number(url.pathname.split('/').at(-1));
-      assert.ok(PEER_PORTS.includes(this.port));
+      assert.ok(PEER_PORTS.includes(this.port) || RAID_TEST_PORTS.includes(this.port));
       this.readyState = 0;
       this.writes = [];
       this.friendQueries = [];
@@ -135,6 +137,7 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
         assert.deepEqual(frame, encodeCommand(1, ['yes, ok.', '7318'], PLAYER_KEY));
         const certificate = reply(1, string('connected'), string('session confirmed'));
         if (this.port === 12016) this.receive(certificate, reply(3, uint(options.channelId ?? 1)));
+        else if (this.port === 12100) this.receive(certificate, reply(6));
         else if (this.port === 12010) {
           this.receive(certificate, channelMessage(WELCOME),
             ...(options.earlyChatLines ?? []).map(text => channelMessage(text)));
@@ -443,6 +446,67 @@ test('Watch clears Match channel history on entry and retains the new welcome on
   assert.equal(session.readMatchChannelChatLog(), '館舍驗收:觀戰返回');
   assert.deepEqual(messages, ['channel', 'clear', 'channel']);
   assert.deepEqual(peers[2].writes, [0, 1, 10, 11, 12, 9]);
+});
+
+test('Raid chat hides a stock inbound block in map and duel without opening friend profile access', async (t) => {
+  const { session, peers, dataReads, options } = authenticatedMatch(t);
+  let raid = await session.enterRaid();
+  assert.deepEqual(raid.readChatBlockAvatarIds(), []);
+  await assert.rejects(raid.readChatBlockName(11), { kind: 'friend-data-unavailable' });
+  assert.deepEqual(dataReads, [], 'Raid does not read unopened block pages or arbitrary avatar profiles.');
+  await raid.leave();
+
+  options.blockPage = {
+    // Original Ruby Data SC12 status 4 with zero owned blocks and the corresponding SC9.
+    reply: '000c00000002313100000002313100000001340000001166697273746169646669787475726531310000000200000000000000000000000000000000',
+    avatar: { id: 11, reply: '00090000000b0000000ee680a5e69591e6b8ace8a9a631310000000a00000000000005dc' },
+  };
+  await session.readLobbyFriendPage(2, 0);
+  await assert.rejects(session.readLobbyFriendAvatar(11), { kind: 'friend-data-unavailable' });
+  raid = await session.enterRaid();
+  assert.deepEqual(raid.readChatBlockAvatarIds(), [11]);
+  options.holdAvatarRead = true;
+
+  const blocked = new Set();
+  const duelChat = [];
+  const namesReady = raid.readChatBlockName(11).then(name => blocked.add(name));
+  const map = createProfoundLogs({
+    isBlocked: name => blocked.has(name),
+    onComment: (_id, text) => duelChat.push(text),
+  });
+  map.select(71);
+  raid.subscribe(({ kind, update }) => {
+    if (kind === 'comments') map.receive(update, show => { void namesReady.then(show); });
+  });
+  // Actual zlib RaidChat SC4 read on the stock packet trace, starting with a blocked author.
+  peers.findLast(peer => peer.port === 12090).receive(Buffer.from('0004789c63606070676060307dd6b0f4d9d489cf76ac79b17299a1a15590a3a78ba79f937fa89f8b0e8a941158cad9df2f24c8df07a89109006af51984', 'hex'));
+
+  const deadline = performance.now() + 1000;
+  while (map.lastId() === 0 && performance.now() < deadline) await tick();
+  assert.equal(map.lastId(), 2, 'Use the wire cursor immediately, even when display waits for Data SC9.');
+  assert.deepEqual(map.lines(PROFOUND_LOG.chat), []);
+  assert.deepEqual(duelChat, []);
+  assert.deepEqual(dataReads, [8, 5]);
+  options.respondAvatar();
+  await namesReady;
+  await tick();
+  const visible = [{ text: '急救測試12:RAIDCONTROL', comment: true }];
+  assert.deepEqual(map.lines(PROFOUND_LOG.chat), visible);
+  assert.deepEqual(map.lines(PROFOUND_LOG.all), visible);
+  assert.deepEqual(duelChat, ['急救測試12:RAIDCONTROL']);
+  assert.deepEqual([...blocked], ['急救測試11']);
+
+  await assert.rejects(session.readLobbyFriendAvatar(11), { kind: 'friend-data-unavailable' });
+  await assert.rejects(raid.readChatBlockName(12), { kind: 'friend-data-unavailable' });
+  await raid.leave();
+  assert.deepEqual(raid.readChatBlockAvatarIds(), []);
+  await assert.rejects(raid.readChatBlockName(11), { kind: 'cancelled' });
+
+  // An already authorized name survives returning to the same scene but never widens ordinary friend access.
+  const reentry = await session.enterRaid();
+  assert.equal(await reentry.readChatBlockName(11), '急救測試11');
+  assert.deepEqual(dataReads, [8, 5]);
+  await reentry.leave();
 });
 
 test('Match chat uses an incoming block name without exposing its friend profile', async (t) => {

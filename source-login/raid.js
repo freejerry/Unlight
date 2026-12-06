@@ -278,10 +278,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   // FriendLink.getBlockNameList: the names of the block links read so far in this session, without the own name.
   const blockNames = new Set();
   async function loadBlockNames() {
-    const ids = session.readKnownBlockAvatarIds?.() ?? [];
-    const names = await Promise.allSettled(ids.map(id => session.readLobbyFriendAvatar(id, { signal: lifetime })));
+    const ids = raid.readChatBlockAvatarIds();
+    const names = await Promise.allSettled(ids.map(id => raid.readChatBlockName(id, { signal: lifetime })));
     for (const { status, value } of names) {
-      if (status === 'fulfilled' && value.name !== session.initialData.avatar.name) blockNames.add(value.name);
+      if (status === 'fulfilled' && value !== session.initialData.avatar.name) blockNames.add(value);
     }
   }
   const logs = createProfoundLogs({
@@ -1371,7 +1371,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       return;
     }
     raid = opened;
-    void loadBlockNames().catch(() => {});
+    const blockNamesReady = loadBlockNames();
     await refreshProfounds();
     if (lifetime.aborted) return;
     noticePanel = mountRaidNotice(view, { art, session, signal: lifetime, onNext: nextNotice });
@@ -1400,7 +1400,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       } else if (kind === 'ranking') {
         if (profoundId === selectedId) paintRankPage();
       } else if (kind === 'boss-damage') queueBossHit(hit);
-      else if (kind === 'comments') logs.receive(update);
+      else if (kind === 'comments') logs.receive(update, show => {
+        // Keep the server cursor moving while already known names are read. Both Raid panels share these lines.
+        void blockNamesReady.then(() => { if (!lifetime.aborted) show(); });
+      });
       else if (kind === 'notice') readNotices();
       else if (kind === 'inventory-finish') finishNoticeReload();
       else if (kind === 'result-ranking') {
