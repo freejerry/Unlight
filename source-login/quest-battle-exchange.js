@@ -1,10 +1,19 @@
 import { BATTLE_CARD_ART } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { sweepQuestTableCards } from './quest-battle-move.js';
-import { questDiceEye } from './quest-dice-roll.js';
+import { bounceOut, questDiceEye } from './quest-dice-roll.js';
 import { BATTLE_FPS, SPEED, waitStageFrames } from './stage-clock.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// StandCharaImage uses independent sine opacity and Bounce.easeInOut scale tweens.
+const damageOpacityEase = `linear(${Array.from({ length: 33 }, (_, i) =>
+  (1 - Math.cos(i * Math.PI / 64)).toFixed(6)).join(', ')})`;
+// 88 intervals place the boundaries of the original piecewise bounce on stops.
+const damageScaleEase = `linear(${Array.from({ length: 89 }, (_, i) => {
+  const half = i / 44 - 1;
+  return ((1 + Math.sign(half) * bounceOut(Math.abs(half))) / 2).toFixed(6);
+}).join(', ')})`;
 
 function append(parent, tag, id, className) {
   const node = document.createElement(tag);
@@ -61,11 +70,14 @@ export function createQuestDamageEffect(battle, root, { art, sprite, place, anim
         const marker = sprite(root, { ...damageLabel, x: x + 23, y: 216 }, BATTLE_CARD_ART);
         if (marker) parts.push(marker);
       }
-      await Promise.all(parts.map(node =>
-        animate(node, [{ opacity: 0, scale: 4 }, { opacity: 1, scale: 1 }], 250, hitSignal, 300)));
+      await Promise.all(parts.flatMap(node => [
+        animate(node, [{ opacity: 0 }, { opacity: 1 }], 200, hitSignal, 300, damageOpacityEase),
+        animate(node, [{ scale: 4 }, { scale: 1 }], 250, hitSignal, 300, damageScaleEase),
+      ]));
       await wait(2200, hitSignal);
       if (hitSignal.aborted) return;
-      await Promise.all(parts.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 220, hitSignal)));
+      await Promise.all(parts.map(node =>
+        animate(node, [{ opacity: 1 }, { opacity: 0 }], 220, hitSignal, 0, damageOpacityEase)));
     } finally {
       for (const part of parts) part.remove();
     }

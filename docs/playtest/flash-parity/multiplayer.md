@@ -58,6 +58,8 @@
 
 首組真人攻防的 `SC26` 重播核對雙方立體骰落定後的切換。原版先執行 `SleepThread(500)`，將 500 毫秒除以速度 1.7 並取整為 294 毫秒，再平行啟動立體骰的 500 毫秒淡出與平面結果圖樣。Chromium 用同一條原版房主封包確認排程和圖層重疊。 [原版對戰流程](../../../app/client/src/view/scene/game/DuelTable.as#L724) · [重播測試](../../../tools/legacy-web/check_match_dice_pause.py) · [修正前後畫格](/workspace/shared/unlight-web-port/parity-continuation/game-dice-pause/comparison.jpg)
 
+`SC43` 的傷害數字與 Damage 圖樣沿用 `StandCharaImage` 的兩條同步補間：延遲 300 ms 後，透明度以 200 ms 正弦淡入，縮放以 250 ms 反彈曲線從 4 倍回到 1 倍。兩者停留 2200 ms，再以 220 ms 正弦淡出。Chromium 重播原版房主的七點傷害，直接取樣兩條動畫的插值。 [原版傷害演出](../../../app/client/src/view/image/game/StandCharaImage.as#L617) · [Chromium 同時刻停格](/workspace/shared/unlight-web-port/parity-continuation/game-damage-caption-tweens/comparison.jpg)
+
 ### 真人 1vs1 第二組攻防與次回合
 
 繁中 Flash 以兩個一般帳號在誘惑森林實跑。首回合都選原地並提交一張移動牌。兩人輪流空攻擊，在防禦時各提交一張普通牌。第二組依序收到 `SC24`、`SC25`、`SC26`，由空攻擊骰的路徑完成收桌，血量維持。第二筆 `SC26` 後，兩端在同一條 Game 連線依序收到 `SC30(true,2)` 重置移動、`SC13(2)` 開新回合、`SC14` 補行動牌、`SC15` 補事件牌和 `SC16` 開移動。 [原版雙帳號實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/README.md) · [原始流程](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md)

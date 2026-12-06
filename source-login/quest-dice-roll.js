@@ -69,7 +69,7 @@ function orientation(x, y, z, inverse = false) {
     : [m11, m21, m31, m12, m22, m32, m13, m23, m33];
 }
 
-function bounce(t) {
+export function bounceOut(t) {
   if (t < 1 / 2.75) return 7.5625 * t * t;
   if (t < 2 / 2.75) return 7.5625 * (t - 1.5 / 2.75) ** 2 + .75;
   if (t < 2.5 / 2.75) return 7.5625 * (t - 2.25 / 2.75) ** 2 + .9375;
@@ -172,10 +172,10 @@ function initialize(gl, { mesh }, materials, dispose, size, camera) {
       }
       const t = Math.min(1, (elapsed - die.delay) / duration);
       const slide = Math.sin(t * Math.PI / 2);
-      const turn = t < .5 ? (1 - bounce(1 - 2 * t)) / 2 : (1 + bounce(2 * t - 1)) / 2;
+      const turn = t < .5 ? (1 - bounceOut(1 - 2 * t)) / 2 : (1 + bounceOut(2 * t - 1)) / 2;
       const startX = die.startX ?? 0;
       gl.uniform3f(uniforms.world, startX + (die.x - startX) * slide,
-        (die.startY ?? 160) * (1 - bounce(t)), die.startZ + (die.z - die.startZ) * slide);
+        (die.startY ?? 160) * (1 - bounceOut(t)), die.startZ + (die.z - die.startZ) * slide);
       gl.uniformMatrix3fv(uniforms.rotation, false,
         orientation(600 + (die.rx - 600) * turn, die.ry * turn, 600 + (die.rz - 600) * turn));
       gl.bindTexture(gl.TEXTURE_2D, textures.get(die.material));

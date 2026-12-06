@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the original player's defence and time the unopposed hit symbols."""
+"""Replay the original player's defence and measure the hit and damage captions."""
 import argparse
 import json
 from pathlib import Path
@@ -61,7 +61,7 @@ with sync_playwright() as p:
         document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
       });
       const hits = new Map();
-      const measurement = { hits, writes };
+      const measurement = { hits, writes, captions: [] };
       window.diceTiming = measurement;
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, options) {
@@ -69,7 +69,11 @@ with sync_playwright() as p:
           measurement.fade = performance.now();
           measurement.fadeDuration = options.duration;
         }
-        return animate.call(this, frames, options);
+        const animation = animate.call(this, frames, options);
+        if (options?.delay === 300 && this.matches('.quest-battle-damage-number, img[src$="/dice-damage-label.png"]')) {
+          measurement.captions.push({ node: this, animation, properties: Object.keys(frames[0]) });
+        }
+        return animation;
       };
       new MutationObserver(records => {
         for (const record of records) {
@@ -100,10 +104,37 @@ with sync_playwright() as p:
       const launches = Array.from(hits.values());
       return { launches, writes, fade, fadeDuration, hpZero, lastHitToFade: fade - Math.max(...launches) };
     }""")
-    print(json.dumps({**timing, "sample": sample}, indent=2))
+    page.wait_for_function("new Set(window.diceTiming.captions.map(entry => entry.node)).size === 2", timeout=5000)
+    captions = page.evaluate("""async () => {
+      const captions = window.diceTiming.captions;
+      for (const { animation } of captions) {
+        animation.pause();
+        // Sample 120 ms into the original entrance, after its 300 ms delay.
+        animation.currentTime = 420;
+      }
+      await Promise.all(captions.map(({ animation }) => animation.ready));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const nodes = [...new Set(captions.map(({ node }) => node))];
+      return nodes.map(node => {
+        const animations = captions.filter(entry => entry.node === node).map(({ animation, properties }) => {
+          const { duration, delay } = animation.effect.getTiming();
+          return { properties, duration, delay };
+        });
+        const { opacity, scale } = getComputedStyle(node);
+        return { opacity: Number(opacity), scale: Number(scale), animations };
+      });
+    }""")
+    print(json.dumps({**timing, "sample": sample, "captions": captions}, indent=2))
     browser.close()
 assert timing["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
 assert timing["fadeDuration"] == 300
 assert timing["hpZero"] - timing["fade"] >= 250, "Damage must still follow the results fade."
 assert 240 <= timing["lastHitToFade"] <= 390, "Flash scales the 500 ms results hold to 294 ms."
 assert not sample["hasSymbols"], "The scaled hold and 300 ms fade must finish before the sample."
+for caption in captions:
+    assert caption["animations"] == [
+        {"properties": ["opacity"], "duration": 200, "delay": 300},
+        {"properties": ["scale"], "duration": 250, "delay": 300},
+    ], "The caption's opacity and scale have independent tweens in Flash."
+    assert 0.408 <= caption["opacity"] <= 0.416, "Sine-in opacity at 120/200 ms."
+    assert 2.515 <= caption["scale"] <= 2.521, "Bounce.easeInOut scale at 120/250 ms."
