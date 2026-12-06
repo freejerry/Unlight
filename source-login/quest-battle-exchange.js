@@ -394,7 +394,8 @@ export function createQuestBattleExchange(battle, {
       void playHeal({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
     }
     await updateHp({ ...health });
-    if (hit) await wait(1000, signal);
+    // HP.as queues a SleepThread after the gauge and number, before the next view command.
+    if (hit) await wait(Math.trunc(1000 / SPEED), signal);
   }
 
   function takeFeats(exchange, events) {
