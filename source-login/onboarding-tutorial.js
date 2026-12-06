@@ -187,6 +187,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       }
       if (track.path) {
         const [, current, x, y] = track.path.findLast(([from]) => from <= frame);
+        const { layer } = track.parts[current];
+        active.punch = layer.punch ? [x, y, layer.width, layer.height] : null;
         active.parts.forEach((part, at) => {
           part.node.hidden = at !== current;
           if (at === current) part.node.style.transform = `translate(${x}px, ${y}px)`;
@@ -269,7 +271,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   // A carried status loop is baked into the flat motion and still at its uncarried phase. Cut its box out of the
   // movie so only the painted copy, on its own clock, shows there; nothing else is drawn in that box meanwhile.
   function punchMovie() {
-    const boxes = [...activePersistentHolds.keys()].map(track => track.punch).filter(Boolean);
+    const boxes = [...activePersistentHolds].map(([track, active]) => active.punch ?? track.punch).filter(Boolean);
     if (!boxes.length) {
       if (movie.style.mask) movie.style.mask = movie.style.maskComposite = '';
       return;

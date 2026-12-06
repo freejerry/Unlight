@@ -878,20 +878,42 @@ test('Change keeps each nested card loop on its own clock across stops until the
   }
   await run.stopAt(34);
   const sprite = byDepth().get('33');
-  const spriteClock = sprite.firstElementChild.animation;
+  const spriteImages = sprite.className === 'onboarding-tutorial-hold-parts'
+    ? sprite.children.map(tile => tile.firstElementChild)
+    : [sprite.firstElementChild];
+  const spriteClocks = spriteImages.map(image => image.animation);
+  const wait = 5 * 1000 / 24;
   assert.equal(sprite.dataset.persistentHold, '34');
-  spriteClock.currentTime = 5 * 1000 / 24;
+  for (const clock of spriteClocks) clock.currentTime = wait;
   for (const frame of [43, 51]) {
     await run.advance();
     await run.stopAt(frame);
     assert.equal(byDepth().get('33'), sprite);
-    assert.equal(spriteClock.currentTime, 5 * 1000 / 24);
+    assert.ok(spriteClocks.every(clock => clock.currentTime === wait));
   }
   assert.equal(run.tiles().filter(tile => tile.style.zIndex === 33).length, 0);
   await run.advance();
-  await run.stopAt(99);
+  const poses = [[610, 205], [635, 198], [661, 191], [686, 184], [712, 177]];
+  for (const [index, [x, y]] of poses.entries()) {
+    const frame = 53 + index;
+    await run.stopAt(52, (frame - 52) * 1000 / 24 + .1);
+    assert.equal(byDepth().get('33'), sprite, `same actor at frame ${frame}`);
+    const visible = sprite.children.find(tile => !tile.hidden);
+    assert.equal(visible.style.transform, `translate(${x}px, ${y}px)`);
+    assert.match(visible.firstElementChild.src, new RegExp(`change-carry-52-${frame}\\.webp$`));
+    assert.equal(visible.firstElementChild.animation, spriteClocks[index + 1]);
+    assert.ok(spriteClocks.every(clock => clock.currentTime === wait));
+    if (frame === 57) {
+      assert.match(run.movie.style.mask, /712px 177px \/ 63px 82px/);
+    } else {
+      assert.ok(!run.movie.style.mask);
+    }
+  }
+  await run.stopAt(52, (58 - 52) * 1000 / 24 + .1);
   assert.equal(byDepth().get('33'), undefined);
-  assert.equal(spriteClock.cancelled, true);
+  assert.equal(run.movie.style.mask, '');
+  assert.ok(spriteClocks.every(clock => clock.cancelled));
+  await run.stopAt(99);
 
   const cards = byDepth();
   assert.deepEqual([...cards.keys()].sort(), ['63', '70', '77', '84']);

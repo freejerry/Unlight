@@ -1918,7 +1918,12 @@
     "change-play-460-469.webp": "3066cf8f9ecb5396739a534a2bad552002df5bde67e5c2af79cb87e0f296537e",
     "change-stop-469.webp": "d85eea47373fea599251ed6f0c1524d2a99cf9ab6d1ab427acf6ed6e066d07e5",
     "change-hold-52-469.webp": "aa2d37fbcc6f0e32c53ef28cb46a61f794526c193ee860f2fea36fa07a7b9301",
-    "change-hold-base-469.webp": "0fdeccaba75cc35417e5fb659bc626e37d4ad99fabc359b0ef8d62e9d676e346"
+    "change-hold-base-469.webp": "0fdeccaba75cc35417e5fb659bc626e37d4ad99fabc359b0ef8d62e9d676e346",
+    "change-carry-52-53.webp": "68f02112ec345e8597928a5efeecc80358f4a898d2889a6c1112fecd8495e0b1",
+    "change-carry-52-54.webp": "e5a6272412e1c92bc055bc52cf27565149b120c103c1603b1d5a530d9988f3cf",
+    "change-carry-52-55.webp": "73908ec5457bbf4b2876ae6c487ac551fda461b37120278b71abe9b547780975",
+    "change-carry-52-56.webp": "cc4f8581e7768bd31b1961c4625e1b6c3967c03d9599454cdd0e366ecd721ab0",
+    "change-carry-52-57.webp": "2c9431226b76522140d36f0ebdfccd9b989f26580736765686e75b46051d7ce1"
   },
   "buttons": {
     "action-332": {
@@ -2007,13 +2012,92 @@
   "persistentHolds": [
     {
       "fromFrame": 34,
-      "throughFrame": 52,
+      "throughFrame": 57,
       "depth": 33,
       "holdFiles": [
         "change-hold-52-34.webp",
         "change-hold-52-43.webp",
         "change-hold-52-51.webp"
-      ]
+      ],
+      "path": [
+        [
+          34,
+          0,
+          586,
+          214
+        ],
+        [
+          53,
+          1,
+          610,
+          205
+        ],
+        [
+          54,
+          2,
+          635,
+          198
+        ],
+        [
+          55,
+          3,
+          661,
+          191
+        ],
+        [
+          56,
+          4,
+          686,
+          184
+        ],
+        [
+          57,
+          5,
+          712,
+          177
+        ]
+      ],
+      "atlases": [
+        {
+          "file": "change-hold-52-34.webp",
+          "width": 61,
+          "height": 80,
+          "columns": 33
+        },
+        {
+          "file": "change-carry-52-53.webp",
+          "width": 64,
+          "height": 83,
+          "columns": 32
+        },
+        {
+          "file": "change-carry-52-54.webp",
+          "width": 64,
+          "height": 83,
+          "columns": 32
+        },
+        {
+          "file": "change-carry-52-55.webp",
+          "width": 64,
+          "height": 83,
+          "columns": 32
+        },
+        {
+          "file": "change-carry-52-56.webp",
+          "width": 64,
+          "height": 83,
+          "columns": 32
+        },
+        {
+          "file": "change-carry-52-57.webp",
+          "width": 63,
+          "height": 82,
+          "columns": 32,
+          "punch": true
+        }
+      ],
+      "frames": 74,
+      "phase": 9
     },
     {
       "fromFrame": 99,

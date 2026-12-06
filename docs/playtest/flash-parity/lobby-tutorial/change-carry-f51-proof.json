@@ -1,0 +1,447 @@
+{
+  "fullFrames": {
+    "crops": [
+      53,
+      54,
+      55,
+      56,
+      57
+    ],
+    "slotsPerAtlas": 74,
+    "directDwellSamples": [
+      {
+        "delay": 0,
+        "fullSourceCompositedMatch": [
+          53,
+          54,
+          55,
+          56,
+          57
+        ],
+        "removedAt": 58
+      },
+      {
+        "delay": 9,
+        "fullSourceCompositedMatch": [
+          53,
+          54,
+          55,
+          56,
+          57
+        ],
+        "removedAt": 58
+      },
+      {
+        "delay": 68,
+        "fullSourceCompositedMatch": [
+          53,
+          54,
+          55,
+          56,
+          57
+        ],
+        "removedAt": 58
+      }
+    ]
+  },
+  "source": {
+    "52": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            12377,
+            5191
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          586,
+          220,
+          647,
+          293
+        ],
+        "pixels": 2043,
+        "max": 236,
+        "over16": 1756
+      },
+      "publishedVsZero": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      }
+    },
+    "53": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            12885,
+            5047
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          612,
+          217,
+          672,
+          282
+        ],
+        "pixels": 1995,
+        "max": 212,
+        "over16": 1671
+      },
+      "publishedVsZero": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      }
+    },
+    "54": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            13393,
+            4903
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          637,
+          204,
+          698,
+          279
+        ],
+        "pixels": 2161,
+        "max": 166,
+        "over16": 1858
+      },
+      "publishedVsZero": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      }
+    },
+    "55": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            13901,
+            4759
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          663,
+          202,
+          723,
+          266
+        ],
+        "pixels": 2036,
+        "max": 143,
+        "over16": 1617
+      },
+      "publishedVsZero": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      }
+    },
+    "56": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            14409,
+            4615
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          688,
+          188,
+          748,
+          264
+        ],
+        "pixels": 2164,
+        "max": 83,
+        "over16": 1357
+      },
+      "publishedVsZero": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      }
+    },
+    "57": {
+      "sourceInstance": {
+        "symbol": 52,
+        "placed": 25,
+        "matrix": [
+          [
+            65536,
+            65536
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            14917,
+            4471
+          ]
+        ]
+      },
+      "noDwellVs9": {
+        "box": [
+          713,
+          186,
+          774,
+          250
+        ],
+        "pixels": 2018,
+        "max": 255,
+        "over16": 1166
+      },
+      "publishedVsZero": {
+        "box": [
+          760,
+          184,
+          774,
+          656
+        ],
+        "pixels": 2924,
+        "max": 255,
+        "over16": 2517
+      }
+    },
+    "58": {
+      "sourceInstance": null,
+      "noDwellVs9": {
+        "box": null,
+        "pixels": 0,
+        "max": 0,
+        "over16": 0
+      },
+      "publishedVsZero": {
+        "box": [
+          760,
+          184,
+          774,
+          680
+        ],
+        "pixels": 6944,
+        "max": 198,
+        "over16": 6848
+      }
+    }
+  },
+  "livePlayback": [
+    {
+      "outcome": "baseline-natural",
+      "manifestSha256": "bf86e7b35fb2cef1cc6a5e51f00c314b0f764437ee910c43e082d8e83cac3997",
+      "moduleSha256": "65597986aeb74d1146363477e3cee2ab2594821c48364ed302efb4039b9ba8a7",
+      "states": [
+        {
+          "file": "change-hold-52-34.webp",
+          "pos": null,
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": null,
+          "pos": null,
+          "mask": "",
+          "sameRoot": false,
+          "sameClock": true,
+          "sharedClock": true
+        }
+      ],
+      "pixels": null,
+      "auth": [
+        "000905"
+      ],
+      "stockPeers": [
+        "/socket/12001",
+        "/socket/12002",
+        "/socket/12003",
+        "/socket/12020"
+      ],
+      "authMarker": 5
+    },
+    {
+      "outcome": "candidate-natural",
+      "manifestSha256": "e7e58672a0f6d2486d79bc2e06491d524d2d1308528351597c95628706d7a734",
+      "moduleSha256": "54abd04ab0f392dc3d792a2ac4133d0e2c4c8a10b3a6c24f84563d4e23f0b96b",
+      "states": [
+        {
+          "file": "change-hold-52-34.webp",
+          "pos": "translate(586px, 214px)",
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": "change-carry-52-53.webp",
+          "pos": "translate(610px, 205px)",
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": "change-carry-52-54.webp",
+          "pos": "translate(635px, 198px)",
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": "change-carry-52-55.webp",
+          "pos": "translate(661px, 191px)",
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": "change-carry-52-56.webp",
+          "pos": "translate(686px, 184px)",
+          "mask": "",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": "change-carry-52-57.webp",
+          "pos": "translate(712px, 177px)",
+          "mask": "linear-gradient(rgb(0, 0, 0) 0px, rgb(0, 0, 0) 0px) 712px 177px / 63px 82px no-repeat exclude, linear-gradient(rgb(0, 0, 0) 0px, rgb(0, 0, 0) 0px) 0px 0px / 100% 100% no-repeat",
+          "sameRoot": true,
+          "sameClock": true,
+          "sharedClock": true
+        },
+        {
+          "file": null,
+          "pos": null,
+          "mask": "",
+          "sameRoot": false,
+          "sameClock": true,
+          "sharedClock": true
+        }
+      ],
+      "pixels": null,
+      "auth": [
+        "000905"
+      ],
+      "stockPeers": [
+        "/socket/12001",
+        "/socket/12002",
+        "/socket/12003",
+        "/socket/12020"
+      ],
+      "authMarker": 5
+    }
+  ],
+  "pixelComparison": [
+    {
+      "outcome": "baseline-pixel",
+      "expectedRGBMatched": true,
+      "box": [
+        610,
+        211,
+        674,
+        288
+      ],
+      "maximumDifference": 0
+    },
+    {
+      "outcome": "candidate-pixel",
+      "expectedRGBMatched": true,
+      "box": [
+        610,
+        211,
+        674,
+        288
+      ],
+      "maximumDifference": 0
+    }
+  ],
+  "beforeAfterAtNineFrames": {
+    "sourceBaseline": "f78fc7e15518f85752d464196f0819a7ec09681c",
+    "stageRect": [
+      610,
+      211,
+      674,
+      288
+    ],
+    "stop": 51,
+    "resumedAt": 53,
+    "baselineDwellTicks": 0,
+    "carriedDwellTicks": 9,
+    "visiblePixelsChanged": 1995,
+    "maximumChannelDelta": 212,
+    "baselineReferenceDelta": 0,
+    "candidateReferenceDelta": 0
+  }
+}
