@@ -272,6 +272,8 @@ const LOG_LINE_MAX = 999; // ProfoundLog.LOG_LINE_MAX
 const COMMENT_NOWAIT = 5; // RaidChatCtrl._MSG_NONWAIT_POP_NUM
 const COMMENT_STOCK_MAX = 10; // RaidChatCtrl._MSG_PUSH_MAX_NUM
 const COMMENT_POP_MAX = 10; // RaidChatCtrl._MSG_POP_MAX_NUM
+const COMMENT_STOCK_INTERVAL = 5000; // RaidChatCtrl's singleton timer
+const profoundLogHistories = new WeakMap();
 export const PROFOUND_LOG = Object.freeze({ all: 0, chat: 1, profound: 2 }); // ProfoundLogs.ALL_LOG, CHAT_LOG, PRF_LOG
 
 /** sc_update_comment: its body is deflated; the comments are "name:comment" joined by commas. */
@@ -305,9 +307,15 @@ export function formatProfoundMessage(text) {
  * most 999 lines. Five comments or fewer are shown at once; a longer reply waits in a stock of ten that the
  * five-second timer empties. A line is { text, comment }; Flash colours comment lines yellow.
  */
-export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, isBlocked = () => false } = {}) {
-  const logs = new Map();
-  const stock = [];
+export function createProfoundLogs({ session, onUpdate = () => {}, onComment = () => {}, isBlocked = () => false } = {}) {
+  let history = profoundLogHistories.get(session);
+  if (!history) {
+    history = { logs: new Map(), stock: [], nextStockAt: null };
+    if (session) profoundLogHistories.set(session, history);
+  }
+  const { logs, stock } = history;
+  // A scene can request past these replies while block names load. Only commit the cursor with the accepted batch.
+  const pending = new Map();
   let selected = 0;
   const entry = (profoundId) => {
     if (!logs.has(profoundId)) logs.set(profoundId, { lines: [[], [], []], lastId: 0 });
@@ -337,7 +345,10 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, 
       selected = profoundId;
       onUpdate(profoundId);
     },
-    lastId: (profoundId = selected) => (profoundId === 0 ? 0 : entry(profoundId).lastId),
+    lastId(profoundId = selected) {
+      if (profoundId === 0) return 0;
+      return pending.get(profoundId)?.lastId ?? entry(profoundId).lastId;
+    },
     lines: type => (selected === 0 ? [] : entry(selected).lines[type]),
     /** ProfoundLogs.setLogPrfId. */
     addLog(profoundId, text) {
@@ -346,8 +357,11 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, 
     /** RaidChatCtrl.updateComment. */
     receive({ profoundId, comments, lastId }, show = add => add()) {
       if (!comments.length) return;
-      entry(profoundId).lastId = lastId;
+      const receipt = { lastId };
+      pending.set(profoundId, receipt);
       show(() => {
+        if (pending.get(profoundId) === receipt) pending.delete(profoundId);
+        entry(profoundId).lastId = lastId;
         for (const comment of comments) {
           if (comments.length <= COMMENT_NOWAIT) addComment(profoundId, comment);
           else {
@@ -357,8 +371,17 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, 
         }
       });
     },
+    /** The singleton Flash timer keeps its cadence while the player returns to the lobby. */
+    stockDelay(now = performance.now()) {
+      history.nextStockAt ??= now + COMMENT_STOCK_INTERVAL;
+      return Math.max(0, history.nextStockAt - now);
+    },
     /** RaidChatCtrl.setStockMsg, on its five-second timer. */
-    popStock() {
+    popStock(now = performance.now()) {
+      if (history.nextStockAt !== null && history.nextStockAt <= now) {
+        const ticks = Math.floor((now - history.nextStockAt) / COMMENT_STOCK_INTERVAL) + 1;
+        history.nextStockAt += ticks * COMMENT_STOCK_INTERVAL;
+      }
       for (const [profoundId, comment] of stock.splice(0, COMMENT_POP_MAX)) addComment(profoundId, comment);
     },
   });

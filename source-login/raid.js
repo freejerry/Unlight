@@ -285,6 +285,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     }
   }
   const logs = createProfoundLogs({
+    session,
     isBlocked: name => blockNames.has(name),
     onUpdate: () => paintLogs(),
     onComment(profoundId, text) { if (profoundId === logs.selected) for (const listener of commentListeners) listener(text); },
@@ -299,6 +300,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   let deckScope;
   let selectingDeck = false;
   let chatTimer;
+  let chatStockTimer;
   let chatType;
   let leaving = false;
   let positions;
@@ -584,6 +586,13 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       chatScrolls[index]();
       area.scrollTop = area.scrollHeight;
     }
+  }
+
+  function scheduleChatStock() {
+    chatStockTimer = window.setTimeout(() => {
+      logs.popStock();
+      scheduleChatStock();
+    }, logs.stockDelay());
   }
 
   // ProfoundLogs.prfId with RaidChatArea.inputFlag: the logs follow the vortex and ask for its comments.
@@ -1372,6 +1381,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     }
     raid = opened;
     const blockNamesReady = loadBlockNames();
+    void blockNamesReady.then(() => { if (!lifetime.aborted) scheduleChatStock(); });
     await refreshProfounds();
     if (lifetime.aborted) return;
     noticePanel = mountRaidNotice(view, { art, session, signal: lifetime, onNext: nextNotice });
@@ -1425,11 +1435,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         raid.ranking(selectedId).resetRanking();
         paintRankPage();
       }, 60000),
-      // RaidView._COMMENT_CHECK_TIME, and RaidChatCtrl's five-second timer for the stocked comments.
+      // RaidView._COMMENT_CHECK_TIME.
       window.setInterval(() => {
         if (noticeType === 'none' && logs.selected !== 0) raid?.requestComment(logs.selected, logs.lastId());
       }, 10000),
-      window.setInterval(() => logs.popStock(), 5000),
       // RaidView._BOSS_HP_CHECK_TIME.
       window.setInterval(() => { if (selectedId && !duelWait) raid?.requestBossHp(selectedId); }, 30000),
       // RaidView._NOTICE_CHECK_TIME.
@@ -1542,6 +1551,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
 
   lifetime.addEventListener('abort', () => {
     window.clearTimeout(chatTimer);
+    window.clearTimeout(chatStockTimer);
     window.clearInterval(clock);
     for (const timer of timers) window.clearInterval(timer);
     for (const { timer } of closeWatch.values()) window.clearTimeout(timer);

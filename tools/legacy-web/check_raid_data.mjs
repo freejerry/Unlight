@@ -332,6 +332,60 @@ test('Raid comments and vortex log lines follow RaidChatCtrl and ProfoundLogs', 
   assert.equal(logs.lines(raid.PROFOUND_LOG.profound)[0].text, '6');
 });
 
+test('Raid reentry keeps each vortex log and committed cursor within one login', async () => {
+  const { createProfoundLogs, PROFOUND_LOG, readRaidComments } = await import('../../web-client/raid-data.js');
+  // Original Ruby RaidChat SC4 for CS5(vortex 71, cursor 0). CS5(71, 2) only returned Pong.
+  const packed = Buffer.from('0004789c63606070676060307dd6b0f4d9d489cf76ac79b17299a1a15590a3a78ba79f937fa89f8b0e8a941158cad9df2f24c8df07a89109006af51984', 'hex');
+  const reply = await readRaidComments(readReply(packed));
+  const session = { playerId: 10 };
+  const staleUpdates = [];
+  const first = createProfoundLogs({ session, onUpdate: id => staleUpdates.push(id) });
+  first.select(reply.profoundId);
+  first.receive(reply);
+  first.addLog(reply.profoundId, '先前的傷害');
+  first.receive({ ...reply, comments: ['等待名稱:離場前尚未處理'], lastId: 3 }, () => {});
+  // The in-flight scene can keep polling, even while it waits to apply this packet.
+  assert.equal(first.lastId(), 3);
+  const beforeExit = staleUpdates.slice();
+
+  const reentered = createProfoundLogs({ session });
+  assert.equal(reentered.selected, 0);
+  assert.equal(reentered.lastId(), 0);
+  assert.deepEqual(reentered.lines(PROFOUND_LOG.all), []);
+  reentered.select(72);
+  assert.equal(reentered.lastId(), 0);
+  reentered.select(reply.profoundId);
+  assert.equal(reentered.lastId(), 2);
+  assert.deepEqual(reentered.lines(PROFOUND_LOG.chat).map(({ text }) => text), reply.comments);
+  assert.deepEqual(reentered.lines(PROFOUND_LOG.all).map(({ text }) => text), [...reply.comments, '先前的傷害']);
+  assert.deepEqual(staleUpdates, beforeExit);
+
+  const signedInAgain = createProfoundLogs({ session: { playerId: session.playerId } });
+  signedInAgain.select(reply.profoundId);
+  assert.equal(signedInAgain.lastId(), 0);
+  assert.deepEqual(signedInAgain.lines(PROFOUND_LOG.all), []);
+});
+
+test('Queued Raid comments retain their singleton timer across a scene change', async () => {
+  const { createProfoundLogs, PROFOUND_LOG } = await import('../../web-client/raid-data.js');
+  const session = {};
+  const first = createProfoundLogs({ session });
+  const comments = Array.from({ length: 12 }, (_, index) => `甲:${index}`);
+  assert.equal(first.stockDelay(10000), 5000);
+  first.receive({ profoundId: 7, comments, lastId: 60 });
+  const reentered = createProfoundLogs({ session });
+  reentered.select(7);
+  assert.equal(reentered.lastId(), 60);
+  assert.equal(reentered.stockDelay(14000), 1000);
+  assert.deepEqual(reentered.lines(PROFOUND_LOG.chat), []);
+  assert.equal(reentered.stockDelay(20500), 0);
+  reentered.popStock(20500);
+  assert.equal(reentered.stockDelay(20500), 4500);
+  assert.deepEqual(reentered.lines(PROFOUND_LOG.chat).map(({ text }) => text), comments.slice(2));
+  reentered.popStock(25000);
+  assert.equal(reentered.lines(PROFOUND_LOG.chat).length, 10);
+});
+
 test('Profound notices follow ProfoundNotice.setNotice and the notice panel rules', async () => {
   const raid = await import('../../web-client/raid-data.js');
   const { deflateSync } = await import('node:zlib');
