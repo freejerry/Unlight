@@ -114,6 +114,8 @@
 
 新版 Game 不再停在第二回合移動結果。每回合 `SC13` 後重設成等待 `SC21`，後續回合照原版順序補牌、移動和兩組攻防。房主 `[421,321,61]` 對訪客 `[422,141,351]` 實跑到第 18 回合：第二回合首組攻防擊倒訪客的碧姬媞，訪客在原版選角面板換上瑪格莉特後，第三回合照常補牌。Ruby `MultiDuel#finish_game` 在第 18 回合第二組攻防後比較雙方總 HP，直接送 `SC11`，不經擊倒。這局雙方總 HP 相同，兩端都收到 `SC11(2)`，顯示和局。另一局房主 `[21,31,111]` 對訪客 `[401,451,1]` 打滿 18 回合，房主 `SC11(0)` 顯示勝利，訪客 `SC11(1)` 顯示敗北與 Gem／Exp 結算列。新版把這種收場記為 `time-up`，限定在第 18 回合第二組擲骰之後。擊倒收場另要求防守方其餘角色都已倒下。重播測試以這局原始封包驅動兩端 1,963 個 Game 封包，逐一比對送出的命令位元組，確認第二回合的死亡換角、35 組攻防紀錄及和局。 [訪客第二回合死亡換角](multiplayer-3v3/12-guest-turn2-defeated-chooser.jpg) · [第 18 回合敗北](multiplayer-3v3/13-guest-turn18-lose.jpg) · [第 18 回合勝利](multiplayer-3v3/14-host-turn18-win.jpg) · [和局](multiplayer-3v3/15-guest-turn18-draw.jpg)
 
+以原版 Ruby 的 `--duel-events 1:turn=17` 固定新版瀏覽器測例的起始回合。兩隊維持來源卡牌的 HP，雙方首位都是 8 HP，空桌打完末回合後由全隊 22 對 21 判定房主勝。兩端依流程確認賽果及領獎，回到房間列表。 [結算與返場實拍](/workspace/shared/unlight-web-port/parity-continuation/pvp-turn18-browser/result-and-return.jpg) · [封包紀錄](/workspace/shared/unlight-web-port/parity-continuation/pvp-turn18-browser/browser-proof.json)
+
 換上的角色若沒有戰鬥立繪，換角演出會停住，畫面只顯示「無法顯示已確認的出戰角色」。原先只擷取了約 30 名角色。現在依原版 `chara_cards.stand_image` 補齊 65 張玩家角色立繪，共 77 種。每種取最小的卡號當代表，原始 SWF 以 SHA-256 釘住，其他等級透過 `standImage` 共用。補齊後，同一組角色在第二回合死亡換角時正常換上立繪。
 
 ### 真人對戰改用任務戰鬥核心

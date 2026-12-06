@@ -811,6 +811,11 @@ def main():
             actors[role]["wire"] = page.evaluate("globalThis.__wire ?? []")
         browser.close()
     (args.out / "actors.json").write_text(json.dumps(actors, ensure_ascii=False, indent=1))
+    if args.scenario == "finish" and args.stop == "opening":
+        if not actors["host"]["finished"]:
+            raise RuntimeError("The match result did not appear on both clients.")
+        if args.back and not all(actor["returned"] for actor in actors.values()):
+            raise RuntimeError("The match room list did not reopen on both clients.")
     print(json.dumps({role: {k: v for k, v in actor.items() if k != "frames"} for role, actor in actors.items()},
                      ensure_ascii=False))
 
