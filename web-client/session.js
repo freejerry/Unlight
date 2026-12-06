@@ -41,6 +41,7 @@ import {
 import {
   QUEST_DISCOVERY_REQUEST, QUEST_DISCOVERY_REPLY, QUEST_INVENTORY_REPLY, QUEST_MAP_REQUEST, QUEST_MAP_REPLY,
   QUEST_SEARCH_REQUEST, QUEST_SEARCH_REPLY, QUEST_SEARCH_TIMER, MAX_QUEST_SEARCH_TIMER, QUEST_ENERGY_REPLY, QUEST_ERROR_REPLY,
+  EX_SHADOWLAND_MAP_ID, EX_MOONLAND_MAP_ID,
   QUEST_CONFIRM_REQUEST, QUEST_START_REQUEST, QUEST_DELETED_REPLY, QUEST_ABORT_REQUEST, QUEST_DELETE_REQUEST, QUEST_SEND_REQUEST,
   QUEST_NEXT_LAND_REQUEST, QUEST_NEXT_LAND_REPLY, QUEST_ENCOUNTER_REPLY, QUEST_DUEL_START_REPLY,
   QUEST_PROGRESS_REPLY, QUEST_DECK_STATE_REPLY, QUEST_FINISH_REPLY, QUEST_TREASURE_REPLY, QUEST_DIALOGUE_REPLY, readQuestDialogueReply,
@@ -341,10 +342,12 @@ const QUEST_CLEAR_COUNT_DOOR = 22;
 const QUEST_CLEAR_COUNT_DOOR_INCREASE = 10;
 const QUEST_REGION_UNLOCK_ITEM = 23;
 const QUEST_BOSS_COMPASS = 24;
-const QUEST_EX_SHADOW_PASSES = new Set([31, 32]);
-const QUEST_EX_SHADOW_TIMED_PASS = 32;
-const QUEST_EX_SHADOW_MAP = 101;
-const QUEST_EX_SHADOW_SEARCH_TIMER = 5;
+const QUEST_EX_PASSES = new Map([
+  [31, { mapId: EX_SHADOWLAND_MAP_ID, timer: 0 }],
+  [32, { mapId: EX_SHADOWLAND_MAP_ID, timer: 5 }],
+  [33, { mapId: EX_SHADOWLAND_MAP_ID, timer: 10 }],
+  [34, { mapId: EX_MOONLAND_MAP_ID, timer: 0 }],
+]);
 const QUEST_ITEM_MISSING = 72;
 const QUEST_ITEM_UNABLE_MAP = 74;
 const QUEST_COMPASS_REJECTIONS = new Set([30, 71, QUEST_ITEM_MISSING, QUEST_ITEM_UNABLE_MAP]);
@@ -2504,6 +2507,7 @@ async function readQuestRoute(questId, signal) {
   if (signal.aborted || !Array.isArray(quests) || quests.length !== 1 || quests[0].id !== questId) return null;
   const { positions, mapId, kind, mapClearTarget } = quests[0];
   const ordinaryMap = Number.isInteger(mapId) && mapId >= 1 && mapId <= MAX_QUEST_MAP_ID;
+  const standardTerrain = ordinaryMap || mapId === EX_MOONLAND_MAP_ID;
   if (!Array.isArray(positions) || positions.length > QUEST_LAND_SLOTS) return null;
   const nodes = new Map();
   for (const { slot, id, name, caption, stage, nextMask, enemyId, eventNo, emptyTerrain, fixedGemTreasure,
@@ -2516,11 +2520,11 @@ async function readQuestRoute(questId, signal) {
       slot, id, name, caption, enemyId: validQuestCardId(enemyId) ? enemyId : null,
       stage: Number.isInteger(stage) && stage >= 0 && stage <= 127 ? stage : null,
       nextMask: Number.isInteger(nextMask) && nextMask >= 0 && nextMask <= 7 ? nextMask : null,
-      emptyTerrain: ordinaryMap && emptyTerrain === true && enemyId === 0,
-      fixedGemTreasure: ordinaryMap && emptyTerrain === false && enemyId === 0
+      emptyTerrain: standardTerrain && emptyTerrain === true && enemyId === 0,
+      fixedGemTreasure: standardTerrain && emptyTerrain === false && enemyId === 0
         ? verifiedFixedTreasure(fixedGemTreasure, QUEST_GEM_TREASURE_TYPE) : null,
       // A land without an enemy hands its chest over on arrival: SC13, SC12 or SC11, then SC25.
-      fixedTerrainGrant: ordinaryMap && emptyTerrain === false && enemyId === 0 && eventNo === 0
+      fixedTerrainGrant: standardTerrain && emptyTerrain === false && enemyId === 0 && eventNo === 0
         ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) ?? (fixedGrantTreasure?.slotType <= 2
           ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
             ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null) : null,
@@ -10566,7 +10570,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const active = activeSceneAdventure(scene);
     if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR
         || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM
-        || item.itemId === QUEST_BOSS_COMPASS || QUEST_EX_SHADOW_PASSES.has(item.itemId)) {
+        || item.itemId === QUEST_BOSS_COMPASS || QUEST_EX_PASSES.has(item.itemId)) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10890,7 +10894,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       throw new SessionError('quest-item-unavailable');
     }
     const compass = itemId === QUEST_BOSS_COMPASS;
-    const timed = itemId === QUEST_EX_SHADOW_TIMED_PASS;
+    const pass = QUEST_EX_PASSES.get(itemId);
+    const timed = pass?.timer > 0;
     const unavailableMap = compass && mapIndex >= FIRST_TUTORIAL_QUEST_MAP;
     const full = Number.isInteger(questData.capacity) && questData.rows.length >= questData.capacity;
     let quest = null;
@@ -10905,7 +10910,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         try {
           if (consumed || rejection !== null) throw new SessionError('protocol');
           if (reply.command === QUEST_INVENTORY_REPLY) {
-            const row = timed ? readQuestSearchReply(reply, QUEST_EX_SHADOW_SEARCH_TIMER)
+            const row = timed ? readQuestSearchReply(reply, pass.timer)
               : readQuestInventoryReply(reply, { loginReplay: true, includeSender: true });
             const current = scene.adventure;
             const known = row?.questId && current?.selected.questId === row.questId
@@ -10914,7 +10919,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               : row?.status === QUEST_NEW && row.questId > 0 && !row.senderName;
             // A compass omits the no-boss sentinel. The EX picker may return master 1 as a real fallback row.
             const wrongDefinition = compass ? row?.questId === 1 || (Number.isInteger(known?.questKind) && known.questKind !== QUEST_BOSS_KIND)
-              : row?.questId > 1 && Number.isInteger(known?.mapId) && known.mapId !== QUEST_EX_SHADOW_MAP;
+              : row?.questId > 1 && Number.isInteger(known?.mapId) && known.mapId !== pass.mapId;
             if (unavailableMap || quest || !validGrant || wrongDefinition || questData.rows.length >= MAX_QUEST_ROWS
                 || questData.rows.some(entry => entry.inventoryId === row.inventoryId)) {
               throw new SessionError('protocol');
@@ -11005,7 +11010,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestWorldProgressItem(scene, socket, questSignal, inventoryId, itemId, mapIndex));
     }
-    if (itemId === QUEST_BOSS_COMPASS || QUEST_EX_SHADOW_PASSES.has(itemId)) {
+    if (itemId === QUEST_BOSS_COMPASS || QUEST_EX_PASSES.has(itemId)) {
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestGrantItem(scene, socket, questSignal, inventoryId, itemId, mapIndex, onQuestObtained));
     }

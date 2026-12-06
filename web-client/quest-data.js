@@ -24,6 +24,9 @@ const EQUIPPED_PART = 1; // Original PartInventory APS_USED bit.
 const MAX_FREE_DUEL_COUNT = 3; // Original FREE_DUEL_COUNT and FreeDuelCountImage frames.
 const text = new TextDecoder('utf-8', { fatal: true });
 
+export const EX_SHADOWLAND_MAP_ID = 101;
+export const EX_MOONLAND_MAP_ID = 102;
+
 export const QUEST_MAP_REQUEST = 6;
 export const QUEST_ITEM_USE_REQUEST = 7;
 export const QUEST_MAP_REPLY = 14;

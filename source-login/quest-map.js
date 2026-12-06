@@ -14,6 +14,7 @@ import {
   DEFAULT_QUEST_SEARCH_TIME, QUEST_SEARCH_TIMES, ordinaryQuestProgressMap, ordinaryQuestRegions,
   questProgressAtCap, tutorialQuestProgressMap, tutorialQuestRegion,
 } from './quest-preview-data.js';
+import { EX_MOONLAND_MAP_ID } from '/quest-data.js';
 import { stageRect } from './stage-zoom.js';
 
 const art = '/source-login/quest-art/';
@@ -663,7 +664,9 @@ function setupQuestDetails(view, {
   function canEnterFirstLand({ firstLand: land, positions, mapId } = {}) {
     if (!land) return false;
     if (!peacefulLand(land)) return readyBattleStage(land);
-    return Number.isInteger(mapId) && ordinaryQuestProgressMap(mapId - 1) === mapId && landPassable(positions, land);
+    const standardTerrain = mapId === EX_MOONLAND_MAP_ID
+      || (Number.isInteger(mapId) && ordinaryQuestProgressMap(mapId - 1) === mapId);
+    return standardTerrain && landPassable(positions, land);
   }
 
   function terrainEventTimeLeft(adventure) {

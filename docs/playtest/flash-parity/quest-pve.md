@@ -162,7 +162,9 @@
 
 #18–20 在原版回傳靜默並保留庫存。Ex影之大陸通行證（#31、#32）已接入新版正式入口，並連 Rust 驗收。即時版收到 SC6 時先加入新任務並打開取得窗，SC127 確認消耗後將道具使用提示疊在其上。兩小時版先在原地圖顯示「搜索中」與倒數，使用後只開道具提示。到期後由 SC17 在同一條連線更新原任務列，原地顯示「Lv1的怪物們1」，無額外取得窗。開啟詳情、確認、開始後扣 1 AP，再點中排的首地形進入可操作的戰鬥。驗收固定抽取原始 Q10001，並以隔離的時鐘快轉。兩種通行證的滿欄靜默和精確期限已對照原版 Ruby 與 Rust。本次驗收到首戰移動階段，首勝獎勵仍待接入。 [新版畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-shadowland-pass-parity/native-ex-flow.jpg) · [原版、Rust 與新版封包](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-shadowland-pass-parity/README.md)
 
-Ex影之大陸通行證 3（#33）和 Ex月之大陸通行證 1（#34）已由 Ruby 與 Rust 的獨立 TCP 驗收核對，前端仍待接入。#33 搜尋期限三天，#34 即時取得原版 Q10082「棕櫚森林1」。開啟 Q10082 扣 3 AP，第一格「審判之丘」直接給 100 Gem，持久化進度及牌組狀態與原版一致。 [封包、存檔與固定測資](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-long-and-moon-pass-parity/README.md)
+Ex影之大陸通行證 3（#33）和 Ex月之大陸通行證 1（#34）已接入新版。正式入口實測 #33 顯示三日倒數，搜尋中維持隱藏任務主檔。到期揭露已用原版 Ruby、Rust 與前端封包重播驗證。#34 即時取得 Q10082「棕櫚森林1」，新版連 Rust 開始扣 3 AP，從審判之丘領 100 Gem，走 ★嫩綠之林領庫勒尼西 Lv1，到幸運草原領白色石楠1。確認寶箱後才顯示通關。牌組解鎖，任務移除，普通地區旗標與達成數維持原值。三條支線均以原版 Ruby 及 Rust 實跑，封包和存檔一致。 [新版六張階段畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-moonland-peaceful-route-parity/native-moon-flow.jpg) · [三條路線的驗收記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-moonland-peaceful-route-parity/README.md)
+
+Ex影之大陸 Q10001 的首戰「★通往集落之路1」已在原版 Ruby 和 Rust 實跑勝利，60 筆戰鬥請求與回覆逐位元相同。同一個 Quest 連線依 SC13 發放實體卡，SC25 確認森林的侏儒（#1001），任務保留進行中，版圖進度遮罩為 2。新版已驗收到首戰移動階段，勝利寶箱與回到路線仍待前端驗收。 [首戰原始封包與存檔](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-long-and-moon-pass-parity/README.md)
 
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 

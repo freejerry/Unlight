@@ -74,6 +74,7 @@ async function openScene(t, {
       return 0;
     });
   }
+  const moonFixture = itemId === 33 || itemId === 34;
   let holdPong = false;
   let firstLandVisits = 0;
   const writes = [];
@@ -127,7 +128,7 @@ async function openScene(t, {
           break;
         case 12:
           if (writes.at(-1) === '000c0000004e01') {
-            this.receive('00110000004e0100002711');
+            this.receive(moonFixture ? '00110000004e0100002762' : '00110000004e0100002711');
           } else {
             assert.equal(writes.at(-1), '000c0000004d01');
             this.receive('00110000004d0100000006');
@@ -135,7 +136,8 @@ async function openScene(t, {
           break;
         case 13:
           if (writes.at(-1) === '000d0000004e01') {
-            this.receive('00040000000300000000', '00110000004e0200002711');
+            if (moonFixture) this.receive('00040000000100000000', '00110000004e0200002762');
+            else this.receive('00040000000300000000', '00110000004e0200002711');
           } else if (writes.at(-1) === '000d0000004d01') {
             this.receive('00040000000300000000', '00110000004d0200000006');
           } else {
@@ -153,7 +155,7 @@ async function openScene(t, {
           } else assert.equal(writes.at(-1), '0010000000470105');
           break;
         case 17:
-          assert.equal(writes.at(-1), '00110000004e');
+          assert.equal(writes.at(-1), moonFixture ? '00110000004d' : '00110000004e');
           holdPong = true;
           break;
         default:
@@ -196,8 +198,10 @@ async function openScene(t, {
     items.push({ inventoryId: 134, itemId: 24, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else if (itemId === 31) items.push({ inventoryId: 135, itemId: 32, state: 0 });
   else if (itemId === 32) items.push({ inventoryId: 134, itemId: 31, state: 0 });
+  else if (itemId === 33) items.push({ inventoryId: 139, itemId: 34, state: 0 });
+  else if (itemId === 34) items.push({ inventoryId: 138, itemId: 33, state: 0 });
   else items.push({ inventoryId: 95, itemId: 17, state: 0 });
-  const canStart = start || ([24, 31, 32].includes(itemId) && worldMap);
+  const canStart = start || ([24, 31, 32, 33, 34].includes(itemId) && worldMap);
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
@@ -1032,8 +1036,8 @@ test('EX Shadowland passes preserve instant and redacted timed grant order throu
   assert.equal(scene.snapshot.energy, 3);
 });
 
-test('EX Shadowland passes at the owned quest cap restore the same copies on silent Pong and accept stock SC29(72)', async (t) => {
-  for (const [itemId, inventoryId] of [[31, 136], [32, 137]]) {
+test('EX passes at the owned quest cap restore the same copies on silent Pong and accept stock SC29(72)', async (t) => {
+  for (const [itemId, inventoryId] of [[31, 136], [32, 137], [33, 140], [34, 141]]) {
     await t.test('item ' + itemId, async (t) => {
       const { scene, session, receive, writes } = await openScene(t, {
         ...SHADOW_OPTIONS, emptyQuestInventory: false, questCapacity: 1, itemId, inventoryId,
@@ -1107,6 +1111,109 @@ test('EX Shadowland passes reject missing, reordered or mismatched quest and ite
       await rejected;
       assert.equal(scene.snapshot.rows.length, granted ? 1 : 0);
       assert.deepEqual(callbacks, granted && itemId === 31 ? [SHADOW_NEW] : []);
+      assert.equal(session.readAvatarItems().rows.some(row => row.inventoryId === inventoryId), !consumed);
+      assert.equal(scene.canUseAvatarItem(inventoryId), false);
+    });
+  }
+});
+
+// Stock Ruby and Rust quest-ex-long-and-moon-pass-parity/expected.json, items #33 and #34 on map 4.
+const SHADOW_THREE_DAYS = '00060000004d000000000000000a0000006400000000016e';
+const MOON_IMMEDIATE = '00060000004e00002762000000000000006400000000016e';
+const SHADOW_THREE_DAY_CONSUME = '007f0000008a';
+const MOON_CONSUME = '007f0000008b';
+const MOON_NEW = { inventoryId: 78, questId: 10082, status: 0 };
+
+test('EX Moonland opens and starts the actual instant grant on the same peer while the three-day pass remains searching', async (t) => {
+  const { scene, session, receive, writes } = await openScene(t, { ...SHADOW_OPTIONS, itemId: 33, inventoryId: 138 });
+  const obtained = [];
+  const onQuestObtained = quest => obtained.push(quest);
+  const shadow = scene.useAvatarItem(138, { mapIndex: 4, onQuestObtained });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008a00000004', PONG]);
+  receive(SHADOW_THREE_DAYS);
+  await tick();
+  const searching = scene.snapshot.rows[0];
+  assert.deepEqual(
+    { inventoryId: searching.inventoryId, questId: searching.questId, status: searching.status, findSeconds: searching.findSeconds },
+    { inventoryId: 77, questId: 0, status: 4, findSeconds: 259200 },
+  );
+  assert.equal(Math.round(searching.dueAt - searching.receivedAt), 259200001);
+  assert.deepEqual(obtained, []);
+  receive(SHADOW_THREE_DAY_CONSUME, PONG);
+  assert.deepEqual(await shadow, { inventoryId: 138, itemId: 33, quest: searching });
+
+  const moon = scene.useAvatarItem(139, { mapIndex: 4, onQuestObtained });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008b00000004', PONG]);
+  receive(MOON_IMMEDIATE);
+  await tick();
+  assert.deepEqual(obtained, [MOON_NEW]);
+  assert.deepEqual(scene.snapshot.rows, [searching, MOON_NEW]);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [139]);
+  receive(MOON_CONSUME, PONG);
+  assert.deepEqual(await moon, { inventoryId: 139, itemId: 34, quest: MOON_NEW });
+  assert.deepEqual(session.readAvatarItems().rows, []);
+  assert.equal(scene.snapshot.energy, 4);
+  assert.equal(scene.snapshot.questFlag, 3);
+  assert.equal(scene.snapshot.questClearNum, 2);
+  assert.equal((await scene.acknowledge(78)).status, 1);
+  const started = await scene.start(78);
+  assert.equal(started.row.questId, 10082);
+  assert.equal(started.row.status, 2);
+  assert.deepEqual(writes.slice(-4), ['000c0000004e01', PONG, '000d0000004e01', PONG]);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  assert.equal(scene.snapshot.adventure.inventoryId, 78);
+  assert.equal(scene.snapshot.adventure.questId, 10082);
+  assert.equal(scene.snapshot.adventure.state, 'started');
+  assert.equal(scene.snapshot.energy, 1);
+  assert.deepEqual(scene.snapshot.rows[0], searching);
+});
+
+test('the three-day EX pass sends no discovery at the exact deadline and reveals the original physical quest after it', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { scene, receive, writes } = await openScene(t, { ...SHADOW_OPTIONS, itemId: 33, inventoryId: 138 });
+  const obtained = [];
+  const use = scene.useAvatarItem(138, { mapIndex: 4, onQuestObtained: quest => obtained.push(quest) });
+  await tick();
+  receive(SHADOW_THREE_DAYS, SHADOW_THREE_DAY_CONSUME, PONG);
+  await use;
+  now += 259200000;
+  t.mock.timers.tick(259200000);
+  await tick();
+  assert.ok(!writes.includes('00110000004d'));
+  assert.deepEqual(scene.snapshot.rows.map(({ questId, status }) => [questId, status]), [[0, 4]]);
+  now += 1;
+  t.mock.timers.tick(1);
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00110000004d', PONG]);
+  receive('00110000004d0000002711', PONG);
+  await tick();
+  assert.deepEqual(scene.snapshot.rows, [{ inventoryId: 77, questId: 10001, status: 0 }]);
+  assert.deepEqual(obtained, []);
+});
+
+test('new EX pass definitions still require their own SC6 shape and physical SC127', async (t) => {
+  for (const [name, itemId, inventoryId, frames, grant, consumed] of [
+    ['two-hour timer on pass 33', 33, 138,
+      ['00060000004d00000000000000050000006400000000016e', SHADOW_THREE_DAY_CONSUME], false, true],
+    ['instant grant on pass 33', 33, 138, [MOON_IMMEDIATE, SHADOW_THREE_DAY_CONSUME], false, true],
+    ['timed grant on pass 34', 34, 139, [SHADOW_THREE_DAYS, MOON_CONSUME], false, true],
+    ['missing instant grant', 34, 139, [MOON_CONSUME], false, true],
+    ['wrong physical consumption', 34, 139, [MOON_IMMEDIATE, SHADOW_THREE_DAY_CONSUME], true, false],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive } = await openScene(t, { ...SHADOW_OPTIONS, itemId, inventoryId });
+      const obtained = [];
+      const use = scene.useAvatarItem(inventoryId, { mapIndex: 4, onQuestObtained: quest => obtained.push(quest) });
+      const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.deepEqual(scene.snapshot.rows, grant ? [MOON_NEW] : []);
+      assert.deepEqual(obtained, grant ? [MOON_NEW] : []);
       assert.equal(session.readAvatarItems().rows.some(row => row.inventoryId === inventoryId), !consumed);
       assert.equal(scene.canUseAvatarItem(inventoryId), false);
     });
