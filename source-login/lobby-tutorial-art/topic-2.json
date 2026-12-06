@@ -805,6 +805,99 @@
         "height": 56
       }
     },
+    "attack-confirm-preview-1108": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-attack-confirm-1108-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-attack-confirm-1108-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
+    "attack-confirm-preview-1109": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-attack-confirm-1109-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-attack-confirm-1109-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
+    "attack-confirm-preview-1110": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-attack-confirm-1110-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-attack-confirm-1110-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
     "defense-confirm-preview-1758": {
       "hoverOnly": true,
       "depth": 27,
@@ -5269,13 +5362,26 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
         },
         {
           "button": "action-1079",
           "targetFrame": 1080,
           "fromFrame": 1079,
-          "stoppedOnly": true
+          "stoppedOnly": true,
+          "handCursor": true
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 1050,
+          "toFrame": 1079
         }
       ],
       "holdLayers": [
@@ -5366,13 +5472,41 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
         },
         {
           "button": "action-1111",
           "targetFrame": 1112,
           "fromFrame": 1111,
-          "stoppedOnly": true
+          "stoppedOnly": true,
+          "handCursor": true
+        },
+        {
+          "button": "attack-confirm-preview-1108",
+          "fromFrame": 1108,
+          "toFrame": 1108
+        },
+        {
+          "button": "attack-confirm-preview-1109",
+          "fromFrame": 1109,
+          "toFrame": 1109
+        },
+        {
+          "button": "attack-confirm-preview-1110",
+          "fromFrame": 1110,
+          "toFrame": 1110
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 1080,
+          "toFrame": 1107
         }
       ],
       "holdLayers": [
@@ -7645,6 +7779,12 @@
     "battle-action-693-down.png": "5b729f96f585cc4a1cebc83d7146253a6b52f7c57689a9816be8d93bc9d60100",
     "battle-action-693-over.png": "5acaf4856af45021e3d7e37ade1d60e4252e5700f700860b778c596431d7f01e",
     "battle-action-693-up.png": "242f693932459dbde53bdd3739fd9a44517916f250dcb0fb1ac806f1efaa4dda",
+    "battle-attack-confirm-1108-down.png": "e73e8e6d780c77e0d296946e4bf1eeed652faabca85aecb4416720b35dd71b98",
+    "battle-attack-confirm-1108-over.png": "32dd911be4d062f3ecc681c02351592d5ac87b4572071dcdf3e24a60792617ea",
+    "battle-attack-confirm-1109-down.png": "6aa53f430b39d8cbbf6afc1a708d784c8eb0da8916c2369a34f40d382887331f",
+    "battle-attack-confirm-1109-over.png": "7543ae4cd766b33314cf98ad8e1694495675347ce2d733b990a6a45bfbe590bf",
+    "battle-attack-confirm-1110-down.png": "08254b78f94ed9adb8ceefcabba58e582b0fad81df9eadd4008723852bb3d126",
+    "battle-attack-confirm-1110-over.png": "fbe3575549530e94a232b6d9f87e03ab28fec0e37bb794011e9b5fdf880e8ec3",
     "battle-attack-idle-confirm-down.png": "82b689c66c1c9cc3f5341334e16d73c7684f75d07d788debd000f3ee9c06a20f",
     "battle-attack-idle-confirm-over.png": "e87bb1988108491f278d3395e9868bbdcf144a6330e34ebc76228023f4a5ed68",
     "battle-button-231-over.png": "22f6bf4eec834dc2b9465acd902ddb8a231dbb54b125b3f901bc1d3ef9f92edb",

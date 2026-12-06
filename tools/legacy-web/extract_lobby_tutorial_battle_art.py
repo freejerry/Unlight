@@ -49,11 +49,12 @@ NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 # Ruffle also hits the solid five-sided background Shape 65 of Return 71.
 SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
-ATTACK_OPENING_END = 1049
+ATTACK_CONFIRM_START, ATTACK_CONFIRM_STOP = 1108, 1111
 MOVE_CONFIRM_START, MOVE_CONFIRM_STOP = 690, 693
 CONFIRM_PREVIEWS = {
-    MOVE_CONFIRM_STOP: ('move', MOVE_CONFIRM_START),
-    1759: ('defense', 1758),
+    MOVE_CONFIRM_STOP: ('move', MOVE_CONFIRM_START, MOVE_CONFIRM_START),
+    ATTACK_CONFIRM_STOP: ('attack', ATTACK_CONFIRM_START, LABELS['atk']),
+    1759: ('defense', 1758, 1758),
 }
 DEFENSE_PREVIEW_RECORDS = {
     1622: tuple(bytes.fromhex(row) for row in (
@@ -200,14 +201,14 @@ def add_continue_previews(segments, display):
     defense_segments = LANES['defense'][1]
     defense_stops = [stop for stop in defense_segments if stop not in ACTIONS]
     defense_gates = {stop for stop in defense_segments if stop in ACTIONS}
-    attack_opening = [stop for stop in LANES['attack'][1] if stop <= ATTACK_OPENING_END]
-    attack_stops = [stop for stop in attack_opening if stop not in ACTIONS]
-    attack_gates = {stop for stop in attack_opening if stop in ACTIONS}
+    attack_segments = [stop for stop in LANES['attack'][1] if stop <= ATTACK_CONFIRM_STOP]
+    attack_stops = [stop for stop in attack_segments if stop not in ACTIONS]
+    attack_gates = {stop for stop in attack_segments if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
         ('movement', move_stops, move_segments[-1], 'draw-continue-preview'),
-        ('attack', attack_stops, ATTACK_OPENING_END, 'draw-continue-preview'),
+        ('attack', attack_stops, ATTACK_CONFIRM_STOP, 'draw-continue-preview'),
         ('defense', defense_stops, defense_segments[-1], 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:
@@ -238,7 +239,7 @@ def add_continue_previews(segments, display):
             action = next(choice for choice in segment['choices'] if choice['button'] == f'action-{stop}')
             action['handCursor'] = True
             if stop in CONFIRM_PREVIEWS:
-                lane, first = CONFIRM_PREVIEWS[stop]
+                lane, first, _ = CONFIRM_PREVIEWS[stop]
                 segment['choices'].extend(
                     dict(button=f'{lane}-confirm-preview-{frame}', fromFrame=frame, toFrame=frame)
                     for frame in range(first, stop))
@@ -246,9 +247,9 @@ def add_continue_previews(segments, display):
                 segment['choices'].append(dict(button=f'defense-preview-{stop - 1}',
                                                fromFrame=stop - 1, toFrame=stop - 1))
 
-        if LANES['attack'][0] <= segment['startFrame'] <= ATTACK_OPENING_END:
+        if LANES['attack'][0] <= segment['startFrame'] < ATTACK_CONFIRM_STOP:
             segment['choices'].append(dict(button='attack-idle-confirm', fromFrame=segment['startFrame'],
-                                           toFrame=stop))
+                                           toFrame=min(stop, ATTACK_CONFIRM_START - 1)))
 
 
 def shared_copy(output, files, layer, original, name, digests):
@@ -481,10 +482,10 @@ def button_state_delta(up, target):
 def confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons):
     # Each motion already contains the unchanged Up frame.
     empty = publish_layer(output, files, 'battle-move-confirm-empty.png', Image.new('RGBA', (1, 1)))
-    for stop, (lane, first) in CONFIRM_PREVIEWS.items():
+    for stop, (lane, first, placed_at) in CONFIRM_PREVIEWS.items():
         button = buttons[f'action-{stop}']
         placed = display[stop][button['depth']]
-        if (placed['symbol'] != CONFIRM_ID or placed['placed'] != first
+        if (placed['symbol'] != CONFIRM_ID or placed['placed'] != placed_at
                 or any(display[frame].get(button['depth']) != placed for frame in range(first, stop))):
             raise ValueError(f'Unexpected original {lane} Confirm preview placement')
         states = confirm_frames(source, java, scratch, records[:ends[stop - 1]], first, stop, button)
@@ -501,14 +502,14 @@ def confirm_preview_art(source, java, scratch, output, files, records, ends, dis
 
 def attack_idle_confirm_art(source, java, scratch, output, files, records, ends, display, buttons, empty):
     # The original #253 has pointer states before it gains a click listener at frame 1111.
-    first, stop = LANES['attack'][0], ATTACK_OPENING_END
+    first = LANES['attack'][0]
     confirm = buttons['action-1111']
     depth = confirm['depth']
     placed = display[first][depth]
     if (placed['symbol'] != CONFIRM_ID or placed['placed'] != LANES['attack'][0]
-            or any(display[frame].get(depth) != placed for frame in range(first, stop + 1))):
+            or any(display[frame].get(depth) != placed for frame in range(first, ATTACK_CONFIRM_STOP))):
         raise ValueError('Unexpected original Attack idle Confirm placement')
-    # The pinned movie yields the same pressed and hovered deltas throughout this range.
+    # This delta stays identical until the three-frame Confirm transition.
     states = confirm_frames(source, java, scratch, records[:ends[first - 1]], first, first, confirm)
     preview = dict(hoverOnly=True, depth=depth, hit=confirm['hit'], up=empty)
     for state in ('over', 'down'):

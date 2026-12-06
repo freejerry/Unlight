@@ -603,7 +603,7 @@ test('Battle Move switches between outlined pagers and the original action gates
   run.controller.abort();
 });
 
-test('Battle Attack shows its opening controls at the authored times', async () => {
+test('Battle Attack shows its opening and second-card controls at the authored times', async () => {
   const topic = 'topic-2.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + topic, sourceRoot), 'utf8'));
   const run = await mount({ film, topic });
@@ -639,7 +639,41 @@ test('Battle Attack shows its opening controls at the authored times', async () 
     }
     assert.equal(run.frame(), stop + 1);
   }
-  assert.equal(idleConfirm.hidden, true);
+  const { button: secondCard } = run.choice('action-1079');
+  const { button: confirm } = run.choice('action-1111');
+  await run.stopAt(1050, 28 * 1000 / 24 + .1);
+  assert.equal(secondCard.hidden, true);
+  assert.equal(idleConfirm.hidden, false);
+  await run.stopAt(1079);
+  assert.equal(secondCard.hidden, false);
+  assert.equal(secondCard.style.cursor, 'pointer');
+  secondCard.events.click({ detail: 1 });
+  await tick();
+  await run.stopAt(1080, 27 * 1000 / 24 + .1);
+  assert.equal(secondCard.hidden, true);
+  assert.equal(idleConfirm.hidden, false);
+  assert.equal(confirm.hidden, true);
+  const previewFrames = [1108, 1109, 1110];
+  for (const frame of previewFrames) {
+    await run.stopAt(1080, (frame - 1080) * 1000 / 24 + .1);
+    assert.equal(idleConfirm.hidden, true);
+    assert.equal(confirm.hidden, true);
+    for (const previewFrame of previewFrames) {
+      const { button, art } = run.choice('attack-confirm-preview-' + previewFrame);
+      assert.equal(button.hidden, previewFrame !== frame);
+      assert.equal(button.events.click, undefined);
+      assert.equal(art.hidden, previewFrame !== frame);
+    }
+  }
+  await run.stopAt(1111);
+  assert.equal(run.choice('attack-confirm-preview-1110').button.hidden, true);
+  assert.equal(confirm.hidden, false);
+  assert.equal(confirm.disabled, false);
+  assert.equal(confirm.style.cursor, 'pointer');
+  confirm.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 1112);
+  assert.equal(confirm.hidden, true);
   run.controller.abort();
 });
 
