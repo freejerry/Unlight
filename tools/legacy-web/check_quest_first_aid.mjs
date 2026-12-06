@@ -126,11 +126,17 @@ async function openScene(t, {
           holdPong = true;
           break;
         case 12:
-          assert.equal(writes.at(-1), '000c0000004d01');
-          this.receive('00110000004d0100000006');
+          if (writes.at(-1) === '000c0000004e01') {
+            this.receive('00110000004e0100002711');
+          } else {
+            assert.equal(writes.at(-1), '000c0000004d01');
+            this.receive('00110000004d0100000006');
+          }
           break;
         case 13:
-          if (writes.at(-1) === '000d0000004d01') {
+          if (writes.at(-1) === '000d0000004e01') {
+            this.receive('00040000000300000000', '00110000004e0200002711');
+          } else if (writes.at(-1) === '000d0000004d01') {
             this.receive('00040000000300000000', '00110000004d0200000006');
           } else {
             assert.equal(writes.at(-1), '000d0000004701');
@@ -145,6 +151,10 @@ async function openScene(t, {
             const gems = itemId === 21 ? (142 + firstLandVisits * 30).toString(16).padStart(8, '0') : '00000c3a';
             this.receive('008001', '00130000004700000002', '000a' + gems, '001905000000010000001e');
           } else assert.equal(writes.at(-1), '0010000000470105');
+          break;
+        case 17:
+          assert.equal(writes.at(-1), '00110000004e');
+          holdPong = true;
           break;
         default:
           assert.fail('Unexpected Quest command ' + writes.at(-1));
@@ -184,8 +194,10 @@ async function openScene(t, {
     items.push({ inventoryId: 132, itemId: 23, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else if (itemId === 24) {
     items.push({ inventoryId: 134, itemId: 24, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
-  } else items.push({ inventoryId: 95, itemId: 17, state: 0 });
-  const canStart = start || (itemId === 24 && worldMap);
+  } else if (itemId === 31) items.push({ inventoryId: 135, itemId: 32, state: 0 });
+  else if (itemId === 32) items.push({ inventoryId: 134, itemId: 31, state: 0 });
+  else items.push({ inventoryId: 95, itemId: 17, state: 0 });
+  const canStart = start || ([24, 31, 32].includes(itemId) && worldMap);
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
@@ -951,4 +963,152 @@ test('Demon Compass rejects an SC6 whose existing authored route identifies an o
   assert.deepEqual(scene.snapshot.rows.map(row => row.inventoryId), [71]);
   assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 134]);
   assert.deepEqual(callbacks, []);
+});
+
+// Stock Ruby and Rust quest-ex-shadowland-pass-parity/expected.json, items #31 and #32 on map 4.
+const SHADOW_IMMEDIATE = '00060000004d00002711000000000000006400000000016e';
+const SHADOW_SEARCHING = '00060000004e00000000000000050000006400000000016e';
+const SHADOW_IMMEDIATE_CONSUME = '007f00000086';
+const SHADOW_SEARCH_CONSUME = '007f00000087';
+const SHADOW_OPTIONS = { worldMap: true, emptyQuestInventory: true, questFlag: 3, questClearNum: 2 };
+const SHADOW_NEW = { inventoryId: 77, questId: 10001, status: 0 };
+
+test('EX Shadowland passes preserve instant and redacted timed grant order through discovery and same-peer start', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { scene, session, receive, writes } = await openScene(t, { ...SHADOW_OPTIONS, itemId: 31, inventoryId: 134 });
+  const obtained = [];
+  const onQuestObtained = (quest) => obtained.push(quest);
+  const first = scene.useAvatarItem(134, { mapIndex: 4, onQuestObtained });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008600000004', PONG]);
+  receive(SHADOW_IMMEDIATE);
+  await tick();
+  assert.deepEqual(obtained, [SHADOW_NEW]);
+  assert.deepEqual(scene.snapshot.rows, [SHADOW_NEW]);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [134, 135]);
+  receive(SHADOW_IMMEDIATE_CONSUME, PONG);
+  assert.deepEqual(await first, { inventoryId: 134, itemId: 31, quest: SHADOW_NEW });
+
+  const second = scene.useAvatarItem(135, { mapIndex: 4, onQuestObtained });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008700000004', PONG]);
+  receive(SHADOW_SEARCHING);
+  await tick();
+  const timed = { inventoryId: 78, questId: 0, status: 4, findSeconds: 7200, receivedAt: now, dueAt: now + 7200001 };
+  assert.deepEqual(scene.snapshot.rows, [SHADOW_NEW, timed]);
+  assert.deepEqual(obtained, [SHADOW_NEW]);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [135]);
+  receive(SHADOW_SEARCH_CONSUME, PONG);
+  assert.deepEqual(await second, { inventoryId: 135, itemId: 32, quest: timed });
+  assert.deepEqual(session.readAvatarItems().rows, []);
+  assert.equal(scene.snapshot.energy, 4);
+  assert.equal(scene.snapshot.questFlag, 3);
+  assert.equal(scene.snapshot.questClearNum, 2);
+  assert.equal(scene.snapshot.adventure, null);
+  await assert.rejects(scene.acknowledge(78), { kind: 'quest-confirm-unavailable' });
+
+  now += 7200000;
+  t.mock.timers.tick(7200000);
+  await tick();
+  assert.ok(!writes.includes('00110000004e'));
+  now += 1;
+  t.mock.timers.tick(1);
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00110000004e', PONG]);
+  receive('00110000004e0000002711', PONG);
+  await tick();
+  assert.deepEqual(scene.snapshot.rows, [SHADOW_NEW, { inventoryId: 78, questId: 10001, status: 0 }]);
+  assert.deepEqual(obtained, [SHADOW_NEW]);
+
+  assert.equal((await scene.acknowledge(78)).status, 1);
+  await scene.start(78);
+  assert.deepEqual(writes.slice(-4), ['000c0000004e01', PONG, '000d0000004e01', PONG]);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  assert.equal(scene.snapshot.adventure.inventoryId, 78);
+  assert.equal(scene.snapshot.adventure.questId, 10001);
+  assert.equal(scene.snapshot.rows[1].status, 2);
+  assert.equal(scene.snapshot.energy, 3);
+});
+
+test('EX Shadowland passes at the owned quest cap restore the same copies on silent Pong and accept stock SC29(72)', async (t) => {
+  for (const [itemId, inventoryId] of [[31, 136], [32, 137]]) {
+    await t.test('item ' + itemId, async (t) => {
+      const { scene, session, receive, writes } = await openScene(t, {
+        ...SHADOW_OPTIONS, emptyQuestInventory: false, questCapacity: 1, itemId, inventoryId,
+      });
+      const oldRows = scene.snapshot.rows;
+      const oldItems = session.readAvatarItems().rows;
+      const use = scene.useAvatarItem(inventoryId, { mapIndex: 4 });
+      await tick();
+      assert.deepEqual(writes.slice(-2), [useBody(inventoryId), PONG]);
+      receive(PONG);
+      assert.equal(await use, null);
+      assert.deepEqual(scene.snapshot.rows, oldRows);
+      assert.deepEqual(session.readAvatarItems().rows, oldItems);
+      assert.equal(scene.canUseAvatarItem(inventoryId), true);
+
+      const rejectedUse = scene.useAvatarItem(inventoryId, { mapIndex: 4 });
+      const rejected = assert.rejects(rejectedUse, { kind: 'quest-item-rejected', code: 72 });
+      await tick();
+      receive('001d00000048', PONG);
+      await rejected;
+      assert.equal(scene.canUseAvatarItem(inventoryId), true);
+      assert.deepEqual(scene.snapshot.rows, oldRows);
+      assert.deepEqual(session.readAvatarItems().rows, oldItems);
+    });
+  }
+});
+
+test('EX Shadowland preserves the authored find-power ratio and accepts a genuine master-1 fallback from an instant grant', async (t) => {
+  await t.test('timed 125% find power', async (t) => {
+    const { scene, receive } = await openScene(t, { ...SHADOW_OPTIONS, itemId: 32, inventoryId: 135 });
+    const use = scene.useAvatarItem(135, { mapIndex: 4 });
+    await tick();
+    receive('00060000004e00000000000000050000007d00000000016e', SHADOW_SEARCH_CONSUME, PONG);
+    const { quest } = await use;
+    assert.equal(quest.questId, 0);
+    assert.equal(quest.status, 4);
+    assert.equal(quest.findSeconds, 9000);
+    assert.equal(Math.round(quest.dueAt - quest.receivedAt), 9000001);
+  });
+  await t.test('private picker fallback master 1', async (t) => {
+    const { scene, receive } = await openScene(t, { ...SHADOW_OPTIONS, itemId: 31, inventoryId: 134 });
+    const use = scene.useAvatarItem(134, { mapIndex: 4 });
+    await tick();
+    // get_ex_quest always writes the returned master, including QuestMap#get_quest_id's fallback.
+    receive('00060000004d00000001000000000000006400000000016e', SHADOW_IMMEDIATE_CONSUME, PONG);
+    assert.deepEqual((await use).quest, { inventoryId: 77, questId: 1, status: 0 });
+  });
+});
+
+test('EX Shadowland passes reject missing, reordered or mismatched quest and item receipts', async (t) => {
+  for (const [name, itemId, frames, granted, consumed] of [
+    ['no response with space', 31, [], false, false],
+    ['named consume without an EX quest', 31, [SHADOW_IMMEDIATE_CONSUME], false, true],
+    ['timed body for the instant pass', 31, [SHADOW_SEARCHING, SHADOW_IMMEDIATE_CONSUME], false, true],
+    ['instant body for the timed pass', 32, [SHADOW_IMMEDIATE, SHADOW_SEARCH_CONSUME], false, true],
+    ['wrong timer index', 32, ['00060000004e00000000000000040000006400000000016e', SHADOW_SEARCH_CONSUME], false, true],
+    ['timed body exposes a master', 32, ['00060000004e00002711000000050000006400000000016e', SHADOW_SEARCH_CONSUME], false, true],
+    ['wire pending instead of wire new', 32, ['00060000004e00000000000000050000006404000000016e', SHADOW_SEARCH_CONSUME], false, true],
+    ['wrong physical copy', 32, [SHADOW_SEARCHING, SHADOW_IMMEDIATE_CONSUME], true, false],
+    ['missing consumption', 31, [SHADOW_IMMEDIATE], true, false],
+    ['consume before SC6', 32, [SHADOW_SEARCH_CONSUME, SHADOW_SEARCHING], false, true],
+  ]) {
+    await t.test(name, async (t) => {
+      const inventoryId = itemId === 31 ? 134 : 135;
+      const { scene, session, receive } = await openScene(t, { ...SHADOW_OPTIONS, itemId, inventoryId });
+      const callbacks = [];
+      const use = scene.useAvatarItem(inventoryId, { mapIndex: 4, onQuestObtained: quest => callbacks.push(quest) });
+      const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.equal(scene.snapshot.rows.length, granted ? 1 : 0);
+      assert.deepEqual(callbacks, granted && itemId === 31 ? [SHADOW_NEW] : []);
+      assert.equal(session.readAvatarItems().rows.some(row => row.inventoryId === inventoryId), !consumed);
+      assert.equal(scene.canUseAvatarItem(inventoryId), false);
+    });
+  }
 });

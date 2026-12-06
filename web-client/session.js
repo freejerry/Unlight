@@ -341,6 +341,10 @@ const QUEST_CLEAR_COUNT_DOOR = 22;
 const QUEST_CLEAR_COUNT_DOOR_INCREASE = 10;
 const QUEST_REGION_UNLOCK_ITEM = 23;
 const QUEST_BOSS_COMPASS = 24;
+const QUEST_EX_SHADOW_PASSES = new Set([31, 32]);
+const QUEST_EX_SHADOW_TIMED_PASS = 32;
+const QUEST_EX_SHADOW_MAP = 101;
+const QUEST_EX_SHADOW_SEARCH_TIMER = 5;
 const QUEST_ITEM_MISSING = 72;
 const QUEST_ITEM_UNABLE_MAP = 74;
 const QUEST_COMPASS_REJECTIONS = new Set([30, 71, QUEST_ITEM_MISSING, QUEST_ITEM_UNABLE_MAP]);
@@ -10562,7 +10566,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const active = activeSceneAdventure(scene);
     if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR
         || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM
-        || item.itemId === QUEST_BOSS_COMPASS) {
+        || item.itemId === QUEST_BOSS_COMPASS || QUEST_EX_SHADOW_PASSES.has(item.itemId)) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10881,11 +10885,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  async function useQuestBossCompass(scene, socket, signal, inventoryId, mapIndex, onQuestObtained) {
-    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== QUEST_BOSS_COMPASS) {
+  async function useQuestGrantItem(scene, socket, signal, inventoryId, itemId, mapIndex, onQuestObtained) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== itemId) {
       throw new SessionError('quest-item-unavailable');
     }
-    const unavailableMap = mapIndex >= FIRST_TUTORIAL_QUEST_MAP;
+    const compass = itemId === QUEST_BOSS_COMPASS;
+    const timed = itemId === QUEST_EX_SHADOW_TIMED_PASS;
+    const unavailableMap = compass && mapIndex >= FIRST_TUTORIAL_QUEST_MAP;
+    const full = Number.isInteger(questData.capacity) && questData.rows.length >= questData.capacity;
     let quest = null;
     let dispatched = false;
     let fenced = false;
@@ -10898,24 +10905,30 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         try {
           if (consumed || rejection !== null) throw new SessionError('protocol');
           if (reply.command === QUEST_INVENTORY_REPLY) {
-            const row = readQuestInventoryReply(reply, { loginReplay: true, includeSender: true });
+            const row = timed ? readQuestSearchReply(reply, QUEST_EX_SHADOW_SEARCH_TIMER)
+              : readQuestInventoryReply(reply, { loginReplay: true, includeSender: true });
             const current = scene.adventure;
-            const knownKind = current?.selected.questId === row.questId
-              ? current.run.positions?.values().next().value?.questKind : undefined;
-            // Master ID 1 is Ruby's no-boss sentinel and does not emit SC6.
-            if (unavailableMap || quest || row.status !== QUEST_NEW || row.questId <= 1 || row.senderName
-                || (Number.isInteger(knownKind) && knownKind !== QUEST_BOSS_KIND)
-                || questData.rows.length >= MAX_QUEST_ROWS
+            const known = row?.questId && current?.selected.questId === row.questId
+              ? current.run.positions?.values().next().value : undefined;
+            const validGrant = timed ? row?.status === QUEST_PENDING && row.findSeconds > 0
+              : row?.status === QUEST_NEW && row.questId > 0 && !row.senderName;
+            // A compass omits the no-boss sentinel. The EX picker may return master 1 as a real fallback row.
+            const wrongDefinition = compass ? row?.questId === 1 || (Number.isInteger(known?.questKind) && known.questKind !== QUEST_BOSS_KIND)
+              : row?.questId > 1 && Number.isInteger(known?.mapId) && known.mapId !== QUEST_EX_SHADOW_MAP;
+            if (unavailableMap || quest || !validGrant || wrongDefinition || questData.rows.length >= MAX_QUEST_ROWS
                 || questData.rows.some(entry => entry.inventoryId === row.inventoryId)) {
               throw new SessionError('protocol');
             }
-            questData.rows.push(row);
-            quest = questSceneRow(scene, row);
+            const grant = timed ? { ...row, receivedAt: performance.now() } : row;
+            questData.rows.push(grant);
+            quest = questSceneRow(scene, grant);
             publishQuestScene(scene);
-            try {
-              void Promise.resolve(onQuestObtained?.(quest)).catch(() => {});
-            } catch {
-              // Presentation cannot interrupt the inventory or receipt observer.
+            if (!timed) {
+              try {
+                void Promise.resolve(onQuestObtained?.(quest)).catch(() => {});
+              } catch {
+                // Presentation cannot interrupt the inventory or receipt observer.
+              }
             }
           } else if (reply.command === QUEST_ITEM_CONSUMED_REPLY) {
             if (readQuestItemReply(reply).inventoryId !== inventoryId) throw new SessionError('protocol');
@@ -10925,10 +10938,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           } else {
             if (quest) throw new SessionError('protocol');
             rejection = readQuestErrorReply(reply);
-            if (!QUEST_COMPASS_REJECTIONS.has(rejection)
-                || (rejection !== QUEST_ITEM_MISSING && unavailableMap !== (rejection === QUEST_ITEM_UNABLE_MAP))) {
-              throw new SessionError('protocol');
-            }
+            if (rejection !== QUEST_ITEM_MISSING && (!compass || !QUEST_COMPASS_REJECTIONS.has(rejection)
+                || unavailableMap !== (rejection === QUEST_ITEM_UNABLE_MAP))) throw new SessionError('protocol');
           }
         } catch {
           invalid = true;
@@ -10942,9 +10953,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       fenced = true;
       if (invalid) throw new SessionError('protocol');
       if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
-      if (!consumed) throw new SessionError('protocol');
-      // A genuine no-boss result consumes the compass without creating an inventory row.
-      return Object.freeze({ inventoryId, itemId: QUEST_BOSS_COMPASS, quest });
+      if (!consumed) {
+        // An EX pass at capacity is restored silently.
+        if (!compass && full && !quest) return null;
+        throw new SessionError('protocol');
+      }
+      // Only the genuine no-boss compass result consumes an item without creating a quest.
+      if (!compass && !quest) throw new SessionError('protocol');
+      return Object.freeze({ inventoryId, itemId, quest });
     } catch (error) {
       if (!dispatched || error.kind === 'quest-item-rejected') throw error;
       if (!fenced) scene.itemFenceUncertain = true;
@@ -10989,9 +11005,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestWorldProgressItem(scene, socket, questSignal, inventoryId, itemId, mapIndex));
     }
-    if (itemId === QUEST_BOSS_COMPASS) {
+    if (itemId === QUEST_BOSS_COMPASS || QUEST_EX_SHADOW_PASSES.has(itemId)) {
       return runQuestSceneOperation(scene, 'use-item', signal,
-        (socket, questSignal) => useQuestBossCompass(scene, socket, questSignal, inventoryId, mapIndex, onQuestObtained));
+        (socket, questSignal) => useQuestGrantItem(scene, socket, questSignal, inventoryId, itemId, mapIndex, onQuestObtained));
     }
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;

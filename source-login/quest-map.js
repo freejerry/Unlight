@@ -1897,7 +1897,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       const focus = get('#lobby-item-close');
       let obtainedFocus;
       const onQuestObtained = quest => {
-        if (!signal.aborted && !view.inert) obtainedFocus = showObtained(quest, itemTrigger, true);
+        if (quest.questId > 0 && quest.status === 0 && !signal.aborted && !view.inert) {
+          obtainedFocus = showObtained(quest, itemTrigger, true);
+        }
       };
       try {
         const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal, onQuestObtained });
