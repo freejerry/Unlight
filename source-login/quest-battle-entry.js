@@ -4134,7 +4134,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           showTable(state);
           void buffs.setShown(state !== 'blank');
         },
-        hideDropTable: scene || (matchPlay && !audience && !raidBoss) ? () => Promise.all([
+        hideDropTable: scene || (matchPlay && !audience) ? () => Promise.all([
           animate(table, [{ opacity: 1 }, { opacity: 0 }], 200, signal).then(() => {
             if (live()) showTable('blank');
           }),
