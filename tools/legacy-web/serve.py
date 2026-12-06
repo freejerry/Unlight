@@ -1226,36 +1226,14 @@ def create_app(
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             favorite = SOURCE_LOGIN_ROOT / "lobby-art/favorite-stands.json"
             app.router.add_get("/source-login/lobby-art/favorite-stands.json", serve_file(favorite))
-            for image in sorted((favorite.parent / "favorite-stands").glob("*.png")):
+            favorite_art = favorite.parent / "favorite-stands"
+            for image in sorted(favorite_art.glob("*.png")):
                 app.router.add_get(f"/source-login/lobby-art/favorite-stands/{image.name}", serve_file(image))
             favorite_sources = {}
             with suppress(OSError):
                 favorite_sources = loads(favorite.read_bytes())["sourceFiles"]
-            if favorite_sources:
-                @lru_cache(maxsize=24)
-                def favorite_stand(filename):
-                    source = favorite_sources.get(filename)
-                    if not source:
-                        return None
-                    path = pinned_native_asset(assets, source["source"], source["sourceSha256"])
-                    if not path:
-                        return None
-                    from extract_lobby_favorite_stands import read_favorite_stand
-
-                    return read_favorite_stand(path, source["bitmapId"])
-
-                async def favorite_stand_art(request):
-                    try:
-                        image = await asyncio.to_thread(favorite_stand, request.match_info["filename"])
-                    except ModuleNotFoundError as error:
-                        if error.name != "PIL":
-                            raise
-                        raise web.HTTPServiceUnavailable(text="On-demand favorite artwork requires Pillow.") from error
-                    if image is None:
-                        raise web.HTTPNotFound()
-                    return web.Response(body=image, content_type="image/png")
-
-                app.router.add_get("/source-login/favorite-stand/{filename}", favorite_stand_art)
+            for filename in favorite_sources:
+                app.router.add_get(f"/source-login/favorite-stand/{filename}", serve_file(favorite_art / filename))
             hover_root = SOURCE_LOGIN_ROOT / "lobby-art/hover"
             app.router.add_get("/source-login/lobby-art/hover/index.json", serve_file(hover_root / "index.json"))
             for image in sorted(hover_root.glob("*.png")):

@@ -95,18 +95,19 @@ def extract(assets, output, swfdump):
                          opening['x'], opening['y'], opening['width'], opening['height'])
             return data | art
 
-        if actor == 3 and not result:
-            # Keep the ordinary Lobby portrait available through the static asset bundle.
+        bundled_grunwald = actor == 3 and not result
+        filename = 'grunwald.png' if bundled_grunwald else f'{stem}.png'
+        destination = output / 'favorite-stands' / filename
+        destination.parent.mkdir(exist_ok=True)
+        contents = png_bytes(image)
+        destination.write_bytes(contents)
+        image_digest = sha256(contents).hexdigest()
+        if bundled_grunwald:
             file = 'favorite-stands/grunwald.png'
-            destination = output / file
-            destination.parent.mkdir(exist_ok=True)
-            contents = png_bytes(image)
-            destination.write_bytes(contents)
-            data.update(bitmapId=bitmap_id, sha256=sha256(contents).hexdigest())
+            data.update(bitmapId=bitmap_id, sha256=image_digest)
         else:
-            filename = f'{stem}.png'
-            sources[filename] = {'source': source, 'sourceSha256': digest, 'bitmapId': bitmap_id}
             file = f'/source-login/favorite-stand/{filename}'
+            sources[filename] = {'source': source, 'sourceSha256': digest, 'bitmapId': bitmap_id, 'sha256': image_digest}
         return data | placed(file, left / 20, top / 20, (right - left) / 20, (bottom - top) / 20)
 
     result_items = {row['id']: int(row['cond']) for row in table('AvatarItems') if row['kind'] == '5'}

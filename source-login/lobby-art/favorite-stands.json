@@ -7190,522 +7190,626 @@
     "standchara01_res0.png": {
       "source": "public/image/standchara/standchara01_res0.swf",
       "sourceSha256": "cb6a0fa9fb28c6d574bf58bae14150722452679ba699fdada645a9e1f29362a8",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4ff3af7db9319d447f65c50b55311787f5c0ac599195a243f0cb9c1c712e035f"
     },
     "standchara02.png": {
       "source": "public/image/standchara/standchara02.swf",
       "sourceSha256": "4840f86a677e57fd41aa47b98d06419e16bf178e1527dcbabaa3cfb402d53223",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "084741cb55fc546f00eddcbeb8faf60c058e61e1b0e2fd01f41f4f9420b82502"
     },
     "standchara03_res0.png": {
       "source": "public/image/standchara/standchara03_res0.swf",
       "sourceSha256": "5b4bbc0ee5e02e05f8462d7664359bc8b523cd7bd1f6e9f15092bbb4056fb02d",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "f523fddcc5c1b1b8e9ff7900fed2338eb4f4e846cac131d966a95ff1541527d1"
     },
     "standchara04.png": {
       "source": "public/image/standchara/standchara04.swf",
       "sourceSha256": "08e4852fae9b535e48d64cd8f1947bc827c92ccb24b1cba60b2fc692ef591d56",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "8ab464a6fdf0093bd229a35ab1c06c4517c27095bcc13e43bda26d941e204008"
     },
     "standchara05.png": {
       "source": "public/image/standchara/standchara05.swf",
       "sourceSha256": "c183263cc768c7b567731ca82b3857e3cbcdf0d4f8ca545c1f08f68d2b5bda28",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "39539f8f55888c01bf6d34876a5fa49f5c4b78b74c08c714030e20ccae511389"
     },
     "standchara06.png": {
       "source": "public/image/standchara/standchara06.swf",
       "sourceSha256": "fbb1665e7210f74310921406e7ae2657e734a289592a7247dde47ebea6e0f264",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "f3a03d57c0b93a0ad432fe7b2fd5d52608f12539798a1e411ee82e300e25b036"
     },
     "standchara07.png": {
       "source": "public/image/standchara/standchara07.swf",
       "sourceSha256": "9211d42cc1165670bb2b357ba8bf27fae83565072a8b744af2527c896d9adc14",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "cf71efd91c0aa3547934aecaa205007f393b71c0138a8c7dcd37742d1d184053"
     },
     "standchara08.png": {
       "source": "public/image/standchara/standchara08.swf",
       "sourceSha256": "92f83b189891750adc8debe787368406a24d80dd908e5e9611ba022e7c2ef1c5",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a2de5b5ba76e9a4aabae8b15713d8f932db141630d1df32ad8577559d6bfde01"
     },
     "standchara09.png": {
       "source": "public/image/standchara/standchara09.swf",
       "sourceSha256": "d3804c5827ee973399f6f2a5b7d3d055b3396ec0387d302e78bc99dde117d41f",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "e27a65f480aa7b60e5b76cdeda19ea66d3a9f9b6d56a0d4068e35923f64c408b"
     },
     "standchara10.png": {
       "source": "public/image/standchara/standchara10.swf",
       "sourceSha256": "78f0cdbec2ed5a1bd1d40222daced9a471503458ff8711a9eca11dbf24316496",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "7f7d1c947e07b642c811b8baff802776cab1aa9ef6db18d310d261884a61cee6"
     },
     "standchara10_res0.png": {
       "source": "public/image/standchara/standchara10_res0.swf",
       "sourceSha256": "78bd859eb92c690fee0cdbf973e637269d1a4f157e18e99c878e83fd5f62c99a",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "9ccce3635bbdf71ccf531f3f0d29d45ddbefe32929e68a78a8d72691086ed572"
     },
     "standchara11.png": {
       "source": "public/image/standchara/standchara11.swf",
       "sourceSha256": "4f5c75140959ab31e0ed94f2633fac47b619475fa39367b452addbbdcc4bf6c2",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "1da4dbd536b02b3580e63122a46b5b5279a995cfb75d85da3ec5f6657b240297"
     },
     "standchara12.png": {
       "source": "public/image/standchara/standchara12.swf",
       "sourceSha256": "834bb986487b05085ee91a90d36a260701027527c6383382ffd2e7b64ca85ad1",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "56ddfc41f31d7bdf52f1f141b6645add078daee9318b62cb593c23c79668d706"
     },
     "standchara13.png": {
       "source": "public/image/standchara/standchara13.swf",
       "sourceSha256": "89bd7bf554b5a3b67f800478819d32ae91407ad5a9de5e20ea8f3578e1021c4b",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "46ac55cb851bb5c034a2df14de9271d628508343826914b97549243048f19ceb"
     },
     "standchara14.png": {
       "source": "public/image/standchara/standchara14.swf",
       "sourceSha256": "fb46c79ef3d89ffe526ec2ec8805ab0563bee25bf3dec7c09b2311f9e55520c8",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "3851ad814bfc008ac1bc515ff7ecd083946f3e4ec55443afb517bf4df9671315"
     },
     "standchara15.png": {
       "source": "public/image/standchara/standchara15.swf",
       "sourceSha256": "6b92828cf28d19b121cc376981488a5e98d3f6573faadff5de26d994c7374f7f",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "b92a1d225cee028843cae673d079165df1f0dbc94e73e86dd45a2d57c7ac4981"
     },
     "standchara16.png": {
       "source": "public/image/standchara/standchara16.swf",
       "sourceSha256": "578408b6a3f994d026b1b1f1a9eccbcba4e314163250573838a1a93f92b20094",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "6aa2d250ac8ba927bc5f520adfa236c431c5eef54903e629fef379ef93e37288"
     },
     "standchara17.png": {
       "source": "public/image/standchara/standchara17.swf",
       "sourceSha256": "c6c1650fef378bb4e251dc4febbf6c488b774fe4315694e8f4534dc266884ebd",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4501e83f1badd4605b8bceaa4717e8bf53e565c6862559bfea5db9ca1d12c630"
     },
     "standchara18.png": {
       "source": "public/image/standchara/standchara18.swf",
       "sourceSha256": "82de50c3811998444d0203a832df53ce9f52c58cbfc01288f1b3f502e53f9b0c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "8edc9a1741d7f635cd8e0d9aacd4f05e93da6465c42fda9a99344dc739e3a441"
     },
     "standchara19.png": {
       "source": "public/image/standchara/standchara19.swf",
       "sourceSha256": "e3d51e10b31dddd91d3a3b269e8d1c3c9bc07dedd472fc02c64e5093ba31c0f1",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "03efcfd3de268237ab19b61bd0bdaf236874e354a59cae7354e03ae33f4f5161"
     },
     "standchara20.png": {
       "source": "public/image/standchara/standchara20.swf",
       "sourceSha256": "0b5365fa0ee735ac301c8c137d80af651a2a2f0013201b902d942da02dd847a3",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "fe3a833d87af89f3efc4534981a89ecf3332b85b9504be7f1573d4edba526b52"
     },
     "standchara21.png": {
       "source": "public/image/standchara/standchara21.swf",
       "sourceSha256": "cf476d474b953175488361f8de350593f04254edf07f693073063b7582ab3be8",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "aa30059dae9ce3c56684446d69c36f45fbe1f691a3ff18f7ad5d89e26ec0d9a8"
     },
     "standchara22.png": {
       "source": "public/image/standchara/standchara22.swf",
       "sourceSha256": "dae22e741dad83b5598a2740030ae56c25cbd802f40fe42ebcf123be6eeef5f1",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "cde46c70ead2eeec49b8762b1af429ac13da2917bb59a97bca0fdf048f350527"
     },
     "standchara23.png": {
       "source": "public/image/standchara/standchara23.swf",
       "sourceSha256": "c43c7ec738ec6917ed98d1c4bdc2c86b4270e8b69cc44aae74283555cc22783c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "88ffe512e5b7997a0e234b407706e4f03acbe00d675b76c12a126dad9250d556"
     },
     "standchara24.png": {
       "source": "public/image/standchara/standchara24.swf",
       "sourceSha256": "c79e4df7c30fe8993b76bb56fdeebe07952874b21fdd34897cabe9a4075e6fc9",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "49ef5cd3258dea7e93baf35c52dff23762fe348d251f143710de2bb2a8054237"
     },
     "standchara25.png": {
       "source": "public/image/standchara/standchara25.swf",
       "sourceSha256": "3d4ee99f3b342b5412c99df631707699529529f904a9cddfdf8535cef55f2a78",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "30b3a5a7767649a2088b72251782dc25607b07ea75b919ea0108a4aec348aa0d"
     },
     "standchara26.png": {
       "source": "public/image/standchara/standchara26.swf",
       "sourceSha256": "7c075f07820386289c07e919b31fc34bcd6bdf05931f2bb5de9837c485ed47a2",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "b402f8e081f36f858dcbe68df98a37169d91b93618a6994a160078a69ef4107d"
     },
     "standchara27.png": {
       "source": "public/image/standchara/standchara27.swf",
       "sourceSha256": "dbfa17fb4ad47dd79369b3fff471bd4a074a4cb48489cf77a1e9ba3371e61e8c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "602a703c5b448ea412a561fcd8db325220866cc1b3a3378be3d5fe156042d1e4"
     },
     "standchara28_ent.png": {
       "source": "public/image/standchara/standchara28_ent.swf",
       "sourceSha256": "cdd42769634e0b0c9fc299f081aea763f20ecb82a4fa4713a537c6d4ba52117e",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "5663afa06ceb1b44e47d7eeeb4e046ca039c3e4b05b2b350c07ca022b7a3fc7c"
     },
     "standchara29.png": {
       "source": "public/image/standchara/standchara29.swf",
       "sourceSha256": "5837ce7a9dfd7cf592807558aee6701fc872099a5a1e21242dec2189538a93f6",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "91c6580bf746a8dac47c9b4c32eeea717e6a50d6338706e6e42e15055d52f26a"
     },
     "standchara30.png": {
       "source": "public/image/standchara/standchara30.swf",
       "sourceSha256": "a61953b836530f4666fef114833831b42c34b91869605e5a8bb6ce25870b3ac5",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "7b136310b795cd080951a4583ecb49f1fd3058ca40221097ae3197af2093052e"
     },
     "standchara31.png": {
       "source": "public/image/standchara/standchara31.swf",
       "sourceSha256": "3bb0c09b84287477ffeb7904a2ce97523ae5baeb6292e9a4b9aa7abb03400356",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "7702440abbc785f7f5f476a7f29d5be430c19d70f2d49ef5a227e311833ea084"
     },
     "standchara32.png": {
       "source": "public/image/standchara/standchara32.swf",
       "sourceSha256": "ce2a6d20eec3f037798c256fe3d2c3f8a54b2acc198013a17773739ed7585517",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "49a4f6f86e62f5291f0e561096d2387bd41f92f6ea6ba8b8e3926b3f4d048ee2"
     },
     "standchara33.png": {
       "source": "public/image/standchara/standchara33.swf",
       "sourceSha256": "ec7fd296d5e7dfff3479a5fce211d1588953cbd0f034ec3ec51f2829438d67d2",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "8b547d1c3a35f07ba52d80714c867c96a303d6d846f567f2f9ff5cc2b4e6a003"
     },
     "standchara34.png": {
       "source": "public/image/standchara/standchara34.swf",
       "sourceSha256": "962291264dedd875775701da268d22f2cd405bdc54166d6b864978f263d16f96",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "dc9a04673fbe30febfa97893729af55ff461247fc1d50a11c5dac8bd072b82fd"
     },
     "standchara35.png": {
       "source": "public/image/standchara/standchara35.swf",
       "sourceSha256": "267b0d8b5d6b04bade39483a383dbe2818ae6bbb758e05d251358bb538dfbc92",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a11e885ea03307f0991af18d97a77921cb98b5f7582c2e739c19aa698145fbe9"
     },
     "standchara36.png": {
       "source": "public/image/standchara/standchara36.swf",
       "sourceSha256": "f8e011c0ef5a35d42121bd3a88783cc8a51e0bd869b11241988f2b0a160925fe",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "0b50012dfc1de5ad5e0efa7b9fc2e51063878ba846b14a14233930a387a1268c"
     },
     "standchara37.png": {
       "source": "public/image/standchara/standchara37.swf",
       "sourceSha256": "9812ae4602fa0bface995eab9ecbd0b0b4cf26f96e1b9b1a5a9c075d9920cb03",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "ae75bef5a023a6842a194c9b43f76bc80c6ed34e33a50542e3be23762e393e0e"
     },
     "standchara38.png": {
       "source": "public/image/standchara/standchara38.swf",
       "sourceSha256": "4c3684462aa1de57fd40065dd0e4e41e0884cf3e5e1aa5d3d319b9db6f17775a",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "3e0fc515124212dd478176099ce3f5a7c5a6dd6b69a63e90a5891492c2101ed6"
     },
     "standchara40.png": {
       "source": "public/image/standchara/standchara40.swf",
       "sourceSha256": "7b4e2da4f1366c66837be5e7c5c08b574a1f33689bfea1774a0f134f247ca4b5",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "159d2661f8e040dc39f7ecbed2c6a0174d64aae26dd45e93b9c275c357ab93ca"
     },
     "standchara41.png": {
       "source": "public/image/standchara/standchara41.swf",
       "sourceSha256": "733b87f07549b9a2323fb532e754af50b46ac93e22d0b601d67fdad27d118794",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "b9201197605e217f73bb8f9ee2cf6b7e9cdb2b50f9590280d94e8dcab3ad80d6"
     },
     "standchara41_res0.png": {
       "source": "public/image/standchara/standchara41_res0.swf",
       "sourceSha256": "c5467cd50eaad845f482d5bd9336a42829fab233d7f737bea99bc2c2e46222df",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "686d4e0612a225ec3ee1157e2178474b7e8ccf726a4977624d3458fbc27846c4"
     },
     "standchara42.png": {
       "source": "public/image/standchara/standchara42.swf",
       "sourceSha256": "22b08c454d5e2d1a50204f777fa5a3795e7e7f15d4cc1b0e4229ff9aa25aaf9f",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "1272d45c94dcd30a9e2b1c71308a4e65316a6b0990e4a8d6eebf3d2bd7d4917b"
     },
     "standchara43.png": {
       "source": "public/image/standchara/standchara43.swf",
       "sourceSha256": "5ec5c7bff7a4c939042d2329484dc59aee953da5b49a18b63bfd36f14bb6e42b",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "d55ff36e5dd4309ce2f6a9426370d55d7f0a046f9316f9bace075aa738cd8531"
     },
     "standchara44.png": {
       "source": "public/image/standchara/standchara44.swf",
       "sourceSha256": "ee77d9e32f17bb9085b2af5cd57aa108b57419f3e03771e8ca5914ad784d1bd0",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "3513583b7868f8f655ca7ab812180cb469baeab3e6e9e7ba4bfbc1ce9f19a340"
     },
     "standchara45.png": {
       "source": "public/image/standchara/standchara45.swf",
       "sourceSha256": "afc1469d208b96224862f66d5eba3de26a25fa3783ee921fc7e88afc4b0750fe",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "d127032806a9959ce0772c4e4e1719c48c905937c838046d71454e4c766b2d1c"
     },
     "standchara46.png": {
       "source": "public/image/standchara/standchara46.swf",
       "sourceSha256": "00f32fdd06d9137f06643c5009d6cb62a4c276460565a2c44045cac39bf3e559",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "035b51324e3faf3d16882efb1309020c62e84c0b6494d18a1373de149acf3616"
     },
     "standchara46_res0.png": {
       "source": "public/image/standchara/standchara46_res0.swf",
       "sourceSha256": "274faca8ea7e0dd5833990641060e97cf9aa733a18a0a1e600db6f7f90bcc09c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "965da1940cc708d581843cac6a49897c61bdbd4c86e10a443bdf93200b99874a"
     },
     "standchara47.png": {
       "source": "public/image/standchara/standchara47.swf",
       "sourceSha256": "a756726849d913f9ab63963051f4aaf050b745f7f7d7de3330222db5f6cb8904",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "3e17f64f31694fba0c25c58291d6c9a95d3e8bab44a132ca03010c9c8a0cee44"
     },
     "standchara48.png": {
       "source": "public/image/standchara/standchara48.swf",
       "sourceSha256": "6e3b285aed6c8d78294c63c2f700112adff4d612b3c8b17a2e3628dda6693459",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "0d0dc3a83c511eec6c0c97a7ed4d6874441881efaec7277fb1dd9affa91b2311"
     },
     "standchara48_res0.png": {
       "source": "public/image/standchara/standchara48_res0.swf",
       "sourceSha256": "666c7efc360847e01e1ae3bdfb08ab93521e03cb418aad4de88e3af153a1e44c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a61fe8735e61bd7deda612047ccd941e3702ef4c37a2883ad248f21f3682c16b"
     },
     "standchara49.png": {
       "source": "public/image/standchara/standchara49.swf",
       "sourceSha256": "f83c2e489030d767f2be451bb914666dd7041492b4466c9588f9fda15a434d45",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "da4c4fa7ba88ae5636afb655013fd2ecebfc5db116299736b2aa72f12cbf4e4f"
     },
     "standchara50.png": {
       "source": "public/image/standchara/standchara50.swf",
       "sourceSha256": "3aafa60031ecff6f68e9eb1f13aebdef5cd7d1883b03bc154dcceb07713fd56a",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "698a33c71b4eeb8b7822da3f954aa0d267c1aac1e3df949ef22491bf7209aa89"
     },
     "standchara51.png": {
       "source": "public/image/standchara/standchara51.swf",
       "sourceSha256": "e43f0977559c2d1ea706a7943b274a9cefa8dcedc5c888e5695bf9e52ca3c60b",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a9d8eb7f3d84d5870f9a116ad48e5a5920f8333a24de63780cca79eff8ab022c"
     },
     "standchara52.png": {
       "source": "public/image/standchara/standchara52.swf",
       "sourceSha256": "4d3e4df1aa1e57bfa746538c0bad570b2bb00b45ceec5e9fa15813ce05b4f5a5",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "9ac58f47ae3b22938ae97d24986ce13b709156da1a6b822ce5c5ae259f75b4a1"
     },
     "standchara53.png": {
       "source": "public/image/standchara/standchara53.swf",
       "sourceSha256": "2c8e1394ae6ef0dcd364bd7f72f0ec93d1220a13cb90c07f3cc1df9685d9938c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "1c86c4ae481737bd7d5415dae0c0faa52e77dd676cbc95f2e1f1d9a8ef69c043"
     },
     "standchara54.png": {
       "source": "public/image/standchara/standchara54.swf",
       "sourceSha256": "9fe06cf4a39f65a67c03ed81cbea397e2273c1054481792a3ff157a3a58c2b55",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "c9680dee9f4fbaac7529c40b8117e55e72d61894ee553970b187df05b8d7d0f7"
     },
     "standchara55.png": {
       "source": "public/image/standchara/standchara55.swf",
       "sourceSha256": "9eb5c86a237a0a002df5d7aa12e7c00f8db194f6bf6f3fd64b8a9d703e029063",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "f94a8aeeb04c97dbd266edf6e600425127b5569919f7bb06d828024d8e271271"
     },
     "standchara56.png": {
       "source": "public/image/standchara/standchara56.swf",
       "sourceSha256": "7528640364a2ee096978b1a8c539784af536d7b0e304007b0ac8cd530e559e80",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "e5ca42a5bf1a197889d6bdda83c0bf09fd917c40ab341577c66c05e81b4a5dfb"
     },
     "standchara57.png": {
       "source": "public/image/standchara/standchara57.swf",
       "sourceSha256": "c76a5b1673eee0c192b8076b032e34ff5eb988281bf44f45ce693e7344e989a1",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "479964d367f08facdb2c0382fd232b6118616800b704340d336dcf5db7c9c836"
     },
     "standchara58.png": {
       "source": "public/image/standchara/standchara58.swf",
       "sourceSha256": "75aeb194e3b94384efe6fdbda90817784c9180bb50c81548634ccc6a3a6a3dd4",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "dd01efd97aacb6c9e5981dbdbe9d16c1bb607396127f71f026bb39512d59f8d7"
     },
     "standchara59.png": {
       "source": "public/image/standchara/standchara59.swf",
       "sourceSha256": "83f83cb0526d9fd8aa9caf2bc72babff0875b60e626c9749ebe0b5438c95803d",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "0c90598cd7ab98847cfc468b40c66298deb72c1baf94069c694fe8f6e2a224c6"
     },
     "standchara60.png": {
       "source": "public/image/standchara/standchara60.swf",
       "sourceSha256": "4effb76023157f4ca5dbb1b330033430caef0e63fe84d11c280dc9190e493682",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "3e70f470900653cf0fd7c64bd050d264ca352bcc2c44acd4fb227b70117909fc"
     },
     "standchara61.png": {
       "source": "public/image/standchara/standchara61.swf",
       "sourceSha256": "c477bfd32bf6c0c33189641138e6128801f3e78de07dcbae0d1b29c211b2cd91",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "eaff3bfaee862d8201e8d8afd7097a50430e42557cce5d6a34ea91b1a32a84c5"
     },
     "standchara62.png": {
       "source": "public/image/standchara/standchara62.swf",
       "sourceSha256": "4a8d744aa3ba8feb84860aabe799479c16e06cfee81e55de9112ceb1b3a15a7c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "d9bb9be472bc73605626bb4721a0d4c1b3aee3e71bb752d1ed0d81a24b1383d0"
     },
     "standchara63.png": {
       "source": "public/image/standchara/standchara63.swf",
       "sourceSha256": "42b8eb7d0b639fc34fe2c3f7e860310baa256d5b57ac7a42c04df31e97542641",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "0cbd838e1a266ff3b31db0ad0f8bb7e8a458332d5672413ef1e55ca2ec36e4e4"
     },
     "standchara64.png": {
       "source": "public/image/standchara/standchara64.swf",
       "sourceSha256": "cf4ea175371b245509fe54efddb81e868e4d2e8715012fa6518c1df248b5901b",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "2536c89f9fe2b1a111369f83575b0ff419e993c95feddd5ec67b02933cbc3ef9"
     },
     "standchara65.png": {
       "source": "public/image/standchara/standchara65.swf",
       "sourceSha256": "e838253518e496ac6fbfaa595ec3563513490dd6c634dc67d624df089fe20dc0",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "8985aa99cac8230eada4bf862acf150d6e32565b7c4f853ca1ef10e6d6b99feb"
     },
     "standchara66.png": {
       "source": "public/image/standchara/standchara66.swf",
       "sourceSha256": "bdfcf1c367521d8250ce62eda5bccd5a12eaf721fbe230d7b7b36654da931900",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4f721f0eb6b5613379444362518a78b585cb4e2470d2e1aa7720a40817b466fa"
     },
     "standchara67.png": {
       "source": "public/image/standchara/standchara67.swf",
       "sourceSha256": "146a15ea0daa3301c2559e4a94ce1b82250bee211aeb318f00078fa4f71f53aa",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "322bf21c6c80656a7b2b94b58636d39b0a4242f80207a2d6ae14873b89e6f89c"
     },
     "standchara68.png": {
       "source": "public/image/standchara/standchara68.swf",
       "sourceSha256": "c0e4d82f5bddf395a8fa4dd5d97ec896b63c3995f94e0c691b98bb47047c0ec7",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "d80dba40edb4f7db87661942979f59ced57c21e5b11ece68416d165dbec68e5d"
     },
     "standchara69.png": {
       "source": "public/image/standchara/standchara69.swf",
       "sourceSha256": "43882270053cc2257f0fe46a0ba3994dc1417affc0cff12430596f6da7f5351e",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "b5768b5348b3ff46a3f7fd294cf5a01cdf2b22af7a524aac1bf9283a2f9275df"
     },
     "standchara70.png": {
       "source": "public/image/standchara/standchara70.swf",
       "sourceSha256": "ec128707ab1096d0fa676368b6a71e1add1a58b26142b53ba798ee932facdb74",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4c5b5bda42a5bb51d8d02e9cac54e59223a464abc546fe6e1dc840341f6454fa"
     },
     "standchara71.png": {
       "source": "public/image/standchara/standchara71.swf",
       "sourceSha256": "42d71d092d42d0d36efccb783439424bf03c2a83391e434c66c8577264166c9c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "f94e2a706c13e57fd558c83716e43ebb7ca7adc787d694068fc0d4a97d674abc"
     },
     "standchara72.png": {
       "source": "public/image/standchara/standchara72.swf",
       "sourceSha256": "04d46d7595b0faeaf7d60fdd6acb1594df1803f836e4709c8825c8824e72391c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "1a9462d5345808a5d0154eaa51d6e0ca95e2e7e8859d05a3d9016ce1202c3966"
     },
     "standchara73.png": {
       "source": "public/image/standchara/standchara73.swf",
       "sourceSha256": "d4bea7baa29256d465ab19e9531c3a35aaa3c16a745a1bb2fccbd1c5480da44c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "06160c2cdb3b6ea5ea38e8106fa0f30e29eb06c00a52179e96c02f15cfffb0cc"
     },
     "standchara74.png": {
       "source": "public/image/standchara/standchara74.swf",
       "sourceSha256": "bb0674c9692fb73cfa3cad39ad5098dfcfd9ab172f27254f8ebca3285338dc36",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "dbeac9a7a11c27fe3cbcca4859cef09bbeb84e4395d3b2359a07b2986daab0ca"
     },
     "standchara75.png": {
       "source": "public/image/standchara/standchara75.swf",
       "sourceSha256": "ea4080284c5808a08ffb68aa7d71d898e4c3be10193309c255b641090f5d3ae2",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "070825b0efff5f87a8c732301458fd77103a5cf53c9883f1cb57c717629f4226"
     },
     "standchara76.png": {
       "source": "public/image/standchara/standchara76.swf",
       "sourceSha256": "0cdd69197721a8c4243c576da2f6175aabd3d333bfdd9f703716623f2739b096",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "17fb9a3c5a83bc720784ad93fdb17e9e3a2fed9d2eaf4fa1ee2b6ac3ff4f956f"
     },
     "standchara77.png": {
       "source": "public/image/standchara/standchara77.swf",
       "sourceSha256": "03cb36ef015a3a72b6cd3bb382c87074512926b645dd34ca7d92434db667d4df",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "1aa1494ae693aa43995c6c8c1c3cc6bdbfd58aa3996bbdd4dfcc0abac5a7805a"
     },
     "standchara02n.png": {
       "source": "public/image/standchara/standchara02n.swf",
       "sourceSha256": "a5da4d5dc59739a8af55f369c8e87457f3a294cda27f13753dccb3a98e5e996e",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4d975397f69ea426b665ecec5f6b9d1642bf12b58abc12b0b4f87804c479df07"
     },
     "standchara03n.png": {
       "source": "public/image/standchara/standchara03n.swf",
       "sourceSha256": "5e4106c3fc28d3d49ef8170ed92220dd952afdf39b84194997536484d2830089",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "aa6d4d7ea4c38d57277c50d30e67a6fabb6aeb4e2a20069a028754e00f93a2ca"
     },
     "standchara04n.png": {
       "source": "public/image/standchara/standchara04n.swf",
       "sourceSha256": "1c13614e55d14d36b0310b2a6988c9f62072f7db9fc5bd6d5f49bdf37d6fed29",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "fd9cae29926e84e149fd24b953306cdb468eb6c8649517b9dd7d72ddf2b72570"
     },
     "standchara05n.png": {
       "source": "public/image/standchara/standchara05n.swf",
       "sourceSha256": "a0e2bfba50dcebb58c94f0166c063ca33a7d036d154d6b728565577290dcf5a4",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "aec3373f37336be57fec9dd3cc02937faa6827189e2aadf1c92423243371d3e5"
     },
     "standchara06n.png": {
       "source": "public/image/standchara/standchara06n.swf",
       "sourceSha256": "2b670a2a196faf7582ac8739114031a95e86afac479ab696af32cf963edee016",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "eeee7ad44d469507e7a4823d7ad00a326499e917805eda1ea0f147ff980aae23"
     },
     "standchara07n.png": {
       "source": "public/image/standchara/standchara07n.swf",
       "sourceSha256": "2b27b6773e45da79ca97ebc9768101afcff9f79354d9602ab1840631d5a564a8",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "5dffe9e47ae092a220f6b2a8129a1d175af167291664aa0509351b32b3f24205"
     },
     "standchara08n.png": {
       "source": "public/image/standchara/standchara08n.swf",
       "sourceSha256": "de1a3cae08ca038ec6bd57694b88db17812fc02eb46e93f177cbba8a3f26693f",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "17622bcbaf6acdf6e057dffd70961157b9c664cc521f896e17c7d7c1034b9ac1"
     },
     "standchara09n.png": {
       "source": "public/image/standchara/standchara09n.swf",
       "sourceSha256": "f7d73028305a6de205d1135f17f0ba946def4d94095b55424561ef9f6aa9c18d",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "11d3b5b7920b784cec2dacba0e136a310aac2a3f64a3abe3797089987b0d18c0"
     },
     "standchara10n.png": {
       "source": "public/image/standchara/standchara10n.swf",
       "sourceSha256": "733d3b9d3a521b2b777f85f276d7901bd0ebfbe4b1de4aa4d7facd79c69b7075",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "82db4f5042f3ba88998d62f708731956e9b7654fd9d896fc1cc6adf207509001"
     },
     "standchara11n.png": {
       "source": "public/image/standchara/standchara11n.swf",
       "sourceSha256": "d5e1e3a3030a43798c1d8610963cedb2e82e22e9287d8dee5625120150f3b55c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "226627487c90af3bb2a2c0583da62a8dcdbfca7f45a40e41ba82509988837857"
     },
     "standchara12n.png": {
       "source": "public/image/standchara/standchara12n.swf",
       "sourceSha256": "ff57f09c34c70b5028700d055070d5fa897201bc1456e0dabb2e727f6fea9bbb",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a466df258b18673bf97e0dea93e1483bd7cac8b12323d6e62632b09fa1689e1a"
     },
     "standchara13n.png": {
       "source": "public/image/standchara/standchara13n.swf",
       "sourceSha256": "5cb5afccba7d40cd499ca94a4fe5f77188ab2a5c862898febad1b2e901eaedec",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "aee5e0e1d01d004c08ec5601b274fc5dd4e501302bebf6bb7c89d54c0af34bdc"
     },
     "standchara14n.png": {
       "source": "public/image/standchara/standchara14n.swf",
       "sourceSha256": "1c0a58403854379e1815e46739613c4ba5dcb4abf9d1b5fb325a766d8b14b60c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "fbad028e84da7e96478f1c9a2ff68941e05edb8a157aaccf361a2a82c49ac578"
     },
     "standchara15n.png": {
       "source": "public/image/standchara/standchara15n.swf",
       "sourceSha256": "712c74aa078afbefd223a2c0f9ce9ee74bb0717c982abef8f9887dfe84c251a9",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "c86eeef51c5e3058b9cdb10a6f133d693b4fb74a06f6159c82b7ae644d539d39"
     },
     "standchara16n.png": {
       "source": "public/image/standchara/standchara16n.swf",
       "sourceSha256": "f273c89778f6f07c5eccbff75dca0004f61fe2bf30ab14b88298a72ca05c95e4",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "db8a5e5d782e63f2860028b583a6e3037eec7843cb28398eb07a2879d0d50e2b"
     },
     "standchara17n.png": {
       "source": "public/image/standchara/standchara17n.swf",
       "sourceSha256": "18e2088d95dd8755692c0546e874cc12697369b08f59274f2497ca242c15a15f",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "d167419dd0baa5f892d68b13da1c7c8b55f7073626cdffecc77d03d2a2f136d3"
     },
     "standchara18n.png": {
       "source": "public/image/standchara/standchara18n.swf",
       "sourceSha256": "8ab8d47d2689179ee2815e458d60b83958b712b0442e9a2dc2370a5916e28efb",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "a6769f2c9f0e3f4a33473fe06a65f90dfbb5d1a0bc64632128722b62c22cb88e"
     },
     "standchara19n.png": {
       "source": "public/image/standchara/standchara19n.swf",
       "sourceSha256": "f942033024058298f904b9f2c48cf4f4efdfafe6bed7fcad1cd694ece99929fd",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "377111113f48cb96f2fa907d74d2f6d55baadbe6690fa1f1507edf9d02f79339"
     },
     "standchara20n.png": {
       "source": "public/image/standchara/standchara20n.swf",
       "sourceSha256": "c94b100946fd2ef93fdea789334e03d167da73e75077156625d471a61a3a895c",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "c9a3e2044e346e0cc92fed635d7a8ce09c257f981f41b8a78c33d5aeb30c5c70"
     },
     "standchara22n.png": {
       "source": "public/image/standchara/standchara22n.swf",
       "sourceSha256": "05b0cf62f771df78c8823b4a82a29327502329231ecbf2a56210a53fa6b48552",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "72d8cdf0dc69dbb29eeacd68276578b67f3436c489b2bd256dd4c0d456525845"
     },
     "standchara24n.png": {
       "source": "public/image/standchara/standchara24n.swf",
       "sourceSha256": "fced93cac2614d44f2c0ce3db2068d832870f084beed3b4af99c7c3c24cd4ae9",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "b758a675da5a7313a29461523fe807ddd0739deba9763fdf99758f84afab1cff"
     },
     "standchara26n.png": {
       "source": "public/image/standchara/standchara26n.swf",
       "sourceSha256": "1a5d591c212978a0d253f017388c002c2f0aafac27646e5f823a0b694db320ff",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "ad8d53e7771e87ff965732af0316a6a0e50bf2652134410af2153c848694ee8b"
     },
     "standchara27n.png": {
       "source": "public/image/standchara/standchara27n.swf",
       "sourceSha256": "60c7e9d82e35fc3c69a14bbb84724f49147444706900c46d520bc2c7f736f018",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "4c2da3a5c57f8ea1e34c89c760f6084b08951dc1ba2901c8542300e67c3cd735"
     },
     "standchara28n.png": {
       "source": "public/image/standchara/standchara28n.swf",
       "sourceSha256": "5f20c74c107c7ec3fe9c23d6c4c046d7c02054812b0a0331f5a04bc47aff50e7",
-      "bitmapId": 1
+      "bitmapId": 1,
+      "sha256": "75c4d48b49d54aa226ab83f0e3eaebbae168086e76fe705b0ee630b936572579"
     }
   }
 }

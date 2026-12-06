@@ -1082,6 +1082,44 @@ test('Duel Room matches the page gates while carrying both indicator clocks thro
   run.controller.abort();
 });
 
+
+test('Duel Quick Match gives each page a one-frame cursor preview before accepting a click', async () => {
+  const path = 'topic-11.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: path });
+  for (const frame of [32, 52, 77, 102, 127]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(149);
+  run.choice('quick').button.events.click({ detail: 1 });
+  await tick();
+
+  const { button: preview } = run.choice('quick-page-preview');
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  assert.equal(preview.events.click, undefined);
+  for (const stop of [353, 365, 390, 403, 419]) {
+    const start = run.frame();
+    await run.stopAt(start, (stop - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    assert.equal(next.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), start);
+    await run.stopAt(stop);
+    assert.equal(preview.hidden, true);
+    assert.equal(next.style.cursor, 'pointer');
+    if (stop === 419) {
+      assert.equal(next.style.top, '-1px');
+      assert.equal(next.style.left, '-1px');
+      assert.equal(next.style.clipPath, preview.style.clipPath);
+    }
+    await run.advance();
+  }
+
+  await run.stopAt(149);
+  run.controller.abort();
+});
+
 const earlyMenus = [
   { name: 'Battle', topic: 2, intro: [27, 35, 42, 48, 54, 60, 66, 72],
     start: 73, from: 74, enabled: 81, stop: 81, button: 'draw', branch: 82 },

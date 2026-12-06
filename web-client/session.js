@@ -371,6 +371,7 @@ const EVENT_HEAL_AMOUNTS = { 6: 1, 7: 2, 8: 3 };
 const CHALICE_EVENT_NUMBER = 16;
 // FinishPoisonStateEvent and FinishPoison2StateEvent queue this damage just before their SC75.
 const POISON_TICK_DAMAGE = { 1: 1, 24: 2 };
+const QUEST_PARALYSIS_BUFF = 2;
 // constants.rb MOVE_RULE_EVENT_CARD_NO and BATTLE_RULE_EVENT_CARD_NO: Entrant#move_card_add and #battle_card_add return
 // before any answer for these event numbers, so the drop does nothing in that phase.
 const MOVE_RULE_EVENT_NUMBERS = new Set([11, 12, 13, 14, 15, 17]);
@@ -4157,11 +4158,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     const damage = hitPointEvents.at(-1);
     const phaseDamage = !joining && phase === 'settling' && op === 'update' && turns === -1
-      && damage?.kind === 'damage' && damage.nonHostile && damage.value === POISON_TICK_DAMAGE[id]
+      && damage?.kind === 'damage' && damage.nonHostile
       && damage.turn === turn && damage.stage === stage && damage.side === side && damage.index === target;
+    const poisonTick = phaseDamage && damage.value === POISON_TICK_DAMAGE[id];
+    // FinishParalysisStateEvent can follow the same side's poison update in determine_move_phase.
+    const paralysisAfterPoison = phaseDamage && id === QUEST_PARALYSIS_BUFF
+      && buffEvents.at(-1)?.phaseDamageSequence === damage.sequence;
     buffEvents = Object.freeze([...buffEvents, Object.freeze({
       sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
-      ...(phaseDamage ? { phaseDamageSequence: damage.sequence } : {}), op, side, index: target, id, value, turns,
+      ...(poisonTick ? { phaseDamageSequence: damage.sequence } : {}),
+      ...(paralysisAfterPoison ? { afterPhaseDamageSequence: damage.sequence } : {}), op, side, index: target, id, value, turns,
     })]);
   }
 

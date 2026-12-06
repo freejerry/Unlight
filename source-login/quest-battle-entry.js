@@ -2733,10 +2733,15 @@ async function renderBattleHud(battle, sourceAvatar, {
   };
   let phaseHpTail = null;
   let phaseDamageStarted = 0;
+  let phaseDamageFinished = 0;
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest,
     onApply: releaseStateLines,
-    canPresent: ({ phaseDamageSequence }) => !signal.aborted && isCurrent() && (phaseDamageSequence === undefined
-      ? !phaseHpTail : phaseDamageSequence <= phaseDamageStarted),
+    canPresent({ phaseDamageSequence, afterPhaseDamageSequence }) {
+      if (signal.aborted || !isCurrent()) return false;
+      if (phaseDamageSequence !== undefined) return phaseDamageSequence <= phaseDamageStarted;
+      if (afterPhaseDamageSequence !== undefined) return afterPhaseDamageSequence <= phaseDamageFinished;
+      return !phaseHpTail;
+    },
   });
   // The Flex help tips of the game scenes (BaseScene.updateHelp), found by the owners' boxes because most of the
   // battle's pieces take no pointer events. Topmost owner first.
@@ -2852,9 +2857,11 @@ async function renderBattleHud(battle, sourceAvatar, {
       buffs.flush();
       return shown;
     }).catch(() => {}).then(() => {
-      if (phaseHpTail !== tail) return;
-      phaseHpTail = null;
-      delete battle.dataset.phaseHp;
+      phaseDamageFinished = event.sequence;
+      if (phaseHpTail === tail) {
+        phaseHpTail = null;
+        delete battle.dataset.phaseHp;
+      }
       buffs.flush();
     });
     phaseHpTail = tail;

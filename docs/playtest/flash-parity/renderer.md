@@ -31,6 +31,8 @@
 
 原版繁中 299 張故事插畫與 24 張建角外觀圖標已離線擷取並隨倉庫提供。沿用原本的 URL 與圖檔格式，323 份 HTTP 內容均與原先從鏡像解出的位元組一致。故事沿用原版載入後停止的首幀。Chromium 在未掛鏡像的正式入口實跑兩篇故事與新帳號的四類外觀。 [畫面、素材比對與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/packaged-story-and-starter-art/README.md)
 
+大廳最愛立繪新納入 104 張原始 SWF 位圖。新版未掛鏡像時，原有 104 條 URL 回傳的圖檔與前一版從鏡像解出的位元組一致，原版擺放及時間軸資料相同。Chromium 透過原版 Ruby 實跑圖書館立繪切換，重新登入後仍顯示所選立繪。 [重跑方式、逐圖比對及截圖](/workspace/shared/unlight-web-port/parity-continuation/packaged-favorite-stands/README.md)
+
 ## 九宮格、文字層、語系與音訊
 
 - 通用 Flex 面板採原始 120 × 96 `panel_gene.png`，切線 x42/78、y60/64，來源淡色分界約在 y31，切線與標題分界是兩個不同尺寸。原始 `help.png` 使用 12/37 的獨立切線。標題、內文、欄位和密碼仍以具焦點、選取、公告捲動的文字層呈現。Ruffle 0.8 曾把 scale9Grid 當整張拉伸，繁中相容補丁用原圖分片對照。獨立原生 WebGL2/Canvas2D 診斷已有 DPR 1、1.25、2 的嚴格像素、縮小與 context loss 證據。 [原始 Flex 面板樣式](../../../app/client/data/css/UL.css.cn#L35) · [相容九宮格修補](../../../tools/legacy-build/runtime-client.patch#L102) · [原生切片幾何](../../../web-client/panel.js#L1) · [診斷畫布驗收](../../../tools/legacy-web/check_native_browser.py#L198)

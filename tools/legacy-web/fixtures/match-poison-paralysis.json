@@ -1,0 +1,51 @@
+{
+  "source": "Original Ruby 015d92e4, stock 1:buff=1/1/2,buff=2/1/1 fixture. Native host and guest pressed normal Move OK. Raw Game frames from CS7 through SC18, excluding heartbeats.",
+  "opening": {
+    "roomId": "original-ruby-turn-one-paralysis",
+    "stage": 0,
+    "rule": 0,
+    "multi": false,
+    "distance": 2,
+    "deckSize": 50,
+    "playerEventDeckSize": 5,
+    "opponentEventDeckSize": 5,
+    "playerCardIds": [
+      21
+    ],
+    "opponentCardIds": [
+      1
+    ],
+    "opponentPlayerId": 3,
+    "opponentName": "訪客驗收"
+  },
+  "packets": [
+    "CS 0007",
+    "SC 004e00000019",
+    "SC 003e0100000010302c302c302c302c302c302c302c302c00000010302c302c302c302c302c302c302c302c",
+    "SC 000d01",
+    "SC 000e0000000d31362c35302c35362c33312c370000001f05",
+    "SC 000f0000000236320000000101",
+    "SC 0010",
+    "SC 00490100000000000000010000000100000002",
+    "SC 00060000000e31313a312ce38182e381aae3819f",
+    "SC 00490000000000000000010000000100000002",
+    "SC 00060000000b31313a312ce79bb8e6898b",
+    "SC 00490100000000000000020000000100000001",
+    "SC 00060000000e31313a322ce38182e381aae3819f",
+    "SC 00490000000000000000020000000100000001",
+    "SC 00060000000b31313a322ce79bb8e6898b",
+    "CS 000b00000000",
+    "SC 002501",
+    "SC 002500",
+    "SC 0011",
+    "SC 002802",
+    "SC 002b010000000101",
+    "SC 004b01000000010000000100000000ffffffff",
+    "SC 004b01000000020000000100000000ffffffff",
+    "SC 002b000000000101",
+    "SC 004b00000000010000000100000000ffffffff",
+    "SC 004b00000000020000000100000000ffffffff",
+    "SC 00060000000b343ae38182e381aae3819f",
+    "SC 001201020000000000000000000000000000000000000000"
+  ]
+}
