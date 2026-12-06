@@ -175,7 +175,7 @@ function image(file, className) {
   return img;
 }
 
-function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEscape = true, onDismiss, confirmDismiss } = {}) {
+function setupDialog(dialog, view, origin, signal, { slide = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss } = {}) {
   const closeButton = dialog.querySelector('button');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
@@ -245,7 +245,8 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
     show(target) {
       if (dialog.open) return;
       opener = target;
-      dialog.showModal();
+      if (modal) dialog.showModal();
+      else dialog.show();
       position();
       if (slide && !reducedMotion.matches) animate(-500, 0);
       closeButton.focus({ preventScroll: true });
@@ -288,9 +289,10 @@ function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, con
   setupDialog(dialog, view, [120, 96], visual, { dismissOnEscape: false, confirmDismiss }).show();
 }
 
-function showQuestSettlement(view, settlement, assets, signal, onDismiss) {
+function showQuestSettlement(view, settlement, assets, signal, onDismiss, { interactiveMap = false } = {}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'quest-map-settlement';
+  dialog.toggleAttribute('data-interactive-map', interactiveMap);
   dialog.className = 'quest-map-dialog';
   const result = settlement.quest.result === 0 ? 'clear' : 'failed';
   dialog.dataset.result = result;
@@ -330,7 +332,7 @@ function showQuestSettlement(view, settlement, assets, signal, onDismiss) {
   const lifetime = new AbortController();
   const cleanup = () => lifetime.abort();
   signal.addEventListener('abort', cleanup, { once: true });
-  const { show } = setupDialog(dialog, view, [0, 0], lifetime.signal, { dismissOnEscape: false });
+  const { show } = setupDialog(dialog, view, [0, 0], lifetime.signal, { modal: !interactiveMap, dismissOnEscape: false });
   dialog.addEventListener('close', () => {
     signal.removeEventListener('abort', cleanup);
     cleanup();
@@ -855,21 +857,24 @@ function setupQuestDetails(view, {
             pawnCard = pawnOrigin = undefined;
             close(false);
             let clearShown = false;
-            const showClear = () => {
+            const showClear = (interactiveMap = Boolean(storyNo)) => {
               if (signal.aborted || clearShown) return;
               clearShown = true;
+              // QuestView re-enables the map when the treasure or story closes, with the clear panel still above it.
+              if (interactiveMap) board.inert = false;
               showQuestSettlement(view, settlement, assets, signal, () => {
                 board.inert = false;
                 get('#quest-map-back').focus({ preventScroll: true });
-              });
+              }, { interactiveMap });
             };
             const slot = ownAdventure.slot;
             const settle = () => {
               if (gem) {
-                presentTerrainTreasure({ treasure: gem, inventoryId: settlement.inventoryId, slot, visual: signal, onDismiss: showClear });
+                presentTerrainTreasure({ treasure: gem, inventoryId: settlement.inventoryId, slot, visual: signal,
+                  onDismiss: () => showClear(true) });
               } else if (cardTreasure) {
                 const panel = mountQuestTreasurePanel(view, { treasure: cardTreasure, card: treasureCards?.get(cardTreasure.value), assets, signal,
-                  onConfirm: showClear, onSound: onBattleSound });
+                  onConfirm: () => showClear(true), onSound: onBattleSound });
                 void panel.ready.catch(() => false).then(ready => {
                   if (ready) return;
                   panel.dispose();
@@ -1044,16 +1049,17 @@ function setupQuestDetails(view, {
     pawn.replaceChildren();
     pawnCard = pawnOrigin = undefined;
     close(false);
-    const showClear = async () => {
+    const showClear = async (interactiveMap = false) => {
       const assets = await artwork;
       if (signal.aborted) return;
+      if (interactiveMap) board.inert = false;
       showQuestSettlement(view, { inventoryId, quest: finish }, assets, signal, () => {
         board.inert = false;
         get('#quest-map-back').focus({ preventScroll: true });
-      });
+      }, { interactiveMap });
     };
     const treasure = fixedGemTreasure ?? cardTreasure;
-    if (treasure) presentTerrainTreasure({ treasure, inventoryId, slot, visual: signal, onDismiss: showClear });
+    if (treasure) presentTerrainTreasure({ treasure, inventoryId, slot, visual: signal, onDismiss: () => showClear(true) });
     else {
       const timer = setTimeout(showClear, terrainTreasureDelay);
       signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
@@ -1622,7 +1628,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['.quest-map-list', '現在可以開始的任務一覽。'],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
     ],
-    enabled: () => getPreferences().toolTip && !view.querySelector('dialog[open]'), signal,
+    enabled: () => getPreferences().toolTip && !view.querySelector('dialog:modal'), signal,
   });
   const definitions = new Map();
   const definitionRequests = new Map();
@@ -1824,9 +1830,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   paintRows();
   void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
   // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
-  // clear and treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
+  // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
   mountLobbyItem(view, { session, signal, trigger: get('#quest-map-item-open'),
-    canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog[open]'),
+    canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     onRowClick: playBackClick, onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options) });
   displayDeck();
   host.append(view);

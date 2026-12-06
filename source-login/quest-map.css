@@ -764,6 +764,8 @@ button.quest-map-detail-land {
 .quest-map-dialog > img:first-of-type { position: absolute; top: 0; left: 0; pointer-events: none; }
 
 #quest-map-settlement { width: 760px; height: 680px; }
+#quest-map-settlement[data-interactive-map] { z-index: 3; pointer-events: none; }
+#quest-map-settlement[data-interactive-map] > :is(img, button) { pointer-events: auto; }
 #quest-map-settlement[data-art="unavailable"] { padding: 184px 48px 0; }
 #quest-map-settlement[data-art="unavailable"] > button { position: static; padding: 4px 16px; color: inherit; background: #252525; }
 
