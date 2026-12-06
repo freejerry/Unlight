@@ -78,10 +78,13 @@ class ItemMovie(Movie):
 
 def item_rows():
     with checked_source(REPO, ITEM_CSV).open(encoding="utf-8-sig", newline="") as source:
-        rows = [row for row in DictReader(source) if row["kind"] == "0"]
-    if len(rows) != 32 or {row["image"] for row in rows} != ICON_PINS.keys():
+        rows = list(DictReader(source))
+    basic = [row for row in rows if row["kind"] == "0"]
+    if len(basic) != 32 or {row["image"] for row in basic} != ICON_PINS.keys():
         raise ValueError("Unexpected original AvatarItem basic-kind catalogue")
-    return rows
+    # QuestView uses the same drawer with ITEM_AUTO_PLAY, including subtype aliases.
+    quest = [row for row in rows if row["kind"] == "1" or "1" in row["sub_kind"].split("+")]
+    return basic, quest
 
 
 def shared_drawer(provenance):
@@ -147,9 +150,10 @@ def extract(assets, output, swfdump, mincho_font):
     provenance = {"catalogue": {"source": ITEM_CSV[0], "sourceSha256": ITEM_CSV[1], "kind": 0,
                                  "fields": ["name_tcn", "caption_tcn", "image", "image_frame", "sub_kind"]}}
     shared = shared_drawer(provenance)
-    rows = item_rows()
-    items = item_art(rows, assets, output, swfdump, provenance)
-    glyphs = "0123456789/-x" + "".join(WORDING.values()) + "".join(item["name"] + item["caption"] for item in items.values())
+    basic, quest = item_rows()
+    items = item_art(basic, assets, output, swfdump, provenance)
+    glyphs = "0123456789/-x" + "".join(WORDING.values())
+    glyphs += "".join(row["name_tcn"] + row["caption_tcn"] for row in basic + quest)
     font = "lobby-item-mincho.woff"
     write_font(mincho_font, output / font, [{"name_tcn": glyphs}])
     provenance[font] = {"source": "res/data/wt004.ttf", "sourceRevision": FONT_REVISION, "sourceSha256": FONT_SHA,

@@ -142,7 +142,15 @@
 
 由大廳進入任務時，`LobbyView.quest` 指定道具窗顯示任務分類（`ITEM_AUTO_PLAY`）。新版使用原版分類和子分類、沿用共用抽屜的圖層與已有的道具圖集。時間沙漏（道具 #11，效果 10）使用原版 `QuestCtrl.sendItem` 的 Quest CS7，帶第一筆實體持有 ID 及目前區域最後開放的零基索引。收到 SC18 更新搜尋秒數，收到同一個實體 ID 的 SC127 才確認消耗並顯示「信息／使用時間沙漏」。原版查找條件為伺服器時間嚴格晚於期限。沒有搜尋中列時，Quest 在後送的 Ping 回 Pong，畫面保留原數量。 [原版分類與抽屜](../../../app/client/src/view/LobbyView.as#L990) · [原版道具分流](../../../app/client/src/view/scene/item/WindowItemListPanel.as#L194) · [原版道具確認](../../../app/client/src/net/server/QuestServer.as#L534)
 
-以正式新版入口登入 Rust，兩筆實際搜尋中的期限各提早 10,800 秒。第一筆收到 SC17 後出現在清單，第二筆繼續倒數；第一個沙漏消耗，另一個保留。Ruby 與 Rust 另以固定時鐘比對提前、等於與晚於期限的邊界、重送與重新連線，18 個回應封包與 12 次 SQLite 快照一致。這輪啟用的任務道具為時間沙漏。 [正式入口畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/native-timer-drawer.jpg) · [Ruby 和 Rust 重跑證據](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/README.md)
+以正式新版入口登入 Rust，兩筆實際搜尋中的期限各提早 10,800 秒。第一筆收到 SC17 後出現在清單，第二筆繼續倒數；第一個沙漏消耗，另一個保留。Ruby 與 Rust 另以固定時鐘比對提前、等於與晚於期限的邊界、重送與重新連線，18 個回應封包與 12 次 SQLite 快照一致。 [正式入口畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/native-timer-drawer.jpg) · [Ruby 和 Rust 重跑證據](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/README.md)
+
+超時空沙漏（#12，效果 11）沿用相同流程，每筆搜尋提前三天。正式新版入口連 Rust 時，兩筆搜尋各提前 259,200 秒並轉為已發現。使用一枚後清單還有一枚；再按一次時畫面無使用訊息，庫存與期限維持。Ruby 與 Rust 的固定時鐘驗收涵蓋三日搜尋建立、使用、精確到期、重送與再次搜尋，26 筆回覆及 14 次 SQLite 快照逐位元一致。 [新版截圖](/workspace/shared/unlight-web-port/parity-continuation/quest-greater-hourglass-discovery-boundary/native-timer-drawer.jpg) · [驗收記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-greater-hourglass-discovery-boundary/README.md)
+
+精靈之藥（#1）、古代妙藥（#2）、魔女秘藥（#3）與特製蘑菇萃取液（#38）主分類是一般道具，任務道具窗依原版經 Lobby CS18 使用。在 Quest 中用同一實體 ID 的 SC28 與有序 AP 讀回確認結果。正式新版入口連 Rust 實測搜尋扣 1 AP，再用 #1 把 AP 由 3 補到 5，#38 可以升到 55/5；在滿 AP 與超上限時用 #1 都保留庫存，成功才顯示「訊息／使用了…」。#2、#3 另有兩版 TCP 與前端封包重播驗收。 [正式入口畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-ap-potion-dual-service/native-ap-drawer.jpg) · [封包及存檔證據](/workspace/shared/unlight-web-port/parity-continuation/quest-ap-potion-dual-service/README.md)
+
+任務道具窗用原版 `wt004.ttf` 的字形渲染名稱和說明。新版原有子集缺 176 個字形，重新抽取後涵蓋 70 種可顯示道具所需的全部 287 個字形。「時間沙漏」的品名與說明均由原版字型呈現；三個圖示與使用、關閉按鈕的滑入狀態已經原版 SWF 重播與新版 Chromium 核對。 [畫面對照](/workspace/shared/unlight-web-port/parity-continuation/quest-item-window-font/quest-item-font-comparison.jpg)
+
+急救品 #13–17 的後端已以三席受傷牌組驗收，分別全隊回復 1、3、5、10 HP 與完全回復。成功由 Quest SC20 更新三個座位，再由 SC127 確認消耗；全隊滿血時只收到後送 Ping 的 Pong，庫存保留。Ruby 與 Rust 的 52 筆回覆和 26 次 SQLite 快照一致，前端使用流程待接。 [急救品驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-first-aid-parity/README.md)
 
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 

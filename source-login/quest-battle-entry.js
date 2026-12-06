@@ -1502,11 +1502,7 @@ function cloneAvatar(parent, source, x, y) {
   return canvas;
 }
 
-async function runFrames(parent, timeline, signal) {
-  if (!timeline?.frames?.length) return null;
-  const { frames, framesPerSecond } = timeline;
-  const frame = sprite(parent, frames.find(Boolean));
-  if (!frame) return null;
+async function playFrames(frame, { frames, framesPerSecond }, signal, stageClock = false) {
   const show = next => {
     frame.hidden = !next;
     if (!next) return;
@@ -1518,10 +1514,16 @@ async function runFrames(parent, timeline, signal) {
   const frameMs = 1000 / framesPerSecond;
   const start = performance.now();
   for (let index = 1; index < frames.length && !signal.aborted; index += 1) {
-    await wait(frameMs * index - (performance.now() - start), signal);
+    if (stageClock) await waitStageFrames(index, signal, start);
+    else await wait(frameMs * index - (performance.now() - start), signal);
     if (!signal.aborted) show(frames[index]);
   }
   return frame;
+}
+
+async function runFrames(parent, timeline, signal) {
+  const frame = sprite(parent, timeline?.frames?.find(Boolean));
+  return frame ? playFrames(frame, timeline, signal) : null;
 }
 
 async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, match,
@@ -2687,6 +2689,14 @@ async function renderBattleHud(battle, sourceAvatar, {
   const rangeNames = ['short', 'middle', 'long', 'hiding'];
   let range = sprite(main, hud.range?.[rangeNames[encounter.duel.distance - 1]]);
   range?.classList.add('quest-battle-range');
+  if (!reduced()) {
+    for (const pose of hud.rangeAnimation?.long.frames ?? []) {
+      if (!pose) continue;
+      const image = new Image();
+      image.src = new URL(pose.file, art);
+      void image.decode().catch(() => {}); // A stage tick cannot wait for its image.
+    }
+  }
   const phaseSprites = layer(main, 'quest-battle-phase', 0);
   const table = layer(main, 'quest-battle-table', 1);
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
@@ -3871,8 +3881,12 @@ async function renderBattleHud(battle, sourceAvatar, {
   function applyMoveDistance(distance) {
     if (Number(battle.dataset.distance) === distance) return;
     range?.remove();
-    range = sprite(main, hud.range?.[rangeNames[distance - 1]]);
+    const name = rangeNames[distance - 1];
+    const timeline = hud.rangeAnimation?.[name];
+    range = sprite(main, timeline?.frames.find(Boolean) ?? hud.range?.[name]);
     range?.classList.add('quest-battle-range');
+    // RangeImage.setLong advances its authored frames alongside the actors' move.
+    if (range && timeline) void playFrames(range, timeline, signal, true);
     battle.dataset.distance = String(distance);
     return moveStands(standees, distance, signal, distanceArt);
   }

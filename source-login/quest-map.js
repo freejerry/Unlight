@@ -1835,13 +1835,14 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,
-    async onUse(row, { signal: itemSignal, itemName }) {
+    async onUse(row, { signal: itemSignal, itemName, itemType }) {
       // WorldMapImage sets QuestCtrl.currentMapNo to the current area's last unlocked zero-based map.
       const mapIndex = view.dataset.mapId ? Number(view.dataset.mapId) - 1 : 0;
       const focus = get('#lobby-item-close');
       try {
         const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal });
-        if (receipt) onAlert?.('quest-item-used', `使用${itemName}`, focus);
+        if (receipt && itemType === 0) onAlert?.('quest-basis-item-used', `使用了${itemName}`, focus);
+        else if (receipt) onAlert?.('quest-item-used', `使用${itemName}`, focus);
         return receipt;
       } catch (error) {
         if (error?.kind === 'quest-item-rejected' && error.code === 72) {

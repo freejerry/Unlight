@@ -238,6 +238,7 @@ const LOBBY_ITEM_TREASURE = 3;
 const LOBBY_ACHIEVEMENT_INFO_REQUEST = 39; // cs_request_achievement_info
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
+const LOBBY_FORCE_AP_ITEM_ID = 38; // Effect 37, recovery_energy_force can exceed the normal cap.
 // Every ITEM_BASIS (kind 0) definition: ItemListPanel and WindowItemListPanel send these through Lobby CS18.
 const LOBBY_BASIS_ITEM_IDS = new Set([1, 2, 3, 25, 26, 27, 28, 29, 37, 38, 39, 40, 41, 42, 46, 50, 53, 54, 55, 56, 57,
   85, 86, 87, 134, 135, 136, 137, 138, 139, 233, 261]);
@@ -333,7 +334,7 @@ const QUEST_VANGUARD_KINDS = new Set([0, 8, 13]); // Original ordinary, reborn, 
 const QUEST_BOSS_KIND = 2; // Original QT_BOSS.
 const MAX_QUEST_MAP_ID = 36; // Ordinary Traditional Chinese quest maps.
 const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.QUEST_MAP_NUM cumulative totals minus one.
-const QUEST_TIME_HOURGLASS_ITEM = 11; // AvatarItems ID 11, ITEM_EFFECTS number 10.
+const QUEST_TIME_HOURGLASS_ITEMS = new Set([11, 12]); // Three-hour and three-day quest_time_go effects.
 const QUEST_ITEM_MISSING = 72;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -8324,7 +8325,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } else if (event.kind === 'item-used') {
       const item = removeAvatarItem(event.inventoryId);
       if (item && lobbyItemUse?.dispatched && lobbyItemUse.item === item) {
-        lobbyItemUse.confirm(item);
+        if (lobbyItemUse.scene) lobbyItemUse.consumed = item;
+        else lobbyItemUse.confirm(item);
       }
       if (item && questScene?.state === 'open') publishQuestScene(questScene);
       return;
@@ -8385,17 +8387,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       && LOBBY_BASIS_ITEM_IDS.has(item.itemId) && !uncertainLobbyItemUses.has(inventoryId));
   }
 
-  async function useLobbyAvatarItem(inventoryId, { signal } = {}) {
+  async function useLobbyAvatarItem(inventoryId, { signal } = {}, scene) {
     if (signal?.aborted) throw new SessionError('cancelled');
     const draw = lobbyCommerce?.dispatched && !lobbyCommerce.shop && profileRequest?.owner === lobbyCommerce
       ? lobbyCommerce : null;
-    if ((profileRequest && !draw) || lobbyItemUse || questRequest || questReturn || questScene || adventure) {
+    if ((profileRequest && !draw) || lobbyItemUse || questRequest || questReturn || adventure
+        || (scene ? questScene !== scene : questScene)) {
       throw new SessionError('busy');
     }
     if (uncertainLobbyItemUses.has(inventoryId)) throw new SessionError('lobby-item-uncertain');
     if (!canUseLobbyAvatarItem(inventoryId)) throw new SessionError('lobby-item-unavailable');
     auth.assertOpen();
-    const attempt = { item: avatarItems.get(inventoryId), draw, dispatched: false };
+    const attempt = { item: avatarItems.get(inventoryId), draw, scene, dispatched: false };
     lobbyItemUse = attempt;
     const use = async (socket, requestSignal) => {
       if (signal?.aborted) throw new SessionError('cancelled');
@@ -8406,7 +8409,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       socket.send(LOBBY_USE_ITEM_REQUEST, [inventoryId]);
       attempt.dispatched = true;
       const { energy, energyMax } = initialData.avatar;
-      if (LOBBY_AP_ITEM_IDS.has(attempt.item.itemId) && Number.isSafeInteger(energyMax) && energyMax > 0
+      if (scene) {
+        // WindowItemListPanel sends BASIS items to Lobby while the Quest scene still owns its AP.
+        ownQuestEnergy(scene);
+        if (!sendLobbyRefresh()) throw new SessionError('network');
+        attempt.apProbe = { energy, energyMax, earlierRefreshes: ordinaryRefreshBacklog };
+      } else if (LOBBY_AP_ITEM_IDS.has(attempt.item.itemId) && Number.isSafeInteger(energyMax) && energyMax > 0
         && energy === energyMax && sendLobbyRefresh()) {
         // Ruby silently refuses a full-AP potion. The ordered post-use refresh must finish before accepting silence.
         attempt.apProbe = { energyMax, earlierRefreshes: ordinaryRefreshBacklog };
@@ -8417,6 +8425,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const item = await bounded(confirmation, requestSignal);
       if (item === null) throw new SessionError('lobby-item-full-ap');
       if (item === false) throw new SessionError('lobby-item-refused');
+      if (!item) throw new SessionError('lobby-item-uncertain');
       return Object.freeze({ inventoryId, itemId: item.itemId });
     };
     try {
@@ -8428,6 +8437,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return await task;
     } catch (error) {
       if (!attempt.dispatched || error.kind === 'lobby-item-full-ap' || error.kind === 'lobby-item-refused') throw error;
+      if (scene) scene.energyRefreshDue = true;
       if (initialData && !removedAvatarItems.has(inventoryId)) {
         uncertainLobbyItemUses.add(inventoryId);
         publishAvatarItems();
@@ -8960,13 +8970,31 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const probe = itemUse?.apProbe;
     if (probe?.earlierRefreshes > 0) {
       probe.earlierRefreshes -= 1;
+      if (itemUse.scene && !request.expired && request.energy) {
+        // This refresh was already queued before CS18, so it can establish the pre-use AP.
+        probe.energy = request.energy.energy;
+        probe.energyMax = request.energyMax ?? probe.energyMax;
+      }
     } else if (probe) {
       itemUse.apProbe = undefined;
       const cap = request.energyMax ?? probe.energyMax;
       const { energy, energyMax } = initialData.avatar;
       const { inventoryId } = itemUse.item;
-      if (!request.expired && !request.scene && request.energy.energy === cap && request.energy.energyRemainingSeconds === 0 &&
-          energy === cap && energyMax === cap && avatarItems.get(inventoryId) === itemUse.item && canUseLobbyAvatarItem(inventoryId)) {
+      if (itemUse.scene) {
+        const valid = !request.expired && request.energy && questScene === itemUse.scene
+          && (request.level === undefined || request.level === initialData.avatar.level);
+        const refused = valid && LOBBY_AP_ITEM_IDS.has(itemUse.item.itemId) && cap > 0 && probe.energy >= cap
+          && request.energy.energy >= cap && avatarItems.get(inventoryId) === itemUse.item;
+        if (valid && (itemUse.consumed || refused)) {
+          Object.assign(initialData.avatar, request.energy);
+          if (request.energyMax !== undefined) initialData.avatar.energyMax = request.energyMax;
+          publishAvatar();
+          itemUse.confirm(itemUse.consumed ?? null);
+        } else {
+          itemUse.confirm(undefined);
+        }
+      } else if (!request.expired && !request.scene && request.energy.energy === cap && request.energy.energyRemainingSeconds === 0
+          && energy === cap && energyMax === cap && avatarItems.get(inventoryId) === itemUse.item && canUseLobbyAvatarItem(inventoryId)) {
         itemUse.confirm(null);
       }
     }
@@ -10497,22 +10525,41 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }, Math.max(0, Math.min(MAX_TIMER_DELAY, dueAt - performance.now())));
   }
 
+  function isQuestLobbyAPItem(itemId) {
+    return LOBBY_AP_ITEM_IDS.has(itemId) || itemId === LOBBY_FORCE_AP_ITEM_ID;
+  }
+
   function canUseQuestSceneAvatarItem(scene, inventoryId) {
     const item = avatarItems.get(inventoryId);
-    return questScene === scene && scene.state === 'open' && Boolean(initialData)
-      && !activeSceneAdventure(scene) && avatarItemStatus === 'ready' && item?.state === 0
-      && item.itemId === QUEST_TIME_HOURGLASS_ITEM && !blockedQuestItems.has(inventoryId);
+    const available = questScene === scene && scene.state === 'open' && Boolean(initialData)
+      && !activeSceneAdventure(scene) && avatarItemStatus === 'ready' && item?.state === 0;
+    if (isQuestLobbyAPItem(item?.itemId)) return available && canUseLobbyAvatarItem(inventoryId);
+    return available
+      && QUEST_TIME_HOURGLASS_ITEMS.has(item.itemId) && !blockedQuestItems.has(inventoryId);
   }
 
   async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
     if (scene.operation || scene.landFence) throw new SessionError('busy');
-    if (blockedQuestItems.has(inventoryId)) throw new SessionError('quest-item-uncertain');
-    if (!Number.isInteger(mapIndex) || mapIndex < 0 || mapIndex > 0x7fffffff
-        || !canUseQuestSceneAvatarItem(scene, inventoryId)) throw new SessionError('quest-item-unavailable');
+    if (blockedQuestItems.has(inventoryId) || uncertainLobbyItemUses.has(inventoryId)) {
+      throw new SessionError('quest-item-uncertain');
+    }
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId)) throw new SessionError('quest-item-unavailable');
 
     const { itemId } = avatarItems.get(inventoryId);
+    if (isQuestLobbyAPItem(itemId)) {
+      return runQuestSceneOperation(scene, 'use-item', signal, async (_, questSignal) => {
+        try {
+          return await useLobbyAvatarItem(inventoryId, { signal: questSignal }, scene);
+        } catch (error) {
+          if (error.kind === 'lobby-item-full-ap') return null;
+          if (error.kind === 'lobby-item-uncertain') throw new SessionError('quest-item-uncertain');
+          throw error;
+        }
+      });
+    }
+    if (!Number.isInteger(mapIndex) || mapIndex < 0 || mapIndex > 0x7fffffff) throw new SessionError('quest-item-unavailable');
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;
       let consumed = false;

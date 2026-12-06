@@ -13,9 +13,12 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
 parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
+parser.add_argument("--range-entrance", action="store_true", help="Check the long range banner during the opposed Move.")
 args = parser.parse_args()
-if args.open_cards and not args.opposed:
-    parser.error("--open-cards requires --opposed")
+if (args.open_cards or args.range_entrance) and not args.opposed:
+    parser.error("--open-cards and --range-entrance require --opposed")
+if args.open_cards and args.range_entrance:
+    parser.error("Choose one capture target")
 
 # Game host through the first Move in native-duel-reward-items/proof.json (Ruby 015d92e).
 # The host stays put and the opponent plays card #30, for powers (0, -2).
@@ -55,7 +58,7 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -98,6 +101,25 @@ with sync_playwright() as p:
       const faces = window.openedFaces = [];
       const scales = window.openingScales = [];
       const foeCard = '#quest-battle-opponent-table .quest-battle-reveal-card';
+      const rangeFrames = window.rangeFrames = [];
+      if (rangeEntrance) {
+        const { stageFramesBetween } = await import('/source-login/stage-clock.js');
+        let start;
+        let firstImage;
+        new MutationObserver(() => {
+          const image = document.querySelector('#quest-map-battle[data-distance="3"] .quest-battle-range');
+          if (!image) return;
+          const file = new URL(image.src).pathname.split('/').at(-1);
+          const last = rangeFrames.at(-1);
+          if (last?.file === file && last.hidden === image.hidden) return;
+          const at = performance.now();
+          start ??= at;
+          firstImage ??= image;
+          rangeFrames.push({ file, hidden: image.hidden, sameImage: firstImage === image,
+            at: performance.timeOrigin + at, stageFrames: stageFramesBetween(start, at) });
+        }).observe(document.body, { childList: true, subtree: true, attributes: true,
+          attributeFilter: ['data-distance', 'src', 'hidden'] });
+      }
       if (openCards) {
         new MutationObserver(changes => {
           for (const change of changes) {
@@ -140,7 +162,8 @@ with sync_playwright() as p:
         document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
       });
       await render(document.querySelector('#match'));
-    }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards})
+    }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
+           "rangeEntrance": args.range_entrance})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for packet in expected_writes[1:]:
@@ -166,7 +189,7 @@ with sync_playwright() as p:
         elif command == 11:
             screen = None
             frames = []
-            if args.open_cards and args.capture:
+            if (args.open_cards or args.range_entrance) and args.capture:
                 screen = page.context.new_cdp_session(page)
 
                 def on_frame(frame):
@@ -191,13 +214,20 @@ with sync_playwright() as p:
         page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
     faces = page.evaluate("window.openedFaces")
     scales = page.evaluate("window.openingScales")
-    captureOffset = None
+    range_frames = page.evaluate("window.rangeFrames")
+    if args.range_entrance:
+        page.wait_for_function("window.rangeFrames.at(-1)?.file === 'quest-battle-range-long.png'")
+        range_frames = page.evaluate("window.rangeFrames")
+    capture_offset = None
     if screen:
         screen.send("Page.stopScreencast")
-        first_face = faces[0]["timeOrigin"] + faces[0]["at"]
-        timestamp, frame = min((frame for frame in frames if frame[0] >= first_face),
-                               key=lambda frame: abs(frame[0] - first_face - 25))
-        captureOffset = timestamp - first_face
+        if args.range_entrance:
+            start, offset = range_frames[0]["at"], 175
+        else:
+            start, offset = faces[0]["timeOrigin"] + faces[0]["at"], 25
+        timestamp, frame = min((frame for frame in frames if frame[0] >= start),
+                               key=lambda frame: abs(frame[0] - start - offset))
+        capture_offset = timestamp - start
         args.capture.write_bytes(base64.b64decode(frame))
     elif args.capture:
         page.screenshot(path=args.capture)
@@ -208,11 +238,23 @@ with sync_playwright() as p:
     holds = page.evaluate("window.arrowWaits")
     print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
                       **({"inFlight": in_flight} if args.opposed else {}),
-                      **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": captureOffset}
-                         if args.open_cards else {})}))
+                      **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": capture_offset}
+                         if args.open_cards else {}),
+                      **({"rangeFrames": range_frames, "captureOffsetMs": capture_offset}
+                         if args.range_entrance else {})}))
     browser.close()
 
 assert writes == expected_writes
+if args.range_entrance:
+    expected_files = [f"quest-battle-range-long-{frame:02}.png" for frame in range(2, 17)]
+    assert [frame["file"] for frame in range_frames] == [expected_files[0], *expected_files, "quest-battle-range-long.png"], (
+        "Flash RangeImage.setLong shows empty frame 1 and runs the long sprite through frame 17."
+    )
+    assert range_frames[0]["hidden"] and all(not frame["hidden"] for frame in range_frames[1:])
+    assert all(frame["sameImage"] for frame in range_frames)
+    assert all(index - 0.2 <= frame["stageFrames"] <= index + 3 for index, frame in enumerate(range_frames)), (
+        "The range clip advances one authored frame per stage tick."
+    )
 if args.open_cards:
     assert [face["id"] for face in faces] == [37, 36, 25]
     assert all(face["width"] >= 0.98 for face in faces), "Flash shows each face at full width on opening."

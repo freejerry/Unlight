@@ -41,7 +41,7 @@ function frame(hex) {
   return Buffer.concat([size, body, Buffer.from([10])]);
 }
 
-function authenticate(t, { pending = true } = {}) {
+function authenticate(t, { pending = true, itemId = 11 } = {}) {
   const location = globalThis.location;
   const webSocket = globalThis.WebSocket;
   const writes = [];
@@ -109,7 +109,7 @@ function authenticate(t, { pending = true } = {}) {
   const rows = [{ inventoryId: 71, questId: 125, status: 1 }];
   if (pending) rows.push(...[72, 73, 74].map(inventoryId => ({ inventoryId, questId: 0, status: 4, findSeconds: 10800 })));
   const items = [
-    { inventoryId: 81, itemId: 11, state: 0 },
+    { inventoryId: 81, itemId, state: 0 },
     { inventoryId: 82, itemId: 12, state: 0 },
   ];
   const session = activeSession(idle, [
@@ -131,7 +131,7 @@ test('Quest CS7 consumes the actual hourglass after the original timer updates',
   const { session, writes, receive } = authenticate(t);
   const scene = await session.openQuestScene();
   assert.equal(scene.canUseAvatarItem(81), true);
-  assert.equal(scene.canUseAvatarItem(82), false);
+  assert.equal(scene.canUseAvatarItem(82), true);
   const use = scene.useAvatarItem(81, { mapIndex: 7 });
   await tick();
   assert.deepEqual(writes.slice(-2), [USE_ITEM, PONG]);
@@ -145,6 +145,20 @@ test('Quest CS7 consumes the actual hourglass after the original timer updates',
   assert.equal(found.receivedAt, undefined);
   assert.deepEqual(searches.map(({ inventoryId, findSeconds }) => [inventoryId, findSeconds]), [[72, -1], [73, 0], [74, 1]]);
   assert.deepEqual(searches.map(({ dueAt, receivedAt }) => Math.round(dueAt - receivedAt)), [1000, 1000, 2000]);
+});
+
+test('the three-day hourglass uses the captured signed timers and only consumes its own copy', async (t) => {
+  const { session, writes, receive } = authenticate(t, { itemId: 12 });
+  const scene = await session.openQuestScene();
+  assert.equal(scene.canUseAvatarItem(81), true);
+  const use = scene.useAvatarItem(81, { mapIndex: 7 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), [USE_ITEM, PONG]);
+  // Quest CS7 on the original greater hourglass with one expired and two sub-second deadlines.
+  receive('001200000048fffd4ef0', '00120000004900000000', '00120000004a00000000', CONSUMED, PONG);
+  assert.deepEqual(await use, { inventoryId: 81, itemId: 12 });
+  assert.deepEqual(session.readAvatarItems().rows.map(({ inventoryId }) => inventoryId), [82]);
+  assert.deepEqual(scene.snapshot.rows.slice(1).map(({ findSeconds }) => findSeconds), [-176400, 0, 0]);
 });
 
 test('the original silent refusal with no pending search waits for Pong and leaves the hourglass', async (t) => {

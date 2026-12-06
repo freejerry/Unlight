@@ -300,7 +300,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       refreshSelection();
       releaseCooldown();
       try {
-        const proof = await onUse(row, { signal: lifetime.signal, itemName: group.definition.name });
+        const proof = await onUse(row, { signal: lifetime.signal, itemName: group.definition.name, itemType: group.definition.kind });
         if (!lifetime.signal.aborted && proof !== null && (proof?.inventoryId !== row.inventoryId || proof.itemId !== row.itemId)) {
           shared.unconfirmed.add(row.inventoryId);
         }
