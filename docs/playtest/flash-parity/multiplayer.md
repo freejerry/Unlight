@@ -277,6 +277,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 退霧的 `SC88` 也立即移動近、遠兩張剪影及影子。原版 `StandChara` 呼叫各分身的 `updateDistance`，以 300 毫秒 Quad In 移往回傳的距離，同時以 500 毫秒淡出，淡畢才移除。原版 Ruby 定點測例從首回合入霧一路正常過牌至下一回合，房主收到 `SC88(對手, 2)`。新版重播原封包時兩張剪影分別從 X=472、680 收攏至 X=576，並於 500 毫秒淡出後移除。[原版退霧](../../../app/client/src/view/scene/game/StandChara.as#L692) · [原版站位補間](../../../app/client/src/view/image/game/StandCharaImage.as#L413) · [雙端原服封包](../../../tools/legacy-web/fixtures/match-fog-exit.json) · [階段截圖](/workspace/shared/unlight-web-port/parity-continuation/game-fog-silhouette-exit/comparison.jpg)
 
+照明 `SC89` 的原版 100 毫秒 Sine Out 同時改變剪影的 RGB 乘數與透明度。真原服單側入霧測例中，房主收到 `SC89(true, "1,2")`，訪客收到值為 false 的同射程通知。重播房主封包，近距與中距剪影都有可見的中間色和透明度，最後為 RGB 乘數 (0.8, 0.1, 0.1)、透明度 0.5，遠距剪影為黑色、透明度 0.3。[原版照明處理](../../../app/client/src/view/scene/game/StandChara.as#L742) · [雙端原服封包](../../../tools/legacy-web/fixtures/match-fog-light.json) · [階段截圖與驗收](/workspace/shared/unlight-web-port/parity-continuation/game-fog-light-tween/README.md)
+
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 

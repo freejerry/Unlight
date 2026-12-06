@@ -19,7 +19,10 @@ parser.add_argument("--open-cards", action="store_true", help="Check the three o
 parser.add_argument("--range-entrance", choices=("short", "middle", "long", "hiding"), nargs="?", const="long",
                     help="Check a range banner in its original Move or fog replay.")
 parser.add_argument("--fog-exit", action="store_true", help="Check the removal of the foe's fog silhouettes.")
+parser.add_argument("--fog-light", action="store_true", help="Check the red fog-silhouette tint.")
 args = parser.parse_args()
+if args.fog_light and (args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
+    parser.error("--fog-light uses its own original Game replay")
 if args.fog_exit and (args.opposed or args.open_cards or args.range_entrance):
     parser.error("--fog-exit uses its own original Game replay")
 if args.open_cards and not args.opposed:
@@ -54,8 +57,8 @@ opening = {"roomId": "move-arrows", "stage": 1, "rule": 1, "multi": False, "dist
 
 middle = args.range_entrance == "middle"
 hiding = args.range_entrance == "hiding"
-if hiding or args.fog_exit:
-    fixture = "match-fog-exit.json" if args.fog_exit else "match-fog-range.json"
+if hiding or args.fog_exit or args.fog_light:
+    fixture = "match-fog-light.json" if args.fog_light else "match-fog-exit.json" if args.fog_exit else "match-fog-range.json"
     fog = json.loads((Path(__file__).with_name("fixtures") / fixture).read_text(encoding="utf-8"))
     opening, packets = fog["host"]["opening"], fog["host"]["packets"]
 elif middle:
@@ -96,9 +99,9 @@ with sync_playwright() as p:
         session.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
         return session
 
-    if hiding and args.capture:
+    if (hiding or args.fog_light) and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -147,6 +150,28 @@ with sync_playwright() as p:
       const standMoves = window.standMoves = [];
       const copiesLeaving = window.copiesLeaving = [];
       const copiesMoving = window.copiesMoving = [];
+      if (fogLight) {
+        const samples = window.fogLightSamples = [];
+        const picture = (battle, distance) => {
+          const position = distance === 2 ? ':not([data-fog-copy])' : `[data-fog-copy="${distance}"]`;
+          const image = battle.querySelector(`img[data-side="opponent"][data-stand-offset-x]${position}`);
+          if (!image) return null;
+          const { filter, opacity } = getComputedStyle(image);
+          const id = /#([^")']+)/.exec(filter)?.[1];
+          const matrix = id && document.getElementById(id)?.querySelector('feColorMatrix');
+          const values = matrix?.getAttribute('values').trim().split(/\\s+/).map(Number);
+          const gray = filter.startsWith('brightness(') ? Number.parseFloat(filter.slice(11)) : 1;
+          return { color: values ? [values[0], values[6], values[12]] : [gray, gray, gray], opacity: Number(opacity) };
+        };
+        const sample = () => {
+          const battle = document.querySelector('#quest-map-battle[data-opponent-in-fog="true"]');
+          const stands = battle && [1, 2, 3].map(distance => picture(battle, distance));
+          const at = performance.timeOrigin + performance.now();
+          if (stands?.every(Boolean)) samples.push({ at, stands });
+          if (!samples.length || at - samples[0].at < 215) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }
       if (rangeEntrance) {
         const { stageFramesBetween } = await import('/source-login/stage-clock.js');
         let start;
@@ -229,7 +254,7 @@ with sync_playwright() as p:
       });
       await render(document.querySelector('#match'));
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
-           "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit})
+           "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for index, packet in enumerate(expected_writes[1:], 1):
@@ -272,6 +297,34 @@ with sync_playwright() as p:
             done.click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.fog_light:
+        page.wait_for_function("window.fogLightSamples.at(-1)?.at - window.fogLightSamples[0]?.at >= 200")
+        samples = page.evaluate("window.fogLightSamples")
+        writes = page.evaluate("window.gameWrites")
+        if screen:
+            screen.send("Page.stopScreencast")
+            start = samples[0]["at"]
+            in_progress = [sample for sample in samples if sample["stands"][0]["color"][1] > 0.12
+                           and sample["stands"][0]["color"][0] > sample["stands"][0]["color"][1] + 0.02]
+            target = min(in_progress, key=lambda sample: abs(sample["stands"][0]["opacity"] - 0.35))["at"] if in_progress else start + 54
+            timestamp, frame = min((frame for frame in frames if frame[0] >= start),
+                                   key=lambda frame: abs(frame[0] - target))
+            args.capture.write_bytes(base64.b64decode(frame))
+        else:
+            timestamp = start = 0
+        print(json.dumps({"writes": writes, "samples": samples, "captureOffsetMs": timestamp - start if screen else None}))
+        browser.close()
+        assert writes == expected_writes
+        red = {"color": [0.8, 0.1, 0.1], "opacity": 0.5}
+        black = {"color": [0, 0, 0], "opacity": 0.3}
+        assert samples[-1]["stands"] == [red, red, black], "Only the original SC89 ranges 1 and 2 are illuminated."
+        for index in (0, 1):
+            intermediate = [sample["stands"][index] for sample in samples[:-1]]
+            assert any(color["color"][0] > color["color"][1] + 0.02 and color["color"] != red["color"]
+                       and abs(color["opacity"] - 0.5) > 0.015 for color in intermediate), (
+                "Flash interpolates the selected fog silhouette's color and opacity before it reaches red."
+            )
+        raise SystemExit(0)
     if args.fog_exit:
         page.wait_for_function("window.copiesLeaving.length >= 2", timeout=15000)
         fades = page.evaluate("window.copiesLeaving")

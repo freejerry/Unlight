@@ -24,6 +24,7 @@ import { BATTLE_FPS, SPEED, followStageRate, setStageRate, stageFpsAt, stageMsBe
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
+let nextFogTintId = 0;
 const deckArt = new URL('./quest-deck-stock-art/', import.meta.url);
 const decodedStages = new WeakMap();
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
@@ -3316,7 +3317,9 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!doll) return;
       // The doll is a child of the stand's clip, so it carries the tone the fog gave the stand.
       doll.style.opacity = stand.style.opacity;
-      doll.style.filter = stand.style.filter;
+      const tint = fogTints.get(stand);
+      if (tint) setFogColor(doll, tint.color);
+      else doll.style.filter = stand.style.filter;
       stand.after(doll);
       const hidden = fogStands[side]?.[1];
       if (hidden) fogStands[side][1] = [...hidden.filter(image => image.isConnected), doll];
@@ -3366,26 +3369,54 @@ async function renderBattleHud(battle, sourceAvatar, {
   const fogStands = { player: null, opponent: null };
   const FOG_DARK = { opacity: 0.3, filter: 'brightness(0)' };     // alphaMultiplier 0.3, colours 0
   const FOG_TRUE = { opacity: 0.7, filter: 'brightness(0.8)' };   // alphaMultiplier 0.7, colours 0.8
-  const FOG_LIT = { opacity: 0.5, filter: 'url(#quest-battle-fog-lit)' }; // alpha 0.5, red 0.8, green and blue 0.1
+  const FOG_LIT = { opacity: 0.5, color: [0.8, 0.1, 0.1] };
   let truthDistance = 0; // Duel._truth_distance
-  battle.insertAdjacentHTML('beforeend', '<svg width="0" height="0" aria-hidden="true">'
-    + '<filter id="quest-battle-fog-lit" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" '
-    + 'values=".8 0 0 0 0  0 .1 0 0 0  0 0 .1 0 0  0 0 0 1 0"/></filter></svg>');
-  // The page's style-src blocks a style attribute in markup; the object model is allowed.
-  battle.lastElementChild.style.position = 'absolute';
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const fogFilters = document.createElementNS(svgNamespace, 'svg');
+  fogFilters.setAttribute('width', '0');
+  fogFilters.setAttribute('height', '0');
+  fogFilters.setAttribute('aria-hidden', 'true');
+  fogFilters.style.position = 'absolute';
+  battle.append(fogFilters);
+  const fogTints = new WeakMap();
   let fogBackground;
+
+  function setFogColor(image, color) {
+    let tint = fogTints.get(image);
+    if (!tint) {
+      const filter = document.createElementNS(svgNamespace, 'filter');
+      const matrix = document.createElementNS(svgNamespace, 'feColorMatrix');
+      filter.id = `quest-battle-fog-tint-${++nextFogTintId}`;
+      filter.setAttribute('color-interpolation-filters', 'sRGB');
+      matrix.setAttribute('type', 'matrix');
+      filter.append(matrix);
+      fogFilters.append(filter);
+      tint = { filter, matrix };
+      fogTints.set(image, tint);
+      image.style.filter = `url(#${filter.id})`;
+    }
+    tint.color = color;
+    const [red, green, blue] = color;
+    tint.matrix.setAttribute('values', `${red} 0 0 0 0  0 ${green} 0 0 0  0 0 ${blue} 0 0  0 0 0 1 0`);
+  }
+
+  function fogColor(filter) {
+    const gray = filter.startsWith('brightness(') ? Number.parseFloat(filter.slice(11)) : 1;
+    return [gray, gray, gray];
+  }
 
   // StandChara keeps one _animeThread: each fog handler interrupts the tweens of the one before, where they stand.
   let fogTweens = [];
   function interruptFog() {
-    for (const { image, animation, timer, settle } of fogTweens) {
+    for (const { image, animation, paint, frame, settle } of fogTweens) {
       if (animation) {
+        paint?.();
         const { opacity, filter } = getComputedStyle(image);
         image.style.opacity = opacity;
         image.style.filter = filter;
         animation.cancel();
       }
-      clearTimeout(timer);
+      cancelAnimationFrame(frame);
       settle(false);
     }
     fogTweens = [];
@@ -3396,22 +3427,40 @@ async function renderBattleHud(battle, sourceAvatar, {
   function fogTone(images, tone, duration) {
     return Promise.all(images.map(image => new Promise(settle => {
       const from = { opacity: getComputedStyle(image).opacity, filter: image.style.filter || 'none' };
+      const tint = fogTints.get(image);
+      const colored = Boolean(tone.color || tint);
       const tween = { image, settle };
       const finish = () => {
+        cancelAnimationFrame(tween.frame);
         image.style.opacity = String(tone.opacity);
-        image.style.filter = tone.filter;
+        if (tone.color) setFogColor(image, tone.color);
+        else {
+          image.style.filter = tone.filter;
+          tint?.filter.remove();
+          fogTints.delete(image);
+        }
         fogTweens = fogTweens.filter(running => running !== tween);
         settle(true);
       };
       if (reduced() || signal.aborted) return finish();
       fogTweens.push(tween);
-      // A colour matrix has no in-between with a brightness: the red light switches when its tween would end.
-      if (tone.filter.startsWith('url(') || from.filter.startsWith('url(')) {
-        tween.timer = setTimeout(finish, duration);
-        return;
+      const frames = colored ? [{ opacity: from.opacity }, { opacity: tone.opacity }]
+        : [from, { opacity: tone.opacity, filter: tone.filter }];
+      tween.animation = image.animate(frames, { duration, easing: sineOut, fill: 'forwards' });
+      if (colored) {
+        // Flash tweens the RGB multipliers and opacity together. Use the animation's eased progress for both.
+        const first = tint?.color ?? fogColor(from.filter);
+        const last = tone.color ?? fogColor(tone.filter);
+        tween.paint = () => {
+          const progress = tween.animation.effect.getComputedTiming().progress ?? 0;
+          setFogColor(image, first.map((channel, index) => channel + (last[index] - channel) * progress));
+        };
+        const update = () => {
+          tween.paint();
+          tween.frame = requestAnimationFrame(update);
+        };
+        update();
       }
-      tween.animation = image.animate([from, { opacity: tone.opacity, filter: tone.filter }],
-        { duration, easing: sineOut, fill: 'forwards' });
       tween.animation.finished.then(() => { finish(); tween.animation.cancel(); }, () => {});
     }))).then(done => done.every(Boolean));
   }
