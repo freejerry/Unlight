@@ -296,6 +296,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   async function prepareButton(button, art, definition) {
     if (!definition.hoverOnly) button.setAttribute('aria-label', definition.label);
     button.dataset.shape = definition.shape ?? 'rect';
+    if (definition.handCursor) button.style.cursor = 'pointer';
     if (definition.clipPath) button.style.clipPath = definition.clipPath;
     place(button, definition.hit);
     place(art, definition.hit);

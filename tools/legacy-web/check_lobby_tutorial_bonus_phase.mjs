@@ -32,6 +32,7 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
     }
     set innerHTML(_) {
       this.refs = new Map(selectors.map(selector => [selector, new Node(selector)]));
+      this.refs.get('#onboarding-tutorial-continue').hidden = true;
       this.refs.get('#onboarding-tutorial-outer-next').nextElementSibling = new Node('outer-art');
     }
     querySelector(selector) { return this.refs.get(selector); }
@@ -205,6 +206,42 @@ test('Bonus clears persistent artwork on exit and starts a new clock on replay',
   await replay.stopAt(34);
   assert.equal(replay.active().firstElementChild.animation.currentTime, 0);
   replay.controller.abort();
+});
+
+test('Bonus enables each page after its cursor and keeps the final OK decorative', async () => {
+  const run = await mount();
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  const { button: early } = run.choice('early-continue');
+  const { button: decorative } = run.choice('decorative-ok');
+  assert.equal(early.events.click, undefined);
+  assert.equal(decorative.events.click, undefined);
+
+  for (const stop of [16, 34, 54, 73, 88, 115, 132, 145, 155, 174, 186, 199, 246, 261, 278, 293, 327, 344, 361, 390, 452, 463, 522]) {
+    const start = run.frame();
+    if (stop === 522) {
+      await run.stopAt(start, (512 - start) * 1000 / 24 + .1);
+      assert.equal(decorative.hidden, true);
+      await run.stopAt(start, (513 - start) * 1000 / 24 + .1);
+      assert.equal(decorative.hidden, false);
+    }
+    await run.stopAt(start, (stop - 1 - start) * 1000 / 24 + .1);
+    assert.equal(early.hidden, false);
+    assert.equal(next.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), start);
+    await run.stopAt(stop);
+    assert.equal(early.hidden, true);
+    assert.equal(next.hidden, false);
+    assert.equal(next.style.cursor, 'pointer');
+    await run.advance();
+  }
+
+  await run.stopAt(539);
+  assert.equal(decorative.hidden, false);
+  assert.equal(next.hidden, true);
+  assert.equal(run.outer.style.cursor, 'pointer');
+  run.outer.events.click();
+  assert.deepEqual(run.events, ['start', 'exit']);
 });
 
 test('Bonus keeps its still and ordinary holds when persistent animation cannot run', async () => {

@@ -45,6 +45,7 @@ FILMS = {
                   stops=(16, 34, 54, 73, 88, 115, 132, 145, 155, 174, 186, 199, 246, 261, 278,
                          293, 327, 344, 361, 390, 452, 463, 522, 539),
                   exit_id=16, exit_depth=66, pulse_id=10, continue_depth=72,
+                  continue_hit=[0, 0, 760.1, 680],
                   exit_before=(810.3, 49.35), exit_after=(704, 48), enter_frame=535,
                   fade=(51, 119, 188, 256), periods=BONUS_HOLD_PERIODS),
 }
@@ -53,6 +54,10 @@ CHANGE_GATE = (332, 195, 143, [396, 392, 151.95, 23.95])
 CHANGE_CLOSE = (174, 123, [591.45, 111.5, 25, 25])
 CHANGE_LEFT_OK = (166, 119, [212, 392, 151.95, 23.95])
 BONUS_OK = (170, 12, [583.05, 599.05, 159.95, 31.95])
+BONUS_OK_FIRST = 513
+# Reproduce the pointer boundary measured in the fixed original stage, independently of the artwork.
+BONUS_OK_HIT = [583, 599, 161, 33]
+BONUS_OK_CLIP = 'path("M 0.125 0.075 H 160.075 V 31.975 H 0.125 Z")'
 CHANGE_EXIT_RECORDS = tuple(bytes.fromhex(hex_record) for hex_record in (
     '01 08 00 02 00 00 04', '01 04 00 01 00 00 04',
     '0f 0a 00 04 00 15 92 2a 80 04', '01 0c 00 05 00 15 73 6c 00 04',
@@ -176,7 +181,8 @@ def page_control(rows, stop, film):
     (sx, sy), skew, (x, y) = row['matrix']
     if skew != (0, 0):
         raise ValueError(f'Unexpected original cue skew at frame {stop}')
-    return dict(control=dict(type='continue', depth=film['continue_depth'], hit=[0, 0, *MOVIE_STAGE]),
+    hit = film.get('continue_hit', [0, 0, *MOVIE_STAGE])
+    return dict(control=dict(type='continue', depth=film['continue_depth'], hit=hit),
                 cuePosition=[x / 20, y / 20, 32 * sx / 65536, 44 * sy / 65536], cueDepth=depth)
 
 
@@ -230,7 +236,7 @@ def button_definition(rows, authored, *, label=None, offset=(0, 0)):
     return definition | (dict(label=label) if label else dict(hoverOnly=True))
 
 
-def add_change_continue_hover(display, segments, buttons):
+def add_continue_hover(display, segments, buttons):
     for segment in segments:
         control = segment.get('control')
         if not control or control['type'] != 'continue':
@@ -238,11 +244,11 @@ def add_change_continue_hover(display, segments, buttons):
         frame = segment['stopFrame'] - 1
         # The transparent clic exists here before the stop adds its CLICK listener and page cue.
         if source_cue(display[frame]):
-            raise ValueError(f'Unexpected original Change cue before stop at frame {frame}')
+            raise ValueError(f'Unexpected original cue before stop at frame {frame}')
         authored = (CONTINUE_ID, control['depth'], control['hit'])
         buttons['early-continue'] = button_definition(display[frame], authored)
         control['handCursor'] = True
-        segment['choices'] = [dict(button='early-continue', fromFrame=frame, toFrame=frame)]
+        segment.setdefault('choices', []).append(dict(button='early-continue', fromFrame=frame, toFrame=frame))
 
 
 def stopped_choice(name, frame, definition, target=None):
@@ -452,14 +458,18 @@ def extract(source, ffdec, name, film, output, scratch):
     records, frame_ends = source_records(all_tags, film, name)
     stops = film['stops']
     enter = film['enter_frame']
-    early_frames = {stop - 1 for stop in stops[:-1] if stop != CHANGE_GATE[0]} if name == 'change' else set()
-    display = timeline(all_tags, set(stops) | early_frames | {1, enter - 1, *range(enter, enter + len(film['fade']))})
+    gate_frame, gate_symbol, gate_depth, _ = CHANGE_GATE
+    early_frames = {stop - 1 for stop in stops[:-1] if name != 'change' or stop != gate_frame}
+    outer_frames = {1, enter - 1, *range(enter, enter + len(film['fade']))}
+    bonus_frames = {BONUS_OK_FIRST} if name == 'bonus' else set()
+    display = timeline(all_tags, set(stops) | early_frames | outer_frames | bonus_frames)
     definitions = [(kind, data) for kind, data in records if kind not in DETACHED_TAGS]
     movie = scratch / f'{name}.swf'
     movie.write_bytes(export_swf(source, VIEWPORT, records, stops[-1]))
     button, cue, files = shared_controls(source, records, java, scratch, output, name, film)
     button, track = original_exit(display, film, button)
-    gate_frame, gate_symbol, gate_depth, _ = CHANGE_GATE
+    if name == 'bonus':
+        button['handCursor'] = True
     buttons = {}
     if name == 'change':
         publish = partial(publish_layer, output, files)
@@ -472,7 +482,10 @@ def extract(source, ffdec, name, film, output, scratch):
                                        | close_button_states(source, records[:frame_ends[gate_frame - 1]],
                                                              java, scratch, publish))
     else:
-        buttons['decorative-ok'] = button_definition(display[stops[-1]], BONUS_OK)
+        buttons['decorative-ok'] = button_definition(display[BONUS_OK_FIRST], BONUS_OK) | dict(
+            hit=BONUS_OK_HIT, clipPath=BONUS_OK_CLIP)
+        if display[BONUS_OK_FIRST][BONUS_OK[1]] != display[stops[-1]][BONUS_OK[1]]:
+            raise ValueError('Unexpected original Bonus OK placement at the ending')
     segments = []
     cache = {}
     start = 1
@@ -500,8 +513,10 @@ def extract(source, ffdec, name, film, output, scratch):
             segment.update(page_control(rows, stop, film))
         elif film['continue_depth'] in rows or source_cue(rows):
             raise ValueError(f'Unexpected continue after original terminal frame {stop}')
-        elif name == 'bonus':
-            segment['choices'] = [stopped_choice('decorative-ok', stop, buttons['decorative-ok'])]
+        if name == 'bonus' and stop >= BONUS_OK_FIRST:
+            # The decorative button stays in the movie below the final page control.
+            segment.setdefault('choices', []).append(dict(button='decorative-ok',
+                                                           fromFrame=max(start, BONUS_OK_FIRST), toFrame=stop))
         segment['still'] = compact_still(output, files, f'{name}-stop-{stop}.webp', still)
         moving = {depth: row for depth, row in sorted(rows.items()) if row['symbol'] in film['periods']}
         if moving:
@@ -512,8 +527,7 @@ def extract(source, ffdec, name, film, output, scratch):
         segments.append(segment)
         print(f'{name} frames {start}–{stop}, {count} encoded', flush=True)
         start = stop + 1
-    if name == 'change':
-        add_change_continue_hover(display, segments, buttons)
+    add_continue_hover(display, segments, buttons)
     topic = film['topic']
     manifest = dict(source=f'public/image/tutorial/tut_{name}_ch.swf', sourceSha256=film['digest'],
                     rendererSha256=FFDEC_SHA256, stage=STAGE, movieStage=MOVIE_STAGE,

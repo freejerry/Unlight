@@ -63,7 +63,8 @@
         "width": 81,
         "height": 81
       }
-    }
+    },
+    "handCursor": true
   },
   "outerPositions": [
     {
@@ -137,9 +138,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -154,7 +156,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 15,
+          "toFrame": 15
+        }
+      ]
     },
     {
       "startFrame": 17,
@@ -172,9 +181,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -212,6 +222,13 @@
           "y": 41,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 33,
+          "toFrame": 33
+        }
       ]
     },
     {
@@ -230,9 +247,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -270,6 +288,13 @@
           "y": 41,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 53,
+          "toFrame": 53
+        }
       ]
     },
     {
@@ -288,9 +313,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -328,6 +354,13 @@
           "y": 41,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 72,
+          "toFrame": 72
+        }
       ]
     },
     {
@@ -346,9 +379,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -386,6 +420,13 @@
           "y": 304,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 87,
+          "toFrame": 87
+        }
       ]
     },
     {
@@ -404,9 +445,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -444,6 +486,13 @@
           "y": 128,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 114,
+          "toFrame": 114
+        }
       ]
     },
     {
@@ -462,9 +511,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -502,6 +552,13 @@
           "y": 440,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 131,
+          "toFrame": 131
+        }
       ]
     },
     {
@@ -520,9 +577,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -586,6 +644,13 @@
           "y": 128,
           "depth": 55
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 144,
+          "toFrame": 144
+        }
       ]
     },
     {
@@ -604,9 +669,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -644,6 +710,13 @@
           "y": 144,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 154,
+          "toFrame": 154
+        }
       ]
     },
     {
@@ -662,9 +735,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -702,6 +776,13 @@
           "y": 18,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 173,
+          "toFrame": 173
+        }
       ]
     },
     {
@@ -720,9 +801,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -737,7 +819,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 185,
+          "toFrame": 185
+        }
+      ]
     },
     {
       "startFrame": 187,
@@ -755,9 +844,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -795,6 +885,13 @@
           "y": 211,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 198,
+          "toFrame": 198
+        }
       ]
     },
     {
@@ -813,9 +910,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -830,7 +928,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 245,
+          "toFrame": 245
+        }
+      ]
     },
     {
       "startFrame": 247,
@@ -848,9 +953,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -888,6 +994,13 @@
           "y": 144,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 260,
+          "toFrame": 260
+        }
       ]
     },
     {
@@ -906,9 +1019,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -923,7 +1037,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 277,
+          "toFrame": 277
+        }
+      ]
     },
     {
       "startFrame": 279,
@@ -941,9 +1062,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -981,6 +1103,13 @@
           "y": 67,
           "depth": 49
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 292,
+          "toFrame": 292
+        }
       ]
     },
     {
@@ -999,9 +1128,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1016,7 +1146,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 326,
+          "toFrame": 326
+        }
+      ]
     },
     {
       "startFrame": 328,
@@ -1034,9 +1171,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1074,6 +1212,13 @@
           "y": 128,
           "depth": 40
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 343,
+          "toFrame": 343
+        }
       ]
     },
     {
@@ -1092,9 +1237,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1132,6 +1278,13 @@
           "y": 128,
           "depth": 40
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 360,
+          "toFrame": 360
+        }
       ]
     },
     {
@@ -1150,9 +1303,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1167,7 +1321,14 @@
         "y": 0,
         "width": 780,
         "height": 680
-      }
+      },
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 389,
+          "toFrame": 389
+        }
+      ]
     },
     {
       "startFrame": 391,
@@ -1185,9 +1346,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1225,6 +1387,13 @@
           "y": 335,
           "depth": 32
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 451,
+          "toFrame": 451
+        }
       ]
     },
     {
@@ -1243,9 +1412,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1283,6 +1453,13 @@
           "y": 128,
           "depth": 40
         }
+      ],
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 462,
+          "toFrame": 462
+        }
       ]
     },
     {
@@ -1301,9 +1478,10 @@
         "hit": [
           0,
           0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1312,6 +1490,18 @@
         44.05035400390625
       ],
       "cueDepth": 47,
+      "choices": [
+        {
+          "button": "decorative-ok",
+          "fromFrame": 513,
+          "toFrame": 522
+        },
+        {
+          "button": "early-continue",
+          "fromFrame": 521,
+          "toFrame": 521
+        }
+      ],
       "still": {
         "file": "bonus-stop-522.webp",
         "x": 0,
@@ -1356,9 +1546,8 @@
       "choices": [
         {
           "button": "decorative-ok",
-          "fromFrame": 539,
-          "stoppedOnly": true,
-          "depth": 12
+          "fromFrame": 523,
+          "toFrame": 539
         }
       ],
       "still": {
@@ -1464,12 +1653,23 @@
   "buttons": {
     "decorative-ok": {
       "hit": [
-        583.05,
-        599.05,
-        159.95,
-        31.95
+        583,
+        599,
+        161,
+        33
       ],
       "depth": 12,
+      "hoverOnly": true,
+      "clipPath": "path(\"M 0.125 0.075 H 160.075 V 31.975 H 0.125 Z\")"
+    },
+    "early-continue": {
+      "hit": [
+        0,
+        0,
+        760.1,
+        680
+      ],
+      "depth": 72,
       "hoverOnly": true
     }
   },
