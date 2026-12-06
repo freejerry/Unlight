@@ -38,6 +38,10 @@
 
 提交前核對暫存差異。客戶端移植用 `git diff --exit-code 015d92e -- app/server` 核對 Ruby 原版程式。交付時列出提交雜湊及所在分支。推送完成後以 `git ls-remote` 核對遠端指向，再附 GitHub 提交連結。提供試玩或介面操作指引時，以已核實的網址、可達入口及目前介面文字為準。 [歷史提交與回歸檢驗](sop-audit.md)
 
+## PR #1 驗收腳本複查
+
+PR #1 的四項涵蓋卡面插圖路徑、武器合成後的 Binder 順位、大廳素材與入口、五材料色階。修正在 `c77b34c`，館舍腳本的入口滑鼠移出在 `cb91293`。以 `958a4c5` 的六支已提交腳本，搭配原版 Ruby `015d92e` 和 Chromium 156.0.8078.79 實跑，六支均成功。PR 已關閉、未合併，其 head 僅新增舊追蹤文件。 [逐項驗收及重跑方式](/workspace/shared/unlight-web-port/flash-parity/pr1-qa/recheck-958a4c5/README.md) · [PR #1](https://github.com/freejerry/Unlight/pull/1)
+
 ## 直接重播指定戰鬥狀態
 
 已知重現條件的戰鬥問題，先由隔離的原版 Ruby 模型產生可重複的正例與對照封包。瀏覽器測例以測試專用的代用傳輸取代連線，直接掛載正式戰鬥舞台及正式協定處理器。測例對照送出的指令位元組，可以暫停在指定的原版回覆，檢查回覆前後的渲染、操作和時序。整段重播不需要登入或搜尋任務，便於核對單一差異。新協定、新場景入口與有寫入的功能另外使用隔離 Ruby 確認。 [原版測例擷取](../../../tools/legacy-server/capture_quest_jaime.py) · [瀏覽器重播](../../../tools/legacy-web/check_battle_fixture.py)
