@@ -95,6 +95,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 相容 SWF 對照須另標明同一台機器目前的 `Unlight-local-runtime.swf` 為 `263647832e0132f07a17f1d547913dab8c45a26ffff2b9ceace6fd428c8103b9`，與 `602db88d` 歷史畫面來源不同。原版 SWF 的完整 SHA 為 `2a375905f3effc06476cd99f578f48d3040a2e9eecbbc6cfd33ce5d5f34ddc44`。素材版本 `0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e`。原版首戰可在新副本的 `--playtest-user` 加 `--playtest-first-quest`，兩端配對可用相同 `--news` 檔案。固定標題預設三則斷言需保留預設 XML。 [SWF 建置版本](../../../tools/legacy-build/README.md) · [原版量測、首戰及相容版設定](../../../tools/legacy-web/README.md)
 
+若用稀疏 checkout 跑登入及建角驗收，先核對閘道提供 `source-login/regist-art` 清單內的序章 WebP。首段讀取或解碼失敗時，遊戲會提前進入名稱頁；此時驗收等待序章的步驟會逾時。完整資源的隔離閘道已核對清單內 82 個檔案的 HTTP 與雜湊，以及八段序章的解碼。 [預檢重跑與實測](/workspace/shared/unlight-web-port/flash-parity/pr1-qa/recheck-12ce402f/prestory-gateway-ffeab94a.txt)
+
 ### 重跑大廳 AP 懸停與到期
 
 在新的隔離 Ruby 副本以 `--playtest-user apqa --playtest-first-quest` 準備角色，確認起始 AP 為 `4/5`。將該測試帳號的密碼置於只有擁有者可讀的檔案，再啟動上例的新版 gateway。測例使用原版回復間隔，以 Ruby 模型調整測試角色的起算時間，再接收實際的分鐘和秒數回覆。原版服裝資料會把間隔限制在 1,800 秒以內，小時格式依 ActionScript 保留。測例只接受 `run.py` 建立的隔離資料目錄。[隔離測例](../../../tools/legacy-web/check_source_lobby.py)
