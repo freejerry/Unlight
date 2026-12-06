@@ -156,7 +156,9 @@
 
 夢幻曲之門（#22）依原版 Quest SC28 將一般地區達成數加 10，收到 SC127 才確認消耗同一實體道具。新版連 Rust 在黑森林的「紫色泥沼澤2」走過首格後使用，原始值 2→12，進度條原位更新為 8/8。保留同一區域、任務詳情、牌組、傷勢及接續路線；畫面完成提示後滑閉道具窗。達到門檻再用時，保留庫存與道具窗。舊區域維持隱藏當前攻略地區的量表。 [正式入口畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-traumerei-door-parity/native-traumerei-progress.jpg) · [Ruby、Rust 與新版封包記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-traumerei-door-parity/README.md)
 
-#18–20 在原版回傳靜默並保留庫存。討魔的證明（#23）與妖魔的指南針（#24）已有 Ruby／Rust 真實驗收。前者歸零達成數並提高旗標，驗證由魔女山谷開出隱者之道；後者在同一個 Quest 連線的合法地區取得實體任務「矮人的宴會」，實際確認並開始。這些分支尚待接入前端。 [兩版封包及存檔記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
+討魔的證明（#23）依原版 Quest SC28 將地區達成數歸零，再以 SC26 提高旗標，收到 SC127 才扣除指定實體。新版連 Rust 分別從較早的區域與打開「紫色泥沼澤2」詳情時用道具，切到各自最新解鎖的地標，並保留進行中的任務、傷勢、棋子和路線。詳情開啟時世界底圖重繪成正常亮度，進度條保留暗色。旗標 36 之後使用靜默保留庫存；教學地圖回覆「警告／此地圖無法使用」。詳情背後重新出現的世界熱區仍待原版實機核對。 [階段畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/native-region-unlock.jpg) · [兩版及新版封包記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
+
+#18–20 在原版回傳靜默並保留庫存。妖魔的指南針（#24）在 Ruby 與 Rust 的隱者之道已驗收原版門檻、取得實體任務「矮人的宴會」並在同一條 Quest 連線實際確認及開始。取得任務時原版同時有使用提示與取得確認窗，這些道具仍待接入前端。 [原版與 Rust 封包及存檔記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
 
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 

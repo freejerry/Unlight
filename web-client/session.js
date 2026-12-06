@@ -339,7 +339,10 @@ const QUEST_FIRST_AID = new Map([[13, 1], [14, 3], [15, 5], [16, 10], [17, null]
 const QUEST_RESTART_DOOR = 21;
 const QUEST_CLEAR_COUNT_DOOR = 22;
 const QUEST_CLEAR_COUNT_DOOR_INCREASE = 10;
+const QUEST_REGION_UNLOCK_ITEM = 23;
 const QUEST_ITEM_MISSING = 72;
+const QUEST_ITEM_UNABLE_MAP = 74;
+const FIRST_TUTORIAL_QUEST_MAP = 2008;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
 const FIRST_TUTORIAL_SEARCH_MAP = 2009;
@@ -10555,7 +10558,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open' || scene.itemFenceUncertain || !initialData
         || avatarItemStatus !== 'ready' || item?.state !== 0) return false;
     const active = activeSceneAdventure(scene);
-    if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR || item.itemId === QUEST_CLEAR_COUNT_DOOR) {
+    if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR
+        || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10783,54 +10787,87 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  async function useQuestClearCountDoor(scene, socket, signal, inventoryId, mapIndex) {
-    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== QUEST_CLEAR_COUNT_DOOR) {
+  async function useQuestWorldProgressItem(scene, socket, signal, inventoryId, itemId, mapIndex) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== itemId) {
       throw new SessionError('quest-item-unavailable');
     }
-    // SC28 belongs to ordinary world progression, even when another map is displayed.
+    const unlock = itemId === QUEST_REGION_UNLOCK_ITEM;
     const before = questData.questClearNum;
+    const beforeFlag = questData.questFlag;
+    const unavailableMap = mapIndex >= FIRST_TUTORIAL_QUEST_MAP;
+    const canUnlock = !unavailableMap && Number.isInteger(beforeFlag) && beforeFlag >= 0 && beforeFlag < MAX_QUEST_MAP_ID;
+    const expectedCount = unlock ? 0 : before + QUEST_CLEAR_COUNT_DOOR_INCREASE;
     let clearCount = null;
+    let newFlag = null;
     let dispatched = false;
     let fenced = false;
     let consumed = false;
     let invalid = false;
     let rejection = null;
-    const unsubscribe = socket.observeOperation([QUEST_MAP_CLEAR_COUNT_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY],
-      (reply) => {
-        try {
-          if (consumed || rejection !== null) throw new SessionError('protocol');
-          if (reply.command === QUEST_MAP_CLEAR_COUNT_REPLY) {
+    const replies = [QUEST_MAP_CLEAR_COUNT_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY];
+    if (unlock) replies.push(QUEST_MAP_FLAG_REPLY);
+    const effectConfirmed = () => clearCount !== null && (!unlock || newFlag !== null);
+    const unsubscribe = socket.observeOperation(replies, (reply) => {
+      try {
+        if (consumed || rejection !== null) throw new SessionError('protocol');
+        switch (reply.command) {
+          case QUEST_MAP_CLEAR_COUNT_REPLY: {
             const { value } = readQuestSettlementValueReply(reply);
-            if (clearCount !== null || !Number.isInteger(before) || value !== before + QUEST_CLEAR_COUNT_DOOR_INCREASE) {
+            if (clearCount !== null || !Number.isInteger(before) || value !== expectedCount || (unlock && !canUnlock)) {
               throw new SessionError('protocol');
             }
             clearCount = value;
-            questData.questClearNum = value;
+            if (!unlock) {
+              questData.questClearNum = value;
+              publishQuestScene(scene);
+            }
+            break;
+          }
+          case QUEST_MAP_FLAG_REPLY: {
+            const { value } = readQuestSettlementValueReply(reply);
+            if (invalid || !canUnlock || clearCount !== 0 || newFlag !== null || value !== beforeFlag + 1) {
+              throw new SessionError('protocol');
+            }
+            newFlag = value;
+            // Publish the paired world update after the flag arrives.
+            questData.questClearNum = clearCount;
+            questData.questFlag = value;
             publishQuestScene(scene);
-          } else if (reply.command === QUEST_ITEM_CONSUMED_REPLY) {
+            break;
+          }
+          case QUEST_ITEM_CONSUMED_REPLY:
             if (readQuestItemReply(reply).inventoryId !== inventoryId) throw new SessionError('protocol');
             consumed = true;
-            if (clearCount === null) invalid = true;
+            if (!effectConfirmed()) invalid = true;
             removeAvatarItem(inventoryId);
-          } else {
+            break;
+          case QUEST_ERROR_REPLY:
             if (clearCount !== null) throw new SessionError('protocol');
             rejection = readQuestErrorReply(reply);
-            if (rejection !== QUEST_ITEM_MISSING) throw new SessionError('protocol');
-          }
-        } catch {
-          invalid = true;
+            if (rejection !== QUEST_ITEM_MISSING && !(unlock && unavailableMap && rejection === QUEST_ITEM_UNABLE_MAP)) {
+              throw new SessionError('protocol');
+            }
+            break;
         }
-      });
+      } catch {
+        invalid = true;
+      }
+    });
     try {
       signal.throwIfAborted();
       socket.send(QUEST_ITEM_USE_REQUEST, [inventoryId, mapIndex]);
       dispatched = true;
       await finishQuestObservation(socket, signal, unsubscribe);
       fenced = true;
-      if (invalid || (clearCount !== null) !== consumed) throw new SessionError('protocol');
+      if (invalid || effectConfirmed() !== consumed || (unlock && clearCount !== null && newFlag === null)) {
+        throw new SessionError('protocol');
+      }
       if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
-      // At the map threshold or with no next region, the original restores the item silently.
-      return consumed ? Object.freeze({ inventoryId, itemId: QUEST_CLEAR_COUNT_DOOR, questClearNum: clearCount }) : null;
+      if (!consumed) {
+        if (unlock && (canUnlock || unavailableMap)) throw new SessionError('protocol');
+        return null;
+      }
+      return Object.freeze({ inventoryId, itemId, questClearNum: clearCount, ...(unlock ? { questFlag: newFlag } : {}) });
     } catch (error) {
       if (!dispatched || error.kind === 'quest-item-rejected') throw error;
       if (!fenced) scene.itemFenceUncertain = true;
@@ -10871,9 +10908,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestRestartDoor(scene, socket, questSignal, inventoryId, mapIndex));
     }
-    if (itemId === QUEST_CLEAR_COUNT_DOOR) {
+    if (itemId === QUEST_CLEAR_COUNT_DOOR || itemId === QUEST_REGION_UNLOCK_ITEM) {
       return runQuestSceneOperation(scene, 'use-item', signal,
-        (socket, questSignal) => useQuestClearCountDoor(scene, socket, questSignal, inventoryId, mapIndex));
+        (socket, questSignal) => useQuestWorldProgressItem(scene, socket, questSignal, inventoryId, itemId, mapIndex));
     }
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;

@@ -64,7 +64,7 @@ function useBody(inventoryId) {
 
 async function openScene(t, {
   itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
-  questFlag = 4, questClearNum, heartbeat = false,
+  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false,
 } = {}) {
   let quest;
   let pulse;
@@ -112,7 +112,8 @@ async function openScene(t, {
           break;
         case 1:
           assert.deepEqual(bytes, encodeCommand(1, ['yes, ok.', '7318'], KEY));
-          this.receive(CERTIFICATE, ACTION_COUNT, start || worldMap ? FOUND_Q32 : ACTIVE_Q32,
+          this.receive(CERTIFICATE, ACTION_COUNT,
+            ...(emptyQuestInventory ? [] : [start || worldMap ? FOUND_Q32 : ACTIVE_Q32]),
             ...(twoDecks ? [SECOND_ACTIVE] : []), ...(itemId === 21 ? [OTHER_UNSTARTED_Q32] : []));
           break;
         case 2:
@@ -163,7 +164,7 @@ async function openScene(t, {
     cards: [10, 21, 31].map((cardId, position) => ({ cardId, position, inventoryId: position + 30 })),
   };
   const otherDeck = { ...deck, index: 2, name: 'Deck 2', status: twoDecks ? 1 : 0 };
-  const rows = [{ inventoryId: 71, questId: 32, status: start || worldMap ? 1 : 2 }];
+  const rows = emptyQuestInventory ? [] : [{ inventoryId: 71, questId: 32, status: start || worldMap ? 1 : 2 }];
   if (twoDecks) rows.push({ inventoryId: 72, questId: 32, status: 2 });
   const items = [{ inventoryId, itemId, state: 0 }];
   if (itemId === 21) {
@@ -171,6 +172,8 @@ async function openScene(t, {
     items.push({ inventoryId: 122, itemId: 21, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else if (itemId === 22) {
     items.push({ inventoryId: 125, itemId: 22, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
+  } else if (itemId === 23) {
+    items.push({ inventoryId: 132, itemId: 23, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else items.push({ inventoryId: 95, itemId: 17, state: 0 });
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
@@ -651,6 +654,123 @@ test('Traumerei Door requires exact ordered replies and rejects the original SC2
       assert.equal(scene.snapshot.questFlag, 3);
       assert.equal(scene.canUseAvatarItem(124), Boolean(error));
       assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 125] : [81, 124, 125]);
+    });
+  }
+});
+
+// Stock Ruby and Rust quest-region-unlock-boss-parity/expected.json, item #23.
+const PALADIN_CLEAR = '001c00000000';
+const PALADIN_UNLOCK_TWO = '001a00000001';
+const PALADIN_CONSUME = '007f00000080';
+
+test('Paladin Testament rejects the tutorial map and uses the same physical copy on the ordinary map', async (t) => {
+  const { scene, session, writes, receive } = await openScene(t, {
+    worldMap: true, emptyQuestInventory: true, itemId: 23, inventoryId: 128, questFlag: 0, questClearNum: 2,
+  });
+  const tutorial = scene.useAvatarItem(128, { mapIndex: 2008 });
+  const rejected = assert.rejects(tutorial, { kind: 'quest-item-rejected', code: 74 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['000700000080000007d8', PONG]);
+  receive('001d0000004a', PONG);
+  await rejected;
+  assert.equal(scene.canUseAvatarItem(128), true);
+  assert.equal(scene.snapshot.questFlag, 0);
+  assert.equal(scene.snapshot.questClearNum, 2);
+
+  const ordinary = scene.useAvatarItem(128, { mapIndex: 1 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008000000001', PONG]);
+  receive(PALADIN_CLEAR);
+  await tick();
+  assert.equal(scene.snapshot.questFlag, 0);
+  assert.equal(scene.snapshot.questClearNum, 2);
+  receive(PALADIN_UNLOCK_TWO);
+  await tick();
+  assert.equal(scene.snapshot.questFlag, 1);
+  assert.equal(scene.snapshot.questClearNum, 0);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 128, 132]);
+  receive(PALADIN_CONSUME, PONG);
+  assert.deepEqual(await ordinary, { inventoryId: 128, itemId: 23, questClearNum: 0, questFlag: 1 });
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 132]);
+  assert.equal(scene.snapshot.adventure, null);
+  assert.deepEqual(scene.snapshot.rows, []);
+  assert.equal((await session.readQuestInventory()).questFlag, 1);
+});
+
+test('Paladin Testament keeps active Q32 terrain, wounds, deck and AP when the ordinary region changes', async (t) => {
+  installQ32Route(t);
+  const { scene, session, receive, writes } = await openScene(t, {
+    start: true, route: true, itemId: 23, inventoryId: 128, questFlag: 3, questClearNum: 2,
+  });
+  await scene.enterLand(1);
+  await scene.confirmTerrainReward();
+  const herb = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await herb;
+  const { adventure, selectedDeck, questDeckWounds, rows, energy } = scene.snapshot;
+  assert.deepEqual(adventure.damage, [11, 3, 0]);
+  const use = scene.useAvatarItem(128, { mapIndex: 4 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008000000004', PONG]);
+  receive(PALADIN_CLEAR, '001a00000004', PALADIN_CONSUME, PONG);
+  assert.equal((await use).questFlag, 4);
+  assert.equal(scene.snapshot.questClearNum, 0);
+  assert.equal(scene.snapshot.questFlag, 4);
+  assert.deepEqual(scene.snapshot.adventure, adventure);
+  assert.deepEqual(scene.snapshot.questDeckWounds, questDeckWounds);
+  assert.deepEqual(scene.snapshot.rows, rows);
+  assert.equal(scene.snapshot.selectedDeck, selectedDeck);
+  assert.equal(scene.snapshot.energy, energy);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [132]);
+});
+
+test('Paladin Testament advances from flag 35 to 36 and stays usable with a silent no-op at 36', async (t) => {
+  const { scene, session, receive, writes } = await openScene(t, {
+    worldMap: true, emptyQuestInventory: true, itemId: 23, inventoryId: 131, questFlag: 35, questClearNum: 2,
+  });
+  const last = scene.useAvatarItem(131, { mapIndex: 36 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008300000024', PONG]);
+  receive(PALADIN_CLEAR, '001a00000024', '007f00000083', PONG);
+  assert.deepEqual(await last, { inventoryId: 131, itemId: 23, questClearNum: 0, questFlag: 36 });
+  const full = scene.useAvatarItem(132, { mapIndex: 36 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008400000024', PONG]);
+  receive(PONG);
+  assert.equal(await full, null);
+  assert.equal(scene.canUseAvatarItem(132), true);
+  assert.equal(scene.snapshot.questFlag, 36);
+  assert.equal(scene.snapshot.questClearNum, 0);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 132]);
+});
+
+test('Paladin Testament validates both ordered world replies and the physical consumption', async (t) => {
+  for (const [name, frames, pairConfirmed, consumed, error] of [
+    ['missing SC28', [PALADIN_UNLOCK_TWO, PALADIN_CONSUME], false, true],
+    ['missing SC26', [PALADIN_CLEAR, PALADIN_CONSUME], false, true],
+    ['wrong count', ['001c00000001', PALADIN_UNLOCK_TWO, PALADIN_CONSUME], false, true],
+    ['wrong flag', [PALADIN_CLEAR, '001a00000002', PALADIN_CONSUME], false, true],
+    ['wrong physical copy', [PALADIN_CLEAR, PALADIN_UNLOCK_TWO, '007f00000084'], true, false],
+    ['reordered world replies', [PALADIN_UNLOCK_TWO, PALADIN_CLEAR, PALADIN_CONSUME], false, true],
+    ['duplicate count', [PALADIN_CLEAR, PALADIN_CLEAR, PALADIN_UNLOCK_TWO, PALADIN_CONSUME], false, true],
+    ['missing consumption', [PALADIN_CLEAR, PALADIN_UNLOCK_TWO], true, false],
+    ['Pong alone on an eligible ordinary map', [], false, false],
+    ['stock missing inventory rejection', ['001d00000048'], false, false, { kind: 'quest-item-rejected', code: 72 }],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive } = await openScene(t, {
+        worldMap: true, emptyQuestInventory: true, itemId: 23, inventoryId: 128, questFlag: 0, questClearNum: 2,
+      });
+      const use = scene.useAvatarItem(128, { mapIndex: 1 });
+      const rejected = assert.rejects(use, error ?? { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.equal(scene.snapshot.questFlag, pairConfirmed ? 1 : 0);
+      assert.equal(scene.snapshot.questClearNum, pairConfirmed ? 0 : 2);
+      assert.equal(scene.canUseAvatarItem(128), Boolean(error));
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 132] : [81, 128, 132]);
     });
   }
 });

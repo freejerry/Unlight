@@ -46,6 +46,10 @@ const questRejections = new Map([
   [42, '此牌組已在任務中'],
   [43, '無法進入此地區'],
 ]);
+const questItemRejections = new Map([
+  [72, '道具不存在'],
+  [74, '此地圖無法使用'],
+]);
 
 const layout = `
   <section id="quest-map-view" class="source-quest-map" aria-labelledby="quest-map-title">
@@ -590,6 +594,7 @@ function setupQuestDetails(view, {
     rendered = undefined;
     detail.hidden = copy.hidden = true;
     world.inert = false;
+    world.removeAttribute('data-flag-redraw');
     picker.hidden = false;
     delete view.dataset.detailOpen;
     delete detail.dataset.inventoryId;
@@ -1152,6 +1157,7 @@ function setupQuestDetails(view, {
       const row = rows.find(item => item.inventoryId === id);
       if (!row || !detailStatuses.has(row.status) || row.questId <= 0 || adventure || starting) return;
       get(`#quest-map-inventory > li[data-inventory-id="${selectedId}"] .quest-map-row-open`)?.removeAttribute('aria-current');
+      if (selectedId !== id) world.removeAttribute('data-flag-redraw');
       selectedId = id;
       get(`#quest-map-inventory > li[data-inventory-id="${id}"] .quest-map-row-open`)?.setAttribute('aria-current', 'true');
       detail.hidden = copy.hidden = false;
@@ -1473,6 +1479,10 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   search.scene?.subscribe?.(next => {
     if (!Object.hasOwn(next, 'questFlag')) return;
     if (next.questFlag !== current.questFlag || next.tutorialQuestFlag !== current.tutorialQuestFlag) {
+      if (next.questFlag !== current.questFlag) {
+        // QuestWorldMap replaces the ordinary art at default brightness, while the gauge keeps its own fade.
+        world.toggleAttribute('data-flag-redraw', view.hasAttribute('data-detail-open'));
+      }
       void updateRegions(next);
       return;
     }
@@ -1870,8 +1880,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
         }
         return receipt;
       } catch (error) {
-        if (error?.kind === 'quest-item-rejected' && error.code === 72) {
-          onAlert?.('quest-item-rejected', '道具不存在', focus);
+        if (error?.kind === 'quest-item-rejected' && questItemRejections.has(error.code)) {
+          onAlert?.('quest-item-rejected', questItemRejections.get(error.code), focus);
         }
         throw error;
       }
