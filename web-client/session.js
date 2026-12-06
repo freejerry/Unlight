@@ -7356,11 +7356,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } catch {
       return; // A malformed chat line cannot change the Match state.
     }
-    // MessageLog.setMessageNormal drops Channel and Duel lines whose speaker is in FriendLink's block names.
+    // MessageLog.setMessageNormal drops blocked speakers before writing either Chat or All.
     const shown = message.text.replace('_rename', '');
-    if (message.kind !== 'all' && entry.chatBlockNames.has(shown.substring(0, shown.indexOf(':')))) return;
-    for (const { listener } of [...entry.chatSubscriptions]) {
-      try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
+    const speaker = shown.substring(0, shown.indexOf(':'));
+    if (message.kind === 'all' || !entry.chatBlockNames.has(speaker)) {
+      for (const { listener } of [...entry.chatSubscriptions]) {
+        try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
+      }
+    }
+    // ChatCtrl.setDuelChatMessage signals ChatTalk even if MessageLog dropped the line.
+    if (message.kind === 'duel') {
+      for (const { listener } of [...entry.chatTalkSubscriptions]) {
+        try { listener(shown); } catch { /* A view error cannot change the chat socket. */ }
+      }
     }
   }
 
@@ -7401,9 +7409,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   // Game ChatArea.init leaves every chat channel and its final returns to channel A (ChatCtrl.currentChannel stays).
   function matchDuelChat(entry, opening) {
-    const { opponentPlayerId, opponentName } = opening;
+    const { opponentPlayerId } = opening;
+    const opponentName = opening.opponentName.replace('_rename', '');
     return Object.freeze({
-      opponentName: opponentName.replace('_rename', ''),
+      opponentName,
       enter: () => sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0),
       leave() {
         const joined = selectMatchChatChannel(entry, 0);
@@ -7411,6 +7420,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         return joined;
       },
       send: (text) => sendMatchChat(entry, MATCH_CHAT_DUEL_REQUEST, text, opponentPlayerId),
+      subscribeTalk(listener, { signal } = {}) {
+        if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
+        return subscribeSessionValue(entry.chatTalkSubscriptions, shown => {
+          if (shown.startsWith(`${opponentName}:`)) listener();
+        }, signal);
+      },
       subscribe(listener, { signal } = {}) {
         if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
         return subscribeSessionValue(entry.chatSubscriptions, listener, signal);
@@ -7463,6 +7478,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     entry.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
     for (const subscription of entry.roomSubscriptions) subscription.unsubscribe();
     for (const subscription of entry.chatSubscriptions) subscription.unsubscribe();
+    for (const subscription of entry.chatTalkSubscriptions) subscription.unsubscribe();
     entry.closing = Promise.allSettled(entry.peers.map(({ socket }) => socket.close())).then(() => {
       if (matchEntry === entry) matchEntry = undefined;
       entry.resolveClosed(reason);
@@ -7478,7 +7494,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     auth.assertOpen();
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
       rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map(),
-      chatSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Set() };
+      chatSubscriptions: new Set(), chatTalkSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Set() };
     entry.round = createMatchDuelRound(entry);
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     void closed.then(() => {

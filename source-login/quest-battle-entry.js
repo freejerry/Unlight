@@ -2019,11 +2019,9 @@ function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
     // A spectator's Chat tab holds WATCH_LOG instead: audience lines, yellow as well, without ChatTalk.
     if (message.kind === (chat.audience ? 'audience' : 'duel')) {
       gameLog.appendChat(message.text);
-      if (chat.audience) return;
-      // ChatCtrl.setDuelChatMessage flashes ChatTalk when the line starts with the opponent's name.
-      if (message.text.replace('_rename', '').startsWith(`${chat.opponentName}:`)) onTalk?.();
     } else gameLog.appendAll(message.text);
   }, { signal });
+  if (onTalk) chat.subscribeTalk(onTalk, { signal });
   chat.enter();
   signal?.addEventListener('abort', () => chat.leave(), { once: true });
   return input;

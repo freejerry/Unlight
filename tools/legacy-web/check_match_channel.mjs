@@ -656,6 +656,63 @@ test('verified normal duel attaches play to the authenticated Game peer and wait
   assert.deepEqual(retained, []);
 });
 
+test('blocked Game opponent still triggers only the text-free stage cue', async (t) => {
+  const { session, peers } = authenticatedMatch(t);
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const created = await session.createMatchRoom({ name: '房間驗收', stage: 1, rule: 0 });
+  const own = [...CURRENT_PLAYER.slice(0, 7), 21, -1, -1];
+  const foe = [...OTHER_HOST.slice(0, 7), 1, -1, -1];
+  const full = [created.id, created.name, created.stage, created.rule, ...own, ...foe].join(',');
+  const [match, game, chat] = peers;
+  match.receive(reply(6, string(full)), reply(11, string(ROOM_ID)));
+  await entry.duel;
+  game.receive(...gameOpeningReplies(21, 1));
+  const { play, opening } = await entry.gameOpening;
+  const texts = [];
+  const channelTexts = [];
+  const talks = [];
+  const view = new AbortController();
+  play.chat.subscribe(message => texts.push(message));
+  entry.subscribeChat(message => channelTexts.push(message));
+  play.chat.subscribeTalk?.((...args) => talks.push(args), { signal: view.signal });
+  entry.setChatBlockNames([opening.opponentName, '其他玩家']);
+
+  // Plain receive bodies from pinned Ruby ChatController and its generated command serializer.
+  const sourceFrames = [
+    '00040000000300000019e688bfe4b8bbe9a997e694b63a424c4f434b45442d4455454c',
+    '0005000000000000001ce688bfe4b8bbe9a997e694b63a424c4f434b45442d4348414e4e454c',
+    '0006000000000000001ae688bfe4b8bbe9a997e694b63a424c4f434b45442d5741544348',
+    '00040000000400000020e585b6e4bb96e78ea9e5aeb63a424c4f434b45442d4e4f4e4f50504f4e454e54',
+    '00040000000200000015e9a4a8e8888de9a997e694b63a4f574e2d4543484f',
+    '000300000013e688bfe4b8bbe9a997e694b63a474c4f42414c00000000',
+    '0005000000000000000ee69781e4baba3a4348414e4e454c',
+    '0006000000000000000fe69781e4baba3a41554449454e4345',
+    '00040000000300000019e688bfe4b8bbe9a997e694b63a56495349424c452d4455454c',
+    '00040000000300000017e688bfe4b8bbe9a997e694b63a41465445522d56494557',
+  ].map(hex => Buffer.from(hex, 'hex'));
+  chat.receive(...sourceFrames.slice(0, 8));
+  await tick();
+  const visible = [
+    ['duel', '館舍驗收:OWN-ECHO'], ['all', '房主驗收:GLOBAL'],
+    ['channel', '旁人:CHANNEL'], ['audience', '旁人:AUDIENCE'],
+  ];
+  assert.deepEqual(texts.map(({ kind, text }) => [kind, text]), visible);
+  assert.deepEqual(channelTexts.map(({ kind, text }) => [kind, text]), visible);
+  assert.deepEqual(talks, [[]]);
+
+  entry.setChatBlockNames([]);
+  chat.receive(sourceFrames[8]);
+  await tick();
+  assert.equal(texts.at(-1).text, '房主驗收:VISIBLE-DUEL');
+  assert.deepEqual(talks, [[], []]);
+  view.abort();
+  chat.receive(sourceFrames[9]);
+  await tick();
+  assert.deepEqual(talks, [[], []]);
+  await session.leaveMatchChannel();
+});
+
 test('three-card Game opening keeps the original masked rivals in its 3vs3 play roster', async (t) => {
   const { session, peers } = authenticatedMatch(t);
   await session.readMatchChannels();

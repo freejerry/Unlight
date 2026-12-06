@@ -230,6 +230,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 實跑：兩個新版帳號在原版 Ruby 上互傳頻道訊息、切到 Ch:B 後互相收不到、再開 1vs1 互傳對戰訊息，並檢查分頁、黃字與說話圖示的透明度。另與 Ruffle 中的原版 Flash 在同頻道和 1vs1 對戰中互傳英文訊息，雙方都收到 `名字:內容`，對戰的 Chat 分頁兩邊都是黃字、行距 16px。下拉清單的位置、行高與選中底色已和 Flash 截圖對齊。Ruffle 缺中文字形，所以只能比對英數字。 [頻道選單比對](multiplayer-chat/01-channel-list-flash-vs-native.jpg) · [頻道記錄比對](multiplayer-chat/02-channel-log-flash-vs-native.jpg) · [對戰聊天比對](multiplayer-chat/03-duel-chat-flash-vs-native.jpg) · [重跑腳本](../../../tools/legacy-web/check_match_chat.py)
 
+封鎖對手的 `Chat SC4` 時，原版 `ChatCtrl` 先交給 `MessageLog` 過濾文字，再獨立觸發說話圖示。新版沿用同樣分流，圖示回呼只觸發原 `talk.swf` 動畫。Chromium 以兩個帳號連線原版 Ruby，驗證封鎖者發言仍觸發 300／500／500 毫秒的淡入、停留、淡出，Chat 和 All 都沒有該段文字。發話者可看到自己的訊息，自己不觸發對手圖示。 [原版 ChatCtrl](../../../app/client/src/controller/ChatCtrl.as#L249) · [實跑封包與舞台畫格](/workspace/shared/unlight-web-port/parity-continuation/game-chat-blocked-bubble/README.md)
+
 ### 狀態效果圖示
 
 原版以 `BuffClip`（`buff.swf` 的 `BuffImage`）顯示中毒、麻痺、攻防增減等 28 種狀態。Ruby 用四個命令通知：`sc_buff_on_event(player, index, buff_id, value, turn)`、`sc_buff_off_event(player, index, buff_id, value)`、`sc_buff_update_event(player, buff_id, value, index, turn)` 與 `sc_entrant_cured_event(player)`，Game 為 `SC73`／`SC74`／`SC75`／`SC50`，Quest 各加 30，Watch 的前三個同號、解除為 `SC51`，中途觀戰另以 `SC93` 重送「ID,數值,回合,角色」。新版由同一個戰鬥核心讀取，任務、對戰與觀戰共用。 [Flash 處理](../../../app/client/src/view/scene/game/DuelCharaCards.as#L503) · [Ruby 命令表](../../../app/server/src/protocol/command/gamecommand.rb) · [核心讀取](../../../web-client/quest-data.js)
