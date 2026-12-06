@@ -50,6 +50,10 @@ NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
 MOVE_CONFIRM_START, MOVE_CONFIRM_STOP = 690, 693
+CONFIRM_PREVIEWS = {
+    MOVE_CONFIRM_STOP: ('move', MOVE_CONFIRM_START),
+    1759: ('defense', 1758),
+}
 DEFENSE_PREVIEW_RECORDS = {
     1622: tuple(bytes.fromhex(row) for row in (
         '01db0001001325928004', '02e40001001325928004', '0ce60001001325928004',
@@ -192,11 +196,14 @@ def add_continue_previews(segments, display):
     move_segments = LANES['movement'][1]
     move_stops = [stop for stop in move_segments if stop not in ACTIONS]
     move_gates = {stop for stop in move_segments if stop in ACTIONS}
+    defense_segments = LANES['defense'][1]
+    defense_stops = [stop for stop in defense_segments if stop not in ACTIONS]
+    defense_gates = {stop for stop in defense_segments if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
         ('movement', move_stops, move_segments[-1], 'draw-continue-preview'),
-        ('defense', (1503, 1596), max(DEFENSE_PREVIEW_RECORDS), 'draw-continue-preview'),
+        ('defense', defense_stops, defense_segments[-1], 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:
         start = LANES[lane][0]
@@ -220,14 +227,15 @@ def add_continue_previews(segments, display):
     # Each gate keeps its authored button geometry.
     for segment in segments:
         stop = segment['stopFrame']
-        if stop in move_gates or stop in DEFENSE_PREVIEW_RECORDS:
+        if stop in move_gates or stop in defense_gates:
             use_small_return_outline(segment['choices'])
             action = next(choice for choice in segment['choices'] if choice['button'] == f'action-{stop}')
             action['handCursor'] = True
-            if stop == MOVE_CONFIRM_STOP:
+            if stop in CONFIRM_PREVIEWS:
+                lane, first = CONFIRM_PREVIEWS[stop]
                 segment['choices'].extend(
-                    dict(button=f'move-confirm-preview-{frame}', fromFrame=frame, toFrame=frame)
-                    for frame in range(MOVE_CONFIRM_START, stop))
+                    dict(button=f'{lane}-confirm-preview-{frame}', fromFrame=frame, toFrame=frame)
+                    for frame in range(first, stop))
             if stop in DEFENSE_PREVIEW_RECORDS:
                 segment['choices'].append(dict(button=f'defense-preview-{stop - 1}',
                                                fromFrame=stop - 1, toFrame=stop - 1))
@@ -460,23 +468,23 @@ def button_state_delta(up, target):
     return overlay
 
 
-def move_confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons):
-    first, stop = MOVE_CONFIRM_START, MOVE_CONFIRM_STOP
-    button = buttons[f'action-{stop}']
-    placed = display[stop][button['depth']]
-    if (placed['symbol'] != CONFIRM_ID or placed['placed'] != first
-            or any(display[frame].get(button['depth']) != placed for frame in range(first, stop))):
-        raise ValueError('Unexpected original movement Confirm preview placement')
-    states = confirm_frames(source, java, scratch, records[:ends[stop - 1]], first, stop, button)
-    # The unchanged Up art is already in the motion. Patch only the pixels changed by each original state.
+def confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons):
+    # Each motion already contains the unchanged Up frame.
     empty = publish_layer(output, files, 'battle-move-confirm-empty.png', Image.new('RGBA', (1, 1)))
-    for frame in range(first, stop):
-        index = frame - first
-        preview = dict(hoverOnly=True, depth=button['depth'], hit=button['hit'], up=empty)
-        for state in ('over', 'down'):
-            overlay = button_state_delta(states['up'][index], states[state][index])
-            preview[state] = publish_layer(output, files, f'battle-move-confirm-{frame}-{state}.png', overlay)
-        buttons[f'move-confirm-preview-{frame}'] = preview
+    for stop, (lane, first) in CONFIRM_PREVIEWS.items():
+        button = buttons[f'action-{stop}']
+        placed = display[stop][button['depth']]
+        if (placed['symbol'] != CONFIRM_ID or placed['placed'] != first
+                or any(display[frame].get(button['depth']) != placed for frame in range(first, stop))):
+            raise ValueError(f'Unexpected original {lane} Confirm preview placement')
+        states = confirm_frames(source, java, scratch, records[:ends[stop - 1]], first, stop, button)
+        for frame in range(first, stop):
+            index = frame - first
+            preview = dict(hoverOnly=True, depth=button['depth'], hit=button['hit'], up=empty)
+            for state in ('over', 'down'):
+                overlay = button_state_delta(states['up'][index], states[state][index])
+                preview[state] = publish_layer(output, files, f'battle-{lane}-confirm-{frame}-{state}.png', overlay)
+            buttons[f'{lane}-confirm-preview-{frame}'] = preview
 
 
 def button_with_up_state(data, pieces, flag):
@@ -796,7 +804,7 @@ def extract(source, ffdec, output, scratch, lanes, checks):
     if len(segments) != 68 or sum(row['startFrame'] == LABELS['root'] for row in segments) != 1:
         raise ValueError('Unexpected Battle Flow stops or shared menu re-entry')
     add_continue_previews(segments, display)
-    move_confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons)
+    confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons)
     defense_preview_art(source, java, scratch, output, files, records, ends, display, buttons)
     persistent = source_carries(source, java, scratch, output, files, segments, records, display)
     manifest.update(segments=segments, persistentHolds=persistent)

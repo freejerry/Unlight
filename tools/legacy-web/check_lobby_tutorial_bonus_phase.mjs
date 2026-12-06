@@ -647,7 +647,43 @@ test('Battle Defense displays each original control before it accepts input', as
     await tick();
     assert.equal(run.frame(), stop + 1);
   }
-  await run.stopAt(1658);
+  for (const stop of [1658, 1678, 1735]) {
+    const first = run.frame();
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(outline.hidden, false);
+    await run.stopAt(stop);
+    assert.equal(next.style.clipPath, outline.style.clipPath);
+    await run.advance();
+  }
+  const { button: confirmPreview } = run.choice('defense-confirm-preview-1758');
+  const { button: confirm } = run.choice('action-1759');
+  await run.stopAt(1736, (1757 - 1736) * 1000 / 24 + .1);
+  assert.equal(confirmPreview.hidden, true);
+  await run.stopAt(1736, (1758 - 1736) * 1000 / 24 + .1);
+  assert.equal(confirmPreview.hidden, false);
+  assert.equal(confirmPreview.events.click, undefined);
+  assert.equal(confirm.hidden, true);
+  await run.advance();
+  assert.equal(run.frame(), 1736);
+  await run.stopAt(1759);
+  assert.equal(confirmPreview.hidden, true);
+  assert.equal(confirm.style.cursor, 'pointer');
+  confirm.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 1760);
+  for (const stop of [1841, 1865, 1879]) {
+    const first = run.frame();
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(outline.hidden, false);
+    await run.stopAt(stop);
+    assert.equal(next.style.clipPath, outline.style.clipPath);
+    if (stop < 1879) await run.advance();
+  }
+  assert.equal(back.style.left, '772px');
+  back.events.click({ detail: 1 });
+  await tick();
+  await run.stopAt(81);
+  assert.equal(back.hidden, true);
   run.controller.abort();
 });
 
