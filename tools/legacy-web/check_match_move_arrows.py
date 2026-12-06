@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import subprocess
+from collections import deque
 from itertools import groupby
 from pathlib import Path
 
@@ -15,8 +16,8 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
 parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
-parser.add_argument("--range-entrance", choices=("short", "middle", "long"), nargs="?", const="long",
-                    help="Check the short or middle range banner, or the long banner with --opposed.")
+parser.add_argument("--range-entrance", choices=("short", "middle", "long", "hiding"), nargs="?", const="long",
+                    help="Check a range banner in its original Move or fog replay.")
 args = parser.parse_args()
 if args.open_cards and not args.opposed:
     parser.error("--open-cards requires --opposed")
@@ -49,7 +50,11 @@ opening = {"roomId": "move-arrows", "stage": 1, "rule": 1, "multi": False, "dist
            "playerCardIds": [21], "opponentCardIds": [1], "opponentPlayerId": 3, "opponentName": "訪客驗收"}
 
 middle = args.range_entrance == "middle"
-if middle:
+hiding = args.range_entrance == "hiding"
+if hiding:
+    fog = json.loads((Path(__file__).with_name("fixtures") / "match-fog-range.json").read_text(encoding="utf-8"))
+    opening, packets = fog["host"]["opening"], fog["host"]["packets"]
+elif middle:
     # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
     opening.update(deckSize=50, playerEventDeckSize=5, opponentEventDeckSize=5)
     fixture = Path(__file__).with_name("fixtures") / "match-duel-traces.mjs"
@@ -73,6 +78,22 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
+    screen = None
+    frames = deque(maxlen=160)
+
+    def start_capture():
+        session = page.context.new_cdp_session(page)
+
+        def on_frame(frame):
+            frames.append((frame["metadata"].get("timestamp", 0) * 1000, frame["data"]))
+            session.send("Page.screencastFrameAck", {"sessionId": frame["sessionId"]})
+
+        session.on("Page.screencastFrame", on_frame)
+        session.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
+        return session
+
+    if hiding and args.capture:
+        screen = start_capture()
     page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
@@ -125,7 +146,7 @@ with sync_playwright() as p:
         let start;
         let currentImage;
         let track = 0;
-        const distance = ['short', 'middle', 'long'].indexOf(rangeEntrance) + 1;
+        const distance = ['short', 'middle', 'long', 'hiding'].indexOf(rangeEntrance) + 1;
         new MutationObserver(() => {
           if (rangeEntrance === 'middle' && !receivedMiddle) return;
           const battle = document.querySelector(`#quest-map-battle[data-distance="${distance}"]`);
@@ -224,17 +245,8 @@ with sync_playwright() as p:
             page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]').wait_for()
             page.wait_for_timeout(300)
         elif command == 11:
-            screen = None
-            frames = []
             if (args.open_cards or args.range_entrance) and args.capture:
-                screen = page.context.new_cdp_session(page)
-
-                def on_frame(frame):
-                    frames.append((frame["metadata"].get("timestamp", 0) * 1000, frame["data"]))
-                    screen.send("Page.screencastFrameAck", {"sessionId": frame["sessionId"]})
-
-                screen.on("Page.screencastFrame", on_frame)
-                screen.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
+                screen = start_capture()
             page.locator('[data-move-command="done"]').click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
@@ -249,7 +261,7 @@ with sync_playwright() as p:
         })""")
     elif middle:
         page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
-    else:
+    elif not hiding:
         page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
     faces = page.evaluate("window.openedFaces")
     scales = page.evaluate("window.openingScales")
@@ -272,14 +284,23 @@ with sync_playwright() as p:
         args.capture.write_bytes(base64.b64decode(frame))
     elif args.capture:
         page.screenshot(path=args.capture)
-    page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
-    page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
+    if hiding:
+        fog_state = page.locator('#quest-map-battle').evaluate("""battle => ({
+          distance: Number(battle.dataset.distance), truth: Number(battle.dataset.truthDistance),
+          player: battle.dataset.playerInFog === 'true', opponent: battle.dataset.opponentInFog === 'true',
+          mist: Boolean(battle.querySelector('.quest-battle-fog')),
+          copies: [...new Set([...battle.querySelectorAll('[data-fog-copy]')].map(img => Number(img.dataset.fogCopy)))],
+        })""")
+    else:
+        page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
+        page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
     moves = page.evaluate("window.arrowTweens")
     stand_moves = page.evaluate("window.standMoves")
     writes = page.evaluate("window.gameWrites")
     holds = page.evaluate("window.arrowWaits")
     print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
                       **({"inFlight": in_flight} if args.opposed else {}),
+                      **({"fog": fog_state} if hiding else {}),
                       **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": capture_offset}
                          if args.open_cards else {}),
                       **({"rangeFrames": range_frames, "standMoves": stand_moves, "captureOffsetMs": capture_offset}
@@ -295,19 +316,25 @@ if args.range_entrance:
     if middle:
         # Distance 2 is already visible before the first acknowledgement is applied.
         tracks = [track for track in tracks if track[0]["hidden"]]
-    assert len(tracks) == (2 if middle else 1), "Flash announces the middle range at both Move boundaries."
+    assert len(tracks) == (2 if middle else 1), "Flash starts the range clip whenever this original scenario announces a distance."
     for track in tracks:
         assert [frame["file"] for frame in track] == [expected_files[0], *expected_files, final_file], (
             f"Flash RangeImage shows empty frame 1 and runs the {args.range_entrance} sprite through frame {stop}."
         )
         assert track[0]["hidden"] and all(not frame["hidden"] for frame in track[1:])
         first_visible_tick = 2 if short else 1
+        # The fog event builds and styles the silhouettes before this observer measures the first frame.
+        start_slack = 0.35 if hiding else 0.2
         for tick, frame in enumerate(track[1:], start=first_visible_tick):
-            assert frame["stageFrames"] >= tick - 0.2, "An authored frame cannot appear before its stage tick."
+            assert frame["stageFrames"] >= tick - start_slack, "An authored frame cannot appear before its stage tick."
             if not args.capture:
                 assert frame["stageFrames"] <= tick + 3, "The range clip advances one frame per stage tick."
                 assert frame["imageWidth"] > 0, "Each visible source frame has been loaded."
         assert track[-1]["stageFrames"] <= tick + 3
+    if hiding:
+        assert fog_state == {"distance": 4, "truth": 0, "player": False, "opponent": True, "mist": True, "copies": [1, 3]}
+        assert not moves
+        raise SystemExit(0)
     if middle:
         assert [track[0]["moveResult"] for track in tracks] == ["revealing", "sweeping"]
         assert not stand_moves, "Reannouncing distance 2 leaves both actors in place."

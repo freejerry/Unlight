@@ -2398,7 +2398,9 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         if hand_slot:
             manifest["battle"]["hud"]["hand"]["slotGlow"] = hand_slot_glow()
         if fog:
-            manifest["battle"]["hud"]["fog"] = {"mist": fog_mist()}
+            hud = manifest["battle"]["hud"]
+            hud["fog"] = {"mist": fog_mist()}
+            hud.setdefault("rangeAnimation", {})["hiding"] = range_animation("hiding", hud["range"]["hiding"])
         for name, selected in (("long", long_range), ("short", short_range), ("middle", middle_range)):
             if selected:
                 hud = manifest["battle"]["hud"]
@@ -2578,7 +2580,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "table": tables,
             "characterChange": character_change_art(),
             "range": ranges,
-            "rangeAnimation": {name: range_animation(name, ranges[name]) for name in ("long", "short", "middle")},
+            "rangeAnimation": {name: range_animation(name, ranges[name]) for name in ("long", "short", "middle", "hiding")},
             "time": {
                 "base": time_base, "durationMs": 60000,
                 "gauges": [{"x": x, "y": 338, "width": 353, "height": 2, "direction": direction}
@@ -2760,7 +2762,7 @@ if __name__ == "__main__":
     parser.add_argument("--hand-slot", action="store_true",
                         help="Only add the glow of a newly added empty hand slot to an existing manifest")
     parser.add_argument("--fog", action="store_true",
-                        help="Only add the mist of a fog field status to an existing manifest")
+                        help="refresh only the field mist and hidden-range entrance")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     parser.add_argument("--long-range", action="store_true",

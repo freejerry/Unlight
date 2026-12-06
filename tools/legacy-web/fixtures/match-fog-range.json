@@ -1,0 +1,69 @@
+{
+  "source": "Original Ruby 015d92e4, isolated 1vs1, duel-event-probe.rb 1:fog=1. Game CS7 through SC87 for both authenticated peers.",
+  "host": {
+    "opening": {
+      "roomId": "fog-range",
+      "stage": 1,
+      "rule": 0,
+      "opponentPlayerId": 3,
+      "opponentName": "入霧零戊五丁",
+      "playerCardIds": [
+        21
+      ],
+      "opponentCardIds": [
+        1
+      ],
+      "startDialogue": "我的血渴求著鮮血……",
+      "startDialogueId": 116,
+      "deckSize": 57,
+      "playerEventDeckSize": 5,
+      "opponentEventDeckSize": 5,
+      "distance": 2,
+      "multi": false
+    },
+    "packets": [
+      "CS 0007",
+      "SC 004e00000019",
+      "SC 003e0100000010302c302c302c302c302c302c302c302c00000010302c302c302c302c302c302c302c302c",
+      "SC 000d01",
+      "SC 000e0000000e32392c34362c35312c31362c33320000001f05",
+      "SC 000f0000000236320000000101",
+      "SC 0010",
+      "SC 0042000000010000000100000001",
+      "SC 0057000000000400000000"
+    ]
+  },
+  "guest": {
+    "opening": {
+      "roomId": "fog-range",
+      "stage": 1,
+      "rule": 0,
+      "opponentPlayerId": 2,
+      "opponentName": "觀霧五一五己",
+      "playerCardIds": [
+        1
+      ],
+      "opponentCardIds": [
+        21
+      ],
+      "startDialogue": "為劍而生的東西也將為劍而死。僅此而已",
+      "startDialogueId": 106,
+      "deckSize": 57,
+      "playerEventDeckSize": 5,
+      "opponentEventDeckSize": 5,
+      "distance": 2,
+      "multi": false
+    },
+    "packets": [
+      "CS 0007",
+      "SC 004e00000001",
+      "SC 003e0100000010302c302c302c302c302c302c302c302c00000010302c302c302c302c302c302c302c302c",
+      "SC 000d01",
+      "SC 000e0000000c372c332c33372c33382c35360000001f05",
+      "SC 000f0000000236360000000101",
+      "SC 0010",
+      "SC 0042000000010000000100000001",
+      "SC 0057010000000400000002"
+    ]
+  }
+}

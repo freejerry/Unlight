@@ -271,6 +271,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 - 霧（霧隱）：`sc_set_field_status_event(kind, pow, turn)`（`SC66`／`SC96`）在 `kind` 為 1 且 `turn` 大於 0 時，`GameView` 於站立圖之上、外框之下加上 `bg_btl03b_mist.swf`（一張 380 px 寬的霧氣圖在 239 格內向右漂移一張圖寬，循環播放），`turn` 回到 0 時移除。`sc_entrant_on_lost_in_the_fog_event(player, distance, truth_distance)`（`SC87`／`SC117`）讓該方多出近、遠兩個分身（載入卡片原本的站立圖），連同原本的站立圖在 0.5 秒內變成 30% 的黑色剪影，距離牌改為 `hiding`、兩方原圖站到中距離；只有被隱藏的一方收到真實距離，該距離的剪影隨後變亮（70%、亮度 0.8）。`sc_entrant_hide_move_action(dist)`（`SC41`／`SC71`）在隱藏中移動時改亮新的距離。`sc_entrant_in_the_fog_event(player, range)`（`SC89`／`SC119`）只有 `player` 為真時有作用：把對手在射程內的剪影在 0.1 秒內染紅（透明度 0.5，紅 0.8、綠藍 0.1），其餘恢復黑色。`sc_entrant_off_lost_in_the_fog_event(player, distance)`（`SC88`／`SC118`）讓分身淡出、原圖復原並把距離設回 `distance`。攻擊階段的桌面依 `DropTable.setAttackPhase`：對手在霧中，或自己在霧中而不知真實距離時用 `atk_all`，否則自己在霧中時以真實距離決定近戰或遠程。`extract_quest_detail_art.py --fog` 匯出霧氣圖。霧的回合數用完時 Ruby 的 `check_field_status_finish_turn` 先以 `sc_entrant_move_action` 重送真實距離、再送 `turn` 為 0 的場地狀態，距離牌因此回到實際距離而剪影仍留到解除事件。`StandChara` 只保留一條 `_animeThread`，後到的霧事件會打斷前一個還在進行的補間，新版同樣在目前的色調上停住。實跑（`fog=2`）第 1 回合的分身、距離牌、霧氣與第 2 回合的真實距離剪影和 Flash 一致。
 
+單側入霧時，原版 `StandChara` 呼叫 `Duel.setDistance(4)`，`RangeImage.setHiding` 將繁中 `range_ch.swf` 的 `hiding` 從空白第 1 格播到第 17 格。新版沿用原素材的逐格時間軸。隔離原版 Ruby 以既有 `1:fog=1` 測例發出真正的 Game `SC66` 和 `SC87`。重播房主封包時，霧氣與敵方近、遠剪影出現，畫面只顯示隱匿距離，房主沒有收到對手的真實距離。[原版 ActionScript](../../../app/client/src/view/image/game/RangeImage.as#L94) · [雙端原服封包](../../../tools/legacy-web/fixtures/match-fog-range.json) · [標牌入場截圖](/workspace/shared/unlight-web-port/parity-continuation/game-range-hiding-entrance/comparison.jpg)
+
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 
