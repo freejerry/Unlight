@@ -624,7 +624,14 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     function changePage(delta) {
       const max = pageCount();
       if (max < 2 || panel.dataset.status === 'loading') return;
-      pages[selectedTab] = (pages[selectedTab] + delta + max) % max;
+      const currentPage = pages[selectedTab];
+      if (selectedTab === 3 && currentPage >= max) {
+        // Flash only wraps after reaching the last valid page.
+        if (delta > 0) return;
+        pages[selectedTab] = currentPage - 1;
+      } else {
+        pages[selectedTab] = (currentPage + delta + max) % max;
+      }
       if (selectedTab === 3) paintSearch();
       else void loadPage();
     }
@@ -644,9 +651,13 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       try {
         const result = await session.searchLobbyFriends(query, { signal: readSignal });
         if (!await wait(1000, readSignal)) return;
-        // FriendListContainer enumerates FriendLink's numeric avatar-ID keys.
-        searchData = { rows: [...result.rows].sort((a, b) => a.avatarId - b.avatarId), count: result.count ?? result.rows.length };
-        pages[selectedTab] = 0;
+        // FriendListContainer keeps the current page and uses the raw result count.
+        // An empty SC26 clears the rows without changing FriendLink's counter.
+        const count = result.count ?? result.rows.length;
+        searchData = {
+          rows: [...result.rows].sort((a, b) => a.avatarId - b.avatarId),
+          count: count || (searchData?.count ?? saved.totals?.requestCount ?? 0),
+        };
         input.disabled = submit.disabled = false;
         input.value = query;
         panel.dataset.searchState = 'idle';
