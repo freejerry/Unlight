@@ -49,6 +49,7 @@ NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 # Ruffle also hits the solid five-sided background Shape 65 of Return 71.
 SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
+ATTACK_OPENING_END = 1049
 MOVE_CONFIRM_START, MOVE_CONFIRM_STOP = 690, 693
 CONFIRM_PREVIEWS = {
     MOVE_CONFIRM_STOP: ('move', MOVE_CONFIRM_START),
@@ -199,10 +200,14 @@ def add_continue_previews(segments, display):
     defense_segments = LANES['defense'][1]
     defense_stops = [stop for stop in defense_segments if stop not in ACTIONS]
     defense_gates = {stop for stop in defense_segments if stop in ACTIONS}
+    attack_opening = [stop for stop in LANES['attack'][1] if stop <= ATTACK_OPENING_END]
+    attack_stops = [stop for stop in attack_opening if stop not in ACTIONS]
+    attack_gates = {stop for stop in attack_opening if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
         ('movement', move_stops, move_segments[-1], 'draw-continue-preview'),
+        ('attack', attack_stops, ATTACK_OPENING_END, 'draw-continue-preview'),
         ('defense', defense_stops, defense_segments[-1], 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:
@@ -225,9 +230,10 @@ def add_continue_previews(segments, display):
             segment.setdefault('choices', []).append(dict(button=button, fromFrame=stop - 1, toFrame=stop - 1))
 
     # Each gate keeps its authored button geometry.
+    gates = move_gates | defense_gates | attack_gates
     for segment in segments:
         stop = segment['stopFrame']
-        if stop in move_gates or stop in defense_gates:
+        if stop in gates:
             use_small_return_outline(segment['choices'])
             action = next(choice for choice in segment['choices'] if choice['button'] == f'action-{stop}')
             action['handCursor'] = True
@@ -239,6 +245,10 @@ def add_continue_previews(segments, display):
             if stop in DEFENSE_PREVIEW_RECORDS:
                 segment['choices'].append(dict(button=f'defense-preview-{stop - 1}',
                                                fromFrame=stop - 1, toFrame=stop - 1))
+
+        if LANES['attack'][0] <= segment['startFrame'] <= ATTACK_OPENING_END:
+            segment['choices'].append(dict(button='attack-idle-confirm', fromFrame=segment['startFrame'],
+                                           toFrame=stop))
 
 
 def shared_copy(output, files, layer, original, name, digests):
@@ -485,6 +495,26 @@ def confirm_preview_art(source, java, scratch, output, files, records, ends, dis
                 overlay = button_state_delta(states['up'][index], states[state][index])
                 preview[state] = publish_layer(output, files, f'battle-{lane}-confirm-{frame}-{state}.png', overlay)
             buttons[f'{lane}-confirm-preview-{frame}'] = preview
+
+    attack_idle_confirm_art(source, java, scratch, output, files, records, ends, display, buttons, empty)
+
+
+def attack_idle_confirm_art(source, java, scratch, output, files, records, ends, display, buttons, empty):
+    # The original #253 has pointer states before it gains a click listener at frame 1111.
+    first, stop = LANES['attack'][0], ATTACK_OPENING_END
+    confirm = buttons['action-1111']
+    depth = confirm['depth']
+    placed = display[first][depth]
+    if (placed['symbol'] != CONFIRM_ID or placed['placed'] != LANES['attack'][0]
+            or any(display[frame].get(depth) != placed for frame in range(first, stop + 1))):
+        raise ValueError('Unexpected original Attack idle Confirm placement')
+    # The pinned movie yields the same pressed and hovered deltas throughout this range.
+    states = confirm_frames(source, java, scratch, records[:ends[first - 1]], first, first, confirm)
+    preview = dict(hoverOnly=True, depth=depth, hit=confirm['hit'], up=empty)
+    for state in ('over', 'down'):
+        overlay = button_state_delta(states['up'][0], states[state][0])
+        preview[state] = publish_layer(output, files, f'battle-attack-idle-confirm-{state}.png', overlay)
+    buttons['attack-idle-confirm'] = preview
 
 
 def button_with_up_state(data, pieces, flag):

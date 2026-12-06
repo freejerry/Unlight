@@ -836,6 +836,37 @@
         "height": 56
       }
     },
+    "attack-idle-confirm": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-attack-idle-confirm-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-attack-idle-confirm-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
     "defense-preview-1621": {
       "hoverOnly": true,
       "depth": 114,
@@ -4509,7 +4540,24 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 895,
+          "toFrame": 895
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 879,
+          "toFrame": 896
         }
       ],
       "control": {
@@ -4520,7 +4568,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 115,
       "cuePosition": [
@@ -4596,13 +4646,26 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
         },
         {
           "button": "action-920",
           "targetFrame": 921,
           "fromFrame": 920,
-          "stoppedOnly": true
+          "stoppedOnly": true,
+          "handCursor": true
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 897,
+          "toFrame": 920
         }
       ],
       "holdLayers": [
@@ -4693,7 +4756,24 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 942,
+          "toFrame": 942
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 921,
+          "toFrame": 943
         }
       ],
       "control": {
@@ -4704,7 +4784,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 115,
       "cuePosition": [
@@ -4801,7 +4883,24 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 962,
+          "toFrame": 962
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 944,
+          "toFrame": 963
         }
       ],
       "control": {
@@ -4812,7 +4911,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 115,
       "cuePosition": [
@@ -4935,7 +5036,24 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 1025,
+          "toFrame": 1025
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 964,
+          "toFrame": 1026
         }
       ],
       "control": {
@@ -4946,7 +5064,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 115,
       "cuePosition": [
@@ -5043,7 +5163,24 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 1048,
+          "toFrame": 1048
+        },
+        {
+          "button": "attack-idle-confirm",
+          "fromFrame": 1027,
+          "toFrame": 1049
         }
       ],
       "control": {
@@ -5054,7 +5191,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 115,
       "cuePosition": [
@@ -7506,6 +7645,8 @@
     "battle-action-693-down.png": "5b729f96f585cc4a1cebc83d7146253a6b52f7c57689a9816be8d93bc9d60100",
     "battle-action-693-over.png": "5acaf4856af45021e3d7e37ade1d60e4252e5700f700860b778c596431d7f01e",
     "battle-action-693-up.png": "242f693932459dbde53bdd3739fd9a44517916f250dcb0fb1ac806f1efaa4dda",
+    "battle-attack-idle-confirm-down.png": "82b689c66c1c9cc3f5341334e16d73c7684f75d07d788debd000f3ee9c06a20f",
+    "battle-attack-idle-confirm-over.png": "e87bb1988108491f278d3395e9868bbdcf144a6330e34ebc76228023f4a5ed68",
     "battle-button-231-over.png": "22f6bf4eec834dc2b9465acd902ddb8a231dbb54b125b3f901bc1d3ef9f92edb",
     "battle-button-231-up.png": "e01041c05be61a5d6fbff88b1ae5c824cc3653dc6dd06ea9f326e13772784828",
     "battle-button-240-down.png": "fee844b236d56489494117eb0dae14e6a9c23e9a433909bcc39ef6c3aceb584a",

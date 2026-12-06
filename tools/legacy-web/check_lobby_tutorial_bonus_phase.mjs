@@ -603,6 +603,46 @@ test('Battle Move switches between outlined pagers and the original action gates
   run.controller.abort();
 });
 
+test('Battle Attack shows its opening controls at the authored times', async () => {
+  const topic = 'topic-2.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + topic, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic });
+  for (const stop of [27, 35, 42, 48, 54, 60, 66, 72]) {
+    await run.stopAt(stop);
+    await run.advance();
+  }
+  await run.stopAt(81);
+  run.choice('attack').button.events.click({ detail: 1 });
+  await tick();
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  const { button: outline } = run.choice('draw-continue-preview');
+  const { button: idleConfirm } = run.choice('attack-idle-confirm');
+  const { button: card } = run.choice('action-920');
+  for (const stop of [896, 920, 943, 963, 1026, 1049]) {
+    const first = run.frame();
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(idleConfirm.hidden, false);
+    assert.equal(idleConfirm.events.click, undefined);
+    assert.equal(card.hidden, true);
+    assert.equal(outline.hidden, stop === 920);
+    await run.stopAt(stop);
+    if (stop === 920) {
+      assert.equal(next.hidden, true);
+      assert.equal(card.style.cursor, 'pointer');
+      await run.advance();
+      assert.equal(run.frame(), 920);
+      card.events.click({ detail: 1 });
+      await tick();
+    } else {
+      assert.equal(next.style.clipPath, outline.style.clipPath);
+      await run.advance();
+    }
+    assert.equal(run.frame(), stop + 1);
+  }
+  assert.equal(idleConfirm.hidden, true);
+  run.controller.abort();
+});
+
 test('Battle Defense displays each original control before it accepts input', async () => {
   const topic = 'topic-2.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + topic, sourceRoot), 'utf8'));
