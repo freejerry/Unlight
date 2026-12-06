@@ -573,7 +573,33 @@ test('Battle Move switches between outlined pagers and the original action gates
     assert.equal(next.style.clipPath, preview.style.clipPath);
     await run.advance();
   }
+  const { button: confirm } = run.choice('action-693');
+  for (const frame of [690, 691, 692]) {
+    await run.stopAt(677, (frame - 677) * 1000 / 24 + .1);
+    const { button: displayed } = run.choice(`move-confirm-preview-${frame}`);
+    assert.equal(displayed.hidden, false);
+    assert.equal(displayed.events.click, undefined);
+    assert.equal(confirm.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), 677);
+  }
   await run.stopAt(693);
+  assert.equal(next.hidden, true);
+  assert.equal(confirm.style.cursor, 'pointer');
+  assert.equal(run.choice('move-confirm-preview-692').button.hidden, true);
+  confirm.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 694);
+  for (const frame of [744, 765, 785, 820, 837, 855, 874]) {
+    const start = run.frame();
+    await run.stopAt(start, (frame - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    await run.stopAt(frame);
+    assert.equal(next.style.clipPath, preview.style.clipPath);
+    await run.advance();
+  }
+  await run.stopAt(81);
+  assert.equal(next.style.clipPath, '');
   run.controller.abort();
 });
 

@@ -49,7 +49,7 @@ NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 # Ruffle also hits the solid five-sided background Shape 65 of Return 71.
 SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
-MOVE_CONTROLS_THROUGH = 676
+MOVE_CONFIRM_START, MOVE_CONFIRM_STOP = 690, 693
 MENU = {
     'draw': ('抽牌', [136.05, 160, 161.95, 18.95], 26, LABELS['drwact']),
     'movement': ('移動', [464.05, 160, 161.95, 18.95], 29, LABELS['mov']),
@@ -180,13 +180,13 @@ def use_small_return_outline(choices):
 
 
 def add_continue_previews(segments, display):
-    move_segments = [stop for stop in LANES['movement'][1] if stop <= MOVE_CONTROLS_THROUGH]
+    move_segments = LANES['movement'][1]
     move_stops = [stop for stop in move_segments if stop not in ACTIONS]
     move_gates = {stop for stop in move_segments if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
-        ('movement', move_stops, MOVE_CONTROLS_THROUGH, 'draw-continue-preview'),
+        ('movement', move_stops, move_segments[-1], 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:
         start = LANES[lane][0]
@@ -214,6 +214,10 @@ def add_continue_previews(segments, display):
             use_small_return_outline(segment['choices'])
             action = next(choice for choice in segment['choices'] if choice['button'] == f'action-{stop}')
             action['handCursor'] = True
+            if stop == MOVE_CONFIRM_STOP:
+                segment['choices'].extend(
+                    dict(button=f'move-confirm-preview-{frame}', fromFrame=frame, toFrame=frame)
+                    for frame in range(MOVE_CONFIRM_START, stop))
 
 
 def shared_copy(output, files, layer, original, name, digests):
@@ -408,7 +412,7 @@ def held_layers(source, java, scratch, records, definitions, display, stop, expe
     return layers
 
 
-def confirm_states(source, java, scratch, records, stop, button, output, files):
+def confirm_frames(source, java, scratch, records, first, stop, button):
     x, y, _, _ = button['hit']
     box = (int(x), int(y), int(x) + 56, int(y) + 56)
     states = {}
@@ -423,9 +427,43 @@ def confirm_states(source, java, scratch, records, stop, button, output, files):
             revised.append((kind, data))
         movie = scratch / 'confirm.swf'
         movie.write_bytes(export_swf(source, VIEWPORT, revised, stop))
-        (full,) = render(movie, java, scratch, stop, stop)
-        states[state] = publish_layer(output, files, f'battle-action-{stop}-{state}.png', full.crop(box))
+        states[state] = [full.crop(box) for full in render(movie, java, scratch, first, stop)]
     return states
+
+
+def confirm_states(source, java, scratch, records, stop, button, output, files):
+    states = confirm_frames(source, java, scratch, records, stop, stop, button)
+    return {state: publish_layer(output, files, f'battle-action-{stop}-{state}.png', frames[0])
+            for state, frames in states.items()}
+
+
+def confirm_delta(up, target):
+    red, green, blue, alpha = ImageChops.difference(up, target).split()
+    mask = ImageChops.lighter(ImageChops.lighter(red, green), ImageChops.lighter(blue, alpha))
+    overlay = Image.new('RGBA', up.size)
+    overlay.paste(target, mask=mask.point(lambda value: 255 if value else 0))
+    if Image.alpha_composite(up, overlay).tobytes() != target.tobytes():
+        raise ValueError('Original movement Confirm state cannot be composited over its Up frame')
+    return overlay
+
+
+def move_confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons):
+    first, stop = MOVE_CONFIRM_START, MOVE_CONFIRM_STOP
+    button = buttons[f'action-{stop}']
+    placed = display[stop][button['depth']]
+    if (placed['symbol'] != CONFIRM_ID or placed['placed'] != first
+            or any(display[frame].get(button['depth']) != placed for frame in range(first, stop))):
+        raise ValueError('Unexpected original movement Confirm preview placement')
+    states = confirm_frames(source, java, scratch, records[:ends[stop - 1]], first, stop, button)
+    # The unchanged Up art is already in the motion. Patch only the pixels changed by each original state.
+    empty = publish_layer(output, files, 'battle-move-confirm-empty.png', Image.new('RGBA', (1, 1)))
+    for frame in range(first, stop):
+        index = frame - first
+        preview = dict(hoverOnly=True, depth=button['depth'], hit=button['hit'], up=empty)
+        for state in ('over', 'down'):
+            overlay = confirm_delta(states['up'][index], states[state][index])
+            preview[state] = publish_layer(output, files, f'battle-move-confirm-{frame}-{state}.png', overlay)
+        buttons[f'move-confirm-preview-{frame}'] = preview
 
 
 def iter_segments(lane):
@@ -696,6 +734,7 @@ def extract(source, ffdec, output, scratch, lanes, checks):
     if len(segments) != 68 or sum(row['startFrame'] == LABELS['root'] for row in segments) != 1:
         raise ValueError('Unexpected Battle Flow stops or shared menu re-entry')
     add_continue_previews(segments, display)
+    move_confirm_preview_art(source, java, scratch, output, files, records, ends, display, buttons)
     persistent = source_carries(source, java, scratch, output, files, segments, records, display)
     manifest.update(segments=segments, persistentHolds=persistent)
     referenced = set(file_descriptors(manifest))

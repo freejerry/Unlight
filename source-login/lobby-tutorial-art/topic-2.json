@@ -711,6 +711,99 @@
         680
       ],
       "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
+    },
+    "move-confirm-preview-690": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-move-confirm-690-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-move-confirm-690-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
+    "move-confirm-preview-691": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-move-confirm-691-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-move-confirm-691-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
+    },
+    "move-confirm-preview-692": {
+      "hoverOnly": true,
+      "depth": 27,
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "up": {
+        "file": "battle-move-confirm-empty.png",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "over": {
+        "file": "battle-move-confirm-692-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "battle-move-confirm-692-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      }
     }
   },
   "nextButton": {
@@ -3534,13 +3627,36 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
         },
         {
           "button": "action-693",
           "targetFrame": 694,
           "fromFrame": 693,
-          "stoppedOnly": true
+          "stoppedOnly": true,
+          "handCursor": true
+        },
+        {
+          "button": "move-confirm-preview-690",
+          "fromFrame": 690,
+          "toFrame": 690
+        },
+        {
+          "button": "move-confirm-preview-691",
+          "fromFrame": 691,
+          "toFrame": 691
+        },
+        {
+          "button": "move-confirm-preview-692",
+          "fromFrame": 692,
+          "toFrame": 692
         }
       ],
       "holdLayers": [
@@ -3626,7 +3742,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 743,
+          "toFrame": 743
         }
       ],
       "control": {
@@ -3637,7 +3765,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -3700,7 +3830,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 764,
+          "toFrame": 764
         }
       ],
       "control": {
@@ -3711,7 +3853,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -3774,7 +3918,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 784,
+          "toFrame": 784
         }
       ],
       "control": {
@@ -3785,7 +3941,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -3861,7 +4019,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 819,
+          "toFrame": 819
         }
       ],
       "control": {
@@ -3872,7 +4042,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -3935,7 +4107,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 836,
+          "toFrame": 836
         }
       ],
       "control": {
@@ -3946,7 +4130,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -4009,7 +4195,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 854,
+          "toFrame": 854
         }
       ],
       "control": {
@@ -4020,7 +4218,9 @@
           760,
           680
         ],
-        "depth": 162
+        "depth": 162,
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 114,
       "cuePosition": [
@@ -4104,7 +4304,14 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            688.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
         },
         {
           "button": "return",
@@ -4118,7 +4325,19 @@
             36.99976,
             42.99994
           ],
-          "aboveContinue": true
+          "handCursor": true,
+          "hitArea": [
+            772.0,
+            630.0,
+            72,
+            50
+          ],
+          "clipPath": "path(\"M 16 0 H 72 V 50 H 16 L 0 25 Z\")"
+        },
+        {
+          "button": "draw-continue-preview",
+          "fromFrame": 873,
+          "toFrame": 873
         }
       ],
       "control": {
@@ -4131,7 +4350,9 @@
         ],
         "depth": 162,
         "targetFrame": 73,
-        "label": "返回戰鬥教學選單"
+        "label": "返回戰鬥教學選單",
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z\")"
       },
       "cueDepth": 113,
       "cuePosition": [
@@ -7140,6 +7361,13 @@
     "battle-menu-over.png": "b994f2d94a0ac11d021660971675d3b480aa114c51e46572f3b20ee41291d0dd",
     "battle-menu-pulse-atlas.webp": "1f9adc2e94b8b9435e0de4b2ca815db1f9f051fbdfcfd48c67d838e4887629c5",
     "battle-menu-pulse.png": "9fa7d95df0104b3a8c58612e59a462fd5ae6ae3f5a4f8fd269e14021e7521461",
+    "battle-move-confirm-690-down.png": "1134285143f48f1174638bd5ac78477ca6287cb7a3109f718425e065fcdffc15",
+    "battle-move-confirm-690-over.png": "45526ad936de3a27fb0fe81187de8e9a4b251ad37d22d2dbdd1f0e881d5257c8",
+    "battle-move-confirm-691-down.png": "2800af09a136bcb9ddffbe6b691f1b97c77b17eaa660b2a66ca3a493e94ee6f5",
+    "battle-move-confirm-691-over.png": "3bd7624bc6bae97b62bf424a1b2e63432bedb73974ffb79c85330acd258a8d9a",
+    "battle-move-confirm-692-down.png": "68b38da1da0f453a83d228fe5aaca4958fbd6129f0c45eac211256e1c356db81",
+    "battle-move-confirm-692-over.png": "e5de12e441b2f1069b423d8668865d956de3ee3c969a6bfa6fd5357bc67d8d95",
+    "battle-move-confirm-empty.png": "f2bb5bbaca678ecad746b1fa5ecfa2c8a81dd18817be19f0187c036d25326317",
     "battle-play-1-27.webp": "9b3c6f93c66be52236423623efad57f99b133802beb4d5882cd64cc719edbcaf",
     "battle-play-1027-1049.webp": "3124b75ab65bffa36eb1a12468d5565468bb0a4905fe7ef2ed971a454c52f3ef",
     "battle-play-1050-1079.webp": "dabfc7610f93e561c444f759a5d88d5365893c4088e091c566a33d8e4a5dced2",
