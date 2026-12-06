@@ -141,6 +141,7 @@
 - 兩版用 `main-item-parts` 測例各跑一次：黑色襯衫 #69、黑眼罩 #83、30 天的魔女耳環 #63，配件 9/8 超過上限。依序：超量時使用（只警告）、丟棄 #83、裝上 #69（換下 #42）、卸下 #69、啟用 #63（`used=3`、寫入到期時間）。每步的配件存檔兩版完全相同。「配件已滿」警告已對齊 Flash 的 `Alerter`（2026-12-02 以帶繁中字型的 Ruffle 重拍）：高度固定 100、寬度隨單行訊息展開（268 px）、置中於舞台，背後有半透明遮罩；原本新版是 174 px 寬、訊息折成三行並把框撐高，也沒有遮罩。Flash 啟用耳環後人物旁另有效果小圖示（已於「虛擬人物的加成圖示」補上）。 [Flash 與新版並排](lobby-parts/01-flash-vs-native-parts.jpg) · [每步存檔](lobby-parts/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_parts.py)
 
 - 有時效的權杖 #332、#333 已以固定時鐘對照原版 Ruby 與 Rust。裝備、卸下、重裝及同部位換裝都送 Lobby `CS32`，Gem 加成隨回覆切換為 150%、100%、150% 和 200%。到期時刻仍保有配件及其加成，晚一微秒才由 `CS33` 收回。若直接在到期後登入，原版第一次 `SC6` 還會帶那件配件的零秒資料，Gem 加成已重算為 100%，下一次登入的清單才移除。Rust 的封包與 SQLite 讀回一致。 [封包及存檔驗收](/workspace/shared/unlight-web-port/parity-continuation/lobby-timed-wand-parity/README.md)
+- 限時部件在自然到期查詢前仍可手動丟棄。隔離測例以容量 30、持有 31 件且部件未穿戴的角色走 Lobby `CS34`，截止前一微秒、截止當下與截止後一微秒都收到 `SC50` 且未開到期提示。若 `CS33` 先收回，才顯示到期提示，後續手動丟棄不會再移除。兩版的 11 筆 Lobby 操作、10 次 Data 登入及 SQLite 快照逐位元組一致。 [手動丟棄與自然到期驗收](/workspace/shared/unlight-web-port/parity-continuation/lobby-timed-part-discard/README.md)
 
 ### 右側道具速查
 
