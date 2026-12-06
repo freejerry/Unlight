@@ -1325,6 +1325,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   const options = picker.querySelector('.quest-map-region-options');
   const loadedMaps = new Map();
   let activeRegion;
+  let activeProgress;
   let arrows = {};
   view.dataset.state = 'loading';
   opener.disabled = true;
@@ -1374,6 +1375,12 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   // visibility; QuestClearGauge.updateMap/labelInit (entry, flag or clear count update) check only flag > cap.
   let capHidesProgress = false;
   const flagOf = region => (region?.type === 'tutorial' ? current.tutorialQuestFlag : current.questFlag);
+  const clearCountOf = state => activeRegion?.type === 'tutorial' ? state.tutorialQuestClearNum : state.questClearNum;
+  function updateProgress() {
+    if (activeProgress && !capHidesProgress) {
+      paintProgress(progress, clearCountOf(current), activeProgress.map, activeProgress.position);
+    }
+  }
   function pick(region) {
     if (region !== activeRegion) {
       capHidesProgress = questProgressAtCap(region?.type, flagOf(region));
@@ -1407,6 +1414,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
 
   async function showRegion(region) {
     activeRegion = region;
+    activeProgress = null;
     const selection = menu.get(region);
     for (const button of menu.values()) button.removeAttribute('aria-current');
     selection?.setAttribute('aria-current', 'true');
@@ -1442,7 +1450,6 @@ async function mountQuestRegions(view, snapshot, signal, search) {
 
     const progressId = type === 'tutorial' ? tutorialQuestProgressMap(current.tutorialQuestFlag)
       : ordinaryQuestProgressMap(current.questFlag);
-    const count = type === 'tutorial' ? current.tutorialQuestClearNum : current.questClearNum;
     const mapped = await Promise.all(Array.from(areas, async ([id, button]) => {
       const map = await readMap(id);
       if (signal.aborted || activeRegion !== region) return false;
@@ -1450,9 +1457,10 @@ async function mountQuestRegions(view, snapshot, signal, search) {
       button.setAttribute('aria-label', map.name);
       if (view.dataset.searchState === 'busy') button.setAttribute('aria-disabled', 'true');
       button.disabled = false;
-      if (id === progressId && !capHidesProgress) {
+      if (id === progressId) {
         const marker = artPage.landmarks.find(entry => entry.id === id);
-        paintProgress(progress, count, map, marker.progress);
+        activeProgress = { map, position: marker.progress };
+        updateProgress();
       }
       return true;
     }));
@@ -1463,9 +1471,17 @@ async function mountQuestRegions(view, snapshot, signal, search) {
 
   const initial = updateRegions(snapshot);
   search.scene?.subscribe?.(next => {
-    if (Object.hasOwn(next, 'questFlag') &&
-        ['questFlag', 'questClearNum', 'tutorialQuestFlag', 'tutorialQuestClearNum'].some(key => next[key] !== current[key])) {
+    if (!Object.hasOwn(next, 'questFlag')) return;
+    if (next.questFlag !== current.questFlag || next.tutorialQuestFlag !== current.tutorialQuestFlag) {
       void updateRegions(next);
+      return;
+    }
+    const changed = clearCountOf(next) !== clearCountOf(current);
+    current = next;
+    if (changed) {
+      // QuestClearGauge reacts to SC28 without rebuilding the displayed map or its picker.
+      capHidesProgress = false;
+      updateProgress();
     }
   }, { signal });
   await initial;

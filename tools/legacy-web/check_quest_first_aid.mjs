@@ -64,8 +64,16 @@ function useBody(inventoryId) {
 
 async function openScene(t, {
   itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
+  questFlag = 4, questClearNum, heartbeat = false,
 } = {}) {
   let quest;
+  let pulse;
+  if (heartbeat) {
+    t.mock.method(globalThis, 'setInterval', (callback) => {
+      pulse = callback;
+      return 0;
+    });
+  }
   let holdPong = false;
   let firstLandVisits = 0;
   const writes = [];
@@ -143,7 +151,10 @@ async function openScene(t, {
     }
   };
 
-  const idle = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
+  const idle = {
+    assertOpen() {}, closed: new Promise(() => {}), async close() {},
+    async ask() { return { done() {} }; },
+  };
   const lobbyWrites = [];
   let receiveLobby;
   const lobby = { ...idle, send(code, fields) { lobbyWrites.push([code, fields]); } };
@@ -158,12 +169,14 @@ async function openScene(t, {
   if (itemId === 21) {
     rows.push({ inventoryId: 99, questId: 32, status: 1 });
     items.push({ inventoryId: 122, itemId: 21, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
+  } else if (itemId === 22) {
+    items.push({ inventoryId: 125, itemId: 22, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else items.push({ inventoryId: 95, itemId: 17, state: 0 });
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
     avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: start ? [{ index: 1, name: deck.name }] : [] },
-    questData: { rows, receivedAt: performance.now(), questFlag: 4 },
+    questData: { rows, receivedAt: performance.now(), questFlag, questClearNum },
     avatarItemInventory: items, slotInventory: [], selectedDeck: start ? deck : otherDeck,
     deckChoices: [deck, otherDeck],
   }, (callback) => { receiveLobby = callback; }, true, [], createAchievementRecords());
@@ -181,7 +194,8 @@ async function openScene(t, {
     if (frames.includes(PONG)) holdPong = false;
     quest.receive(...frames);
   };
-  return { session, scene, writes, receive, inventoryId, lobbyWrites, receiveLobby };
+  return { session, scene, writes, receive, inventoryId, lobbyWrites, receiveLobby, pulse,
+    holdNextPong() { holdPong = true; } };
 }
 
 test('all five original first-aid receipts change the named deck and consume only the selected copy', async (t) => {
@@ -526,4 +540,117 @@ test('Morpheus Door from the world map with no active quest is actionable and si
   assert.equal(scene.canUseAvatarItem(121), true);
   assert.equal(scene.snapshot.adventure, null);
   assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 121, 122]);
+});
+
+// Stock Ruby and Rust quest-traumerei-door-parity/expected.json, active Q32 and map 4.
+const TRAUMEREI_WORLD_COUNT = '001c0000000c';
+const TRAUMEREI_CONSUME = '007f0000007c';
+
+test('Traumerei Door publishes unclamped world count and leaves the running quest and its wounds alone', async (t) => {
+  installQ32Route(t);
+  const { scene, session, receive, writes, receiveLobby, lobbyWrites } = await openScene(t, {
+    start: true, route: true, itemId: 22, inventoryId: 124, questFlag: 3, questClearNum: 2,
+  });
+  await scene.enterLand(1);
+  await scene.confirmTerrainReward();
+  const herb = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await herb;
+  const { adventure, selectedDeck, questDeckWounds, rows } = scene.snapshot;
+  assert.equal(adventure.progress, 2);
+  assert.deepEqual(adventure.damage, [11, 3, 0]);
+  const use = scene.useAvatarItem(124, { mapIndex: 4 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007c00000004', PONG]);
+  assert.deepEqual(lobbyWrites, [[17, []]]); // From the earlier profile refresh.
+  receiveLobby({ gems: 3130 }, 25);
+  receive(TRAUMEREI_WORLD_COUNT);
+  await tick();
+  assert.equal(scene.snapshot.questClearNum, 12);
+  assert.equal(scene.snapshot.questFlag, 3);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [124, 125]);
+  receive(TRAUMEREI_CONSUME, PONG);
+  assert.deepEqual(await use, { inventoryId: 124, itemId: 22, questClearNum: 12 });
+  assert.deepEqual(scene.snapshot.adventure, adventure);
+  assert.deepEqual(scene.snapshot.questDeckWounds, questDeckWounds);
+  assert.deepEqual(scene.snapshot.rows, rows);
+  assert.equal(scene.snapshot.selectedDeck, selectedDeck);
+  assert.equal(scene.snapshot.questFlag, 3);
+  assert.equal((await session.readQuestInventory()).questClearNum, 12);
+  assert.equal(session.initialData.avatar.gems, 3130);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [125]);
+
+  const atThreshold = scene.useAvatarItem(125, { mapIndex: 4 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007d00000004', PONG]);
+  receive(PONG);
+  assert.equal(await atThreshold, null);
+  assert.equal(scene.canUseAvatarItem(125), true);
+  assert.equal(scene.snapshot.questClearNum, 12);
+  assert.deepEqual(scene.snapshot.adventure, adventure);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [125]);
+});
+
+test('Traumerei Door with no next region stays usable and silent on a healthy Quest peer', async (t) => {
+  const { scene, session, receive, writes } = await openScene(t, {
+    worldMap: true, itemId: 22, inventoryId: 127, questFlag: 36, questClearNum: 0,
+  });
+  assert.equal(scene.canUseAvatarItem(127), true);
+  const use = scene.useAvatarItem(127, { mapIndex: 36 });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007f00000024', PONG]);
+  receive(PONG);
+  assert.equal(await use, null);
+  assert.equal(scene.snapshot.questClearNum, 0);
+  assert.equal(scene.snapshot.questFlag, 36);
+  assert.equal(scene.snapshot.adventure, null);
+  assert.equal(scene.canUseAvatarItem(127), true);
+  assert.deepEqual(new Set(session.readAvatarItems().rows.map(row => row.inventoryId)), new Set([81, 125, 127]));
+});
+
+test('Traumerei Door cannot use a prior Quest heartbeat as its own Pong fence', async (t) => {
+  const { scene, receive, writes, pulse, holdNextPong } = await openScene(t, {
+    itemId: 22, inventoryId: 124, questFlag: 3, questClearNum: 2, heartbeat: true,
+  });
+  holdNextPong();
+  await pulse();
+  const use = scene.useAvatarItem(124, { mapIndex: 4 });
+  await tick();
+  assert.equal(writes.at(-1), PONG);
+  assert.ok(!writes.includes('00070000007c00000004'));
+  receive(PONG);
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000007c00000004', PONG]);
+  receive(TRAUMEREI_WORLD_COUNT, TRAUMEREI_CONSUME, PONG);
+  assert.equal((await use).questClearNum, 12);
+});
+
+test('Traumerei Door requires exact ordered replies and rejects the original SC29(72)', async (t) => {
+  for (const [name, frames, count, consumed, error] of [
+    ['truncated SC28', ['001c0000', TRAUMEREI_CONSUME], 2, true],
+    ['negative SC28', ['001cffffffff', TRAUMEREI_CONSUME], 2, true],
+    ['different amount', ['001c0000000b', TRAUMEREI_CONSUME], 2, true],
+    ['duplicate SC28', [TRAUMEREI_WORLD_COUNT, TRAUMEREI_WORLD_COUNT, TRAUMEREI_CONSUME], 12, true],
+    ['missing SC28', [TRAUMEREI_CONSUME], 2, true],
+    ['missing SC127', [TRAUMEREI_WORLD_COUNT], 12, false],
+    ['wrong physical copy', [TRAUMEREI_WORLD_COUNT, '007f0000007d'], 12, false],
+    ['reordered', [TRAUMEREI_CONSUME, TRAUMEREI_WORLD_COUNT], 2, true],
+    ['definitive rejection', ['001d00000048'], 2, false, { kind: 'quest-item-rejected', code: 72 }],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive } = await openScene(t, {
+        itemId: 22, inventoryId: 124, questFlag: 3, questClearNum: 2,
+      });
+      const use = scene.useAvatarItem(124, { mapIndex: 4 });
+      const rejected = assert.rejects(use, error ?? { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.equal(scene.snapshot.questClearNum, count);
+      assert.equal(scene.snapshot.questFlag, 3);
+      assert.equal(scene.canUseAvatarItem(124), Boolean(error));
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 125] : [81, 124, 125]);
+    });
+  }
 });

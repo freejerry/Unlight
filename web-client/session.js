@@ -337,6 +337,8 @@ const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.Q
 const QUEST_TIME_HOURGLASS_ITEMS = new Set([11, 12]); // Three-hour and three-day quest_time_go effects.
 const QUEST_FIRST_AID = new Map([[13, 1], [14, 3], [15, 5], [16, 10], [17, null]]);
 const QUEST_RESTART_DOOR = 21;
+const QUEST_CLEAR_COUNT_DOOR = 22;
+const QUEST_CLEAR_COUNT_DOOR_INCREASE = 10;
 const QUEST_ITEM_MISSING = 72;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -10553,7 +10555,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open' || scene.itemFenceUncertain || !initialData
         || avatarItemStatus !== 'ready' || item?.state !== 0) return false;
     const active = activeSceneAdventure(scene);
-    if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR) {
+    if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR || item.itemId === QUEST_CLEAR_COUNT_DOOR) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10781,6 +10783,64 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  async function useQuestClearCountDoor(scene, socket, signal, inventoryId, mapIndex) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== QUEST_CLEAR_COUNT_DOOR) {
+      throw new SessionError('quest-item-unavailable');
+    }
+    // SC28 belongs to ordinary world progression, even when another map is displayed.
+    const before = questData.questClearNum;
+    let clearCount = null;
+    let dispatched = false;
+    let fenced = false;
+    let consumed = false;
+    let invalid = false;
+    let rejection = null;
+    const unsubscribe = socket.observeOperation([QUEST_MAP_CLEAR_COUNT_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY],
+      (reply) => {
+        try {
+          if (consumed || rejection !== null) throw new SessionError('protocol');
+          if (reply.command === QUEST_MAP_CLEAR_COUNT_REPLY) {
+            const { value } = readQuestSettlementValueReply(reply);
+            if (clearCount !== null || !Number.isInteger(before) || value !== before + QUEST_CLEAR_COUNT_DOOR_INCREASE) {
+              throw new SessionError('protocol');
+            }
+            clearCount = value;
+            questData.questClearNum = value;
+            publishQuestScene(scene);
+          } else if (reply.command === QUEST_ITEM_CONSUMED_REPLY) {
+            if (readQuestItemReply(reply).inventoryId !== inventoryId) throw new SessionError('protocol');
+            consumed = true;
+            if (clearCount === null) invalid = true;
+            removeAvatarItem(inventoryId);
+          } else {
+            if (clearCount !== null) throw new SessionError('protocol');
+            rejection = readQuestErrorReply(reply);
+            if (rejection !== QUEST_ITEM_MISSING) throw new SessionError('protocol');
+          }
+        } catch {
+          invalid = true;
+        }
+      });
+    try {
+      signal.throwIfAborted();
+      socket.send(QUEST_ITEM_USE_REQUEST, [inventoryId, mapIndex]);
+      dispatched = true;
+      await finishQuestObservation(socket, signal, unsubscribe);
+      fenced = true;
+      if (invalid || (clearCount !== null) !== consumed) throw new SessionError('protocol');
+      if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
+      // At the map threshold or with no next region, the original restores the item silently.
+      return consumed ? Object.freeze({ inventoryId, itemId: QUEST_CLEAR_COUNT_DOOR, questClearNum: clearCount }) : null;
+    } catch (error) {
+      if (!dispatched || error.kind === 'quest-item-rejected') throw error;
+      if (!fenced) scene.itemFenceUncertain = true;
+      if (!consumed) blockedQuestItems.add(inventoryId);
+      throw new SessionError('quest-item-uncertain');
+    } finally {
+      unsubscribe();
+    }
+  }
+
   async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
@@ -10810,6 +10870,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (itemId === QUEST_RESTART_DOOR) {
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestRestartDoor(scene, socket, questSignal, inventoryId, mapIndex));
+    }
+    if (itemId === QUEST_CLEAR_COUNT_DOOR) {
+      return runQuestSceneOperation(scene, 'use-item', signal,
+        (socket, questSignal) => useQuestClearCountDoor(scene, socket, questSignal, inventoryId, mapIndex));
     }
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;
