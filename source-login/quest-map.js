@@ -47,6 +47,8 @@ const questRejections = new Map([
   [43, '無法進入此地區'],
 ]);
 const questItemRejections = new Map([
+  [30, searchRejections.get(30)],
+  [71, '達成度沒有到達最大值'],
   [72, '道具不存在'],
   [74, '此地圖無法使用'],
 ]);
@@ -156,7 +158,7 @@ const layout = `
       </button>
     </dialog>
     <dialog id="quest-map-search-result" class="quest-map-dialog stage-panel" aria-labelledby="quest-map-search-result-title" aria-describedby="quest-map-search-result-name quest-map-search-result-message">
-      <h2 id="quest-map-search-result-title" class="stage-panel-title">確認</h2>
+      <h2 id="quest-map-search-result-title" class="stage-panel-title" tabindex="-1">確認</h2>
       <p id="quest-map-search-result-name"></p>
       <p id="quest-map-search-result-message">取得</p>
       <button id="quest-map-search-result-ok" type="button" lang="en" autofocus>OK</button>
@@ -1183,7 +1185,33 @@ function setupQuestDetails(view, {
   };
 }
 
-function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, definitions, loadDefinitions }) {
+function setupQuestObtained(view, signal, definitions, loadDefinitions) {
+  const dialog = view.querySelector('#quest-map-search-result');
+  const title = dialog.querySelector('#quest-map-search-result-title');
+  const name = dialog.querySelector('#quest-map-search-result-name');
+  const result = setupDialog(dialog, view, [270, 280], signal, { dismissOnEscape: false, onDismiss: playBackClick });
+  return function showObtained(row, opener, fromItem = false) {
+    const inventoryId = String(row.inventoryId);
+    const fallback = fromItem ? '新的任務' : `任務 ${row.questId}`;
+    const definition = definitions.get(row.questId);
+    dialog.dataset.inventoryId = inventoryId;
+    name.textContent = definition?.name || fallback;
+    result.show(opener);
+    if (!fromItem) return;
+    // When the use alert closes, focus the heading so OK still takes a separate action.
+    title.focus({ preventScroll: true });
+    if (!definition) {
+      void loadDefinitions([row.questId]).then(() => {
+        if (!signal.aborted && dialog.open && dialog.dataset.inventoryId === inventoryId) {
+          name.textContent = definitions.get(row.questId)?.name || fallback;
+        }
+      });
+    }
+    return title;
+  };
+}
+
+function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefinitions, showObtained }) {
   const dialog = view.querySelector('#quest-map-search-preview');
   const name = dialog.querySelector('#quest-map-search-name');
   const thumbnail = dialog.querySelector('#quest-map-search-thumbnail');
@@ -1191,9 +1219,6 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, definiti
   const time = dialog.querySelector('#quest-map-search-time-value');
   const ap = dialog.querySelector('#quest-map-search-ap');
   const confirm = dialog.querySelector('#quest-map-search-confirm');
-  const obtained = view.querySelector('#quest-map-search-result');
-  const obtainedName = obtained.querySelector('#quest-map-search-result-name');
-  const result = setupDialog(obtained, view, [270, 280], signal, { onDismiss: playBackClick });
   const panel = setupDialog(dialog, view, [270, 280], signal, { onDismiss: playBackClick });
   const uncertainMessage = '無法確認搜尋結果。重新登入後請先查看任務清單。';
   // QuestWorldMap gives the whole GetSendPanel this help text (toolTipOwnerArray), shown while Option help is on.
@@ -1240,9 +1265,7 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, definiti
 
       await loadDefinitions([row.questId]);
       if (signal.aborted || view.inert) return;
-      obtained.dataset.inventoryId = String(row.inventoryId);
-      obtainedName.textContent = definitions.get(row.questId)?.name || `任務 ${row.questId}`;
-      result.show(focusTarget());
+      showObtained(row, focusTarget());
     } catch (error) {
       if (signal.aborted || view.inert) return;
       const kind = error?.kind;
@@ -1662,6 +1685,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   });
   const definitions = new Map();
   const definitionRequests = new Map();
+  const showObtained = setupQuestObtained(view, signal, definitions, loadDefinitions);
   const cards = new Map();
   const cardRequests = new Map();
   const timers = [];
@@ -1871,11 +1895,17 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       // WorldMapImage sets QuestCtrl.currentMapNo to the current area's last unlocked zero-based map.
       const mapIndex = view.dataset.mapId ? Number(view.dataset.mapId) - 1 : 0;
       const focus = get('#lobby-item-close');
+      let obtainedFocus;
+      const onQuestObtained = quest => {
+        if (!signal.aborted && !view.inert) obtainedFocus = showObtained(quest, itemTrigger, true);
+      };
       try {
-        const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal });
+        const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal, onQuestObtained });
         if (receipt && itemType === 0) onAlert?.('quest-basis-item-used', `使用了${itemName}`, focus);
         else if (receipt) {
-          onAlert?.('quest-item-used', `使用${itemName}`, itemTrigger);
+          if (receipt.quest && !obtainedFocus) onQuestObtained(receipt.quest);
+          const returnFocus = obtainedFocus?.closest('dialog')?.open ? obtainedFocus : itemTrigger;
+          onAlert?.('quest-item-used', `使用${itemName}`, returnFocus);
           void itemDrawer.close();
         }
         return receipt;
@@ -1893,7 +1923,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   displaySnapshot(scene?.snapshot ?? snapshot);
   scene?.subscribe(displaySnapshot, { signal });
   session.subscribeAvatar?.(displayDeck, { signal });
-  void mountQuestRegions(view, snapshot, signal, { scene, onAlert, definitions, loadDefinitions });
+  void mountQuestRegions(view, snapshot, signal, { scene, onAlert, loadDefinitions, showObtained });
   void loadDefinitions(latest.rows.map(row => row.questId));
 
   return () => {

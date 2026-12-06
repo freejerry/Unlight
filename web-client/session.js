@@ -340,8 +340,10 @@ const QUEST_RESTART_DOOR = 21;
 const QUEST_CLEAR_COUNT_DOOR = 22;
 const QUEST_CLEAR_COUNT_DOOR_INCREASE = 10;
 const QUEST_REGION_UNLOCK_ITEM = 23;
+const QUEST_BOSS_COMPASS = 24;
 const QUEST_ITEM_MISSING = 72;
 const QUEST_ITEM_UNABLE_MAP = 74;
+const QUEST_COMPASS_REJECTIONS = new Set([30, 71, QUEST_ITEM_MISSING, QUEST_ITEM_UNABLE_MAP]);
 const FIRST_TUTORIAL_QUEST_MAP = 2008;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -10559,7 +10561,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         || avatarItemStatus !== 'ready' || item?.state !== 0) return false;
     const active = activeSceneAdventure(scene);
     if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR
-        || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM) {
+        || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM
+        || item.itemId === QUEST_BOSS_COMPASS) {
       return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
         && !blockedQuestItems.has(inventoryId);
     }
@@ -10878,7 +10881,81 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal } = {}) {
+  async function useQuestBossCompass(scene, socket, signal, inventoryId, mapIndex, onQuestObtained) {
+    if (!canUseQuestSceneAvatarItem(scene, inventoryId) || avatarItems.get(inventoryId).itemId !== QUEST_BOSS_COMPASS) {
+      throw new SessionError('quest-item-unavailable');
+    }
+    const unavailableMap = mapIndex >= FIRST_TUTORIAL_QUEST_MAP;
+    let quest = null;
+    let dispatched = false;
+    let fenced = false;
+    let consumed = false;
+    let invalid = false;
+    let rejection = null;
+    const unsubscribe = socket.observeOperation([QUEST_INVENTORY_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY],
+      (reply) => {
+        if (invalid && reply.command !== QUEST_ITEM_CONSUMED_REPLY) return;
+        try {
+          if (consumed || rejection !== null) throw new SessionError('protocol');
+          if (reply.command === QUEST_INVENTORY_REPLY) {
+            const row = readQuestInventoryReply(reply, { loginReplay: true, includeSender: true });
+            const current = scene.adventure;
+            const knownKind = current?.selected.questId === row.questId
+              ? current.run.positions?.values().next().value?.questKind : undefined;
+            // Master ID 1 is Ruby's no-boss sentinel and does not emit SC6.
+            if (unavailableMap || quest || row.status !== QUEST_NEW || row.questId <= 1 || row.senderName
+                || (Number.isInteger(knownKind) && knownKind !== QUEST_BOSS_KIND)
+                || questData.rows.length >= MAX_QUEST_ROWS
+                || questData.rows.some(entry => entry.inventoryId === row.inventoryId)) {
+              throw new SessionError('protocol');
+            }
+            questData.rows.push(row);
+            quest = questSceneRow(scene, row);
+            publishQuestScene(scene);
+            try {
+              void Promise.resolve(onQuestObtained?.(quest)).catch(() => {});
+            } catch {
+              // Presentation cannot interrupt the inventory or receipt observer.
+            }
+          } else if (reply.command === QUEST_ITEM_CONSUMED_REPLY) {
+            if (readQuestItemReply(reply).inventoryId !== inventoryId) throw new SessionError('protocol');
+            consumed = true;
+            if (unavailableMap) invalid = true;
+            removeAvatarItem(inventoryId);
+          } else {
+            if (quest) throw new SessionError('protocol');
+            rejection = readQuestErrorReply(reply);
+            if (!QUEST_COMPASS_REJECTIONS.has(rejection)
+                || (rejection !== QUEST_ITEM_MISSING && unavailableMap !== (rejection === QUEST_ITEM_UNABLE_MAP))) {
+              throw new SessionError('protocol');
+            }
+          }
+        } catch {
+          invalid = true;
+        }
+      });
+    try {
+      signal.throwIfAborted();
+      socket.send(QUEST_ITEM_USE_REQUEST, [inventoryId, mapIndex]);
+      dispatched = true;
+      await finishQuestObservation(socket, signal, unsubscribe);
+      fenced = true;
+      if (invalid) throw new SessionError('protocol');
+      if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
+      if (!consumed) throw new SessionError('protocol');
+      // A genuine no-boss result consumes the compass without creating an inventory row.
+      return Object.freeze({ inventoryId, itemId: QUEST_BOSS_COMPASS, quest });
+    } catch (error) {
+      if (!dispatched || error.kind === 'quest-item-rejected') throw error;
+      if (!fenced) scene.itemFenceUncertain = true;
+      if (!consumed) blockedQuestItems.add(inventoryId);
+      throw new SessionError('quest-item-uncertain');
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal, onQuestObtained } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
     if (scene.operation || scene.landFence) throw new SessionError('busy');
@@ -10911,6 +10988,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (itemId === QUEST_CLEAR_COUNT_DOOR || itemId === QUEST_REGION_UNLOCK_ITEM) {
       return runQuestSceneOperation(scene, 'use-item', signal,
         (socket, questSignal) => useQuestWorldProgressItem(scene, socket, questSignal, inventoryId, itemId, mapIndex));
+    }
+    if (itemId === QUEST_BOSS_COMPASS) {
+      return runQuestSceneOperation(scene, 'use-item', signal,
+        (socket, questSignal) => useQuestBossCompass(scene, socket, questSignal, inventoryId, mapIndex, onQuestObtained));
     }
     return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
       let dispatched = false;

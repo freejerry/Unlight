@@ -3427,8 +3427,8 @@ async function renderBattleHud(battle, sourceAvatar, {
           fogBackground = undefined;
         }
       } else if (event.turn > 0 && hud.fog?.mist) {
-        // bg_btl03b_mist.swf: the tile drifts right by its own width over the timeline, under the stage mask.
-        const { tile, x, y, width, height, shift, frameCount, framesPerSecond } = hud.fog.mist;
+        // NearBG inherits BaseImage.swfinit, which stops the embedded mist at its first frame.
+        const { tile, x, y, width, height, shift } = hud.fog.mist;
         // GameView shows it at child index 4: over the stands and the near background, under the frame.
         fogBackground = layer(battle, 'quest-battle-fog', 3);
         place(fogBackground, x, y, width, height);
@@ -3438,11 +3438,6 @@ async function renderBattleHud(battle, sourceAvatar, {
         place(strip, -shift, 0, width + shift * 2, height);
         strip.style.background = `url("${new URL(tile.file, art)}") 0 0 / ${tile.width}px ${tile.height}px repeat-x`;
         fogBackground.append(strip);
-        if (!reduced()) {
-          const drift = strip.animate([{ translate: '0 0' }, { translate: `${shift}px 0` }],
-            { duration: frameCount * 1000 / framesPerSecond, iterations: Infinity });
-          signal.addEventListener('abort', () => drift.cancel(), { once: true });
-        }
       }
       return;
     }

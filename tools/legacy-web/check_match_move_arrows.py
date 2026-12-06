@@ -291,6 +291,9 @@ with sync_playwright() as p:
           mist: Boolean(battle.querySelector('.quest-battle-fog')),
           copies: [...new Set([...battle.querySelectorAll('[data-fog-copy]')].map(img => Number(img.dataset.fogCopy)))],
         })""")
+        mist_motion = page.locator('.quest-battle-fog > div').evaluate("""tile => ({
+          translate: getComputedStyle(tile).translate, animations: tile.getAnimations().length,
+        })""")
     else:
         page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
         page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
@@ -300,7 +303,7 @@ with sync_playwright() as p:
     holds = page.evaluate("window.arrowWaits")
     print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
                       **({"inFlight": in_flight} if args.opposed else {}),
-                      **({"fog": fog_state} if hiding else {}),
+                      **({"fog": fog_state, "mistMotion": mist_motion} if hiding else {}),
                       **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": capture_offset}
                          if args.open_cards else {}),
                       **({"rangeFrames": range_frames, "standMoves": stand_moves, "captureOffsetMs": capture_offset}
@@ -333,6 +336,7 @@ if args.range_entrance:
         assert track[-1]["stageFrames"] <= tick + 3
     if hiding:
         assert fog_state == {"distance": 4, "truth": 0, "player": False, "opponent": True, "mist": True, "copies": [1, 3]}
+        assert mist_motion == {"translate": "none", "animations": 0}, "Flash NearBG holds the mist's first frame."
         assert not moves
         raise SystemExit(0)
     if middle:

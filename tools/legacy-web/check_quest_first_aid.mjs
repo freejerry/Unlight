@@ -64,7 +64,7 @@ function useBody(inventoryId) {
 
 async function openScene(t, {
   itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
-  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false,
+  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false, questCapacity = 5,
 } = {}) {
   let quest;
   let pulse;
@@ -125,9 +125,17 @@ async function openScene(t, {
         case 7:
           holdPong = true;
           break;
+        case 12:
+          assert.equal(writes.at(-1), '000c0000004d01');
+          this.receive('00110000004d0100000006');
+          break;
         case 13:
-          assert.equal(writes.at(-1), '000d0000004701');
-          this.receive('00040000000400000000', '0011000000470200000020');
+          if (writes.at(-1) === '000d0000004d01') {
+            this.receive('00040000000300000000', '00110000004d0200000006');
+          } else {
+            assert.equal(writes.at(-1), '000d0000004701');
+            this.receive('00040000000400000000', '0011000000470200000020');
+          }
           break;
         case 16:
           assert.ok(route);
@@ -174,13 +182,16 @@ async function openScene(t, {
     items.push({ inventoryId: 125, itemId: 22, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else if (itemId === 23) {
     items.push({ inventoryId: 132, itemId: 23, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
+  } else if (itemId === 24) {
+    items.push({ inventoryId: 134, itemId: 24, state: 0 }, { inventoryId: 81, itemId: 13, state: 0 });
   } else items.push({ inventoryId: 95, itemId: 17, state: 0 });
+  const canStart = start || (itemId === 24 && worldMap);
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
-    avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: start ? [{ index: 1, name: deck.name }] : [] },
-    questData: { rows, receivedAt: performance.now(), questFlag, questClearNum },
-    avatarItemInventory: items, slotInventory: [], selectedDeck: start ? deck : otherDeck,
+    avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: canStart ? [{ index: 1, name: deck.name }] : [] },
+    questData: { rows, capacity: questCapacity, receivedAt: performance.now(), questFlag, questClearNum },
+    avatarItemInventory: items, slotInventory: [], selectedDeck: canStart ? deck : otherDeck,
     deckChoices: [deck, otherDeck],
   }, (callback) => { receiveLobby = callback; }, true, [], createAchievementRecords());
   t.after(async () => {
@@ -773,4 +784,171 @@ test('Paladin Testament validates both ordered world replies and the physical co
       assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 132] : [81, 128, 132]);
     });
   }
+});
+
+// Stock Ruby and Rust quest-region-unlock-boss-parity/expected.json, item #24 in map 2.
+const COMPASS_GRANT = '00060000004d00000006000000000000006400000000016e';
+const COMPASS_CONSUME = '007f00000082';
+const COMPASS_QUEST = { inventoryId: 77, questId: 6, status: 0 };
+const COMPASS_FIXTURE = { worldMap: true, emptyQuestInventory: true, itemId: 24, inventoryId: 130, questFlag: 1, questClearNum: 10 };
+
+test('Demon Compass publishes the original SC6 before consumption and enables genuine confirm and start on the same peer', async (t) => {
+  const { scene, session, receive, writes } = await openScene(t, COMPASS_FIXTURE);
+  const callbacks = [];
+  let lastPublished;
+  const unsubscribe = scene.subscribe(snapshot => { lastPublished = snapshot; });
+  t.after(unsubscribe);
+  let settled = false;
+  const use = scene.useAvatarItem(130, {
+    mapIndex: 2,
+    onQuestObtained(quest) {
+      callbacks.push({
+        quest, published: lastPublished.rows.slice(),
+        owned: session.readAvatarItems().rows.some(row => row.inventoryId === 130),
+      });
+      throw new Error('A broken result panel cannot interrupt the receipt.');
+    },
+  }).finally(() => { settled = true; });
+  await tick();
+  assert.deepEqual(writes.slice(-2), ['00070000008200000002', PONG]);
+  receive(COMPASS_GRANT);
+  await tick();
+  assert.deepEqual(callbacks, [{ quest: COMPASS_QUEST, published: [COMPASS_QUEST], owned: true }]);
+  assert.equal(settled, false);
+  await assert.rejects(scene.acknowledge(77), { kind: 'busy' });
+  receive(COMPASS_CONSUME);
+  await tick();
+  assert.equal(settled, false);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 134]);
+  receive(PONG);
+  assert.deepEqual(await use, { inventoryId: 130, itemId: 24, quest: COMPASS_QUEST });
+  assert.equal(callbacks.length, 1);
+  assert.equal(scene.snapshot.questFlag, 1);
+  assert.equal(scene.snapshot.questClearNum, 10);
+  assert.equal(scene.snapshot.energy, 4);
+  assert.deepEqual(scene.snapshot.rows, [COMPASS_QUEST]);
+
+  assert.equal((await scene.acknowledge(77)).status, 1);
+  await scene.start(77);
+  assert.deepEqual(writes.slice(-4), ['000c0000004d01', PONG, '000d0000004d01', PONG]);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  assert.equal(scene.snapshot.adventure.inventoryId, 77);
+  assert.equal(scene.snapshot.adventure.questId, 6);
+  assert.equal(scene.snapshot.rows[0].status, 2);
+  assert.equal(scene.snapshot.energy, 3);
+});
+
+test('Demon Compass consumes the no-boss sentinel without inventing a quest or callback', async (t) => {
+  const { scene, session, receive } = await openScene(t, { ...COMPASS_FIXTURE, emptyQuestInventory: false });
+  const before = scene.snapshot.rows;
+  let callbacks = 0;
+  const use = scene.useAvatarItem(130, { mapIndex: 2, onQuestObtained() { callbacks += 1; } });
+  await tick();
+  // get_boss_quest_id returns master 1 when the map has no boss. get_boss_quest emits no SC6 in this case.
+  receive(COMPASS_CONSUME, PONG);
+  assert.deepEqual(await use, { inventoryId: 130, itemId: 24, quest: null });
+  assert.equal(callbacks, 0);
+  assert.deepEqual(scene.snapshot.rows, before);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 134]);
+});
+
+test('Demon Compass returns the original map, threshold, capacity and missing-inventory errors', async (t) => {
+  for (const [code, item, map, full] of [[71, 130, 2, false], [74, 130, 2008, false], [30, 133, 2, true], [72, 130, 2, false]]) {
+    await t.test('SC29 ' + code, async (t) => {
+      const { scene, session, receive, writes } = await openScene(t, {
+        ...COMPASS_FIXTURE, inventoryId: item, questClearNum: 0, emptyQuestInventory: !full, questCapacity: full ? 1 : 5,
+      });
+      const before = scene.snapshot.rows;
+      let callbacks = 0;
+      const use = scene.useAvatarItem(item, { mapIndex: map, onQuestObtained() { callbacks += 1; } });
+      const rejected = assert.rejects(use, { kind: 'quest-item-rejected', code });
+      await tick();
+      assert.deepEqual(writes.slice(-2), [
+        '0007' + item.toString(16).padStart(8, '0') + map.toString(16).padStart(8, '0'), PONG,
+      ]);
+      receive('001d' + code.toString(16).padStart(8, '0'), PONG);
+      await rejected;
+      assert.equal(callbacks, 0);
+      assert.equal(scene.canUseAvatarItem(item), true);
+      assert.deepEqual(scene.snapshot.rows, before);
+      assert.equal(session.readAvatarItems().rows.length, 3);
+    });
+  }
+});
+
+test('Demon Compass admits a proven boss row during noncombat without disturbing the existing Q32 route', async (t) => {
+  installQ32Route(t);
+  const { scene, session, receive } = await openScene(t, {
+    ...COMPASS_FIXTURE, emptyQuestInventory: false, start: true, route: true, questFlag: 3,
+  });
+  await scene.enterLand(1);
+  await scene.confirmTerrainReward();
+  const herb = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await herb;
+  const { adventure, selectedDeck, questDeckWounds, rows, energy } = scene.snapshot;
+  const use = scene.useAvatarItem(130, { mapIndex: 4 });
+  await tick();
+  // This original-shaped SC6 grants a valid Black Forest boss definition while the route continues.
+  receive('00060000004d00000025000000000000006400000000016e', COMPASS_CONSUME, PONG);
+  assert.deepEqual((await use).quest, { inventoryId: 77, questId: 37, status: 0 });
+  assert.deepEqual(scene.snapshot.adventure, adventure);
+  assert.deepEqual(scene.snapshot.questDeckWounds, questDeckWounds);
+  assert.deepEqual(scene.snapshot.rows, [...rows, { inventoryId: 77, questId: 37, status: 0 }]);
+  assert.equal(scene.snapshot.selectedDeck, selectedDeck);
+  assert.equal(scene.snapshot.energy, energy);
+  assert.equal(scene.snapshot.questFlag, 3);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [134]);
+});
+
+test('Demon Compass validates a fresh SC6 and exact SC127 independently on the ordered peer', async (t) => {
+  for (const [name, frames, granted, consumed, existing] of [
+    ['master sentinel falsely packed as SC6', ['00060000004d00000001000000000000006400000000016e', COMPASS_CONSUME], false, true],
+    ['existing physical ID', ['00060000004700000006000000000000006400000000016e', COMPASS_CONSUME], false, true, true],
+    ['different quest state', ['00060000004d00000006000000000000006401000000016e', COMPASS_CONSUME], false, true],
+    ['timer instead of an instant grant', ['00060000004d00000006000000010000006400000000016e', COMPASS_CONSUME], false, true],
+    ['mismatched power', ['00060000004d00000006000000000000006300000000016e', COMPASS_CONSUME], false, true],
+    ['sender instead of a compass grant', ['00060000004d000000060000000000000064000000000178', COMPASS_CONSUME], false, true],
+    ['duplicate SC6', [COMPASS_GRANT, COMPASS_GRANT, COMPASS_CONSUME], true, true],
+    ['wrong physical consume ID', [COMPASS_GRANT, '007f00000086'], true, false],
+    ['missing SC127', [COMPASS_GRANT], true, false],
+    ['grant after consumption', [COMPASS_CONSUME, COMPASS_GRANT], false, true],
+    ['Pong alone', [], false, false],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive } = await openScene(t, { ...COMPASS_FIXTURE, emptyQuestInventory: !existing });
+      const before = scene.snapshot.rows;
+      const callbacks = [];
+      const use = scene.useAvatarItem(130, { mapIndex: 2, onQuestObtained: quest => callbacks.push(quest) });
+      const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.deepEqual(callbacks, granted ? [COMPASS_QUEST] : []);
+      assert.deepEqual(scene.snapshot.rows, granted ? [...before, COMPASS_QUEST] : before);
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [81, 134] : [81, 130, 134]);
+      assert.equal(scene.canUseAvatarItem(130), false);
+    });
+  }
+});
+
+test('Demon Compass rejects an SC6 whose existing authored route identifies an ordinary quest', async (t) => {
+  installQ32Route(t);
+  const { scene, session, receive } = await openScene(t, {
+    ...COMPASS_FIXTURE, emptyQuestInventory: false, start: true, route: true, questFlag: 3,
+  });
+  await scene.enterLand(1);
+  await scene.confirmTerrainReward();
+  const before = scene.snapshot.adventure;
+  const callbacks = [];
+  const use = scene.useAvatarItem(130, { mapIndex: 4, onQuestObtained: quest => callbacks.push(quest) });
+  const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+  await tick();
+  receive('00060000004d00000020000000000000006400000000016e', COMPASS_CONSUME, PONG);
+  await rejected;
+  assert.deepEqual(scene.snapshot.adventure, before);
+  assert.deepEqual(scene.snapshot.rows.map(row => row.inventoryId), [71]);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 134]);
+  assert.deepEqual(callbacks, []);
 });

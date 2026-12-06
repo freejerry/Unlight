@@ -158,7 +158,9 @@
 
 討魔的證明（#23）依原版 Quest SC28 將地區達成數歸零，再以 SC26 提高旗標，收到 SC127 才扣除指定實體。新版連 Rust 分別從較早的區域與打開「紫色泥沼澤2」詳情時用道具，切到各自最新解鎖的地標，並保留進行中的任務、傷勢、棋子和路線。詳情開啟時世界底圖重繪成正常亮度，進度條保留暗色。旗標 36 之後使用靜默保留庫存；教學地圖回覆「警告／此地圖無法使用」。詳情背後重新出現的世界熱區仍待原版實機核對。 [階段畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/native-region-unlock.jpg) · [兩版及新版封包記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
 
-#18–20 在原版回傳靜默並保留庫存。妖魔的指南針（#24）在 Ruby 與 Rust 的隱者之道已驗收原版門檻、取得實體任務「矮人的宴會」並在同一條 Quest 連線實際確認及開始。取得任務時原版同時有使用提示與取得確認窗，這些道具仍待接入前端。 [原版與 Rust 封包及存檔記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
+妖魔的指南針（#24）在隱者之道已驗收原版門檻。未達門檻時顯示「警告／達成度沒有到達最大值」，道具窗和兩枚指南針保留。達標後在新版正式入口連 Rust 使用，SC6 由清單尾端加入「矮人的宴會」，先顯示「確認／矮人的宴會／取得」，再由 SC127 確實消耗並把「信息／使用妖魔的指南針」疊到上方。玩家確認兩窗後點新列、按開始，沿同一條 Quest 連線送 CS12 和 CS13，AP 4→3、鎖定原牌組。教學狀態、滿任務欄及重送分支的 Ruby／Rust 對照已封存；原版沒有可選魔王時只扣道具的分支以原始碼及前端封包重播核對。 [兩個視窗與開始任務的畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/native-compass-flow.jpg) · [原版、Rust 與新版驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-region-unlock-boss-parity/README.md)
+
+#18–20 在原版回傳靜默並保留庫存。Ex影之大陸通行證（#31、#32）已在原版 Ruby 與 Rust 驗收。即時通行證的 SC6 直接給任務；兩小時通行證的 SC6 隱藏任務 ID，原版以正的計時值標成搜尋中，存檔保留真正的 Ex 任務。剛好到期查詢保持靜默，晚一微秒才發現，並已確定可依原版消耗 1 AP 開始。隔離測驗用原版影之大陸的一筆未改寫任務核對兩版。上述通行證等仍待接入前端。 [Ex 道具封包與存檔](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-shadowland-pass-parity/README.md)
 
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 
