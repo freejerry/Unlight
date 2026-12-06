@@ -2690,11 +2690,12 @@ async function renderBattleHud(battle, sourceAvatar, {
   let range = sprite(main, hud.range?.[rangeNames[encounter.duel.distance - 1]]);
   range?.classList.add('quest-battle-range');
   if (!reduced()) {
-    for (const pose of hud.rangeAnimation?.long.frames ?? []) {
-      if (!pose) continue;
-      const image = new Image();
-      image.src = new URL(pose.file, art);
-      void image.decode().catch(() => {}); // A stage tick cannot wait for its image.
+    for (const timeline of Object.values(hud.rangeAnimation ?? {})) {
+      for (const pose of timeline.frames.filter(Boolean)) {
+        const image = new Image();
+        image.src = new URL(pose.file, art);
+        void image.decode().catch(() => {}); // A stage tick cannot wait for its image.
+      }
     }
   }
   const phaseSprites = layer(main, 'quest-battle-phase', 0);
@@ -3885,7 +3886,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const timeline = hud.rangeAnimation?.[name];
     range = sprite(main, timeline?.frames.find(Boolean) ?? hud.range?.[name]);
     range?.classList.add('quest-battle-range');
-    // RangeImage.setLong advances its authored frames alongside the actors' move.
+    // RangeImage advances its authored frames alongside the actors' move.
     if (range && timeline) void playFrames(range, timeline, signal, true);
     battle.dataset.distance = String(distance);
     return moveStands(standees, distance, signal, distanceArt);

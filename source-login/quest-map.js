@@ -1546,7 +1546,7 @@ function createQuestRow(item, definitions, receiptTime, timers, selectedId) {
   return row;
 }
 
-async function paintDeck(view, selected, signal, loadCards, readNextGrowth) {
+async function paintDeck(view, selected, damage, signal, loadCards, readNextGrowth) {
   const deck = view.querySelector('#quest-map-deck');
   const name = deck.querySelector('#quest-map-active-deck-name');
   const cards = deck.querySelector('#quest-map-deck-cards');
@@ -1571,20 +1571,20 @@ async function paintDeck(view, selected, signal, loadCards, readNextGrowth) {
     place(slot, [53 + 89 * position, 495]);
     cards.append(slot);
     if (!slots.has(cardId)) slots.set(cardId, []);
-    slots.get(cardId).push(slot);
+    slots.get(cardId).push({ slot, position });
   }
   const metadata = await loadCards([...slots.keys()]);
   for (const [id, positions] of slots) {
     const definition = metadata.get(id);
     if (signal.aborted || !definition) continue;
     const nextGrowth = readNextGrowth(definition);
-    for (const slot of positions) {
+    for (const { slot, position } of positions) {
       if (slot.parentElement !== cards) continue;
       if (definition.name) slot.textContent = definition.name;
       const canvas = document.createElement('canvas');
       canvas.className = 'quest-map-card-face';
       canvas.dataset.cardId = String(id);
-      void renderCharacterCard(canvas, definition, { signal, nextGrowth, nextGrowthScale: .5 }).then(painted => {
+      void renderCharacterCard(canvas, definition, { signal, damage: damage?.[position], nextGrowth, nextGrowthScale: .5 }).then(painted => {
         if (painted && !signal.aborted && slot.parentElement === cards) slot.replaceChildren(canvas);
       });
     }
@@ -1744,12 +1744,13 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
 
   function displayDeck() {
     if (signal.aborted) return;
-    const { selectedDeck } = latest;
+    const { selectedDeck, questDeckWounds } = latest;
+    const damage = questDeckWounds?.find(deck => deck.deckIndex === selectedDeck?.index)?.damage;
     const { deckCollection, deckChoices } = session.initialData ?? {};
     if (deckPreview && deckPreview.selectedDeck === selectedDeck && deckPreview.deckCollection === deckCollection
-        && deckPreview.deckChoices === deckChoices) return;
-    deckPreview = { selectedDeck, deckCollection, deckChoices };
-    void paintDeck(view, selectedDeck, signal, loadCards, readNextGrowth);
+        && deckPreview.deckChoices === deckChoices && deckPreview.damage === damage) return;
+    deckPreview = { selectedDeck, deckCollection, deckChoices, damage };
+    void paintDeck(view, selectedDeck, damage, signal, loadCards, readNextGrowth);
   }
 
   function displaySnapshot(next) {
@@ -1831,7 +1832,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
   // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
   // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
-  mountLobbyItem(view, { session, signal, trigger: get('#quest-map-item-open'), itemKind: 1,
+  const itemTrigger = get('#quest-map-item-open');
+  const itemDrawer = mountLobbyItem(view, { session, signal, trigger: itemTrigger, itemKind: 1,
     canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,
@@ -1842,7 +1844,10 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       try {
         const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal });
         if (receipt && itemType === 0) onAlert?.('quest-basis-item-used', `使用了${itemName}`, focus);
-        else if (receipt) onAlert?.('quest-item-used', `使用${itemName}`, focus);
+        else if (receipt) {
+          onAlert?.('quest-item-used', `使用${itemName}`, itemTrigger);
+          void itemDrawer.close();
+        }
         return receipt;
       } catch (error) {
         if (error?.kind === 'quest-item-rejected' && error.code === 72) {

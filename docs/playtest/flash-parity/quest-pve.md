@@ -150,7 +150,9 @@
 
 任務道具窗用原版 `wt004.ttf` 的字形渲染名稱和說明。新版原有子集缺 176 個字形，重新抽取後涵蓋 70 種可顯示道具所需的全部 287 個字形。「時間沙漏」的品名與說明均由原版字型呈現；三個圖示與使用、關閉按鈕的滑入狀態已經原版 SWF 重播與新版 Chromium 核對。 [畫面對照](/workspace/shared/unlight-web-port/parity-continuation/quest-item-window-font/quest-item-font-comparison.jpg)
 
-急救品 #13–17 的後端已以三席受傷牌組驗收，分別全隊回復 1、3、5、10 HP 與完全回復。成功由 Quest SC20 更新三個座位，再由 SC127 確認消耗；全隊滿血時只收到後送 Ping 的 Pong，庫存保留。Ruby 與 Rust 的 52 筆回覆和 26 次 SQLite 快照一致，前端使用流程待接。 [急救品驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-first-aid-parity/README.md)
+急救品 #13–17 分別全隊回復 1、3、5、10 HP 或完全回復。原版先檢查第一筆進行中任務有無傷勢，有效時逐筆對進行中的牌組送 Quest SC20，再由 SC127 確認消耗同一實體道具。每席 HP 依底卡位置顯示最大 HP 減去傷勢，滿血白色，受傷後依原卡面門檻顯示黃或紅，帶入後續戰鬥。成功提示「信息／使用…」，任務道具窗自行滑閉。滿血時只收到後送 Ping 的 Pong，庫存與窗都保留。原版 Ruby 與 Rust 的 52 筆回覆和 26 次 SQLite 快照一致。新版正式入口連 Rust 驗證 #13、#14、#17 的治療與消耗、#15 滿血不扣及進入戰鬥的 HP。 [畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-first-aid-parity/native-first-aid.jpg) · [急救品驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-first-aid-parity/README.md)
+
+墨菲斯之門（#21）在 Ruby 和 Rust 的 Quest 服務比對了重送、存檔、重連與同一條連線接著走首格。成功依序收到 SC20、SC19、SC17、SC127，保留已鎖定的牌組及同一物理任務、把傷勢與進度清零並消耗道具。已在入口用時保持靜默及庫存，即使當時有傷。#18–20 在原版也回傳靜默並保留庫存。這些分支的任務道具操作待接前端。 [原版與 Rust 封包記錄](/workspace/shared/unlight-web-port/parity-continuation/quest-restart-door-parity/README.md)
 
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 

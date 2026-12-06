@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setImmediate as tick } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { createAchievementRecords } from '../../web-client/achievement-data.js';
+import { applySessionKey, encodeCommand } from '../../web-client/wire.js';
+
+const source = new URL('../../web-client/session.js', import.meta.url);
+const directory = await mkdtemp(join(tmpdir(), 'unlight-quest-first-aid-'));
+let activeSession;
+try {
+  const code = (await readFile(source, 'utf8')).replace(
+    /from '(\.\/[^']+\.js)'/g, (_, path) => `from '${new URL(path, source)}'`,
+  );
+  const file = join(directory, 'session.mjs');
+  await writeFile(file, code + '\nexport { activeSession };\n');
+  ({ activeSession } = await import(pathToFileURL(file)));
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}
+
+const KEY = Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0x90, 0xab, 0xcd, 0xef);
+const NEGOTIATION = '000000000004373331380000000a61726520796f75206f6b';
+const CERTIFICATE = '000100000009636f6e6e65637465640000001173657373696f6e20636f6e6669726d6564';
+const PONG = '0003';
+const ACTION_COUNT = '002000000000';
+// Matched original 015d92e4 and Rust d551e32e, quest-first-aid-parity/expected.json.
+const ACTIVE_Q32 = '00060000004700000020000000000000006402000000016e';
+const FOUND_Q32 = '00060000004700000020000000000000006401000000016e';
+const SECOND_ACTIVE = '00060000004800000020000000000000006402000000016e';
+const FIRST_AID = [
+  [13, 81, '001401020b0300', '007f00000051', [11, 3, 0]],
+  [14, 82, '00140102090100', '007f00000052', [9, 1, 0]],
+  [15, 83, '00140102070000', '007f00000053', [7, 0, 0]],
+  [16, 84, '00140102020000', '007f00000054', [2, 0, 0]],
+  [17, 85, '00140102000000', '007f00000055', [0, 0, 0]],
+];
+
+function frame(hex) {
+  const body = Buffer.from(hex, 'hex');
+  applySessionKey(body, KEY);
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(body.length);
+  return Buffer.concat([size, body, Buffer.from([10])]);
+}
+
+function useBody(inventoryId) {
+  return '0007' + inventoryId.toString(16).padStart(8, '0') + '00000004';
+}
+
+async function openScene(t, { itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false } = {}) {
+  let quest;
+  let holdPong = false;
+  const writes = [];
+  const location = globalThis.location;
+  const webSocket = globalThis.WebSocket;
+  globalThis.location = { href: 'http://127.0.0.1:4330/source-login/' };
+  globalThis.WebSocket = class QuestSocket {
+    static OPEN = 1;
+    static CLOSING = 2;
+
+    constructor(url) {
+      assert.equal(url.pathname, '/socket/12005');
+      quest = this;
+      this.readyState = 0;
+      queueMicrotask(() => {
+        this.readyState = QuestSocket.OPEN;
+        this.onopen();
+      });
+    }
+
+    receive(...replies) {
+      const data = Uint8Array.from(Buffer.concat(replies.map(frame))).buffer;
+      queueMicrotask(() => {
+        if (this.readyState === QuestSocket.OPEN) this.onmessage({ data });
+      });
+    }
+
+    send(bytes) {
+      const body = Buffer.from(bytes.subarray(2, -1));
+      if (writes.length) applySessionKey(body, KEY);
+      writes.push(body.toString('hex'));
+      switch (body.readUInt16BE()) {
+        case 0:
+          assert.deepEqual(bytes, encodeCommand(0, [1]));
+          this.receive(NEGOTIATION);
+          break;
+        case 1:
+          assert.deepEqual(bytes, encodeCommand(1, ['yes, ok.', '7318'], KEY));
+          this.receive(CERTIFICATE, ACTION_COUNT, start ? FOUND_Q32 : ACTIVE_Q32, ...(twoDecks ? [SECOND_ACTIVE] : []));
+          break;
+        case 2:
+          this.close(1000);
+          break;
+        case 3:
+          if (!holdPong) this.receive(PONG);
+          break;
+        case 7:
+          holdPong = true;
+          break;
+        case 13:
+          assert.equal(writes.at(-1), '000d0000004701');
+          this.receive('00040000000400000000', '0011000000470200000020');
+          break;
+        case 16:
+          assert.ok(route);
+          if (body.at(-1) === 1) {
+            assert.equal(writes.at(-1), '0010000000470101');
+            this.receive('008001', '00130000004700000002', '000a00000c3a', '001905000000010000001e');
+          } else assert.equal(writes.at(-1), '0010000000470105');
+          break;
+        default:
+          assert.fail('Unexpected Quest command ' + writes.at(-1));
+      }
+    }
+
+    close(code) {
+      this.readyState = QuestSocket.CLOSING;
+      queueMicrotask(() => {
+        this.readyState = 3;
+        this.onclose?.({ code, wasClean: true });
+      });
+    }
+  };
+
+  const idle = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
+  const lobbyWrites = [];
+  let receiveLobby;
+  const lobby = { ...idle, send(code, fields) { lobbyWrites.push([code, fields]); } };
+  const deck = {
+    index: 1, name: 'Deck 1', status: start ? 0 : 1,
+    cards: [10, 21, 31].map((cardId, position) => ({ cardId, position, inventoryId: position + 30 })),
+  };
+  const otherDeck = { ...deck, index: 2, name: 'Deck 2', status: twoDecks ? 1 : 0 };
+  const rows = [{ inventoryId: 71, questId: 32, status: start ? 1 : 2 }];
+  if (twoDecks) rows.push({ inventoryId: 72, questId: 32, status: 2 });
+  const items = [{ inventoryId, itemId, state: 0 }, { inventoryId: 95, itemId: 17, state: 0 }];
+  const session = activeSession(idle, [
+    { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
+  ], 1, KEY.slice(), {
+    avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: start ? [{ index: 1, name: deck.name }] : [] },
+    questData: { rows, receivedAt: performance.now(), questFlag: 4 },
+    avatarItemInventory: items, slotInventory: [], selectedDeck: start ? deck : otherDeck,
+    deckChoices: [deck, otherDeck],
+  }, (callback) => { receiveLobby = callback; }, true, [], createAchievementRecords());
+  t.after(async () => {
+    await session.close();
+    globalThis.location = location;
+    globalThis.WebSocket = webSocket;
+  });
+  const scene = await session.openQuestScene();
+  if (start) {
+    assert.equal(session.refreshLobbyAvatar(), true);
+    await scene.start(71);
+  }
+  const receive = (...frames) => {
+    if (frames.includes(PONG)) holdPong = false;
+    quest.receive(...frames);
+  };
+  return { session, scene, writes, receive, inventoryId, lobbyWrites, receiveLobby };
+}
+
+test('all five original first-aid receipts change the named deck and consume only the selected copy', async (t) => {
+  for (const [itemId, inventoryId, wound, consume, damage] of FIRST_AID) {
+    await t.test('item ' + itemId, async (t) => {
+      const { scene, session, writes, receive } = await openScene(t, { itemId, inventoryId });
+      assert.equal(scene.snapshot.selectedDeck.index, 2);
+      assert.equal(scene.canUseAvatarItem(inventoryId), true);
+      const use = scene.useAvatarItem(inventoryId, { mapIndex: 4 });
+      await tick();
+      assert.deepEqual(writes.slice(-2), [useBody(inventoryId), PONG]);
+      receive(wound);
+      await tick();
+      assert.deepEqual(scene.snapshot.questDeckWounds, [{ deckIndex: 1, status: 2, damage }]);
+      assert.equal(session.readAvatarItems().rows[0].inventoryId, inventoryId);
+      receive(consume, PONG);
+      assert.deepEqual(await use, { inventoryId, itemId, deckStates: [{ deckIndex: 1, status: 2, damage }] });
+      assert.equal(scene.snapshot.selectedDeck.index, 2);
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [95]);
+    });
+  }
+});
+
+test('a healthy party accepts each stock item, remains silent through the guarded Pong and retains the copies', async (t) => {
+  for (const [itemId, inventoryId] of FIRST_AID) {
+    await t.test('item ' + itemId, async (t) => {
+      const { scene, session, writes, receive } = await openScene(t, { itemId, inventoryId });
+      let completed = false;
+      const use = scene.useAvatarItem(inventoryId, { mapIndex: 4 }).finally(() => { completed = true; });
+      await tick();
+      assert.equal(completed, false);
+      assert.deepEqual(writes.slice(-2), [useBody(inventoryId), PONG]);
+      receive(PONG);
+      assert.equal(await use, null);
+      assert.equal(scene.canUseAvatarItem(inventoryId), true);
+      assert.deepEqual(scene.snapshot.questDeckWounds, []);
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [inventoryId, 95]);
+    });
+  }
+});
+
+test('two SC20s keep their physical decks, update a current adventure and coexist with an unrelated Lobby refresh', async (t) => {
+  const { scene, session, receive, receiveLobby, lobbyWrites } = await openScene(t, { start: true, twoDecks: true });
+  assert.equal(scene.snapshot.adventure.state, 'started');
+  assert.equal(scene.snapshot.adventure.deckIndex, 1);
+  const use = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  await assert.rejects(scene.useAvatarItem(95, { mapIndex: 4 }), { kind: 'busy' });
+  assert.equal(session.refreshLobbyAvatar(), false);
+  assert.deepEqual(lobbyWrites, [[17, []]]);
+  receiveLobby({ gems: 144 }, 25);
+  // The second reply is an extra original-shape deck push of the same use.
+  receive('00140202000102', FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  const deckStates = [
+    { deckIndex: 2, status: 2, damage: [0, 1, 2] },
+    { deckIndex: 1, status: 2, damage: [11, 3, 0] },
+  ];
+  assert.deepEqual((await use).deckStates, deckStates);
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  assert.deepEqual(scene.snapshot.questDeckWounds, deckStates);
+  assert.equal(session.initialData.avatar.gems, 144);
+  assert.equal(scene.snapshot.energy, 4);
+});
+
+test('an original missing-inventory SC29 with no wound or consumption is a definitive rejection', async (t) => {
+  const { scene, session, receive } = await openScene(t);
+  const use = scene.useAvatarItem(81, { mapIndex: 4 });
+  const rejected = assert.rejects(use, { kind: 'quest-item-rejected', code: 72 });
+  await tick();
+  receive('001d00000048', PONG);
+  await rejected;
+  assert.deepEqual(scene.snapshot.questDeckWounds, []);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [81, 95]);
+});
+
+test('wrong or missing replies fail closed on only the named item and named deck', async (t) => {
+  const [, , wound, consume] = FIRST_AID[0];
+  for (const [name, frames, wounded, consumed] of [
+    ['wrong inventory', [wound, '007f0000005f'], true, false],
+    ['wrong deck', ['001402020b0300', consume], false, true],
+    ['negative wounds', ['00140102ff0300', consume], false, true],
+    ['missing consume', [wound], true, false],
+    ['missing wound', [consume], false, true],
+    ['out of order', [consume, wound], false, true],
+  ]) {
+    await t.test(name, async (t) => {
+      const { scene, session, receive } = await openScene(t);
+      const use = scene.useAvatarItem(81, { mapIndex: 4 });
+      const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+      await tick();
+      receive(...frames, PONG);
+      await rejected;
+      assert.equal(scene.canUseAvatarItem(81), false);
+      assert.equal(scene.canUseAvatarItem(95), true);
+      assert.deepEqual(scene.snapshot.questDeckWounds, wounded ? [{ deckIndex: 1, status: 2, damage: [11, 3, 0] }] : []);
+      assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), consumed ? [95] : [81, 95]);
+    });
+  }
+});
+
+test('after a missing Pong no later request can borrow the old acknowledgement', async (t) => {
+  const { scene, session, writes, receive } = await openScene(t);
+  const controller = new AbortController();
+  const use = scene.useAvatarItem(81, { mapIndex: 4, signal: controller.signal });
+  const rejected = assert.rejects(use, { kind: 'quest-item-uncertain' });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3]);
+  await tick();
+  controller.abort();
+  await rejected;
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [95]);
+  receive(PONG);
+  await assert.rejects(scene.useAvatarItem(95, { mapIndex: 4 }), { kind: 'quest-item-uncertain' });
+  assert.equal(writes.filter(hex => hex.startsWith('0007')).length, 1);
+  assert.equal(writes.filter(hex => hex === PONG).length, 2);
+});
+
+test('Pong alone does not prove refusal when every active deck has known wounds', async (t) => {
+  const { scene, session, receive } = await openScene(t, { start: true });
+  const first = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await first;
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  const second = scene.useAvatarItem(95, { mapIndex: 4 });
+  const rejected = assert.rejects(second, { kind: 'quest-item-uncertain' });
+  await tick();
+  receive(PONG);
+  await rejected;
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [95]);
+  assert.equal(scene.canUseAvatarItem(95), false);
+});
+
+test('between-land first aid is carried into the next authoritative encounter', async (t) => {
+  const positions = [
+    {
+      slot: 1, id: 10, name: '寂靜之丘', caption: '', stage: 6, nextMask: 5, enemyId: 0, eventNo: 0,
+      emptyTerrain: false, fixedGemTreasure: { treasureId: 50001, type: 5, slotType: 1, value: 30 },
+      nextSlots: [3, 5],
+    },
+    { slot: 3, id: 304, name: '月光下的泥潭1', caption: '', stage: 3, nextMask: 4, enemyId: 301, nextSlots: [8] },
+    { slot: 5, id: 104, name: '通往集落之路1', caption: '', stage: 2, nextMask: 1, enemyId: 101, nextSlots: [6] },
+    { slot: 6, id: 10021, name: '黑太子1', caption: '', stage: 0, nextMask: 2, enemyId: 20021, nextSlots: [10] },
+    { slot: 8, id: 6, name: '森林小道', caption: '', stage: 1, nextMask: 2, enemyId: 0, nextSlots: [10] },
+    { slot: 10, id: 104, name: '通往集落之路1', caption: '', stage: 2, nextMask: 0, enemyId: 101, nextSlots: [] },
+  ];
+  t.mock.method(globalThis, 'fetch', async (input) => (
+    input === '/api/quest-catalog?id=32'
+      ? Response.json({ quests: [{ id: 32, mapId: 4, kind: 0, mapClearTarget: 5, positions }] })
+      : new Response(null, { status: 404 })
+  ));
+  const { scene, receive } = await openScene(t, { start: true, route: true });
+  await scene.enterLand(1);
+  assert.equal(scene.snapshot.adventure.state, 'terrain-reward');
+  assert.equal(scene.canUseAvatarItem(81), false);
+  await scene.confirmTerrainReward();
+  assert.equal(scene.snapshot.adventure.state, 'between-lands');
+  const use = scene.useAvatarItem(81, { mapIndex: 4 });
+  await tick();
+  receive(FIRST_AID[0][2], FIRST_AID[0][3], PONG);
+  await use;
+  assert.deepEqual(scene.snapshot.adventure.damage, [11, 3, 0]);
+  assert.deepEqual(scene.snapshot.adventure.nextLands.map(land => land.slot), [3, 5]);
+
+  const battle = scene.enterLand(5);
+  await tick();
+  // Original Q32 encounter shape with this test's three-card roster and the verified wounds.
+  receive('008005', '0025ffffffff000000034350550000000831302c32312c3331' +
+    '00000004313030310000000000000000020b0300000000', '00283706120201');
+  const result = await battle;
+  assert.deepEqual(result.encounter.playerDamage, [11, 3, 0]);
+  assert.equal(scene.snapshot.adventure.state, 'encounter');
+  assert.equal(scene.canUseAvatarItem(95), false);
+});

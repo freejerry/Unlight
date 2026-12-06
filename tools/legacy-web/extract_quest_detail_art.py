@@ -1741,7 +1741,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
 
 
 def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False, rage_pawns=False,
-            chat_tabs=False, watch_avatar=False, hand_slot=False, fog=False, event_loops=False, long_range=False):
+            chat_tabs=False, watch_avatar=False, hand_slot=False, fog=False, event_loops=False, long_range=False, short_range=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -1752,7 +1752,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
     selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
-                 or raid_hud or rage_pawns or hand_slot or fog or event_loops or long_range)
+                 or raid_hud or rage_pawns or hand_slot or fog or event_loops or long_range or short_range)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -2335,15 +2335,18 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return {"layers": [battle_art(source, "table-change-01", [part], frame, sourceLabel="change",
                                       sourceDepth=1, spriteId=source.original_id(part))]}
 
-    def long_range_animation(final):
+    def range_animation(name, final):
         source = movie("range_ch")
-        long = source.instance("long")
-        # RangeImage.setLong starts at frame 1 and GoToPlayThread stops at frame 17.
+        placed = source.instance(name)
+        stop_frame = 21 if name == "short" else 17
         frames = [
-            battle_art(source, f"range-long-{frame:02}", [long | {"spriteFrame": frame}], frame,
-                       sourceInstance="long", spriteId=source.original_id(long))
-            for frame in range(1, 17)
+            battle_art(source, f"range-{name}-{frame:02}", [placed | {"spriteFrame": frame}], frame,
+                       sourceInstance=name, spriteId=source.original_id(placed))
+            for frame in range(1, stop_frame)
         ]
+        if name == "short":
+            # GoToPlayThread's target is 1, leaving the clip to play to its own stop on frame 21.
+            frames.insert(0, frames[0])
         return {"frames": [*frames, final], "framesPerSecond": QUEST_STAGE_FRAME_RATE}
 
     def move_face_art(card_ids):
@@ -2395,9 +2398,10 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             manifest["battle"]["hud"]["hand"]["slotGlow"] = hand_slot_glow()
         if fog:
             manifest["battle"]["hud"]["fog"] = {"mist": fog_mist()}
-        if long_range:
-            hud = manifest["battle"]["hud"]
-            hud["rangeAnimation"] = {"long": long_range_animation(hud["range"]["long"])}
+        for name, selected in (("long", long_range), ("short", short_range)):
+            if selected:
+                hud = manifest["battle"]["hud"]
+                hud.setdefault("rangeAnimation", {})[name] = range_animation(name, hud["range"][name])
         if event_loops:
             for key, name, instance, filename in (("events", "land_event", "event", "event"),
                                                   ("subEvents", "land_subevent", "subevent", "sub-event")):
@@ -2573,7 +2577,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "table": tables,
             "characterChange": character_change_art(),
             "range": ranges,
-            "rangeAnimation": {"long": long_range_animation(ranges["long"])},
+            "rangeAnimation": {name: range_animation(name, ranges[name]) for name in ("long", "short")},
             "time": {
                 "base": time_base, "durationMs": 60000,
                 "gauges": [{"x": x, "y": 338, "width": 353, "height": 2, "direction": direction}
@@ -2760,8 +2764,10 @@ if __name__ == "__main__":
                         help="refresh only the duel bonus message artwork")
     parser.add_argument("--long-range", action="store_true",
                         help="refresh only the long distance banner entrance")
+    parser.add_argument("--short-range", action="store_true",
+                        help="refresh only the short distance banner entrance")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
             args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, rage_pawns=args.rage_pawns, chat_tabs=args.chat_tabs,
             watch_avatar=args.watch_avatar, hand_slot=args.hand_slot, fog=args.fog,
-            event_loops=args.event_loops, long_range=args.long_range)
+            event_loops=args.event_loops, long_range=args.long_range, short_range=args.short_range)

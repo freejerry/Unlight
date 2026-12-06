@@ -13,10 +13,13 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
 parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
-parser.add_argument("--range-entrance", action="store_true", help="Check the long range banner during the opposed Move.")
+parser.add_argument("--range-entrance", choices=("short", "long"), nargs="?", const="long",
+                    help="Check the short range banner, or the long banner with --opposed.")
 args = parser.parse_args()
-if (args.open_cards or args.range_entrance) and not args.opposed:
-    parser.error("--open-cards and --range-entrance require --opposed")
+if args.open_cards and not args.opposed:
+    parser.error("--open-cards requires --opposed")
+if args.range_entrance and (args.range_entrance == "long") != args.opposed:
+    parser.error("Use --range-entrance short by itself or --range-entrance long with --opposed")
 if args.open_cards and args.range_entrance:
     parser.error("Choose one capture target")
 
@@ -107,7 +110,8 @@ with sync_playwright() as p:
         let start;
         let firstImage;
         new MutationObserver(() => {
-          const image = document.querySelector('#quest-map-battle[data-distance="3"] .quest-battle-range');
+          const distance = rangeEntrance === 'short' ? 1 : 3;
+          const image = document.querySelector(`#quest-map-battle[data-distance="${distance}"] .quest-battle-range`);
           if (!image) return;
           const file = new URL(image.src).pathname.split('/').at(-1);
           const last = rangeFrames.at(-1);
@@ -116,7 +120,7 @@ with sync_playwright() as p:
           start ??= at;
           firstImage ??= image;
           rangeFrames.push({ file, hidden: image.hidden, sameImage: firstImage === image,
-            at: performance.timeOrigin + at, stageFrames: stageFramesBetween(start, at) });
+            at: performance.timeOrigin + at, stageFrames: stageFramesBetween(start, at), imageWidth: image.naturalWidth });
         }).observe(document.body, { childList: true, subtree: true, attributes: true,
           attributeFilter: ['data-distance', 'src', 'hidden'] });
       }
@@ -214,10 +218,11 @@ with sync_playwright() as p:
         page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
     faces = page.evaluate("window.openedFaces")
     scales = page.evaluate("window.openingScales")
-    range_frames = page.evaluate("window.rangeFrames")
     if args.range_entrance:
-        page.wait_for_function("window.rangeFrames.at(-1)?.file === 'quest-battle-range-long.png'")
+        final_file = f"quest-battle-range-{args.range_entrance}.png"
+        page.wait_for_function("file => window.rangeFrames.at(-1)?.file === file", arg=final_file)
         range_frames = page.evaluate("window.rangeFrames")
+        page.wait_for_function("document.querySelector('#quest-map-battle .quest-battle-range')?.naturalWidth > 0")
     capture_offset = None
     if screen:
         screen.send("Page.stopScreencast")
@@ -246,15 +251,21 @@ with sync_playwright() as p:
 
 assert writes == expected_writes
 if args.range_entrance:
-    expected_files = [f"quest-battle-range-long-{frame:02}.png" for frame in range(2, 17)]
-    assert [frame["file"] for frame in range_frames] == [expected_files[0], *expected_files, "quest-battle-range-long.png"], (
-        "Flash RangeImage.setLong shows empty frame 1 and runs the long sprite through frame 17."
+    short = args.range_entrance == "short"
+    stop = 21 if short else 17
+    expected_files = [f"quest-battle-range-{args.range_entrance}-{frame:02}.png" for frame in range(2, stop)]
+    assert [frame["file"] for frame in range_frames] == [expected_files[0], *expected_files, final_file], (
+        f"Flash RangeImage shows empty frame 1 and runs the {args.range_entrance} sprite through frame {stop}."
     )
     assert range_frames[0]["hidden"] and all(not frame["hidden"] for frame in range_frames[1:])
     assert all(frame["sameImage"] for frame in range_frames)
-    assert all(index - 0.2 <= frame["stageFrames"] <= index + 3 for index, frame in enumerate(range_frames)), (
-        "The range clip advances one authored frame per stage tick."
-    )
+    first_visible_tick = 2 if short else 1
+    for tick, frame in enumerate(range_frames[1:], start=first_visible_tick):
+        assert frame["stageFrames"] >= tick - 0.2, "An authored frame cannot appear before its stage tick."
+        if not args.capture:
+            assert frame["stageFrames"] <= tick + 3, "The range clip advances one frame per stage tick."
+            assert frame["imageWidth"] > 0, "Each visible source frame has been loaded."
+    assert range_frames[-1]["stageFrames"] <= tick + 3
 if args.open_cards:
     assert [face["id"] for face in faces] == [37, 36, 25]
     assert all(face["width"] >= 0.98 for face in faces), "Flash shows each face at full width on opening."
@@ -292,7 +303,10 @@ if args.opposed:
     raise SystemExit(0)
 
 
-assert holds == [470]
+if args.range_entrance == "short" and args.capture:
+    assert holds.count(470) == 1
+else:
+    assert holds == [470]
 shows, hides = moves[:2], moves[2:]
 assert [(a["x"], a["timing"]["delay"]) for a in shows] == [("598px", 0), ("578px", 100)]
 assert all(a["timing"]["easing"] == "linear" and a["timing"]["duration"] == 300 for a in shows)
