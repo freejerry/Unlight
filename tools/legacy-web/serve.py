@@ -1138,8 +1138,10 @@ def create_app(
         if panel:
             app.router.add_get(PANEL_SKIN_URL, serve_file(panel))
         if source_login_wasm is not None:
-            if panel is None:
-                raise ValueError("--source-login-wasm requires the pinned panel in the original --assets mirror")
+            source_panel = SOURCE_LOGIN_ROOT / "assets/panel_gene.png"
+            if (not source_panel.is_file()
+                    or sha256(source_panel.read_bytes()).hexdigest() != PANEL_SKIN_SHA256):
+                raise ValueError("--source-login-wasm requires the original panel at source-login/assets/panel_gene.png")
             bgm = f"public/{NATIVE_ASSETS['audio']}"
             if pinned_native_asset(assets, bgm, SOURCE_LOGIN_BGM_SHA256) is None:
                 raise ValueError(f"--source-login-wasm requires the pinned {bgm} in the original --assets mirror")
@@ -1428,7 +1430,7 @@ def create_app(
                 app.router.add_get("/source-login/story-image/{filename}", source_story_illustration)
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
-            app.router.add_get("/source-login/assets/panel_gene.png", serve_file(panel))
+            app.router.add_get("/source-login/assets/panel_gene.png", serve_file(source_panel))
             app.router.add_get("/source-login/fonts/device.woff", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/device.woff", {"Content-Type": "font/woff"},
             ))
