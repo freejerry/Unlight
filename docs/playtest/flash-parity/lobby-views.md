@@ -140,6 +140,8 @@
 - 2026-12-03 盤點補上限時配件的到期收回：`AvatarPartInventory.setEndAt` 把登入資料與每個 `SC43` 帶的剩餘秒數換成到期時間（相差不到 10 秒的只記一次），`timerCheck` 只為最早的一個計時，到期 1.5 秒後 `vanishCheck` 送 Lobby CS33 `cs_parts_vanish_check`，並丟掉這個時間、不再自動排下一個。Ruby `check_time_over_part` 以 `SC50`（alert 為真）收回，`LobbyServer.scVanishPart` 跳出沒有標題的 Alerter「效果時間結束，（配件名）的效果消失了」，其他提示開著時不跳。新版原本從不送 CS33，也沒有這個提示。現在 session 照同樣規則計時送出，到期事件在任何畫面都開提示。驗證：`SEED_PARTS=57:45`（`match-3v3-fixture.rb` 新參數，穿上神秘的髮冠I 並把結束時間改成 45 秒後），兩版的 Lobby 紀錄都在到期約 1.5 秒後出現 `chck_time_over`，SQLite 該配件被移除，提示的文字與位置一致。 [Flash 與新版](images/part-expired-flash-vs-new.jpg)
 - 兩版用 `main-item-parts` 測例各跑一次：黑色襯衫 #69、黑眼罩 #83、30 天的魔女耳環 #63，配件 9/8 超過上限。依序：超量時使用（只警告）、丟棄 #83、裝上 #69（換下 #42）、卸下 #69、啟用 #63（`used=3`、寫入到期時間）。每步的配件存檔兩版完全相同。「配件已滿」警告已對齊 Flash 的 `Alerter`（2026-12-02 以帶繁中字型的 Ruffle 重拍）：高度固定 100、寬度隨單行訊息展開（268 px）、置中於舞台，背後有半透明遮罩；原本新版是 174 px 寬、訊息折成三行並把框撐高，也沒有遮罩。Flash 啟用耳環後人物旁另有效果小圖示（已於「虛擬人物的加成圖示」補上）。 [Flash 與新版並排](lobby-parts/01-flash-vs-native-parts.jpg) · [每步存檔](lobby-parts/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_parts.py)
 
+- 有時效的權杖 #332、#333 已以固定時鐘對照原版 Ruby 與 Rust。裝備、卸下、重裝及同部位換裝都送 Lobby `CS32`，Gem 加成隨回覆切換為 150%、100%、150% 和 200%。到期時刻仍保有配件及其加成，晚一微秒才由 `CS33` 收回。若直接在到期後登入，原版第一次 `SC6` 還會帶那件配件的零秒資料，Gem 加成已重算為 100%，下一次登入的清單才移除。Rust 的封包與 SQLite 讀回一致。 [封包及存檔驗收](/workspace/shared/unlight-web-port/parity-continuation/lobby-timed-wand-parity/README.md)
+
 ### 右側道具速查
 
 - 大廳、設定、商店及暗房的速查視窗停在固定舞台 `(498,107)`，尺寸 `208×360`。原版與新版實拍套用相同邊緣樣本量測。新版另驗證視窗置中、捲動、重新開啟和 1.25 倍像素比時仍對齊舞台。牌組編輯頁的原版 AvatarView 會隱藏右下三個入口。 [並排截圖與定位量測](/workspace/shared/unlight-web-port/flash-parity/lobby-item-quick-position/README.md)
