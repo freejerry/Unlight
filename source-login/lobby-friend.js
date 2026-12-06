@@ -512,7 +512,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       status('loading');
       paintNavigation();
       try {
-        const result = await session.readLobbyFriendPage(tab.type, offset, { signal: readSignal });
+        const result = await session.readLobbyFriendPage(tab.type, offset, { signal: readSignal, friendView: true });
         if (readSignal.aborted) return;
         if (result?.type !== tab.type || result.offset !== offset) throw new Error('Friend page mismatch');
         saved.totals = result;
@@ -563,7 +563,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       const tab = tabs[selectedTab];
       const offset = pages[selectedTab] * pageSize;
       try {
-        const result = await session.readLobbyFriendPage(tab.type, offset, { signal: controller.signal, refresh: true });
+        const result = await session.readLobbyFriendPage(tab.type, offset, { signal: controller.signal, refresh: true, friendView: true });
         if (controller.signal.aborted || !canRefreshPage() || result?.type !== tab.type || result.offset !== offset) return;
         saved.totals = result;
         if (pages[selectedTab] >= pageCount()) {

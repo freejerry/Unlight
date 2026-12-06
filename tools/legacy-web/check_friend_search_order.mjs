@@ -19,8 +19,10 @@ const lazy = createFriendSearchOrder(new AbortController().signal, async () => {
   return makeTable();
 });
 lazy.clear();
-lazy.page({ type: 1, offset: 0, rows: [] });
+lazy.page({ type: 1, offset: 0, rows: [] }, 5);
 assert.equal(loads, 0);
+assert.equal(lazy.needsPageRead(1, 0, 300005), false);
+assert.equal(lazy.needsPageRead(1, 0, 300006), true);
 assert.deepEqual(avatarIds(await lazy.search(groupB, groupB)), cold);
 assert.equal(loads, 1);
 
@@ -79,6 +81,51 @@ zero.page({ type: 1, offset: 0, rows: [] });
 assert.ok(bucketIds(zeroTable).some((id, index) => id === 0 && zeroTable.status_at(index) === 2));
 assert.equal(zeroTable.status_at(bucketIds(zeroTable).indexOf(24)), 5);
 
+// The stock refresh witness has five confirmed friends and a two-result search.
+const refreshTable = await makeTable();
+const refresh = createFriendSearchOrder(new AbortController().signal, async () => refreshTable);
+const friendsPage = { type: 1, offset: 0, rows: rows(6, 10).map(row => ({ ...row, status: 2 })) };
+const twoResults = rows(22, 23);
+const viewedAt = 100;
+const deadline = viewedAt + 300000;
+refresh.page(friendsPage, viewedAt);
+assert.deepEqual(avatarIds(await refresh.search(twoResults, twoResults)), [23, 22]);
+assert.equal(refreshTable.buckets(), 8);
+
+// An early SC12 (including an explicit timed read) leaves those slots intact.
+assert.equal(refresh.needsPageRead(1, 0, deadline), false);
+refresh.page(friendsPage, deadline);
+assert.equal(refreshTable.buckets(), 8);
+
+// Match's background read has no pane timestamp. A first read of another tab or
+// page also leaves the shared refresh clock untouched.
+refresh.page({ type: 2, offset: 0, rows: [] });
+assert.equal(refresh.needsPageRead(2, 0, deadline + 1), true);
+refresh.page({ type: 0, offset: 0, rows: [] }, deadline + 1);
+refresh.page({ type: 1, offset: 10, rows: [] }, deadline + 1);
+assert.equal(refresh.needsPageRead(1, 0, deadline + 1), true);
+refresh.page(friendsPage, deadline + 1);
+assert.equal(refreshTable.buckets(), 16);
+assert.equal(refresh.needsPageRead(1, 0, deadline + 2), false);
+assert.equal(refresh.needsPageRead(1, 10, deadline + 2), true);
+assert.equal(refresh.needsPageRead(0, 0, deadline + 2), false);
+refresh.clear();
+assert.deepEqual(avatarIds(await refresh.search(twoResults, twoResults)), [22, 23]);
+
+// Removing a relationship resets the shared clock. A subsequent status write
+// also invalidates the loaded views belonging to the old and new relation types.
+refresh.write({ playerId: friendsPage.rows[0].playerId, status: null });
+assert.equal(refresh.needsPageRead(0, 0, deadline + 3), true);
+refresh.page({ type: 2, offset: 0, rows: [] }, deadline + 3);
+assert.equal(refresh.needsPageRead(0, 0, deadline + 4), true);
+refresh.page({ type: 0, offset: 0, rows: [] }, deadline + 4);
+assert.equal(refresh.needsPageRead(1, 0, deadline + 5), false);
+refresh.write({ playerId: friendsPage.rows[1].playerId, status: 3 });
+assert.equal(refresh.needsPageRead(1, 0, deadline + 5), true);
+assert.equal(refresh.needsPageRead(2, 0, deadline + 5), true);
+assert.equal(refresh.needsPageRead(0, 0, deadline + 5), false);
+
 const unavailable = createFriendSearchOrder(new AbortController().signal, async () => { throw Error('unavailable'); });
 assert.deepEqual(avatarIds(await unavailable.search(groupB, [...groupB].reverse())), avatarIds(groupB));
-console.log('Cold, warm, repeated, related, deleted, collision, full-bucket mutation, zero sentinel, and unavailable friend order checks passed.');
+assert.equal(unavailable.needsPageRead(1, 0, 300001), false);
+console.log('Cold, warm, repeated, related, deleted, collision, full-bucket mutation, zero sentinel, refresh, and unavailable friend order checks passed.');

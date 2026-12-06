@@ -1,6 +1,7 @@
 // FriendLink's dynamic object stays alive for the authenticated session.
 // Only the display order comes from it. Authorization still uses the session's current rows.
 const SEARCH = 7;
+const VIEW_REFRESH_MS = 5 * 60 * 1000;
 const PAGE_TYPE = [0, 0, 1, 2, -1, -1, 1];
 
 async function loadBuckets(signal) {
@@ -11,7 +12,7 @@ async function loadBuckets(signal) {
   return (await WebAssembly.instantiate(await response.arrayBuffer())).instance.exports;
 }
 
-function createIndex(table) {
+function createIndex(table, viewedOffsets) {
   const known = new Map();
   const slots = [new Map(), new Map(), new Map()];
   const put = (row) => {
@@ -34,10 +35,15 @@ function createIndex(table) {
     for (const id of ids(status => status === SEARCH)) known.delete(id);
     table.clear_search();
   }
+  function clearType(type) {
+    slots[type]?.clear();
+    viewedOffsets[type]?.clear();
+  }
   return {
     clearSearch,
-    page({ type, offset, rows }) {
+    page({ type, offset, rows }, clearSlots) {
       const page = slots[type];
+      if (clearSlots) page.clear();
       if (!rows.length) {
         // An empty SC12 keeps the old key, marking the first slot as SNS-only.
         const prior = known.get(page.get(offset));
@@ -73,8 +79,8 @@ function createIndex(table) {
           previous = row.status;
           updateStatus(row, status);
         }
-        slots[PAGE_TYPE[previous]]?.clear();
-        slots[PAGE_TYPE[status]]?.clear();
+        clearType(PAGE_TYPE[previous]);
+        clearType(PAGE_TYPE[status]);
       }
     },
     search(raw, authorized) {
@@ -87,9 +93,24 @@ function createIndex(table) {
 }
 
 export function createFriendSearchOrder(signal, load = loadBuckets) {
+  const viewedOffsets = [new Set(), new Set(), new Set()];
+  let refreshedAt;
+  let failed = false;
   let index;
   let loading;
   let pending = [];
+  function shouldClearSlots(type, offset, viewedAt) {
+    return viewedOffsets[type].has(offset) && (refreshedAt === null || viewedAt - refreshedAt > VIEW_REFRESH_MS);
+  }
+  function recordView({ type, offset }, viewedAt) {
+    if (viewedAt === undefined) return false;
+    const clearSlots = shouldClearSlots(type, offset, viewedAt);
+    if (clearSlots) viewedOffsets[type].clear();
+    // Flash starts this clock on the already-loaded check immediately after the first pane load.
+    if (refreshedAt === undefined || clearSlots) refreshedAt = viewedAt;
+    viewedOffsets[type].add(offset);
+    return clearSlots;
+  }
   function record(apply) {
     if (index) {
       apply(index);
@@ -98,18 +119,30 @@ export function createFriendSearchOrder(signal, load = loadBuckets) {
     if (!pending) return;
     pending.push(apply);
     loading ??= load(signal).then(table => {
-      index = createIndex(table);
+      index = createIndex(table, viewedOffsets);
       for (const apply of pending) apply(index);
     }).catch(() => {
       index = undefined;
+      failed = true;
     }).finally(() => { pending = undefined; });
   }
   return {
-    page(page) {
-      if (page.rows.length || loading) record(index => index.page(page));
+    needsPageRead(type, offset, now) {
+      return !failed && (!viewedOffsets[type].has(offset) || shouldClearSlots(type, offset, now));
+    },
+    page(page, viewedAt) {
+      if (!loading) {
+        const clearSlots = recordView(page, viewedAt);
+        if (page.rows.length) record(index => index.page(page, clearSlots));
+        return;
+      }
+      record(index => index.page(page, recordView(page, viewedAt)));
     },
     write(result) {
-      if (loading) record(index => index.write(result));
+      if (loading) record(index => {
+        if (result.status === null) refreshedAt = null;
+        index.write(result);
+      });
     },
     clear() {
       if (loading) record(index => index.clearSearch());

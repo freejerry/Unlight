@@ -11438,24 +11438,29 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return unsubscribe;
     },
     checkLobbyItemEntry,
-    async readLobbyFriendPage(type, offset, { signal, refresh = false } = {}) {
+    async readLobbyFriendPage(type, offset, { signal, refresh = false, friendView = false } = {}) {
       if (!Number.isInteger(type) || type < 0 || type > 2 || !Number.isInteger(offset) || offset < 0 || offset > 0x7fffffff) {
         throw new SessionError('friend-data-unavailable');
       }
       const key = `${type}:${offset}`;
       if (signal?.aborted) throw new SessionError('cancelled');
-      const existing = refresh === true ? undefined : cachedFriendPage(key);
+      function cachedPage() {
+        if (refresh === true || (friendView === true && friendOrder.needsPageRead(type, offset, performance.now()))) return;
+        return cachedFriendPage(key);
+      }
+      const existing = cachedPage();
       if (existing) return existing;
       return readFriendData(signal, key, async request => {
-        const cached = refresh === true ? undefined : cachedFriendPage(key);
+        const cached = cachedPage();
         if (cached) return cached;
         const avatarId = initialData.avatar.id;
+        const viewedAt = friendView === true ? performance.now() : undefined;
         const page = await request(DATA_FRIEND_PAGE_REQUEST, [type, offset, FRIEND_PAGE_SIZE], DATA_FRIEND_PAGE_REPLY,
           readFriendPageReply, value => value.type === type && value.offset === offset);
         const before = hasIncomingLobbyFriendRequest();
         for (const row of page.rows) friendChangedRows.delete(row.playerId);
         friendPages.set(key, { avatarId, page, revision: friendRevision, receivedAt: performance.now() });
-        friendOrder.page(page);
+        friendOrder.page(page, viewedAt);
         publishFriendRequests(before);
         return page;
       });
