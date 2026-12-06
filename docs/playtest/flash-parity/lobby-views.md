@@ -325,6 +325,8 @@
 - q3 原版連打兩場獲勝，Quest `SC26` 先確認旗標 1，離場前為 124 Gem／30 EXP／Lv3／AP 6/6。Back 後同一 Lobby 送 `CS35(true)`，獨立發放抽獎券一張、記憶的碎片七張、魔女秘藥一件和 3,000 Gem。實際面板依序是抽獎券、記憶的碎片、Gem、魔女秘藥，與封包先到魔女秘藥再到 Gem 的次序有差異。四張面板的 OK 均有實際滑鼠操作。原版畫面下方仍顯示 124，原版 Lobby `SC25` 和 SQLite 都記錄 3,124，原版 HUD 顯示更新時點仍待釐清。[原版畫面、封包及存檔](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-original/q3/README.md)
 - 新版用同一 Lobby 的唯讀 `CS3` 及 Pong 確認此批回覆完整。等候期間依原回覆更新錢包和庫存，通知依原版佇列規則等收齊後才開始。暫緩真 Pong 的實跑已核對四筆真通知、3,124 Gem 及尚未開啟的 Record，放行後依原版順序顯示。新版再進任務和 Back 時實際送新一輪檢查，維持同一 Lobby 且沒有重發。[等候原回覆的畫面](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-live/q3/native/42-lobby-records-awaiting-actual-pong.png) · [兩版四筆並排與封包](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-live/q3/README.md)
 
+原版 Ruby 與 Rust 在 UTC 午夜前後的 7 次 Lobby 登入、6 次 Data 登入及 SQLite 快照逐位元組一致。午夜整點登入發放每日獎勵、補充免費對戰次數，原週成就在截止時間相等時仍有效。同日再登入沿用週成就狀態。午夜後一微秒首次登入會處理逾期成就，已完成者依週成就規則進階，未完成者記為失敗並重開。測試固定每日獎勵選為原版清單的第一筆。 [封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-weekly-midnight/README.md)
+
 ### 新挑戰與可選角色卡
 
 繁中 Ruffle 和新版實跑 Lv3 成就的獎勵選單。按鈕、列表和選項的六個代表性測點皆為箭頭。原版有顯示 Halo 捲軸，新版畫面的瀏覽器捲軸沒有顯示。新版改為沿用對戰與 Raid 的 Halo 捲軸，實跑核對七列高的選單、箭頭一次捲一列、滾輪一格捲三列、Home／End／Esc 及點選後預覽卡片。 [原版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-flash-open.png) · [新版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-native-halo.png) · [游標測點](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-panel-cursors.json)
