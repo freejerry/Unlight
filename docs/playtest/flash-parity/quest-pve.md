@@ -528,6 +528,8 @@ Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1
 
 OpeningPop 在開場立繪滑入後顯示 `op_hukidashi.swf` 的兩個氣泡，接著等 2 秒，退場時以 0.5 秒上移 150 px 並淡出（2026-12-03）。Dialogue 是佇列：Quest 的 `SC37` 依序放入我方與敵方的 `DialogueWeight.quest_start_dialogue`。Game、觀戰與 Raid 只放一句，所以只亮我方氣泡。Raid 伺服器送的是空字串，所以不顯示。空的一句不亮對應氣泡，兩句都空就整個不顯示。台詞與通關劇情用同一套 minchoB 燒入，`${avatar_name}` 換成玩家名。原版的台詞語音只對 `RELEASING_DIALOGUE_VOICE` 名單播放，而繁中素材沒有語音檔，所以不移植。
 
+通關劇情的「Skip」沿用原版影片 `btn_skip` 的點擊區，位在原版全舞台翻頁區上方。點擊會停止故事音樂與待播對話，取消播放後走同一段淡出，再顯示任務結算。在未掛鏡像的新版入口接原版 Ruby 走任務 21034，第一張字卡點舞台 (96,52) 後直接到 `QUEST CLEAR!`。另以固定影片測試確認熱區外點擊仍停在字卡，正常翻頁可讀完後續兩句。 [劇情略過畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip/quest-skip-live.jpg) · [熱區與紅綠驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip/quest-story-skip-proof.json)
+
 軛之城 Q20978「殘虐的魔女」只有一格，格內有雙方專用台詞。Deck `[30]` 古魯瓦爾多對魔女Sue，兩版都顯示「既然說我們是災害，那就讓我們像災害般戰鬥吧。」與「你們的存在本身，對我們來說就是災害！」，換行和氣泡位置一致。Ruffle 的燒入同樣會留下模糊字。Match 兩個新版玩家各自只亮我方氣泡，內容是 `SC7` 的開場台詞。 [並排](images/opening-pop-flash-vs-new.jpg) · [原版氣泡](../../../app/client/src/view/image/game/OpeningPop.as) · [開場流程](../../../app/client/src/view/scene/game/Opening.as#L521) · [新版實作](../../../source-login/opening-pop.js)
 
 QuestView、GameView 與 RaidView 都用同一個 Opening。它的 `SleepThread` 等待要除以 `Unlight.SPEED` 1.7，BeTweenAS3 補間則照實際秒數跑（虛擬人物滑入 0.9 秒、名牌 0.5 秒後淡入 1 秒、立繪 1 秒）。新版的任務與 Raid 開場原本把這兩種時間弄反，比照 Match 修正後，三種開場的時間相同。 [Opening 時序](../../../app/client/src/view/scene/game/Opening.as#L521) · [SleepThread](../../../app/client/src/view/SleepThread.as)

@@ -76,8 +76,11 @@ def main():
                         help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
     parser.add_argument("--opening-frames", type=int, metavar="MS",
                         help="Save the battle opening every MS milliseconds (opening-NNN.png) until it leaves")
-    parser.add_argument("--story", action="store_true",
-                        help="After the result OK, save the boss story every 0.5 s and press each next button")
+    story = parser.add_mutually_exclusive_group()
+    story.add_argument("--story", action="store_true",
+                       help="After the result OK, save the boss story every 0.5 s and press each next button")
+    story.add_argument("--skip-story", action="store_true",
+                       help="For story 12, click its original Skip button and require the Quest clear panel")
     parser.add_argument("--battles", type=int, default=1,
                         help="Play this many battles of the Quest in a row (later ones save under battleN/)")
     parser.add_argument("--route", default="", help="Land slots to enter in this order, e.g. 1,5,6,10")
@@ -418,6 +421,18 @@ def main():
             page.screenshot(path=str(args.out / "quest-result-ready.png"))
         except PlaywrightTimeout:
             print("result OK never shown", flush=True)
+        if args.skip_story:
+            page.locator("#quest-battle-result-ok:not([disabled])").click(timeout=cm.TIMEOUT)
+            story = page.locator('#quest-story[data-story-no="12"][data-story-state="caption"]')
+            next_page = story.locator(".quest-story-caption-next:not([hidden])")
+            expect(next_page).to_be_visible(timeout=12000)
+            page.screenshot(path=str(args.out / "story-before-skip.png"))
+            stage = story.bounding_box()
+            page.mouse.click(stage["x"] + 96, stage["y"] + 52)
+            expect(page.locator("#quest-map-settlement-ok")).to_be_visible(timeout=7000)
+            expect(page.locator('#quest-story')).to_have_count(0)
+            page.screenshot(path=str(args.out / "story-after-skip.png"))
+            print("Story 12 skipped at original button x96 y52; settlement showed without dialogue.", flush=True)
         if args.story:
             # QuestStoryScene: captions stop on btn_next, then the dialogues; the clear panel follows the story.
             page.locator("#quest-battle-result-ok:not([disabled])").click(timeout=cm.TIMEOUT)

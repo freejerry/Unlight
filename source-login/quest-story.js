@@ -79,6 +79,8 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   for (const node of blocked) node.inert = true;
   add(scene, 'div', 'quest-story-black');
   const view = board.ownerDocument.defaultView;
+  const playback = new AbortController();
+  const playbackSignal = AbortSignal.any([signal, playback.signal]);
   let frame;
   let background;
   let talk;
@@ -126,15 +128,18 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   onMusic?.('story-start');
   let tweening = [];
   const tween = (from, to, duration, delay, apply) => new Promise(resolve => {
+    if (playbackSignal.aborted) return resolve();
     const start = performance.now() + delay;
     tweening.push({ from, to, duration, start, apply, resolve });
   });
   let captionsDone;
   const captionEnd = new Promise(resolve => { captionsDone = resolve; });
+  let resolveEnd;
+  const ended = new Promise(resolve => { resolveEnd = resolve; });
   let playing = false;
   let last = performance.now();
   function tick(now) {
-    if (signal.aborted) return;
+    if (playbackSignal.aborted) return;
     tweening = tweening.filter(entry => {
       const t = Math.min(1, Math.max(0, (now - entry.start) / entry.duration));
       entry.apply(entry.from + (entry.to - entry.from) * Math.sin(t * Math.PI / 2));
@@ -154,7 +159,14 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     balloons.draw();
     frame = view.requestAnimationFrame(tick);
   }
-  signal.addEventListener('abort', () => view.cancelAnimationFrame(frame), { once: true });
+  playbackSignal.addEventListener('abort', () => {
+    playing = false;
+    view.cancelAnimationFrame(frame);
+    for (const entry of tweening) entry.resolve();
+    tweening = [];
+    captionsDone();
+    resolveEnd();
+  }, { once: true });
 
   // The caption pages stop on frames that place btn_next (and a stage-wide "clic"); either moves one frame on.
   function captionStopped() {
@@ -176,21 +188,28 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   }
   captionNext.addEventListener('click', advanceCaption);
   scene.addEventListener('click', event => {
-    if (event.target !== scene && !(event.target instanceof HTMLCanvasElement)) return;
+    if (playbackSignal.aborted) return;
     const bounds = bg.canvas.getBoundingClientRect();
     const x = (event.clientX - bounds.left) * 760 / bounds.width;
     const y = (event.clientY - bounds.top) * 680 / bounds.height;
+    // The SWF places Skip above its transparent stage-wide caption target.
+    if (bg.clip.hits('btn_skip', x, y)) {
+      playback.abort();
+      text.replaceChildren();
+      return;
+    }
+    if (event.target !== scene && !(event.target instanceof HTMLCanvasElement)) return;
     if (bg.clip.hits('btn_next', x, y) || bg.clip.hits('clic', x, y)) advanceCaption();
   });
 
   frame = view.requestAnimationFrame(tick);
   // QuestStoryScene#fadeInThread: the movie fades in over a second, then plays.
   await tween(0, 1, 1000, 100, value => { bg.canvas.style.opacity = String(value); });
-  if (signal.aborted) return finish(false);
+  if (playbackSignal.aborted) return finish(!signal.aborted);
   last = performance.now();
   playing = true;
   await captionEnd;
-  if (signal.aborted) return finish(false);
+  if (playbackSignal.aborted) return finish(!signal.aborted);
   captionNext.hidden = true;
   scene.dataset.storyState = 'dialogue';
 
@@ -199,27 +218,27 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   if (standImage) {
     await tween(-500, 0, 1000, 0, value => { standImage.style.transform = `translateX(${value}px)${pose}`; });
   }
+  if (playbackSignal.aborted) return finish(!signal.aborted);
   let index = 0;
-  let resolveEnd;
-  const ended = new Promise(resolve => { resolveEnd = resolve; });
   async function show(line, first) {
     const [on, off] = line.type === QUEST_END_CHARA ? [avatarBalloon, charaBalloon] : [charaBalloon, avatarBalloon];
     text.replaceChildren();
     if (first) {
       await tween(0, 1, 1000, 100, value => alpha(on, value));
-      await wait(DIALOGUE_WAIT, signal);
+      await wait(DIALOGUE_WAIT, playbackSignal);
     } else {
       await tween(on?.tint?.[3] ?? 0, 1, 300, 10, value => alpha(on, value));
       void tween(off?.tint?.[3] ?? 0, 0, 300, 10, value => alpha(off, value));
     }
-    await burnDialogue(text, line.text, signal);
+    if (playbackSignal.aborted) return;
+    await burnDialogue(text, line.text, playbackSignal);
     await tween(0, 1, first ? 1000 : 300, first ? 100 : 10, value => alpha(nextButton, value));
-    if (signal.aborted) return;
+    if (playbackSignal.aborted) return;
     dialogueNext.hidden = false;
     dialogueNext.focus({ preventScroll: true });
   }
   dialogueNext.addEventListener('click', () => {
-    if (dialogueNext.hidden) return;
+    if (playbackSignal.aborted || dialogueNext.hidden) return;
     dialogueNext.hidden = true;
     alpha(nextButton, 0);
     const line = lines[index++];
@@ -232,13 +251,14 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   const first = lines[index++];
   if (first?.text.length) void show(first, true);
   await ended;
-  return finish(true);
+  return finish(!signal.aborted);
 
   async function finish(fadeOut) {
+    playback.abort();
+    scene.inert = true;
     // QuestView#storyTelling stops the title music; storyEndFade fades the scene out in half a second.
     onMusic?.('story-end');
     if (fadeOut && !signal.aborted) await fade(scene, 1, 0, 500, 400, signal);
-    view.cancelAnimationFrame(frame);
     scene.remove();
     for (const node of hidden) node.hidden = false;
     for (const node of blocked) node.inert = false;

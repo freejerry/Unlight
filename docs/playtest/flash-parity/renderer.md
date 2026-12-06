@@ -35,7 +35,7 @@
 
 技能特寫與通關劇情沿用原片位元組，由新版 Canvas 2D 播放器讀取，再依原時間軸繪製。隨倉庫提供 1,053 份特寫、26 份繁中影片及兩份原版對話框。未掛鏡像的新版閘道回傳的 1,081 份檔案逐位元組相同，各片宣告的幀數均與解析結果一致。正式入口接原版 Ruby 實跑任務 21034，從戰鬥開場到兩張字卡、三段對話及通關。三種技能特寫另走原有 HTTP 與正式 Canvas 播放器實測。 [來源、逐檔結果及畫面](/workspace/shared/unlight-web-port/parity-continuation/packaged-story-and-feat-clips/README.md)
 
-原版劇情索引 5、8 是空號，固定素材鏡像也找不到對應檔案。技能缺 185 支原片，其中 183 支為 EX 技能，兩支為巴克貝亞德的「障眼法」與「催眠術」。以原版 `FeatInventories.csv` 對 `CharaCards.csv` 查得 115 支缺片有卡片引用，涉及 114 張玩家卡與巴克貝亞德，另 70 支沒有卡片關聯。繁中活動任務 20999–21031 經地塊和 CPU 資料引用巴克貝亞德，任務原文註明活動結束後消失。掃過四個既有 checkout 與可見素材目錄，未找到這 185 支原片。近名的普通技能與 EX 技能使用不同檔名，已取得的普通／EX 對照原片雜湊也不同。 [逐檔來源及缺漏清單](../../../source-login/story-and-feat-clip-sources.json) · [原版劇情索引](../../../app/client/src/view/image/quest/QuestStoryBGImage.as#L28) · [原版技能載入](../../../app/client/src/view/scene/game/FeatClip.as#L71)
+原版劇情索引 5、8 是空號，固定素材鏡像也找不到對應檔案。技能缺 185 支原片，其中 183 支為 EX 技能，兩支為巴克貝亞德的「障眼法」與「催眠術」。以原版 `FeatInventories.csv` 對 `CharaCards.csv` 查得 115 支缺片有卡片引用，涉及 114 張玩家卡與巴克貝亞德，另 70 支沒有卡片關聯。繁中活動任務 20999–21031 經地塊和 CPU 資料引用巴克貝亞德，任務原文註明活動結束後消失。四個既有 checkout、可見素材目錄及七個可讀的 GitHub 預設分支均未找到同名檔案。GitHub 查核包含 open-unlight 三個倉庫與收錄 6,685 個 SWF 的 caminkunick/unlight-resource。近名的普通技能與 EX 技能使用不同檔名，已取得的普通／EX 對照原片雜湊也不同。 [逐檔來源及缺漏清單](../../../source-login/story-and-feat-clip-sources.json) · [原版劇情索引](../../../app/client/src/view/image/quest/QuestStoryBGImage.as#L28) · [原版技能載入](../../../app/client/src/view/scene/game/FeatClip.as#L71) · [其他公開倉庫檔名查核](/workspace/shared/unlight-web-port/parity-continuation/packaged-story-and-feat-clips/public-source-proof.json)
 
 ## 九宮格、文字層、語系與音訊
 
