@@ -6,6 +6,7 @@ import { createAchievementRecords, readAchievementRows, readAchievementVectorFie
 import {
   FRIEND_PAGE_SIZE, FRIEND_WRITES, readFriendAvatarReply, readFriendPageReply, readFriendSearchReply, readFriendWriteReply,
 } from './friend-data.js';
+import { createFriendSearchOrder } from './friend-search-order.js';
 import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
   CHAT_AUDIENCE_REPLY, CHAT_BROADCAST_REPLY, CHAT_CHANNEL_REPLY, CHAT_DUEL_REPLY, MATCH_PEERS, localMatchChannels, readMatchChannelsReply,
@@ -6345,6 +6346,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let libraryFavoriteState = 'idle';
   let libraryResultPortraitState = 'idle';
   const friendPages = new Map();
+  const friendOrder = createFriendSearchOrder(dataReadLifetime.signal);
   const friendAvatars = new Map();
   const friendSubscriptions = new Set();
   const friendChangeSubscriptions = new Set();
@@ -8251,6 +8253,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (definition.status === null) friendChangedRows.delete(playerId);
     else friendChangedRows.set(playerId, { row: result, receivedAt: performance.now() });
     friendSearchRows = Object.freeze(friendSearchRows.filter(row => row.playerId !== playerId));
+    friendOrder.write(result);
     complete(result);
     publishFriendRequests(before);
     publishFriendChange(friendChangeSubscriptions, result);
@@ -11452,6 +11455,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const before = hasIncomingLobbyFriendRequest();
         for (const row of page.rows) friendChangedRows.delete(row.playerId);
         friendPages.set(key, { avatarId, page, revision: friendRevision, receivedAt: performance.now() });
+        friendOrder.page(page);
         publishFriendRequests(before);
         return page;
       });
@@ -11468,10 +11472,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           known.add(row.avatarId);
           return true;
         });
-        friendSearchRows = Object.freeze(rows);
+        const snapshot = Object.freeze(rows);
+        friendSearchRows = snapshot;
         friendSearchReceivedAt = performance.now();
-        return Object.freeze({ count: results.length, rows: friendSearchRows });
+        const ordered = await friendOrder.search(results, snapshot);
+        const current = friendSearchRows === snapshot ? null : new Set(friendSearchRows);
+        const visible = current ? ordered.filter(row => current.has(row)) : ordered;
+        return Object.freeze({ count: results.length, rows: Object.freeze(visible) });
       });
+    },
+    clearLobbyFriendSearchOrder() {
+      friendOrder.clear();
     },
     // FriendLink.__blockSet: every block link (FR_ST_BLOCK 3, FR_ST_BLOCKED 4) read so far in this session; Flash asks
     // for the avatar of each as the link is made.

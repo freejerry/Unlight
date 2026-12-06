@@ -1130,10 +1130,13 @@ def create_app(
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js", "lobby-ranking.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-watch-data.js", "raid-data.js", "duel-message.js", "operation-clock.js", "match-duel-reward.js",
+            "friend-data.js", "friend-search-order.js", "lobby-ranking.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-watch-data.js", "raid-data.js", "duel-message.js", "operation-clock.js", "match-duel-reward.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
+
+        app.router.add_get("/friend-search-order.wasm",
+                           serve_file(NATIVE_ROOT / "friend-search-order.wasm", {"Content-Type": "application/wasm"}))
 
         asset_urls = dict.fromkeys(NATIVE_ASSETS)
         diagnostic_assets = NATIVE_ASSETS if source_login_wasm is None else {"image": NATIVE_ASSETS["image"]}

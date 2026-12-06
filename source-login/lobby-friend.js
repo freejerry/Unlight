@@ -614,6 +614,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       panel.dataset.searchState = saved.uncertainSearch ? 'uncertain' : 'idle';
       if (index === 3) {
         cancelRefresh();
+        session.clearLobbyFriendSearchOrder?.();
         pages[index] = 0;
         paintSearch();
       } else {
@@ -655,7 +656,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
         // An empty SC26 clears the rows without changing FriendLink's counter.
         const count = result.count ?? result.rows.length;
         searchData = {
-          rows: [...result.rows].sort((a, b) => a.avatarId - b.avatarId),
+          rows: result.rows,
           count: count || (searchData?.count ?? saved.totals?.requestCount ?? 0),
         };
         input.disabled = submit.disabled = false;
