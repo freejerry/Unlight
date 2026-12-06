@@ -56,6 +56,8 @@
 
 首組普通攻防的 `SC25` 重播各收一張牌。我方 #37 離桌後才收對手 #46。原版 `BaseHand` 依桌位傳入收牌音效 `ulse06` 的延遲，`BaseSound` 先把秒數轉為整數毫秒，`SleepThread` 再除以 1.7 並取整。兩側第一張都在每側開始後排定 15 ms 播聲，飛牌從 23.53 ms 起跑。新版修正前排定 28 ms 才播聲。Chromium 重播核對兩側各播一次，且先收我方、再收對手。 [原版收牌序列](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [原版音效執行緒](../../../app/client/src/sound/BaseSound.as#L443) · [重播測試](../../../tools/legacy-web/check_match_sweep_sound.py) · [停格與音效時序](/workspace/shared/unlight-web-port/parity-continuation/game-sweep-sound/sweep-sound.jpg)
 
+首組真人攻防的 `SC26` 重播核對雙方立體骰落定後的切換。原版先執行 `SleepThread(500)`，將 500 毫秒除以速度 1.7 並取整為 294 毫秒，再平行啟動立體骰的 500 毫秒淡出與平面結果圖樣。Chromium 用同一條原版房主封包確認排程和圖層重疊。 [原版對戰流程](../../../app/client/src/view/scene/game/DuelTable.as#L724) · [重播測試](../../../tools/legacy-web/check_match_dice_pause.py) · [修正前後畫格](/workspace/shared/unlight-web-port/parity-continuation/game-dice-pause/comparison.jpg)
+
 ### 真人 1vs1 第二組攻防與次回合
 
 繁中 Flash 以兩個一般帳號在誘惑森林實跑。首回合都選原地並提交一張移動牌。兩人輪流空攻擊，在防禦時各提交一張普通牌。第二組依序收到 `SC24`、`SC25`、`SC26`，由空攻擊骰的路徑完成收桌，血量維持。第二筆 `SC26` 後，兩端在同一條 Game 連線依序收到 `SC30(true,2)` 重置移動、`SC13(2)` 開新回合、`SC14` 補行動牌、`SC15` 補事件牌和 `SC16` 開移動。 [原版雙帳號實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/README.md) · [原始流程](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md)

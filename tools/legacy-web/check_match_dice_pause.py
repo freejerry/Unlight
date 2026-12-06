@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Replay the original Game SC26 and measure the pause from the landed roll to result."""
+import argparse
+import json
+from pathlib import Path
+import re
+
+from playwright.sync_api import expect, sync_playwright
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--port", type=int, default=4543)
+parser.add_argument("--chromium", default="/usr/bin/chromium")
+parser.add_argument("--capture", type=Path)
+args = parser.parse_args()
+source = (Path(__file__).parent / "fixtures/match-duel-traces.mjs").read_text(encoding="utf-8")
+section = source.split("export const originalCombat", 1)[1].split("guest: Object.freeze", 1)[0]
+packets = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", section)
+packets = packets[:next(i for i, packet in enumerate(packets) if packet.startswith("SC 001a")) + 1]
+opening = {"roomId": "first-combat-dice-pause", "stage": 1, "rule": 0, "multi": False, "distance": 2,
+           "deckSize": 50, "playerEventDeckSize": 5, "opponentEventDeckSize": 5,
+           "playerCardIds": [21], "opponentCardIds": [21], "opponentPlayerId": 2,
+           "opponentName": "對戰驗收"}
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=args.chromium, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1"])
+    page = browser.new_page(viewport={"width": 780, "height": 680}, reduced_motion="no-preference")
+    entry = f"http://127.0.0.1:{args.port}/match-dice-settle-fixture"
+    page.route(entry, lambda route: route.fulfill(
+        content_type="text/html", body='<!doctype html><link rel="stylesheet" href="/source-login/quest-map.css">'
+        '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
+    ))
+    page.goto(entry)
+    page.evaluate("""async ({ opening, packets }) => {
+      const { prepareMatchOpening } = await import('/source-login/match-duel.js');
+      const { observeGameDuel } = await import('/session.js');
+      const { encodeCommand, readReply } = await import('/wire.js');
+      const body = line => Uint8Array.from(line.slice(3).match(/../g), byte => parseInt(byte, 16));
+      const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      const observers = new Set();
+      const writes = [];
+      let cursor = 0;
+      const deliver = frames => {
+        for (const frame of frames) {
+          const bytes = body(frame);
+          const command = readReply(bytes).command;
+          for (const observer of [...observers]) if (observer.commands.includes(command)) observer.receive(readReply(bytes));
+        }
+      };
+      const socket = {
+        closed: new Promise(() => {}), assertOpen() {},
+        observe(commands, receive) {
+          const observer = { commands, receive };
+          observers.add(observer);
+          return () => observers.delete(observer);
+        },
+        send(command, fields) {
+          const sent = 'CS ' + hex(encodeCommand(command, fields).slice(2, -1));
+          if (sent !== packets[cursor]) throw new Error(`Expected ${packets[cursor]}, got ${sent}`);
+          writes.push(sent);
+          const start = ++cursor;
+          while (packets[cursor]?.startsWith('SC ')) cursor++;
+          queueMicrotask(() => deliver(packets.slice(start, cursor)));
+        }
+      };
+      const { signal } = new AbortController();
+      const play = observeGameDuel(socket, opening, { signal });
+      const room = { id: opening.roomId, players: [{ id: 1, name: '館舍驗收' }, { id: opening.opponentPlayerId, name: opening.opponentName }] };
+      const render = await prepareMatchOpening({ role: 'host', opening, play, room }, {
+        document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
+      });
+      window.gameWrites = writes;
+      const timing = window.diceTiming = { waits: [] };
+      const diceCanvas = () => document.querySelector('#quest-battle-dice-roll');
+      const stateObserver = new MutationObserver(changes => {
+        for (const { target } of changes) {
+          if (target !== diceCanvas()) continue;
+          if (target.dataset.state === 'rolling') timing.rolled ??= performance.now();
+          if (target.dataset.state === 'settled') timing.settled ??= performance.now();
+        }
+      });
+      stateObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+      const effect = Element.prototype.animate;
+      const schedule = window.setTimeout;
+      window.setTimeout = function(callback, delay, ...args) {
+        if (!timing.fadeAt && diceCanvas()?.dataset.state === 'settled') timing.waits.push(delay);
+        return schedule.call(this, callback, delay, ...args);
+      };
+      Element.prototype.animate = function (frames, options) {
+        if (this === diceCanvas() && frames.at(-1)?.opacity === 0) {
+          timing.fadeAt = performance.now();
+          timing.fadeDuration = options.duration;
+        } else if (this.closest('#quest-battle-dice-symbols')) {
+          timing.symbolsAt ??= performance.now();
+        }
+        return effect.call(this, frames, options);
+      };
+      window.readDiceWindow = () => ({
+        state: diceCanvas()?.dataset.state,
+        hasSymbols: Boolean(document.getElementById('quest-battle-dice-symbols')),
+        elapsed: performance.now() - timing.settled,
+      });
+      await render(document.querySelector('#match'));
+    }""", {"opening": opening, "packets": packets})
+    page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
+    page.locator('[data-move-command="forward"]').click()
+    page.locator('[data-move-command="done"]').click()
+    hand = page.locator('#quest-battle-player-hand [data-card-id="37"] .quest-battle-card-primary')
+    table = page.locator('#quest-battle-player-table [data-card-id="37"] .quest-battle-card-primary')
+    for action in (hand, table, hand):
+        expect(action).to_have_attribute("aria-disabled", "false", timeout=12000)
+        action.click(position={"x": 27, "y": 18})
+    done = page.locator('[data-combat-command="done"]:visible')
+    expect(done).to_have_attribute("aria-disabled", "false", timeout=12000)
+    done.click()
+    page.wait_for_function("window.diceTiming.settled !== undefined", timeout=16000)
+    page.wait_for_function("window.readDiceWindow().elapsed >= 365")
+    sample = page.evaluate("window.readDiceWindow()")
+    if args.capture:
+        page.screenshot(path=args.capture)
+    page.wait_for_function("window.diceTiming.fadeAt && window.diceTiming.symbolsAt", timeout=12000)
+    result = page.evaluate("window.diceTiming")
+    writes = page.evaluate("window.gameWrites")
+    print(json.dumps({"writes": writes, "sample": sample, "timing": result,
+                      "actualPauseMs": result["fadeAt"] - result["settled"],
+                      "symAfterFadeMs": result["symbolsAt"] - result["fadeAt"]}))
+    browser.close()
+
+assert writes == [packet for packet in packets if packet.startswith("CS ")]
+assert result["rolled"] < result["settled"] < result["fadeAt"], "The 3D renderer must draw and settle."
+assert result["waits"][0] == 294
+assert 270 <= result["fadeAt"] - result["settled"] <= 370
+assert 0 <= result["symbolsAt"] - result["fadeAt"] <= 50
+assert result["fadeDuration"] == 500
+assert sample["state"] == "settled" and sample["hasSymbols"], "The 3D dice and 2D result overlap."

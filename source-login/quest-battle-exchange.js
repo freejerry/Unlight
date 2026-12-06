@@ -2,7 +2,7 @@ import { BATTLE_CARD_ART } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { sweepQuestTableCards } from './quest-battle-move.js';
 import { questDiceEye } from './quest-dice-roll.js';
-import { BATTLE_FPS, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, SPEED, waitStageFrames } from './stage-clock.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -303,7 +303,8 @@ export function createQuestBattleExchange(battle, {
         await playDiceRoll(canvas, { playerDice, foeDice, playerAttacks }, { signal,
           onThrow: () => playQuestBattleEffect('dice', signal) });
       } catch { /* A missing visual renderer does not change the authoritative dice record. */ }
-      if (!reduced() && live()) await wait(500, signal);
+      // DuelTable pauses after both rolls. SleepThread scales its 500 ms before passing it to Thread.sleep(uint).
+      if (!reduced() && live()) await wait(Math.trunc(500 / SPEED), signal);
       if (live()) await Promise.all([
         animate(canvas, [{ opacity: 1 }, { opacity: 0 }], 500, signal).then(removeRoll),
         rollArt.then(art => live() && drawResultSymbols(art?.diceResult, playerDice, foeDice, playerAttacks)),
