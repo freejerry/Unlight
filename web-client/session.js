@@ -347,6 +347,8 @@ const QUEST_EX_PASSES = new Map([
   [32, { mapId: EX_SHADOWLAND_MAP_ID, timer: 5 }],
   [33, { mapId: EX_SHADOWLAND_MAP_ID, timer: 10 }],
   [34, { mapId: EX_MOONLAND_MAP_ID, timer: 0 }],
+  [35, { mapId: EX_MOONLAND_MAP_ID, timer: 5 }],
+  [36, { mapId: EX_MOONLAND_MAP_ID, timer: 10 }],
 ]);
 const QUEST_ITEM_MISSING = 72;
 const QUEST_ITEM_UNABLE_MAP = 74;

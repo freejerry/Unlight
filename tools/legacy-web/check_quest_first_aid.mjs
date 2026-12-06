@@ -64,7 +64,7 @@ function useBody(inventoryId) {
 
 async function openScene(t, {
   itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
-  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false, questCapacity = 5, replay,
+  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false, questCapacity = 5, replay, avatarItems,
 } = {}) {
   let quest;
   let pulse;
@@ -209,13 +209,13 @@ async function openScene(t, {
   else if (itemId === 33) items.push({ inventoryId: 139, itemId: 34, state: 0 });
   else if (itemId === 34) items.push({ inventoryId: 138, itemId: 33, state: 0 });
   else items.push({ inventoryId: 95, itemId: 17, state: 0 });
-  const canStart = start || ([24, 31, 32, 33, 34].includes(itemId) && worldMap);
+  const canStart = start || ([24, 31, 32, 33, 34, 35, 36].includes(itemId) && worldMap);
   const session = activeSession(idle, [
     { socket: lobby, port: 12002, verified: true }, { socket: idle, port: 12003, verified: true },
   ], 1, KEY.slice(), {
     avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: canStart ? [{ index: 1, name: deck.name }] : [] },
     questData: { rows, capacity: questCapacity, receivedAt: performance.now(), questFlag, questClearNum },
-    avatarItemInventory: items, slotInventory: [], selectedDeck: canStart ? deck : otherDeck,
+    avatarItemInventory: avatarItems ?? items, slotInventory: [], selectedDeck: canStart ? deck : otherDeck,
     ...(replay ? { deckCollection: { binder: [], deck } } : {}),
     deckChoices: [deck, otherDeck],
   }, (callback) => { receiveLobby = callback; }, true, [], createAchievementRecords());
@@ -1638,4 +1638,113 @@ test('EX Shadowland preserves both physical copies when the middle and final che
   const { receipt } = await scene.returnFromBattle({ encounterKey: '77:11' });
   assert.deepEqual(receipt.treasure.grant, { item: false, inventoryId: 92, kind: 2, cardId: 9 });
   assert.deepEqual(stored(), [[91, 9, 0], [92, 9, 0]]);
+});
+
+// Matched original Ruby and Rust Quest request/reply bodies from quest-ex-moonland-timed-pass-parity/expected.json.
+const TIMED_MOON_WIRE = {
+  shortGrant: ['00070000008f00000004', ['00060000004d00000000000000050000006400000000016e', '007f0000008f']],
+  longGrant: ['00070000009000000004', ['00060000004e000000000000000a0000006400000000016e', '007f00000090']],
+  full: ['00070000009100000004', []],
+  shortReveal: ['00110000004d', ['00110000004d0000002762']],
+  confirm: ['000c0000004d01', ['00110000004d0100002762']],
+  start: ['000d0000004d01', ['00040000000100000000', '00110000004d0200002762']],
+  fullAfterStart: ['00070000009200000004', []],
+  longReveal: ['00110000004e', ['00110000004e0000002762']],
+  discountGrant: ['00070000009300000004', ['00060000004f00000000000000050000004b00000000016e', '007f00000093']],
+  discountReveal: ['00110000004f', ['00110000004f0000002762']],
+};
+
+function timedMoonClock(t) {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  return async (milliseconds) => {
+    now += milliseconds;
+    t.mock.timers.tick(milliseconds);
+    await tick();
+  };
+}
+
+test('timed Moon passes keep two redacted searches, refuse overflow quietly and start the revealed row at 3 AP', async (t) => {
+  const advance = timedMoonClock(t);
+  const { shortGrant, longGrant, full, shortReveal, confirm, start, fullAfterStart } = TIMED_MOON_WIRE;
+  const { scene, session, writes } = await openScene(t, {
+    itemId: 35, inventoryId: 143, worldMap: true, emptyQuestInventory: true, questClearNum: 0, questCapacity: 2,
+    avatarItems: [[143, 35], [144, 36], [145, 35], [146, 36]]
+      .map(([inventoryId, itemId]) => ({ inventoryId, itemId, state: 0 })),
+    replay: { steps: [shortGrant, longGrant, full, shortReveal, confirm, start, fullAfterStart] },
+  });
+  const obtained = [];
+  const onQuestObtained = quest => obtained.push(quest);
+  const options = { mapIndex: 4, onQuestObtained };
+  const short = { inventoryId: 77, questId: 0, status: 4, findSeconds: 7200, receivedAt: 1000, dueAt: 7201001 };
+  const long = { inventoryId: 78, questId: 0, status: 4, findSeconds: 259200, receivedAt: 2000, dueAt: 259202001 };
+  assert.deepEqual(await scene.useAvatarItem(143, options), { inventoryId: 143, itemId: 35, quest: short });
+  await advance(1000);
+  assert.deepEqual(await scene.useAvatarItem(144, options), { inventoryId: 144, itemId: 36, quest: long });
+  assert.deepEqual(scene.snapshot.rows, [short, long]);
+  assert.deepEqual(obtained, []);
+  await assert.rejects(scene.acknowledge(77), { kind: 'quest-confirm-unavailable' });
+  await assert.rejects(scene.start(78), { kind: 'quest-start-unavailable' });
+
+  assert.equal(await scene.useAvatarItem(145, options), null);
+  assert.equal(scene.canUseAvatarItem(145), true);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [145, 146]);
+  assert.deepEqual(scene.snapshot.rows, [short, long]);
+  assert.equal(scene.snapshot.energy, 4);
+
+  await advance(7198999);
+  assert.ok(!writes.includes(shortReveal[0]));
+  await advance(1);
+  assert.ok(!writes.includes(shortReveal[0]));
+  await advance(1);
+  assert.deepEqual(writes.slice(-2), [shortReveal[0], PONG]);
+  assert.deepEqual(scene.snapshot.rows, [{ inventoryId: 77, questId: 10082, status: 0 }, long]);
+
+  assert.deepEqual(await scene.acknowledge(77), { inventoryId: 77, questId: 10082, status: 1 });
+  const started = await scene.start(77);
+  assert.equal(started.row.status, 2);
+  assert.equal(scene.snapshot.adventure.inventoryId, 77);
+  assert.equal(scene.snapshot.adventure.questId, 10082);
+  assert.equal(scene.snapshot.energy, 1);
+  assert.deepEqual(scene.snapshot.rows[1], long);
+  assert.equal(await scene.useAvatarItem(146, options), null);
+  assert.equal(scene.canUseAvatarItem(146), true);
+  assert.deepEqual(session.readAvatarItems().rows.map(row => row.inventoryId), [145, 146]);
+  assert.deepEqual(obtained, []);
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+});
+
+test('timed Moon discoveries preserve both the discounted 90-minute deadline and the three-day deadline', async (t) => {
+  const { discountGrant, discountReveal, longGrant, longReveal } = TIMED_MOON_WIRE;
+  for (const [name, itemId, inventoryId, questInventoryId, seconds, grant, reveal] of [
+    ['75 percent find power', 35, 147, 79, 5400, discountGrant, discountReveal],
+    ['three days at 100 percent', 36, 144, 78, 259200, longGrant, longReveal],
+  ]) {
+    await t.test(name, async (t) => {
+      const advance = timedMoonClock(t);
+      const { scene, session, writes } = await openScene(t, {
+        itemId, inventoryId, worldMap: true, emptyQuestInventory: true,
+        avatarItems: [{ inventoryId, itemId, state: 0 }],
+        replay: { steps: [grant, reveal] },
+      });
+      const obtained = [];
+      const use = await scene.useAvatarItem(inventoryId, { mapIndex: 4, onQuestObtained: quest => obtained.push(quest) });
+      assert.deepEqual(use.quest, {
+        inventoryId: questInventoryId, questId: 0, status: 4, findSeconds: seconds,
+        receivedAt: 1000, dueAt: 1000 + seconds * 1000 + 1,
+      });
+      assert.deepEqual(session.readAvatarItems().rows, []);
+      await advance(seconds * 1000 - 1);
+      assert.ok(!writes.includes(reveal[0]));
+      await advance(1);
+      assert.ok(!writes.includes(reveal[0]));
+      await advance(1);
+      assert.deepEqual(writes.slice(-2), [reveal[0], PONG]);
+      assert.deepEqual(scene.snapshot.rows, [{ inventoryId: questInventoryId, questId: 10082, status: 0 }]);
+      assert.deepEqual(obtained, []);
+      assert.equal(scene.snapshot.energy, 4);
+      assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+    });
+  }
 });
