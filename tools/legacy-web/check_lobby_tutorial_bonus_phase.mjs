@@ -510,7 +510,7 @@ test('Battle Draw keeps its outlined Continue and Return hit areas at their orig
   run.controller.abort();
 });
 
-test('Battle Move switches from its outlined pager to the source card action at frame 514', async () => {
+test('Battle Move switches between outlined pagers and the original action gates', async () => {
   const path = 'topic-2.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
   const run = await mount({ film, topic: path });
@@ -551,7 +551,29 @@ test('Battle Move switches from its outlined pager to the source card action at 
   card.events.click({ detail: 1 });
   await tick();
   assert.equal(run.frame(), 515);
-  await run.stopAt(540);
+  for (const [start, frame] of [[515, 540], [541, 568], [569, 598]]) {
+    const { button: action } = run.choice(`action-${frame}`);
+    await run.stopAt(start, (frame - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, true);
+    assert.equal(action.hidden, true);
+    await run.stopAt(frame);
+    assert.equal(next.hidden, true);
+    assert.equal(next.style.clipPath, '');
+    assert.equal(action.style.cursor, 'pointer');
+    assert.equal(back.style.clipPath, 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")');
+    action.events.click({ detail: 1 });
+    await tick();
+    assert.equal(run.frame(), frame + 1);
+  }
+  for (const frame of [613, 631, 641, 676]) {
+    const start = run.frame();
+    await run.stopAt(start, (frame - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    await run.stopAt(frame);
+    assert.equal(next.style.clipPath, preview.style.clipPath);
+    await run.advance();
+  }
+  await run.stopAt(693);
   run.controller.abort();
 });
 

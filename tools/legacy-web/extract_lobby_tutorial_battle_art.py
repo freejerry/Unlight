@@ -49,7 +49,7 @@ NOTCHED_CONTINUE_CLIP = 'path("M 0 0 H 760 V 631.5 H 695.5 V 680 H 0 Z")'
 # Ruffle also hits the solid five-sided background Shape 65 of Return 71.
 SMALL_RETURN_CLIP = 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")'
 MENU_STOP = 81
-FIRST_MOVE_CARD = 514
+MOVE_CONTROLS_THROUGH = 676
 MENU = {
     'draw': ('抽牌', [136.05, 160, 161.95, 18.95], 26, LABELS['drwact']),
     'movement': ('移動', [464.05, 160, 161.95, 18.95], 29, LABELS['mov']),
@@ -180,11 +180,13 @@ def use_small_return_outline(choices):
 
 
 def add_continue_previews(segments, display):
-    move_stops = tuple(stop for stop in LANES['movement'][1] if stop < FIRST_MOVE_CARD)
+    move_segments = [stop for stop in LANES['movement'][1] if stop <= MOVE_CONTROLS_THROUGH]
+    move_stops = [stop for stop in move_segments if stop not in ACTIONS]
+    move_gates = {stop for stop in move_segments if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
-        ('movement', move_stops, FIRST_MOVE_CARD, 'draw-continue-preview'),
+        ('movement', move_stops, MOVE_CONTROLS_THROUGH, 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:
         start = LANES[lane][0]
@@ -205,11 +207,13 @@ def add_continue_previews(segments, display):
                 use_small_return_outline(segment['choices'])
             segment.setdefault('choices', []).append(dict(button=button, fromFrame=stop - 1, toFrame=stop - 1))
 
-    # The first movement gate has its own card button, without a pager or cue.
-    gate = next(segment for segment in segments if segment['stopFrame'] == FIRST_MOVE_CARD)
-    use_small_return_outline(gate['choices'])
-    card = next(choice for choice in gate['choices'] if choice['button'] == f'action-{FIRST_MOVE_CARD}')
-    card['handCursor'] = True
+    # Each movement gate uses its authored card, arrow, or movement-area hit shape.
+    for segment in segments:
+        stop = segment['stopFrame']
+        if stop in move_gates:
+            use_small_return_outline(segment['choices'])
+            action = next(choice for choice in segment['choices'] if choice['button'] == f'action-{stop}')
+            action['handCursor'] = True
 
 
 def shared_copy(output, files, layer, original, name, digests):
