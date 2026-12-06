@@ -1324,10 +1324,10 @@ function drawStands(parent, stands, encounter, opening = false, distanceArt, ope
   ].filter(Boolean);
 }
 
-function moveStands(parent, distance, signal, distanceArt) {
+function moveStands(actors, distance, signal, distanceArt) {
   const anchors = { player: distanceArt?.playerX ?? standPosition.player, opponent: distanceArt?.foeX ?? standPosition.opponent };
   const shifts = [];
-  for (const actor of parent.querySelectorAll('[data-stand-offset-x]:not([data-fog-copy])')) {
+  for (const actor of actors) {
     const x = anchors[actor.dataset.side]?.[(distance === 4 ? 2 : distance) - 1] + Number(actor.dataset.standOffsetX);
     if (!Number.isFinite(x)) continue;
     const nextLeft = `${x}px`;
@@ -3494,6 +3494,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     // off: the silhouettes fade away, the original shows again and the distance plate returns.
     delete battle.dataset[`${side}InFog`];
     const stood = fogStands[side];
+    const showDistance = event.distance >= 1 && event.distance <= 3;
     fogStands[side] = null;
     if (stood) {
       stood.forEach((images, index) => {
@@ -3502,11 +3503,13 @@ async function renderBattleHud(battle, sourceAvatar, {
             if (done) for (const image of images) image.style.opacity = image.style.filter = '';
           });
         } else {
+          // StandChara relocates both copies with the ordinary 300 ms distance tween while they fade.
+          if (showDistance) void moveStands(images, event.distance, signal, distanceArt);
           void fogTone(images, { opacity: 0, filter: 'none' }, 500).then(done => { if (done) for (const image of images) image.remove(); });
         }
       });
     }
-    if (event.distance >= 1 && event.distance <= 3) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
+    if (showDistance) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
   }
 
   /** Returns what the view sequence waits for before the next queued command (a transform's leaving face). */
@@ -3886,7 +3889,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (range && timeline) void playFrames(range, timeline, signal, true);
     if (!changed) return;
     battle.dataset.distance = String(distance);
-    return moveStands(standees, distance, signal, distanceArt);
+    const originals = standees.querySelectorAll('[data-stand-offset-x]:not([data-fog-copy])');
+    return moveStands(originals, distance, signal, distanceArt);
   }
 
   function queueMoveDistance(distance) {

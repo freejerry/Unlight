@@ -98,7 +98,7 @@ test('SC70 alone cannot settle movement or extend the existing timeout', async t
 const entry = await readFile(new URL('../../source-login/quest-battle-entry.js', import.meta.url), 'utf8');
 const presentation = entry.slice(entry.indexOf('  async function settleMoveTable() {'), entry.indexOf('\n  function showTable(state)'));
 const build = Function(`{ battle, events, startShift, placement, signal, bonusTail = Promise.resolve(), logFeat = false }`, `
-  const visibleTurn = 1, main = {querySelector() {}}, status = {}, standees = {}, controls = {},
+  const visibleTurn = 1, main = {querySelector() {}}, status = {}, standees = {querySelectorAll: () => []}, controls = {},
     latest = {phase: 'settling'}, hud = {}, distanceArt = {}, rangeNames = [], isCurrent = () => true,
     covered = {settled() {}}, move = {placementsSettled: () => placement, discardsSettled() {}},
     hands = {playerTable: {}, opponentTable: {}}, sprite = () => undefined, output = () => ({dataset: {}}),

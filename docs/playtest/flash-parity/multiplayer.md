@@ -275,6 +275,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 `NearBG(BG.UBOS)` 的原版 Ruffle 探針透過正式 `getShowThread` 掛載霧氣，72 個舞台停格始終是根第 1 格，三片霧圖的 X 座標為 0、379.95、−379.95。探針在取樣結束後手動啟動影片做對照，才看到時間軸前進與霧片位移。重播原服 Game `SC66/87` 的房主封包時，先前新版約 1.41 秒偏移 91.9 像素，修正後保留第 1 格位置，照常顯示隱匿標牌與對方剪影。[原版停格來源](../../../app/client/src/view/image/BaseImage.as#L53) · [階段截圖與驗收](/workspace/shared/unlight-web-port/parity-continuation/game-fog-mist-static/README.md)
 
+退霧的 `SC88` 也立即移動近、遠兩張剪影及影子。原版 `StandChara` 呼叫各分身的 `updateDistance`，以 300 毫秒 Quad In 移往回傳的距離，同時以 500 毫秒淡出，淡畢才移除。原版 Ruby 定點測例從首回合入霧一路正常過牌至下一回合，房主收到 `SC88(對手, 2)`。新版重播原封包時兩張剪影分別從 X=472、680 收攏至 X=576，並於 500 毫秒淡出後移除。[原版退霧](../../../app/client/src/view/scene/game/StandChara.as#L692) · [原版站位補間](../../../app/client/src/view/image/game/StandCharaImage.as#L413) · [雙端原服封包](../../../tools/legacy-web/fixtures/match-fog-exit.json) · [階段截圖](/workspace/shared/unlight-web-port/parity-continuation/game-fog-silhouette-exit/comparison.jpg)
+
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 

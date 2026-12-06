@@ -18,7 +18,10 @@ parser.add_argument("--opposed", action="store_true", help="Replay the captured 
 parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
 parser.add_argument("--range-entrance", choices=("short", "middle", "long", "hiding"), nargs="?", const="long",
                     help="Check a range banner in its original Move or fog replay.")
+parser.add_argument("--fog-exit", action="store_true", help="Check the removal of the foe's fog silhouettes.")
 args = parser.parse_args()
+if args.fog_exit and (args.opposed or args.open_cards or args.range_entrance):
+    parser.error("--fog-exit uses its own original Game replay")
 if args.open_cards and not args.opposed:
     parser.error("--open-cards requires --opposed")
 if args.range_entrance and (args.range_entrance == "long") != args.opposed:
@@ -51,8 +54,9 @@ opening = {"roomId": "move-arrows", "stage": 1, "rule": 1, "multi": False, "dist
 
 middle = args.range_entrance == "middle"
 hiding = args.range_entrance == "hiding"
-if hiding:
-    fog = json.loads((Path(__file__).with_name("fixtures") / "match-fog-range.json").read_text(encoding="utf-8"))
+if hiding or args.fog_exit:
+    fixture = "match-fog-exit.json" if args.fog_exit else "match-fog-range.json"
+    fog = json.loads((Path(__file__).with_name("fixtures") / fixture).read_text(encoding="utf-8"))
     opening, packets = fog["host"]["opening"], fog["host"]["packets"]
 elif middle:
     # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
@@ -94,7 +98,7 @@ with sync_playwright() as p:
 
     if hiding and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -141,6 +145,8 @@ with sync_playwright() as p:
       const foeCard = '#quest-battle-opponent-table .quest-battle-reveal-card';
       const rangeFrames = window.rangeFrames = [];
       const standMoves = window.standMoves = [];
+      const copiesLeaving = window.copiesLeaving = [];
+      const copiesMoving = window.copiesMoving = [];
       if (rangeEntrance) {
         const { stageFramesBetween } = await import('/source-login/stage-clock.js');
         let start;
@@ -186,6 +192,16 @@ with sync_playwright() as p:
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
+        if (fogExit && this.dataset.fogCopy) {
+          const copy = Number(this.dataset.fogCopy);
+          const at = performance.timeOrigin + performance.now();
+          if (frames.at(-1).opacity === 0) copiesLeaving.push({ copy, at, duration: timing.duration });
+          if (frames.at(-1).left) {
+            const offset = Number(this.dataset.standOffsetX);
+            copiesMoving.push({ copy, at, duration: timing.duration, easing: timing.easing,
+              positions: frames.map(frame => Number.parseFloat(frame.left) - offset) });
+          }
+        }
         if (receivedMiddle && this.matches('[data-stand-offset-x]') && frames.some(frame => frame.left !== undefined)) {
           standMoves.push(frames);
         }
@@ -213,10 +229,10 @@ with sync_playwright() as p:
       });
       await render(document.querySelector('#match'));
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
-           "rangeEntrance": args.range_entrance})
+           "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
-    for packet in expected_writes[1:]:
+    for index, packet in enumerate(expected_writes[1:], 1):
         body = bytes.fromhex(packet[3:])
         command = int.from_bytes(body[:2], "big")
         if command == 8:
@@ -248,8 +264,42 @@ with sync_playwright() as p:
             if (args.open_cards or args.range_entrance) and args.capture:
                 screen = start_capture()
             page.locator('[data-move-command="done"]').click()
+        elif command in (18, 19) and args.fog_exit:
+            done = page.locator('[data-combat-command="done"]')
+            expect(done).to_be_enabled(timeout=15000)
+            if args.capture and index == len(expected_writes) - 1:
+                screen = start_capture()
+            done.click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.fog_exit:
+        page.wait_for_function("window.copiesLeaving.length >= 2", timeout=15000)
+        fades = page.evaluate("window.copiesLeaving")
+        slides = page.evaluate("window.copiesMoving")
+        copies = page.locator('#quest-map-battle [data-fog-copy]')
+        expect(copies).to_have_count(0)
+        distance = page.locator("#quest-map-battle").get_attribute("data-distance")
+        writes = page.evaluate("window.gameWrites")
+        if screen:
+            screen.send("Page.stopScreencast")
+            start = fades[0]["at"]
+            timestamp, frame = min((frame for frame in frames if frame[0] >= start),
+                                   key=lambda frame: abs(frame[0] - start - 225))
+            args.capture.write_bytes(base64.b64decode(frame))
+        else:
+            timestamp = start = 0
+        print(json.dumps({"writes": writes, "fades": fades, "slides": slides, "distance": distance,
+                          "captureOffsetMs": timestamp - start if screen else None}))
+        browser.close()
+        assert writes == expected_writes and distance == "2"
+        assert {fade["copy"] for fade in fades} == {1, 3}
+        assert len(slides) == len(fades), "Each original fog copy moves as it fades out."
+        for slide, fade in zip(slides, fades, strict=True):
+            assert slide["copy"] == fade["copy"]
+            assert slide["positions"] == [{1: 472, 3: 680}[slide["copy"]], 576]
+            assert slide["duration"] == 300 and fade["duration"] == 500
+            assert abs(slide["at"] - fade["at"]) < 50
+        raise SystemExit(0)
     if args.opposed:
         page.wait_for_function("count => window.arrowPauses.length === 2 * count", arg=pair_count, timeout=12000)
         in_flight = page.evaluate("""window.arrowPauses.map(animation => {
