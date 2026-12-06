@@ -307,6 +307,8 @@
 - 請求與成功回覆參數均為對方玩家 ID。接到該筆回覆才更新畫面、待確認提示及相應分頁快取。已發送的操作即使畫面離開仍等候同一 Lobby 的回覆。來源 `SC34` 以錯誤碼 60 至 66 區分拒絕原因，沒有玩家 ID。逾時結果不明時保留舊操作的識別與寫入鎖，資料清單仍可獨立讀取。上一個請求的晚回覆不能當成下一筆操作的結果。[原版命令](../../../app/client/src/net/command/LobbyCommand.as#L348) · [Ruby 關係變更](../../../app/server/src/controller/lobby_controller.rb#L235) · [新版驗證與快取](../../../web-client/session.js)
 - **已實跑。** 兩版以隔離角色甲、乙驗取消、申請、認證、刪除、封鎖及解除。認證沿用同一筆關係。被封鎖者讀到狀態 4，畫面維持空白。解除後可再次搜尋對方。另用容量 0 的同服角色觸發真的 `SC34=64`，點原版 OK 後維持原搜尋結果。新版暫緩真 `SC36` 驗證沒有提前移除搜尋列。認證後關閉面板的真 `CS35` 發出首位好友成就 #37、魔女秘藥一份，並銜接 #38 新挑戰。原版在認證後以已驗證的 SQLite 隔離存檔接續下半程。[操作、封包及並排畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-friend-write-live/README.md)
 
+- **封鎖名額與重建關係。** 原版 Ruby 與 Rust 在第十筆本人封鎖、滿額拒絕、解除後新增、重新申請及確認的封包和 SQLite 資料一致。封鎖頁的 `SC12` 可帶收到的狀態 4，名額只計本人封鎖。解除刪除舊封鎖列，下一筆申請建立待確認的新關係，確認沿用該筆。 [兩版封包、存檔與重跑](/workspace/shared/unlight-web-port/parity-continuation/lobby-friend-block-cycle/README.md)
+
 ### 右側紀錄清單
 
 - 原始面板 `achievement_ch.swf` 在 `(52,100)` 為 648×520。160×18 的分類選單在 `(532,127)`（Halo `ComboBox`：邊框取 Button 樣式的 #666666、半透明填色疊在深色標頭上，文字 10px 粗體，下拉清單 10px、邊框 #B7BABC；2026-12-05 依 Flash 實拍逐列取色，原本是淺灰底 11px），16 列自 `y=163` 起每隔 16 px 排列，頁碼位於 `(372,428)`。進行中與完成分頁共用六個分類，標題依 `recordname` 畫格切換，選列展開條件、期限、說明及達成代碼。原版實跑入口在大廳和設定，開啟用 300 ms Quad-out，關閉用 150 ms sine-out。場景沿用大廳 BGM，開關、翻頁及選取無專屬音效。[面板滑入滑出](../../../app/client/src/view/AchievementListView.as#L65) · [清單與詳情](../../../app/client/src/view/scene/common/AchievementListContainer.as#L131) · [原版實玩家畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-record-list-live/original/04-original-record-selected.png)
