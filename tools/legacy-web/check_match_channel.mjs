@@ -204,14 +204,26 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
   const data = {
     ...retainedSocket(12003),
     observe(commands, receive) {
-      assert.deepEqual(commands, [9]);
+      assert.equal(commands.length, 1);
+      assert.ok(commands[0] === 9 || (commands[0] === 12 && options.blockPage));
+      this.observedCommand = commands[0];
       this.receive = receive;
       return () => { this.receive = undefined; };
     },
     send(command, fields) {
-      assert.deepEqual([command, fields], [5, [3]]);
       dataReads.push(command);
-      const respond = () => this.receive?.(readReply(reply(9, uint(3), string('房主驗收'), uint(3), string('1,5,10,15'), uint(1515))));
+      if (command === 8) {
+        const page = options.blockPage;
+        assert.deepEqual(fields, [2, 0, 10]);
+        assert.ok(page);
+        assert.equal(this.observedCommand, 12);
+        queueMicrotask(() => this.receive?.(readReply(Buffer.from(page.reply, 'hex'))));
+        return;
+      }
+      const { id, name } = options.blockPage?.avatar ?? { id: 3, name: '房主驗收' };
+      assert.equal(this.observedCommand, 9);
+      assert.deepEqual([command, fields], [5, [id]]);
+      const respond = () => this.receive?.(readReply(reply(9, uint(id), string(name), uint(3), string('1,5,10,15'), uint(1515))));
       if (options.holdAvatarRead) options.respondAvatar = respond;
       else queueMicrotask(respond);
     },
@@ -262,6 +274,48 @@ test('actual Match startup framing, separate Chat Back and exact four-peer reent
   assert.deepEqual(peers[6].writes, [0, 1]);
   assert.deepEqual(retained, []);
   assert.equal(session.initialData.avatar.id, 2);
+});
+
+test('Match chat uses an incoming block name without exposing its friend profile', async (t) => {
+  const { session, peers, dataReads, options } = authenticatedMatch(t);
+  options.blockPage = {
+    // Stock Ruby Data SC12: avatar 10 blocked the viewer, who owns zero blocks.
+    reply: '000c00000002313000000002313000000001340000001166697273746169646669787475726531300000000200000000000000000000000000000000',
+    avatar: { id: 10, name: '封鎖驗收' },
+  };
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const blockList = await session.readLobbyFriendPage(2, 0);
+  assert.equal(blockList.blockCount, 0);
+  assert.deepEqual(blockList.rows, [{ playerId: 10, avatarId: 10, status: 4 }]);
+
+  await assert.rejects(session.readLobbyFriendAvatar(10), { kind: 'friend-data-unavailable' });
+  await assert.rejects(entry.readChatBlockName(11), { kind: 'friend-data-unavailable' });
+  assert.deepEqual(dataReads, [12, 8]);
+  const blockName = await entry.readChatBlockName(10);
+  assert.equal(blockName, '封鎖驗收');
+  await assert.rejects(session.readLobbyFriendAvatar(10), { kind: 'friend-data-unavailable' });
+  assert.deepEqual(dataReads, [12, 8, 5]);
+
+  entry.setChatBlockNames([blockName]);
+  const received = [];
+  entry.subscribeChat(message => received.push(message));
+  peers[2].receive(
+    reply(5, uint(0), string('封鎖驗收:頻道行')),
+    reply(4, uint(10), string('封鎖驗收:對戰行')),
+    reply(6, uint(0), string('封鎖驗收:觀戰行')),
+    reply(5, uint(0), string('其他玩家:頻道行')),
+    reply(3, string('封鎖驗收:全體行'), uint(0)),
+  );
+  await tick();
+  assert.deepEqual(received.map(({ kind, text }) => [kind, text]), [
+    ['channel', '其他玩家:頻道行'], ['all', '封鎖驗收:全體行'],
+  ]);
+
+  await session.leaveMatchChannel();
+  assert.equal(await entry.closed, 'closed');
+  await assert.rejects(entry.readChatBlockName(10), { kind: 'cancelled' });
+  assert.deepEqual(dataReads, [12, 8, 5]);
 });
 
 test('empty and unallowlisted Data channels do not open any Match socket', async (t) => {

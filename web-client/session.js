@@ -7336,6 +7336,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  async function readReferencedFriendAvatar(avatarId, references, signal) {
+    if (!Number.isInteger(avatarId) || avatarId < 1 || avatarId > 0x7fffffff) throw new SessionError('friend-data-unavailable');
+    return readFriendData(signal, `avatar:${avatarId}`, async request => {
+      if (!references(avatarId)) throw new SessionError('friend-data-unavailable');
+      if (friendAvatars.has(avatarId)) return friendAvatars.get(avatarId);
+      const profile = await request(DATA_FRIEND_AVATAR_REQUEST, [avatarId], DATA_FRIEND_AVATAR_REPLY,
+        readFriendAvatarReply, value => value.avatarId === avatarId);
+      if (!references(avatarId)) throw new SessionError('friend-data-unavailable');
+      friendAvatars.set(avatarId, profile);
+      return profile;
+    });
+  }
+
   function observeMatchChat(entry, reply) {
     let message;
     try {
@@ -7514,6 +7527,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         readRooms: () => entry.rooms,
         // Match ChatArea: ChannelComboBox joins a channel and ChatTextInput(CHANNEL_LOG) speaks in it.
         get chatChannel() { return entry.chatChannel; },
+        async readChatBlockName(avatarId, { signal } = {}) {
+          // Flash resolves both directions of a verified block for chat filtering.
+          const references = id => matchEntry === entry && entry.ready && !entry.closing
+            && knownFriendRows().some(row => row.avatarId === id && (row.status === 3 || row.status === 4));
+          const wait = signal ? AbortSignal.any([entry.controller.signal, signal]) : entry.controller.signal;
+          const { name } = await readReferencedFriendAvatar(avatarId, references, wait);
+          return name;
+        },
         setChatBlockNames(names) {
           entry.chatBlockNames = new Set([...names].filter(name => typeof name === 'string' && name !== initialData.avatar.name));
         },
@@ -11494,17 +11515,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     readKnownBlockAvatarIds() {
       return [...new Set(knownFriendRows().filter(({ status }) => status === 3 || status === 4).map(({ avatarId }) => avatarId))];
     },
-    async readLobbyFriendAvatar(avatarId, { signal } = {}) {
-      if (!Number.isInteger(avatarId) || avatarId < 1 || avatarId > 0x7fffffff) throw new SessionError('friend-data-unavailable');
-      return readFriendData(signal, `avatar:${avatarId}`, async request => {
-        if (!referencesFriendAvatar(avatarId)) throw new SessionError('friend-data-unavailable');
-        if (friendAvatars.has(avatarId)) return friendAvatars.get(avatarId);
-        const profile = await request(DATA_FRIEND_AVATAR_REQUEST, [avatarId], DATA_FRIEND_AVATAR_REPLY,
-          readFriendAvatarReply, value => value.avatarId === avatarId);
-        if (!referencesFriendAvatar(avatarId)) throw new SessionError('friend-data-unavailable');
-        friendAvatars.set(avatarId, profile);
-        return profile;
-      });
+    readLobbyFriendAvatar(avatarId, { signal } = {}) {
+      return readReferencedFriendAvatar(avatarId, referencesFriendAvatar, signal);
     },
     hasIncomingLobbyFriendRequest,
     subscribeLobbyFriendRequests(listener, { signal } = {}) {

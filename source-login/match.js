@@ -368,7 +368,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     try {
       const page = await session.readLobbyFriendPage(2, 0, { signal: connectionSignal });
       const names = await Promise.allSettled(page.rows.filter(({ status }) => status === 3 || status === 4)
-        .map(row => session.readLobbyFriendAvatar(row.avatarId, { signal: connectionSignal }).then(({ name }) => name)));
+        .map(({ avatarId }) => opened.readChatBlockName(avatarId, { signal: connectionSignal })));
       const blocked = names.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
       if (receipt === opened && !connectionSignal.aborted) opened.setChatBlockNames?.(blocked);
     } catch {
