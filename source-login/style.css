@@ -190,6 +190,19 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 .login-body { padding: 17px 14px 6px; }
 
+/* The maintenance VBox adds a second child to the original, fixed-height Flex panel. */
+#login[data-server-state="0"] #login-title { min-block-size: 31px; }
+
+#login[data-server-state="0"] .login-body {
+  max-block-size: 184px;
+  padding-block-start: 24px;
+  overflow-y: auto;
+  color-scheme: light;
+  background: linear-gradient(#fff, #fff) 10px 24px / calc(100% - 15px) calc(100% - 29px) no-repeat local;
+}
+
+#login[data-mode="register"][data-server-state="0"] .login-body { max-block-size: 269px; }
+
 #login-fields {
   display: grid;
   gap: 8px;
@@ -279,6 +292,14 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   font-size: .8rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+#login-server-notice {
+  margin: 28px 0 0;
+  padding-block-start: 4px;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.3;
 }
 
 #login-status:empty { margin: 0; }

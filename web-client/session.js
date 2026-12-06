@@ -12338,7 +12338,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   };
 }
 
-export async function registerAccount(username, password, { signal } = {}) {
+// AuthServer sends the selected request before dispatching the title connect event.
+function notifyAuthSent(callback) {
+  try { callback?.(); } catch { /* Presentation cannot interrupt an already-sent request. */ }
+}
+
+export async function registerAccount(username, password, { signal, onAuthSent } = {}) {
   if (signal?.aborted) throw new SessionError('cancelled');
   if (typeof username !== 'string' || typeof password !== 'string'
       || !LOGIN_FIELD.test(username) || !LOGIN_FIELD.test(password)) {
@@ -12361,7 +12366,10 @@ export async function registerAccount(username, password, { signal } = {}) {
     // Original CS5 has no email field. Ruby supplies the platform email on its side.
     const reply = await auth.ask(AUTH_REGISTER_REQUEST, [username, salt, verifier, SERVER_SB], [AUTH_REGISTER_REPLY], {
       signal: registration.signal,
-      onSend: () => { dispatched = true; },
+      onSend: () => {
+        dispatched = true;
+        notifyAuthSent(onAuthSent);
+      },
     });
     result = reply.int();
     reply.done();
@@ -12378,7 +12386,7 @@ export async function registerAccount(username, password, { signal } = {}) {
   if (result !== 0) throw new SessionError('account-register-rejected', result);
 }
 
-export async function startSession(username, password, { signal, onAuthenticated } = {}) {
+export async function startSession(username, password, { signal, onAuthSent, onAuthenticated } = {}) {
   if (signal?.aborted) throw new SessionError('cancelled');
   if (typeof username !== 'string' || typeof password !== 'string'
     || !LOGIN_FIELD.test(username) || !LOGIN_FIELD.test(password)) {
@@ -12425,7 +12433,7 @@ export async function startSession(username, password, { signal, onAuthenticated
     await auth.open(startupSignal);
 
     const challenge = authReply(await auth.ask(1, [username, exchange.publicKey], [1, 3, 4, 8, 9], {
-      signal: startupSignal, skip: [7],
+      signal: startupSignal, skip: [7], onSend: () => notifyAuthSent(onAuthSent),
     }), 1);
     const salt = challenge.string(64);
     const serverPublicKey = challenge.string(66);

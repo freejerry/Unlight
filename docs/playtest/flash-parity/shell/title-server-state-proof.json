@@ -1,0 +1,288 @@
+{
+  "checkout": "11c1800982edc7d17f6871202f63175331e85384",
+  "ruby": "015d92e4493f81a8e7975f60f7473e156322187b",
+  "originalSWF": "c7f27da0cdc36596d30eed11df5a40727d7abbcc8a13b8394cb8d7636e059f9a",
+  "patchSha256": "aee77ca2d0711d9a2eee311c437fb7070790d5074d0e57b0a42210ac90a7d7f5",
+  "browser": "Chromium 156.0.8078.79",
+  "stage": [
+    780,
+    680
+  ],
+  "deviceScaleFactor": 1,
+  "original": [
+    {
+      "case": "flash-0",
+      "ms": 53331027,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "flash-0-held.png",
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-0",
+      "ms": 53338947,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-2",
+      "ms": 53355936,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "flash-2-held.png",
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-2",
+      "ms": 53361024,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-1",
+      "ms": 53377568,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "flash-1-held.png",
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-1",
+      "ms": 53382333,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 0
+    },
+    {
+      "case": "flash-0",
+      "ms": 53438490,
+      "check": "scrolled",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "images": [
+        "flash-0-wheel.png",
+        "flash-0-scrollbar.png"
+      ]
+    }
+  ],
+  "native": [
+    {
+      "case": "native-1",
+      "ms": 53511628,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "native-1-held.png",
+      "submit_sounds": 1
+    },
+    {
+      "case": "native-1",
+      "ms": 53511936,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 1
+    },
+    {
+      "case": "native-2",
+      "ms": 53512921,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "native-2-held.png",
+      "submit_sounds": 1
+    },
+    {
+      "case": "native-2",
+      "ms": 53513221,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 1
+    },
+    {
+      "case": "native-0",
+      "ms": 53541505,
+      "check": "held",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "stock_reply": "0000000200030a",
+      "image": "native-0-held.png",
+      "submit_sounds": 1
+    },
+    {
+      "case": "native-0",
+      "ms": 53542631,
+      "check": "scrolled",
+      "scrollPixels": 31,
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "viewport": 215
+    },
+    {
+      "case": "native-0",
+      "ms": 53542631,
+      "check": "after",
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "submit_sounds": 2
+    }
+  ],
+  "maintenanceScroll": {
+    "bothWheelDeltaY": 320,
+    "flashNameBoxShiftPx": 15,
+    "flashAfterScrollbarClicksNameBoxShiftPx": 25,
+    "nativeNameBoxShiftPx": 31,
+    "nativePanelHeightPx": 215,
+    "flashMeasurement": "Exact zero RGB difference of Name input crop at measured integer Y translation"
+  },
+  "comparison": {
+    "file": "09-title-server-states.png",
+    "sourceCrop": [
+      500,
+      20,
+      720,
+      320
+    ],
+    "columns": [
+      "state 0 before SC3",
+      "state 0 after physical scroll",
+      "state 1 before SC3",
+      "state 2 before SC3"
+    ],
+    "rows": [
+      "pinned zh-TW Flash in Ruffle",
+      "native"
+    ]
+  },
+  "limitations": [
+    "Live stock Auth case uses a rejected, disposable CS1 in each state. CS5 callback ordering was separately checked with a held mock.",
+    "State 0 compares actual Flex scroll viewport to native browser overflow; rail cap, text antialiasing, and button skin differ from Flash.",
+    "Original stock Flash submit sound is source-confirmed in LoginPanel.as; HTMLMediaElement probe counts only native audio."
+  ]
+}

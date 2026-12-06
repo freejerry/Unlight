@@ -8,6 +8,8 @@
 
 ## 啟動
 
+原版與新版閘道預設從原版 `config.xml.orig` 提供 `/public/config.xml`。可加 `--client-config /path/to/config.xml` 指定原版格式的設定。`host/state` 為 `0`、`1` 或 `2` 時，第一個 Auth 請求送出後會分別顯示維護、登入或註冊面板。 [兩版狀態與封包驗收](../docs/playtest/flash-parity/shell/title-server-state-proof.json)
+
 先依照 [Ruby 驗收環境](../tools/legacy-server/README.md) 啟動隔離服務，備妥一組測試帳號。以下範例以 Ruby 連接埠偏移 7800 為準。
 
 在倉庫根目錄執行並安裝 Rust 的 `wasm32-unknown-unknown` 目標。標題的原始 SWF、一般背景音樂和音效已隨倉庫提供。檢查標題、建角外觀與繁中圖書館故事時可省略 `--assets`。完整試玩仍需固定版素材鏡像的 `public` 及 `data`。 [原版素材鏡像](https://github.com/ni-light/Unlight-Images/tree/0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e)

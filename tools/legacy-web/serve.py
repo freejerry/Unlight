@@ -915,8 +915,15 @@ def native_avatar_starter_catalog():
     }
 
 
-def client_config(server_offset, direct_sockets):
-    root = ElementTree.parse(PUBLIC_CONFIG / "config.xml.orig").getroot()
+def client_config(server_offset, direct_sockets, path=None):
+    try:
+        root = ElementTree.parse(path or PUBLIC_CONFIG / "config.xml.orig").getroot()
+    except (OSError, ElementTree.ParseError) as error:
+        raise ValueError(f"Invalid client config XML: {error}") from error
+    states = root.findall("host/state")
+    if (root.tag != "XML" or root.findtext("version") != "multi_servers_111003"
+            or len(states) != 1 or (states[0].text or "").strip() not in {"0", "1", "2"}):
+        raise ValueError("Client config must contain multi_servers_111003 and one host/state of 0, 1 or 2")
     for node in root.findall(".//host/*/*/name"):
         node.text = HOST
     for node in root.findall(".//host/data_servers/*/port"):
@@ -979,8 +986,10 @@ def validate_news(path):
 def create_app(
     client, assets, ruffle, listen_port, server_offset,
     preview_origin=None, direct_sockets=False, *, native=False, news=None,
-    tcn_device_font=None, source_login_wasm=None, match_channel=False, raid=False,
+    tcn_device_font=None, source_login_wasm=None, match_channel=False, raid=False, config_file=None,
 ):
+    if config_file is not None:
+        client_config(server_offset, direct_sockets, config_file)
     relay_ports = set(PORTS)
     if raid:
         if direct_sockets or preview_origin:
@@ -1106,12 +1115,14 @@ def create_app(
 
     async def config(_request):
         return web.Response(
-            body=client_config(server_offset, direct_sockets), content_type="application/xml"
+            body=client_config(server_offset, direct_sockets, config_file),
+            content_type="application/xml", headers={"Cache-Control": "no-store"},
         )
 
     app = web.Application()
     app.on_response_prepare.append(add_headers)
     app.router.add_get(r"/socket/{port:\d+}", relay)
+    app.router.add_get("/public/config.xml", config)
     news_path = news if native else news or PUBLIC_CONFIG / "news.xml.orig"
     if news_path is not None:
         app.router.add_get(
@@ -1678,7 +1689,6 @@ def create_app(
               else serve_file(ROOT / "player.js"))
     app.router.add_get("/player.js", player)
     app.router.add_get("/Unlight.swf", serve_file(client))
-    app.router.add_get("/public/config.xml", config)
     app.router.add_get("/public/{filename:.*}", static_asset)
     app.router.add_static("/ruffle/", ruffle)
     return app
@@ -1690,6 +1700,7 @@ def main():
     parser.add_argument("--assets", type=Path, help="Original assets' public directory")
     parser.add_argument("--ruffle", type=Path, help="Extracted Ruffle Web release")
     parser.add_argument("--news", type=Path, help="An existing original-client news.xml feed")
+    parser.add_argument("--client-config", type=Path, help="An original-client config.xml override")
     parser.add_argument("--tcn-device-font", type=Path, help="Use the pinned historical cwming.ttf for Ruffle device text")
     parser.add_argument("--source-login-wasm", type=Path, help="Serve the opt-in source login page with this WASM decoder")
     parser.add_argument("--port", type=int, default=4330, help="HTTP port")
@@ -1717,6 +1728,7 @@ def main():
                 None, args.assets, None, args.port, args.server_offset,
                 native=True, news=args.news, tcn_device_font=args.tcn_device_font,
                 source_login_wasm=args.source_login_wasm, match_channel=args.match_channel, raid=args.raid,
+                config_file=args.client_config,
             )
         except ValueError as error:
             parser.error(str(error))
@@ -1737,6 +1749,7 @@ def main():
                 args.client.resolve(), args.assets.resolve(), args.ruffle.resolve(),
                 args.port, args.server_offset, args.preview_origin, args.direct_sockets,
                 news=args.news, tcn_device_font=args.tcn_device_font, match_channel=args.match_channel, raid=args.raid,
+                config_file=args.client_config,
             )
         except ValueError as error:
             parser.error(str(error))

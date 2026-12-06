@@ -39,6 +39,15 @@ const password = document.querySelector('#password');
 const confirmation = document.querySelector('#confirm-password');
 const email = document.querySelector('#email');
 const status = document.querySelector('#login-status');
+const serverNotice = document.querySelector('#login-server-notice');
+const titleServerState = fetch('/public/config.xml', { cache: 'no-store', signal: AbortSignal.timeout(3500) })
+  .then(async response => {
+    if (!response.ok) return '1';
+    const root = new DOMParser().parseFromString(await response.text(), 'application/xml').documentElement;
+    const state = root.querySelector(':scope > host > state')?.textContent.trim();
+    return root.tagName === 'XML' && root.querySelector(':scope > version')?.textContent === 'multi_servers_111003'
+      && (state === '0' || state === '2') ? state : '1';
+  }).catch(() => '1');
 const loginAlert = document.querySelector('#login-alert');
 const loginAlertTitle = document.querySelector('#login-alert-title');
 const loginAlertMessage = document.querySelector('#login-alert-message');
@@ -347,6 +356,26 @@ function setMode(mode) {
   }
 }
 
+function applyConnectedTitleState(state) {
+  if (state === '0') {
+    form.dataset.serverState = state;
+    title.textContent = '維護';
+    title.lang = 'zh-Hant';
+    serverNotice.hidden = false;
+  } else if (state === '2') {
+    form.dataset.serverState = state;
+    setMode('register');
+  }
+}
+
+function resetConnectedTitleState() {
+  if (!form.dataset.serverState) return;
+  delete form.dataset.serverState;
+  serverNotice.hidden = true;
+  title.lang = 'en';
+  setMode('login');
+}
+
 function closeSession(attempt) {
   if (!attempt.session) return Promise.resolve();
   attempt.closing ??= Promise.resolve().then(() => attempt.session.close());
@@ -441,6 +470,7 @@ function returnToTitle(session, reason, focus = true) {
   startAnnounce(stage);
   showStatus('idle');
   if (reason && reason !== 'closed') {
+    resetConnectedTitleState();
     const kind = reason === 'expired' ? 'expired' : 'network';
     showError(kind, failureMessages[kind], username);
   } else if (focus) {
@@ -1002,7 +1032,7 @@ function showPostLogin(session) {
 }
 
 accountMode.addEventListener('click', () => {
-  if (currentAttempt || loginAlert.open) return;
+  if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
   const restoreFocus = document.activeElement === accountMode;
   setMode(form.dataset.mode === 'register' ? 'login' : 'register');
   showStatus('idle');
@@ -1018,7 +1048,7 @@ loginAlert.addEventListener('close', () => {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (currentAttempt || loginAlert.open) return;
+  if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
 
   let registering = form.dataset.mode === 'register';
   if (showInputError(registering)) return;
@@ -1039,21 +1069,26 @@ form.addEventListener('submit', async event => {
   if (restoreFocus) status.focus({ preventScroll: true });
 
   try {
-    const options = { signal: attempt.controller.signal };
+    const state = await titleServerState;
+    if (currentAttempt !== attempt) return;
+    const options = {
+      signal: attempt.controller.signal,
+      onAuthSent: () => {
+        if (currentAttempt === attempt) applyConnectedTitleState(state);
+      },
+    };
     if (registering) {
-      // TitleCtrl.getServerConnectedHandler: once the Auth server is connected the panel goes back to
-      // Config.serverState, the Login form, whatever the registration answers.
       try {
         await registerAccount(accountName, secret, options);
       } catch (error) {
-        if (currentAttempt === attempt && error instanceof SessionError
+        if (state === '1' && currentAttempt === attempt && error instanceof SessionError
             && ['account-name-taken', 'account-register-rejected', 'account-register-uncertain'].includes(error.kind)) {
           setMode('login');
         }
         throw error;
       }
       if (currentAttempt !== attempt) return;
-      setMode('login');
+      if (state === '1') setMode('login');
       const confirmed = await confirmRegistration(options.signal);
       if (currentAttempt !== attempt) return;
       if (!confirmed) {
