@@ -166,7 +166,7 @@ Ex影之大陸通行證 3（#33）和 Ex月之大陸通行證 1（#34）已接�
 
 Ex影之大陸 Q10001 的首戰「★通往集落之路1」已在原版 Ruby 和 Rust 實跑勝利，60 筆戰鬥請求與回覆逐位元相同。SC13 發放森林侏儒實體卡（#1001），SC25 確認寶箱，進度遮罩為 2。新版正式入口連 Rust 實跑首戰，先按戰鬥結果的 OK，再於原路線看到森林侏儒卡面。寶箱 OK 後棋子留在格 1，三條相鄰支線開放，並沿原連線走進格 3「☆寬廣高原1」與蝙蝠交戰。兩次確認不再送出戰鬥或領獎指令，卡只入庫一張。 [階段畫面與新版驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-shadowland-first-victory/README.md) · [首戰原始封包與存檔](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-long-and-moon-pass-parity/README.md)
 
-Q10001 的左路 (1 → 3 → 7 → 11) 已以原版 Ruby 與 Rust 在同一 Quest 連線完整打完，482 筆戰鬥請求與回覆相同。格 3 的劍1及格 11 的槍1都由 SC12 發實體、SC25 確認寶箱，格 7 發原版蝙蝠卡。終點清除傷勢、解鎖牌組、記錄一筆勝利；重送終點沒有二次發放。新版已接入事件卡寶箱結算，以真封包重播驗收發卡、傷勢銜接及任務結束；瀏覽器實戰目前驗到格 3 開始。後段回歸重播入場與結算封包，中間戰鬥操作另待新版實跑。 [Ruby／Rust 全程對照與新版回歸](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-route-parity/README.md)
+Q10001 左路（1 → 3 → 7 → 11）已用新版正式入口連 Rust 完整實玩。43 筆移動、出牌及確認的指令與原版實錄逐位元相同。四場勝利後依序翻出森林侏儒、劍1卡、蝙蝠與槍1卡。各寶箱的 OK 都在本地確認，四張卡各入庫一張。終點槍1寶箱確認後才顯示通關，牌組解鎖、傷勢歸零、任務移除，SQLite 只留一筆完成紀錄。原版 Ruby 與 Rust 亦已驗證此路線的 482 筆戰鬥封包一致，終點重送不會再次發放。 [新版階段畫面與封包](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-route-parity/README.md)
 
 同一任務的中路（1 → 4 → 7 → 11）和右路（1 → 5 → 8 → 11）亦已以原版 Ruby 和 Rust 實跑通關。兩條路共 784 筆戰鬥請求與回覆逐位元一致。中路兩張槍1卡共用主檔 #9，分別保留不同實體，新增的前端回歸驗證兩張都出現在同一份庫存和大廳事件卡清單。右路第 8 格的寶箱為大蛙。兩條路都驗證終點只記錄一次通關，重送不重複發獎。 [中路與右路對照](/workspace/shared/unlight-web-port/parity-continuation/quest-ex-sword-gun-alternate-routes/README.md)
 
