@@ -561,7 +561,7 @@
     },
     "chat": {
       "file": "match-chat-device.woff",
-      "sha256": "c773f7bd2856793718366b887034ccff6d23f5fa1fe1bc371c3a454925920448"
+      "sha256": "6f45e1b0055c1cccf8882b76dd01c7070e5137badcb75443a057dbb179565eb0"
     },
     "bradley": {
       "url": "/source-login/fonts/bradley-gratis.ttf",
@@ -1921,7 +1921,7 @@
     },
     "match-chat-device.woff": {
       "file": "match-chat-device.woff",
-      "sha256": "c773f7bd2856793718366b887034ccff6d23f5fa1fe1bc371c3a454925920448",
+      "sha256": "6f45e1b0055c1cccf8882b76dd01c7070e5137badcb75443a057dbb179565eb0",
       "source": "res/data/cwming.ttf",
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
@@ -1929,7 +1929,9 @@
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 26775
+      "codepoints": 26775,
+      "fontSize": 12,
+      "advanceRounding": "pixel"
     },
     "scl_chat_bar0.png": {
       "source": "data/image/match/scl_chat_bar0.png",

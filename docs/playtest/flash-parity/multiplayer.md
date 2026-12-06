@@ -228,7 +228,7 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 滾輪（2026-12-05）：頻道訊息 `LogTextArea` 是 Flex `TextArea`，`TextArea.mouseWheelHandler` 只停止事件傳遞，由裡面的 TextField 捲動 `MouseEvent.delta` 行；Flash Player 外掛的 delta 是瀏覽器 wheelDelta 除以 40，滾一格捲 3 行。新版原本用瀏覽器預設捲動（一格約 100 px），現在對戰室聊天、Raid 聊天、戰鬥紀錄與大廳消息都照每格 3 行（`attachFlexTextWheel`）。
 
-實跑送入三次相同英數訊息及「繁體好友灣」後，固定繁中 Flash 的三列起始像素在舞台 y=485、499、513，繁中列在 y=526。新版套用原版 `cwming.ttf` 的完整 26,775 字元對照表，並將首列與 14px 行高調到實跑位置。完整 WOFF 沿用原字形及 GPL 授權。頻道連線後，記錄區接收滑鼠滾輪。實測向上滾一格使 `scrollTop` 從 114 變成 72，對應原版的三行。兩個渲染器的已測英數列右緣仍差 3px。 [無損畫格與量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/README.md)
+實跑送入三次相同英數訊息及「繁體好友灣」後，固定繁中 Flash 的三列起始像素在舞台 y=485、499、513，繁中列在 y=526。新版套用原版 `cwming.ttf` 的完整 26,775 字元對照表，並將首列與 14px 行高調到實跑位置。完整 WOFF 沿用原字形及 GPL 授權。頻道連線後，記錄區接收滑鼠滾輪。實測向上滾一格使 `scrollTop` 從 114 變成 72，對應原版的三行。12px 專用 WOFF 依固定原版逐字把水平進位捨入整像素。Chromium 實測同一則英數訊息由 132.21875px 調為 130px，繁中訊息由 83.03125px 調為 82.03125px，兩則的測得像素邊界與固定原版一致。實測 63 字中英數混排仍可換行和完整選取。瀏覽器會透過後備字型顯示原字型缺少的「参」和「数」，因此歡迎詞仍有寬度差異。 [字距量測與混排驗收](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/horizontal-advance.md) [無損畫格與量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/README.md)
 
 配對紀錄溢出後，原版在舞台 (348,468) 顯示 16px 寬、140px 高的 `LobbyChatScrollBar`。新版接回七張原圖，滑塊沿用原九宮格。固定測例第 10 行開始顯示捲軸。上下箭頭、點軌道和拖曳實測的滑塊 y 座標依序為 541、535、541、490、526，與繁中 Flash 一致。操作按原版的 14px 列距和 9 列頁高，按住箭頭先等 500ms，再每 35ms 重複。 [新舊對照截圖與操作量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-scrollbar/README.md)
 

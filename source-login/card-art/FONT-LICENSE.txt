@@ -17,7 +17,8 @@ Both fonts' embedded notices permit redistribution and modification under the
 GNU General Public License version 2 or any later version. The WOFF files
 retain the source notices. The Match chat package at
 ../match-art/match-chat-device.woff repackages the full cwming.ttf in WOFF
-without changing its glyph outlines or character map. Its build script is at
+with the original glyph outlines and character map. Its horizontal advances
+follow the original device text rendering at 12px. Its build script is at
 ../../tools/legacy-web/extract_match_art.py. The card subset build script is at
 ../../tools/legacy-web/extract_character_card_art.py.
 

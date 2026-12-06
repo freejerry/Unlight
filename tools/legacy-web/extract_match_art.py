@@ -307,17 +307,29 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
         files[file] = metadata
         fonts[key] = dict(file=file, sha256=metadata['sha256'])
 
-    # Chat can contain any characters from the original device font. Package its full glyph data.
+    # At 12px the original device renderer rounds each horizontal advance to a whole pixel.
     file = 'match-chat-device.woff'
-    with TTFont(device, recalcTimestamp=False) as font:
+    chat_font_size = 12
+    with TTFont(device, lazy=True) as source_font:
+        chat_cmap = source_font.getBestCmap()
+    with TTFont(device, recalcTimestamp=False, recalcBBoxes=False, lazy=True) as font:
+        units_per_em = font['head'].unitsPerEm
+        metrics = font['hmtx'].metrics
+        for glyph in set(chat_cmap.values()):
+            advance, bearing = metrics[glyph]
+            twips = advance * chat_font_size * 20 // units_per_em
+            pixels = (twips + 10) // 20
+            width = (pixels * units_per_em + chat_font_size // 2) // chat_font_size
+            metrics[glyph] = width, bearing
+        font['hhea'].advanceWidthMax = max(advance for advance, _ in metrics.values())
         font.flavor = 'woff'
         font.save(output / file, reorderTables=False)
-        codepoints = len(font.getBestCmap())
     fonts['chat'] = dict(file=file, sha256=sha256((output / file).read_bytes()).hexdigest())
     files[file] = dict(**fonts['chat'], source='res/data/cwming.ttf',
                        repository='https://github.com/UnlightCloud/shell', revision=FONT_REVISION,
                        sourceSha256=DESCRIPTION_FONT_SHA, license='GPL-2.0-or-later',
-                       licenseFile='../card-art/FONT-LICENSE.txt', locale='zh-Hant', codepoints=codepoints)
+                       licenseFile='../card-art/FONT-LICENSE.txt', locale='zh-Hant',
+                       codepoints=len(chat_cmap), fontSize=chat_font_size, advanceRounding='pixel')
 
     if sha256((PROJECT / BRADLEY_URL.lstrip('/')).read_bytes()).hexdigest() != BRADLEY_SHA:
         raise ValueError('Changed shared authored Match Hall title font')
