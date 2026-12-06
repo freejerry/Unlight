@@ -25,6 +25,8 @@
 - 大廳部件包含 JPEG3、Lossless2 和需正確顯示清單的個別素材。使用固定版 Flex 工具和 Ruffle 離線解碼，保存原檔、來源路徑、SHA、浮點骨架座標、可見裁框及透明空部件。現行清單實為 824 筆部件定義、1,383 個相異 SWF 路徑，其中 1,364 個存在、19 個缺檔。實際離線得到 1,353 個可見 PNG 資料塊及 11 個原始空部件，零匯出錯誤。圖集間留透明安全邊界，等比例取樣可保留裁框及色倍率。 [部件來源清單](../../../source-login/avatar-catalog.json) · [原檔封裝](../../../tools/legacy-web/package_avatar_assets.py) · [離線匯出](../../../tools/legacy-web/export_lobby_avatar.py) · [圖集封裝](../../../tools/legacy-web/pack_avatar_wardrobe.py)
 - 合成證據應分為原始 RGBA、前乘 alpha、同背板的畫面結果、裁框及 DPI 取樣。透明像素的隱藏 RGB 可以跨解碼器不同，透明度與可見邊緣才是重要比較。標題背景 1×、2× 已用原始 JPEG 確認 1:1 邏輯取樣，Logo 直接於實際 0.7 比例光柵化。Glow 為 (0, 340)、760 × 50 原矩形，色 #EEEEEE，blurX 0、blurY 110、強度 4、品質 1。用原圖作背板測 alpha 可驗證 y313–416 的主要亮帶。避免在已量測原圖清晰度的地方重複縮放或套全域銳化。 [Glow 原始設定](../../../app/client/src/view/image/title/Logo.as#L53) · [透明與取樣實作](../../../source-login/stage.js#L482) · [像素量測](/workspace/shared/unlight-web-port/source-login-sharpness/04-pixel-measurements.json)
 
+從 Git 已發布提交讀取 26 份含有 SHA-256 的打包素材索引，核對 3,317 筆宣告及其檔案內容。各路徑均存在且雜湊吻合。含雜湊清單的大廳及建角教學索引另核對直接指向的本地素材。 [索引範圍與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/packaged-art-verification/README.md)
+
 ## 九宮格、文字層、語系與音訊
 
 - 通用 Flex 面板採原始 120 × 96 `panel_gene.png`，切線 x42/78、y60/64，來源淡色分界約在 y31，切線與標題分界是兩個不同尺寸。原始 `help.png` 使用 12/37 的獨立切線。標題、內文、欄位和密碼仍以具焦點、選取、公告捲動的文字層呈現。Ruffle 0.8 曾把 scale9Grid 當整張拉伸，繁中相容補丁用原圖分片對照。獨立原生 WebGL2/Canvas2D 診斷已有 DPR 1、1.25、2 的嚴格像素、縮小與 context loss 證據。 [原始 Flex 面板樣式](../../../app/client/data/css/UL.css.cn#L35) · [相容九宮格修補](../../../tools/legacy-build/runtime-client.patch#L102) · [原生切片幾何](../../../web-client/panel.js#L1) · [診斷畫布驗收](../../../tools/legacy-web/check_native_browser.py#L198)
