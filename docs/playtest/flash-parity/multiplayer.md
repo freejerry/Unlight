@@ -54,6 +54,8 @@
 
 原版 `DiceResult` 啟動未被格擋的命中圖樣後，子影片在 500 ms 結果停留期間自行播放。固定回放原版房主空桌防禦，`SC26` 有七點攻擊命中及零點格擋。修正前新版先播完整段命中影片，才開始計算停留時間。`tools/legacy-web/check_match_dice_hit_hold.py` 用房主的原版操作與回覆驗證最後一個命中從啟動到淡出約 500 ms，`SC43` 傷害仍在圖樣淡出後更新。 [Chromium 修正前後](/workspace/shared/unlight-web-port/parity-continuation/match-dice-hit-hold/comparison.jpg)
 
+首組普通攻防的 `SC25` 重播各收一張牌。我方 #37 離桌後才收對手 #46。原版 `BaseHand` 依桌位傳入收牌音效 `ulse06` 的延遲，`BaseSound` 先把秒數轉為整數毫秒，`SleepThread` 再除以 1.7 並取整。兩側第一張都在每側開始後排定 15 ms 播聲，飛牌從 23.53 ms 起跑。新版修正前排定 28 ms 才播聲。Chromium 重播核對兩側各播一次，且先收我方、再收對手。 [原版收牌序列](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [原版音效執行緒](../../../app/client/src/sound/BaseSound.as#L443) · [重播測試](../../../tools/legacy-web/check_match_sweep_sound.py) · [停格與音效時序](/workspace/shared/unlight-web-port/parity-continuation/game-sweep-sound/sweep-sound.jpg)
+
 ### 真人 1vs1 第二組攻防與次回合
 
 繁中 Flash 以兩個一般帳號在誘惑森林實跑。首回合都選原地並提交一張移動牌。兩人輪流空攻擊，在防禦時各提交一張普通牌。第二組依序收到 `SC24`、`SC25`、`SC26`，由空攻擊骰的路徑完成收桌，血量維持。第二筆 `SC26` 後，兩端在同一條 Game 連線依序收到 `SC30(true,2)` 重置移動、`SC13(2)` 開新回合、`SC14` 補行動牌、`SC15` 補事件牌和 `SC16` 開移動。 [原版雙帳號實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/README.md) · [原始流程](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md)

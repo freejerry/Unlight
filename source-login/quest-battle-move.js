@@ -1,7 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
-import { BATTLE_FPS, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const directions = [
@@ -193,12 +193,13 @@ function throwQuestCard(card, index, { signal, live, animate, wait }) {
     if (live()) playQuestBattleEffect('deal', signal);
     return;
   }
-  // BaseHand.getWipeACThread staggers the throw by the source slot before the deck-bound tween.
-  const stagger = (index + 1) * 40;
+  // BaseHand passes the slot delay in seconds. BaseSound converts to int ms, then SleepThread scales it.
+  const stagger = (index + 1) * .04;
+  const soundDelay = Math.trunc(Math.trunc(stagger * .7 * 1000) / SPEED);
   const fly = () => {
-    void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
+    void wait(soundDelay, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
     return animate(card, [{ translate: '0 0', scale: card.style.scale || '1' },
-      { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger / 1.7, sweepEase);
+      { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger * 1000 / SPEED, sweepEase);
   };
   // A rewritten clip first waits 600 ms, takes its printed values back and waits 300 ms more.
   if (card.dataset.rewritten === 'true') return wait(900 / 1.7, signal).then(() => live() && fly());
