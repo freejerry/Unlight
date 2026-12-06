@@ -65,6 +65,8 @@ pub struct LobbyServer {
 pub struct LobbyConn {
     session: Session,
     avatar: Option<LiveAvatar>,
+    /// The requester uses Ruby's memoized Player#current_avatar, separate from Lobby's mutable avatar.
+    friend_apply_capacity: Option<i64>,
 }
 
 impl LobbyServer {
@@ -527,6 +529,7 @@ impl Service for LobbyServer {
                             }
                         }
                         let id = conn.session.player.as_ref().unwrap().id;
+                        conn.friend_apply_capacity = None;
                         self.online.regist(ctx, id);
                         ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                         let r = self.do_login(conn, ctx).await;
@@ -559,7 +562,15 @@ impl Service for LobbyServer {
                     let mut ret = social::ERROR_FRIEND_APPLY;
                     let o_id = (!last_nil).then_some(id as i64);
                     if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
-                        ret = social::create_friend_link(pool, p.id, o_id, p.server_type).await?;
+                        let capacity = match conn.friend_apply_capacity {
+                            Some(capacity) => capacity,
+                            None => {
+                                let capacity = social::friend_capacity(pool, p.id).await?;
+                                conn.friend_apply_capacity = Some(capacity);
+                                capacity
+                            }
+                        };
+                        ret = social::create_friend_link(pool, p.id, o_id, p.server_type, capacity).await?;
                     }
                     if ret == 0 && last_nil {
                         anyhow::bail!("no implicit conversion from nil to integer");

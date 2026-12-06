@@ -182,6 +182,66 @@ async fn friend_apply_confirm_and_block() {
     assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScCheckAvatarName { code: 1 })));
 }
 
+/// The requester's first capacity read is local to its Lobby connection.
+/// The recipient's later inventory change is visible without reconnecting it.
+#[tokio::test]
+async fn friend_capacity_items_refresh_recipient_but_not_warm_requester() {
+    async fn apply(client: &mut Client, id: u32) -> lobby::Response {
+        client.send(&lobby::Request::CsFriendApply { id }.encode()).await.unwrap();
+        recv(client, T).await.unwrap()
+    }
+
+    async fn expand(client: &mut Client, inventory_id: u32) {
+        client.send(&lobby::Request::CsAvatarUseItem { inv_id: inventory_id }.encode()).await.unwrap();
+        assert_eq!(recv(client, T).await, Some(lobby::Response::ScUpdateFriendMax { friend_max: 2 }));
+        assert_eq!(recv(client, T).await, Some(lobby::Response::ScUseItem { inv_id: inventory_id }));
+    }
+
+    let s = start().await;
+    let (_requester_auth, requester, requester_key) = login(&s.auth, &uniq("fslotsender")).await;
+    let (_recipient_auth, recipient, recipient_key) = login(&s.auth, &uniq("fslotreceiver")).await;
+    let (_contact_auth, contact, _) = login(&s.auth, &uniq("fslotcontact")).await;
+    make_avatar(&s.pool, requester, &format!("SlotSender{requester}")).await;
+    make_avatar(&s.pool, recipient, &format!("SlotReceiver{recipient}")).await;
+    make_avatar(&s.pool, contact, &format!("SlotContact{contact}")).await;
+    sqlx::raw_sql(&format!(
+        "UPDATE avatars SET friend_max = 1 WHERE player_id IN ({requester}, {recipient});
+         INSERT INTO friend_links (relating_player_id, related_player_id, friend_type)
+           VALUES ({requester}, {contact}, 0), ({contact}, {recipient}, 0);
+         INSERT INTO avatar_items (id, item_no, kind, duration) VALUES (29, 28, 0, 0);
+         INSERT INTO item_inventories (id, avatar_id, avatar_item_id, state)
+           SELECT 151, id, 29, 0 FROM avatars WHERE player_id = {requester};
+         INSERT INTO item_inventories (id, avatar_id, avatar_item_id, state)
+           SELECT 152, id, 29, 0 FROM avatars WHERE player_id = {recipient};"
+    )).execute(&s.pool).await.unwrap();
+
+    let (mut sender, _) = lobby_login(&s.lobby, requester, &requester_key).await;
+    let (mut receiver, _) = lobby_login(&s.lobby, recipient, &recipient_key).await;
+    let own_full = lobby::Response::ScErrorNo { error_type: 63 };
+    let other_full = lobby::Response::ScErrorNo { error_type: 64 };
+    assert_eq!(apply(&mut sender, recipient).await, own_full);
+    expand(&mut sender, 151).await;
+    assert_eq!(apply(&mut sender, recipient).await, own_full);
+
+    drop(sender);
+    let (mut sender, _) = lobby_login(&s.lobby, requester, &requester_key).await;
+    assert_eq!(apply(&mut sender, recipient).await, other_full);
+    expand(&mut receiver, 152).await;
+    assert_eq!(apply(&mut sender, recipient).await, lobby::Response::ScFriendApplySuccess { id: recipient });
+
+    receiver.send(&lobby::Request::CsFriendConfirm { id: requester }.encode()).await.unwrap();
+    assert_eq!(recv(&mut receiver, T).await, Some(lobby::Response::ScFriendConfirmSuccess { id: requester }));
+    let relation: i64 = sqlx::query_scalar(
+        "SELECT friend_type FROM friend_links WHERE relating_player_id = ? AND related_player_id = ?",
+    )
+    .bind(requester)
+    .bind(recipient)
+    .fetch_one(&s.pool)
+    .await
+    .unwrap();
+    assert_eq!(relation, 1);
+}
+
 /// A deck acquired through its inventory item can be selected and named on the same connection.
 #[tokio::test]
 async fn newly_acquired_deck_can_be_selected_and_renamed() {

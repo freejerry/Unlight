@@ -407,13 +407,13 @@ async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> anyhow:
     Ok(c)
 }
 
-async fn friend_max_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option<Option<i64>>> {
-    let r: Option<(Option<i64>,)> =
-        sqlx::query_as("SELECT friend_max FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+pub(crate) async fn friend_capacity(pool: &SqlitePool, player_id: i64) -> sqlx::Result<i64> {
+    let capacity: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT friend_max FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player_id)
             .fetch_optional(pool)
             .await?;
-    Ok(r.map(|r| r.0))
+    Ok(capacity.flatten().unwrap_or(10))
 }
 
 async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: Option<i64>) -> sqlx::Result<()> {
@@ -435,17 +435,22 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64
 
 /// `Player#create_friend_link(o_id)`: 0 or an error number.
 /// `other` is None for a nil id: `Player[nil]` is nil and the links filter `IS NULL`.
-pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<u32> {
-    let f_num = friend_max_of(pool, me).await?.flatten().unwrap_or(10);
+pub async fn create_friend_link(
+    pool: &SqlitePool,
+    me: i64,
+    other: Option<i64>,
+    st: Option<i64>,
+    own_capacity: i64,
+) -> anyhow::Result<u32> {
     let other_exists: Option<(i64,)> = match other {
         Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
         None => None,
     };
     let o_num = match other_exists {
-        Some((o,)) => friend_max_of(pool, o).await?.flatten().unwrap_or(10),
+        Some((o,)) => friend_capacity(pool, o).await?,
         None => 10,
     };
-    if f_num <= link_num(pool, Some(me), st).await? {
+    if own_capacity <= link_num(pool, Some(me), st).await? {
         return Ok(ERROR_FRIEND_OWN_MAX);
     }
     if o_num <= link_num(pool, other, st).await? {
