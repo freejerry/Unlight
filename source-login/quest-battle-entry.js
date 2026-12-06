@@ -1630,18 +1630,22 @@ function gaugeLine(parent, { x, y, width, height, direction }) {
 
 function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false) {
   if (!time) return () => {};
-  const base = sprite(parent, time.base);
-  const meter = output(parent, combat ? 'quest-battle-combat-time' : 'quest-battle-move-time', 'sr-only', 0, 0);
+  const display = layer(parent, 'quest-battle-phase-timer');
+  const base = sprite(display, time.base);
+  const meter = output(display, combat ? 'quest-battle-combat-time' : 'quest-battle-move-time', 'sr-only', 0, 0);
   meter.setAttribute('role', 'timer');
   meter.setAttribute('aria-live', 'off');
   meter.setAttribute('aria-label', combat ? '攻防階段時間' : '移動階段時間');
-  const gauges = time.gauges.map(position => gaugeLine(parent, position));
-  const started = performance.now();
+  const gauges = time.gauges.map(position => gaugeLine(display, position));
+  let started;
+  let reveal;
   const { colors, colorStops, warningAt } = time;
   let timerArt = time.base?.file;
   meter.dataset.durationMs = String(time.durationMs);
   let frame;
   function freeze() {
+    reveal?.cancel();
+    reveal = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = undefined;
     if (base && timerArt !== time.base.file) base.src = new URL(time.base.file, art);
@@ -1650,12 +1654,12 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
   function cancel() {
     freeze();
     signal.removeEventListener('abort', cancel);
-    base?.remove();
-    for (const line of gauges) line.remove();
+    display.remove();
   }
   cancel.freeze = freeze;
   function draw(now) {
-    const remaining = Math.max(0, time.durationMs - (now - started));
+    const elapsedMs = Math.max(0, now - (started ?? now));
+    const remaining = Math.max(0, time.durationMs - elapsedMs);
     const ratio = remaining / time.durationMs;
     const seconds = String(Math.ceil(remaining / 1000));
     if (meter.value !== seconds) meter.value = seconds;
@@ -1664,7 +1668,7 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
       const { frames, framesPerSecond } = time.warning;
       const warningSince = time.durationMs * (1 - warningAt);
       // The warning clip runs on the stage clock; the Timer behind the count does not.
-      const index = now - started < warningSince ? -1
+      const index = elapsedMs < warningSince ? -1
         : Math.floor(stageMsBetween(started + warningSince, now) * framesPerSecond / 1000);
       const source = index >= 0 ? frames[reduced() ? 0 : index % frames.length] : time.base;
       if (source.file !== timerArt) {
@@ -1681,12 +1685,27 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     }
     if (signal.aborted) return;
     // PhaseTimer#onTimerStart only resets the gauge for a spectator: no countdown and no timeout.
-    if (frozen) return;
+    if (started === undefined || frozen) return;
     if (remaining > 0) frame = requestAnimationFrame(draw);
     else onTimeout?.();
   }
   signal.addEventListener('abort', cancel, { once: true });
-  draw(started);
+  function begin() {
+    started = performance.now();
+    draw(started);
+  }
+  if (!combat && !reduced()) {
+    // OnMoveCardDropPhaseThread reveals PhaseTimer before onTimerStart begins shrinking the gauges.
+    draw(performance.now());
+    const entrance = display.animate([{ opacity: 0 }, { opacity: 1 }],
+      { duration: 300, easing: sineOut, fill: 'backwards' });
+    reveal = entrance;
+    entrance.finished.then(() => {
+      if (reveal !== entrance) return;
+      reveal = undefined;
+      begin();
+    }, () => {});
+  } else begin();
   return cancel;
 }
 

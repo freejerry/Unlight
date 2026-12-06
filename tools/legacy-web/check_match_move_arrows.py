@@ -20,7 +20,10 @@ parser.add_argument("--range-entrance", choices=("short", "middle", "long", "hid
                     help="Check a range banner in its original Move or fog replay.")
 parser.add_argument("--fog-exit", action="store_true", help="Check the removal of the foe's fog silhouettes.")
 parser.add_argument("--fog-light", action="store_true", help="Check the red fog-silhouette tint.")
+parser.add_argument("--move-timer", action="store_true", help="Check the first Move clock's entrance.")
 args = parser.parse_args()
+if args.move_timer and (args.fog_light or args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
+    parser.error("--move-timer uses its own original Game replay")
 if args.fog_light and (args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
     parser.error("--fog-light uses its own original Game replay")
 if args.fog_exit and (args.opposed or args.open_cards or args.range_entrance):
@@ -61,7 +64,7 @@ if hiding or args.fog_exit or args.fog_light:
     fixture = "match-fog-light.json" if args.fog_light else "match-fog-exit.json" if args.fog_exit else "match-fog-range.json"
     fog = json.loads((Path(__file__).with_name("fixtures") / fixture).read_text(encoding="utf-8"))
     opening, packets = fog["host"]["opening"], fog["host"]["packets"]
-elif middle:
+elif middle or args.move_timer:
     # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
     opening.update(deckSize=50, playerEventDeckSize=5, opponentEventDeckSize=5)
     fixture = Path(__file__).with_name("fixtures") / "match-duel-traces.mjs"
@@ -70,6 +73,8 @@ elif middle:
         "const { originalMove } = await import(process.argv[1]); console.log(JSON.stringify(originalMove.host));",
         fixture.resolve().as_uri(),
     ]))
+    if args.move_timer:
+        packets = packets[:packets.index("SC 0010") + 1]
 elif args.opposed:
     trace = json.loads((Path(__file__).parent / "fixtures/match-opposed-move.json").read_text(encoding="utf-8"))
     packets = trace["traces"]["host"]["packets"]
@@ -99,9 +104,9 @@ with sync_playwright() as p:
         session.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
         return session
 
-    if (hiding or args.fog_light) and args.capture:
+    if (hiding or args.fog_light or args.move_timer) and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, moveTimer }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -150,6 +155,21 @@ with sync_playwright() as p:
       const standMoves = window.standMoves = [];
       const copiesLeaving = window.copiesLeaving = [];
       const copiesMoving = window.copiesMoving = [];
+      if (moveTimer) {
+        const samples = window.moveTimerSamples = [];
+        window.moveTimerFades = [];
+        const sample = () => {
+          const gauge = document.querySelector('#quest-battle-move-time ~ .quest-battle-time-gauge');
+          const at = performance.timeOrigin + performance.now();
+          if (gauge) {
+            const display = gauge.closest('.quest-battle-phase-timer') ?? gauge;
+            samples.push({ at, opacity: Number(getComputedStyle(display).opacity),
+              ratio: Number(gauge.style.transform.slice(7, -1)) });
+          }
+          if (!samples.length || at - samples[0].at < 600) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }
       if (fogLight) {
         const samples = window.fogLightSamples = [];
         const picture = (battle, distance) => {
@@ -217,6 +237,9 @@ with sync_playwright() as p:
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
+        if (moveTimer && this.classList.contains('quest-battle-phase-timer')) {
+          window.moveTimerFades.push({ frames, timing, at: performance.timeOrigin + performance.now() });
+        }
         if (fogExit && this.dataset.fogCopy) {
           const copy = Number(this.dataset.fogCopy);
           const at = performance.timeOrigin + performance.now();
@@ -254,7 +277,7 @@ with sync_playwright() as p:
       });
       await render(document.querySelector('#match'));
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
-           "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light})
+           "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light, "moveTimer": args.move_timer})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for index, packet in enumerate(expected_writes[1:], 1):
@@ -297,6 +320,32 @@ with sync_playwright() as p:
             done.click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.move_timer:
+        page.wait_for_function("window.moveTimerSamples.at(-1)?.at - window.moveTimerSamples[0]?.at >= 590")
+        samples = page.evaluate("window.moveTimerSamples")
+        fades = page.evaluate("window.moveTimerFades")
+        writes = page.evaluate("window.gameWrites")
+        if screen:
+            screen.send("Page.stopScreencast")
+            start = samples[0]["at"]
+            partial = [sample for sample in samples if 0.2 <= sample["opacity"] <= 0.8]
+            target = min(partial, key=lambda sample: abs(sample["opacity"] - 0.5))["at"] if partial else start + 100
+            timestamp, frame = min((frame for frame in frames if frame[0] >= start),
+                                   key=lambda frame: abs(frame[0] - target))
+            args.capture.write_bytes(base64.b64decode(frame))
+        else:
+            timestamp = start = 0
+        print(json.dumps({"writes": writes, "samples": samples, "fades": fades,
+                          "captureOffsetMs": timestamp - start if screen else None}))
+        browser.close()
+        assert writes == expected_writes
+        assert len(fades) == 1, "The first original Move timer starts with a fade."
+        assert fades[0]["frames"] == [{"opacity": 0}, {"opacity": 1}] and fades[0]["timing"]["duration"] == 300
+        assert any(0 < sample["opacity"] < 1 for sample in samples)
+        assert all(sample["ratio"] == 1 for sample in samples if sample["opacity"] < 1)
+        running = next(sample for sample in samples if sample["ratio"] < 1)
+        assert running["at"] - fades[0]["at"] >= 295, "PhaseTimer starts shrinking after its fade."
+        raise SystemExit(0)
     if args.fog_light:
         page.wait_for_function("window.fogLightSamples.at(-1)?.at - window.fogLightSamples[0]?.at >= 200")
         samples = page.evaluate("window.fogLightSamples")
