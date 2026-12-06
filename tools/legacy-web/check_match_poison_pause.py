@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay stock poison ticks and check each countdown with its own damage presentation."""
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -12,6 +13,7 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--capture-interleave", type=Path, help="Save the stage after the first side loses HP.")
 parser.add_argument("--paralysis", action="store_true", help="Replay simultaneous poison and expiring paralysis.")
+parser.add_argument("--phase-bar", action="store_true", help="Check the authored Draw and Move banner frames.")
 args = parser.parse_args()
 filename = "match-poison-paralysis.json" if args.paralysis else "match-poison-first-move.json"
 fixture = Path(__file__).parent / "fixtures" / filename
@@ -25,7 +27,18 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets }) => {
+    screen = None
+    video_frames = []
+    if args.phase_bar and args.capture:
+        screen = page.context.new_cdp_session(page)
+
+        def on_frame(frame):
+            video_frames.append((frame["metadata"].get("timestamp", 0) * 1000, frame["data"]))
+            screen.send("Page.screencastFrameAck", {"sessionId": frame["sessionId"]})
+
+        screen.on("Page.screencastFrame", on_frame)
+        screen.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
+    page.evaluate("""async ({ opening, packets, phaseBar }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -65,6 +78,27 @@ with sync_playwright() as p:
       });
       const timing = window.poisonTiming = { changes: [], countdowns: [], paralyzedUntil: [], waits: [], writes };
       const battle = () => document.getElementById('quest-map-battle');
+      const phaseFrames = window.phaseFrames = [];
+      if (phaseBar) {
+        const identities = new WeakMap();
+        const samplePhase = () => {
+          const stage = battle();
+          const banner = stage?.querySelector('.quest-battle-phase');
+          const key = banner?.dataset.phaseKey;
+          if (!['drw', 'mov'].includes(key)) return;
+          const nodes = [...banner.children];
+          const files = nodes.map(node => node.src.split('/').at(-1));
+          for (const node of nodes) if (!identities.has(node)) identities.set(node, phaseFrames.length);
+          const record = { key, state: stage.dataset.phase, files, nodes: nodes.map(node => identities.get(node)),
+            decoded: nodes.every(node => node.complete && node.naturalWidth > 0) };
+          if (JSON.stringify(record) !== JSON.stringify(phaseFrames.at(-1)?.record)) {
+            phaseFrames.push({ record, time: performance.timeOrigin + performance.now() });
+          }
+        };
+        new MutationObserver(samplePhase).observe(document.body, { subtree: true, childList: true, attributes: true,
+          attributeFilter: ['src', 'data-phase', 'data-phase-key'] });
+        document.addEventListener('load', samplePhase, true);
+      }
       const hp = side => document.getElementById(`quest-battle-${side}-hp`)?.dataset.hp;
       const sides = ['player', 'opponent'];
       const paralyzed = new Set();
@@ -102,7 +136,7 @@ with sync_playwright() as p:
         return schedule.call(this, callback, delay, ...args);
       };
       await render(document.querySelector('#match'));
-    }""", trace)
+    }""", {**trace, "phaseBar": args.phase_bar})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     page.wait_for_function("""paralysis => {
       const { playerBuffs, opponentBuffs } = window.readPoisonWindow();
@@ -122,15 +156,28 @@ with sync_playwright() as p:
     page.wait_for_function("window.poisonTiming.changes.length === 2", timeout=10000)
     page.wait_for_function("ms => window.readPoisonWindow().elapsed >= ms", arg=330 if args.paralysis else 800)
     sample = page.evaluate("window.readPoisonWindow()")
-    if args.capture:
+    if args.capture and not screen:
         page.screenshot(path=args.capture)
     page.wait_for_function("window.poisonTiming.countdowns.length === 2 && window.poisonTiming.reveal !== undefined", timeout=7000)
     if args.paralysis:
         page.wait_for_function("window.poisonTiming.paralyzedUntil.length === 2", timeout=4000)
     result = page.evaluate("window.poisonTiming")
     last_hp = result["changes"][-1]["time"]
+    phases = page.evaluate("window.phaseFrames")
+    capture_offset = None
+    if screen:
+        screen.send("Page.stopScreencast")
+        move = [item for item in phases if item["record"]["key"] == "mov"]
+        move_start = move[0]["time"]
+        decoded = [item["time"] for item in move if item["record"]["decoded"] and item["time"] - move_start < 240]
+        assert decoded, "The Move strip must decode before its entrance finishes."
+        frame_time, frame = min((item for item in video_frames if item[0] >= min(decoded)),
+                                key=lambda item: abs(item[0] - move_start - 115))
+        capture_offset = frame_time - move_start
+        args.capture.write_bytes(base64.b64decode(frame))
     print(json.dumps({**result, "interleave": interleave, "sample": sample,
-                      "lastHpToMoveRevealMs": result["reveal"] - last_hp}, indent=2))
+                      "lastHpToMoveRevealMs": result["reveal"] - last_hp,
+                      **({"phases": phases, "captureOffsetMs": capture_offset} if args.phase_bar else {})}, indent=2))
     browser.close()
 
 assert result["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
@@ -156,3 +203,14 @@ if args.paralysis:
     assert 550 <= expiry["opponent"] - second_hp <= 750
     assert sample["playerBuffs"] == "1:1:1"
     assert set(sample["opponentBuffs"].split()) == {"1:1:1", "2:1:1"}
+if args.phase_bar:
+    for key, first, last in [("drw", "drw-02", "drw-13"), ("mov", "mov-14", "mov-25")]:
+        frames = [item["record"] for item in phases if item["record"]["key"] == key]
+        assert all(len(record["files"]) == 1 for record in frames), "Flash shows one phase timeline at a time."
+        assert frames[0]["files"] == [f"quest-battle-phase-{first}.png"]
+        assert frames[-1]["files"] == [f"quest-battle-phase-{last}.png"]
+        assert len({node for frame in frames for node in frame["nodes"]}) == 1, "A phase entrance keeps the same strip."
+    move = [item for item in phases if item["record"]["key"] == "mov"]
+    committed = next(item for item in move if item["record"]["state"] in ("committing", "settling"))
+    assert move[0]["record"]["nodes"] == committed["record"]["nodes"], "Keep the Move strip when the player confirms."
+    assert move[-1]["record"]["state"] == "moved", "Track the same strip through the Move settlement."

@@ -42,6 +42,8 @@
 
 對手桌牌公開時，原版 `OpenTableCardsThread` 把正在公開的牌移到同列最上層，再以 `ActionCardFrame.gotoAndStop` 換成正面，每張相隔 100 ms，最後一張的間隔結束後再等 300 ms。Chrome 重播既有 `SC18` 異號移動，依序公開 #37、#36、#25，正面一出現就保持原寬度。移動揭牌與距離位移仍可重疊。 [原版揭牌執行緒](../../../app/client/src/view/scene/game/FoeHand.as#L421) · [原版牌框](../../../app/client/src/view/image/game/ActionCardFrame.as#L56) · [重播測試](../../../tools/legacy-web/check_match_move_arrows.py) · [對照畫格](/workspace/shared/unlight-web-port/parity-continuation/game-table-card-open/comparison.jpg)
 
+畫面上方的階段色帶依 `PhaseImage.gotoAndPlay` 播放單一時間軸並保留終格。新版以原 `phase.swf` 已擷取的整幅影格換畫，避免把終格預先疊在仍播放的影格下。用原服首回合封包重播抽牌、進入移動、確認及等待結算，核對移動色帶只播放一次並維持原終格。 [原版色帶](../../../app/client/src/view/image/game/PhaseImage.as#L125) · [重播測試](../../../tools/legacy-web/check_match_poison_pause.py) · [階段畫格對照](/workspace/shared/unlight-web-port/parity-continuation/game-phase-entrance/comparison.jpg)
+
 ### 真人 1vs1 首組普通攻防
 
 移動結束後，原版 Game 由 `SC21` 指定攻擊者。攻擊者放牌／撤回使用 `CS13`／`CS14`，防禦者使用 `CS15`／`CS16`。雙方收到 `SC35`／`SC36`，對手端牌號遮為 0。攻擊者按 OK 送 `CS18`，收到 `SC38`、`SC22` 揭露攻擊牌，接著 `SC23` 才進防禦。防禦者按 OK 送 `CS19`，收到 `SC39`、`SC24` 揭露防禦牌，隨後 `SC25` 收桌、`SC26` 擲骰。兩個 OK 指令均有兩個空字串欄位。有傷害時由 `SC43` 確認傷害，原版也可推送 `SC49` 表示絕對血量。雙方存活時，以反向的 `SC21` 開始同回合下一組攻防。 [原版 Ruby 階段回覆](../../../app/server/src/controller/duel_controller.rb#L545) · [Flash 接收時序](../../../app/client/src/net/server/GameServer.as#L589) · [封包與 UI 盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md)

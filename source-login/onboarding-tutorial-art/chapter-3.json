@@ -7095,7 +7095,32 @@
     "chapter-3-flight-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b",
     "chapter-3-layer-status-920-over.webp": "e44dfaec9990c81c1a52304c10dcd468d83200624bcd2ae97253516403ac0045",
     "chapter-3-layer-status-1620-over.webp": "8a58f48713c97589d3e2d5b8a52b5a3ac1169758856d3126b9ec5a25059920cb",
-    "chapter-3-layer-status-1620-rows.webp": "cf5d367cb2c4308fba7043922a1b636e496e6d5fff91bcf334dadcdf02e85ca8"
+    "chapter-3-layer-status-1620-rows.webp": "cf5d367cb2c4308fba7043922a1b636e496e6d5fff91bcf334dadcdf02e85ca8",
+    "chapter-3-marker-overlap-61.webp": "8420c8732cf2faadaf1eee437e13d63ed873a6cb93351150c45857f67939f971",
+    "chapter-3-marker-overlap-62.webp": "94aa702111e3f82404a905be26685e96c39b3d2ba1b5d10567aa655b6fecf450",
+    "chapter-3-marker-overlap-63.webp": "0502ab186b5ae4e2b8fe69f3bee047503aef5e00a53678c13b439629ab12df5d",
+    "chapter-3-marker-overlap-64.webp": "26f75205af13eb2da631c578257026faa039ad2ab28fa334b7d6c0d5f9dbe03f",
+    "chapter-3-marker-overlap-65.webp": "d20db1aeac9ad09b922fd9a8df8ec29a49e02732f64e080464e0c8705449e614",
+    "chapter-3-marker-overlap-67.webp": "68e5a44e80864f4011506f1ec5ea5411f48e1f89dfe528d4ebd69d3d0ebe2b24",
+    "chapter-3-marker-overlap-68.webp": "c243749bf95faa299b06deee7fadaef43a03578f3439f009237733fa1d8c98d5",
+    "chapter-3-marker-overlap-69.webp": "076aa879630f344dde43a6c70c50a1db14d7635a580f83d95d3d62a5b90908ed",
+    "chapter-3-marker-overlap-70.webp": "5897735590ba3b67125951dd51e8d1ff57b4e3cc9d2857f7207726f2312f4da1",
+    "chapter-3-marker-overlap-71.webp": "31e389f624f4019a8211ca94c4735e5c4ad600b88d8691b0863bc1a7b98c76b3",
+    "chapter-3-marker-overlap-73.webp": "31e389f624f4019a8211ca94c4735e5c4ad600b88d8691b0863bc1a7b98c76b3",
+    "chapter-3-marker-overlap-74.webp": "0a9ef1eface233e40db926cd2ccecdf479bb4aa8c0fd4fc0a821a216a4ba7f80",
+    "chapter-3-marker-overlap-75.webp": "0c5eeffa9e580e4e66300e097c2640f2d012fdb74ccb0f3f9537ec8e9be47000",
+    "chapter-3-marker-overlap-76.webp": "3f87356cafee471ef0e16521be84abd1219b1031089eec2f695c26b2f5367b40",
+    "chapter-3-marker-overlap-77.webp": "c9e25e18c6441c848631e760142f230b8e23c40a39414c909d939d6a89dcfcc2",
+    "chapter-3-marker-overlap-79.webp": "9a424b6f2f0fedfb7eaa3e9da8b7149f57f794d6903399c238da194dd13c6ad8",
+    "chapter-3-marker-overlap-80.webp": "7d813444b55f114b4f65a09b6deec37eda12e70d2e4b8073fb1c022dbee7a5be",
+    "chapter-3-marker-overlap-81.webp": "d4465fbd4c999ed09f3ebcdb9d243bd28279a3673618d7725586691ba2d9e8c3",
+    "chapter-3-marker-overlap-82.webp": "bfc9850a51ae9ddc072f692a2a932f645373a44a004c2fc4c982365a99a42009",
+    "chapter-3-marker-overlap-83.webp": "d858e02779c0e20f6cf0b450db9f33c3142aac802a8b13e26f4d8d3d4be50882",
+    "chapter-3-marker-overlap-85.webp": "d858e02779c0e20f6cf0b450db9f33c3142aac802a8b13e26f4d8d3d4be50882",
+    "chapter-3-marker-overlap-86.webp": "1ef1a55ff70c5a6bb3c5d9fd0b292804944a11031ed2f76aaee080ea46dccd29",
+    "chapter-3-marker-overlap-87.webp": "ff5581666239c41be64637b4c73a240b51569ba5b84a31e741e7fc4d8ecb875e",
+    "chapter-3-marker-overlap-88.webp": "007bf84aa7b7bd16f62a8ae6b76bc14dcb8f0e9f2dfb308372b7b14d1081f181",
+    "chapter-3-marker-overlap-89.webp": "e4cbc6c1ecd03f8bbe3ee278befef9db09dd3a9ab3718ba8fa43afe9d702985e"
   },
   "persistentHolds": [
     {
@@ -7268,14 +7293,18 @@
     },
     {
       "fromFrame": 24,
-      "throughFrame": 60,
+      "throughFrame": 89,
       "depth": 20,
       "transparent": true,
       "frames": 2,
       "phase": 1,
       "holdFiles": [
+        "chapter-3-layer-14-4050273d71.webp",
         "chapter-3-layer-14-8b1533c0b1.webp",
-        "chapter-3-layer-14-e39565e986.webp"
+        "chapter-3-layer-14-ae8e9a182a.webp",
+        "chapter-3-layer-14-d84e2bf7ea.webp",
+        "chapter-3-layer-14-e39565e986.webp",
+        "chapter-3-layer-14-fb73ca3da2.webp"
       ],
       "atlases": [
         {
@@ -7293,6 +7322,180 @@
           "columns": 2,
           "x": -32,
           "y": -39
+        },
+        {
+          "file": "chapter-3-marker-overlap-61.webp",
+          "width": 60,
+          "height": 26,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-62.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-63.webp",
+          "width": 60,
+          "height": 24,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-64.webp",
+          "width": 60,
+          "height": 67,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-65.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-layer-14-4050273d71.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-67.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-68.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-69.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-70.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-71.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-layer-14-fb73ca3da2.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-73.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-74.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-75.webp",
+          "width": 60,
+          "height": 15,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-76.webp",
+          "width": 60,
+          "height": 67,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-77.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-layer-14-d84e2bf7ea.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-79.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-80.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-81.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-82.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-83.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-layer-14-ae8e9a182a.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-85.webp",
+          "width": 61,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-86.webp",
+          "width": 60,
+          "height": 70,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-87.webp",
+          "width": 53,
+          "height": 65,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-88.webp",
+          "width": 32,
+          "height": 61,
+          "columns": 2
+        },
+        {
+          "file": "chapter-3-marker-overlap-89.webp",
+          "width": 12,
+          "height": 62,
+          "columns": 2
         }
       ],
       "path": [
@@ -7403,6 +7606,180 @@
           0,
           33.85,
           160.6
+        ],
+        [
+          61,
+          2,
+          264,
+          160
+        ],
+        [
+          62,
+          3,
+          442,
+          160
+        ],
+        [
+          63,
+          4,
+          570,
+          160
+        ],
+        [
+          64,
+          5,
+          646,
+          160
+        ],
+        [
+          65,
+          6,
+          671,
+          160
+        ],
+        [
+          66,
+          7,
+          665,
+          160
+        ],
+        [
+          67,
+          8,
+          665,
+          160
+        ],
+        [
+          68,
+          9,
+          665,
+          245
+        ],
+        [
+          69,
+          10,
+          665,
+          308
+        ],
+        [
+          70,
+          11,
+          665,
+          350
+        ],
+        [
+          71,
+          12,
+          665,
+          370
+        ],
+        [
+          72,
+          13,
+          665,
+          370
+        ],
+        [
+          73,
+          14,
+          665,
+          370
+        ],
+        [
+          74,
+          15,
+          389,
+          371
+        ],
+        [
+          75,
+          16,
+          192,
+          371
+        ],
+        [
+          76,
+          17,
+          74,
+          372
+        ],
+        [
+          77,
+          18,
+          34,
+          372
+        ],
+        [
+          78,
+          19,
+          34,
+          372
+        ],
+        [
+          79,
+          20,
+          34,
+          372
+        ],
+        [
+          80,
+          21,
+          34,
+          292
+        ],
+        [
+          81,
+          22,
+          34,
+          231
+        ],
+        [
+          82,
+          23,
+          34,
+          189
+        ],
+        [
+          83,
+          24,
+          33,
+          166
+        ],
+        [
+          84,
+          25,
+          33,
+          166
+        ],
+        [
+          85,
+          26,
+          33,
+          166
+        ],
+        [
+          86,
+          27,
+          13,
+          156
+        ],
+        [
+          87,
+          28,
+          0,
+          150
+        ],
+        [
+          88,
+          29,
+          0,
+          144
+        ],
+        [
+          89,
+          30,
+          0,
+          134
         ]
       ]
     },

@@ -951,11 +951,14 @@ async function openQuest(session) {
       onAlert(kind, message, focus) {
         if (questRoute !== route || route.leaving || loginAlert.open) return;
         const warning = ['quest-search-rejected', 'quest-empty-deck', 'quest-start-rejected', 'quest-land-rejected',
-          'quest-reward-item-rejected', 'quest-present-rejected'];
+          'quest-reward-item-rejected', 'quest-item-rejected', 'quest-present-rejected'];
         let heading = warning.includes(kind) ? '警告' : 'Error';
-        if (kind === 'quest-reward-item-used') heading = '信息';
-        openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'));
-        if (kind === 'quest-reward-item-used') loginAlertOK.focus({ preventScroll: true });
+        const usedItem = kind === 'quest-reward-item-used' || kind === 'quest-item-used';
+        const drawerMessage = kind === 'quest-item-used' || kind === 'quest-item-rejected';
+        if (usedItem) heading = '信息';
+        openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'),
+          drawerMessage ? 'lobby-message' : '');
+        if (usedItem || drawerMessage) loginAlertOK.focus({ preventScroll: true });
       },
     });
     void route.scene.closed.then(() => {

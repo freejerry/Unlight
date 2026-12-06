@@ -30,6 +30,7 @@ export const QUEST_MAP_REPLY = 14;
 export const QUEST_INVENTORY_REPLY = 6;
 export const QUEST_DISCOVERY_REQUEST = 17;
 export const QUEST_DISCOVERY_REPLY = 17;
+export const QUEST_FIND_AT_UPDATE_REPLY = 18;
 export const QUEST_SEARCH_REQUEST = 5;
 export const QUEST_SEARCH_REPLY = QUEST_INVENTORY_REPLY;
 export const QUEST_SEARCH_TIMER = 1;
@@ -654,6 +655,15 @@ export function readQuestDiscoveryReply(reply) {
   const questId = reply.int();
   reply.done();
   return questInventoryRow(inventoryId, questId, status);
+}
+
+export function readQuestFindAtUpdateReply(reply) {
+  if (reply.command !== QUEST_FIND_AT_UPDATE_REPLY) throw new Error('Unexpected quest search time update.');
+  const inventoryId = reply.int();
+  const findSeconds = reply.int();
+  reply.done();
+  if (inventoryId <= 0) throw new Error('Invalid quest search time update.');
+  return { inventoryId, findSeconds };
 }
 
 export function readQuestNextLandReply(reply, expectedSlot) {

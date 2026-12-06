@@ -1831,9 +1831,26 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
   // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
   // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
-  mountLobbyItem(view, { session, signal, trigger: get('#quest-map-item-open'),
+  mountLobbyItem(view, { session, signal, trigger: get('#quest-map-item-open'), itemKind: 1,
     canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
-    onRowClick: playBackClick, onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options) });
+    canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
+    onRowClick: playBackClick,
+    async onUse(row, { signal: itemSignal, itemName }) {
+      // WorldMapImage sets QuestCtrl.currentMapNo to the current area's last unlocked zero-based map.
+      const mapIndex = view.dataset.mapId ? Number(view.dataset.mapId) - 1 : 0;
+      const focus = get('#lobby-item-close');
+      try {
+        const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal });
+        if (receipt) onAlert?.('quest-item-used', `使用${itemName}`, focus);
+        return receipt;
+      } catch (error) {
+        if (error?.kind === 'quest-item-rejected' && error.code === 72) {
+          onAlert?.('quest-item-rejected', '道具不存在', focus);
+        }
+        throw error;
+      }
+    },
+  });
   displayDeck();
   host.append(view);
   back.focus({ preventScroll: true });

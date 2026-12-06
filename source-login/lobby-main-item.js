@@ -1,6 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
-import { formatPartDuration, loadItemInventoryData, projectMainItemInventory } from './item-inventory-data.js';
+import { formatPartDuration, loadItemInventoryData, paintItemAtlas, projectMainItemInventory } from './item-inventory-data.js';
 
 const art = new URL('./lobby-main-item-art/', import.meta.url);
 const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
@@ -32,14 +32,7 @@ function sprite(parent, layer, { skin, dx = 0, dy = 0, scale = 1 } = {}) {
   const image = add(parent, atlas ? 'span' : 'img', null, 'lobby-main-item-art');
   const url = sourceURL(layer);
   if (atlas) {
-    const sx = layer.width * scale / atlas.width;
-    const sy = layer.height * scale / atlas.height;
-    image.setAttribute('aria-hidden', 'true');
-    image.dataset.atlasSource = url;
-    image.style.backgroundImage = `url("${url}")`;
-    image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
-    image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
-    image.style.backgroundRepeat = 'no-repeat';
+    paintItemAtlas(image, layer, url, scale);
   } else {
     image.alt = '';
     image.draggable = false;

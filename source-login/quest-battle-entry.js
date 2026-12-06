@@ -3996,11 +3996,14 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
   }
 
-  function showPhase(key) {
+  function showPhase(key, playEntrance = true) {
+    if (phaseSprites.dataset.phaseKey === key) return;
     phaseSprites.replaceChildren();
     phaseSprites.dataset.phaseKey = key;
-    sprite(phaseSprites, hud.phase?.[key]);
-    if (hud.phaseAnimation?.[key]) void runFrames(phaseSprites, hud.phaseAnimation[key], signal).then(frame => frame?.remove());
+    // PhaseImage plays one authored timeline and stops on its last frame.
+    const timeline = hud.phaseAnimation?.[key];
+    if (playEntrance && timeline?.frames?.length && !reduced()) void runFrames(phaseSprites, timeline, signal);
+    else sprite(phaseSprites, hud.phase?.[key]);
   }
 
   function updateCombat(source) {
@@ -4255,13 +4258,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     status.className = phase === 'uncertain' ? 'quest-battle-status' : 'sr-only';
     controls.hidden = !['move', 'committing', 'settling', 'moved'].includes(phase);
     if (drawDone && phase !== 'draw') drawDone.hidden = true;
-    phaseSprites.replaceChildren();
-    const phaseArt = { move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase];
-    phaseSprites.dataset.phaseKey = phaseArt ?? 'blk';
-    sprite(phaseSprites, hud.phase?.[phaseArt ?? 'blk']);
-    if (phase === 'move' && !stopTimer && hud.phaseAnimation?.[phaseArt]) {
-      void runFrames(phaseSprites, hud.phaseAnimation[phaseArt], signal).then(frame => frame?.remove());
-    }
+    const phaseArt = { move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase] ?? 'blk';
+    showPhase(phaseArt, phase === 'move' && !stopTimer);
     const showsMove = ['move', 'committing', 'settling', 'moved'].includes(phase);
     const tableState = showsMove ? encounter.duel.multi ? 'mov3on3' : 'mov' : 'blank';
     showTable(tableState);

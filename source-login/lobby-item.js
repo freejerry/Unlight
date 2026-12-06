@@ -1,3 +1,4 @@
+import { loadItemInventoryData, paintItemAtlas } from './item-inventory-data.js';
 import { stageRect } from './stage-zoom.js';
 const art = new URL('./lobby-item-art/', import.meta.url);
 const listStates = new WeakMap();
@@ -17,11 +18,15 @@ function place(node, x, y, width, height) {
 
 function sprite(parent, layer, { skin, anchor, dx = 0, dy = 0 } = {}) {
   if (!layer) return;
-  const image = add(parent, 'img', null, 'lobby-item-art');
-  image.alt = '';
-  image.src = layer.url ?? new URL(layer.file, art).href;
-  if (skin) image.dataset.skin = skin;
+  const image = add(parent, layer.atlas ? 'span' : 'img', null, 'lobby-item-art');
+  const url = layer.url ?? new URL(layer.file, art).href;
   const { x = 0, y = 0, scale = 1 } = anchor ?? {};
+  if (layer.atlas) paintItemAtlas(image, layer, url, scale);
+  else {
+    image.alt = '';
+    image.src = url;
+  }
+  if (skin) image.dataset.skin = skin;
   place(image, dx + x + layer.x * scale, dy + y + layer.y * scale, layer.width * scale, layer.height * scale);
 }
 
@@ -79,13 +84,15 @@ function groupItems(snapshot, definitions, tiles) {
 
 // ItemListView builds one WindowItemListPanel per visit. Its init sorts the shared inventory once; afterwards
 // a grant of a kind it does not list appends a tile and a kind used up loses its tile (BaseItemListPanel handlers).
-function followQuickTiles(saved, session, definitions) {
+function followQuickTiles(saved, session, definitions, itemKind) {
   if (saved.tiles) return;
   saved.tiles = [];
   function follow(snapshot) {
     const present = [];
     for (const { itemId } of snapshot?.rows ?? []) {
-      if (definitions[itemId]?.kind === 0 && !present.includes(itemId)) present.push(itemId);
+      const definition = definitions[itemId];
+      if (definition && (definition.kind === itemKind || definition.subTypes?.includes(itemKind))
+          && !present.includes(itemId)) present.push(itemId);
     }
     const kept = saved.tiles.filter(id => present.includes(id));
     saved.tiles = [...kept, ...present.filter(id => !kept.includes(id))];
@@ -95,10 +102,12 @@ function followQuickTiles(saved, session, definitions) {
 }
 
 export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse,
-  listenTrigger = true } = {}) {
+  itemKind = 0, canUseItem = row => session?.canUseLobbyAvatarItem?.(row.inventoryId), listenTrigger = true } = {}) {
   const lifetime = new AbortController();
-  const saved = listStates.get(session) ?? { page: 0, unconfirmed: new Set(), lastUseAt: -Infinity };
-  if (session) listStates.set(session, saved);
+  const shared = listStates.get(session) ?? { tabs: new Map(), unconfirmed: new Set(), lastUseAt: -Infinity };
+  if (session) listStates.set(session, shared);
+  const saved = shared.tabs.get(itemKind) ?? { page: 0 };
+  shared.tabs.set(itemKind, saved);
   let current = null;
   let manifest;
   let loading = false;
@@ -140,7 +149,12 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       try {
         const response = await fetch(new URL('index.json', art), { signal: lifetime.signal });
         if (!response.ok) return false;
-        manifest = await response.json();
+        const drawer = await response.json();
+        if (itemKind !== 0) {
+          const catalogue = await loadItemInventoryData(lifetime.signal);
+          drawer.items = catalogue.items;
+        }
+        manifest = drawer;
       } catch {
         return false;
       } finally {
@@ -191,7 +205,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const prev = artButton(panel, 'prev', '上一頁', manifest.controls.back);
     const next = artButton(panel, 'next', '下一頁', manifest.controls.next);
     let selected = null;
-    followQuickTiles(saved, session, manifest.items);
+    followQuickTiles(saved, session, manifest.items, itemKind);
     let snapshot = session?.readAvatarItems?.() ?? empty;
     let groups = groupItems(snapshot, manifest.items, saved.tiles);
     let cooldown = 0;
@@ -201,12 +215,12 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
 
     function canUse(group) {
       return !!onUse && canMutate?.() !== false && snapshot.status === 'ready' && group?.row.state === 0 &&
-        !saved.unconfirmed.has(group.row.inventoryId) && session?.canUseLobbyAvatarItem?.(group.row.inventoryId) === true;
+        !shared.unconfirmed.has(group.row.inventoryId) && canUseItem(group.row) === true;
     }
 
     function refreshSelection() {
       const group = groups.get(selected);
-      const uncertain = !!group && saved.unconfirmed.has(group.row.inventoryId);
+      const uncertain = !!group && shared.unconfirmed.has(group.row.inventoryId);
       panel.dataset.useState = using ? 'using' : uncertain ? 'uncertain' : 'idle';
       for (const button of rows.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(Number(button.dataset.itemId) === selected));
@@ -223,7 +237,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       use.hidden = !group;
       const available = canUse(group);
       use.dataset.available = String(available);
-      use.disabled = panel.dataset.state !== 'open' || using || !available || performance.now() - saved.lastUseAt < 2000;
+      use.disabled = panel.dataset.state !== 'open' || using || !available || performance.now() - shared.lastUseAt < 2000;
       use.setAttribute('aria-busy', String(using));
     }
 
@@ -270,7 +284,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
 
     function releaseCooldown() {
       clearTimeout(cooldown);
-      const remaining = 2000 - (performance.now() - saved.lastUseAt);
+      const remaining = 2000 - (performance.now() - shared.lastUseAt);
       // A timer can fire a fraction of a millisecond early, which would leave the button disabled for good.
       if (remaining > 0) cooldown = setTimeout(() => { refreshSelection(); releaseCooldown(); }, Math.ceil(remaining));
     }
@@ -281,17 +295,17 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       if (use.disabled || using || !canUse(group) || (byPointer && pointerUsed)) return;
       if (byPointer) pointerUsed = true;
       const { row } = group;
-      saved.lastUseAt = performance.now();
+      shared.lastUseAt = performance.now();
       using = true;
       refreshSelection();
       releaseCooldown();
       try {
         const proof = await onUse(row, { signal: lifetime.signal, itemName: group.definition.name });
-        if (!lifetime.signal.aborted && (proof?.inventoryId !== row.inventoryId || proof.itemId !== row.itemId)) {
-          saved.unconfirmed.add(row.inventoryId);
+        if (!lifetime.signal.aborted && proof !== null && (proof?.inventoryId !== row.inventoryId || proof.itemId !== row.itemId)) {
+          shared.unconfirmed.add(row.inventoryId);
         }
       } catch (error) {
-        if (error?.kind === 'lobby-item-uncertain') saved.unconfirmed.add(row.inventoryId);
+        if (['lobby-item-uncertain', 'quest-item-uncertain'].includes(error?.kind)) shared.unconfirmed.add(row.inventoryId);
       } finally {
         using = false;
         current?.refreshSelection();

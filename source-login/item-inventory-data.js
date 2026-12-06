@@ -9,6 +9,19 @@ export async function loadItemInventoryData(signal) {
   return response.json();
 }
 
+/** Paint one original icon from the shared, lossless item atlas. */
+export function paintItemAtlas(image, layer, url, scale) {
+  const { atlas } = layer;
+  const sx = layer.width * scale / atlas.width;
+  const sy = layer.height * scale / atlas.height;
+  image.setAttribute('aria-hidden', 'true');
+  image.dataset.atlasSource = url;
+  image.style.backgroundImage = `url("${url}")`;
+  image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
+  image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
+  image.style.backgroundRepeat = 'no-repeat';
+}
+
 function group(rows, definitions, key, byId = true) {
   const groups = new Map();
   for (const row of rows) {

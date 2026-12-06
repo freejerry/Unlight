@@ -68,9 +68,10 @@ import {
   QUEST_REWARD_HIGH_REQUEST, QUEST_REWARD_LOW_REQUEST, QUEST_REWARD_NEXT_REQUEST, QUEST_REWARD_TAKE_REQUEST,
   QUEST_REWARD_AWARD_REPLY, QUEST_REWARD_CANDIDATES_REPLY, QUEST_REWARD_BASE_DICE_REPLY,
   QUEST_REWARD_DECISION_REPLY, QUEST_REWARD_ROLLED_DICE_REPLY, QUEST_REWARD_FINAL_REPLY,
-  QUEST_ITEM_USE_REQUEST, QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY, readQuestSlotGrantReply, QUEST_ITEM_CONSUMED_REPLY, QUEST_PART_GRANTED_REPLY,
+  QUEST_ITEM_USE_REQUEST, QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY, readQuestSlotGrantReply,
+  QUEST_ITEM_CONSUMED_REPLY, QUEST_PART_GRANTED_REPLY, QUEST_FIND_AT_UPDATE_REPLY,
   readQuestDeletedReply, readQuestDiscoveryReply, readQuestInventoryReply, readQuestMapReply,
-  readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply,
+  readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply, readQuestFindAtUpdateReply,
   readQuestNextLandReply, readQuestEncounterReply, readQuestDuelStartReply,
   readQuestProgressReply, readQuestDeckStateReply, readQuestFinishReply, readQuestTreasureReply,
   readQuestTurnReply, readQuestRefillReply, readQuestDuelBonusReply, readQuestDeckInitReply, readQuestSpecialDealReply, readQuestChanceDealReply,
@@ -332,6 +333,7 @@ const QUEST_VANGUARD_KINDS = new Set([0, 8, 13]); // Original ordinary, reborn, 
 const QUEST_BOSS_KIND = 2; // Original QT_BOSS.
 const MAX_QUEST_MAP_ID = 36; // Ordinary Traditional Chinese quest maps.
 const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.QUEST_MAP_NUM cumulative totals minus one.
+const QUEST_TIME_HOURGLASS_ITEM = 11; // AvatarItems ID 11, ITEM_EFFECTS number 10.
 const QUEST_ITEM_MISSING = 72;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -493,6 +495,9 @@ const messages = {
   'quest-character-overridden': '原版伺服器選擇了其他角色。',
   'quest-reward-unavailable': '原版獎勵目前不接受這項操作。',
   'quest-reward-uncertain': '尚未確認獎勵結果，本次獎勵暫停操作。',
+  'quest-item-unavailable': '目前無法使用這個道具。',
+  'quest-item-rejected': '遊戲服務未接受這個道具。',
+  'quest-item-uncertain': '尚未確認道具是否已使用，請重新登入查看。',
   'quest-reward-item-unavailable': '目前無法使用這個獎勵道具。',
   'quest-reward-item-rejected': '遊戲服務未接受這個獎勵道具。',
   'quest-reward-item-insufficient': '骰點差超出這個道具的補正範圍。',
@@ -2032,6 +2037,8 @@ function questDiscoveryDue(row, profileReceivedAt) {
   if (row.status !== QUEST_PENDING || row.questId !== 0 || !Number.isInteger(row.findSeconds)) return null;
   const receivedAt = row.receivedAt ?? profileReceivedAt;
   if (!Number.isFinite(receivedAt)) return null;
+  // SC18 restarts Flash's one-second timer and truncates the new remaining time.
+  if (row.findAtUpdated) return receivedAt + (Math.max(0, row.findSeconds) + 1) * 1000;
   if (row.receivedAt !== undefined) return receivedAt + row.findSeconds * 1000 + 1;
   // Data truncates the original UTC deadline to seconds. Zero may still be within the next second.
   return receivedAt + (row.findSeconds < 0 ? 0 : (row.findSeconds + 1) * 1000);
@@ -10490,6 +10497,75 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }, Math.max(0, Math.min(MAX_TIMER_DELAY, dueAt - performance.now())));
   }
 
+  function canUseQuestSceneAvatarItem(scene, inventoryId) {
+    const item = avatarItems.get(inventoryId);
+    return questScene === scene && scene.state === 'open' && Boolean(initialData)
+      && !activeSceneAdventure(scene) && avatarItemStatus === 'ready' && item?.state === 0
+      && item.itemId === QUEST_TIME_HOURGLASS_ITEM && !blockedQuestItems.has(inventoryId);
+  }
+
+  async function useQuestSceneAvatarItem(scene, inventoryId, { mapIndex = 0, signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
+    if (scene.operation || scene.landFence) throw new SessionError('busy');
+    if (blockedQuestItems.has(inventoryId)) throw new SessionError('quest-item-uncertain');
+    if (!Number.isInteger(mapIndex) || mapIndex < 0 || mapIndex > 0x7fffffff
+        || !canUseQuestSceneAvatarItem(scene, inventoryId)) throw new SessionError('quest-item-unavailable');
+
+    const { itemId } = avatarItems.get(inventoryId);
+    return runQuestSceneOperation(scene, 'use-item', signal, async (socket, questSignal) => {
+      let dispatched = false;
+      let consumed = false;
+      let invalid = false;
+      let rejection = null;
+      const updated = new Set();
+      const unsubscribe = socket.observe([QUEST_FIND_AT_UPDATE_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ERROR_REPLY], (reply) => {
+        if (invalid) return;
+        try {
+          if (reply.command === QUEST_FIND_AT_UPDATE_REPLY) {
+            const update = readQuestFindAtUpdateReply(reply);
+            if (rejection !== null || consumed || updated.has(update.inventoryId)) throw new SessionError('protocol');
+            updated.add(update.inventoryId);
+            const row = questData?.rows.find(({ inventoryId }) => inventoryId === update.inventoryId);
+            if (row?.status === QUEST_PENDING && row.questId === 0) {
+              Object.assign(row, { findSeconds: update.findSeconds, receivedAt: performance.now(), findAtUpdated: true });
+              // An earlier query may have been silent. The new deadline supersedes it.
+              attemptedDiscoveries.delete(row.inventoryId);
+              scene.failedDiscoveries.delete(row.inventoryId);
+            }
+          } else if (reply.command === QUEST_ITEM_CONSUMED_REPLY) {
+            if (readQuestItemReply(reply).inventoryId !== inventoryId) return;
+            if (consumed || rejection !== null) throw new SessionError('protocol');
+            consumed = true;
+            removeAvatarItem(inventoryId);
+          } else {
+            if (consumed || rejection !== null || updated.size) throw new SessionError('protocol');
+            rejection = readQuestErrorReply(reply);
+          }
+        } catch {
+          invalid = true;
+        }
+      });
+
+      try {
+        questSignal.throwIfAborted();
+        socket.send(QUEST_ITEM_USE_REQUEST, [inventoryId, mapIndex]);
+        dispatched = true;
+        // Without a pending search, Ruby restores the item and only answers the ordered Ping.
+        await finishQuestObservation(socket, questSignal, unsubscribe);
+        if (invalid || Boolean(updated.size) !== consumed) throw new SessionError('protocol');
+        if (rejection !== null) throw new SessionError('quest-item-rejected', rejection);
+        return consumed ? Object.freeze({ inventoryId, itemId }) : null;
+      } catch (error) {
+        if (!dispatched || error.kind === 'quest-item-rejected') throw error;
+        if (!consumed) blockedQuestItems.add(inventoryId);
+        throw new SessionError('quest-item-uncertain');
+      } finally {
+        unsubscribe();
+      }
+    });
+  }
+
   async function searchQuestScene(scene, mapId, timerIndex, signal) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
@@ -11215,6 +11291,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               return subscription.unsubscribe;
             },
             search: (mapId, timerIndex, { signal } = {}) => searchQuestScene(scene, mapId, timerIndex, signal),
+            canUseAvatarItem: (inventoryId) => canUseQuestSceneAvatarItem(scene, inventoryId),
+            useAvatarItem: (inventoryId, options) => useQuestSceneAvatarItem(scene, inventoryId, options),
             acknowledge: (inventoryId, { signal } = {}) => acknowledgeQuestScene(scene, inventoryId, signal),
             selectDeck: (delta, { signal } = {}) => selectQuestSceneDeck(scene, delta, signal),
             start: (inventoryId, { signal } = {}) => startQuestScene(scene, inventoryId, signal),

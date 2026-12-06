@@ -824,6 +824,51 @@ test('Battle Defense displays each original control before it accepts input', as
   run.controller.abort();
 });
 
+test('Chapter 3 carries its opening marker through covered motion and four layered stops', async () => {
+  const film = JSON.parse(await readFile(new URL('onboarding-tutorial-art/chapter-3.json', sourceRoot), 'utf8'));
+  const run = await mount({ film, topic: 'chapter-3.json' });
+  await run.stopAt(24);
+  const actor = run.activeTracks().find(node => node.dataset.persistentHold === '24');
+  assert.equal(actor.dataset.persistentDepth, '20');
+  const clocks = actor.children.map(part => part.children[0].animation);
+  const paintedImage = () => actor.children.find(node => !node.hidden)?.firstElementChild;
+  assert.match(paintedImage().src, /chapter-3-layer-14-/);
+  const allClocks = () => {
+    assert.equal(run.activeTracks().find(node => node.dataset.persistentHold === '24'), actor);
+    clocks.forEach((clock, index) => {
+      assert.equal(actor.children[index].children[0].animation, clock);
+      assert.equal(clock.cancelled, undefined);
+      assert.equal(clock.currentTime, 41.67);
+    });
+  };
+  clocks.forEach(clock => { clock.currentTime = 41.67; });
+
+  for (const stop of [29, 34, 59]) {
+    await run.advance();
+    await run.stopAt(stop);
+    allClocks();
+  }
+  let start = 60;
+  for (const stop of [66, 72, 78, 84, 90]) {
+    await run.advance();
+    await run.stopAt(start, (stop - start - 1) * 1000 / 24 + .1);
+    allClocks();
+    assert.match(paintedImage().src, new RegExp('chapter-3-marker-overlap-' + (stop - 1) + '.webp'));
+    await run.stopAt(stop);
+    if (stop !== 90) {
+      allClocks();
+      assert.match(paintedImage().src, /chapter-3-layer-14-/);
+      assert.equal(paintedImage().parent.style.zIndex, 20);
+      assert.equal(run.movie.children.some(layer => layer.style.zIndex === 110), true);
+    }
+    start = stop + 1;
+  }
+  assert.equal(run.activeTracks().includes(actor), false);
+  assert.ok(clocks.every(clock => clock.cancelled));
+  assert.deepEqual(run.events, ['start']);
+  run.controller.abort();
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));

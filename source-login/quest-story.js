@@ -187,19 +187,57 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     if (bg.clip.frame === bg.clip.frameCount) { playing = false; captionsDone(); }
   }
   captionNext.addEventListener('click', advanceCaption);
+  function stagePoint(event) {
+    const bounds = bg.canvas.getBoundingClientRect();
+    return [(event.clientX - bounds.left) * 760 / bounds.width, (event.clientY - bounds.top) * 680 / bounds.height];
+  }
+
+  function skipHit([x, y]) {
+    const box = bg.clip.hitBox('btn_skip');
+    // Flash's filled rectangle excludes its left edge and includes its top.
+    return box && x > box[0] && x <= box[2] && y >= box[1] && y < box[3];
+  }
+
+  let skipPressed = false;
+  function updateSkip(event, over = event && skipHit(stagePoint(event))) {
+    if (playbackSignal.aborted) return;
+    const button = bg.clip.child('btn_skip');
+    if (button) {
+      const down = over && skipPressed && (event.buttons & 1) !== 0;
+      // Use the original SimpleButton states on the story canvas.
+      button.buttonState = down ? 4 : over ? 2 : 1;
+    }
+    scene.style.cursor = over ? 'pointer' : '';
+  }
+  scene.addEventListener('pointermove', updateSkip);
+  scene.addEventListener('pointerleave', () => updateSkip(null));
+  scene.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    skipPressed = skipHit(stagePoint(event));
+    updateSkip(event, skipPressed);
+  });
+  scene.addEventListener('pointerup', updateSkip);
+  scene.addEventListener('pointercancel', () => {
+    skipPressed = false;
+    updateSkip(null);
+  });
+
   scene.addEventListener('click', event => {
     if (playbackSignal.aborted) return;
-    const bounds = bg.canvas.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) * 760 / bounds.width;
-    const y = (event.clientY - bounds.top) * 680 / bounds.height;
+    const pressed = skipPressed;
+    skipPressed = false;
+    const point = stagePoint(event);
     // The SWF places Skip above its transparent stage-wide caption target.
-    if (bg.clip.hits('btn_skip', x, y)) {
+    if (skipHit(point)) {
+      if (!pressed) return;
+      updateSkip(null);
+      bg.draw();
       playback.abort();
       text.replaceChildren();
       return;
     }
-    if (event.target !== scene && !(event.target instanceof HTMLCanvasElement)) return;
-    if (bg.clip.hits('btn_next', x, y) || bg.clip.hits('clic', x, y)) advanceCaption();
+    if (pressed || (event.target !== scene && !(event.target instanceof HTMLCanvasElement))) return;
+    if (bg.clip.hits('btn_next', ...point) || bg.clip.hits('clic', ...point)) advanceCaption();
   });
 
   frame = view.requestAnimationFrame(tick);

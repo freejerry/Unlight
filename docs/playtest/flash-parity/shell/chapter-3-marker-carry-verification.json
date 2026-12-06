@@ -1,0 +1,374 @@
+{
+  "source": "public/image/tutorial/tut_startbtl_ch.swf",
+  "sourceSha256": "bb36a377e9b17c6553a208ed720e7c2df8ad189e694bd1f0572adea0c6e71549",
+  "markerSymbol": 14,
+  "placementFrame": 1,
+  "trackFrom": 24,
+  "trackThrough": 89,
+  "frames": {
+    "61": {
+      "crop": [
+        264,
+        160,
+        324,
+        186
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "62": {
+      "crop": [
+        442,
+        160,
+        502,
+        230
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "63": {
+      "crop": [
+        570,
+        160,
+        630,
+        184
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "64": {
+      "crop": [
+        646,
+        160,
+        706,
+        227
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "65": {
+      "crop": [
+        671,
+        160,
+        732,
+        230
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "66": {
+      "crop": [
+        665,
+        160,
+        725,
+        230
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ],
+      "heldMaxDifference": [
+        1,
+        1
+      ]
+    },
+    "67": {
+      "crop": [
+        665,
+        160,
+        725,
+        230
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "68": {
+      "crop": [
+        665,
+        245,
+        725,
+        315
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "69": {
+      "crop": [
+        665,
+        308,
+        726,
+        378
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "70": {
+      "crop": [
+        665,
+        350,
+        726,
+        420
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "71": {
+      "crop": [
+        665,
+        370,
+        726,
+        440
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "72": {
+      "crop": [
+        665,
+        370,
+        726,
+        440
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ],
+      "heldMaxDifference": [
+        1,
+        1
+      ]
+    },
+    "73": {
+      "crop": [
+        665,
+        370,
+        726,
+        440
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "74": {
+      "crop": [
+        389,
+        371,
+        449,
+        441
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "75": {
+      "crop": [
+        192,
+        371,
+        252,
+        386
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "76": {
+      "crop": [
+        74,
+        372,
+        134,
+        439
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "77": {
+      "crop": [
+        34,
+        372,
+        95,
+        442
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "78": {
+      "crop": [
+        34,
+        372,
+        95,
+        442
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ],
+      "heldMaxDifference": [
+        1,
+        1
+      ]
+    },
+    "79": {
+      "crop": [
+        34,
+        372,
+        95,
+        442
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "80": {
+      "crop": [
+        34,
+        292,
+        95,
+        362
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "81": {
+      "crop": [
+        34,
+        231,
+        94,
+        301
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "82": {
+      "crop": [
+        34,
+        189,
+        94,
+        259
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "83": {
+      "crop": [
+        33,
+        166,
+        94,
+        236
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "84": {
+      "crop": [
+        33,
+        166,
+        94,
+        236
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ],
+      "heldMaxDifference": [
+        1,
+        1
+      ]
+    },
+    "85": {
+      "crop": [
+        33,
+        166,
+        94,
+        236
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "86": {
+      "crop": [
+        13,
+        156,
+        73,
+        226
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "87": {
+      "crop": [
+        0,
+        150,
+        53,
+        215
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "88": {
+      "crop": [
+        0,
+        144,
+        32,
+        205
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    },
+    "89": {
+      "crop": [
+        0,
+        134,
+        12,
+        196
+      ],
+      "motionMaxDifference": [
+        0,
+        0
+      ]
+    }
+  }
+}

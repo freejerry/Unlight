@@ -137,6 +137,13 @@
 
 原版 Ruby 與 Rust 以正式 Quest、Lobby 服務重跑好友贈送「藏寶庫2」。受贈者走 1→4→7 通關後，贈送者只領一次 350 Gem，受贈者領 130 Gem 和事件卡 #37。首格後放棄則保留首格 30 Gem，贈送者維持原餘額。兩個案例都解除牌組鎖定，合計 103 個回覆和 34 次 SQLite 快照逐位元組一致，涵蓋重送與重連。 [兩個測例及重跑方式](/workspace/shared/unlight-web-port/parity-continuation/quest-gift-completion-settlement/README.md)
 
+
+### 任務道具與搜尋倒數
+
+由大廳進入任務時，`LobbyView.quest` 指定道具窗顯示任務分類（`ITEM_AUTO_PLAY`）。新版使用原版分類和子分類、沿用共用抽屜的圖層與已有的道具圖集。時間沙漏（道具 #11，效果 10）使用原版 `QuestCtrl.sendItem` 的 Quest CS7，帶第一筆實體持有 ID 及目前區域最後開放的零基索引。收到 SC18 更新搜尋秒數，收到同一個實體 ID 的 SC127 才確認消耗並顯示「信息／使用時間沙漏」。原版查找條件為伺服器時間嚴格晚於期限。沒有搜尋中列時，Quest 在後送的 Ping 回 Pong，畫面保留原數量。 [原版分類與抽屜](../../../app/client/src/view/LobbyView.as#L990) · [原版道具分流](../../../app/client/src/view/scene/item/WindowItemListPanel.as#L194) · [原版道具確認](../../../app/client/src/net/server/QuestServer.as#L534)
+
+以正式新版入口登入 Rust，兩筆實際搜尋中的期限各提早 10,800 秒。第一筆收到 SC17 後出現在清單，第二筆繼續倒數；第一個沙漏消耗，另一個保留。Ruby 與 Rust 另以固定時鐘比對提前、等於與晚於期限的邊界、重送與重新連線，18 個回應封包與 12 次 SQLite 快照一致。這輪啟用的任務道具為時間沙漏。 [正式入口畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/native-timer-drawer.jpg) · [Ruby 和 Rust 重跑證據](/workspace/shared/unlight-web-port/parity-continuation/quest-hourglass-discovery-boundary/README.md)
+
 其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 
 ### 後續驗收
@@ -529,6 +536,8 @@ Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1
 OpeningPop 在開場立繪滑入後顯示 `op_hukidashi.swf` 的兩個氣泡，接著等 2 秒，退場時以 0.5 秒上移 150 px 並淡出（2026-12-03）。Dialogue 是佇列：Quest 的 `SC37` 依序放入我方與敵方的 `DialogueWeight.quest_start_dialogue`。Game、觀戰與 Raid 只放一句，所以只亮我方氣泡。Raid 伺服器送的是空字串，所以不顯示。空的一句不亮對應氣泡，兩句都空就整個不顯示。台詞與通關劇情用同一套 minchoB 燒入，`${avatar_name}` 換成玩家名。原版的台詞語音只對 `RELEASING_DIALOGUE_VOICE` 名單播放，而繁中素材沒有語音檔，所以不移植。
 
 通關劇情的「Skip」沿用原版影片 `btn_skip` 的點擊區，位在原版全舞台翻頁區上方。點擊會停止故事音樂與待播對話，取消播放後走同一段淡出，再顯示任務結算。在未掛鏡像的新版入口接原版 Ruby 走任務 21034，第一張字卡點舞台 (96,52) 後直接到 `QUEST CLEAR!`。另以固定影片測試確認熱區外點擊仍停在字卡，正常翻頁可讀完後續兩句。 [劇情略過畫面](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip/quest-skip-live.jpg) · [熱區與紅綠驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip/quest-story-skip-proof.json)
+
+「Skip」的手形游標、滑入、按下及滑出使用同一原片 SimpleButton 的圖層。原版 Ruffle 與新版 Chromium 九個熱區測點一致，從區域外按住拖入或從 Skip 拖到 Next 都不觸發操作，普通 Next 照常翻頁。 [游標與圖層對照](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip-hover/skip-hover-comparison.jpg) · [兩版可重跑驗收](/workspace/shared/unlight-web-port/parity-continuation/quest-story-skip-hover/README.md)
 
 軛之城 Q20978「殘虐的魔女」只有一格，格內有雙方專用台詞。Deck `[30]` 古魯瓦爾多對魔女Sue，兩版都顯示「既然說我們是災害，那就讓我們像災害般戰鬥吧。」與「你們的存在本身，對我們來說就是災害！」，換行和氣泡位置一致。Ruffle 的燒入同樣會留下模糊字。Match 兩個新版玩家各自只亮我方氣泡，內容是 `SC7` 的開場台詞。 [並排](images/opening-pop-flash-vs-new.jpg) · [原版氣泡](../../../app/client/src/view/image/game/OpeningPop.as) · [開場流程](../../../app/client/src/view/scene/game/Opening.as#L521) · [新版實作](../../../source-login/opening-pop.js)
 
