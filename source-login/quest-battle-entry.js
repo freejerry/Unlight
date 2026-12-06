@@ -1694,10 +1694,10 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     started = performance.now();
     draw(started);
   }
-  if (!combat && !reduced()) {
-    // OnMoveCardDropPhaseThread reveals PhaseTimer before onTimerStart begins shrinking the gauges.
+  if (!reduced()) {
+    // OnBattleThread also waits for the timer reveal before onTimerStart, even if the gauge is already visible.
     draw(performance.now());
-    const entrance = display.animate([{ opacity: 0 }, { opacity: 1 }],
+    const entrance = display.animate([{ opacity: combat ? 1 : 0 }, { opacity: 1 }],
       { duration: 300, easing: sineOut, fill: 'backwards' });
     reveal = entrance;
     entrance.finished.then(() => {
