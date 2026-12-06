@@ -2837,7 +2837,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     combatView?.view?.setHp(side, next);
     await updateHp({ [side]: next });
-    if (kind === 'damage') await wait(1000, signal);
+    // HP.as keeps phase damage in the view sequence with the same speed-scaled SleepThread.
+    if (kind === 'damage' && value > 0) await wait(Math.trunc(1000 / SPEED), signal);
   }
   const phaseHp = createStagedEvents(event => {
     if (!phaseHpTail && event.kind === 'absolute' && shownHp(event.side) === event.value) return;
