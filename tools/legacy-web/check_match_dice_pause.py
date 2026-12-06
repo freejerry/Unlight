@@ -11,6 +11,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
+parser.add_argument("--phase-timer-hide", action="store_true", help="Check the PhaseTimer fade after the two SC25 sweeps.")
 args = parser.parse_args()
 source = (Path(__file__).parent / "fixtures/match-duel-traces.mjs").read_text(encoding="utf-8")
 section = source.split("export const originalCombat", 1)[1].split("guest: Object.freeze", 1)[0]
@@ -18,7 +19,7 @@ packets = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", section)
 packets = packets[:next(i for i, packet in enumerate(packets) if packet.startswith("SC 001a")) + 1]
 opening = {"roomId": "first-combat-dice-pause", "stage": 1, "rule": 0, "multi": False, "distance": 2,
            "deckSize": 50, "playerEventDeckSize": 5, "opponentEventDeckSize": 5,
-           "playerCardIds": [21], "opponentCardIds": [21], "opponentPlayerId": 2,
+           "playerCardIds": [21], "opponentCardIds": [1], "opponentPlayerId": 3,
            "opponentName": "對戰驗收"}
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=args.chromium, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1"])
@@ -29,7 +30,7 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets }) => {
+    page.evaluate("""async ({ opening, packets, phaseTimerHide }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -69,11 +70,26 @@ with sync_playwright() as p:
       });
       window.gameWrites = writes;
       const timing = window.diceTiming = { waits: [] };
+      const clock = () => document.querySelector('.quest-battle-phase-timer');
+      const timerSample = () => {
+        const display = clock();
+        return display ? {
+          opacity: Number(getComputedStyle(display).opacity),
+          ratios: Array.from(display.querySelectorAll('.quest-battle-time-gauge'),
+            gauge => Number(gauge.style.transform.slice(7, -1))),
+          running: Boolean(display.querySelector('[role="timer"]')),
+        } : null;
+      };
+      const timer = window.phaseTimerHide = { sweeps: [] };
+      window.readTimerSample = timerSample;
       const diceCanvas = () => document.querySelector('#quest-battle-dice-roll');
       const stateObserver = new MutationObserver(changes => {
         for (const { target } of changes) {
           if (target !== diceCanvas()) continue;
-          if (target.dataset.state === 'rolling') timing.rolled ??= performance.now();
+          if (target.dataset.state === 'rolling') {
+            timing.rolled ??= performance.now();
+            if (phaseTimerHide) timer.diceSawTimer = Boolean(clock());
+          }
           if (target.dataset.state === 'settled') timing.settled ??= performance.now();
         }
       });
@@ -85,13 +101,23 @@ with sync_playwright() as p:
         return schedule.call(this, callback, delay, ...args);
       };
       Element.prototype.animate = function (frames, options) {
+        const animation = effect.call(this, frames, options);
+        if (phaseTimerHide && this.dataset.sweep === 'discard') {
+          const sample = { id: Number(this.dataset.cardId), timer: timerSample(), at: performance.now() };
+          timer.sweeps.push(sample);
+          animation.finished.then(() => { sample.finishedAt = performance.now(); }, () => {});
+        }
+        if (phaseTimerHide && this === clock() && frames.at(-1)?.opacity === 0) {
+          timer.fade = { at: performance.now(), frames, options, timer: timerSample() };
+          animation.finished.then(() => { timer.fade.finishedAt = performance.now(); }, () => {});
+        }
         if (this === diceCanvas() && frames.at(-1)?.opacity === 0) {
           timing.fadeAt = performance.now();
           timing.fadeDuration = options.duration;
         } else if (this.closest('#quest-battle-dice-symbols')) {
           timing.symbolsAt ??= performance.now();
         }
-        return effect.call(this, frames, options);
+        return animation;
       };
       window.readDiceWindow = () => ({
         state: diceCanvas()?.dataset.state,
@@ -99,7 +125,7 @@ with sync_playwright() as p:
         elapsed: performance.now() - timing.settled,
       });
       await render(document.querySelector('#match'));
-    }""", {"opening": opening, "packets": packets})
+    }""", {"opening": opening, "packets": packets, "phaseTimerHide": args.phase_timer_hide})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     page.locator('[data-move-command="forward"]').click()
     page.locator('[data-move-command="done"]').click()
@@ -111,6 +137,34 @@ with sync_playwright() as p:
     done = page.locator('[data-combat-command="done"]:visible')
     expect(done).to_have_attribute("aria-disabled", "false", timeout=12000)
     done.click()
+    if args.phase_timer_hide:
+        sample = None
+        if args.capture:
+            page.wait_for_function("""(() => {
+                const { sweeps, fade } = window.phaseTimerHide;
+                const alpha = window.readTimerSample()?.opacity;
+                return fade ? (alpha > 0.15 && alpha < 0.72) : sweeps.length === 2 && !sweeps[1].timer;
+            })()""", timeout=12000)
+            sample = page.evaluate("window.readTimerSample()")
+            page.screenshot(path=args.capture)
+        page.wait_for_function("window.diceTiming.rolled !== undefined", timeout=16000)
+        result = page.evaluate("window.phaseTimerHide")
+        writes = page.evaluate("window.gameWrites")
+        print(json.dumps({"writes": writes, "screenSample": sample, "timer": result,
+                          "rolledAt": page.evaluate("window.diceTiming.rolled")}))
+        browser.close()
+        assert writes == [packet for packet in packets if packet.startswith("CS ")]
+        first, second = result["sweeps"]
+        assert (first["id"], second["id"]) == (37, 46)
+        assert first["finishedAt"] <= second["at"]
+        assert first["timer"] and second["timer"], "Both sweeps keep the frozen clock visible."
+        assert first["timer"] == second["timer"], "The gauges stay frozen across the two sweeps."
+        assert not second["timer"]["running"] and second["timer"]["opacity"] == 1
+        fade = result["fade"]
+        assert fade["at"] >= second["finishedAt"], "The clock does not fade before the last sweep finishes."
+        assert fade["frames"] == [{"opacity": 1}, {"opacity": 0}] and fade["options"]["duration"] == 200
+        assert not result["diceSawTimer"], "SC26 waits for the clock exit before rolling."
+        raise SystemExit(0)
     page.wait_for_function("window.diceTiming.settled !== undefined", timeout=16000)
     page.wait_for_function("window.readDiceWindow().elapsed >= 365")
     sample = page.evaluate("window.readDiceWindow()")

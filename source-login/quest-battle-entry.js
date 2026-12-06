@@ -1657,6 +1657,11 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     display.remove();
   }
   cancel.freeze = freeze;
+  cancel.hide = async () => {
+    freeze();
+    await animate(display, [{ opacity: 1 }, { opacity: 0 }], 200, signal);
+    cancel();
+  };
   function draw(now) {
     const elapsedMs = Math.max(0, now - (started ?? now));
     const remaining = Math.max(0, time.durationMs - elapsedMs);
@@ -4132,6 +4137,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           return bonusTail;
         },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
+        fadeResultTimer: Boolean(matchPlay && !audience && !raidBoss),
         startTimer: (onTimeout, revealFromHidden) => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),

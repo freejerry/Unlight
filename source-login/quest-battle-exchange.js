@@ -100,7 +100,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
-  presentBuff, onDamage, playResolutionDeal, matchPlay = false,
+  presentBuff, onDamage, playResolutionDeal, matchPlay = false, fadeResultTimer = false,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -200,8 +200,13 @@ export function createQuestBattleExchange(battle, {
       cutInExit = clearCutIn?.();
       clearCutIn = next.side ? cutIn(next.side) : undefined;
     }
-    if (next.timer !== shown?.timer || next.role !== shown?.role) {
-      if (next.role !== 'result' && next.role === shown?.role && !next.timer) stopTimer?.freeze?.();
+    if (fadeResultTimer && interrupted) {
+      stopTimer?.();
+      stopTimer = undefined;
+    } else if (next.timer !== shown?.timer || next.role !== shown?.role) {
+      const closingDrop = next.role !== 'result' && next.role === shown?.role && !next.timer;
+      const sweepingTable = fadeResultTimer && next.role === 'result' && exchange.cards;
+      if (closingDrop || sweepingTable) stopTimer?.freeze?.();
       else {
         stopTimer?.();
         // The preceding exchange's determine-points phase hid PhaseTimer before this exchange begins.
@@ -620,12 +625,17 @@ export function createQuestBattleExchange(battle, {
       tableCloseTask = revealTask.then(() => {
         if (live() && !(gameFeats.length && interrupted)) return sweepPlayedCards(exchange.cards);
       }).then(() => {
-        if (!holdingFeatResult) return closeBattlePoints();
+        // PhaseTimer's SC25 fade joins the clear before the next result command may roll dice.
+        const timer = fadeResultTimer && live() && !interrupted ? stopTimer : undefined;
+        const timerExit = timer?.hide?.().then(() => {
+          if (stopTimer === timer) stopTimer = undefined;
+        });
+        if (!holdingFeatResult) return Promise.all([closeBattlePoints(), timerExit]);
         holdingFeatResult = false;
         if (!live() || interrupted) return;
         // Duel determines the points after the player and foe sweeps. Only then does DuelTable hide the phase HUD.
         paintRole(latestState.exchange, distance);
-        return Promise.all([closeBattlePoints(), cutInExit]);
+        return Promise.all([closeBattlePoints(), cutInExit, timerExit]);
       });
     }
     queuePresentation(exchange, state.feats?.used, distance, state.extraDeals);
