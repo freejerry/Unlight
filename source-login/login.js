@@ -954,10 +954,8 @@ async function openQuest(session) {
           'quest-reward-item-rejected', 'quest-item-rejected', 'quest-present-rejected'];
         let heading = warning.includes(kind) ? '警告' : 'Error';
         const usedItem = kind === 'quest-reward-item-used' || kind === 'quest-item-used';
-        const basisItem = kind === 'quest-basis-item-used';
-        const drawerMessage = basisItem || kind === 'quest-item-used' || kind === 'quest-item-rejected';
-        if (basisItem) heading = '訊息';
-        else if (usedItem) heading = '信息';
+        const drawerMessage = kind === 'quest-item-used' || kind === 'quest-item-rejected';
+        if (usedItem) heading = '信息';
         openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'),
           drawerMessage ? 'lobby-message' : '');
         if (usedItem || drawerMessage) loginAlertOK.focus({ preventScroll: true });

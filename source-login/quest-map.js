@@ -1906,11 +1906,12 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       };
       try {
         const receipt = await scene.useAvatarItem(row.inventoryId, { mapIndex, signal: itemSignal, onQuestObtained });
-        if (receipt && itemType === 0) onAlert?.('quest-basis-item-used', `使用了${itemName}`, focus);
-        else if (receipt) {
-          if (receipt.quest && !obtainedFocus) onQuestObtained(receipt.quest);
-          const returnFocus = obtainedFocus?.closest('dialog')?.open ? obtainedFocus : itemTrigger;
-          onAlert?.('quest-item-used', `使用${itemName}`, returnFocus);
+        if (receipt) {
+          if (itemType !== 0) {
+            if (receipt.quest && !obtainedFocus) onQuestObtained(receipt.quest);
+            const returnFocus = obtainedFocus?.closest('dialog')?.open ? obtainedFocus : itemTrigger;
+            onAlert?.('quest-item-used', `使用${itemName}`, returnFocus);
+          }
           void itemDrawer.close();
         }
         return receipt;

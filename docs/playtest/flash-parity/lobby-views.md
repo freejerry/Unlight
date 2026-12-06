@@ -132,6 +132,8 @@
 - 效果由 Ruby 各自推送：`SC18` 行動力上限、`SC19` 好友上限、`SC20` 衣裝容量、`SC17` 行動力（蘑菇可超過上限）、`SC25` Gem、`SC26` 戰績與 BP，牌組之書送 `SC7` 新增一個空牌組，最後 `SC28` 移除道具並顯示「使用了…」。新版補上 `SC7` 的解碼，在牌組清單尾端加入同名空牌組；淨化之炎的 `SC26` 在對戰外也套用。#261 對應 `not_use`，Ruby 不回任何封包，Flash 也沒有任何提示。新版以一次 Lobby 更新查詢確認道具仍在，之後恢復可用狀態，不顯示訊息。
 - 兩版用同一個 `main-item-basis` 測例各跑一次：從 4/5 AP、好友 10、容量 30、1,000 Gems、3 勝 2 敗 1 和、1600 BP、四個牌組開始，依序使用 10 種道具。每一步的存檔兩版完全相同，最後是 54/6 AP、好友 11、容量 35、1,504 Gems、戰績歸零、1500 BP、五個牌組，#261 仍未使用。畫面上蘑菇後的 `54/5`、#261 使用後保留選取、容量列 `6/35` 皆一致。 [Flash 與新版並排](lobby-basis-items/01-flash-vs-native-basis-items.jpg) · [每步存檔](lobby-basis-items/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_basis_items.py)
 
+- 神秘衣櫃（#37）即使配件欄已滿也能使用。Ruby 與 Rust 先以 Lobby `SC20` 增加容量 5 格，再以 `SC28` 扣除同一實體道具，原先的配件保留。新版從滿欄 6/6 實跑，整頁先確認並顯示「訊息／使用了神秘衣櫃」，大廳右下速查直接使用並維持開啟。重登仍顯示 6/16，剩餘的一件神秘衣櫃也保留。原版道具資料把 #37 歸於虛擬人物類，未指定任務副分類，因此任務道具窗不列它。 [原版道具分類](../../../app/server/data/csv/ja/AvatarItems.csv#L38) · [Ruby 與 Rust 的封包及存檔](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/README.md) · [兩個入口與重新登入的畫面](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/native-wardrobe-flow.jpg)
+
 ### 整頁配件的裝備、卸下與丟棄
 
 - Flash `BodyListPanel` 的「使用」和「卸下」都送 Lobby `cs_set_avatar_part`（`CS32`），「拋掉」先開 `ConfirmPanel`「確認／真的要刪除這個道具嗎？」，按 YES 才送 `cs_part_drop`（`CS34`）。配件數超過上限時「使用」只跳出「警告：配件已滿／虛擬人物配件超過最大持有數量。請捨棄任一配件。」。有時效且未啟用的配件會先問「時效道具的確認」。Ruby 以 `SC43` 回報裝上與被換下的實體，丟棄送 `SC50`。新版原本只顯示按鈕，現已接上這三個動作，成功後依原版清除選取並重畫人物。 [原版按鈕處理](../../../app/client/src/view/scene/item/BodyListPanel.as#L477) · [Ruby 裝備規則](../../../app/server/src/model/avatar.rb#L822)
