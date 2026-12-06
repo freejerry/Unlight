@@ -603,6 +603,54 @@ test('Battle Move switches between outlined pagers and the original action gates
   run.controller.abort();
 });
 
+test('Battle Defense displays each original control before it accepts input', async () => {
+  const topic = 'topic-2.json';
+  const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + topic, sourceRoot), 'utf8'));
+  const run = await mount({ film, topic });
+  for (const frame of [27, 35, 42, 48, 54, 60, 66, 72]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(81);
+  run.choice('defense').button.events.click({ detail: 1 });
+  await tick();
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  const { button: outline } = run.choice('draw-continue-preview');
+  const { button: back } = run.choice('return');
+  for (const stop of [1503, 1596]) {
+    const first = run.frame();
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(outline.hidden, false);
+    assert.equal(outline.events.click, undefined);
+    await run.stopAt(stop);
+    assert.equal(next.style.clipPath, outline.style.clipPath);
+    await run.advance();
+  }
+  for (const stop of [1622, 1641]) {
+    const first = run.frame();
+    const { button: preview } = run.choice(`defense-preview-${stop - 1}`);
+    const { button: action } = run.choice(`action-${stop}`);
+    await run.stopAt(first, (stop - 2 - first) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, true);
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    assert.equal(preview.events.click, undefined);
+    assert.equal(action.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), first);
+    await run.stopAt(stop);
+    assert.equal(preview.hidden, true);
+    assert.equal(next.hidden, true);
+    assert.equal(action.style.cursor, 'pointer');
+    assert.equal(back.style.clipPath, 'path("M 16 0 H 72 V 50 H 16 L 0 25 Z")');
+    action.events.click({ detail: 1 });
+    await tick();
+    assert.equal(run.frame(), stop + 1);
+  }
+  await run.stopAt(1658);
+  run.controller.abort();
+});
+
 test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
   const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
   const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));
