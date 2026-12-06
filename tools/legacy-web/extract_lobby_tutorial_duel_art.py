@@ -192,9 +192,14 @@ def add_page_previews(display, segments, buttons):
     hit = [0, 0, MOVIE_STAGE[0] + 0.1, MOVIE_STAGE[1]]
     for segment in segments:
         start = segment['startFrame']
-        if start < LABELS['room']:
+        if start < LABELS['ch']:
             continue
-        branch = 'room' if start < LABELS['quick'] else 'quick'
+        if start < LABELS['room']:
+            branch = 'channel'
+        elif start < LABELS['quick']:
+            branch = 'room'
+        else:
+            branch = 'quick'
         button = f'{branch}-page-preview'
         buttons.setdefault(button, dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=hit))
         stop = segment['stopFrame']

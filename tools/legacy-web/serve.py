@@ -1291,42 +1291,44 @@ def create_app(
             for artifact in sorted(quest_feat_art.glob("*")):
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/quest-feat-art/{artifact.name}", serve_file(artifact))
-            if assets is not None:
-                feat_clip_name = re.compile(r"cutin[0-9a-z_]+\.swf")
+            feat_clip_name = re.compile(r"cutin[0-9a-z_]+\.swf")
+            story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
+            clip_headers = {"Content-Type": "application/x-shockwave-flash"}
 
-                # FeatImage loads feats.effect_image from the image folder; the browser plays the same movie.
-                async def source_feat_clip(request):
-                    name = request.match_info["filename"]
-                    if not feat_clip_name.fullmatch(name):
-                        raise web.HTTPNotFound()
-                    clip = assets / "image" / name
-                    chinese = clip.with_stem(f"{clip.stem}_ch")
-                    if not clip.stem.endswith("_ch") and chinese.is_file():
-                        clip = chinese
-                    if not clip.is_file():
-                        raise web.HTTPNotFound()
-                    return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
+            # FeatImage uses effect_image, with the TCN variant selected when the source has one.
+            async def source_feat_clip(request):
+                name = request.match_info["filename"]
+                if not feat_clip_name.fullmatch(name):
+                    raise web.HTTPNotFound()
+                bundled = SOURCE_LOGIN_ROOT / "feat-clip" / name
+                if assets is not None:
+                    original = assets / "image" / name
+                    chinese = original.with_stem(f"{original.stem}_ch")
+                    if not original.stem.endswith("_ch") and chinese.is_file():
+                        original = chinese
+                    if original.is_file():
+                        return web.FileResponse(original, headers=clip_headers)
+                return web.FileResponse(bundled, headers=clip_headers)
 
-                app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
-                story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
-
-                # QuestStoryBGImage loads quest_story/<name>_ch.swf; QuestStoryDialogueImage embeds the talk balloons
-                # and OpeningPop the duel opening's.
-                async def source_story_clip(request):
-                    name = request.match_info["filename"]
-                    if not story_clip_name.fullmatch(name):
-                        raise web.HTTPNotFound()
+            # QuestStoryBGImage loads localized captions; QuestStoryDialogueImage and OpeningPop embed their balloons.
+            async def source_story_clip(request):
+                name = request.match_info["filename"]
+                if not story_clip_name.fullmatch(name):
+                    raise web.HTTPNotFound()
+                bundled = SOURCE_LOGIN_ROOT / "story-clip" / name
+                if assets is not None:
                     if name == "op_hukidashi.swf":
-                        clip = assets.parent / "data" / "image" / "game" / "opening" / name
+                        original = assets.parent / "data" / "image" / "game" / "opening" / name
                     elif name == "quest_story_talk.swf":
-                        clip = assets.parent / "data" / "image" / "quest_story" / name
+                        original = assets.parent / "data" / "image" / "quest_story" / name
                     else:
-                        clip = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"
-                    if not clip.is_file():
-                        raise web.HTTPNotFound()
-                    return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
+                        original = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"
+                    if original.is_file():
+                        return web.FileResponse(original, headers=clip_headers)
+                return web.FileResponse(bundled, headers=clip_headers)
 
-                app.router.add_get("/source-login/story-clip/{filename}", source_story_clip)
+            app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
+            app.router.add_get("/source-login/story-clip/{filename}", source_story_clip)
             card_art = SOURCE_LOGIN_ROOT / "card-art"
             app.router.add_get("/source-login/card-art/index.json", serve_file(card_art / "index.json"))
             for artifact in sorted(card_art.glob("*")):

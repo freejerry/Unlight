@@ -40,6 +40,8 @@
 
 移動箭頭沿用原版素材。Flash 的 `MoveArrow` 讓每支箭頭線性淡入 200 ms，到全亮時光暈轉為 `0xffff99`，之後用 100 ms 收掉光暈。同側相鄰箭頭相隔 100 ms 開始。原版的 `SleepThread(800)` 會以速度 1.7 縮放並取整為 470 ms。雙方移動點數異號時，從兩側最靠中央的箭頭開始，每 100 ms 啟動下一對，每對用 200 ms 線性移到舞台 x=380 並淡出。最後一對結束後再等 470 ms，剩餘箭頭各自線性淡出 200 ms，再收牌。重播原版 Ruby 1vs1 的 Game `SC18 (−2, +3)`，Chromium 驗證先消除 x=182/558，再消除 x=162/578，x=598 留到最後。另以 `(0, −2)` 驗證同側兩支。瀏覽器以 `drop-shadow` 近似 Flash `GlowFilter` 的模糊。 [瀏覽器重播](../../../tools/legacy-web/check_match_move_arrows.py) · [原版 MoveArrow](../../../app/client/src/view/scene/game/MoveArrow.as#L109) · [異號抵銷修正前後](/workspace/shared/unlight-web-port/parity-continuation/move-arrow-opposed/comparison.jpg)
 
+對手桌牌公開時，原版 `OpenTableCardsThread` 把正在公開的牌移到同列最上層，再以 `ActionCardFrame.gotoAndStop` 換成正面，每張相隔 100 ms，最後一張的間隔結束後再等 300 ms。Chrome 重播既有 `SC18` 異號移動，依序公開 #37、#36、#25，正面一出現就保持原寬度。移動揭牌與距離位移仍可重疊。 [原版揭牌執行緒](../../../app/client/src/view/scene/game/FoeHand.as#L421) · [原版牌框](../../../app/client/src/view/image/game/ActionCardFrame.as#L56) · [重播測試](../../../tools/legacy-web/check_match_move_arrows.py) · [對照畫格](/workspace/shared/unlight-web-port/parity-continuation/game-table-card-open/comparison.jpg)
+
 ### 真人 1vs1 首組普通攻防
 
 移動結束後，原版 Game 由 `SC21` 指定攻擊者。攻擊者放牌／撤回使用 `CS13`／`CS14`，防禦者使用 `CS15`／`CS16`。雙方收到 `SC35`／`SC36`，對手端牌號遮為 0。攻擊者按 OK 送 `CS18`，收到 `SC38`、`SC22` 揭露攻擊牌，接著 `SC23` 才進防禦。防禦者按 OK 送 `CS19`，收到 `SC39`、`SC24` 揭露防禦牌，隨後 `SC25` 收桌、`SC26` 擲骰。兩個 OK 指令均有兩個空字串欄位。有傷害時由 `SC43` 確認傷害，原版也可推送 `SC49` 表示絕對血量。雙方存活時，以反向的 `SC21` 開始同回合下一組攻防。 [原版 Ruby 階段回覆](../../../app/server/src/controller/duel_controller.rb#L545) · [Flash 接收時序](../../../app/client/src/net/server/GameServer.as#L589) · [封包與 UI 盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md)

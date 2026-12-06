@@ -963,7 +963,7 @@ test('Deck choices take the pointer from frame 202 and activate from frame 209',
   run.controller.abort();
 });
 
-test('Duel Channel keeps the marker clock while the root moves it across a stop', async () => {
+test('Duel Channel previews page controls and keeps the marker clock across stops', async () => {
   const path = 'topic-11.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
   const run = await mount({ film, topic: path });
@@ -974,7 +974,21 @@ test('Duel Channel keeps the marker clock while the root moves it across a stop'
   await run.stopAt(149);
   run.choice('channel').button.events.click({ detail: 1 });
   await tick();
-  await run.stopAt(169);
+  const { button: preview } = run.choice('channel-page-preview');
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  assert.equal(preview.events.click, undefined);
+  const stopAtPage = async stop => {
+    const start = run.frame();
+    await run.stopAt(start, (stop - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    assert.equal(next.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), start);
+    await run.stopAt(stop);
+    assert.equal(preview.hidden, true);
+    assert.equal(next.style.cursor, 'pointer');
+  };
+  await stopAtPage(169);
   const marker = run.active();
   assert.ok(marker);
   assert.equal(marker.dataset.persistentDepth, '16');
@@ -993,7 +1007,7 @@ test('Duel Channel keeps the marker clock while the root moves it across a stop'
     assert.equal(visible().style.transform, transform);
     assert.equal(visible().firstElementChild.animation.currentTime, dwell);
   }
-  await run.stopAt(192);
+  await stopAtPage(192);
   assert.equal(run.active(), marker);
   assert.equal(visible().style.transform, 'translate(189px, 40px)');
   assert.equal(visible().firstElementChild.animation, clocks[0]);
@@ -1002,6 +1016,13 @@ test('Duel Channel keeps the marker clock while the root moves it across a stop'
   assert.equal(run.frame(), 193);
   assert.equal(run.active(), undefined);
   assert.ok(clocks.every(clock => clock.cancelled));
+  await stopAtPage(206);
+  await run.advance();
+  await stopAtPage(218);
+  assert.equal(next.style.left, '0px');
+  assert.equal(next.style.top, '0px');
+  await run.advance();
+  await run.stopAt(149);
   assert.deepEqual(run.events, ['start']);
   run.controller.abort();
 });

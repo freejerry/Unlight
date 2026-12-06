@@ -33,6 +33,10 @@
 
 大廳最愛立繪新納入 104 張原始 SWF 位圖。新版未掛鏡像時，原有 104 條 URL 回傳的圖檔與前一版從鏡像解出的位元組一致，原版擺放及時間軸資料相同。Chromium 透過原版 Ruby 實跑圖書館立繪切換，重新登入後仍顯示所選立繪。 [重跑方式、逐圖比對及截圖](/workspace/shared/unlight-web-port/parity-continuation/packaged-favorite-stands/README.md)
 
+技能特寫與通關劇情沿用原片位元組，由新版 Canvas 2D 播放器讀取，再依原時間軸繪製。隨倉庫提供 1,053 份特寫、26 份繁中影片及兩份原版對話框。未掛鏡像的新版閘道回傳的 1,081 份檔案逐位元組相同，各片宣告的幀數均與解析結果一致。正式入口接原版 Ruby 實跑任務 21034，從戰鬥開場到兩張字卡、三段對話及通關。三種技能特寫另走原有 HTTP 與正式 Canvas 播放器實測。 [來源、逐檔結果及畫面](/workspace/shared/unlight-web-port/parity-continuation/packaged-story-and-feat-clips/README.md)
+
+原版劇情索引 5、8 是空號，固定素材鏡像也找不到對應檔案。技能缺 185 支原片，其中 183 支為 EX 技能，兩支為巴克貝亞德的「障眼法」與「催眠術」。以原版 `FeatInventories.csv` 對 `CharaCards.csv` 查得 115 支缺片有卡片引用，涉及 114 張玩家卡與巴克貝亞德，另 70 支沒有卡片關聯。繁中活動任務 20999–21031 經地塊和 CPU 資料引用巴克貝亞德，任務原文註明活動結束後消失。掃過四個既有 checkout 與可見素材目錄，未找到這 185 支原片。近名的普通技能與 EX 技能使用不同檔名，已取得的普通／EX 對照原片雜湊也不同。 [逐檔來源及缺漏清單](../../../source-login/story-and-feat-clip-sources.json) · [原版劇情索引](../../../app/client/src/view/image/quest/QuestStoryBGImage.as#L28) · [原版技能載入](../../../app/client/src/view/scene/game/FeatClip.as#L71)
+
 ## 九宮格、文字層、語系與音訊
 
 - 通用 Flex 面板採原始 120 × 96 `panel_gene.png`，切線 x42/78、y60/64，來源淡色分界約在 y31，切線與標題分界是兩個不同尺寸。原始 `help.png` 使用 12/37 的獨立切線。標題、內文、欄位和密碼仍以具焦點、選取、公告捲動的文字層呈現。Ruffle 0.8 曾把 scale9Grid 當整張拉伸，繁中相容補丁用原圖分片對照。獨立原生 WebGL2/Canvas2D 診斷已有 DPR 1、1.25、2 的嚴格像素、縮小與 context loss 證據。 [原始 Flex 面板樣式](../../../app/client/data/css/UL.css.cn#L35) · [相容九宮格修補](../../../tools/legacy-build/runtime-client.patch#L102) · [原生切片幾何](../../../web-client/panel.js#L1) · [診斷畫布驗收](../../../tools/legacy-web/check_native_browser.py#L198)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay and measure the native host's arrows from the captured stock Ruby Move."""
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -11,7 +12,10 @@ parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--opposed", action="store_true", help="Replay the captured 1vs1 opposed movement.")
+parser.add_argument("--open-cards", action="store_true", help="Check the three opponent card faces during the opposed Move.")
 args = parser.parse_args()
+if args.open_cards and not args.opposed:
+    parser.error("--open-cards requires --opposed")
 
 # Game host through the first Move in native-duel-reward-items/proof.json (Ruby 015d92e).
 # The host stays put and the opponent plays card #30, for powers (0, -2).
@@ -51,7 +55,7 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets, opposed, capture }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -91,9 +95,29 @@ with sync_playwright() as p:
         if (delay >= 400 && document.getElementById('quest-battle-move-arrows')) window.arrowWaits.push(delay);
         return schedule.call(this, callback, delay, ...args);
       };
+      const faces = window.openedFaces = [];
+      const scales = window.openingScales = [];
+      const foeCard = '#quest-battle-opponent-table .quest-battle-reveal-card';
+      if (openCards) {
+        new MutationObserver(changes => {
+          for (const change of changes) {
+            if (!(change.target instanceof Element) || !change.target.matches(foeCard) || !change.removedNodes.length) continue;
+            for (const face of change.addedNodes) {
+              if (face.nodeName !== 'CANVAS' || !face.offsetWidth) continue;
+              const card = change.target;
+              const row = [...card.parentElement.children];
+              const order = node => (Number.parseInt(getComputedStyle(node).zIndex, 10) || 0) * row.length + row.indexOf(node);
+              faces.push({ id: Number(card.dataset.cardId), at: performance.now(),
+                timeOrigin: performance.timeOrigin, width: face.getBoundingClientRect().width / face.offsetWidth,
+                slot: Number.parseFloat(card.style.left), atop: row.every(node => order(node) <= order(card)) });
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      }
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
+        if (openCards && this.closest(foeCard) && frames?.[0]?.scale !== undefined) scales.push({ frames, timing });
         if (!this.closest('#quest-battle-move-arrows')) return animation;
         const tween = { frames, timing, x: this.style.left, group: this.id === 'quest-battle-move-arrows',
                         start: performance.now() };
@@ -116,7 +140,7 @@ with sync_playwright() as p:
         document, signal, session: { async readMatchRoomAvatar() { return { equippedPartIds: [] }; } }
       });
       await render(document.querySelector('#match'));
-    }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture)})
+    }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for packet in expected_writes[1:]:
@@ -140,6 +164,17 @@ with sync_playwright() as p:
                 page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]').wait_for()
                 page.wait_for_timeout(300)
         elif command == 11:
+            screen = None
+            frames = []
+            if args.open_cards and args.capture:
+                screen = page.context.new_cdp_session(page)
+
+                def on_frame(frame):
+                    frames.append((frame["metadata"].get("timestamp", 0) * 1000, frame["data"]))
+                    screen.send("Page.screencastFrameAck", {"sessionId": frame["sessionId"]})
+
+                screen.on("Page.screencastFrame", on_frame)
+                screen.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
             page.locator('[data-move-command="done"]').click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
@@ -154,7 +189,17 @@ with sync_playwright() as p:
         })""")
     else:
         page.wait_for_function("window.arrowTweens.length >= 2", timeout=12000)
-    if args.capture:
+    faces = page.evaluate("window.openedFaces")
+    scales = page.evaluate("window.openingScales")
+    captureOffset = None
+    if screen:
+        screen.send("Page.stopScreencast")
+        first_face = faces[0]["timeOrigin"] + faces[0]["at"]
+        timestamp, frame = min((frame for frame in frames if frame[0] >= first_face),
+                               key=lambda frame: abs(frame[0] - first_face - 25))
+        captureOffset = timestamp - first_face
+        args.capture.write_bytes(base64.b64decode(frame))
+    elif args.capture:
         page.screenshot(path=args.capture)
     page.evaluate("window.arrowPauses.splice(0).forEach(animation => animation.play())")
     page.locator('#quest-map-battle[data-move-result="settled"]').wait_for(timeout=12000)
@@ -162,10 +207,21 @@ with sync_playwright() as p:
     writes = page.evaluate("window.gameWrites")
     holds = page.evaluate("window.arrowWaits")
     print(json.dumps({"writes": writes, "arrows": moves, "holds": holds,
-                      **({"inFlight": in_flight} if args.opposed else {})}))
+                      **({"inFlight": in_flight} if args.opposed else {}),
+                      **({"openedFaces": faces, "openingScales": scales, "captureOffsetMs": captureOffset}
+                         if args.open_cards else {})}))
     browser.close()
 
 assert writes == expected_writes
+if args.open_cards:
+    assert [face["id"] for face in faces] == [37, 36, 25]
+    assert all(face["width"] >= 0.98 for face in faces), "Flash shows each face at full width on opening."
+    assert not scales, "The stopped Flash card-frame swap has no horizontal scale tween."
+    assert [face["slot"] for face in faces] == [438, 378, 318], "Opening keeps each foe card in its original slot."
+    assert all(face["atop"] for face in faces), "The opened card must paint above the other cards in its row."
+    gaps = [later["at"] - earlier["at"] for earlier, later in zip(faces, faces[1:])]
+    assert all(85 <= gap <= 150 for gap in gaps), "FoeHand schedules successive cards 100 ms apart."
+    assert moves[0]["start"] - faces[-1]["at"] >= 385, "The last card's 100 ms slot and 300 ms hold precede the arrows."
 if args.opposed:
     pair_moves = [move for move in moves if "translate" in move["frames"][-1]]
     player_x = [162 + index * 20 for index in range(abs(player_power))]

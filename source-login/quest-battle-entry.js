@@ -2434,10 +2434,10 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
         card.append(back);
         if (dx) void animate(card, [{ translate: `${dx}px 0` }, { translate: '0 0' }], 200 / 1.7, signal);
       }
-      return { card, back };
+      return card;
     });
     const known = await definitions;
-    for (const [i, { card, back }] of nodes.entries()) {
+    for (const [i, card] of nodes.entries()) {
       if (signal.aborted) return;
       const { id, up } = cards[i];
       const canvas = document.createElement('canvas');
@@ -2451,16 +2451,17 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       if (large) canvas.className = 'quest-battle-card-full-back';
       const painted = await renderActionCard(canvas, definition, { signal, reversed: !up, back: locked, large, locked });
       if (signal.aborted) return;
-      if (side) playQuestBattleEffect(locked ? 'reveal-locked' : 'reveal', signal);
-      if (back && !locked) await animate(back, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
-      if (signal.aborted) return;
+      if (side) {
+        // OpenTableCardsThread raises each card above the still-covered cards in this row.
+        card.style.zIndex = '1';
+        playQuestBattleEffect(locked ? 'reveal-locked' : 'reveal', signal);
+      }
+      // ActionCardFrame stops directly on the prepared side. OpenTableCardsThread then waits for the next card.
       if (painted) {
         card.replaceChildren(canvas);
         if (values) rememberPrintedCardFace(card, canvas, printed, { signal, reversed: !up });
       } else if (!locked) card.textContent = `#${id}`;
-      const duration = back && !locked ? 50 : 100;
-      if (side && painted && !locked) await animate(canvas, [{ scale: '.02 1' }, { scale: '1 1' }], duration, signal);
-      else if (side && !reduced()) await wait(duration, signal);
+      if (side && !reduced()) await wait(100, signal);
     }
     if (side && (nodes.length || (foe && holdEmptyOpponent)) && !reduced()) await wait(300, signal);
   };

@@ -281,6 +281,16 @@
         }
       }
     },
+    "channel-page-preview": {
+      "hoverOnly": true,
+      "depth": 47,
+      "hit": [
+        0,
+        0,
+        760.1,
+        680
+      ]
+    },
     "room-page-preview": {
       "hoverOnly": true,
       "depth": 47,
@@ -615,9 +625,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -634,6 +645,13 @@
           "width": 780,
           "height": 680,
           "depth": 0
+        }
+      ],
+      "choices": [
+        {
+          "button": "channel-page-preview",
+          "fromFrame": 168,
+          "toFrame": 168
         }
       ]
     },
@@ -660,9 +678,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -679,6 +698,13 @@
           "width": 780,
           "height": 680,
           "depth": 0
+        }
+      ],
+      "choices": [
+        {
+          "button": "channel-page-preview",
+          "fromFrame": 191,
+          "toFrame": 191
         }
       ]
     },
@@ -705,9 +731,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -715,7 +742,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "channel-page-preview",
+          "fromFrame": 205,
+          "toFrame": 205
+        }
+      ]
     },
     {
       "startFrame": 207,
@@ -740,11 +774,12 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
         ],
         "targetFrame": 141,
-        "label": "返回對戰大廳教學選單"
+        "label": "返回對戰大廳教學選單",
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -752,7 +787,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "channel-page-preview",
+          "fromFrame": 217,
+          "toFrame": 217
+        }
+      ]
     },
     {
       "startFrame": 219,
