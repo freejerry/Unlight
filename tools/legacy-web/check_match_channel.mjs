@@ -72,6 +72,10 @@ function reply(command, ...fields) {
   return Buffer.concat([uint(command, 2), ...fields]);
 }
 
+function channelMessage(text, channelId = 0) {
+  return reply(5, uint(channelId), string(text));
+}
+
 function gameOpeningReplies(ownCardIds, opponentCardIds, multi = false) {
   return [
     reply(7, uint(3), string('房主驗收'), string(String(ownCardIds)), string(String(opponentCardIds)), string('開場'), uint(0)),
@@ -131,7 +135,10 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
         assert.deepEqual(frame, encodeCommand(1, ['yes, ok.', '7318'], PLAYER_KEY));
         const certificate = reply(1, string('connected'), string('session confirmed'));
         if (this.port === 12016) this.receive(certificate, reply(3, uint(options.channelId ?? 1)));
-        else if (this.port === 12010) this.receive(certificate, reply(5, uint(0), string(WELCOME)));
+        else if (this.port === 12010) {
+          this.receive(certificate, channelMessage(WELCOME),
+            ...(options.earlyChatLines ?? []).map(text => channelMessage(text)));
+        }
         else if (this.port !== options.stalledPort) this.receive(certificate);
       } else if (command === 4 && this.port === 12016) {
         assert.equal(body.toString('hex'), '0004');
@@ -194,8 +201,26 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
         const id = body.subarray(4, 15).toString('utf-8');
         this.friendQueries.push([id, body.readUInt32BE(15), body.readUInt32BE(19)]);
         if (!options.holdFriends) this.receive(reply(21, string(id), Buffer.from([0, 0])));
+      } else if (command === 4 && this.port === 12080) {
+        assert.deepEqual(frame, encodeCommand(4, [OTHER_ROOM_ID], PLAYER_KEY));
+        this.receive(
+          reply(8, uint(4), string('來賓驗收'), string('21'), string('1'), string('開場'), uint(0),
+            Buffer.from([1]), string('0'), string('0')),
+          reply(11, Buffer.from([50, 5, 5, 2, 0])),
+        );
+      } else if (command === 5 && this.port === 12080) {
+        assert.deepEqual(frame, encodeCommand(5, [], PLAYER_KEY));
       } else if (command === 9 && this.port === 12010) {
-        assert.equal(body.toString('hex'), '000900000000');
+        const channelId = body.readUInt32BE(2);
+        assert.deepEqual(frame, encodeCommand(9, [channelId], PLAYER_KEY));
+        assert.ok(channelId === 0 || options.chatChannelReply);
+        if (options.chatChannelReply) this.receive(channelMessage(options.chatChannelReply, channelId));
+      } else if (command === 10 && this.port === 12010) {
+        assert.deepEqual(frame, encodeCommand(10, [0], PLAYER_KEY));
+      } else if (command === 11 && this.port === 12010) {
+        assert.deepEqual(frame, encodeCommand(11, [OTHER_ROOM_ID], PLAYER_KEY));
+      } else if (command === 12 && this.port === 12010) {
+        assert.deepEqual(frame, encodeCommand(12, [], PLAYER_KEY));
       } else assert.fail(`Unexpected Match ${this.port} command ${command}`);
       this.writes.push(command);
     }
@@ -304,6 +329,79 @@ test('actual Match startup framing, separate Chat Back and exact four-peer reent
   assert.equal(session.initialData.avatar.id, 2);
 });
 
+test('Match channel history survives peer and MatchView reentry within one authenticated session', async (t) => {
+  const { session, peers, options } = authenticatedMatch(t);
+  assert.equal(session.readMatchChannelChatLog(), '');
+  const channels = await session.readMatchChannels();
+  options.earlyChatLines = ['早到:同一批收到'];
+  const entry = await session.enterMatchChannel(channels[0].id);
+  const initial = [WELCOME, '早到:同一批收到'];
+  assert.equal(entry.chat.message, WELCOME);
+  assert.equal(session.readMatchChannelChatLog(), initial.join('\n'));
+
+  peers[2].receive(channelMessage('綁定前:不跳過'));
+  await tick();
+  const received = [];
+  entry.subscribeChat(message => received.push(message.text));
+  options.chatChannelReply = '頻道B:歡迎';
+  assert.equal(entry.selectChatChannel(1), true);
+  await tick();
+  assert.deepEqual(received, ['頻道B:歡迎']);
+  const history = [...initial, '綁定前:不跳過', '頻道B:歡迎'];
+  assert.equal(session.readMatchChannelChatLog(), history.join('\n'));
+
+  delete options.chatChannelReply;
+  delete options.earlyChatLines;
+  await session.leaveMatchChannel({ returnToSelector: true });
+  assert.equal(session.readMatchChannelChatLog(), history.join('\n'));
+  await session.enterMatchChannel(channels[0].id);
+  await session.leaveMatchChannel();
+  assert.equal(session.readMatchChannelChatLog(), [...history, WELCOME].join('\n'));
+  await session.enterMatchChannel(channels[0].id);
+  assert.equal(session.readMatchChannelChatLog(), [...history, WELCOME, WELCOME].join('\n'));
+  await session.close();
+  assert.equal(session.readMatchChannelChatLog(), '');
+});
+
+test('Match chat retains 999 message entries including embedded newlines', async (t) => {
+  const { session, peers } = authenticatedMatch(t);
+  await session.readMatchChannels();
+  await session.enterMatchChannel(1);
+  const messages = Array.from({ length: 1000 }, (_, index) => `玩家:${index}`);
+  messages[999] += '\n末尾';
+  peers[2].receive(...messages.map(text => channelMessage(text)));
+  await tick();
+  assert.equal(session.readMatchChannelChatLog(), messages.slice(1).join('\n'));
+});
+
+test('Watch clears Match channel history on entry and retains the new welcome on return', async (t) => {
+  const channel = inflateSync(Buffer.from(CHANNEL_PACKET, 'hex').subarray(2));
+  channel[channel.length - 1] = '1'.charCodeAt(); // The final Data channel field enables watching.
+  const channels = Buffer.concat([uint(14, 2), deflateSync(channel)]).toString('hex');
+  const { session, peers, options } = authenticatedMatch(t, { channels });
+  const guest = [4, '來賓驗收', ...CURRENT_PLAYER.slice(2)];
+  options.initialRooms = [[OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST, ...guest].join(',')];
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const { play } = await session.watchMatchRoom(OTHER_ROOM_ID);
+  const messages = [];
+  entry.subscribeChat(message => messages.push(message.kind));
+  assert.equal(session.readMatchChannelChatLog(), WELCOME);
+  assert.equal(play.chat.enter(), true);
+  assert.equal(session.readMatchChannelChatLog(), '');
+  assert.deepEqual(messages, []);
+  peers[2].receive(channelMessage('旁人:觀戰中的頻道行'));
+  await tick();
+  assert.equal(session.readMatchChannelChatLog(), '旁人:觀戰中的頻道行');
+  options.chatChannelReply = '館舍驗收:觀戰返回';
+  assert.equal(play.chat.leave(), true);
+  session.finishMatchWatch();
+  await tick();
+  assert.equal(session.readMatchChannelChatLog(), '館舍驗收:觀戰返回');
+  assert.deepEqual(messages, ['channel', 'clear', 'channel']);
+  assert.deepEqual(peers[2].writes, [0, 1, 10, 11, 12, 9]);
+});
+
 test('Match chat uses an incoming block name without exposing its friend profile', async (t) => {
   const { session, peers, dataReads, options } = authenticatedMatch(t);
   options.blockPage = {
@@ -343,6 +441,10 @@ test('Match chat uses an incoming block name without exposing its friend profile
   await session.leaveMatchChannel();
   assert.equal(await entry.closed, 'closed');
   await assert.rejects(entry.readChatBlockName(10), { kind: 'cancelled' });
+  options.earlyChatLines = ['封鎖驗收:重新連線時的頻道行', '其他玩家:綁定前的頻道行'];
+  await session.enterMatchChannel(1);
+  assert.equal(session.readMatchChannelChatLog(),
+    [WELCOME, '其他玩家:頻道行', WELCOME, '其他玩家:綁定前的頻道行'].join('\n'));
   assert.deepEqual(dataReads, [12, 8, 5]);
 });
 
@@ -763,6 +865,10 @@ test('blocked Game opponent still triggers only the text-free stage cue', async 
   entry.subscribeChat(message => channelTexts.push(message));
   play.chat.subscribeTalk?.((...args) => talks.push(args), { signal: view.signal });
   entry.setChatBlockNames([[3, opening.opponentName], [4, '其他玩家']]);
+  assert.equal(session.readMatchChannelChatLog(), WELCOME);
+  assert.equal(play.chat.enter(), true);
+  assert.equal(session.readMatchChannelChatLog(), '');
+  assert.deepEqual(texts, []);
 
   // Plain receive bodies from pinned Ruby ChatController and its generated command serializer.
   const sourceFrames = [
@@ -796,6 +902,12 @@ test('blocked Game opponent still triggers only the text-free stage cue', async 
   chat.receive(sourceFrames[9]);
   await tick();
   assert.deepEqual(talks, [[], []]);
+  assert.equal(session.readMatchChannelChatLog(), '旁人:CHANNEL');
+  options.chatChannelReply = '館舍驗收:對戰返回';
+  assert.equal(play.chat.leave(), true);
+  await tick();
+  assert.deepEqual(channelTexts.slice(-2).map(({ kind }) => kind), ['clear', 'channel']);
+  assert.equal(session.readMatchChannelChatLog(), '館舍驗收:對戰返回');
   await session.leaveMatchChannel();
 });
 

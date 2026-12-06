@@ -145,6 +145,7 @@ const MATCH_CHAT_AUDIENCE_IN_REQUEST = 11;
 const MATCH_CHAT_AUDIENCE_OUT_REQUEST = 12;
 const MATCH_CHAT_CHANNELS = 4; // ChannelComboBox: Ch:A, Ch:B, Ch:C and Duel.
 const MATCH_CHAT_MAX_CHARS = 64; // ChatTextInput.MAX_CHARS
+const MATCH_CHANNEL_CHAT_MAX_LINES = 999; // MessageLog.LOG_LINE_MAX
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
 const DATA_ACHIEVEMENT_BASELINE_REPLY = 7;
 const DATA_ACHIEVEMENT_REPLIES = { clear: 22, add: 23, fail: 24, updates: 25 };
@@ -1284,7 +1285,7 @@ async function confirmChannel(channel, playerId, sessionKey, signal, publishAchi
   }
 }
 
-async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal) {
+async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal, onChannelChat) {
   if (peer.service !== 'match' && peer.service !== 'chat') {
     return confirmChannel(peer, playerId, sessionKey, signal);
   }
@@ -1297,7 +1298,9 @@ async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal) {
       try {
         if (!peer.verified) throw new SessionError('protocol');
         if (!isMatch) {
-          resolve(readMatchChatWelcome(reply));
+          const welcome = readMatchChatWelcome(reply);
+          onChannelChat(welcome.message);
+          resolve(welcome);
           return;
         }
         if (reply.uint() !== channelId) throw new SessionError('protocol');
@@ -6357,6 +6360,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let friendSearchReceivedAt = -Infinity;
   let dataReadQueue;
   let matchChannelRows = [];
+  const matchChannelChat = [];
   let matchListUncertain = false;
   let matchEntry;
   let friendRevision = 0;
@@ -7350,6 +7354,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  function isMatchChatBlocked(entry, shown) {
+    const speaker = shown.substring(0, shown.indexOf(':'));
+    return Array.from(entry.chatBlockNames).some(([avatarId, name]) =>
+      name === speaker && matchChatBlockAvatars.has(avatarId));
+  }
+
+  function recordMatchChannelChat(entry, shown) {
+    if (!initialData || matchEntry !== entry || entry.closing) return;
+    matchChannelChat.push(shown);
+    if (matchChannelChat.length > MATCH_CHANNEL_CHAT_MAX_LINES) matchChannelChat.shift();
+  }
+
   function observeMatchChat(entry, reply) {
     let message;
     try {
@@ -7359,10 +7375,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     // MessageLog.setMessageNormal drops blocked speakers before writing either Chat or All.
     const shown = message.text.replace('_rename', '');
-    const speaker = shown.substring(0, shown.indexOf(':'));
-    const blocked = message.kind !== 'all' && Array.from(entry.chatBlockNames).some(([avatarId, name]) =>
-      name === speaker && matchChatBlockAvatars.has(avatarId));
+    const blocked = message.kind !== 'all' && isMatchChatBlocked(entry, shown);
     if (!blocked) {
+      if (message.kind === 'channel') recordMatchChannelChat(entry, shown);
       for (const { listener } of [...entry.chatSubscriptions]) {
         try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
       }
@@ -7403,8 +7418,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_IN_REQUEST, id);
   }
 
-  // ChatArea.final joins channel 0 and then clears every log, so only the lines answering that join remain.
-  function clearMatchChatLogs(entry) {
+  // Game ChatArea clears on entry and on return. The entering game subscribes before it calls enter.
+  function clearMatchChatLogs(entry, { announce = true } = {}) {
+    if (matchEntry !== entry || entry.closing) return;
+    matchChannelChat.length = 0;
+    if (!announce) return;
     for (const { listener } of [...entry.chatSubscriptions]) {
       try { listener(Object.freeze({ kind: 'clear' })); } catch { /* A view error cannot change the chat socket. */ }
     }
@@ -7416,7 +7434,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const opponentName = opening.opponentName.replace('_rename', '');
     return Object.freeze({
       opponentName,
-      enter: () => sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0),
+      enter() {
+        const left = sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0);
+        clearMatchChatLogs(entry, { announce: false });
+        return left;
+      },
       leave() {
         const joined = selectMatchChatChannel(entry, 0);
         clearMatchChatLogs(entry);
@@ -7453,6 +7475,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       audience: true,
       enter() {
         sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0);
+        clearMatchChatLogs(entry, { announce: false });
         return sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_IN_REQUEST, [roomId]);
       },
       leave() {
@@ -7498,6 +7521,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
       rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map(),
       chatSubscriptions: new Set(), chatTalkSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Map() };
+    for (const avatarId of matchChatBlockAvatars) {
+      const name = friendAvatars.get(avatarId)?.name;
+      if (name && name !== initialData.avatar.name) entry.chatBlockNames.set(avatarId, name);
+    }
     entry.round = createMatchDuelRound(entry);
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     void closed.then(() => {
@@ -7518,7 +7545,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       const wait = entry.controller.signal;
       const confirmations = await Promise.all(entry.peers.map(async (peer) => {
-        const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait);
+        const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait, text => {
+          const shown = text.replace('_rename', '');
+          if (!isMatchChatBlocked(entry, shown)) recordMatchChannelChat(entry, shown);
+        });
+        if (peer.service === 'chat') {
+          entry.chatSocket = peer.socket;
+          entry.chatSocket.observe([CHAT_BROADCAST_REPLY, CHAT_DUEL_REPLY, CHAT_CHANNEL_REPLY, CHAT_AUDIENCE_REPLY],
+            reply => observeMatchChat(entry, reply));
+        }
         if (peer.service === 'game') {
           entry.gameSocket = peer.socket;
           entry.gameObserver = observeMatchGame(entry, peer.socket);
@@ -7535,9 +7570,6 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.assertOpen();
         socket.finishStartup();
       }
-      entry.chatSocket = entry.peers.find(({ service }) => service === 'chat').socket;
-      entry.chatSocket.observe([CHAT_BROADCAST_REPLY, CHAT_DUEL_REPLY, CHAT_CHANNEL_REPLY, CHAT_AUDIENCE_REPLY],
-        (reply) => observeMatchChat(entry, reply));
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
       return Object.freeze({ channel, rooms, chat, closed,
@@ -9188,6 +9220,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       dataReadLifetime.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
       const leavingMatch = matchEntry && closeMatchChannel(matchEntry, reason === 'closed' ? 'closed' : 'network');
       matchChannelRows = [];
+      matchChannelChat.length = 0;
       libraryStories.clear();
       libraryCatalog = undefined;
       friendWrite = undefined;
@@ -11326,6 +11359,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     chatVerified: true,
     get initialData() { return initialData; },
     readMatchChannels,
+    readMatchChannelChatLog: () => matchChannelChat.join('\n'),
     enterRaid,
     // GlobalChatCtrl.addHelpList: RaidHelpSendPanel sends the player ID as the key and the vortex's hash.
     sendRaidHelp(hash) {

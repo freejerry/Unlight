@@ -352,13 +352,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     receipt.sendChannelChat(chatInput.value);
     chatInput.value = '';
   };
-  const appendChat = text => {
-    // LogTextArea(CHANNEL_LOG) joins MessageLog lines with newlines; MessageLog keeps 999 lines.
-    const lines = chatMessage.textContent ? chatMessage.textContent.split('\n') : [];
-    lines.push(text.replace('_rename', ''));
-    chatMessage.textContent = lines.slice(-999).join('\n');
+  const renderChat = () => {
+    chatMessage.textContent = session.readMatchChannelChatLog();
     chatMessage.scrollTop = chatMessage.scrollHeight;
   };
+  renderChat();
   const setChatEnabled = enabled => {
     // ChatCtrl connects only once a channel is chosen and ChatArea masks itself until then, but the send button
     // belongs to MatchBG: it keeps its over and down states and pushChatButtonHandler's send goes nowhere.
@@ -532,14 +530,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       const matching = opened.channel ?? channel;
       roomTitle.textContent = matching.name;
       chat.dataset.connected = 'true';
-      if (opened.chat.message) appendChat(opened.chat.message);
+      renderChat();
       resetChatChoice();
       setChatEnabled(true);
       opened.subscribeChat?.(message => {
-        if (receipt !== opened) return;
-        // The Channel log is emptied when a Duel ends; the two joins on the way back each bring a greeting.
-        if (message.kind === 'clear') chatMessage.textContent = '';
-        else if (message.kind === 'channel') appendChat(message.text);
+        if (receipt === opened && (message.kind === 'clear' || message.kind === 'channel')) renderChat();
       }, { signal: connectionSignal });
       void loadChatBlockNames(opened, connectionSignal);
       updateRoomList(opened.readRooms?.() ?? opened.rooms);
