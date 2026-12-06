@@ -132,6 +132,8 @@
 - 效果由 Ruby 各自推送：`SC18` 行動力上限、`SC19` 好友上限、`SC20` 衣裝容量、`SC17` 行動力（蘑菇可超過上限）、`SC25` Gem、`SC26` 戰績與 BP，牌組之書送 `SC7` 新增一個空牌組，最後 `SC28` 移除道具並顯示「使用了…」。新版補上 `SC7` 的解碼，在牌組清單尾端加入同名空牌組；淨化之炎的 `SC26` 在對戰外也套用。#261 對應 `not_use`，Ruby 不回任何封包，Flash 也沒有任何提示。新版以一次 Lobby 更新查詢確認道具仍在，之後恢復可用狀態，不顯示訊息。
 - 兩版用同一個 `main-item-basis` 測例各跑一次：從 4/5 AP、好友 10、容量 30、1,000 Gems、3 勝 2 敗 1 和、1600 BP、四個牌組開始，依序使用 10 種道具。每一步的存檔兩版完全相同，最後是 54/6 AP、好友 11、容量 35、1,504 Gems、戰績歸零、1500 BP、五個牌組，#261 仍未使用。畫面上蘑菇後的 `54/5`、#261 使用後保留選取、容量列 `6/35` 皆一致。 [Flash 與新版並排](lobby-basis-items/01-flash-vs-native-basis-items.jpg) · [每步存檔](lobby-basis-items/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_basis_items.py)
 
+- 至寶的神藥 #39／#46 分別提高 1／5 點 AP 上限。固定時鐘下，Ruby 與 Rust 皆以 Lobby `SC18` 更新上限，再以 `SC28` 扣除選中的實體，當下 AP 與回復基準維持原值。#46 在回復截止當刻先把 5/5 改成 5/10，後續 `CS17` 才依舊基準回復至 6/10。已超上限的 55/5 用藥後維持 55/10；查詢更新回復基準時也維持 55。14 筆 Lobby 操作、6 次 Data 登入與 SQLite 快照一致。 [封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-ap-cap-medicines/README.md)
+
 - 神秘衣櫃（#37）即使配件欄已滿也能使用。Ruby 與 Rust 先以 Lobby `SC20` 增加容量 5 格，再以 `SC28` 扣除同一實體道具，原先的配件保留。新版從滿欄 6/6 實跑，整頁先確認並顯示「訊息／使用了神秘衣櫃」，大廳右下速查直接使用並維持開啟。重登仍顯示 6/16，剩餘的一件神秘衣櫃也保留。原版道具資料把 #37 歸於虛擬人物類，未指定任務副分類，因此任務道具窗不列它。 [原版道具分類](../../../app/server/data/csv/ja/AvatarItems.csv#L38) · [Ruby 與 Rust 的封包及存檔](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/README.md) · [兩個入口與重新登入的畫面](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/native-wardrobe-flow.jpg)
 
 ### 整頁配件的裝備、卸下與丟棄
