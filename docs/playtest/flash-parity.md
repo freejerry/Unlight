@@ -43,7 +43,7 @@
 ### 註冊完成與接續登入
 
 - **Flash 原版實跑**。繁中相容 SWF 連到隔離 Ruby。出現「登錄完畢」時，資料庫已有新帳號，登入狀態仍為 0。按 OK 後連線進入原版開場，登入狀態轉為 1。Esc 的行為由 Adobe Flex 3.6 `AlertForm.keyDownHandler` 的關閉事件、`Alerter.closeOffHandler` 與 `TitleCtrl.registToLoginHandler` 核對。 [原版成功畫面](/workspace/shared/unlight-web-port/flash-parity/registration/03-original-registration-success.png) · [原版開場](/workspace/shared/unlight-web-port/flash-parity/registration/06-original-registration-onboarding.png) · [原版接續登入](../../app/client/src/controller/TitleCtrl.as#L425)
-- **新版實跑**。在兩個隔離角色上驗證滑鼠 OK 與鍵盤 Esc、同一帳號憑證驗證、接續到新手開場及再登入。另驗證同名拒絕、帳號已建但離頁放棄登入，以及既有的大廳回歸。後續兩版實拍已核對 11 px 灰色內文、暗紅色焦點框、背後的 Login 表單與遮罩模糊。「登錄完畢」標題已按原版 Flex 樣式恢復黑色。固定 Flash 以裝置細明體顯示，Chromium 實測在 Verdana 12 粗體的宣告下以 Noto Sans CJK TC Bold 繪製四個繁中字，字重仍有差異。 [兩版面板實拍](flash-parity/shell/02-registration-complete-flash-new.jpg) · [標題顏色驗收](/workspace/shared/unlight-web-port/parity-continuation/registration-title-color/README.md) · [共用提示視窗規格](flash-parity/renderer.md) · [新版開場](/workspace/shared/unlight-web-port/flash-parity/registration/13-native-automatic-onboarding.png) · [新版測例](../../tools/legacy-web/check_source_lobby.py)
+- **新版實跑**。在兩個隔離角色上驗證滑鼠 OK 與鍵盤 Esc、同一帳號憑證驗證、接續到新手開場及再登入。另驗證同名拒絕、帳號已建但離頁放棄登入，以及既有的大廳回歸。後續兩版實拍已核對 11 px 灰色內文、暗紅色焦點框、背後的 Login 表單與遮罩模糊。「登錄完畢」沿用原版黑色與固定 Flash 實際使用的 12 px cwTeX 明體。以正式註冊實拍核對，四字的水平筆畫區間及低覆蓋率筆畫外框與原版一致，字緣抗鋸齒仍有差異。 [兩版面板實拍](flash-parity/shell/02-registration-complete-flash-new.jpg) · [原版、修正前與修正後的標題](flash-parity/shell/08-registration-title-font.png) · [共用提示視窗規格](flash-parity/renderer.md) · [新版開場](/workspace/shared/unlight-web-port/flash-parity/registration/13-native-automatic-onboarding.png) · [新版測例](../../tools/legacy-web/check_source_lobby.py)
 
 ### 標題面板底圖與登入音樂交接
 
