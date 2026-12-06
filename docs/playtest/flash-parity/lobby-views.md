@@ -327,6 +327,8 @@
 
 原版 Ruby 與 Rust 在 UTC 午夜前後的 7 次 Lobby 登入、6 次 Data 登入及 SQLite 快照逐位元組一致。午夜整點登入發放每日獎勵、補充免費對戰次數，原週成就在截止時間相等時仍有效。同日再登入沿用週成就狀態。午夜後一微秒首次登入會處理逾期成就，已完成者依週成就規則進階，未完成者記為失敗並重開。測試固定每日獎勵選為原版清單的第一筆。 [封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-weekly-midnight/README.md)
 
+活動日常成就 #1205 的開放與結束也以原版 Ruby 和 Rust 實跑。活動前載入的空清單會在同一服務跨過開放時刻後繼續生效。活動內由未載入清單的服務首次登入，會收到同一筆 `SC52`／`SC56`，次日清理舊紀錄並重建。結束整點若已有活動清單，會收到新增後立即失敗的狀態。獨立服務在結束整點首次讀取則沒有新增。7 次 Lobby 登入、11 次 `CS35`、9 次 Data 登入及 SQLite 證據相同。 [封包與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-daily-event-admission/README.md)
+
 ### 新挑戰與可選角色卡
 
 繁中 Ruffle 和新版實跑 Lv3 成就的獎勵選單。按鈕、列表和選項的六個代表性測點皆為箭頭。原版有顯示 Halo 捲軸，新版畫面的瀏覽器捲軸沒有顯示。新版改為沿用對戰與 Raid 的 Halo 捲軸，實跑核對七列高的選單、箭頭一次捲一列、滾輪一格捲三列、Home／End／Esc 及點選後預覽卡片。 [原版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-flash-open.png) · [新版選單](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-native-halo.png) · [游標測點](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/achievement-panel-cursors.json)
