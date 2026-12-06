@@ -6348,6 +6348,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const friendPages = new Map();
   const friendOrder = createFriendSearchOrder(dataReadLifetime.signal);
   const friendAvatars = new Map();
+  const matchChatBlockAvatars = new Set();
   const friendSubscriptions = new Set();
   const friendChangeSubscriptions = new Set();
   const friendChangedRows = new Map();
@@ -7359,7 +7360,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     // MessageLog.setMessageNormal drops blocked speakers before writing either Chat or All.
     const shown = message.text.replace('_rename', '');
     const speaker = shown.substring(0, shown.indexOf(':'));
-    if (message.kind === 'all' || !entry.chatBlockNames.has(speaker)) {
+    const blocked = message.kind !== 'all' && Array.from(entry.chatBlockNames).some(([avatarId, name]) =>
+      name === speaker && matchChatBlockAvatars.has(avatarId));
+    if (!blocked) {
       for (const { listener } of [...entry.chatSubscriptions]) {
         try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
       }
@@ -7494,7 +7497,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     auth.assertOpen();
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
       rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map(),
-      chatSubscriptions: new Set(), chatTalkSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Set() };
+      chatSubscriptions: new Set(), chatTalkSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Map() };
     entry.round = createMatchDuelRound(entry);
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     void closed.then(() => {
@@ -7543,16 +7546,22 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         readRooms: () => entry.rooms,
         // Match ChatArea: ChannelComboBox joins a channel and ChatTextInput(CHANNEL_LOG) speaks in it.
         get chatChannel() { return entry.chatChannel; },
+        readChatBlockAvatarIds() {
+          return matchEntry === entry && entry.ready && !entry.closing ? [...matchChatBlockAvatars] : [];
+        },
         async readChatBlockName(avatarId, { signal } = {}) {
-          // Flash resolves both directions of a verified block for chat filtering.
-          const references = id => matchEntry === entry && entry.ready && !entry.closing
-            && knownFriendRows().some(row => row.avatarId === id && (row.status === 3 || row.status === 4));
           const wait = signal ? AbortSignal.any([entry.controller.signal, signal]) : entry.controller.signal;
+          const seen = id => matchEntry === entry && entry.ready && !entry.closing && matchChatBlockAvatars.has(id);
+          // A previously read name persists like Flash's OtherAvatar. Only a current link can request new profile data.
+          const cached = friendAvatars.get(avatarId);
+          if (cached && !wait.aborted && seen(avatarId)) return cached.name;
+          const references = id => seen(id) && knownFriendRows().some(row => row.avatarId === id && isChatBlockLink(row));
           const { name } = await readReferencedFriendAvatar(avatarId, references, wait);
           return name;
         },
         setChatBlockNames(names) {
-          entry.chatBlockNames = new Set([...names].filter(name => typeof name === 'string' && name !== initialData.avatar.name));
+          entry.chatBlockNames = new Map(names.filter(([avatarId, name]) =>
+            matchChatBlockAvatars.has(avatarId) && typeof name === 'string' && name !== initialData.avatar.name));
         },
         selectChatChannel: (id) => selectMatchChatChannel(entry, id),
         sendChannelChat: (text) => sendMatchChat(entry, MATCH_CHAT_CHANNEL_REQUEST, text, entry.chatChannel),
@@ -8249,6 +8258,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  function isChatBlockLink({ status }) {
+    return status === 3 || status === 4;
+  }
+
   function referencesFriendAvatar(avatarId) {
     if (friendSearchRows.some(row => row.avatarId === avatarId)) return true;
     return knownFriendRows().some(row => row.avatarId === avatarId && row.status !== 4 && row.status !== 5);
@@ -8291,6 +8304,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     else friendChangedRows.set(playerId, { row: result, receivedAt: performance.now() });
     friendSearchRows = Object.freeze(friendSearchRows.filter(row => row.playerId !== playerId));
     friendOrder.write(result);
+    if (definition.status === 3) matchChatBlockAvatars.add(avatarId);
+    if (definition.status === null) matchChatBlockAvatars.delete(avatarId);
     complete(result);
     publishFriendRequests(before);
     publishFriendChange(friendChangeSubscriptions, result);
@@ -9178,6 +9193,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       friendWrite = undefined;
       friendPages.clear();
       friendAvatars.clear();
+      matchChatBlockAvatars.clear();
       friendChangedRows.clear();
       uncertainFriendReads.clear();
       friendSearchRows = [];
@@ -11495,7 +11511,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const page = await request(DATA_FRIEND_PAGE_REQUEST, [type, offset, FRIEND_PAGE_SIZE], DATA_FRIEND_PAGE_REPLY,
           readFriendPageReply, value => value.type === type && value.offset === offset);
         const before = hasIncomingLobbyFriendRequest();
-        for (const row of page.rows) friendChangedRows.delete(row.playerId);
+        for (const row of page.rows) {
+          friendChangedRows.delete(row.playerId);
+          if (row.avatarId > 0 && isChatBlockLink(row)) matchChatBlockAvatars.add(row.avatarId);
+        }
         friendPages.set(key, { avatarId, page, revision: friendRevision, receivedAt: performance.now() });
         friendOrder.page(page, viewedAt);
         publishFriendRequests(before);

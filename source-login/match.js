@@ -363,12 +363,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     sendChat();
   });
   listen(chatSend, 'click', sendChat);
-  // MatchView asks Data for the first ten blocked links; MessageLog hides their Channel and Duel lines.
+  // MatchView reads the first block page. FriendLink keeps every block learned earlier in this login.
   async function loadChatBlockNames(opened, connectionSignal) {
     try {
-      const page = await session.readLobbyFriendPage(2, 0, { signal: connectionSignal });
-      const names = await Promise.allSettled(page.rows.filter(({ status }) => status === 3 || status === 4)
-        .map(({ avatarId }) => opened.readChatBlockName(avatarId, { signal: connectionSignal })));
+      await session.readLobbyFriendPage(2, 0, { signal: connectionSignal });
+      const names = await Promise.allSettled(opened.readChatBlockAvatarIds().map(async avatarId => [
+        avatarId, await opened.readChatBlockName(avatarId, { signal: connectionSignal }),
+      ]));
       const blocked = names.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
       if (receipt === opened && !connectionSignal.aborted) opened.setChatBlockNames?.(blocked);
     } catch {

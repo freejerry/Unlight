@@ -222,6 +222,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 來向封鎖使用 Data `SC12` 狀態 4，封鎖計數可以是 0。Flash 會以 Data `CS5`／`SC9` 讀角色名稱，普通聊天依名稱過濾。新版進入配對頻道後，也透過原有的 Data 連線取得狀態 3、4 的角色名稱，一般好友卡維持既有的讀取規則。實跑在同一個原版 Ruby 頻道確認兩筆 `Chat SC5` 都送達，Flash 和修正後的新版都隱藏封鎖者的頻道訊息，並顯示另一位玩家的訊息。Node 另外驗證對戰與觀戰文字共用過濾、全體廣播仍照常顯示，以及離開頻道後舊連線無法再讀名稱。 [原版與新版畫面及封包](/workspace/shared/unlight-web-port/parity-continuation/match-chat-block-resolve/README.md)
 
+配對畫面讀取封鎖清單首頁，並沿用同一次登入已讀過的其他封鎖頁。原版 Ruby 的第 11 筆封鎖關係只在 `Data SC12` 的 offset 10 回傳。繁中 Flash 和新版都用原版 Ruby 實測未翻第二頁、翻頁後重進、解除封鎖後重進三個狀態。三次頻道訊息都由原版 Ruby 送達。兩版皆在翻頁前顯示訊息，翻頁後隱藏，收到本地 `Lobby SC38` 後恢復顯示。原版會保留重進前已顯示的聊天行，新版的留存行為另待驗收。 [三段畫面與封包](/workspace/shared/unlight-web-port/parity-continuation/match-chat-block-pages/README.md)
+
 滾輪（2026-12-05）：頻道訊息 `LogTextArea` 是 Flex `TextArea`，`TextArea.mouseWheelHandler` 只停止事件傳遞，由裡面的 TextField 捲動 `MouseEvent.delta` 行；Flash Player 外掛的 delta 是瀏覽器 wheelDelta 除以 40，滾一格捲 3 行。新版原本用瀏覽器預設捲動（一格約 100 px），現在對戰室聊天、Raid 聊天、戰鬥紀錄與大廳消息都照每格 3 行（`attachFlexTextWheel`）。
 
 實跑送入三次相同英數訊息及「繁體好友灣」後，固定繁中 Flash 的三列起始像素在舞台 y=485、499、513，繁中列在 y=526。新版套用原版 `cwming.ttf` 的完整 26,775 字元對照表，並將首列與 14px 行高調到實跑位置。完整 WOFF 沿用原字形及 GPL 授權。頻道連線後，記錄區接收滑鼠滾輪。實測向上滾一格使 `scrollTop` 從 114 變成 72，對應原版的三行。兩個渲染器的已測英數列右緣仍差 3px，原版 `LobbyChatScrollBar` 外觀另待移植。 [無損畫格與量測](/workspace/shared/unlight-web-port/parity-continuation/match-chat-font-live/README.md)

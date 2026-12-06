@@ -11,14 +11,14 @@ import { applySessionKey, encodeCommand, readReply } from '../../web-client/wire
 
 const source = new URL('../../web-client/session.js', import.meta.url);
 const directory = await mkdtemp(join(tmpdir(), 'unlight-match-channel-'));
-let activeSession;
+let activeSession, observeLobbyAvatar;
 try {
   const code = (await readFile(source, 'utf8')).replace(
     /from '(\.\/[^']+\.js)'/g, (_, path) => `from '${new URL(path, source)}'`,
   );
   const file = join(directory, 'session.mjs');
-  await writeFile(file, code + '\nexport { activeSession };\n');
-  ({ activeSession } = await import(pathToFileURL(file)));
+  await writeFile(file, code + '\nexport { activeSession, observeLobbyAvatar };\n');
+  ({ activeSession, observeLobbyAvatar } = await import(pathToFileURL(file)));
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
@@ -36,6 +36,23 @@ const CURRENT_PLAYER = [2, '館舍驗收', 1, 1500, 0, 0, 0, 1, -1, -1];
 const OPEN_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST.slice(0, 7), -1, -1, -1,
   ...Array(10).fill(-1)].join(',');
 const FULL_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST, ...CURRENT_PLAYER].join(',');
+// Data, Lobby and Ch:A from stock Ruby after the tenth owned block was made.
+const ORIGINAL_CHAT_BLOCK_PAGES = {
+  firstPage: '000c000000263130302c3130312c3130322c3130332c3130342c3130352c3130362c3130372c3130382c3134000000263130302c' +
+      '3130312c3130322c3130332c3130342c3130352c3130362c3130372c3130382c313400000013332c332c332c332c332c332c332c' +
+      '332c332c34000000b3626c6f636b2d666978747572652d3130302c626c6f636b2d666978747572652d3130312c626c6f636b2d66' +
+      '6978747572652d3130322c626c6f636b2d666978747572652d3130332c626c6f636b2d666978747572652d3130342c626c6f636b' +
+      '2d666978747572652d3130352c626c6f636b2d666978747572652d3130362c626c6f636b2d666978747572652d3130372c626c6f' +
+      '636b2d666978747572652d3130382c66697273746169646669787475726531340000000200000000000000000000000a00000000',
+  secondPage: '000c0000000231310000000231310000000133000000116669727374616964666978747572653131000000020000000a00000000' +
+      '0000000a00000000',
+  secondPageAfterDelete: '000c00000000000000000000000000000000000000020000000a000000000000000900000000',
+  resolvedProfile: '00090000000b0000000ee680a5e69591e6b8ace8a9a631310000000a00000000000005dc',
+  unreadChat: '00050000000000000019e680a5e69591e6b8ace8a9a631313a554e5245414450414745',
+  readChat: '00050000000000000017e680a5e69591e6b8ace8a9a631313a5245414450414745',
+  localDelete: '00260000000b',
+  afterDeleteChat: '0005000000000000001ae680a5e69591e6b8ace8a9a631313a414654455244454c455445',
+};
 // Server frames from the original hosted account's first draw on the authenticated Game peer.
 const ORIGINAL_FIRST_DRAW = ['000d01', '000e0000000c35312c31392c34392c352c390000001f05',
   '000f0000000236320000000101', '0010'];
@@ -201,6 +218,15 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
     closed: new Promise(() => {}),
     async close() { retained.push(port); },
   });
+  let receiveLobbyAvatar;
+  const lobby = {
+    ...retainedSocket(12002),
+    send(command, fields) {
+      assert.deepEqual([command, fields], [29, [11]]);
+      assert.ok(options.deleteBlockReply);
+      queueMicrotask(() => observeLobbyAvatar(readReply(Buffer.from(options.deleteBlockReply, 'hex')), receiveLobbyAvatar));
+    },
+  };
   const data = {
     ...retainedSocket(12003),
     observe(commands, receive) {
@@ -214,7 +240,7 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
       dataReads.push(command);
       if (command === 8) {
         const page = options.blockPage;
-        assert.deepEqual(fields, [2, 0, 10]);
+        assert.deepEqual(fields, [2, page?.offset ?? 0, 10]);
         assert.ok(page);
         assert.equal(this.observedCommand, 12);
         queueMicrotask(() => this.receive?.(readReply(Buffer.from(page.reply, 'hex'))));
@@ -223,7 +249,9 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
       const { id, name } = options.blockPage?.avatar ?? { id: 3, name: '房主驗收' };
       assert.equal(this.observedCommand, 9);
       assert.deepEqual([command, fields], [5, [id]]);
-      const respond = () => this.receive?.(readReply(reply(9, uint(id), string(name), uint(3), string('1,5,10,15'), uint(1515))));
+      const profile = options.blockPage?.avatar?.reply;
+      const respond = () => this.receive?.(readReply(profile ? Buffer.from(profile, 'hex')
+        : reply(9, uint(id), string(name), uint(3), string('1,5,10,15'), uint(1515))));
       if (options.holdAvatarRead) options.respondAvatar = respond;
       else queueMicrotask(respond);
     },
@@ -235,11 +263,11 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
     },
   };
   const session = activeSession(retainedSocket(12001), [
-    { port: 12002, socket: retainedSocket(12002), verified: true },
+    { port: 12002, socket: lobby, verified: true },
     { port: 12003, socket: data, verified: true },
     { port: 12020, socket: retainedSocket(12020), verified: true },
   ], PLAYER_ID, PLAYER_KEY.slice(),
-  { avatar: { id: 2, name: '館舍驗收', equippedPartIds: [4, 8, 9, 20] } }, () => {}, true, [], createAchievementRecords());
+  { avatar: { id: 2, name: '館舍驗收', equippedPartIds: [4, 8, 9, 20] } }, listener => { receiveLobbyAvatar = listener; }, true, [], createAchievementRecords());
   t.after(async () => {
     await session.close();
     globalThis.location = location;
@@ -297,7 +325,7 @@ test('Match chat uses an incoming block name without exposing its friend profile
   await assert.rejects(session.readLobbyFriendAvatar(10), { kind: 'friend-data-unavailable' });
   assert.deepEqual(dataReads, [12, 8, 5]);
 
-  entry.setChatBlockNames([blockName]);
+  entry.setChatBlockNames([[10, blockName]]);
   const received = [];
   entry.subscribeChat(message => received.push(message));
   peers[2].receive(
@@ -316,6 +344,59 @@ test('Match chat uses an incoming block name without exposing its friend profile
   assert.equal(await entry.closed, 'closed');
   await assert.rejects(entry.readChatBlockName(10), { kind: 'cancelled' });
   assert.deepEqual(dataReads, [12, 8, 5]);
+});
+
+test('Match chat uses only visited block pages and forgets an acknowledged local unblock', async (t) => {
+  const { session, peers, dataReads, options } = authenticatedMatch(t);
+  const stock = ORIGINAL_CHAT_BLOCK_PAGES;
+  options.blockPage = { reply: stock.firstPage };
+  await session.readMatchChannels();
+  let entry = await session.enterMatchChannel(1);
+  const firstPage = await session.readLobbyFriendPage(2, 0);
+  assert.equal(firstPage.blockCount, 10);
+  assert.deepEqual(entry.readChatBlockAvatarIds(), [100, 101, 102, 103, 104, 105, 106, 107, 108, 14]);
+  await assert.rejects(entry.readChatBlockName(11), { kind: 'friend-data-unavailable' });
+  assert.deepEqual(dataReads, [12, 8]);
+  const received = [];
+  entry.subscribeChat(({ text }) => received.push(text));
+  peers[2].receive(Buffer.from(stock.unreadChat, 'hex'));
+  await tick();
+  assert.deepEqual(received, ['急救測試11:UNREADPAGE']);
+
+  const profile = { id: 11, reply: stock.resolvedProfile };
+  options.blockPage = { offset: 10, reply: stock.secondPage, avatar: profile };
+  const secondPage = await session.readLobbyFriendPage(2, 10, { friendView: true });
+  const [link] = secondPage.rows;
+  assert.deepEqual(link, { playerId: 11, avatarId: 11, status: 3 });
+  assert.equal((await session.readLobbyFriendAvatar(11)).name, '急救測試11');
+  await session.leaveMatchChannel();
+  entry = await session.enterMatchChannel(1);
+  await session.readLobbyFriendPage(2, 0);
+  assert.ok(entry.readChatBlockAvatarIds().includes(11));
+  entry.setChatBlockNames([[11, await entry.readChatBlockName(11)]]);
+  entry.subscribeChat(({ text }) => received.push(text));
+  peers[6].receive(Buffer.from(stock.readChat, 'hex'));
+  await tick();
+  assert.deepEqual(received, ['急救測試11:UNREADPAGE']);
+  assert.deepEqual(dataReads, [12, 8, 8, 5]);
+
+  // A changed page alone must not erase a learned name or reauthorize the general profile.
+  options.blockPage = { offset: 10, reply: stock.secondPageAfterDelete };
+  await session.readLobbyFriendPage(2, 10, { refresh: true });
+  await assert.rejects(session.readLobbyFriendAvatar(11), { kind: 'friend-data-unavailable' });
+  assert.equal(await entry.readChatBlockName(11), '急救測試11');
+  assert.deepEqual(dataReads, [12, 8, 8, 5, 8]);
+
+  options.blockPage = { offset: 10, reply: stock.secondPage, avatar: profile };
+  const restoredPage = await session.readLobbyFriendPage(2, 10, { refresh: true });
+  options.deleteBlockReply = stock.localDelete;
+  assert.equal((await session.changeLobbyFriend('remove', restoredPage.rows[0])).avatarId, 11);
+  assert.ok(!entry.readChatBlockAvatarIds().includes(11));
+  await assert.rejects(entry.readChatBlockName(11), { kind: 'friend-data-unavailable' });
+  peers[6].receive(Buffer.from(stock.afterDeleteChat, 'hex'));
+  await tick();
+  assert.deepEqual(received, ['急救測試11:UNREADPAGE', '急救測試11:AFTERDELETE']);
+  assert.deepEqual(dataReads, [12, 8, 8, 5, 8, 8]);
 });
 
 test('empty and unallowlisted Data channels do not open any Match socket', async (t) => {
@@ -657,9 +738,14 @@ test('verified normal duel attaches play to the authenticated Game peer and wait
 });
 
 test('blocked Game opponent still triggers only the text-free stage cue', async (t) => {
-  const { session, peers } = authenticatedMatch(t);
+  const { session, peers, options } = authenticatedMatch(t);
   await session.readMatchChannels();
   const entry = await session.enterMatchChannel(1);
+  options.blockPage = {
+    reply: reply(12, string('3,4'), string('3,4'), string('4,3'), string('opponent,other'),
+      uint(2), uint(0), uint(0), uint(1), uint(0)).toString('hex'),
+  };
+  await session.readLobbyFriendPage(2, 0);
   const created = await session.createMatchRoom({ name: '房間驗收', stage: 1, rule: 0 });
   const own = [...CURRENT_PLAYER.slice(0, 7), 21, -1, -1];
   const foe = [...OTHER_HOST.slice(0, 7), 1, -1, -1];
@@ -676,7 +762,7 @@ test('blocked Game opponent still triggers only the text-free stage cue', async 
   play.chat.subscribe(message => texts.push(message));
   entry.subscribeChat(message => channelTexts.push(message));
   play.chat.subscribeTalk?.((...args) => talks.push(args), { signal: view.signal });
-  entry.setChatBlockNames([opening.opponentName, '其他玩家']);
+  entry.setChatBlockNames([[3, opening.opponentName], [4, '其他玩家']]);
 
   // Plain receive bodies from pinned Ruby ChatController and its generated command serializer.
   const sourceFrames = [
