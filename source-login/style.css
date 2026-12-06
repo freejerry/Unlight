@@ -433,6 +433,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert::backdrop { background: transparent; }
 #login-alert-title { font-size: 12px; }
+#login-alert[data-kind="registration-success"] #login-alert-title { color: #000; }
 
 .login-alert-body {
   display: grid;
