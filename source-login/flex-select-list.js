@@ -4,6 +4,7 @@
 // flex-combo.js is the button based ComboBox of the Match and Raid panels.
 export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20, rowCount = 5, signal } = {}) {
   let top = 0;
+  let drag;
   list.hidden = true;
   list.classList?.add('flex-combobox-list');
   list.setAttribute('aria-hidden', 'true');
@@ -14,7 +15,11 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     parent.append(node);
     return node;
   };
-  const close = () => { list.hidden = true; };
+  const close = () => {
+    if (drag && list.hasPointerCapture(drag.id)) list.releasePointerCapture(drag.id);
+    drag = undefined;
+    list.hidden = true;
+  };
   const paint = () => {
     const options = [...select.children];
     const shown = Math.min(rowCount, options.length);
@@ -53,6 +58,43 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     list.hidden = false;
     paint();
   }, { signal });
+  list.addEventListener('pointerdown', event => {
+    if (drag || event.button !== 0 || event.target.className !== 'flex-combobox-thumb') return;
+
+    const thumb = event.target;
+    const bar = thumb.parentElement;
+    const travel = bar.offsetHeight - 32 - thumb.offsetHeight;
+    if (travel <= 0) return;
+
+    event.preventDefault();
+    // Capture on the list, since paint replaces the thumb and bar as the visible rows change.
+    list.setPointerCapture(event.pointerId);
+    drag = {
+      id: event.pointerId,
+      startY: event.clientY,
+      startOffset: thumb.offsetTop - 16,
+      scale: bar.getBoundingClientRect().height / bar.offsetHeight || 1,
+      travel,
+      range: select.children.length - rowCount,
+    };
+  }, { signal });
+  list.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    if (select.children.length - rowCount !== drag.range) return close();
+
+    const offset = Math.max(0, Math.min(drag.travel, drag.startOffset + (event.clientY - drag.startY) / drag.scale));
+    const nextTop = Math.round(offset / drag.travel * drag.range);
+    if (nextTop !== top) {
+      top = nextTop;
+      paint();
+    }
+    list.querySelector('.flex-combobox-thumb').style.top = `${16 + offset}px`;
+  }, { signal });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    list.addEventListener(type, event => {
+      if (drag?.id === event.pointerId) drag = undefined;
+    }, { signal });
+  }
   select.addEventListener('blur', close, { signal });
   select.addEventListener('keydown', close, { signal });
   list.addEventListener('mousedown', event => {

@@ -52,7 +52,7 @@ class Element extends EventTarget {
     const symbol = /^\[data-symbol="([a-z]+)"\]$/.exec(selector);
     const match = node => symbol ? node.dataset.symbol === symbol[1]
       : selector.startsWith('#') ? node.id === selector.slice(1)
-      : selector === '.stage-panel' ? node.className?.split(' ').includes('stage-panel')
+      : selector.startsWith('.') ? node.className?.split(' ').includes(selector.slice(1))
       : selector === 'canvas.lobby-shop-canvas' ? node.tagName === 'CANVAS' && node.className === 'lobby-shop-canvas'
       : node.tagName === selector.toUpperCase();
     const nodes = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
@@ -64,6 +64,94 @@ class Element extends EventTarget {
     return this.querySelectorAll(selector)[0];
   }
 }
+
+async function checkAmountThumbDrag() {
+  const select = new Element('select');
+  const list = new Element('div');
+  list.style.setProperty = () => {};
+  list.hidden = true;
+  let captured;
+  list.setPointerCapture = id => { captured = id; };
+  list.hasPointerCapture = id => captured === id;
+  list.releasePointerCapture = () => { captured = undefined; };
+  select.value = '1';
+  for (let amount = 1; amount <= 10; amount++) {
+    const option = new Element('option');
+    option.value = option.textContent = String(amount);
+    select.append(option);
+  }
+
+  const scale = 0.75;
+  const createElement = tag => {
+    const node = new Element(tag);
+    Object.defineProperties(node, {
+      parentElement: { get: () => node.parent },
+      offsetHeight: { get: () => node.className === 'flex-combobox-bar' ? 110 : parseInt(node.style.height, 10) },
+      offsetTop: { get: () => parseInt(node.style.top, 10) },
+    });
+    node.getBoundingClientRect = () => ({ height: node.offsetHeight * scale });
+    return node;
+  };
+  const context = createContext({ Event, document: { createElement } });
+  const module = new SourceTextModule(read('flex-select-list.js'), { context });
+  await module.link(() => { throw new Error('Unexpected import'); });
+  await module.evaluate();
+  const { close } = module.namespace.mountFlexSelectList(select, list, { x: 305, y: 68, width: 50, rowHeight: 22 });
+
+  const rows = () => list.querySelectorAll('.flex-combobox-row').map(row => Number(row.dataset.value));
+  const thumb = () => list.querySelector('.flex-combobox-thumb');
+  const input = (receiver, type, target, clientY, pointerId = 1) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), { button: 0, clientY, pointerId });
+    Object.defineProperty(event, 'target', { value: target });
+    receiver.dispatchEvent(event);
+  };
+
+  input(select, 'mousedown', select, 0);
+  assert.deepEqual(rows(), [1, 2, 3, 4, 5]);
+  const originalThumb = thumb();
+  input(list, 'pointerdown', originalThumb, 300);
+  assert.equal(captured, 1, 'Capture survives replacement of the scrollbar and thumb.');
+  input(list, 'pointermove', list, 300 + scale * 20);
+  assert.deepEqual(rows(), [4, 5, 6, 7, 8], 'Scale the client-space drag to whole stage rows.');
+  assert.equal(thumb().offsetTop, 36, 'The drawn thumb tracks the pointer between rows.');
+  assert.notEqual(thumb(), originalThumb);
+  input(list, 'pointermove', list, 1000, 2);
+  assert.deepEqual(rows(), [4, 5, 6, 7, 8], 'Ignore an unrelated pointer.');
+  input(list, 'pointermove', list, 1000);
+  assert.deepEqual(rows(), [6, 7, 8, 9, 10]);
+  input(list, 'pointerup', list, 1000);
+  input(list, 'pointermove', list, 0);
+  assert.deepEqual(rows(), [6, 7, 8, 9, 10], 'Ignore motion after release.');
+  assert.equal(select.value, '1');
+
+  let changed = 0;
+  select.addEventListener('change', () => changed++);
+  input(list, 'mousedown', list.querySelectorAll('.flex-combobox-row').at(-1), 0);
+  assert.equal(select.value, '10');
+  assert.equal(changed, 1);
+  assert.equal(list.hidden, true);
+  input(select, 'mousedown', select, 0);
+  assert.deepEqual(rows(), [6, 7, 8, 9, 10]);
+  input(list, 'pointerdown', thumb(), 300);
+  input(list, 'pointermove', list, 0);
+  assert.deepEqual(rows(), [1, 2, 3, 4, 5]);
+  input(list, 'pointercancel', list, 0);
+  input(list, 'pointermove', list, 1000);
+  assert.deepEqual(rows(), [1, 2, 3, 4, 5], 'Ignore motion after cancellation.');
+  input(list, 'pointerdown', thumb(), 300);
+  close();
+  assert.equal(captured, undefined, 'Release the capture when the quote closes.');
+  assert.equal(list.hidden, true);
+
+  input(select, 'mousedown', select, 0);
+  input(list, 'pointerdown', thumb(), 300);
+  select.replaceChildren(...select.children.slice(0, 3));
+  input(list, 'pointermove', list, 0);
+  assert.equal(list.hidden, true, 'Close safely if the deck replaces its options during a drag.');
+  assert.equal(captured, undefined);
+}
+
+await checkAmountThumbDrag();
 
 async function checkFractionalSkinRetry(host, quote, openQuote) {
   let resize;

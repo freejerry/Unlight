@@ -793,3 +793,5 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
     linear-gradient(#fff, #ebebeb);
   box-shadow: 0 2px 3px rgb(0 0 0 / 25%);
 }
+
+.flex-combobox-list .flex-combobox-thumb { touch-action: none; }

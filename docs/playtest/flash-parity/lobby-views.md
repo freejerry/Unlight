@@ -208,6 +208,7 @@
 - **資料來源。** App 從 Data `SC6` 或 Lobby `SC4` 使用附掛位置、實體 ID 和可用的合成旗標。武器與事件卡分頁的名稱、說明、顏色、條件和卡面名來自原版目錄。合成武器依實體 ID 獨立顯示，已接通的卡面以原服提供的等級、經驗值及攻防數值繪製。這批瀏覽未送出裝卸或選定牌組的寫入。 [原版庫存與新目錄](../../../tools/legacy-web/serve.py) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
 - **排序與角色搜尋選單。** 牌組的排序、角色搜尋及合成頁排序原本使用瀏覽器原生選單，現改為原版 Flex `ComboBox` 的樣式（`flex-select-list.js`）：在欄位下方展開、寬 95、每列 20 px，排序最多五列、角色搜尋十列（`rowCount = 10`），選取列 `#ff7f7f`，附 16 px Halo 捲軸並以整列捲動，重新展開時由選取列的上一列開始。角色搜尋依 `CharaSelectComboBox` 列出 `Const.CHARACTOR_NAME` 的全部 77 名角色（閘道 `/api/deck-character-names`），原本只列出持有的角色。選到未持有的角色時卡冊為空，與 Flash 相同。選棕色奧蘭（55）時依 `CharaCardInventory` 不列出黑白奧蘭（56）。兩版以相同點擊逐步對照，選單內容、捲動位置與結果一致。 [原版選單](../../../app/client/src/view/scene/edit/SelectArea.as#L135) · [逐步對照](/mnt/project-files/shop-quantity/deck-filter-flash-vs-new.png)
 - **商店數量欄。** 人物卡確認窗的收合數量欄仍為舞台 `(415,280)`、35×18，套用明朝字形、灰底和原版暗紅焦點外框。鍵盤選到 2 會更新預計餘額，按 No 收回確認窗並將焦點交回購買鍵。展開選單改為原版 `AmountSelectComboBox` 的樣式：在欄位下方展開、寬 50（`dropdownWidth`）、每列 22 px 最多五列，選取列為 `#ff7f7f`，右側是 16 px 的 Halo 捲軸，以整列為單位捲動，重新展開時從選取值的上一列開始。與 Flash 畫面逐像素對照，外框、列高、捲軸按鈕與滑塊位置一致。數字與確認窗文字的字重仍有差異（Ruffle 不畫裝置字粗體）。 [展開選單對照](/mnt/project-files/shop-quantity/flash-vs-new.png) [原版與新版焦點](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
+- **下拉選單拖曳。** 商店數量與牌組角色篩選共用的 Halo 捲軸可抓住滑塊拖曳，滑鼠移出清單仍能捲至首末列。內容依原版按整列更新，拖曳過程維持原報價，點選列才更改選項。Chromium 用正式元件與樣式，在 0.75 倍與 1.25 倍縮放驗證。 [Node 回歸測試](../../../tools/legacy-web/check_lobby_shop_ui.mjs) · [縮放與滑鼠驗收](/workspace/shared/unlight-web-port/parity-continuation/halo-select-thumb/browser-proof.json)
 
 ### 武器與事件卡裝卸
 
