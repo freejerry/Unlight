@@ -559,6 +559,10 @@
       "file": "match-device.woff",
       "sha256": "9647cf7fcc5208be016d5fc0e603ac8680b989026400fb5bf7837766b62e8adb"
     },
+    "chat": {
+      "file": "match-chat-device.woff",
+      "sha256": "c773f7bd2856793718366b887034ccff6d23f5fa1fe1bc371c3a454925920448"
+    },
     "bradley": {
       "url": "/source-login/fonts/bradley-gratis.ttf",
       "sha256": "fd3f93f469227f2c796f60cf9984baa351f5ed13e1e7d86dedae0241efa83520"
@@ -1914,6 +1918,18 @@
         "over",
         "down"
       ]
+    },
+    "match-chat-device.woff": {
+      "file": "match-chat-device.woff",
+      "sha256": "c773f7bd2856793718366b887034ccff6d23f5fa1fe1bc371c3a454925920448",
+      "source": "res/data/cwming.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 26775
     }
   },
   "channel": {

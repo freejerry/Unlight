@@ -15,7 +15,10 @@ https://github.com/UnlightCloud/shell/blob/4e7b49ea6e0dd3bf78275cc3977fe8be8ae75
 
 Both fonts' embedded notices permit redistribution and modification under the
 GNU General Public License version 2 or any later version. The WOFF files
-retain the source notices. The subset build script is at
+retain the source notices. The Match chat package at
+../match-art/match-chat-device.woff repackages the full cwming.ttf in WOFF
+without changing its glyph outlines or character map. Its build script is at
+../../tools/legacy-web/extract_match_art.py. The card subset build script is at
 ../../tools/legacy-web/extract_character_card_art.py.
 
                     GNU GENERAL PUBLIC LICENSE

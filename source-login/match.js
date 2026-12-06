@@ -232,7 +232,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const roomTitle = get('#lobby-match-room-title');
   const chat = get('.match-chat');
   const chatMessage = get('#lobby-match-chat-message');
-  attachFlexTextWheel(chatMessage, 16, lifetime);
+  attachFlexTextWheel(chatMessage, Number.parseFloat(getComputedStyle(chatMessage).lineHeight), lifetime);
   const chatInput = get('#lobby-match-chat-input');
   const chatSend = get('#lobby-match-chat-send');
   const chatChannel = get('#lobby-match-chat-channel');

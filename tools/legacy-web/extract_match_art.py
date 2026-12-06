@@ -9,9 +9,10 @@ import re
 from subprocess import DEVNULL, run
 from tempfile import TemporaryDirectory
 
+from fontTools.ttLib import TTFont
 from PIL import Image
 
-from extract_character_card_art import DESCRIPTION_FONT_SHA, FONT_SHA, PROJECT, REVISION, checked_source, font_subset
+from extract_character_card_art import DESCRIPTION_FONT_SHA, FONT_REVISION, FONT_SHA, PROJECT, REVISION, checked_source, font_subset
 from extract_lobby_deck_art import DECK_CASE
 from extract_lobby_library_art import button_hit, button_records
 from extract_lobby_tutorial_art import BRADLEY_SHA, BRADLEY_URL
@@ -296,6 +297,18 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
         (output / file).write_bytes(content)
         files[file] = metadata
         fonts[key] = dict(file=file, sha256=metadata['sha256'])
+
+    # Chat can contain any characters from the original device font. Package its full glyph data.
+    file = 'match-chat-device.woff'
+    with TTFont(device, recalcTimestamp=False) as font:
+        font.flavor = 'woff'
+        font.save(output / file, reorderTables=False)
+        codepoints = len(font.getBestCmap())
+    fonts['chat'] = dict(file=file, sha256=sha256((output / file).read_bytes()).hexdigest())
+    files[file] = dict(**fonts['chat'], source='res/data/cwming.ttf',
+                       repository='https://github.com/UnlightCloud/shell', revision=FONT_REVISION,
+                       sourceSha256=DESCRIPTION_FONT_SHA, license='GPL-2.0-or-later',
+                       licenseFile='../card-art/FONT-LICENSE.txt', locale='zh-Hant', codepoints=codepoints)
 
     if sha256((PROJECT / BRADLEY_URL.lstrip('/')).read_bytes()).hexdigest() != BRADLEY_SHA:
         raise ValueError('Changed shared authored Match Hall title font')

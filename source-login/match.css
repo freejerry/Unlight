@@ -8,6 +8,11 @@
   src: url('./match-art/match-device.woff') format('woff');
 }
 
+@font-face {
+  font-family: 'Unlight Match Chat';
+  src: url('./match-art/match-chat-device.woff') format('woff');
+}
+
 #lobby-match {
   position: absolute;
   inset: 0;
@@ -139,6 +144,7 @@
   content: '';
 }
 
+.match-chat[data-connected='true'] > #lobby-match-chat-message,
 .match-chat :is(.match-chat-channel, .match-chat-input, #lobby-match-chat-send, .match-chat-channel-options) {
   pointer-events: auto;
 }
@@ -179,7 +185,7 @@
   text-align: center;
 }
 
-/* GameLobbyChatArea: white Arial 12px, leading 2, textIndent 1, in the 357x141 box at (7,468). */
+/* GameLobbyChatArea resolves to cwTeX Ming in the fixed TCN player. Its 12 px text advances by 14 px. */
 #lobby-match-chat-message {
   top: 468px;
   left: 7px;
@@ -187,10 +193,10 @@
   width: 357px;
   height: 141px;
   margin: 0;
-  padding: 2px 2px 2px 3px;
+  padding: 1px 2px 2px 3px;
   overflow: auto;
   color: #fff;
-  font: 12px/16px Arial, 'Unlight Match Device', var(--interface-font, serif);
+  font: 12px/14px 'Unlight Match Chat', var(--interface-font, serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
