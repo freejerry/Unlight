@@ -268,9 +268,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatWindow = get('.raid-chat-window');
   const chatArea = get('.raid-chat-area');
   const chatBoxes = [...view.querySelectorAll('.raid-chat-box')];
-  // The fixed 363 × 130 Raid TextArea shows six complete log rows and one trailing blank row.
+  // The fixed 363 × 130 TCN TextArea shows nine 14 px lines with a bottom gutter.
   const chatScrolls = chatBoxes.map(box => mountFlexScrollBar(box.querySelector('.raid-chat-scroll'), box.querySelector('.raid-chat-log'), {
-    line: 18, arrowHeight: 16, minimumThumb: 16, pageRows: 6, signal: lifetime,
+    line: 14, arrowHeight: 16, minimumThumb: 16, pageRows: 9, signal: lifetime,
   }));
   const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
   // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.

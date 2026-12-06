@@ -475,14 +475,13 @@
   inset: 0 0 28px;
   overflow: hidden auto;
   box-sizing: border-box;
-  padding: 2px 3px;
+  padding: 1px 3px 3px;
   color: #fff;
-  font: 12px/18px Arial, var(--interface-font);
+  /* RaidChatArea uses the same fixed cwTeX Ming device font as the Match chat. */
+  font: 12px/14px 'Unlight Match Chat', var(--interface-font);
   outline: none;
   user-select: text;
 }
-/* RaidLogTextArea ends every line with a line break, so the newest line sits one row above the bottom. */
-#lobby-raid .raid-chat-log:not(:empty)::after { content: ''; display: block; height: 18px; }
 /* RaidChatScrollBar: Halo's 16 px arrows and thumb with the original scale-9 insets. */
 #lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log { right: 16px; scrollbar-width: none; }
 #lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log::-webkit-scrollbar { display: none; }
