@@ -201,14 +201,14 @@ def add_continue_previews(segments, display):
     defense_segments = LANES['defense'][1]
     defense_stops = [stop for stop in defense_segments if stop not in ACTIONS]
     defense_gates = {stop for stop in defense_segments if stop in ACTIONS}
-    attack_segments = [stop for stop in LANES['attack'][1] if stop <= ATTACK_CONFIRM_STOP]
+    attack_segments = LANES['attack'][1]
     attack_stops = [stop for stop in attack_segments if stop not in ACTIONS]
     attack_gates = {stop for stop in attack_segments if stop in ACTIONS}
     branches = (
         ('intro', LANES['intro'][1][:-1], MENU_STOP, 'continue-preview'),
         ('draw', LANES['draw'][1], LANES['draw'][1][-1], 'draw-continue-preview'),
         ('movement', move_stops, move_segments[-1], 'draw-continue-preview'),
-        ('attack', attack_stops, ATTACK_CONFIRM_STOP, 'draw-continue-preview'),
+        ('attack', attack_stops, attack_segments[-1], 'draw-continue-preview'),
         ('defense', defense_stops, defense_segments[-1], 'draw-continue-preview'),
     )
     for lane, stops, end, button in branches:

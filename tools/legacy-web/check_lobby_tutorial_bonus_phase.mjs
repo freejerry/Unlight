@@ -603,7 +603,7 @@ test('Battle Move switches between outlined pagers and the original action gates
   run.controller.abort();
 });
 
-test('Battle Attack shows its opening and second-card controls at the authored times', async () => {
+test('Battle Attack uses the authored card gates and page controls', async () => {
   const topic = 'topic-2.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + topic, sourceRoot), 'utf8'));
   const run = await mount({ film, topic });
@@ -674,6 +674,31 @@ test('Battle Attack shows its opening and second-card controls at the authored t
   await tick();
   assert.equal(run.frame(), 1112);
   assert.equal(confirm.hidden, true);
+
+  const { button: back } = run.choice('return');
+  assert.equal(outline.events.click, undefined);
+  for (const stop of [1165, 1202, 1253, 1280, 1304, 1368, 1434, 1458, 1479]) {
+    const first = run.frame();
+    if (stop === 1253) {
+      await run.stopAt(first, (1227 - first) * 1000 / 24 + .1);
+      assert.equal(outline.hidden, true);
+      assert.equal(next.hidden, true);
+      await run.advance();
+      assert.equal(run.frame(), first);
+    }
+    await run.stopAt(first, (stop - 1 - first) * 1000 / 24 + .1);
+    assert.equal(outline.hidden, false);
+    assert.equal(next.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), first);
+    await run.stopAt(stop);
+    assert.equal(outline.hidden, true);
+    assert.equal(next.style.clipPath, outline.style.clipPath);
+    assert.equal(next.style.cursor, 'pointer');
+    assert.equal(back.hidden, false);
+    await run.advance();
+  }
+  await run.stopAt(81);
   run.controller.abort();
 });
 
