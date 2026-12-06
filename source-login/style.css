@@ -195,13 +195,68 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login[data-server-state="0"] .login-body {
   max-block-size: 184px;
+  margin-inline-end: 16px;
   padding-block-start: 24px;
-  overflow-y: auto;
-  color-scheme: light;
+  padding-inline-end: 8px;
+  overflow: hidden;
   background: linear-gradient(#fff, #fff) 10px 24px / calc(100% - 15px) calc(100% - 29px) no-repeat local;
 }
 
 #login[data-mode="register"][data-server-state="0"] .login-body { max-block-size: 269px; }
+
+#login-maintenance-scrollbar {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 16px;
+  user-select: none;
+  background:
+    linear-gradient(#b5b5b5, #5c5c5c) left / 1px 100% no-repeat,
+    linear-gradient(#b5b5b5, #5c5c5c) right / 1px 100% no-repeat,
+    linear-gradient(90deg, #999, #e7e7e7);
+}
+
+#login-maintenance-scrollbar > span {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-color: #b5b5b5 #999 #8a8a8a;
+  background: linear-gradient(#fff 12%, #ebebeb 85%);
+}
+
+#login-maintenance-scrollbar > span:hover { background: linear-gradient(#fff, #dadada); }
+#login-maintenance-scrollbar > span:active { background: linear-gradient(#d1d1d1, #eee); }
+
+#login-maintenance-scrollbar .flex-scrollbar-thumb {
+  inset-inline-start: 1px;
+  width: 14px;
+  border-color: #b7b7b7 #aaa #777;
+  box-shadow: inset -1px 0 1px #aaa, 1px 1px 2px #8a8a8a;
+  background: linear-gradient(#fff, #ebebeb 92%);
+}
+
+#login-maintenance-scrollbar .flex-scrollbar-thumb::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 6px;
+  height: 9px;
+  background: repeating-linear-gradient(#aaa 0 1px, #fff 1px 2px, transparent 2px 3px);
+  transform: translate(-50%, -50%);
+  content: "";
+}
+
+#login-maintenance-scrollbar :is(.flex-scrollbar-up, .flex-scrollbar-down)::after {
+  position: absolute;
+  inset: 5px auto auto 4px;
+  border: solid transparent;
+  border-width: 0 3px 4px;
+  border-bottom-color: #111;
+  content: "";
+}
+
+#login-maintenance-scrollbar .flex-scrollbar-down::after { transform: rotate(180deg); }
 
 #login-fields {
   display: grid;
@@ -295,7 +350,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #login-server-notice {
-  margin: 28px 0 0;
+  margin: 22px 0 0;
   padding-block-start: 4px;
   color: #fff;
   font-size: 16px;
@@ -715,6 +770,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 .attribution a { color: inherit; text-underline-offset: .15em; }
 
+#login[data-server-state="0"] #login-status[data-state="working"],
 .sr-only {
   position: absolute;
   inline-size: 1px;

@@ -5,7 +5,7 @@ import { pageZoom } from './stage-zoom.js';
 // natively with its own scrollbar hidden and the wheel moves it by TextField lines; `bar` is a positioned element
 // as tall as the area.
 export function mountFlexScrollBar(bar, root, {
-  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0,
+  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0, container = false,
   retainDraggedOffset = false, repeatDelay = 80, repeatInterval = 80, repeatTrack = false, signal,
 } = {}) {
   bar.hidden = true;
@@ -21,6 +21,7 @@ export function mountFlexScrollBar(bar, root, {
   let draggedOffset;
   let draggedScroll;
   let draggedRange;
+  const viewportHeight = () => container ? bar.offsetHeight : root.clientHeight;
   const sync = () => {
     const range = root.scrollHeight - root.clientHeight;
     const needed = range > 1;
@@ -33,8 +34,9 @@ export function mountFlexScrollBar(bar, root, {
       return;
     }
     const track = bar.offsetHeight - 2 * arrowHeight;
-    // TextArea.adjustScrollBars supplies visible rows and the scrollable remainder, including wrapped rows.
-    const fraction = pageRows ? pageRows / (pageRows + Math.round(range / line)) : root.clientHeight / root.scrollHeight;
+    // TextArea supplies wrapped rows. A Flex Container supplies the full viewable panel in pixels.
+    const viewport = viewportHeight();
+    const fraction = pageRows ? pageRows / (pageRows + Math.round(range / line)) : viewport / (viewport + range);
     const size = Math.max(minimumThumb, Math.round(fraction * track));
     thumb.style.height = `${size}px`;
     if (root.scrollTop !== draggedScroll || range !== draggedRange) draggedOffset = undefined;
@@ -96,7 +98,7 @@ export function mountFlexScrollBar(bar, root, {
     thumb.addEventListener('pointercancel', end, { signal });
   }, { signal });
   const pageScroll = direction => {
-    const page = pageRows ? pageRows * line : root.clientHeight - line;
+    const page = pageRows ? pageRows * line : container ? viewportHeight() : root.clientHeight - line;
     root.scrollTop += direction * page;
   };
   if (repeatTrack) {
@@ -156,8 +158,20 @@ export function mountFlexScrollBar(bar, root, {
       pageScroll(event.offsetY / pageZoom(bar) < thumb.offsetTop ? -1 : 1);
     }, { signal });
   }
-  attachFlexTextWheel(root, line, signal);
-  if (pageRows) attachFlexTextWheel(root, line, signal, bar);
+  if (container) {
+    // Ruffle's AVM2 MouseEvent.delta is signed lines, with 100 DOM pixels per line.
+    bar.parentElement.addEventListener('wheel', event => {
+      if (bar.hidden || !event.deltaY || event.deltaMode > 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = Math.trunc(-event.deltaY / (event.deltaMode === 0 ? 100 : 1));
+      const direction = delta <= 0 ? 1 : -1;
+      root.scrollTop += 3 * Math.max(Math.abs(delta), line) * direction;
+    }, { passive: false, signal });
+  } else {
+    attachFlexTextWheel(root, line, signal);
+    if (pageRows) attachFlexTextWheel(root, line, signal, bar);
+  }
   root.addEventListener('scroll', sync, { passive: true, signal });
   const changes = new MutationObserver(() => {
     // A text or tab change recalculates the thumb from the scroll position.
@@ -165,7 +179,7 @@ export function mountFlexScrollBar(bar, root, {
     // The narrower wrap can add lines; keep the newest line in view, as LogTextArea.update does.
     const before = bar.hidden;
     sync();
-    if (before !== bar.hidden) { root.scrollTop = root.scrollHeight; sync(); }
+    if (!container && before !== bar.hidden) { root.scrollTop = root.scrollHeight; sync(); }
   });
   changes.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tab', 'hidden'] });
   const size = retainDraggedOffset ? new ResizeObserver(sync) : null;

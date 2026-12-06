@@ -1,6 +1,7 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { mountLobby, playLobbyExit } from './lobby.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
@@ -40,6 +41,11 @@ const confirmation = document.querySelector('#confirm-password');
 const email = document.querySelector('#email');
 const status = document.querySelector('#login-status');
 const serverNotice = document.querySelector('#login-server-notice');
+const loginScroll = document.querySelector('.login-body');
+mountFlexScrollBar(document.querySelector('#login-maintenance-scrollbar'), loginScroll, {
+  line: 5, arrowHeight: 16, minimumThumb: 10, container: true,
+  retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, repeatTrack: true,
+});
 const titleServerState = fetch('/public/config.xml', { cache: 'no-store', signal: AbortSignal.timeout(3500) })
   .then(async response => {
     if (!response.ok) return '1';

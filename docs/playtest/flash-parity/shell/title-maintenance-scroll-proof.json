@@ -1,0 +1,721 @@
+{
+  "base": "f78fc7e15518f85752d464196f0819a7ec09681c",
+  "patchSha256": "f8c90be368b809fdb2336560e97325b0bdf4bc79dfce41f8bacd101735ac524e",
+  "ruby": "015d92e4493f81a8e7975f60f7473e156322187b",
+  "flashSwfSha256": "c7f27da0cdc36596d30eed11df5a40727d7abbcc8a13b8394cb8d7636e059f9a",
+  "ruffle": "cd4cb8f45f144d5a9209f496ee09b60ad136b5b3",
+  "chromium": "156.0.8078.79",
+  "stage": [
+    780,
+    680
+  ],
+  "dpr": 1,
+  "loginGeometry": {
+    "rail": [
+      704,
+      20,
+      16,
+      215
+    ],
+    "arrowHeight": 16,
+    "trackHeight": 183,
+    "initialThumbHeight": 164,
+    "range": 25,
+    "registerRailHeight": 300,
+    "registerRange": 4
+  },
+  "heldRubyFailures": {
+    "login": "0000000200030a",
+    "register": "000000060000000000010a"
+  },
+  "original": {
+    "mode": "flash",
+    "state": 0,
+    "wire": [
+      [
+        "CS",
+        1
+      ],
+      [
+        "SC",
+        3
+      ]
+    ],
+    "events": [
+      {
+        "action": "wheel-320",
+        "position": 15,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-back",
+        "position": 0,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-small",
+        "position": 15,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-back-small",
+        "position": 25,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-title",
+        "position": 25,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-back-title",
+        "position": 10,
+        "measurement": 0.0
+      },
+      {
+        "action": "one-down-arrow",
+        "position": 15,
+        "measurement": 0.0
+      },
+      {
+        "action": "one-up-arrow",
+        "position": 10,
+        "measurement": 0.0
+      },
+      {
+        "action": "thumb-10",
+        "position": 24,
+        "measurement": 0.0
+      },
+      {
+        "action": "thumb-top",
+        "position": 0,
+        "measurement": 0.0
+      },
+      {
+        "action": "track-below",
+        "position": 25,
+        "measurement": 0.0
+      },
+      {
+        "action": "track-above",
+        "position": 0,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-large",
+        "position": 25,
+        "measurement": 0.0
+      },
+      {
+        "action": "wheel-back-large",
+        "position": 0,
+        "measurement": 0.0
+      }
+    ],
+    "domWheels": [
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1,
+        0,
+        -120
+      ],
+      [
+        -1,
+        0,
+        120
+      ],
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1600,
+        0,
+        -120
+      ],
+      [
+        -1600,
+        0,
+        120
+      ]
+    ],
+    "sounds": []
+  },
+  "previousNative": {
+    "mode": "native",
+    "state": 0,
+    "wire": [
+      [
+        "CS",
+        1
+      ],
+      [
+        "SC",
+        3
+      ]
+    ],
+    "events": [
+      {
+        "action": "wheel-320",
+        "position": 31,
+        "measurement": {
+          "scroll": 31,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-back",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-small",
+        "position": 1,
+        "measurement": {
+          "scroll": 1,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-back-small",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-title",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-back-title",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "one-down-arrow",
+        "position": 31,
+        "measurement": {
+          "scroll": 31,
+          "range": 31
+        }
+      },
+      {
+        "action": "one-up-arrow",
+        "position": 31,
+        "measurement": {
+          "scroll": 31,
+          "range": 31
+        }
+      },
+      {
+        "action": "thumb-10",
+        "position": 31,
+        "measurement": {
+          "scroll": 31,
+          "range": 31
+        }
+      },
+      {
+        "action": "thumb-top",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "track-below",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "track-above",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-large",
+        "position": 31,
+        "measurement": {
+          "scroll": 31,
+          "range": 31
+        }
+      },
+      {
+        "action": "wheel-back-large",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 31
+        }
+      }
+    ],
+    "domWheels": [
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1,
+        0,
+        -120
+      ],
+      [
+        -1,
+        0,
+        120
+      ],
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1600,
+        0,
+        -120
+      ],
+      [
+        -1600,
+        0,
+        120
+      ]
+    ],
+    "sounds": [
+      "ulse01",
+      "ulse01"
+    ]
+  },
+  "fixedNative": {
+    "mode": "native",
+    "state": 0,
+    "wire": [
+      [
+        "CS",
+        1
+      ],
+      [
+        "SC",
+        3
+      ]
+    ],
+    "events": [
+      {
+        "action": "wheel-320",
+        "position": 15,
+        "measurement": {
+          "scroll": 15,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-back",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-small",
+        "position": 15,
+        "measurement": {
+          "scroll": 15,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-back-small",
+        "position": 25,
+        "measurement": {
+          "scroll": 25,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-title",
+        "position": 25,
+        "measurement": {
+          "scroll": 25,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-back-title",
+        "position": 10,
+        "measurement": {
+          "scroll": 10,
+          "range": 25
+        }
+      },
+      {
+        "action": "one-down-arrow",
+        "position": 15,
+        "measurement": {
+          "scroll": 15,
+          "range": 25
+        }
+      },
+      {
+        "action": "one-up-arrow",
+        "position": 10,
+        "measurement": {
+          "scroll": 10,
+          "range": 25
+        }
+      },
+      {
+        "action": "thumb-10",
+        "position": 24,
+        "measurement": {
+          "scroll": 24,
+          "range": 25
+        }
+      },
+      {
+        "action": "thumb-top",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 25
+        }
+      },
+      {
+        "action": "track-below",
+        "position": 25,
+        "measurement": {
+          "scroll": 25,
+          "range": 25
+        }
+      },
+      {
+        "action": "track-above",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-large",
+        "position": 25,
+        "measurement": {
+          "scroll": 25,
+          "range": 25
+        }
+      },
+      {
+        "action": "wheel-back-large",
+        "position": 0,
+        "measurement": {
+          "scroll": 0,
+          "range": 25
+        }
+      }
+    ],
+    "domWheels": [
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1,
+        0,
+        -120
+      ],
+      [
+        -1,
+        0,
+        120
+      ],
+      [
+        320,
+        0,
+        -120
+      ],
+      [
+        -320,
+        0,
+        120
+      ],
+      [
+        1600,
+        0,
+        -120
+      ],
+      [
+        -1600,
+        0,
+        120
+      ]
+    ],
+    "sounds": [
+      "ulse01",
+      "ulse01"
+    ]
+  },
+  "registerToMaintenance": {
+    "original": {
+      "mode": "flash",
+      "state": 0,
+      "wire": [
+        [
+          "CS",
+          5
+        ],
+        [
+          "SC",
+          0
+        ]
+      ],
+      "events": [
+        {
+          "action": "wheel-320",
+          "position": 4,
+          "measurement": 0.0
+        },
+        {
+          "action": "wheel-large",
+          "position": 4,
+          "measurement": 0.0
+        },
+        {
+          "action": "wheel-back-large",
+          "position": 0,
+          "measurement": 0.0
+        },
+        {
+          "action": "arrow",
+          "position": 4,
+          "measurement": 0.0
+        }
+      ],
+      "domWheels": [
+        [
+          320,
+          0,
+          -120
+        ],
+        [
+          1600,
+          0,
+          -120
+        ],
+        [
+          -1600,
+          0,
+          120
+        ]
+      ],
+      "sounds": []
+    },
+    "native": {
+      "mode": "native",
+      "state": 0,
+      "wire": [
+        [
+          "CS",
+          5
+        ],
+        [
+          "SC",
+          0
+        ]
+      ],
+      "events": [
+        {
+          "action": "wheel-320",
+          "position": 4,
+          "measurement": {
+            "scroll": 4,
+            "range": 4
+          }
+        },
+        {
+          "action": "wheel-large",
+          "position": 4,
+          "measurement": {
+            "scroll": 4,
+            "range": 4
+          }
+        },
+        {
+          "action": "wheel-back-large",
+          "position": 0,
+          "measurement": {
+            "scroll": 0,
+            "range": 4
+          }
+        },
+        {
+          "action": "arrow",
+          "position": 4,
+          "measurement": {
+            "scroll": 4,
+            "range": 4
+          }
+        }
+      ],
+      "domWheels": [
+        [
+          320,
+          0,
+          -120
+        ],
+        [
+          1600,
+          0,
+          -120
+        ],
+        [
+          -1600,
+          0,
+          120
+        ]
+      ],
+      "sounds": [
+        "ulse01"
+      ]
+    }
+  },
+  "nativeUnaffectedTitles": [
+    {
+      "mode": "native",
+      "state": 1,
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "events": [],
+      "domWheels": [],
+      "sounds": [
+        "ulse01"
+      ]
+    },
+    {
+      "mode": "native",
+      "state": 2,
+      "wire": [
+        [
+          "CS",
+          1
+        ],
+        [
+          "SC",
+          3
+        ]
+      ],
+      "events": [],
+      "domWheels": [],
+      "sounds": [
+        "ulse01"
+      ]
+    }
+  ],
+  "source": [
+    "Adobe Flex 3.6 mx/core/Container.as:1678,4427-4429,4984-5010",
+    "Adobe Flex 3.6 mx/controls/scrollClasses/ScrollBar.as:1161-1189,1208-1245,1384-1420",
+    "Adobe Flex 3.6 framework/defaults.css:79-80",
+    "https://github.com/ruffle-rs/ruffle/blob/cd4cb8f45f144d5a9209f496ee09b60ad136b5b3/web/src/lib.rs#L731-L738",
+    "https://github.com/ruffle-rs/ruffle/blob/cd4cb8f45f144d5a9209f496ee09b60ad136b5b3/core/src/events.rs#L60-L69",
+    "https://github.com/ruffle-rs/ruffle/blob/cd4cb8f45f144d5a9209f496ee09b60ad136b5b3/core/src/display_object/interactive.rs#L516-L525"
+  ],
+  "inputPoints": {
+    "bodyWheel": [
+      679,
+      169
+    ],
+    "titleWheel": [
+      680,
+      29
+    ],
+    "arrowDown": [
+      712,
+      226
+    ],
+    "arrowUp": [
+      712,
+      27
+    ],
+    "thumbDownStart": [
+      712,
+      102
+    ],
+    "thumbDownEnd": [
+      712,
+      112
+    ],
+    "trackBelow": [
+      712,
+      210
+    ],
+    "trackAbove": [
+      712,
+      46
+    ]
+  },
+  "measurementNotes": [
+    "The exploratory native baseline clicked (712,194) for track-below before the true stock track point was measured at (712,210). Original and fixed track checks use the same latter coordinate.",
+    "Flash displacement is measured from exact RGB pixel matching of the unaffected input contents through vertical translation.",
+    "Native geometry and displacement are measured from the rendered panel, rail and input bounds. Rail is hidden in server states 1 and 2.",
+    "The maintenance scrollbar is an HTML/CSS rendition of Flex Halo. Button/input font raster and some Halo gradients/borders differ; no full-stage pixel-equality claim.",
+    "One disposable isolated account was registered by stock through the test UI before the duplicate registration case. Both paired duplicate attempts held the original record-already-exists SC0."
+  ]
+}
