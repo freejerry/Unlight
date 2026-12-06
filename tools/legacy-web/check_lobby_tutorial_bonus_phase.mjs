@@ -28,7 +28,8 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
   };
   class Node {
     constructor(type) {
-      Object.assign(this, { type, dataset: {}, style: {}, children: [], events: {}, ownerDocument: document });
+      Object.assign(this, { type, dataset: {}, children: [], events: {}, ownerDocument: document });
+      this.style = { setProperty(name, value) { this[name] = value; } };
     }
     set innerHTML(_) {
       this.refs = new Map(selectors.map(selector => [selector, new Node(selector)]));
@@ -1005,7 +1006,7 @@ test('Duel Channel keeps the marker clock while the root moves it across a stop'
   run.controller.abort();
 });
 
-test('Duel Room carries both indicator clocks over frame 242 on that frame’s backdrop', async () => {
+test('Duel Room matches the page gates while carrying both indicator clocks through frame 242', async () => {
   const path = 'topic-11.json';
   const film = JSON.parse(await readFile(new URL('lobby-tutorial-art/' + path, sourceRoot), 'utf8'));
   const run = await mount({ film, topic: path });
@@ -1016,9 +1017,25 @@ test('Duel Room carries both indicator clocks over frame 242 on that frame’s b
   await run.stopAt(149);
   run.choice('room').button.events.click({ detail: 1 });
   await tick();
-  await run.stopAt(233);
+  const { button: preview } = run.choice('room-page-preview');
+  const next = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+  assert.equal(preview.events.click, undefined);
+  const stopAtPage = async stop => {
+    const start = run.frame();
+    await run.stopAt(start, (stop - 1 - start) * 1000 / 24 + .1);
+    assert.equal(preview.hidden, false);
+    assert.equal(next.hidden, true);
+    await run.advance();
+    assert.equal(run.frame(), start);
+    await run.stopAt(stop);
+    assert.equal(preview.hidden, true);
+    assert.equal(next.style.cursor, 'pointer');
+  };
+  await stopAtPage(233);
   await run.advance();
-  await run.stopAt(241);
+  await stopAtPage(241);
+  assert.equal(next.style.top, '1px');
+  assert.equal(next.style.clipPath, preview.style.clipPath);
   const indicator = depth => run.activeTracks().find(node => node.dataset.persistentDepth === depth);
   const carriedCue = () => run.host.firstElementChild.children.find(node => node.className === 'onboarding-tutorial-cue');
   const cue = carriedCue();
@@ -1051,8 +1068,17 @@ test('Duel Room carries both indicator clocks over frame 242 on that frame’s b
   assert.equal(carriedCue(), cue);
   await run.stopAt(242, 2 * 1000 / 24 + .1);
   assert.equal(carriedCue(), undefined);
-  await run.stopAt(274);
+  await stopAtPage(274);
   assert.ok(run.movie.children.find(node => node.className === 'onboarding-tutorial-cue'));
+  for (const frame of [284, 304, 317, 329, 338]) {
+    await run.advance();
+    await stopAtPage(frame);
+  }
+  assert.equal(next.style.top, '-1px');
+  assert.equal(next.style.left, '-1px');
+  assert.equal(next.style.clipPath, preview.style.clipPath);
+  await run.advance();
+  await run.stopAt(149);
   run.controller.abort();
 });
 

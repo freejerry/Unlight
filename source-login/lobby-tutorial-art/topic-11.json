@@ -280,6 +280,16 @@
           "y": 0
         }
       }
+    },
+    "room-page-preview": {
+      "hoverOnly": true,
+      "depth": 47,
+      "hit": [
+        0,
+        0,
+        760.1,
+        680
+      ]
     }
   },
   "prefetchChoices": true,
@@ -757,9 +767,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -767,7 +778,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 28
+      "cueDepth": 28,
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 232,
+          "toFrame": 232
+        }
+      ]
     },
     {
       "startFrame": 234,
@@ -792,9 +810,11 @@
         "hit": [
           0.0,
           1.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760.1 V 680 H 0 Z\")"
       },
       "cuePosition": [
         704.0,
@@ -839,7 +859,21 @@
           "depth": 20
         }
       ],
-      "cueThroughFrame": 243
+      "cueThroughFrame": 243,
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 240,
+          "toFrame": 240,
+          "hit": [
+            0.0,
+            1.0,
+            760.1,
+            680
+          ],
+          "clipPath": "path(\"M 0 0 H 760.1 V 680 H 0 Z\")"
+        }
+      ]
     },
     {
       "startFrame": 242,
@@ -864,9 +898,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -897,6 +932,13 @@
           "y": 85,
           "depth": 16
         }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 273,
+          "toFrame": 273
+        }
       ]
     },
     {
@@ -922,9 +964,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -955,6 +998,13 @@
           "y": 85,
           "depth": 16
         }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 283,
+          "toFrame": 283
+        }
       ]
     },
     {
@@ -980,9 +1030,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1026,6 +1077,13 @@
           "y": 43,
           "depth": 20
         }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 303,
+          "toFrame": 303
+        }
       ]
     },
     {
@@ -1051,9 +1109,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1097,6 +1156,13 @@
           "y": 43,
           "depth": 20
         }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 316,
+          "toFrame": 316
+        }
       ]
     },
     {
@@ -1122,9 +1188,10 @@
         "hit": [
           0.0,
           0.0,
-          760,
+          760.1,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -1155,6 +1222,13 @@
           "y": 43,
           "depth": 20
         }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 328,
+          "toFrame": 328
+        }
       ]
     },
     {
@@ -1180,11 +1254,13 @@
         "hit": [
           -1.0,
           -1.0,
-          760,
+          760.1,
           680
         ],
         "targetFrame": 141,
-        "label": "返回對戰大廳教學選單"
+        "label": "返回對戰大廳教學選單",
+        "handCursor": true,
+        "clipPath": "path(\"M 0 0 H 760.1 V 680 H 0 Z\")"
       },
       "cuePosition": [
         708.0,
@@ -1215,6 +1291,20 @@
           "x": 21,
           "y": 43,
           "depth": 20
+        }
+      ],
+      "choices": [
+        {
+          "button": "room-page-preview",
+          "fromFrame": 337,
+          "toFrame": 337,
+          "hit": [
+            -1.0,
+            -1.0,
+            760.1,
+            680
+          ],
+          "clipPath": "path(\"M 0 0 H 760.1 V 680 H 0 Z\")"
         }
       ]
     },

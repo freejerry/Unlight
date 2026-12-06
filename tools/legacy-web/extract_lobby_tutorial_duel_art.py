@@ -187,6 +187,30 @@ def page_control(rows, stop):
     return result
 
 
+def add_room_page_previews(display, segments, buttons):
+    # Keep the original right edge's last two twip samples inside the Web hit rectangle.
+    hit = [0, 0, MOVIE_STAGE[0] + 0.1, MOVIE_STAGE[1]]
+    buttons['room-page-preview'] = dict(hoverOnly=True, depth=CONTINUE_DEPTH, hit=hit)
+    for segment in segments:
+        if not LABELS['room'] <= segment['startFrame'] < LABELS['quick']:
+            continue
+        stop = segment['stopFrame']
+        first = stop - 1
+        preview = display[first].get(CONTINUE_DEPTH)
+        if not preview or preview['placed'] != first or preview != display[stop].get(CONTINUE_DEPTH):
+            raise ValueError(f'Unexpected original Duel Room pager preview at frame {first}')
+        control = segment['control']
+        control['hit'] = [*control['hit'][:2], *hit[2:]]
+        control['handCursor'] = True
+        choice = dict(button='room-page-preview', fromFrame=first, toFrame=first)
+        if control['hit'] != hit:
+            # Keep translated fractional edges from snapping outside the authored rectangle.
+            clip = f'path("M 0 0 H {hit[2]} V {hit[3]} H 0 Z")'
+            control['clipPath'] = clip
+            choice.update(hit=control['hit'], clipPath=clip)
+        segment.setdefault('choices', []).append(choice)
+
+
 def persistent_holds(segments, files):
     # These two source placements retain their child instance and screen
     # coordinates over the intervening root motion and each successive stop.
@@ -398,6 +422,7 @@ def extract(source, ffdec, output, scratch):
     marker = carry_channel_marker(source, java, scratch, output, files, segments, records, raw_display)
     room = carry_room_indicators(source, java, scratch, output, files, segments, records, ends, raw_display)
     carry_room_cue(source, java, scratch, output, files, segments, records, raw_display, cue)
+    add_room_page_previews(raw_display, segments, buttons)
     manifest = dict(source=SOURCE, sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256,
                     stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE, frameCount=STOPS[-1],
                     labels=LABELS, startLabel='duel', nextButton=button, outerPositions=outer, cue=cue,
