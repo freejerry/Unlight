@@ -559,6 +559,7 @@
 - 原版 `AvatarStateScene` 在虛擬人物右側顯示五種加成圖示：EXP UP、GEM UP、AP CHG UP（AP 回復時間縮短）、QUEST UP（探索數增加）、SEARCH UP（探索時間縮短）。新前端已移植：圖示由 `avatar_state.swf` 重匯出，數值來自 Data 伺服器的角色資料（exp、gem、探索時間倍率與探索數上限）以及 Lobby 的即時更新（回復間隔 45、探索數 46、exp 47、gem 48、探索時間 49）。 [Flash 來源](../../../app/client/src/view/scene/common/AvatarStateScene.as) · [新前端](../../../source-login/avatar-state.js)
 - 位置與動態照原版：場景原點在舞台 (785,330)，圖示從右側畫面外滑入到 x−25（0.15 秒），失效的圖示滑出（0.2 秒），其餘依序以 32 px 間距排列（0.1 秒）。滑鼠移上圖示時，說明從右向左滑出（寬度 80 或 110 px）。牌組與圖書館（原版 EDIT 類型）不顯示。
 - 實跑（隔離原版 Ruby，`check_lobby_parts.py`）：啟用 30 天的魔女耳環後，AP CHG UP 圖示出現在舞台 (706,330)，與 Flash 畫面的位置一致，說明為「縮短AP回復時間10分鐘」。原版 110 px 寬的說明框放不下這一行，最後一個字換行後被 20 px 的高度裁掉，新前端照同樣的寬高處理。Ruffle 缺中文字形，說明文字的逐像素外觀沒有 Flash 畫面可對照。
+- 妖艷的耳環 III（#331）與聖誕老人的鬍鬚（#200）可同時裝備。Ruby 與 Rust 固定時鐘測例先將 AP 回復間隔縮至 600 秒，第 600 秒加裝鬍鬚後改為 300 秒，當次由 2/5 回復至 4/5，再更新下一次回復期限。替換同槽耳環會保留鬍鬚，限時耳環到期後重登，間隔為 1,500 秒。12 筆 Lobby 操作、4 次 Data 登入及 SQLite 快照一致。 [部件疊加、到期與回復證據](/workspace/shared/unlight-web-port/parity-continuation/lobby-ap-recovery-accessories/README.md)
 
 ## 牌組的裝備卡類型（EQUIP）
 
