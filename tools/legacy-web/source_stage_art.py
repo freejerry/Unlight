@@ -1,5 +1,8 @@
 """Read the original static bitmaps from the pinned source client assets."""
 
+import argparse
+from hashlib import sha256
+from pathlib import Path
 from struct import pack, unpack_from
 from zlib import compress, crc32, decompress
 
@@ -148,3 +151,22 @@ def decode_starter_portrait(card_id, path):
         raise ValueError(f"Unknown starter character card {card_id}")
     bitmap_id, size = _STARTER_PORTRAITS[card_id]
     return indexed_png(path, size=size, bitmap_id=bitmap_id, with_alpha=True)
+
+def package_starter_icons(mirror, output):
+    output.mkdir(parents=True, exist_ok=True)
+    for part_id, (filename, digest) in starter_icon_sources.items():
+        source = mirror / filename
+        if sha256(source.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Unexpected original starter icon at {filename}")
+        data, content_type = decode_starter_icon(part_id, source)
+        suffix = ".jpg" if content_type == "image/jpeg" else ".png"
+        (output / f"{part_id}{suffix}").write_bytes(data)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Package the authored starter appearance icons.")
+    parser.add_argument("mirror", type=Path, help="The original asset mirror with public/ and data/")
+    repository = Path(__file__).resolve().parents[2]
+    parser.add_argument("--out", type=Path, default=repository / "source-login/assets/starter-parts")
+    args = parser.parse_args()
+    package_starter_icons(args.mirror, args.out)

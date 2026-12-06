@@ -1159,10 +1159,10 @@ def create_app(
             for target, (filename, digest, decode, content_type) in SOURCE_SCENE_ART.items():
                 if path := pinned_native_asset(assets, filename, digest):
                     app.router.add_get(f"/source-login/assets/{target}", serve_bytes(decode(path), content_type))
-            for part_id, (filename, digest) in source_stage_art.starter_icon_sources.items():
-                if path := pinned_native_asset(assets, filename, digest):
-                    body, content_type = source_stage_art.decode_starter_icon(part_id, path)
-                    app.router.add_get(f"/source-login/assets/starter-parts/{part_id}", serve_bytes(body, content_type))
+            starter_parts = SOURCE_LOGIN_ROOT / "assets/starter-parts"
+            for icon in sorted(starter_parts.glob("*")):
+                if icon.suffix in (".jpg", ".png"):
+                    app.router.add_get(f"/source-login/assets/starter-parts/{icon.stem}", serve_file(icon))
             if path := pinned_native_asset(assets, *source_stage_art.starter_portrait_source):
                 for card_id in source_stage_art.starter_portrait_ids:
                     body = source_stage_art.decode_starter_portrait(card_id, path)
@@ -1407,28 +1407,13 @@ def create_app(
 
                 app.router.add_get("/source-login/card-illustration/{card_id}.png", source_card_illustration)
 
-            story_hashes = {}
+            story_art = SOURCE_LOGIN_ROOT / "lobby-story-art"
+            story_images = {}
             with suppress(OSError):
-                story_hashes = loads((SOURCE_LOGIN_ROOT / "lobby-story-art/illustration-sources.json").read_bytes())["files"]
-            if story_hashes:
-                from extract_lobby_story_images import read_illustration
-
-                @lru_cache(maxsize=32)
-                def story_illustration(filename):
-                    digest = story_hashes.get(filename)
-                    if not digest or Path(filename).name != filename or not filename.endswith(".swf"):
-                        return None
-                    path = pinned_native_asset(assets, f"public/image/story/{filename}", digest)
-                    return read_illustration(path) if path else None
-
-                async def source_story_illustration(request):
-                    artwork = await asyncio.to_thread(story_illustration, request.match_info["filename"])
-                    if artwork is None:
-                        raise web.HTTPNotFound()
-                    image, content_type = artwork
-                    return web.Response(body=image, content_type=content_type)
-
-                app.router.add_get("/source-login/story-image/{filename}", source_story_illustration)
+                story_images = loads((story_art / "illustration-sources.json").read_bytes()).get("images", {})
+            for filename, image in story_images.items():
+                path = story_art / "illustrations" / image["file"]
+                app.router.add_get(f"/source-login/story-image/{filename}", serve_file(path))
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
             app.router.add_get("/source-login/assets/panel_gene.png", serve_file(source_panel))

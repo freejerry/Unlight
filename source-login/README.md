@@ -10,7 +10,7 @@
 
 先依照 [Ruby 驗收環境](../tools/legacy-server/README.md) 啟動隔離服務，備妥一組測試帳號。以下範例以 Ruby 連接埠偏移 7800 為準。
 
-在倉庫根目錄執行並安裝 Rust 的 `wasm32-unknown-unknown` 目標。標題的原始 SWF、一般背景音樂和音效已隨倉庫提供。只檢查標題時可以省略 `--assets`；完整試玩仍需固定版素材鏡像的 `public` 及 `data`。 [原版素材鏡像](https://github.com/ni-light/Unlight-Images/tree/0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e)
+在倉庫根目錄執行並安裝 Rust 的 `wasm32-unknown-unknown` 目標。標題的原始 SWF、一般背景音樂和音效已隨倉庫提供。檢查標題、建角外觀與繁中圖書館故事時可省略 `--assets`。完整試玩仍需固定版素材鏡像的 `public` 及 `data`。 [原版素材鏡像](https://github.com/ni-light/Unlight-Images/tree/0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e)
 
 ```bash
 source modern/rust-env.sh

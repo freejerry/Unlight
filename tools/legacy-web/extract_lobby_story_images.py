@@ -42,10 +42,13 @@ def read_illustration(path):
     return None
 
 
-def pin_illustrations(mirror):
+def pin_illustrations(mirror, images=None):
     with STORIES.open(encoding="utf-8", newline="") as source:
         filenames = {row["image"] for row in DictReader(source) if row["image"]}
     files = {}
+    packed = {}
+    if images is not None:
+        images.mkdir(parents=True, exist_ok=True)
     for filename in sorted(filenames):
         if Path(filename).name != filename or not filename.endswith(".swf"):
             raise ValueError(f"Unexpected story filename {filename!r}")
@@ -60,17 +63,29 @@ def pin_illustrations(mirror):
         if (code not in (6, 20) or bitmap[:2] != b"\x01\x00" or shape != 2 or rectangle not in RECTANGLES
                 or placement != (26, PLACEMENT)):
             raise ValueError(f"Unexpected story bitmap placement in {filename}")
-        if not read_illustration(path):
+        image = read_illustration(path)
+        if not image:
             raise ValueError(f"No story artwork in {filename}")
         files[filename] = sha256(path.read_bytes()).hexdigest()
-    return {"catalogueSha256": sha256(STORIES.read_bytes()).hexdigest(), "files": files}
+        if images is not None:
+            data, content_type = image
+            suffix = ".jpg" if content_type == "image/jpeg" else ".png"
+            name = f"{path.stem}{suffix}"
+            (images / name).write_bytes(data)
+            packed[filename] = {"file": name, "sha256": sha256(data).hexdigest()}
+    manifest = {"catalogueSha256": sha256(STORIES.read_bytes()).hexdigest(), "files": files}
+    if images is not None:
+        manifest["images"] = packed
+    return manifest
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mirror", type=Path, help="The original asset mirror with public/ and data/")
     parser.add_argument("--out", type=Path, default=ART / "illustration-sources.json")
+    parser.add_argument("--images", type=Path, help="Output directory, defaulting to illustrations next to the manifest")
     args = parser.parse_args()
-    manifest = pin_illustrations(args.mirror)
+    images = args.images if args.images is not None else args.out.parent / "illustrations"
+    manifest = pin_illustrations(args.mirror, images)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(dumps(manifest, indent=2) + "\n", encoding="utf-8")
