@@ -134,6 +134,8 @@
 
 - 至寶的神藥 #39／#46 分別提高 1／5 點 AP 上限。固定時鐘下，Ruby 與 Rust 皆以 Lobby `SC18` 更新上限，再以 `SC28` 扣除選中的實體，當下 AP 與回復基準維持原值。#46 在回復截止當刻先把 5/5 改成 5/10，後續 `CS17` 才依舊基準回復至 6/10。已超上限的 55/5 用藥後維持 55/10；查詢更新回復基準時也維持 55。14 筆 Lobby 操作、6 次 Data 登入與 SQLite 快照一致。 [封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-ap-cap-medicines/README.md)
 
+- 青色淨化之炎 #40 清除勝敗和，保留 BP 及排名列。赤色 #41 將 BP 設為 1500，保留勝敗和，並更新既有排名列或新增缺少的排名列。兩種皆先回 `SC26`，再以 `SC28` 確認實體消耗。Ruby 與 Rust 的 10 筆 Lobby 操作、4 次 Data 登入及 SQLite 快照一致，涵蓋依相反次序使用、排名存在或缺少、再次使用及歷史對戰紀錄。 [封包、存檔與重跑方式](/workspace/shared/unlight-web-port/parity-continuation/lobby-purification-flames/README.md)
+
 - 神秘衣櫃（#37）即使配件欄已滿也能使用。Ruby 與 Rust 先以 Lobby `SC20` 增加容量 5 格，再以 `SC28` 扣除同一實體道具，原先的配件保留。新版從滿欄 6/6 實跑，整頁先確認並顯示「訊息／使用了神秘衣櫃」，大廳右下速查直接使用並維持開啟。重登仍顯示 6/16，剩餘的一件神秘衣櫃也保留。原版道具資料把 #37 歸於虛擬人物類，未指定任務副分類，因此任務道具窗不列它。 [原版道具分類](../../../app/server/data/csv/ja/AvatarItems.csv#L38) · [Ruby 與 Rust 的封包及存檔](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/README.md) · [兩個入口與重新登入的畫面](/workspace/shared/unlight-web-port/parity-continuation/lobby-mystery-wardrobe-parity/native-wardrobe-flow.jpg)
 
 ### 整頁配件的裝備、卸下與丟棄
