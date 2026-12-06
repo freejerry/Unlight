@@ -64,7 +64,7 @@ function useBody(inventoryId) {
 
 async function openScene(t, {
   itemId = 13, inventoryId = 81, start = false, twoDecks = false, route = false, worldMap = false,
-  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false, questCapacity = 5,
+  questFlag = 4, questClearNum, heartbeat = false, emptyQuestInventory = false, questCapacity = 5, replay,
 } = {}) {
   let quest;
   let pulse;
@@ -77,6 +77,7 @@ async function openScene(t, {
   const moonFixture = itemId === 33 || itemId === 34;
   let holdPong = false;
   let firstLandVisits = 0;
+  const remaining = replay?.steps.slice();
   const writes = [];
   const location = globalThis.location;
   const webSocket = globalThis.WebSocket;
@@ -106,14 +107,21 @@ async function openScene(t, {
       const body = Buffer.from(bytes.subarray(2, -1));
       if (writes.length) applySessionKey(body, KEY);
       writes.push(body.toString('hex'));
-      switch (body.readUInt16BE()) {
+      const opcode = body.readUInt16BE();
+      if (remaining && opcode > 3) {
+        const next = remaining.shift();
+        assert.equal(writes.at(-1), next?.[0]);
+        if (next[1].length) this.receive(...next[1]);
+        return;
+      }
+      switch (opcode) {
         case 0:
           assert.deepEqual(bytes, encodeCommand(0, [1]));
           this.receive(NEGOTIATION);
           break;
         case 1:
           assert.deepEqual(bytes, encodeCommand(1, ['yes, ok.', '7318'], KEY));
-          this.receive(CERTIFICATE, ACTION_COUNT,
+          this.receive(CERTIFICATE, replay?.actionCount ?? ACTION_COUNT,
             ...(emptyQuestInventory ? [] : [start || worldMap ? FOUND_Q32 : ACTIVE_Q32]),
             ...(twoDecks ? [SECOND_ACTIVE] : []), ...(itemId === 21 ? [OTHER_UNSTARTED_Q32] : []));
           break;
@@ -208,6 +216,7 @@ async function openScene(t, {
     avatar: { id: 1, energy: 4, energyMax: 5, gems: 142, questDecks: canStart ? [{ index: 1, name: deck.name }] : [] },
     questData: { rows, capacity: questCapacity, receivedAt: performance.now(), questFlag, questClearNum },
     avatarItemInventory: items, slotInventory: [], selectedDeck: canStart ? deck : otherDeck,
+    ...(replay ? { deckCollection: { binder: [], deck } } : {}),
     deckChoices: [deck, otherDeck],
   }, (callback) => { receiveLobby = callback; }, true, [], createAchievementRecords());
   t.after(async () => {
@@ -1218,4 +1227,173 @@ test('new EX pass definitions still require their own SC6 shape and physical SC1
       assert.equal(scene.canUseAvatarItem(inventoryId), false);
     });
   }
+});
+
+// Authored Japanese master Quest Lands and TCN Quest entries, map 101.
+const Q10001_POSITIONS = [
+  { slot: 1, id: 110, name: "★通往集落之路1", caption: "小矮人們的通道", stage: 2, nextMask: 7, enemyId: 101,
+    eventNo: 0, emptyTerrain: false, fixedCharacterTreasure: {"treasureId": 1001,"type": 1,"slotType": 1,"value": 1001}, nextSlots: [3,4,5] },
+  { slot: 3, id: 207, name: "☆寬廣高原1", caption: "蝙蝠揮舞翅膀的廣大高原", stage: 11, nextMask: 2, enemyId: 201,
+    eventNo: 0, emptyTerrain: false, fixedGrantTreasure: {"treasureId": 20001,"type": 2,"slotType": 2,"value": 1}, nextSlots: [7] },
+  { slot: 4, id: 407, name: "☆鬼火飛舞的湖畔1", caption: "人魂飄蕩的地方", stage: 3, nextMask: 2, enemyId: 401,
+    eventNo: 0, emptyTerrain: false, fixedGrantTreasure: {"treasureId": 20009,"type": 2,"slotType": 2,"value": 9}, nextSlots: [7] },
+  { slot: 5, id: 307, name: "☆月光下的泥潭1", caption: "住著老蛤蟆的泥潭", stage: 3, nextMask: 1, enemyId: 301,
+    eventNo: 0, emptyTerrain: false, fixedGrantTreasure: {"treasureId": 20001,"type": 2,"slotType": 2,"value": 1}, nextSlots: [8] },
+  { slot: 7, id: 210, name: "★寬廣高原1", caption: "蝙蝠揮舞翅膀的廣大高原", stage: 11, nextMask: 1, enemyId: 201,
+    eventNo: 0, emptyTerrain: false, fixedCharacterTreasure: {"treasureId": 1004,"type": 1,"slotType": 1,"value": 1004}, nextSlots: [11] },
+  { slot: 8, id: 310, name: "★月光下的泥潭1", caption: "住著老蛤蟆的泥潭", stage: 3, nextMask: 1, enemyId: 301,
+    eventNo: 0, emptyTerrain: false, fixedCharacterTreasure: {"treasureId": 1007,"type": 1,"slotType": 1,"value": 1007}, nextSlots: [11] },
+  { slot: 11, id: 507, name: "☆荒廢的土地1", caption: "廢墟化的土地", stage: 6, nextMask: 0, enemyId: 501,
+    eventNo: 0, emptyTerrain: false, fixedGrantTreasure: {"treasureId": 20009,"type": 2,"slotType": 2,"value": 9}, nextSlots: [] },
+];
+
+// Identical Quest bodies from Ruby and Rust, quest-ex-long-and-moon-pass-parity/land110-*.json.
+// SC63 test acknowledgements reproduce the separate hand rotations used by the browser before those recorded drops.
+const Q10001_LAND110 = [
+  ['00070000008e00000004', [
+    '00060000004d00002711000000000000006400000000016e',
+    '007f0000008e',
+  ]],
+  ['000c0000004d01', ['00110000004d0100002711']],
+  ['000d0000004d01', [
+    '00040000000300000000',
+    '00110000004d0200002711',
+  ]],
+  ['00100000004d0101', [
+    '008001',
+    '0025ffffffff000000034350550000000831302c32312c33310000000431303031000000000000000002000000000000',
+    '00283712120201',
+    '002400000002333a',
+  ]],
+  ['0016', [
+    '005c0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30',
+    '002b01',
+    '002c0000000c392c32322c34392c362c32370000001f05',
+    '002d0000000236320000000101',
+    '002e',
+  ]],
+  ['0017ff', ['003c01ff']],
+  ['002000000016000100', ['003f0100010000001600']],
+  ['0018000000160100', [
+    '0052010000000232320000000100000001',
+    '003d010100000016',
+  ]],
+  ['001a00000000', [
+    '004301',
+    '003d000000000000',
+    '004300',
+    '002f',
+    '004602',
+    '00240000000b343ae38182e381aae3819f',
+    '003001020000000232320000000566616c73650000000235330000000566616c7365ff010000',
+    '002400000003353a32',
+    '005201000000000000000000000000',
+    '005200000000000000000100000002',
+    '005201000000000000000100000000',
+    '003301',
+  ]],
+  ['001c0000001b0301', [
+    '005201000000023237000000010000000d',
+    '004101000000001b',
+  ]],
+  ['002000000031000100', ['003f0100010000003100']],
+  ['001c000000310100', [
+    '0052010000000532372c3439000000030000000f',
+    '0041010000000031',
+  ]],
+  ['002100000000', [
+    '004401',
+    '005200000000000000000000000002',
+    '0052010000000532372c3439000000030000000f',
+    '00340000000532372c34390000000a747275652c66616c736500000000000000000000',
+    '005200000000000000000000000002',
+    '0052010000000532372c3439000000030000000f',
+    '003500',
+    '0041000000000000',
+    '004500',
+    '00520000000001310000000100000003',
+    '0052010000000532372c3439000000030000000f',
+    '00360000000532372c34390000000a747275652c66616c736500000001310000000566616c73650000',
+    '002400000004373a3135',
+    '00370000000532372c34390000000a747275652c66616c736500000001310000000566616c73650000',
+    '0038010000001d352c342c342c312c312c352c322c302c342c322c342c302c322c332c3200000005342c312c35',
+    '0049000000000300',
+    '00610101',
+    '00610201',
+    '0029000000000b000000050000001400000064000000640000000b0000001900',
+    '000700000271',
+    '000a00000099',
+    '00130000004d00000002',
+    '00840000000000000000000000000000000000000000',
+    '00840000000000000000000000000000000000000000',
+    '000d00000031000003e9',
+    '00190100000001000003e9',
+    '00140102000000',
+  ]],
+  ['00100000004d0103', []],
+];
+
+test('EX Shadowland Q10001 credits the first fixed enemy card and opens the three authored branches', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    if (input === '/api/quest-catalog?id=10001') {
+      return Response.json({ quests: [{ id: 10001, mapId: 101, kind: 0, mapClearTarget: 99, positions: Q10001_POSITIONS }] });
+    }
+    if (input.startsWith('/api/quest-character-cards?')) {
+      return Response.json({ cards: [{ id: 10, hp: 15 }, { id: 21, hp: 7 }, { id: 31, hp: 7 }, { id: 1001, hp: 3 }] });
+    }
+    return new Response(null, { status: 404 });
+  });
+  const { session, scene, writes } = await openScene(t, {
+    itemId: 31, inventoryId: 142, worldMap: true, emptyQuestInventory: true,
+    replay: { actionCount: '0020000000cc', steps: Q10001_LAND110 },
+  });
+  const pass = await scene.useAvatarItem(142, { mapIndex: 4 });
+  assert.equal(pass.quest.questId, 10001);
+  await scene.acknowledge(77);
+  await scene.start(77);
+  const { encounter } = await scene.enterLand(1);
+  assert.deepEqual(encounter.opponentCardIds, [1001]);
+
+  await scene.readyBattle();
+  await scene.chooseMove(-1);
+  await scene.rotateMoveCard(22);
+  await scene.addMoveCard(22);
+  await scene.commitMove();
+  await scene.addBattleCard(27);
+  await scene.rotateBattleCard(49);
+  await scene.addBattleCard(49);
+  await scene.commitBattle();
+  await tick();
+
+  const { battle } = scene.snapshot.adventure;
+  assert.equal(battle.outcome.state, 'land-cleared');
+  assert.equal(battle.outcome.receipt.inventoryId, 77);
+  assert.deepEqual(battle.outcome.receipt.damage, [0, 0, 0]);
+  assert.deepEqual(battle.outcome.receipt.cards, [{ inventoryId: 49, cardId: 1001 }]);
+  assert.deepEqual(session.initialData.deckCollection.binder, [{ inventoryId: 49, cardId: 1001 }]);
+  assert.equal(session.initialData.avatar.exp, 625);
+  assert.equal(session.initialData.avatar.gems, 153);
+  assert.equal(scene.snapshot.energy, 3);
+  assert.equal(scene.snapshot.rows[0].status, 2);
+
+  await scene.returnFromBattle();
+  assert.equal(scene.snapshot.adventure.state, 'terrain-reward');
+  const { treasureId, type, slotType, value, card } = scene.snapshot.adventure.cardTreasure;
+  assert.deepEqual({ treasureId, type, slotType, value, card }, {
+    treasureId: 1001, type: 1, slotType: 1, value: 1001, card: { inventoryId: 49, cardId: 1001 },
+  });
+  assert.equal((await scene.confirmTerrainReward()).treasureId, 1001);
+  assert.equal(scene.snapshot.adventure.state, 'between-lands');
+  assert.deepEqual(scene.snapshot.adventure.nextLands.map(({ slot, id, enemyId, stage }) => [slot, id, enemyId, stage]), [
+    [3, 207, 201, 11], [4, 407, 401, 3], [5, 307, 301, 3],
+  ]);
+  await assert.rejects(scene.enterLand(7), { kind: 'quest-land-unavailable' });
+  // The first victory trace ends here. Verify the original button's request on the same peer without fabricating Land207's reply.
+  const controller = new AbortController();
+  const entering = assert.rejects(scene.enterLand(3, { signal: controller.signal }), { kind: 'quest-land-uncertain' });
+  await tick();
+  assert.equal(writes.at(-1), '00100000004d0103');
+  assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
+  controller.abort();
+  await entering;
 });
