@@ -162,13 +162,13 @@ TCN_FONT_SHA256 = "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecb
 TCN_FONT_URL = "/tcn-device-font.ttf"
 
 
-def native_asset_files(assets):
+def native_asset_files(assets, filenames=NATIVE_ASSETS):
     if assets is None:
         return {}
 
     assets = assets.resolve()
     files = {}
-    for kind, filename in NATIVE_ASSETS.items():
+    for kind, filename in filenames.items():
         path = (assets / filename).resolve()
         if not path.is_relative_to(assets) or not path.is_file():
             raise ValueError(f"--assets must contain a regular file at {filename}")
@@ -193,6 +193,13 @@ def pinned_native_asset(assets, filename, digest):
 
 def native_panel_skin(assets):
     return pinned_native_asset(assets, "data/image/panel_gene.png", PANEL_SKIN_SHA256)
+
+
+def packaged_source_asset(filename, digest):
+    path = SOURCE_LOGIN_ROOT / "assets" / filename
+    if not path.is_file() or sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"--source-login-wasm requires the original asset at source-login/assets/{filename}")
+    return path
 
 
 def validate_source_login_wasm(path):
@@ -1129,7 +1136,8 @@ def create_app(
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
 
         asset_urls = dict.fromkeys(NATIVE_ASSETS)
-        for kind, path in native_asset_files(assets).items():
+        diagnostic_assets = NATIVE_ASSETS if source_login_wasm is None else {"image": NATIVE_ASSETS["image"]}
+        for kind, path in native_asset_files(assets, diagnostic_assets).items():
             url = f"/public/{NATIVE_ASSETS[kind]}"
             asset_urls[kind] = url
             app.router.add_get(url, serve_file(path))
@@ -1138,21 +1146,16 @@ def create_app(
         if panel:
             app.router.add_get(PANEL_SKIN_URL, serve_file(panel))
         if source_login_wasm is not None:
-            source_panel = SOURCE_LOGIN_ROOT / "assets/panel_gene.png"
-            if (not source_panel.is_file()
-                    or sha256(source_panel.read_bytes()).hexdigest() != PANEL_SKIN_SHA256):
-                raise ValueError("--source-login-wasm requires the original panel at source-login/assets/panel_gene.png")
+            source_panel = packaged_source_asset("panel_gene.png", PANEL_SKIN_SHA256)
             bgm = f"public/{NATIVE_ASSETS['audio']}"
-            if pinned_native_asset(assets, bgm, SOURCE_LOGIN_BGM_SHA256) is None:
-                raise ValueError(f"--source-login-wasm requires the pinned {bgm} in the original --assets mirror")
-            for filename, digest in SOURCE_LOGIN_SOUND_EFFECTS.items():
-                path = pinned_native_asset(assets, filename, digest)
-                if path is None:
-                    raise ValueError(f"--source-login-wasm requires the pinned {filename} in the original --assets mirror")
+            asset_urls["audio"] = f"/{bgm}"
+            sound_assets = (
+                {bgm: SOURCE_LOGIN_BGM_SHA256} | SOURCE_LOGIN_SOUND_EFFECTS | SOURCE_SCENE_TRACKS
+                | SOURCE_LOBBY_SOUND_EFFECTS | SOURCE_QUEST_BATTLE_SOUND_EFFECTS
+            )
+            for filename, digest in sound_assets.items():
+                path = packaged_source_asset(filename.removeprefix("public/"), digest)
                 app.router.add_get(f"/{filename}", serve_file(path, {"Content-Type": "audio/mpeg"}))
-            for filename, digest in (SOURCE_SCENE_TRACKS | SOURCE_LOBBY_SOUND_EFFECTS | SOURCE_QUEST_BATTLE_SOUND_EFFECTS).items():
-                if path := pinned_native_asset(assets, filename, digest):
-                    app.router.add_get(f"/{filename}", serve_file(path, {"Content-Type": "audio/mpeg"}))
             for target, (filename, digest, decode, content_type) in SOURCE_SCENE_ART.items():
                 if path := pinned_native_asset(assets, filename, digest):
                     app.router.add_get(f"/source-login/assets/{target}", serve_bytes(decode(path), content_type))
@@ -1165,10 +1168,8 @@ def create_app(
                     body = source_stage_art.decode_starter_portrait(card_id, path)
                     app.router.add_get(f"/source-login/assets/starter-cards/{card_id}", serve_bytes(body, "image/png"))
             for filename, digest in SOURCE_LOGIN_SWFS.items():
-                path = pinned_native_asset(assets, filename, digest)
-                if path is None:
-                    raise ValueError(f"--source-login-wasm requires the pinned {filename} in the original --assets mirror")
-                app.router.add_get(f"/source-login/assets/{Path(filename).name}", serve_file(path))
+                path = packaged_source_asset(Path(filename).name, digest)
+                app.router.add_get(f"/source-login/assets/{path.name}", serve_file(path))
             app.router.add_get("/source-login/", serve_file(SOURCE_LOGIN_ROOT / "index.html"))
             avatar_levels = source_avatar_levels()
 
