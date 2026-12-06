@@ -104,7 +104,7 @@ export function createQuestDamageEffect(battle, root, { art, sprite, place, anim
 }
 
 export function createQuestBattleExchange(battle, {
-  signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
+  signal, isCurrent, assets, status, hands, move, combatControls, showTable, hideDropTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
   presentBuff, onDamage, playResolutionDeal, matchPlay = false, fadeResultTimer = false,
@@ -115,6 +115,7 @@ export function createQuestBattleExchange(battle, {
   const showDamage = createQuestDamageEffect(battle, root, { art: rollArt, sprite, place, animate, wait, playHit });
   let receipt;
   let shown;
+  let tableAwaitingExit = false;
   const queuedDeals = new Set();
   let stopTimer;
   let clearCutIn;
@@ -201,7 +202,10 @@ export function createQuestBattleExchange(battle, {
     } else if (shown?.role !== next.role) status.value = label;
     combatControls.hidden = !activeInput;
     move.setCombatRole(activeInput ? next.role : undefined);
-    if (next.table !== shown?.table) showTable(next.table ?? 'blank');
+    if (next.table !== shown?.table || (tableAwaitingExit && interrupted)) {
+      tableAwaitingExit = Boolean(hideDropTable && !interrupted && next.role === 'result' && exchange.cards);
+      showTable(next.table ?? 'blank', tableAwaitingExit);
+    }
     if (next.banner !== undefined && next.banner !== shown?.banner) showPhase(next.banner, activeInput);
     if (next.side !== shown?.side) {
       cutInExit = clearCutIn?.();
@@ -304,6 +308,12 @@ export function createQuestBattleExchange(battle, {
     root.dataset.sweepState = 'moving';
     await sweepQuestTableCards(hands, reveal, { signal, isCurrent: live, animate, wait });
     if (live()) root.dataset.sweepState = 'settled';
+  }
+
+  async function closeTableArtwork() {
+    if (!tableAwaitingExit || !live() || interrupted) return;
+    await hideDropTable();
+    tableAwaitingExit = false;
   }
 
   async function closeBattlePoints() {
@@ -637,12 +647,12 @@ export function createQuestBattleExchange(battle, {
         const timerExit = timer?.hide?.().then(() => {
           if (stopTimer === timer) stopTimer = undefined;
         });
-        if (!holdingFeatResult) return Promise.all([closeBattlePoints(), timerExit]);
+        if (!holdingFeatResult) return Promise.all([closeBattlePoints(), closeTableArtwork(), timerExit]);
         holdingFeatResult = false;
         if (!live() || interrupted) return;
         // Duel determines the points after the player and foe sweeps. Only then does DuelTable hide the phase HUD.
         paintRole(latestState.exchange, distance);
-        return Promise.all([closeBattlePoints(), cutInExit, timerExit]);
+        return Promise.all([closeBattlePoints(), closeTableArtwork(), cutInExit, timerExit]);
       });
     }
     queuePresentation(exchange, state.feats?.used, distance, state.extraDeals);

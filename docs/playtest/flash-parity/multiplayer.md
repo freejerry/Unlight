@@ -64,6 +64,8 @@
 
 真人對戰的 `SC24` 凍結計時條。收到 `SC25` 後先完成雙方收桌，再以 200 毫秒 Sine Out 淡出計時條，並在 `SC26` 擲骰前移除。原版房主 #37、訪客 #46 的封包重播顯示，兩次收桌期間計時條保留相同長度，淡出期間停止計時。[原版結算畫面佇列](../../../app/client/src/view/scene/game/DuelTable.as#L609) · [原版淡出](../../../app/client/src/view/scene/game/PhaseTimer.as#L266) · [重播與畫格](/workspace/shared/unlight-web-port/parity-continuation/game-combat-timer-hide/README.md)
 
+同一組 `SC25` 收桌時保留正在播放的 `DropTable` 圖層和時間軸。最後一張牌離桌後，桌面與計時條並行以 200 毫秒 Sine Out 淡出，再由 `SC26` 擲骰。原服房主 #37／訪客 #46 的重播核對到兩次收桌期間都是同一套遠距離桌面素材，完成淡出後才清除。 [原版桌面退場](../../../app/client/src/view/scene/game/DropTable.as#L1252) · [淡出畫格](/workspace/shared/unlight-web-port/parity-continuation/game-drop-table-exit/stage-during-fade.jpg) · [重跑紀錄](/workspace/shared/unlight-web-port/parity-continuation/game-drop-table-exit/README.md)
+
 繁中 Flash 實跑誘惑森林中距離，房主用 #37 攻擊，訪客用 #46 防禦。兩人各放牌、收回、重放。對手的攻擊牌在 `SC22` 後出現在防禦者桌面。兩端收到相同的骰點，攻擊 1 點命中、防禦 4 點格擋，血量維持 7/7 與 8/8，並收到反向 `SC21`。原版畫面取樣涵蓋擲骰前後，骰點與攻守交換另由雙端封包確認。 [原版實跑與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/README.md) · [防禦階段的攻擊牌面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/20-original-guest-defense-hand.png)
 
 新版在同一原版 Ruby 服務實跑近距離普通攻防。兩端實際 `SC22`、`SC24` 暫緩時分別維持攻擊牌背與防禦牌背，放行後按照各自階段揭露。回覆 `SC25` 收桌時保留已公開的對手牌，接續用 `SC26` 的同一組骰點呈現兩端畫面。正常亂數案例為 1 點命中、2 點格擋，雙方血量維持，已驗到反向 `SC21` 和首組攻防歸檔。左上角對手角色卡使用開場確認的角色，血量跟隨戰場上已顯示的讀值。 [兩版畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/03-revealed-attack.png) · [新版實跑與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/README.md)

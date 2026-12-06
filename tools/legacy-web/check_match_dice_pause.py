@@ -12,7 +12,9 @@ parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 parser.add_argument("--phase-timer-hide", action="store_true", help="Check the PhaseTimer fade after the two SC25 sweeps.")
+parser.add_argument("--drop-table-hide", action="store_true", help="Check the SC25 table artwork fade alongside PhaseTimer.")
 args = parser.parse_args()
+phase_timer_hide = args.phase_timer_hide or args.drop_table_hide
 source = (Path(__file__).parent / "fixtures/match-duel-traces.mjs").read_text(encoding="utf-8")
 section = source.split("export const originalCombat", 1)[1].split("guest: Object.freeze", 1)[0]
 packets = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", section)
@@ -30,7 +32,7 @@ with sync_playwright() as p:
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(entry)
-    page.evaluate("""async ({ opening, packets, phaseTimerHide }) => {
+    page.evaluate("""async ({ opening, packets, phaseTimerHide, dropTableHide }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -82,6 +84,17 @@ with sync_playwright() as p:
       };
       const timer = window.phaseTimerHide = { sweeps: [] };
       window.readTimerSample = timerSample;
+      const table = () => document.querySelector('.quest-battle-table');
+      const tableSample = () => {
+        const node = table();
+        const images = Array.from(node?.querySelectorAll('img') ?? []);
+        return images.length ? {
+          opacity: Number(getComputedStyle(node).opacity),
+          art: images.map(image => image.src.split('/').at(-1)),
+          ready: images.some(image => image.complete && image.naturalWidth > 0),
+        } : null;
+      };
+      window.readTableSample = tableSample;
       const diceCanvas = () => document.querySelector('#quest-battle-dice-roll');
       const stateObserver = new MutationObserver(changes => {
         for (const { target } of changes) {
@@ -89,6 +102,7 @@ with sync_playwright() as p:
           if (target.dataset.state === 'rolling') {
             timing.rolled ??= performance.now();
             if (phaseTimerHide) timer.diceSawTimer = Boolean(clock());
+            if (dropTableHide) timer.diceSawTable = Boolean(tableSample());
           }
           if (target.dataset.state === 'settled') timing.settled ??= performance.now();
         }
@@ -104,12 +118,21 @@ with sync_playwright() as p:
         const animation = effect.call(this, frames, options);
         if (phaseTimerHide && this.dataset.sweep === 'discard') {
           const sample = { id: Number(this.dataset.cardId), timer: timerSample(), at: performance.now() };
+          if (dropTableHide) sample.table = tableSample();
           timer.sweeps.push(sample);
           animation.finished.then(() => { sample.finishedAt = performance.now(); }, () => {});
         }
         if (phaseTimerHide && this === clock() && frames.at(-1)?.opacity === 0) {
           timer.fade = { at: performance.now(), frames, options, timer: timerSample() };
           animation.finished.then(() => { timer.fade.finishedAt = performance.now(); }, () => {});
+        }
+        if (dropTableHide && this === table() && frames.at(-1)?.opacity === 0) {
+          timer.tableFade = { at: performance.now(), frames, options, table: tableSample() };
+          animation.finished.then(() => { timer.tableFade.finishedAt = performance.now(); }, () => {});
+        }
+        if (dropTableHide && this.id === 'quest-battle-combat-points' && frames.at(-1)?.opacity === 0) {
+          timer.pointsFade = { at: performance.now(), frames, options };
+          animation.finished.then(() => { timer.pointsFade.finishedAt = performance.now(); }, () => {});
         }
         if (this === diceCanvas() && frames.at(-1)?.opacity === 0) {
           timing.fadeAt = performance.now();
@@ -125,7 +148,7 @@ with sync_playwright() as p:
         elapsed: performance.now() - timing.settled,
       });
       await render(document.querySelector('#match'));
-    }""", {"opening": opening, "packets": packets, "phaseTimerHide": args.phase_timer_hide})
+    }""", {"opening": opening, "packets": packets, "phaseTimerHide": phase_timer_hide, "dropTableHide": args.drop_table_hide})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     page.locator('[data-move-command="forward"]').click()
     page.locator('[data-move-command="done"]').click()
@@ -137,8 +160,9 @@ with sync_playwright() as p:
     done = page.locator('[data-combat-command="done"]:visible')
     expect(done).to_have_attribute("aria-disabled", "false", timeout=12000)
     done.click()
-    if args.phase_timer_hide:
+    if phase_timer_hide:
         sample = None
+        screen_table = None
         if args.capture:
             page.wait_for_function("""(() => {
                 const { sweeps, fade } = window.phaseTimerHide;
@@ -146,12 +170,17 @@ with sync_playwright() as p:
                 return fade ? (alpha > 0.15 && alpha < 0.72) : sweeps.length === 2 && !sweeps[1].timer;
             })()""", timeout=12000)
             sample = page.evaluate("window.readTimerSample()")
+            if args.drop_table_hide:
+                screen_table = page.evaluate("window.readTableSample()")
             page.screenshot(path=args.capture)
         page.wait_for_function("window.diceTiming.rolled !== undefined", timeout=16000)
         result = page.evaluate("window.phaseTimerHide")
         writes = page.evaluate("window.gameWrites")
-        print(json.dumps({"writes": writes, "screenSample": sample, "timer": result,
-                          "rolledAt": page.evaluate("window.diceTiming.rolled")}))
+        rolled_at = page.evaluate("window.diceTiming.rolled")
+        report = {"writes": writes, "screenSample": sample, "timer": result, "rolledAt": rolled_at}
+        if args.drop_table_hide:
+            report["screenTable"] = screen_table
+        print(json.dumps(report))
         browser.close()
         assert writes == [packet for packet in packets if packet.startswith("CS ")]
         first, second = result["sweeps"]
@@ -164,6 +193,21 @@ with sync_playwright() as p:
         assert fade["at"] >= second["finishedAt"], "The clock does not fade before the last sweep finishes."
         assert fade["frames"] == [{"opacity": 1}, {"opacity": 0}] and fade["options"]["duration"] == 200
         assert not result["diceSawTimer"], "SC26 waits for the clock exit before rolling."
+        if args.drop_table_hide:
+            assert first["table"] and second["table"], "Both sweeps keep the original DropTable artwork visible."
+            assert all(sweep["table"]["opacity"] == 1 and sweep["table"]["ready"] for sweep in (first, second))
+            assert first["table"]["art"] == second["table"]["art"]
+            assert any(name.startswith(("quest-battle-table-wait_atk-", "quest-battle-table-atk_l-"))
+                       for name in first["table"]["art"])
+            table_fade = result["tableFade"]
+            assert second["finishedAt"] <= table_fade["at"] <= table_fade["finishedAt"] <= rolled_at
+            assert abs(fade["at"] - table_fade["at"]) <= 20, "DropTable and PhaseTimer fade in parallel."
+            assert table_fade["frames"] == [{"opacity": 1}, {"opacity": 0}] and table_fade["options"]["duration"] == 200
+            if result.get("pointsFade"):
+                assert result["pointsFade"]["finishedAt"] <= rolled_at
+            assert not result["diceSawTable"], "DropTable artwork is cleared before the roll."
+            if args.capture:
+                assert screen_table and 0 < screen_table["opacity"] < 1, screen_table
         raise SystemExit(0)
     page.wait_for_function("window.diceTiming.settled !== undefined", timeout=16000)
     page.wait_for_function("window.readDiceWindow().elapsed >= 365")

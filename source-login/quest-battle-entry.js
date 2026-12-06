@@ -4129,10 +4129,17 @@ async function renderBattleHud(battle, sourceAvatar, {
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showPhase, layer, sprite, place, animate, wait,
         // DuelTable brings the status tables on with each drop phase and off when the battle points are determined.
-        showTable(state) {
+        showTable(state, keepArtwork) {
+          if (keepArtwork) return;
           showTable(state);
           void buffs.setShown(state !== 'blank');
         },
+        hideDropTable: matchPlay && !audience && !raidBoss ? () => Promise.all([
+          animate(table, [{ opacity: 1 }, { opacity: 0 }], 200, signal).then(() => {
+            if (live()) showTable('blank');
+          }),
+          buffs.setShown(false),
+        ]) : undefined,
         presentBuff: buffs.present,
         async playResolutionDeal(step) {
           resolutionDeals.add(step.sequence);
