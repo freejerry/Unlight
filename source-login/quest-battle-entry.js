@@ -4125,6 +4125,13 @@ async function renderBattleHud(battle, sourceAvatar, {
       let shownOpponent;
       combatView = active;
       const live = () => !signal.aborted && combatView === active && isCurrent();
+      async function hideTableArtwork() {
+        // An already blank or hidden spectator table has no fade to wait for.
+        if (!audience || (table.childElementCount > 0 && getComputedStyle(table).opacity === '1')) {
+          await animate(table, [{ opacity: 1 }, { opacity: 0 }], 200, signal);
+        }
+        if (live()) showTable('blank');
+      }
       reachStage(active.turn, 1 + 2 * active.index);
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showPhase, layer, sprite, place, animate, wait,
@@ -4134,12 +4141,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           showTable(state);
           void buffs.setShown(state !== 'blank');
         },
-        hideDropTable: scene || (matchPlay && !audience) ? () => Promise.all([
-          animate(table, [{ opacity: 1 }, { opacity: 0 }], 200, signal).then(() => {
-            if (live()) showTable('blank');
-          }),
-          buffs.setShown(false),
-        ]) : undefined,
+        hideDropTable: scene || matchPlay ? () => Promise.all([hideTableArtwork(), buffs.setShown(false)]) : undefined,
         presentBuff: buffs.present,
         async playResolutionDeal(step) {
           resolutionDeals.add(step.sequence);

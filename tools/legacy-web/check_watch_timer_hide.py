@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the first Watch defense, sweep and roll from recorded original Ruby frames."""
+"""Replay the first Watch defense, sweep and DropTable exit from original Ruby frames."""
 import argparse
 import json
 from pathlib import Path
@@ -12,14 +12,19 @@ TRACE = Path(__file__).with_name('fixtures') / 'match-watch-traces.mjs'
 TIMEOUT = 18000
 
 
-def read_trace():
+def read_trace(case):
+    if case == 'combat-join':
+        joined = json.loads(TRACE.with_name('watch-combat-join.json').read_text())['hostAttack']
+        packets = joined['trace']
+        first_roll = next(i for i, line in enumerate(packets) if line.startswith('SC 001b'))
+        return packets[:first_roll + 1], joined['hostName']
     source = TRACE.read_text(encoding='utf-8').split('export const watchFromTurnThree', 1)[0]
     packets = re.findall(r"'((?:SC|CS) [0-9a-f]+)'", source)
     first_roll = next(i for i, line in enumerate(packets) if line.startswith('SC 001b'))
-    return packets[:first_roll + 1]
+    return packets[:first_roll + 1], '對戰七丁丙己'
 
 
-def replay(page, origin, trace, directory):
+def replay(page, origin, trace, host_name, case, directory):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     fixture = origin + '/watch-timer-hide-fixture'
@@ -28,7 +33,7 @@ def replay(page, origin, trace, directory):
         '<main id="stage"><button id="login-submit"></button><div id="match"></div></main>',
     ))
     page.goto(fixture)
-    page.evaluate("""async trace => {
+    page.evaluate("""async ({ trace, hostName, combatJoin }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeWatchDuel } = await import('/session.js');
       const { readReply } = await import('/wire.js');
@@ -40,7 +45,7 @@ def replay(page, origin, trace, directory):
       const ready = trace.indexOf('CS 0005');
       const messages = trace.slice(2, ready).filter(line => line.startsWith('SC 0007'))
         .map(line => ({ command: 6, value: readReply(frame(line)).string(65536, true) }));
-      const opening = { ...session, ...start, roomId: '690c755f9a9', playerName: '對戰七丁丙己', messages };
+      const opening = { ...session, ...start, roomId: '690c755f9a9', playerName: hostName, messages };
       const readClock = () => {
         const node = document.querySelector('.quest-battle-phase-timer');
         if (node) return {
@@ -50,7 +55,19 @@ def replay(page, origin, trace, directory):
         };
         return null;
       };
-      const result = window.qaWatchClock = { readClock, delivered: [], writes: [], sweeps: [] };
+      const tokens = new WeakMap();
+      let nextToken = 0;
+      const tableArtwork = () => document.querySelector('#quest-map-battle .quest-battle-table');
+      const readTableArtwork = () => {
+        const table = tableArtwork();
+        const images = [...(table?.querySelectorAll('img') ?? [])];
+        if (!images.length) return null;
+        return { opacity: Number(getComputedStyle(table).opacity), layers: images.map(image => {
+          if (!tokens.has(image)) tokens.set(image, ++nextToken);
+          return { file: image.src.split('/').at(-1), token: tokens.get(image) };
+        }) };
+      };
+      const result = window.qaWatchClock = { readClock, readTableArtwork, delivered: [], writes: [], sweeps: [] };
       let deliver;
       const socket = {
         closed: new Promise(() => {}), assertOpen() {},
@@ -79,7 +96,7 @@ def replay(page, origin, trace, directory):
         if (!result.armed) return animation;
         if (this.dataset.sweep === 'discard') {
           const sweep = { side: this.parentElement.id, id: Number(this.dataset.cardId),
-            at: performance.now(), clock: readClock() };
+            at: performance.now(), clock: readClock(), artwork: readTableArtwork() };
           result.sweeps.push(sweep);
           animation.finished.then(() => { sweep.done = performance.now(); }, () => {});
         }
@@ -87,11 +104,15 @@ def replay(page, origin, trace, directory):
           result.fade = { frames, timing, at: performance.now() };
           animation.finished.then(() => { result.fade.done = performance.now(); }, () => {});
         }
+        if (this === tableArtwork() && frames.at(-1)?.opacity === 0) {
+          result.artworkFade = { frames, timing, at: performance.now(), artwork: readTableArtwork() };
+          animation.finished.then(() => { result.artworkFade.done = performance.now(); }, () => {});
+        }
         return animation;
       };
       new MutationObserver(() => {
         if (result.armed && !result.dice && document.querySelector('#quest-battle-dice-roll[data-state="rolling"]')) {
-          result.dice = { at: performance.now(), clock: readClock() };
+          result.dice = { at: performance.now(), clock: readClock(), artwork: readTableArtwork() };
         }
       }).observe(document.getElementById('stage'), { subtree: true, childList: true, attributes: true });
       const packets = trace.slice(ready + 1);
@@ -101,10 +122,14 @@ def replay(page, origin, trace, directory):
         if (end < cursor) throw new Error('Original Watch packet was not found: ' + prefix);
         while (cursor <= end) deliver(packets[cursor++]);
       };
-      result.through('SC 0011');
-    }""", trace)
+      result.through(combatJoin ? 'SC 001601' : 'SC 0011');
+    }""", {'trace': trace, 'hostName': host_name, 'combatJoin': case == 'combat-join'})
     arena = page.locator('#quest-map-battle')
-    expect(arena).to_have_attribute('data-phase', 'move', timeout=TIMEOUT)
+    if case == 'combat-join':
+        expect(arena).to_have_attribute('data-audience-join', 'combat', timeout=TIMEOUT)
+        expect(arena).to_have_attribute('data-combat-role', 'attack', timeout=TIMEOUT)
+    else:
+        expect(arena).to_have_attribute('data-phase', 'move', timeout=TIMEOUT)
     page.evaluate("window.qaWatchClock.through('SC 001800')")
     page.wait_for_function("""() => {
       const clock = window.qaWatchClock.readClock();
@@ -118,6 +143,7 @@ def replay(page, origin, trace, directory):
     page.wait_for_function("window.qaWatchClock.readClock()?.output === null", timeout=TIMEOUT)
     frozen = page.evaluate('window.qaWatchClock.readClock()')
     assert frozen['gauges'] == watching['gauges'] and frozen['opacity'] == 1
+    prior_artwork = page.evaluate('window.qaWatchClock.readTableArtwork()')
     assert arena.locator('[data-combat-command="done"]:visible').count() == 0
     page.evaluate("""() => {
       window.qaWatchClock.armed = true;
@@ -126,23 +152,27 @@ def replay(page, origin, trace, directory):
 
     failure = None
     capture = None
+    capture_artwork = None
     try:
         page.wait_for_function("""(() => {
           const { fade, readClock, sweeps, dice } = window.qaWatchClock;
           const opacity = readClock()?.opacity;
           return (fade && opacity > .12 && opacity < .78) || (!fade && sweeps.length && !readClock()) || !!dice;
         })()""", timeout=TIMEOUT)
-        capture = page.evaluate('window.qaWatchClock.readClock()')
+        capture, capture_artwork = page.evaluate(
+            '[window.qaWatchClock.readClock(), window.qaWatchClock.readTableArtwork()]'
+        )
         page.screenshot(path=directory / 'watch-timer-hide.jpg')
         page.wait_for_function('window.qaWatchClock.dice !== undefined', timeout=TIMEOUT)
     except Exception as error:
         failure = error
     evidence = page.evaluate("""() => {
-      const { sweeps, fade, dice, delivered, writes } = window.qaWatchClock;
+      const { sweeps, fade, artworkFade, dice, delivered, writes } = window.qaWatchClock;
       const arena = document.getElementById('quest-map-battle');
-      return { sweeps, fade, dice, delivered, writes, arena: { ...arena.dataset } };
+      return { sweeps, fade, artworkFade, dice, delivered, writes, arena: { ...arena.dataset } };
     }""")
-    evidence.update(watching=watching, frozen=frozen, capture=capture, errors=errors)
+    evidence.update(watching=watching, frozen=frozen, capture=capture, priorArtwork=prior_artwork,
+                    captureArtwork=capture_artwork, errors=errors)
     (directory / 'watch-timer-hide.json').write_text(json.dumps(evidence, indent=2) + '\n')
     if failure:
         raise failure
@@ -150,8 +180,9 @@ def replay(page, origin, trace, directory):
     assert evidence['delivered'] == trace[trace.index('CS 0005') + 1:]
     own = [sweep for sweep in evidence['sweeps'] if sweep['side'] == 'quest-battle-player-table']
     foe = [sweep for sweep in evidence['sweeps'] if sweep['side'] == 'quest-battle-opponent-table']
-    assert [sweep['id'] for sweep in own] == [44, 45, 259]
-    assert [sweep['id'] for sweep in foe] == [48, 39, 459]
+    own_ids, foe_ids = ([9, 49], [50, 17, 64]) if case == 'combat-join' else ([44, 45, 259], [48, 39, 459])
+    assert [sweep['id'] for sweep in own] == own_ids
+    assert [sweep['id'] for sweep in foe] == foe_ids
     assert max(sweep['done'] for sweep in own) <= min(sweep['at'] for sweep in foe)
     assert all(sweep['clock'] == frozen for sweep in own + foe), 'The Watch clock stays full and visible through both sweeps.'
     fade = evidence['fade']
@@ -159,7 +190,16 @@ def replay(page, origin, trace, directory):
     assert max(sweep['done'] for sweep in foe) <= fade['at'] <= fade['done'] <= evidence['dice']['at']
     assert evidence['dice']['clock'] is None
     assert capture and 0 < capture['opacity'] < 1 and capture['gauges'] == watching['gauges']
-    print('Watch SC25 froze a full clock, SC26 swept both rows then faded it for 200 ms, and SC27 rolled after removal.')
+    assert prior_artwork and prior_artwork['opacity'] == 1
+    assert all(sweep['artwork'] == prior_artwork for sweep in own + foe), 'SC26 must retain the same DropTable nodes.'
+    artwork_fade = evidence['artworkFade']
+    assert artwork_fade['artwork']['layers'] == prior_artwork['layers']
+    assert max(sweep['done'] for sweep in foe) <= artwork_fade['at'] <= artwork_fade['done'] <= evidence['dice']['at']
+    assert abs(artwork_fade['at'] - fade['at']) <= 20, 'The artwork and timer should fade together.'
+    assert artwork_fade['frames'] == [{'opacity': 1}, {'opacity': 0}] and artwork_fade['timing']['duration'] == 200
+    assert capture_artwork and 0 < capture_artwork['opacity'] < 1
+    assert evidence['dice']['artwork'] is None
+    print(f'Watch {case}: SC26 kept the same artwork and clock through both sweeps, then faded them before SC27.')
 
 
 def main():
@@ -167,11 +207,13 @@ def main():
     parser.add_argument('--port', type=int, default=4840)
     parser.add_argument('--screens', type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
+    parser.add_argument('--case', choices=['from-start', 'combat-join'], default='from-start')
     parser.add_argument('--validate-trace', action='store_true')
     args = parser.parse_args()
-    trace = read_trace()
-    assert [line[:7] for line in trace[-4:]] == ['SC 0019', 'SC 0007', 'SC 001a', 'SC 001b']
-    assert trace[-4][7:] == trace[-2][7:]
+    trace, host_name = read_trace(args.case)
+    assert [line[:7] for line in trace[-2:]] == ['SC 001a', 'SC 001b']
+    defence_close = next(line for line in reversed(trace[:-2]) if line.startswith('SC 0019'))
+    assert defence_close[7:] == trace[-2][7:]
     if args.validate_trace:
         print(f'Validated {len(trace)} archived first-exchange Watch frames.')
         return
@@ -184,7 +226,7 @@ def main():
         ])
         try:
             page = browser.new_page(viewport={'width': 780, 'height': 680}, reduced_motion='no-preference')
-            replay(page, f'http://127.0.0.1:{args.port}', trace, args.screens)
+            replay(page, f'http://127.0.0.1:{args.port}', trace, host_name, args.case, args.screens)
         finally:
             browser.close()
 

@@ -378,6 +378,7 @@ Flash 的影片、時間軸與 `Thread` 每個舞台格前進一步，所以跟�
 
 - 房主手牌以 AudienceHand 的牌背發牌，桌面牌張依手牌位置出入。揭牌時我方桌面也像對手一樣翻開，先我方後對手。
 - 不能出牌，OK 鈕與底座全程隱藏，移動鈕維持原貌但不可按，計時條維持滿長。觀戰重播以 `SC25` 凍結，`SC26` 先依序收完雙方六張牌，再淡出計時條 200 毫秒，`SC27` 才播放擲骰。44 筆原服回覆逐筆一致，觀戰端無遊戲操作。 [原版觀戰計時條](../../../app/client/src/view/scene/game/PhaseTimer.as#L122) · [完整舞台與驗收](/workspace/shared/unlight-web-port/parity-continuation/watch-combat-timer-hide/README.md)
+- **攻防桌面。** 從頭觀戰的六張牌，以及攻擊階段中途加入後的五張牌，都收完才讓原桌面和計時條一起淡出 200 毫秒，接著擲骰。觀戰的桌面已空白或透明度未滿時直接清除，沿用原版的淡出條件。 [從頭觀戰](/workspace/shared/unlight-web-port/parity-continuation/watch-drop-table-exit/from-start-green/watch-timer-hide.jpg) · [中途觀戰](/workspace/shared/unlight-web-port/parity-continuation/watch-drop-table-exit/combat-join-green/watch-timer-hide.jpg) · [重播與驗收](/workspace/shared/unlight-web-port/parity-continuation/watch-drop-table-exit/README.md)
 - 左下角改為「觀戰中」標誌、房主名稱和「退出」鈕。退出開 WatchExitPanel，按 Yes 送 `cs_watch_finish`，按 No 恢復。
 - 左側為客人、右側為房主，與原版開場相同。
 - `SC92` 以勝者名稱播 WatchResultScene：有勝者蓋 Win 印章，否則 Draw，下方 `result_watch.swf` 的橫條滑入、停 3 秒再滑出，之後回到房間列表。`SC96` 與中止則不播結果直接返回。
