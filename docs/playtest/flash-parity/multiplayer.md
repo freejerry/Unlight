@@ -52,7 +52,7 @@
 
 新版的固定亂數測例由訪客以近距離 #26 攻擊，房主翻轉 #2 防禦。兩端收到實際 2 點命中對 1 點格擋，房主的血量在骰子退場後才由 7 降為 6。只有訪客收到 `SC67(1,1)`。顯示初擊圖樣時仍為 `Bonus 0`，圖樣離場後才改成 `Bonus 1`。原始 SWF 圖樣已保留，外光使用 CSS 近似。實拍亦驗了左上角對手角色卡可展開和翻面。快照依實際角色、距離與取樣時點而異。戰鬥訊息欄的出牌及傷害文字待接入。 [新版固定亂數測例](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/seeded-wound/README.md) · [擲骰與扣血後並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/06-hp-and-bonus-after.png)
 
-原版 `DiceResult` 啟動未被格擋的命中圖樣後，子影片在 500 ms 結果停留期間自行播放。固定回放原版房主空桌防禦，`SC26` 有七點攻擊命中及零點格擋。修正前新版先播完整段命中影片，才開始計算停留時間。`tools/legacy-web/check_match_dice_hit_hold.py` 用房主的原版操作與回覆驗證最後一個命中從啟動到淡出約 500 ms，`SC43` 傷害仍在圖樣淡出後更新。 [Chromium 修正前後](/workspace/shared/unlight-web-port/parity-continuation/match-dice-hit-hold/comparison.jpg)
+原版 `DiceResult` 僅在雙方成功骰數不同時停留，再以 300 ms 淡出平面結果圖樣。停留的 `SleepThread(500)` 除以 1.7 並取整為 294 ms。未被格擋的命中子影片在背景播放，啟動後即可開始停留。固定重播原版房主空桌防禦的 `SC26` 有七點命中及零點格擋。Chromium 量測最後命中子影片啟動到淡出約 294 ms，`SC43` 傷害仍在淡出後更新。 [原版結果流程](../../../app/client/src/view/scene/game/DiceResult.as#L115) · [重播測試](../../../tools/legacy-web/check_match_dice_hit_hold.py) · [Chromium 修正前後](/workspace/shared/unlight-web-port/parity-continuation/game-dice-result-hold/comparison.jpg)
 
 首組普通攻防的 `SC25` 重播各收一張牌。我方 #37 離桌後才收對手 #46。原版 `BaseHand` 依桌位傳入收牌音效 `ulse06` 的延遲，`BaseSound` 先把秒數轉為整數毫秒，`SleepThread` 再除以 1.7 並取整。兩側第一張都在每側開始後排定 15 ms 播聲，飛牌從 23.53 ms 起跑。新版修正前排定 28 ms 才播聲。Chromium 重播核對兩側各播一次，且先收我方、再收對手。 [原版收牌序列](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [原版音效執行緒](../../../app/client/src/sound/BaseSound.as#L443) · [重播測試](../../../tools/legacy-web/check_match_sweep_sound.py) · [停格與音效時序](/workspace/shared/unlight-web-port/parity-continuation/game-sweep-sound/sweep-sound.jpg)
 
@@ -79,6 +79,8 @@
 「精密射擊」生效時，Flash 的 `FeatScene` 把舞台從 40.8 降到 24 FPS。`DropTableClip` 只停住 `space.swf` 的外層標籤，防禦桌光帶的子影片仍按舞台播放。圖集每兩個原始影格取一張，正常防禦為 20.4 張／秒，降格時為 12 張／秒。重播原版房主封包，Chromium 在舞台已降格且防禦桌仍可見時確認同一個光帶動畫由 1 倍改為 24／40.8 倍。 [原版桌面](../../../app/client/src/view/image/game/DropTableClip.as#L138) · [原版技能格率](../../../app/client/src/view/scene/game/FeatScene.as#L89) · [瀏覽器重播](../../../tools/legacy-web/check_match_precision_table_clock.py)
 
 ### 真人 1vs1 致死、領獎與返場
+
+新版另直接連已發布的 Rust 服務驗收自由頻道 1vs1。兩個獨立瀏覽器工作階段從登入、建房加入打到第 7 回合訪客勝利，兩端 13 組擲骰及 8 筆受傷回覆的數值相同，角色欄位依觀看方切換。兩人各領一次獎勵、各扣一次免費對戰次數，再回到同一頻道。SQLite 中的勝敗及剩餘 HP 與結算一致。這次使用原本鏡像，開場與戰鬥有四個語音請求回 404，實際路徑已記錄。 [攻防兩端](/workspace/shared/unlight-web-port/parity-continuation/rust-native-1v1/first-exchange.jpg) · [結算與返回](/workspace/shared/unlight-web-port/parity-continuation/rust-native-1v1/results-and-return.jpg) · [驗收數據](/workspace/shared/unlight-web-port/parity-continuation/rust-native-1v1/proof.json)
 
 繁中 Flash 使用兩個普通帳號在誘惑森林實跑。測例固定起手洗牌、首組普通骰和勝方首次猜高低用的亂數來源。訪客用 #30 移到近距離後打出 #26 的劍 4，房主空防。兩端收到同樣的 8 顆攻擊骰及 5 顆防禦骰，七點命中使房主從 7 HP 降到 0。勝方獨收首傷與一擊擊倒獎勵，各端再收到自己的 `SC11` 並送出一次 Match `CS13`。 [原版勝敗畫面與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-terminal/README.md)
 

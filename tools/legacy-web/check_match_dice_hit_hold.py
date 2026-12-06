@@ -12,6 +12,7 @@ parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
 args = parser.parse_args()
 fixture = Path(__file__).parent / "fixtures/match-terminal-unopposed-dice.json"
+trace = json.loads(fixture.read_text(encoding="utf-8"))
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=args.chromium, args=["--disable-gpu", "--renderer-process-limit=1"])
     page = browser.new_page(viewport={"width": 780, "height": 680}, reduced_motion="no-preference")
@@ -63,9 +64,12 @@ with sync_playwright() as p:
       const measurement = { hits, writes };
       window.diceTiming = measurement;
       const animate = Element.prototype.animate;
-      Element.prototype.animate = function (...args) {
-        if (this.id === 'quest-battle-dice-symbols') measurement.fade = performance.now();
-        return animate.apply(this, args);
+      Element.prototype.animate = function (frames, options) {
+        if (this.id === 'quest-battle-dice-symbols') {
+          measurement.fade = performance.now();
+          measurement.fadeDuration = options.duration;
+        }
+        return animate.call(this, frames, options);
       };
       new MutationObserver(records => {
         for (const record of records) {
@@ -77,23 +81,29 @@ with sync_playwright() as p:
         }
       }).observe(document.querySelector('#match'), { attributes: true, subtree: true, attributeFilter: ['src', 'data-hp'] });
       await render(document.querySelector('#match'));
-    }""", json.loads(fixture.read_text(encoding="utf-8")))
+    }""", trace)
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     page.locator('[data-move-command="stay"]').click()
     page.locator('[data-move-command="done"]').click()
     page.locator('[data-combat-command="done"]:visible').click(timeout=15000)
     page.wait_for_function("window.diceTiming.hits.size === 7", timeout=24000)
+    page.wait_for_function("performance.now() - Math.max(...window.diceTiming.hits.values()) >= 635", timeout=3000)
+    sample = page.evaluate("""() => ({
+      elapsed: performance.now() - Math.max(...window.diceTiming.hits.values()),
+      hasSymbols: Boolean(document.getElementById('quest-battle-dice-symbols')),
+    })""")
     if args.capture:
-        page.wait_for_function("performance.now() - Math.max(...window.diceTiming.hits.values()) >= 835", timeout=3000)
         page.screenshot(path=args.capture)
     page.wait_for_function("window.diceTiming.fade !== undefined && window.diceTiming.hpZero !== undefined", timeout=10000)
     timing = page.evaluate("""() => {
-      const { hits, writes, fade, hpZero } = window.diceTiming;
+      const { hits, writes, fade, fadeDuration, hpZero } = window.diceTiming;
       const launches = Array.from(hits.values());
-      return { launches, writes, fade, hpZero, lastHitToFade: fade - Math.max(...launches) };
+      return { launches, writes, fade, fadeDuration, hpZero, lastHitToFade: fade - Math.max(...launches) };
     }""")
-    print(json.dumps(timing, indent=2))
+    print(json.dumps({**timing, "sample": sample}, indent=2))
     browser.close()
-assert timing["writes"][-1] == "CS 001300000000", "The player must commit the captured defence."
+assert timing["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
+assert timing["fadeDuration"] == 300
 assert timing["hpZero"] - timing["fade"] >= 250, "Damage must still follow the results fade."
-assert 435 <= timing["lastHitToFade"] <= 660, "Flash holds results for 500 ms from the last hit launch."
+assert 240 <= timing["lastHitToFade"] <= 390, "Flash scales the 500 ms results hold to 294 ms."
+assert not sample["hasSymbols"], "The scaled hold and 300 ms fade must finish before the sample."

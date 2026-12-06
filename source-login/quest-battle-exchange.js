@@ -268,7 +268,8 @@ export function createQuestBattleExchange(battle, {
       } else if (index < pairs) await animate(marker, [{ opacity: 1 }, { opacity: 0, scale: 1.2 }], 500, signal, index * 100);
       if (index < pairs) marker.hidden = true;
     })));
-    if (!reduced() && successes(playerDice) !== successes(foeDice)) await wait(500, signal);
+    // DiceResult waits with SleepThread before fading unmatched results.
+    if (!reduced() && successes(playerDice) !== successes(foeDice)) await wait(Math.trunc(500 / SPEED), signal);
     if (live()) await animate(board, [{ opacity: 1 }, { opacity: 0 }], 300, signal);
     board.remove();
   }
