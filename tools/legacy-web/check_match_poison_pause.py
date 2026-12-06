@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay stock poison ticks before the Move result and measure the countdown gate."""
+"""Replay stock poison ticks and check each countdown with its own damage presentation."""
 import argparse
 import json
 from pathlib import Path
@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, default=4543)
 parser.add_argument("--chromium", default="/usr/bin/chromium")
 parser.add_argument("--capture", type=Path)
+parser.add_argument("--capture-interleave", type=Path, help="Save the stage after the first side loses HP.")
 args = parser.parse_args()
 fixture = Path(__file__).parent / "fixtures/match-poison-first-move.json"
 trace = json.loads(fixture.read_text(encoding="utf-8"))
@@ -98,6 +99,11 @@ with sync_playwright() as p:
     move_ok = page.locator('[data-move-command="done"]')
     expect(move_ok).to_be_enabled(timeout=12000)
     move_ok.click()
+    page.wait_for_function("window.poisonTiming.changes.length === 1", timeout=10000)
+    page.wait_for_function("performance.now() - window.poisonTiming.changes[0].time >= 330")
+    interleave = page.evaluate("window.readPoisonWindow()")
+    if args.capture_interleave:
+        page.screenshot(path=args.capture_interleave)
     page.wait_for_function("window.poisonTiming.changes.length === 2", timeout=10000)
     page.wait_for_function("window.readPoisonWindow().elapsed >= 800")
     sample = page.evaluate("window.readPoisonWindow()")
@@ -106,7 +112,8 @@ with sync_playwright() as p:
     page.wait_for_function("window.poisonTiming.countdowns.length === 2 && window.poisonTiming.reveal !== undefined", timeout=7000)
     result = page.evaluate("window.poisonTiming")
     last_hp = result["changes"][-1]["time"]
-    print(json.dumps({**result, "sample": sample, "lastHpToMoveRevealMs": result["reveal"] - last_hp}, indent=2))
+    print(json.dumps({**result, "interleave": interleave, "sample": sample,
+                      "lastHpToMoveRevealMs": result["reveal"] - last_hp}, indent=2))
     browser.close()
 
 assert result["writes"] == [packet for packet in trace["packets"] if packet.startswith("CS ")]
@@ -116,3 +123,11 @@ assert result["reveal"] >= result["countdowns"][-1]["time"]
 assert sample["playerHp"] == "6" and sample["opponentHp"] == "7"
 assert sample["playerBuffs"] == sample["opponentBuffs"] == "1:1:1"
 assert sample["moveResult"] in ("revealing", "sweeping", "settled")
+# Flash evaluates each SC75 before draining the gauge and number threads queued by its SC43.
+assert [event["side"] for event in result["countdowns"]] == [event["side"] for event in result["changes"]] == ["player", "opponent"]
+first_hp, second_hp = (event["time"] for event in result["changes"])
+first_tick, second_tick = (event["time"] for event in result["countdowns"])
+assert first_tick < first_hp < second_tick < second_hp, "Each poison icon changes before its own queued HP number."
+assert 550 <= second_tick - first_hp <= 750, "The second poison tick waits for the first side's injury hold."
+assert interleave["playerHp"] == "6" and interleave["opponentHp"] == "8"
+assert interleave["playerBuffs"] == "1:1:1" and interleave["opponentBuffs"] == "1:1:2"

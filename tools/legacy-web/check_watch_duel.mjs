@@ -539,6 +539,7 @@ test('a spectator sees poison tick before the Move result, on the side the host 
   assert.deepEqual(play.snapshot.buffEvents.map(({ turn, stage, exchangeKey, op, side, turns }) => [turn, stage, exchangeKey, op, side, turns]), [
     [10, 3, '10:1', 'on', 'opponent', 2], [11, 1, undefined, 'update', 'opponent', -1], [12, 1, undefined, 'update', 'opponent', -1],
   ]);
+  assert.deepEqual(play.snapshot.buffEvents.map(({ phaseDamageSequence }) => phaseDamageSequence), [undefined, 1, 2]);
   assert.deepEqual(play.snapshot.hitPointEvents, [
     { sequence: 1, turn: 11, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: null },
     { sequence: 2, turn: 12, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: null },

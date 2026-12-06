@@ -286,8 +286,8 @@ test('poison of an original 1vs1 Game duel ticks before the Move result: damage 
   // both arrive after the Move phase closes and before the Move result, so neither belongs to an exchange.
   assert.deepEqual(buffEvents, [
     { sequence: 1, turn: 10, stage: 3, exchangeKey: '10:1', op: 'on', side: 'opponent', index: 0, id: 1, value: 1, turns: 2 },
-    { sequence: 2, turn: 11, stage: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
-    { sequence: 3, turn: 12, stage: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+    { sequence: 2, turn: 11, stage: 1, phaseDamageSequence: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+    { sequence: 3, turn: 12, stage: 1, phaseDamageSequence: 2, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
   ]);
   assert.deepEqual(hitPointEvents, [
     { sequence: 1, turn: 11, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: 12 },

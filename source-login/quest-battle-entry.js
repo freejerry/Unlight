@@ -2731,8 +2731,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   const releaseStateLines = sequence => {
     while (stateLines.length && stateLines[0].sequence <= sequence) stateLines.shift().write();
   };
+  let phaseHpTail = null;
+  let phaseDamageStarted = 0;
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest,
-    onApply: releaseStateLines });
+    onApply: releaseStateLines,
+    canPresent: ({ phaseDamageSequence }) => !signal.aborted && isCurrent() && (phaseDamageSequence === undefined
+      ? !phaseHpTail : phaseDamageSequence <= phaseDamageStarted),
+  });
   // The Flex help tips of the game scenes (BaseScene.updateHelp), found by the owners' boxes because most of the
   // battle's pieces take no pointer events. Topmost owner first.
   // CharaCardClip: the card, its name label (32,10 110×20) and the HP, ATK and DEF labels (18/66/127,214) each own
@@ -2810,9 +2815,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
   let bonusTail = Promise.resolve();
   const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
-  // HP changes outside an exchange (poison right before the Move result) play one after another, as HP.as queues
-  // them in the view sequence. Status changes and the next phase wait behind them.
-  let phaseHpTail = null;
+  // HP changes outside an exchange play one after another, as HP.as queues them in the view sequence.
   let phaseHpResume = null;
   let showPhaseDamage;
   const shownHp = side => Number(healthIndicators.find(([name]) => name === side)?.[1]?.dataset.hp);
@@ -2842,16 +2845,21 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
   const phaseHp = createStagedEvents(event => {
     if (!phaseHpTail && event.kind === 'absolute' && shownHp(event.side) === event.value) return;
-    const tail = (phaseHpTail ?? Promise.resolve()).then(() => presentPhaseHp(event)).catch(() => {}).then(() => {
+    const tail = (phaseHpTail ?? Promise.resolve()).then(() => {
+      const shown = presentPhaseHp(event);
+      // Flash processes the paired SC75 before draining the HP gauge, number and hold queued by SC43.
+      phaseDamageStarted = event.sequence;
+      buffs.flush();
+      return shown;
+    }).catch(() => {}).then(() => {
       if (phaseHpTail !== tail) return;
       phaseHpTail = null;
       delete battle.dataset.phaseHp;
+      buffs.flush();
     });
     phaseHpTail = tail;
     battle.dataset.phaseHp = 'showing';
   });
-  /** Runs now, or once the queued HP changes have played. */
-  const afterPhaseHp = task => { if (phaseHpTail) void phaseHpTail.then(task); else task(); };
   // SC94/95 traps and SC113/114 forms show where Flash's view sequence reaches them, not on arrival: a turn's
   // traps and transforms wait for its draw, and the Move phase start, as the phase HP changes and statuses do.
   // A transform holds the later ones until its face has left; with nothing held they apply at once (the fog's
@@ -2865,7 +2873,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   const reachStage = (turn, stage, { field = true } = {}) => {
     phaseHp.reach(turn, stage);
-    afterPhaseHp(() => buffs.reach(turn, stage));
+    buffs.reach(turn, stage);
     bonuses.reach(turn, stage);
     if (field) fieldEvents.reach(turn, stage);
   };
@@ -4853,7 +4861,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     // DuelMessage alone writes to ProfoundLogs: a Raid duel's log has no HP lines and no turn-end line.
     gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages, holdLogLine);
     phaseHp.sync(latest.hitPointEvents);
-    afterPhaseHp(() => buffs.sync(latest.buffEvents));
+    buffs.sync(latest.buffEvents);
     bonuses.sync(latest.bonusEvents);
     fieldEvents.sync([
       ...(latest.trapEvents ?? []).map(event => ({ trap: true, event })),

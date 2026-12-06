@@ -369,6 +369,8 @@ const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive re
 const INSTANT_EVENT_NUMBERS = new Set([6, 7, 8, 9, 11, 12, 13, 14, 15, 17, 19]);
 const EVENT_HEAL_AMOUNTS = { 6: 1, 7: 2, 8: 3 };
 const CHALICE_EVENT_NUMBER = 16;
+// FinishPoisonStateEvent and FinishPoison2StateEvent queue this damage just before their SC75.
+const POISON_TICK_DAMAGE = { 1: 1, 24: 2 };
 // constants.rb MOVE_RULE_EVENT_CARD_NO and BATTLE_RULE_EVENT_CARD_NO: Entrant#move_card_add and #battle_card_add return
 // before any answer for these event numbers, so the drop does nothing in that phase.
 const MOVE_RULE_EVENT_NUMBERS = new Set([11, 12, 13, 14, 15, 17]);
@@ -4153,9 +4155,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       sceneCombat.healthEvents.push({ kind: 'buff', player, value: 0, buffSequence: sequence,
         beforeReveal: !exchange.cards, presentationOrder: ++presentationOrder });
     }
+    const damage = hitPointEvents.at(-1);
+    const phaseDamage = !joining && phase === 'settling' && op === 'update' && turns === -1
+      && damage?.kind === 'damage' && damage.nonHostile && damage.value === POISON_TICK_DAMAGE[id]
+      && damage.turn === turn && damage.stage === stage && damage.side === side && damage.index === target;
     buffEvents = Object.freeze([...buffEvents, Object.freeze({
       sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
-      op, side, index: target, id, value, turns,
+      ...(phaseDamage ? { phaseDamageSequence: damage.sequence } : {}), op, side, index: target, id, value, turns,
     })]);
   }
 

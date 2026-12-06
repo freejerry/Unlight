@@ -122,7 +122,7 @@ export function applyBossBuffLimit(list, { buffId, value, turn, limitTime }, now
   return list;
 }
 
-export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String, onApply }) {
+export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String, onApply, canPresent = () => true }) {
   const root = layer(battle, 'quest-battle-buffs', 26, 'quest-battle-buffs');
   const lists = new Map();
   const tables = new Map();
@@ -351,7 +351,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
   }
 
   function flush() {
-    while (pending.length && buffEventDue(pending[0], progress)) apply(pending.shift());
+    while (pending.length && buffEventDue(pending[0], progress) && canPresent(pending[0])) apply(pending.shift());
   }
 
   // Each table runs its fades in the order the original view sequence queued them.
@@ -414,6 +414,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
       }
       flush();
     },
+    flush,
     /** The scene has presented this point of the turn (see the core's buffStage). */
     reach(turn, stage) {
       if (turn < progress.turn || (turn === progress.turn && stage <= progress.stage)) return;
