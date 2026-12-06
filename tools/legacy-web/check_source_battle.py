@@ -79,8 +79,12 @@ def check_foe_catalog_recovery(page, stage, battle, directory, recovery):
 
 
 def defer_foe_portrait_recovery(page, origin, foe_id):
-    endpoint = origin + f'/source-login/card-illustration/{foe_id}.png'
-    state = {'recover': False, 'held': [], 'responses': []}
+    index = page.request.get(origin + '/source-login/card-art/index.json')
+    assert index.ok, index.status
+    illustration = index.json().get('illustrations', {}).get(str(foe_id))
+    path = f'card-art/{illustration}' if illustration else f'card-illustration/{foe_id}.png'
+    endpoint = origin + '/source-login/' + path
+    state = {'endpoint': endpoint, 'recover': False, 'held': [], 'responses': []}
 
     def respond(route):
         if state['recover']:
@@ -2209,7 +2213,7 @@ def check_foe_portrait_recovery(page, stage, battle, directory, state):
     expect(trigger).to_have_attribute('aria-expanded', 'false')
     expect(tab.locator('[data-reserve-field="name"]')).to_have_text('森林侏儒')
     expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('3/3')
-    with page.expect_response(lambda response: response.url.endswith('/card-illustration/1001.png')
+    with page.expect_response(lambda response: response.url == state['endpoint']
                               and response.status == 503, timeout=qa.TIMEOUT):
         page.mouse.move(*hover)
     expect(trigger).to_have_attribute('aria-expanded', 'true')
@@ -2225,7 +2229,7 @@ def check_foe_portrait_recovery(page, stage, battle, directory, state):
     expect(trigger).to_have_attribute('aria-expanded', 'false')
     expect(card).to_have_js_property('inert', True)
     state['recover'] = True
-    with page.expect_request(lambda request: request.url.endswith('/card-illustration/1001.png'), timeout=qa.TIMEOUT):
+    with page.expect_request(lambda request: request.url == state['endpoint'], timeout=qa.TIMEOUT):
         page.mouse.move(*hover)
     expect(trigger).to_have_attribute('aria-expanded', 'true')
     expect(card).to_have_attribute('data-front-art', 'loading')
