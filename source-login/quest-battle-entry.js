@@ -1628,8 +1628,11 @@ function gaugeLine(parent, { x, y, width, height, direction }) {
   return line;
 }
 
-function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false, revealFromHidden = !combat) {
-  if (!time) return () => {};
+function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false, revealFromHidden = !combat, onRevealed) {
+  if (!time) {
+    onRevealed?.();
+    return () => {};
+  }
   const display = layer(parent, 'quest-battle-phase-timer');
   const base = sprite(display, time.base);
   const meter = output(display, combat ? 'quest-battle-combat-time' : 'quest-battle-move-time', 'sr-only', 0, 0);
@@ -1698,6 +1701,7 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
   function begin() {
     started = performance.now();
     draw(started);
+    onRevealed?.();
   }
   if (!reduced()) {
     // OnBattleThread also waits for the timer reveal before onTimerStart, even if the gauge is already visible.
@@ -4363,7 +4367,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       move.beginMove(visibleTurn);
       endCutIns = showMoveCutIns(battle, hud.movePresentation, actors, signal, undefined, stands, transformedFaces());
       fieldEvents.reach(visibleTurn, 1);
-      stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience);
+      // DuelTable attaches the Move hand and Done callbacks after the timer and DropTable entrance threads.
+      const turn = visibleTurn;
+      stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience, true,
+        () => move.finishMoveEntrance(turn));
       playQuestBattleEffect('phase', signal);
     }
   }

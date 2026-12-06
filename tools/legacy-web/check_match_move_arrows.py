@@ -22,6 +22,8 @@ parser.add_argument("--fog-exit", action="store_true", help="Check the removal o
 parser.add_argument("--fog-light", action="store_true", help="Check the red fog-silhouette tint.")
 timer_modes = parser.add_mutually_exclusive_group()
 timer_modes.add_argument("--move-timer", action="store_true", help="Check the first Move clock's entrance.")
+timer_modes.add_argument("--move-input-entrance", action="store_true",
+                         help="Check the hand and Done input boundary on the first two original Move phases.")
 timer_modes.add_argument("--combat-timer", choices=("host", "guest", "next-exchange"),
                          help="Check the first Attack or Defense clock, or the second exchange reentry.")
 args = parser.parse_args()
@@ -29,7 +31,7 @@ timer_probe = args.move_timer or args.combat_timer
 combat_role = {"host": "attack", "guest": "defense", "next-exchange": "attack"}.get(args.combat_timer)
 next_exchange = args.combat_timer == "next-exchange"
 role = "guest" if args.combat_timer == "guest" else "host"
-if timer_probe and (args.fog_light or args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
+if (timer_probe or args.move_input_entrance) and (args.fog_light or args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
     parser.error("The clock checks use their own original Game replays")
 if args.fog_light and (args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
     parser.error("--fog-light uses its own original Game replay")
@@ -71,11 +73,13 @@ if hiding or args.fog_exit or args.fog_light:
     fixture = "match-fog-light.json" if args.fog_light else "match-fog-exit.json" if args.fog_exit else "match-fog-range.json"
     fog = json.loads((Path(__file__).with_name("fixtures") / fixture).read_text(encoding="utf-8"))
     opening, packets = fog["host"]["opening"], fog["host"]["packets"]
-elif middle or timer_probe:
+elif middle or timer_probe or args.move_input_entrance:
     # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
     opening.update(deckSize=50, playerEventDeckSize=5, opponentEventDeckSize=5)
     fixture = Path(__file__).with_name("fixtures") / "match-duel-traces.mjs"
-    trace = "originalTurnTwo" if next_exchange else "originalCombat" if combat_role else "originalMove"
+    if args.move_input_entrance:
+        opening.update(roomId="move-input-entrance", rule=0)
+    trace = "originalTurnTwo" if next_exchange or args.move_input_entrance else "originalCombat" if combat_role else "originalMove"
     packets = json.loads(subprocess.check_output([
         "node", "--input-type=module", "--eval",
         "const [file, trace, role] = process.argv.slice(1); "
@@ -122,7 +126,7 @@ with sync_playwright() as p:
 
     if (hiding or args.fog_light or (timer_probe and not next_exchange)) and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role, nextExchange }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role, nextExchange, moveInput }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -130,8 +134,18 @@ with sync_playwright() as p:
       const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       const observers = new Set();
       const writes = [];
+      const attempts = window.gameWriteAttempts = [];
       let cursor = 0;
       let receivedMiddle = false;
+      let moveReceipts = 0;
+      function receive(frame) {
+        const bytes = body(frame);
+        const command = readReply(bytes).command;
+        if (frame === 'SC 002802') receivedMiddle = true;
+        for (const observer of [...observers]) {
+          if (observer.commands.includes(command)) observer.receive(readReply(bytes));
+        }
+      }
       const socket = {
         closed: new Promise(() => {}), assertOpen() {},
         observe(commands, receive) {
@@ -141,16 +155,19 @@ with sync_playwright() as p:
         },
         send(command, fields) {
           const sent = 'CS ' + hex(encodeCommand(command, fields).slice(2, -1));
+          attempts.push(sent);
           if (sent !== packets[cursor]) throw new Error(`Expected ${packets[cursor]}, got ${sent}`);
           writes.push(sent);
           const start = ++cursor;
           while (packets[cursor]?.startsWith('SC ')) cursor++;
           queueMicrotask(() => {
             for (const frame of packets.slice(start, cursor)) {
-              const bytes = body(frame);
-              const command = readReply(bytes).command;
-              if (frame === 'SC 002802') receivedMiddle = true;
-              for (const observer of [...observers]) if (observer.commands.includes(command)) observer.receive(readReply(bytes));
+              if (moveInput && frame === 'SC 0010' && ++moveReceipts === 2) {
+                window.releaseSecondMove = () => {
+                  receive(frame);
+                  delete window.releaseSecondMove;
+                };
+              } else receive(frame);
             }
           });
         }
@@ -172,6 +189,7 @@ with sync_playwright() as p:
       const copiesLeaving = window.copiesLeaving = [];
       const copiesMoving = window.copiesMoving = [];
       const exchangeFilter = nextExchange ? '[data-exchange-index="2"]' : '';
+      const moveEntrances = window.moveEntrances = {};
       const timerSelector = combatRole
         ? `[data-combat-role="${combatRole}"]${exchangeFilter} #quest-battle-combat-time` : '#quest-battle-move-time';
       if (timerProbe) {
@@ -256,6 +274,12 @@ with sync_playwright() as p:
       const native = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const animation = native.call(this, frames, timing);
+        if (moveInput && this.classList.contains('quest-battle-phase-timer') && this.querySelector('#quest-battle-move-time')) {
+          const turn = this.closest('#quest-map-battle').dataset.turn;
+          animation.pause();
+          animation.currentTime = 100;
+          moveEntrances[turn] = { animation, display: this, duration: timing.duration, frames };
+        }
         if (timerProbe && this.classList.contains('quest-battle-phase-timer') && this.querySelector(timerSelector)) {
           window.phaseTimerTweens.push({ frames, timing, at: performance.timeOrigin + performance.now() });
         }
@@ -299,15 +323,70 @@ with sync_playwright() as p:
       await render(document.querySelector('#match'));
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
            "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light,
-           "timerProbe": bool(timer_probe), "combatRole": combat_role, "role": role, "nextExchange": next_exchange})
+           "timerProbe": bool(timer_probe), "combatRole": combat_role, "role": role, "nextExchange": next_exchange,
+           "moveInput": args.move_input_entrance})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
+    move_turns = []
+
+    def probe_move_entrance(turn, direction):
+        battle = page.locator(f'#quest-map-battle[data-turn="{turn}"]')
+        if turn == 2:
+            expect(battle).to_have_attribute("data-draw-state", "awaiting-move", timeout=18000)
+            expect(battle.locator("#quest-battle-player-hand [data-card-id]")).to_have_count(6)
+            expect(battle.locator("#quest-battle-move-time")).to_have_count(0)
+            expect(battle.locator('[data-move-command="done"]')).to_be_hidden()
+            page.evaluate("() => window.releaseSecondMove()")
+        page.wait_for_function("turn => Boolean(window.moveEntrances[turn])", arg=turn, timeout=18000)
+        inspection = page.evaluate("""({turn, direction}) => {
+          const {animation, display, duration, frames} = window.moveEntrances[turn];
+          const battle = display.closest('#quest-map-battle');
+          const card = battle.querySelector('#quest-battle-player-hand .quest-battle-card-primary');
+          const rotate = battle.querySelector('#quest-battle-player-hand .quest-battle-card-rotate');
+          const done = battle.querySelector('[data-move-command="done"]');
+          const arrow = battle.querySelector(`[data-move-command="${direction}"]`);
+          const disabled = node => node.getAttribute('aria-disabled') === 'true';
+          return {turn, duration, frames, position: animation.currentTime, opacity: Number(getComputedStyle(display).opacity),
+            gauge: display.querySelector('.quest-battle-time-gauge').style.transform, primary: disabled(card),
+            rotate: disabled(rotate), rotateHidden: rotate.hidden, done: disabled(done), arrow: disabled(arrow)};
+        }""", {"turn": turn, "direction": direction})
+        print(json.dumps({"duringMoveEntrance": inspection}), flush=True)
+        assert inspection["position"] == 100 and inspection["duration"] == 300
+        assert inspection["frames"] == [{"opacity": 0}, {"opacity": 1}]
+        assert 0 < inspection["opacity"] < 1 and inspection["gauge"] == "scaleX(1)"
+        assert inspection["primary"] and inspection["rotate"] and inspection["rotateHidden"] and inspection["done"], inspection
+        assert inspection["arrow"] is False
+        if args.capture:
+            path = args.capture.with_name(f"{args.capture.stem}-turn{turn}-100ms.jpg")
+            page.screenshot(path=str(path), type="jpeg", quality=87)
+        attempts = page.evaluate("window.gameWriteAttempts.length")
+        # Native button click still goes through each real handler even when only aria-disabled guards it.
+        page.evaluate("""() => {
+          for (const selector of ['#quest-battle-player-hand .quest-battle-card-primary',
+              '#quest-battle-player-hand .quest-battle-card-rotate', '[data-move-command="done"]']) {
+            document.querySelector(selector).click();
+          }
+        }""")
+        assert page.evaluate("window.gameWriteAttempts.length") == attempts
+        battle.locator(f'[data-move-command="{direction}"]').click()
+        expect(battle).to_have_attribute("data-direction", "0" if direction == "stay" else "-1")
+        expect(battle.locator('[data-move-command="done"]')).to_have_attribute("aria-disabled", "true")
+        page.evaluate("turn => window.moveEntrances[turn].animation.finish()", turn)
+        expect(battle.locator('[data-move-command="done"]')).to_have_attribute("aria-disabled", "false")
+        expect(battle.locator("#quest-battle-player-hand .quest-battle-card-primary").first).to_have_attribute("aria-disabled", "false")
+        if args.capture:
+            path = args.capture.with_name(f"{args.capture.stem}-turn{turn}-ready.jpg")
+            page.screenshot(path=str(path), type="jpeg", quality=87)
+        move_turns.append(inspection)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for index, packet in enumerate(expected_writes[1:], 1):
         body = bytes.fromhex(packet[3:])
         command = int.from_bytes(body[:2], "big")
         if command == 8:
             direction = {255: "forward", 0: "stay", 1: "back"}[body[2]]
-            page.locator(f'[data-move-command="{direction}"]').click()
+            if args.move_input_entrance:
+                probe_move_entrance(len(move_turns) + 1, direction)
+            else:
+                page.locator(f'[data-move-command="{direction}"]').click()
         elif command in (9, 15, 17):
             card_id = int.from_bytes(body[2:6], "big")
             card = page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]')
@@ -321,7 +400,8 @@ with sync_playwright() as p:
                 expect(primary).to_have_attribute('aria-disabled', 'false')
                 primary.click(position={"x": 27, "y": 18})
                 page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]').wait_for()
-                page.wait_for_timeout(300)
+                if not args.move_input_entrance:
+                    page.wait_for_timeout(300)
         elif command == 10:
             card_id = int.from_bytes(body[2:6], "big")
             table = page.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]')
@@ -334,14 +414,20 @@ with sync_playwright() as p:
             if (args.open_cards or args.range_entrance) and args.capture:
                 screen = start_capture()
             page.locator('[data-move-command="done"]').click()
-        elif command in (18, 19) and (args.fog_exit or next_exchange):
+        elif command in (18, 19) and (args.fog_exit or next_exchange or args.move_input_entrance):
             done = page.locator('[data-combat-command="done"]')
             expect(done).to_have_attribute("aria-disabled", "false", timeout=15000)
-            if args.capture and index == len(expected_writes) - 1:
+            if args.capture and index == len(expected_writes) - 1 and not args.move_input_entrance:
                 screen = start_capture()
             done.click()
         else:
             raise ValueError(f"Unsupported Move replay command {packet}")
+    if args.move_input_entrance:
+        assert [state["turn"] for state in move_turns] == [1, 2]
+        assert page.evaluate("window.gameWriteAttempts") == expected_writes
+        print(json.dumps({"writes": expected_writes, "testedMoveTurns": move_turns}))
+        browser.close()
+        raise SystemExit(0)
     if timer_probe:
         page.wait_for_function("window.phaseTimerSamples.at(-1)?.at - window.phaseTimerSamples[0]?.at >= 590",
                                timeout=15000)

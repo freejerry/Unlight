@@ -394,6 +394,7 @@ export function createQuestBattleMove({
   let exchangeKey;
   let combatRole;
   let moveEnabled = true;
+  let moveCardsReady = false;
   let dealState;
   let combatDone;
 
@@ -409,7 +410,10 @@ export function createQuestBattleMove({
     return combatTurn() && snapshot.exchange.inputAvailable !== false && !snapshot.exchange.submitted &&
       ['attack', 'defense'].includes(combatRole) && snapshot.exchange.phase === combatRole;
   }
-  function canSend() { return live() && drawn && selectable() && !snapshot.operation && !localAction && !clickGate; }
+  function canSend(kind) {
+    return live() && drawn && selectable() && !snapshot.operation && !localAction && !clickGate
+      && (combat || kind === 'direction' || moveCardsReady);
+  }
 
   signal.addEventListener('abort', () => clearTimeout(clickGate), { once: true });
 
@@ -431,7 +435,7 @@ export function createQuestBattleMove({
 
   async function send(kind, value, origin) {
     const cardAction = kind === 'add' || kind === 'remove' || kind === 'rotate';
-    if (!canSend() || (dealState && cardAction)) return;
+    if (!canSend(kind) || (dealState && cardAction)) return;
     const operation = (combat ? {
       rotate: 'rotateBattleCard', add: 'addBattleCard', remove: 'removeBattleCard', commit: 'commitBattle',
     } : {
@@ -620,11 +624,12 @@ export function createQuestBattleMove({
 
   function updateControls() {
     if (!snapshot) return;
-    const enabled = canSend();
+    const enabled = canSend('add');
+    const directionsEnabled = canSend('direction');
     const { direction, phase, operation, moveSubmitted } = snapshot;
     battle.dataset.operation = operation ?? localAction ?? '';
     battle.dataset.direction = Number.isInteger(direction) ? String(direction) : '';
-    const active = combat ? selectable() : moveEnabled && drawn && (phase === 'move' || phase === 'committing');
+    const active = combat ? selectable() : moveEnabled && moveCardsReady && drawn && (phase === 'move' || phase === 'committing');
     for (const [key, , value] of directions) {
       const button = buttons.get(key);
       if (!button) continue;
@@ -634,7 +639,8 @@ export function createQuestBattleMove({
       // DropTable.plConstraintHandler is the only setFrame caller: a shut action (CONSTRAINT_CHARA_CHANGE = 8 for
       // the change button) shows the disabled frame until the flags clear; phase gating never changes the art.
       if (value !== null) button.disabled = Boolean((snapshot.constraint ?? 0) & constraintBits[key]);
-      button.setAttribute('aria-disabled', String(audience || combat || !enabled || button.disabled));
+      const available = key === 'done' ? enabled : directionsEnabled;
+      button.setAttribute('aria-disabled', String(audience || combat || !available || button.disabled));
     }
     if (combatDone) {
       const ownDrop = combatTurn() && snapshot.exchange.inputAvailable !== false && ['attack', 'defense', 'committing'].includes(snapshot.exchange.phase);
@@ -770,7 +776,7 @@ export function createQuestBattleMove({
       }
     }
     updateControls();
-    if (timedOut && !autoSent && canSend()) {
+    if (timedOut && !autoSent && canSend('commit')) {
       autoSent = true;
       void send('commit');
     }
@@ -833,6 +839,7 @@ export function createQuestBattleMove({
       combat = false;
       combatRole = undefined;
       moveEnabled = false;
+      moveCardsReady = false;
       drawn = false;
       turn = nextTurn;
       timedOut = false;
@@ -850,6 +857,11 @@ export function createQuestBattleMove({
       moveEnabled = true;
       compactSignature = undefined;
       hands.playerTable.hidden = false;
+      update(readBattle());
+    },
+    finishMoveEntrance(currentTurn) {
+      if (!live() || combat || !moveEnabled || turn !== currentTurn) return;
+      moveCardsReady = true;
       update(readBattle());
     },
     attach(metadata) {
