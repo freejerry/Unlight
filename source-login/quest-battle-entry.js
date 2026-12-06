@@ -4153,7 +4153,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           return bonusTail;
         },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
-        fadeResultTimer: Boolean((scene || matchPlay) && !raidBoss),
+        fadeResultTimer: Boolean(scene || matchPlay),
         startTimer: (onTimeout, revealFromHidden) => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
