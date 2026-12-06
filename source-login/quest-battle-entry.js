@@ -1628,7 +1628,7 @@ function gaugeLine(parent, { x, y, width, height, direction }) {
   return line;
 }
 
-function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false) {
+function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false, revealFromHidden = !combat) {
   if (!time) return () => {};
   const display = layer(parent, 'quest-battle-phase-timer');
   const base = sprite(display, time.base);
@@ -1697,7 +1697,7 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
   if (!reduced()) {
     // OnBattleThread also waits for the timer reveal before onTimerStart, even if the gauge is already visible.
     draw(performance.now());
-    const entrance = display.animate([{ opacity: combat ? 1 : 0 }, { opacity: 1 }],
+    const entrance = display.animate([{ opacity: revealFromHidden ? 0 : 1 }, { opacity: 1 }],
       { duration: 300, easing: sineOut, fill: 'backwards' });
     reveal = entrance;
     entrance.finished.then(() => {
@@ -4132,7 +4132,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           return bonusTail;
         },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
-        startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
+        startTimer: (onTimeout, revealFromHidden) => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, playHeal: playHealVoiced, getEffectSignal: standEffectScopes.get,

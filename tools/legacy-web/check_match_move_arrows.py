@@ -22,10 +22,13 @@ parser.add_argument("--fog-exit", action="store_true", help="Check the removal o
 parser.add_argument("--fog-light", action="store_true", help="Check the red fog-silhouette tint.")
 timer_modes = parser.add_mutually_exclusive_group()
 timer_modes.add_argument("--move-timer", action="store_true", help="Check the first Move clock's entrance.")
-timer_modes.add_argument("--combat-timer", choices=("host", "guest"), help="Check the first Attack or Defense clock.")
+timer_modes.add_argument("--combat-timer", choices=("host", "guest", "next-exchange"),
+                         help="Check the first Attack or Defense clock, or the second exchange reentry.")
 args = parser.parse_args()
 timer_probe = args.move_timer or args.combat_timer
-combat_role = {"host": "attack", "guest": "defense"}.get(args.combat_timer)
+combat_role = {"host": "attack", "guest": "defense", "next-exchange": "attack"}.get(args.combat_timer)
+next_exchange = args.combat_timer == "next-exchange"
+role = "guest" if args.combat_timer == "guest" else "host"
 if timer_probe and (args.fog_light or args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
     parser.error("The clock checks use their own original Game replays")
 if args.fog_light and (args.fog_exit or args.opposed or args.open_cards or args.range_entrance):
@@ -72,17 +75,18 @@ elif middle or timer_probe:
     # Original Game SC10 000a3205050200 establishes the starting deck counts and distance.
     opening.update(deckSize=50, playerEventDeckSize=5, opponentEventDeckSize=5)
     fixture = Path(__file__).with_name("fixtures") / "match-duel-traces.mjs"
+    trace = "originalTurnTwo" if next_exchange else "originalCombat" if combat_role else "originalMove"
     packets = json.loads(subprocess.check_output([
         "node", "--input-type=module", "--eval",
         "const [file, trace, role] = process.argv.slice(1); "
         "console.log(JSON.stringify((await import(file))[trace][role]));",
-        fixture.resolve().as_uri(), "originalCombat" if combat_role else "originalMove", args.combat_timer or "host",
+        fixture.resolve().as_uri(), trace, role,
     ]))
     if args.move_timer:
         packets = packets[:packets.index("SC 0010") + 1]
     elif combat_role:
         # Rebuild this opening from the captured Match SC6 and Game SC7/SC10.
-        opening.update(roomId="d9ef3f46dc1", rule=0)
+        opening.update(roomId="timer-reentry" if next_exchange else "d9ef3f46dc1", rule=0)
         if args.combat_timer == "guest":
             opening.update(playerCardIds=[1], opponentCardIds=[21], opponentPlayerId=2, opponentName="館舍驗收")
         end = "SC 001501" if combat_role == "attack" else "SC 001701"
@@ -116,9 +120,9 @@ with sync_playwright() as p:
         session.send("Page.startScreencast", {"format": "jpeg", "quality": 88})
         return session
 
-    if (hiding or args.fog_light or timer_probe) and args.capture:
+    if (hiding or args.fog_light or (timer_probe and not next_exchange)) and args.capture:
         screen = start_capture()
-    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role }) => {
+    page.evaluate("""async ({ opening, packets, opposed, capture, openCards, rangeEntrance, fogExit, fogLight, timerProbe, combatRole, role, nextExchange }) => {
       const { prepareMatchOpening } = await import('/source-login/match-duel.js');
       const { observeGameDuel } = await import('/session.js');
       const { encodeCommand, readReply } = await import('/wire.js');
@@ -167,8 +171,9 @@ with sync_playwright() as p:
       const standMoves = window.standMoves = [];
       const copiesLeaving = window.copiesLeaving = [];
       const copiesMoving = window.copiesMoving = [];
+      const exchangeFilter = nextExchange ? '[data-exchange-index="2"]' : '';
       const timerSelector = combatRole
-        ? `[data-combat-role="${combatRole}"] #quest-battle-combat-time` : '#quest-battle-move-time';
+        ? `[data-combat-role="${combatRole}"]${exchangeFilter} #quest-battle-combat-time` : '#quest-battle-move-time';
       if (timerProbe) {
         const samples = window.phaseTimerSamples = [];
         window.phaseTimerTweens = [];
@@ -294,7 +299,7 @@ with sync_playwright() as p:
       await render(document.querySelector('#match'));
     }""", {"opening": opening, "packets": packets, "opposed": args.opposed, "capture": bool(args.capture), "openCards": args.open_cards,
            "rangeEntrance": args.range_entrance, "fogExit": args.fog_exit, "fogLight": args.fog_light,
-           "timerProbe": bool(timer_probe), "combatRole": combat_role, "role": args.combat_timer or "host"})
+           "timerProbe": bool(timer_probe), "combatRole": combat_role, "role": role, "nextExchange": next_exchange})
     page.locator('#quest-map-battle[data-phase="move"]').wait_for(timeout=18000)
     expected_writes = [packet for packet in packets if packet.startswith("CS ")]
     for index, packet in enumerate(expected_writes[1:], 1):
@@ -303,7 +308,7 @@ with sync_playwright() as p:
         if command == 8:
             direction = {255: "forward", 0: "stay", 1: "back"}[body[2]]
             page.locator(f'[data-move-command="{direction}"]').click()
-        elif command in (9, 17):
+        elif command in (9, 15, 17):
             card_id = int.from_bytes(body[2:6], "big")
             card = page.locator(f'#quest-battle-player-hand [data-card-id="{card_id}"]')
             if command == 17:
@@ -329,9 +334,9 @@ with sync_playwright() as p:
             if (args.open_cards or args.range_entrance) and args.capture:
                 screen = start_capture()
             page.locator('[data-move-command="done"]').click()
-        elif command in (18, 19) and args.fog_exit:
+        elif command in (18, 19) and (args.fog_exit or next_exchange):
             done = page.locator('[data-combat-command="done"]')
-            expect(done).to_be_enabled(timeout=15000)
+            expect(done).to_have_attribute("aria-disabled", "false", timeout=15000)
             if args.capture and index == len(expected_writes) - 1:
                 screen = start_capture()
             done.click()
@@ -347,8 +352,9 @@ with sync_playwright() as p:
             screen.send("Page.stopScreencast")
             start = samples[0]["at"]
             partial = [sample for sample in samples if 0.2 <= sample["opacity"] <= 0.8]
-            target = (start + 220 if combat_role else
-                      min(partial, key=lambda sample: abs(sample["opacity"] - 0.5))["at"] if partial else start + 100)
+            target = start + (220 if combat_role and not next_exchange else 100)
+            if partial:
+                target = min(partial, key=lambda sample: abs(sample["opacity"] - 0.5))["at"]
             timestamp, frame = min((frame for frame in frames if frame[0] >= start),
                                    key=lambda frame: abs(frame[0] - target))
             args.capture.write_bytes(base64.b64decode(frame))
@@ -360,14 +366,15 @@ with sync_playwright() as p:
         assert writes == expected_writes
         assert all(sample["ratios"][0] == sample["ratios"][1] for sample in samples)
         running = next(sample for sample in samples if sample["ratios"][0] < 1)
-        if combat_role:
+        previously_visible = combat_role and not next_exchange
+        if previously_visible:
             assert running["at"] - samples[0]["at"] >= 275, "Attack and Defense wait before shrinking."
             assert all(sample["opacity"] == 1 for sample in samples), "The visible clock stays visible."
         else:
-            assert any(0 < sample["opacity"] < 1 for sample in samples)
+            assert any(0 < sample["opacity"] < 1 for sample in samples), "The hidden clock fades back in."
             assert all(sample["ratios"] == [1, 1] for sample in samples if sample["opacity"] < 1)
         assert len(fades) == 1, "The original phase clock passes through its 300 ms tween."
-        assert fades[0]["frames"] == [{"opacity": 1 if combat_role else 0}, {"opacity": 1}]
+        assert fades[0]["frames"] == [{"opacity": 1 if previously_visible else 0}, {"opacity": 1}]
         assert fades[0]["timing"]["duration"] == 300
         assert running["at"] - fades[0]["at"] >= 295, "PhaseTimer starts shrinking after its tween."
         raise SystemExit(0)

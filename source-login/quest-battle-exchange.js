@@ -204,7 +204,9 @@ export function createQuestBattleExchange(battle, {
       if (next.role !== 'result' && next.role === shown?.role && !next.timer) stopTimer?.freeze?.();
       else {
         stopTimer?.();
-        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined) : undefined;
+        // The preceding exchange's determine-points phase hid PhaseTimer before this exchange begins.
+        const revealFromHidden = !shown && exchange.index === 2;
+        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined, revealFromHidden) : undefined;
       }
     }
     if (ownDrop && next.role !== shown?.role) playQuestBattleEffect('phase', signal);

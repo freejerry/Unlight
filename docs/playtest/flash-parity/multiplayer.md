@@ -58,6 +58,8 @@
 
 原版的攻擊、防禦與等待共用 `OnBattleThread`。計時條先恢復滿長度，等 300 毫秒的動畫執行緒完成後才開始 60 秒倒數。首組攻防沿用移動後可見的計時條，重設時維持全亮。[原版計時條](../../../app/client/src/view/scene/game/PhaseTimer.as#L221) · [攻防畫面佇列](../../../app/client/src/view/scene/game/DuelTable.as#L544) · [首攻與首防重播](/workspace/shared/unlight-web-port/parity-continuation/game-combat-timer-reset/README.md)
 
+結算 `SC25` 後，原版先隱藏計時條。下一個 `SC21` 開啟同回合第二組攻防時，計時條以 300 毫秒 Sine Out 從透明回到滿長全亮，然後開始倒數。以原版房主實際放 #18 移動牌、#36 防禦牌的封包重播，驗證再次入場時先淡入再倒數。後續同一組的攻守切換延續可見的計時條。[原版結算後隱藏](../../../app/client/src/view/scene/game/DuelTable.as#L609) · [第二組出場截圖與驗收](/workspace/shared/unlight-web-port/parity-continuation/game-combat-timer-reentry/README.md)
+
 繁中 Flash 實跑誘惑森林中距離，房主用 #37 攻擊，訪客用 #46 防禦。兩人各放牌、收回、重放。對手的攻擊牌在 `SC22` 後出現在防禦者桌面。兩端收到相同的骰點，攻擊 1 點命中、防禦 4 點格擋，血量維持 7/7 與 8/8，並收到反向 `SC21`。原版畫面取樣涵蓋擲骰前後，骰點與攻守交換另由雙端封包確認。 [原版實跑與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/README.md) · [防禦階段的攻擊牌面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/20-original-guest-defense-hand.png)
 
 新版在同一原版 Ruby 服務實跑近距離普通攻防。兩端實際 `SC22`、`SC24` 暫緩時分別維持攻擊牌背與防禦牌背，放行後按照各自階段揭露。回覆 `SC25` 收桌時保留已公開的對手牌，接續用 `SC26` 的同一組骰點呈現兩端畫面。正常亂數案例為 1 點命中、2 點格擋，雙方血量維持，已驗到反向 `SC21` 和首組攻防歸檔。左上角對手角色卡使用開場確認的角色，血量跟隨戰場上已顯示的讀值。 [兩版畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/03-revealed-attack.png) · [新版實跑與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/README.md)
