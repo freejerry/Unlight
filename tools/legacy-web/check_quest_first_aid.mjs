@@ -1333,20 +1333,23 @@ const Q10001_LAND110 = [
   ['00100000004d0103', []],
 ];
 
-test('EX Shadowland Q10001 credits the first fixed enemy card and opens the three authored branches', async (t) => {
+async function winShadowlandFirstBattle(t, steps = Q10001_LAND110) {
   t.mock.method(globalThis, 'fetch', async (input) => {
     if (input === '/api/quest-catalog?id=10001') {
       return Response.json({ quests: [{ id: 10001, mapId: 101, kind: 0, mapClearTarget: 99, positions: Q10001_POSITIONS }] });
     }
     if (input.startsWith('/api/quest-character-cards?')) {
-      return Response.json({ cards: [{ id: 10, hp: 15 }, { id: 21, hp: 7 }, { id: 31, hp: 7 }, { id: 1001, hp: 3 }] });
+      const ids = new URLSearchParams(input.split('?')[1]).get('ids').split(',').map(Number);
+      const hp = { 10: 15, 21: 7, 31: 7, 1001: 3, 1004: 1, 1013: 4 };
+      return Response.json({ cards: ids.map(id => ({ id, hp: hp[id] })) });
     }
     return new Response(null, { status: 404 });
   });
-  const { session, scene, writes } = await openScene(t, {
+  const fixture = await openScene(t, {
     itemId: 31, inventoryId: 142, worldMap: true, emptyQuestInventory: true,
-    replay: { actionCount: '0020000000cc', steps: Q10001_LAND110 },
+    questClearNum: 0, replay: { actionCount: '0020000000cc', steps },
   });
+  const { scene } = fixture;
   const pass = await scene.useAvatarItem(142, { mapIndex: 4 });
   assert.equal(pass.quest.questId, 10001);
   await scene.acknowledge(77);
@@ -1364,7 +1367,11 @@ test('EX Shadowland Q10001 credits the first fixed enemy card and opens the thre
   await scene.addBattleCard(49);
   await scene.commitBattle();
   await tick();
+  return fixture;
+}
 
+test('EX Shadowland Q10001 credits the first fixed enemy card and opens the three authored branches', async (t) => {
+  const { session, scene, writes } = await winShadowlandFirstBattle(t);
   const { battle } = scene.snapshot.adventure;
   assert.equal(battle.outcome.state, 'land-cleared');
   assert.equal(battle.outcome.receipt.inventoryId, 77);
@@ -1396,4 +1403,168 @@ test('EX Shadowland Q10001 credits the first fixed enemy card and opens the thre
   assert.equal(writes.filter(hex => hex.startsWith('0000')).length, 1);
   controller.abort();
   await entering;
+});
+
+// Exact shared Ruby/Rust Quest openings and settlement suffixes from quest-ex-sword-gun-route-parity.
+// Combat from Turn 1 through the second exchange is unaffected by this schema, so replay it only for Land110.
+const Q10001_LATER_OPENINGS = [
+  ['00100000004d0103', [
+    '008003',
+    '0025ffffffff000000034350550000000831302c32312c3331000000043130303400000000000000000b000000000000',
+    '00283412120201',
+    '002400000002333a',
+  ]],
+  ['00100000004d0107', [
+    '008007',
+    '0025ffffffff000000034350550000000831302c32312c3331000000043130303400000000000000000b030000000000',
+    '00283412120201',
+    '002400000002333a',
+  ]],
+  ['00100000004d010b', [
+    '00800b',
+    '0025ffffffff000000034350550000000831302c32312c33310000000431303133000000000000000006060000000000',
+    '00283412120201',
+    '002400000002333a',
+  ]],
+];
+
+const Q10001_LATER_SETTLEMENTS = {
+  3: [
+    '0029000000000c000000050000000000000064000000640000000c0000000500',
+    '000700000276',
+    '000a000000a5',
+    '00130000004d0000000a',
+    '000c0000005b0000000200000001',
+    '0019020000000200000001',
+    '00140102030000',
+  ],
+  7: [
+    '0029000000000c000000050000000000000064000000640000000c0000000500',
+    '00070000027b',
+    '000a000000b1',
+    '00130000004d0000008a',
+    ...Array(2).fill('00840000000000000000000000000000000000000000'),
+    '000d00000036000003ec',
+    '00190100000001000003ec',
+    '00140102060000',
+  ],
+  11: [
+    '0029000000000a000000050000001400000064000000640000000a0000001900',
+    '000700000294',
+    '000a000000bb',
+    '00130000004d0000088a',
+    '000c0000005c0000000200000009',
+    '0019020000000200000009',
+    '00140102090000',
+    '00140102000000',
+    '00160000004d',
+    ...Array(12).fill('00840000000000000000000000000000000000000000'),
+    '0018000000004d',
+  ],
+};
+
+async function enterShadowlandSwordLand(t, openings = Q10001_LATER_OPENINGS) {
+  // The full-route account received physical #53 from the same first-land chest.
+  const firstLand = Q10001_LAND110.slice(0, -1).map(([command, replies]) => [
+    command, replies.map(reply => reply === '000d00000031000003e9' ? '000d00000035000003e9' : reply),
+  ]);
+  const fixture = await winShadowlandFirstBattle(t, [...firstLand, ...openings]);
+  const { scene } = fixture;
+  await scene.returnFromBattle();
+  await scene.confirmTerrainReward();
+  const { encounter } = await scene.enterLand(3);
+  assert.deepEqual(encounter.opponentCardIds, [1004]);
+  assert.equal(encounter.stage, 11);
+  return fixture;
+}
+
+test('EX Shadowland confirms the real sword and final gun as physical slot cards on the same quest peer', async (t) => {
+  const { session, scene, writes, receive, holdNextPong } = await enterShadowlandSwordLand(t);
+  const ownedSlots = () => session.initialData.slotInventory.map(({ inventoryId, cardId, kind, deckIndex }) => [
+    inventoryId, kind, cardId, deckIndex,
+  ]);
+  const sword = Q10001_LATER_SETTLEMENTS[3];
+  receive(...sword.slice(0, -1));
+  await tick();
+  assert.equal(scene.snapshot.adventure.battle.outcome.state, 'awaiting-settlement');
+  assert.deepEqual(ownedSlots(), []);
+  holdNextPong();
+  receive(sword.at(-1));
+  await tick();
+  assert.equal(writes.at(-1), PONG);
+  assert.equal(scene.snapshot.adventure.battle.outcome.state, 'awaiting-settlement');
+  assert.deepEqual(ownedSlots(), []);
+  receive(PONG);
+  await tick();
+
+  const swordOutcome = await scene.returnFromBattle({ encounterKey: '77:3' });
+  assert.equal(swordOutcome.state, 'land-cleared');
+  assert.deepEqual(swordOutcome.receipt.damage, [3, 0, 0]);
+  assert.deepEqual(swordOutcome.receipt.grants, [{ item: false, inventoryId: 91, kind: 2, cardId: 1 }]);
+  assert.equal(scene.snapshot.adventure.progress, 10);
+  const chest = await scene.confirmTerrainReward();
+  assert.equal(chest.treasureId, 20001);
+  assert.deepEqual(chest.grant, swordOutcome.receipt.grants[0]);
+  assert.deepEqual(ownedSlots(), [[91, 2, 1, 0]]);
+
+  assert.deepEqual(scene.snapshot.adventure.nextLands.map(land => land.slot), [7]);
+  const bat = await scene.enterLand(7);
+  assert.deepEqual(bat.encounter.playerDamage, [3, 0, 0]);
+  receive(...Q10001_LATER_SETTLEMENTS[7]);
+  await tick();
+  await scene.returnFromBattle({ encounterKey: '77:7' });
+  assert.equal((await scene.confirmTerrainReward()).card.cardId, 1004);
+  assert.equal(scene.snapshot.adventure.progress, 138);
+  assert.deepEqual(scene.snapshot.adventure.nextLands.map(land => land.slot), [11]);
+
+  const terminal = await scene.enterLand(11);
+  assert.deepEqual(terminal.encounter.opponentCardIds, [1013]);
+  assert.deepEqual(terminal.encounter.playerDamage, [6, 0, 0]);
+  const gun = Q10001_LATER_SETTLEMENTS[11];
+  receive(...gun.slice(0, -1));
+  await tick();
+  assert.equal(scene.snapshot.adventure.battle.outcome.state, 'awaiting-settlement');
+  assert.deepEqual(ownedSlots(), [[91, 2, 1, 0]]);
+  receive(gun.at(-1));
+  await tick();
+  const { state, quest, receipt } = scene.snapshot.adventure.battle.outcome;
+  assert.equal(state, 'settled');
+  assert.deepEqual(quest, { inventoryId: 77, result: 0 });
+  assert.deepEqual(receipt.map, { questFlag: null, questClearNum: null, progress: 2186 });
+  assert.equal(receipt.treasure.treasureId, 20009);
+  assert.deepEqual(receipt.treasure.grant, { item: false, inventoryId: 92, kind: 2, cardId: 9 });
+  assert.deepEqual(ownedSlots(), [[91, 2, 1, 0], [92, 2, 9, 0]]);
+  assert.deepEqual(session.initialData.deckCollection.binder, [
+    { inventoryId: 53, cardId: 1001 }, { inventoryId: 54, cardId: 1004 },
+  ]);
+  assert.equal(session.initialData.avatar.exp, 660);
+  assert.equal(session.initialData.avatar.gems, 187);
+  assert.equal(scene.snapshot.energy, 3);
+  assert.equal(scene.snapshot.questFlag, 4);
+  assert.equal(scene.snapshot.questClearNum, 0);
+  assert.equal(session.initialData.deckChoices[0].status, 0);
+  assert.deepEqual(scene.snapshot.rows, []);
+  await scene.returnFromBattle({ encounterKey: '77:11' });
+  assert.equal(scene.snapshot.adventure, null);
+  assert.equal(writes.filter(body => body.startsWith('0010')).length, 4);
+  assert.equal(writes.filter(body => body.startsWith('0000')).length, 1);
+});
+
+test('EX Shadowland refuses the sword chest without its matching physical event card grant', async (t) => {
+  for (const [name, substitute] of [
+    ['missing SC12', []],
+    ['different slot kind', ['000c0000005b0000000100000001']],
+    ['different card ID', ['000c0000005b0000000200000009']],
+  ]) {
+    await t.test(name, async (t) => {
+      const { session, scene, receive } = await enterShadowlandSwordLand(t, Q10001_LATER_OPENINGS.slice(0, 1));
+      const frames = Q10001_LATER_SETTLEMENTS[3].flatMap(frame => frame.startsWith('000c') ? substitute : [frame]);
+      receive(...frames);
+      await tick();
+      assert.equal(scene.snapshot.adventure.battle.outcome.state, 'uncertain');
+      assert.deepEqual(session.initialData.slotInventory, []);
+      assert.equal(scene.snapshot.adventure.progress, 2);
+      await assert.rejects(scene.returnFromBattle({ encounterKey: '77:3' }), { kind: 'quest-return-uncertain' });
+    });
+  }
 });

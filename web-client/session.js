@@ -2533,7 +2533,9 @@ async function readQuestRoute(questId, signal) {
       fixedCharacterTreasure: (ordinaryMap || mapId === EX_SHADOWLAND_MAP_ID) && validQuestCardId(enemyId)
         ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) : null,
       // TG_SLOT_CARD and TG_AVATAR_ITEM: Avatar#get_slot_card sends SC12 and Avatar#get_item SC11 before the chest.
-      fixedGrantTreasure: ordinaryMap && validQuestCardId(enemyId) && fixedGrantTreasure?.slotType <= 2
+      fixedGrantTreasure: (ordinaryMap || (mapId === EX_SHADOWLAND_MAP_ID
+        && fixedGrantTreasure?.type === QUEST_SLOT_CARD_TREASURE_TYPE))
+        && validQuestCardId(enemyId) && fixedGrantTreasure?.slotType <= 2
         ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
           ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null,
       ownCardTreasure: ordinaryMap && eventNo === 0 && nextMask > 0 && validQuestCardId(enemyId)
