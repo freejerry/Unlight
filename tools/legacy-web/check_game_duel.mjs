@@ -300,8 +300,8 @@ test('poison of an original 1vs1 Game duel ticks before the Move result: damage 
   // both arrive after the Move phase closes and before the Move result, so neither belongs to an exchange.
   assert.deepEqual(buffEvents, [
     { sequence: 1, turn: 10, stage: 3, exchangeKey: '10:1', op: 'on', side: 'opponent', index: 0, id: 1, value: 1, turns: 2 },
-    { sequence: 2, turn: 11, stage: 1, phaseDamageSequence: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
-    { sequence: 3, turn: 12, stage: 1, phaseDamageSequence: 2, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+    { sequence: 2, turn: 11, stage: 1.5, phaseDamageSequence: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+    { sequence: 3, turn: 12, stage: 1.5, phaseDamageSequence: 2, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
   ]);
   assert.deepEqual(hitPointEvents, [
     { sequence: 1, turn: 11, stage: 1.5, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: 12 },
@@ -324,7 +324,7 @@ test('a cure of an original 1vs1 Game duel rides the last exchange of its turn',
   // finish_turn_antiseptic_feat then sends SC80 for feat 646, SC50 for the guest and SC48 healing its current
   // character by 1, all before the turn closes: they ride the queue of exchange 2 in that order.
   assert.deepEqual(buffEvents.map(({ turn, stage, exchangeKey, op, id }) => [turn, stage, exchangeKey, op, id]), [
-    [1, 3, '1:1', 'on', 2], [2, 1, undefined, 'update', 2], [2, 5, '2:2', 'clear', 0],
+    [1, 3, '1:1', 'on', 2], [2, 1.5, undefined, 'update', 2], [2, 5, '2:2', 'clear', 0],
   ]);
   const last = exchangeHistory.find(({ key }) => key === '2:2').healthEvents;
   const feat = feats.used.find(({ featId }) => featId === 646);

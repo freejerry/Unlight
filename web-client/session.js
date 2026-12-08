@@ -4211,7 +4211,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     // Flash resolves a cure against the entrant's current character when the queued command runs.
     const target = index ?? characterChange?.applied[side]?.index ?? roster[side].activeIndex;
     const sequence = (buffEvents.at(-1)?.sequence ?? 0) + 1;
-    const stage = joining ? 0 : buffStage();
+    // A status change after SC47 (a Move feat's finish, a poison countdown) waits in the view sequence like the HP.
+    const stage = joining ? 0 : hitPointStage();
     const combat = !joining && phase === 'moved' && stage % 2 === 1 && sceneCombat?.exchange === exchange
       && sceneCombat.healthEvents.length < 192;
     if (combat) {
@@ -4222,7 +4223,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const damage = hitPointEvents.at(-1);
     const phaseDamage = !joining && phase === 'settling' && op === 'update' && turns === -1
       && damage?.kind === 'damage' && damage.nonHostile
-      && damage.turn === turn && damage.stage === hitPointStage() && damage.side === side && damage.index === target;
+      && damage.turn === turn && damage.stage === stage && damage.side === side && damage.index === target;
     const poisonTick = phaseDamage && damage.value === POISON_TICK_DAMAGE[id];
     // FinishParalysisStateEvent can follow the same side's poison update in determine_move_phase.
     const paralysisAfterPoison = phaseDamage && id === QUEST_PARALYSIS_BUFF

@@ -558,7 +558,7 @@ test('a spectator sees poison tick before the Move result, on the side the host 
   // WatchServer numbers the damage one above Game's SC43 (002c) and keeps SC75. The test catalog has no card HP, so
   // the events carry the damage alone and the scene subtracts it from the gauge it shows.
   assert.deepEqual(play.snapshot.buffEvents.map(({ turn, stage, exchangeKey, op, side, turns }) => [turn, stage, exchangeKey, op, side, turns]), [
-    [10, 3, '10:1', 'on', 'opponent', 2], [11, 1, undefined, 'update', 'opponent', -1], [12, 1, undefined, 'update', 'opponent', -1],
+    [10, 3, '10:1', 'on', 'opponent', 2], [11, 1.5, undefined, 'update', 'opponent', -1], [12, 1.5, undefined, 'update', 'opponent', -1],
   ]);
   assert.deepEqual(play.snapshot.buffEvents.map(({ phaseDamageSequence }) => phaseDamageSequence), [undefined, 1, 2]);
   assert.deepEqual(play.snapshot.hitPointEvents, [
