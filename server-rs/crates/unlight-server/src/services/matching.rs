@@ -242,7 +242,8 @@ enum Started {
 
 #[derive(Debug, Clone)]
 struct Waiting {
-    bp: i64,
+    /// `avatar.point` (nil stays nil).
+    bp: Option<i64>,
     check_val: i64,
     rule: i64,
     started: Started,
@@ -1032,7 +1033,7 @@ impl MatchServer {
         st.waiting.push((
             me,
             Waiting {
-                bp: bp.unwrap_or(0),
+                bp,
                 check_val,
                 rule: RULE_3VS3,
                 started: Started::No,
@@ -1369,6 +1370,11 @@ impl MatchServer {
 
     async fn radder_matching_check(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
         let mut tmp: Vec<(i64, Waiting)> = st.waiting.clone();
+        // `nil <=> Integer` is nil: Array#sort raises when a nil and an
+        // Integer bp meet (any sort of a mixed list compares such a pair).
+        if tmp.iter().any(|w| w.1.bp.is_none()) && tmp.iter().any(|w| w.1.bp.is_some()) {
+            anyhow::bail!("comparison of Array with Array failed");
+        }
         tmp.sort_by(|a, b| if a.1.bp == b.1.bp { a.1.check_val.cmp(&b.1.check_val) } else { a.1.bp.cmp(&b.1.bp) });
         let limen = RADDER_DECK_COST_LIMEN;
         let ch = Self::channel(st)?;
@@ -1395,7 +1401,12 @@ impl MatchServer {
                     let cond = (a_p.is_some() && b_p.is_some() && !(c1 || c2)) || role(&pa)? == Some(ROLE_ADMIN) || role(&pb)? == Some(ROLE_ADMIN);
                     if cond {
                         let (Some(ap), Some(bp)) = (a_p, b_p) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
-                        if (ap.bp - bp.bp).abs() <= RADDER_BP_LIMEN && (ap.check_val - bp.check_val).abs() <= limen {
+                        let diff = match (ap.bp, bp.bp) {
+                            (Some(x), Some(y)) => x - y,
+                            (None, _) => anyhow::bail!("undefined method `-' for nil:NilClass"),
+                            (Some(_), None) => anyhow::bail!("nil can't be coerced into Integer"),
+                        };
+                        if diff.abs() <= RADDER_BP_LIMEN && (ap.check_val - bp.check_val).abs() <= limen {
                             if ap.started == Started::No && bp.started == Started::No {
                                 Self::waiting_mut(st, a).unwrap().started = Started::With(b);
                                 Self::waiting_mut(st, b).unwrap().started = Started::With(a);

@@ -51,6 +51,9 @@ pub struct DataConn {
     /// `@avatar.point` and `quest_point` as loaded with `@avatar`; the Data
     /// server never refreshes it, so `get_rank` keeps these values.
     rank_points: (Option<i64>, Option<i64>),
+    /// `@avatar` as the model object the profound commands use: its deck
+    /// list and achievement inventories stay as the login left them.
+    live: Option<LiveAvatar>,
 }
 
 async fn rank_points(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<(Option<i64>, Option<i64>)> {
@@ -103,6 +106,7 @@ impl DataServer {
                 let avatar_id = avatar.id;
                 conn.rank_points = rank_points(&self.pool, avatar_id).await?;
                 conn.avatar = Some(avatar);
+                conn.live = Self::live(&self.pool, avatar_id).await?;
                 // regist_avatar_event (`@avatar.init`) comes after the clean-ups: a raise
                 // in them leaves the avatar without events.
                 conn.avatar_without_events = true;
@@ -120,6 +124,9 @@ impl DataServer {
                     if ach.get_apology_items().await? {
                         // write_notice refreshed the avatar: its associations are read again.
                         st = AvatarState::load(&self.pool, avatar_id).await?.unwrap_or(st);
+                        if let Some(lv) = conn.live.as_mut() {
+                            lv.refresh().await?;
+                        }
                     }
                     Self::send_achievement_events(ctx, &mut ach);
                     let info = st.info_set(&self.pool).await?;
@@ -133,6 +140,12 @@ impl DataServer {
                     ctx.send(info.encode()?);
                     let [a, b, c, d, e] = ach.info_set().await?;
                     ctx.send(send::sc_achievement_info(a, b, c, d, e));
+                    // The object keeps the decks get_avatar_info_set loaded and
+                    // the achievement_inventories get_achievement_info_set loaded.
+                    if let Some(lv) = conn.live.as_mut() {
+                        lv.decks().await?;
+                        lv.ach = ach;
+                    }
                 }
             }
             None => {
@@ -141,6 +154,15 @@ impl DataServer {
             }
         }
         Ok(())
+    }
+
+    /// `@avatar` with the four events this controller listens to.
+    async fn live(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Option<LiveAvatar>> {
+        let mut av = LiveAvatar::load(pool, avatar_id).await?;
+        if let Some(av) = av.as_mut() {
+            av.ach.chain.server = crate::db::ev_chain::EvServer::Data;
+        }
+        Ok(av)
     }
 
     /// The four avatar events the Data controller listens to.
@@ -181,6 +203,7 @@ impl DataServer {
     /// `do_logout`.
     fn do_logout(&self, conn: &mut DataConn, ctx: &ConnCtx<Control>) {
         conn.avatar = None;
+        conn.live = None;
         self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
     }
 }
@@ -262,6 +285,7 @@ impl Service for DataServer {
                     p.refresh(&self.pool).await?;
                     if let Some(a) = model::Avatar::first_of_player(&self.pool, p.id).await? {
                         conn.rank_points = rank_points(&self.pool, a.id).await?;
+                        conn.live = Self::live(&self.pool, a.id).await?;
                         conn.avatar = Some(a);
                         conn.avatar_without_events = true;
                     }
@@ -421,11 +445,9 @@ impl Service for DataServer {
             Request::CsGetProfound { hash } => {
                 let hash = text(&hash);
                 tracing::info!("<UID:{uid}>DataServer: [cs_get_profound] hash:{hash}");
-                if let Some(a) = &conn.avatar {
-                    // `@avatar` with the four events this controller listens to.
-                    let Some(mut av) = LiveAvatar::load(&self.pool, a.id).await? else { return Ok(()) };
-                    av.ach.chain.server = crate::db::ev_chain::EvServer::Data;
-                    let r = Self::get_profound(&mut av, ctx, uid, &hash).await;
+                if conn.avatar.is_some() {
+                    let Some(av) = conn.live.as_mut() else { return Ok(()) };
+                    let r = Self::get_profound(av, ctx, uid, &hash).await;
                     Self::send_achievement_events(ctx, &mut av.ach);
                     r?;
                 }

@@ -24,6 +24,7 @@ const APS_USED: i64 = 0b0001;
 
 #[derive(Debug, Clone, FromRow)]
 struct FriendLink {
+    id: i64,
     relating_player_id: Option<i64>,
     related_player_id: Option<i64>,
     friend_type: Option<i64>,
@@ -50,7 +51,7 @@ impl FriendLink {
     }
 }
 
-const LINK_COLS: &str = "relating_player_id, related_player_id, friend_type";
+const LINK_COLS: &str = "id, relating_player_id, related_player_id, friend_type";
 const EITHER_SIDE: &str = "(relating_player_id = ? OR related_player_id = ?)";
 
 async fn count(pool: &SqlitePool, sql: &str, binds: &[Option<i64>]) -> sqlx::Result<i64> {
@@ -140,7 +141,18 @@ pub async fn friend_list(
         // Without an avatar, `pl.current_avatar` is an unsaved Avatar.new whose id is nil: 0 is sent.
         let av_id = av.map_or(0, |(a,)| a);
         ids.push(other.to_string());
-        let mut st = f.status(me);
+        // `status` refreshes the link first: a deleted one gives 0.
+        let fresh: Option<FriendLink> = sqlx::query_as(&format!("SELECT {LINK_COLS} FROM friend_links WHERE id = ?"))
+            .bind(f.id)
+            .fetch_optional(pool)
+            .await?;
+        let mut st = match fresh {
+            Some(f) => f.status(me),
+            None => {
+                tracing::error!("FriendLink: errot link is deleted.");
+                Some(0)
+            }
+        };
         // `nil & ST_LOGIN` is false, and `false != 0` holds.
         if st == Some(FR_ST_FRIEND) && state.map_or(true, |s| s & ST_LOGIN != 0) {
             st = Some(FR_ST_LOGIN);

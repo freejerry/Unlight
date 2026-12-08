@@ -405,11 +405,9 @@ impl QuestServer {
             let f = av.floor_count_check()?;
             ups = [(f - 1) - 10, f.div_euclid(5) - 2, f.div_euclid(5) - 2];
         }
-        let decks: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
-            .bind(av.id())
-            .fetch_all(pool)
-            .await?;
-        let Some(pl_deck) = ruby_index(decks.len(), deck_index).map(|i| decks[i].0) else {
+        // `@avatar.chara_card_decks[deck_index]`: the cached list.
+        let decks: Vec<i64> = av.decks().await?.iter().map(|d| d.id).collect();
+        let Some(pl_deck) = ruby_index(decks.len(), deck_index).map(|i| decks[i]) else {
             anyhow::bail!("undefined method for nil:NilClass (chara_card_decks[{deck_index}])")
         };
         let stage = quest.position_stage(pool, next).await?;

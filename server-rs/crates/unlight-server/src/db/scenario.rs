@@ -503,6 +503,9 @@ pub fn eval_script(script: &str) -> anyhow::Result<ScriptSet> {
     Ok((Arc::new(cmds), Arc::new(jumps)))
 }
 
+/// A scenario as its inventory reads it: (id, chara_id, script, priority).
+pub type ScenarioRow = (Option<i64>, Option<i64>, Option<String>, Option<i64>);
+
 /// `@lobby_chara_script_list`, `@lobby_chara_jump_list` and `@lobby_chara_scr_i` of an avatar.
 #[derive(Debug, Default)]
 pub struct LobbyScript {
@@ -513,24 +516,38 @@ pub struct LobbyScript {
 
 impl LiveAvatar {
     /// `get_lobby_chara_scenario`: the scenario to play (its id and script).
-    async fn get_lobby_chara_scenario(&self) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
+    async fn get_lobby_chara_scenario(&mut self) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
+        self.sync().await?;
         let fav = self.row.favorite_chara_id;
         tracing::info!("<UID:{}>: [get_lobby_chara_scenario]fav_id:{}", self.id(), fav.map_or(String::new(), |f| f.to_string()));
-        type Row = (Option<i64>, Option<i64>, Option<String>, Option<i64>);
-        let sids: Vec<(Option<i64>,)> =
-            sqlx::query_as("SELECT i.scenario_id FROM scenario_inventories i WHERE i.avatar_id = ? ORDER BY i.id")
-                .bind(self.id())
-                .fetch_all(&self.pool)
-                .await?;
-        // `s.scenario` (`Scenario[scenario_id]`), loaded once per inventory.
+        if self.scenario_invs.is_none() {
+            let sids: Vec<(Option<i64>,)> =
+                sqlx::query_as("SELECT i.scenario_id FROM scenario_inventories i WHERE i.avatar_id = ? ORDER BY i.id")
+                    .bind(self.id())
+                    .fetch_all(&self.pool)
+                    .await?;
+            self.scenario_invs = Some(sids.into_iter().map(|(s,)| (s, None)).collect());
+        }
+        // `s.scenario` (`Scenario[scenario_id]`), loaded once per inventory object.
         // (priority, id, script)
         let mut ret: Vec<(Option<i64>, Option<i64>, Option<String>)> = Vec::new();
-        for (sid,) in sids {
-            let (id, chara_id, script, priority): Row =
-                match crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::SCENARIO, sid).await? {
-                    Some(r) => (Some(r.i64("id")?), r.get("chara_id")?, r.get("script")?, r.get("priority")?),
-                    None => (None, None, None, None),
-                };
+        for k in 0..self.scenario_invs.as_ref().unwrap().len() {
+            let (sid, memo) = self.scenario_invs.as_ref().unwrap()[k].clone();
+            let row = match memo {
+                Some(r) => r,
+                None => {
+                    let r: ScenarioRow = match crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::SCENARIO, sid).await? {
+                        Some(r) => (Some(r.i64("id")?), r.get("chara_id")?, r.get("script")?, r.get("priority")?),
+                        None => (None, None, None, None),
+                    };
+                    // A nil `scenario` is looked up again next time.
+                    if r.0.is_some() {
+                        self.scenario_invs.as_mut().unwrap()[k].1 = Some(r.clone());
+                    }
+                    r
+                }
+            };
+            let (id, chara_id, script, priority) = row;
             if id.is_none() {
                 anyhow::bail!("undefined method `chara_id' for nil:NilClass");
             }

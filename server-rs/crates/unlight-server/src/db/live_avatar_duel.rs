@@ -25,7 +25,14 @@ fn trunc(f: f64) -> i64 {
 impl LiveAvatar {
     /// `set_exp(i)` (refreshes first). `i` may be a Float.
     pub async fn set_exp(&mut self, i: f64) -> anyhow::Result<()> {
-        self.refresh().await?;
+        self.set_exp_r(i, true).await
+    }
+
+    /// `set_exp(i, r)`: refreshes first only when `r`.
+    pub async fn set_exp_r(&mut self, i: f64, r: bool) -> anyhow::Result<()> {
+        if r {
+            self.refresh().await?;
+        }
         let old = nm(self.row.exp, "+")?;
         let exp = trunc(old as f64 + i);
         if self.row.exp != Some(exp) {
@@ -85,7 +92,14 @@ impl LiveAvatar {
 
     /// `set_gems(i)` (refreshes first). `i` may be a Float.
     pub async fn set_gems_f(&mut self, i: f64) -> anyhow::Result<()> {
-        self.refresh().await?;
+        self.set_gems_fr(i, true).await
+    }
+
+    /// `set_gems(i, r)` with a Float: refreshes first only when `r`.
+    pub async fn set_gems_fr(&mut self, i: f64, r: bool) -> anyhow::Result<()> {
+        if r {
+            self.refresh().await?;
+        }
         let gems = trunc(nm(self.row.gems, "+")? as f64 + i);
         if self.row.gems != Some(gems) {
             self.row.gems = Some(gems);

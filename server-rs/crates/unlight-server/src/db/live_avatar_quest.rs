@@ -733,24 +733,22 @@ impl LiveAvatar {
         Ok(())
     }
 
-    /// `chara_card_decks[index]`: `(deck id, status)`.
-    pub async fn deck_at(&self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
-        let decks: Vec<(i64, Option<i64>)> =
-            sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
-                .bind(self.id())
-                .fetch_all(&self.pool)
-                .await?;
-        let len = decks.len() as i64;
-        let i = if index < 0 { index + len } else { index };
+    /// `chara_card_decks[index]`: `(deck id, status)` from the avatar
+    /// object's cached deck list (loaded at first use, dropped by `refresh`).
+    pub async fn deck_at(&mut self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
+        let decks = self.decks().await?;
         // A NULL status equals none of the CDS_* constants (`nil == CDS_NONE` is false).
-        Ok((0..len).contains(&i).then(|| (decks[i as usize].0, decks[i as usize].1.unwrap_or(i64::MIN))))
+        Ok(crate::db::live_avatar::ruby_index(decks.len(), index).map(|i| (decks[i].id, decks[i].status.unwrap_or(i64::MIN))))
     }
 
     /// `deck.status = status; deck.save_changes` on the deck loaded with status `was`
     /// (`deck_at`): no write when unchanged, else a write that must hit the row.
-    pub(crate) async fn set_deck_status(&self, deck_id: i64, was: i64, status: i64) -> anyhow::Result<()> {
+    pub(crate) async fn set_deck_status(&mut self, deck_id: i64, was: i64, status: i64) -> anyhow::Result<()> {
         if was == status {
             return Ok(());
+        }
+        if let Some(d) = self.decks.as_mut().and_then(|v| v.iter_mut().find(|d| d.id == deck_id)) {
+            d.status = Some(status);
         }
         crate::db::require_one(
             sqlx::query("UPDATE chara_card_decks SET status = ?, updated_at = ? WHERE id = ?")
@@ -998,8 +996,10 @@ impl LiveAvatar {
 
     /// The chara cards of the deck the quest started with, for the
     /// `quest_use_cards` log line.
-    pub async fn duel_deck_cards(&self) -> anyhow::Result<Vec<i64>> {
-        // `duel_deck.cards_id(true)`: a nil current_deck raises, a missing deck is nil.
+    pub async fn duel_deck_cards(&mut self) -> anyhow::Result<Vec<i64>> {
+        // `duel_deck.cards_id(true)`: `duel_deck` refreshes first; a nil
+        // current_deck raises, a missing deck is nil.
+        self.refresh().await?;
         let Some(cur) = self.row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
         match self.deck_at(cur).await? {
             Some((id, _)) => self.deck_card_ids(id).await,
@@ -1041,8 +1041,13 @@ impl LiveAvatar {
 
     /// `chara_card_decks[deck_index].cards`: whether the deck has a first
     /// card (`None` when there is no such deck).
-    pub async fn deck_has_chara(&self, deck_index: i64) -> anyhow::Result<Option<bool>> {
+    pub async fn deck_has_chara(&mut self, deck_index: i64) -> anyhow::Result<Option<bool>> {
         let Some((id, _)) = self.deck_at(deck_index).await? else { return Ok(None) };
+        // `cards` refreshes the cached deck object: a deleted row raises.
+        let alive: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
+        if alive.is_none() {
+            anyhow::bail!("Record not found");
+        }
         // `cards.size < 1 || cards[0] == nil`
         let cards = self.deck_card_ids(id).await?;
         Ok(Some(!cards.is_empty()))
@@ -1164,7 +1169,7 @@ impl LiveAvatar {
     }
 
     /// `clear_quest_deck(deck_index)`.
-    async fn clear_quest_deck(&self, deck_index: Option<i64>) -> anyhow::Result<()> {
+    async fn clear_quest_deck(&mut self, deck_index: Option<i64>) -> anyhow::Result<()> {
         let Some(di) = deck_index else { return Ok(()) };
         let deck = if di != 0 { self.deck_at(di).await? } else { None };
         if let Some((id, CDS_QUEST)) = deck {
@@ -1462,13 +1467,16 @@ impl LiveAvatar {
         if (QE_CHRISTMAS2014_START_ID..=QE_CHRISTMAS2014_END_ID).contains(&qid) && ai.before_avatar_id != Some(a_id) {
             return Ok(ERROR_SEND_QUEST_NOT_SENDER);
         }
-        let xmas: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? AND (used & 1) = 1 LIMIT 1",
-        )
-        .bind(self.id())
-        .bind(QEV_XMAS_PART_ID)
-        .fetch_optional(&self.pool)
-        .await?;
+        // `setted_parts_id_list` over the cached `part_inventories`
+        // (`nil & APS_USED` is false).
+        self.sync().await?;
+        let xmas = self
+            .ach
+            .part_inventories()
+            .await?
+            .iter()
+            .any(|p| p.0 == Some(QEV_XMAS_PART_ID) && p.1.is_some_and(|u| u & crate::db::avatar::APS_USED == crate::db::avatar::APS_USED))
+            .then_some(());
         let mut qid = qid;
         let mut rarity = Some(quest.rarity);
         if xmas.is_some() && quest.rarity >= QEV_RARITY {

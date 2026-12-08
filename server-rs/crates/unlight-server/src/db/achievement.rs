@@ -805,6 +805,8 @@ pub struct Achievements {
     pool: SqlitePool,
     avatar_id: i64,
     invs: Option<Vec<Inv>>,
+    /// `avatar.part_inventories` (cached until `refresh`): avatar_part_id, used.
+    pub parts: Option<Vec<(Option<i64>, Option<i64>)>>,
     get_weapon_record_check: bool,
     pub events: Vec<AchEvent>,
     /// Set whenever the avatar was refreshed, so a caller holding its own
@@ -917,6 +919,7 @@ impl Achievements {
             pool: pool.clone(),
             avatar_id,
             invs: None,
+            parts: None,
             get_weapon_record_check: false,
             events: Vec::new(),
             refreshed: false,
@@ -987,7 +990,20 @@ impl Achievements {
     /// The cached associations a refresh drops.
     pub fn reset(&mut self) {
         self.invs = None;
+        self.parts = None;
         self.notice_seen = None;
+    }
+
+    /// `avatar.part_inventories`, loaded once until the next `refresh`.
+    pub async fn part_inventories(&mut self) -> anyhow::Result<&Vec<(Option<i64>, Option<i64>)>> {
+        if self.parts.is_none() {
+            let rows = sqlx::query_as("SELECT avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id")
+                .bind(self.avatar_id)
+                .fetch_all(&self.pool)
+                .await?;
+            self.parts = Some(rows);
+        }
+        Ok(self.parts.as_ref().unwrap())
     }
 
     /// `avatar.achievement_inventories` (cached until `refresh`).
@@ -2396,13 +2412,7 @@ impl Achievements {
     /// `parts_dupe_check` (refreshes first).
     pub async fn parts_dupe_check(&mut self, part_id: i64) -> anyhow::Result<bool> {
         self.refresh().await?;
-        let r: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? LIMIT 1")
-                .bind(self.avatar_id)
-                .bind(part_id)
-                .fetch_optional(&self.pool)
-                .await?;
-        Ok(r.is_some())
+        Ok(self.part_inventories().await?.iter().any(|p| p.0 == Some(part_id)))
     }
 
     /// `set_gems` (refreshes first).

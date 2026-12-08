@@ -656,6 +656,7 @@ impl LiveAvatar {
                 name: Some(name.clone()),
                 level: Some(level),
                 exp: Some(exp),
+                status,
                 cards: None,
                 slots: None,
                 name_bin: false,

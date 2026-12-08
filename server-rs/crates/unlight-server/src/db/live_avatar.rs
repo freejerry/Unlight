@@ -89,6 +89,8 @@ pub struct DeckRow {
     pub name: Option<String>,
     pub level: Option<i64>,
     pub exp: Option<i64>,
+    /// The deck object's `status` as loaded (or last saved through it).
+    pub status: Option<i64>,
     /// `card_inventories` of this deck object (cached).
     #[sqlx(skip)]
     pub cards: Option<Vec<CardRow>>,
@@ -180,6 +182,9 @@ pub struct LiveAvatar {
     pub(crate) notice: Option<Option<(i64, String)>>,
     /// `profound_inventories` (cached until `refresh`).
     pub(crate) prf_invs: Option<Vec<crate::db::profound::ProfoundInventory>>,
+    /// `scenario_inventories` (cached until `refresh`), each with its
+    /// `scenario` once read: (id, chara_id, script, priority).
+    pub(crate) scenario_invs: Option<Vec<(Option<i64>, Option<crate::db::scenario::ScenarioRow>)>>,
     pub ach: Achievements,
     /// `@last_check_time` of the Clamps event.
     pub(crate) last_check_time: Option<chrono::NaiveDateTime>,
@@ -237,6 +242,7 @@ impl LiveAvatar {
             quest_treasure_cost: None,
             notice: None,
             prf_invs: None,
+            scenario_invs: None,
             ach,
             last_check_time: None,
             present_has_received: false,
@@ -274,6 +280,7 @@ impl LiveAvatar {
         self.quest_treasure_cost = None;
         self.notice = None;
         self.prf_invs = None;
+        self.scenario_invs = None;
         self.ach_live().reset();
         self.ach.refreshed = false;
         self.ach.pending_row = None;
@@ -300,6 +307,7 @@ impl LiveAvatar {
                     self.quest_treasure_cost = None;
                     self.notice = None;
                     self.prf_invs = None;
+                    self.scenario_invs = None;
                 }
                 None => {
                     let seen = self.ach.notice_seen.take();
@@ -368,7 +376,7 @@ impl LiveAvatar {
         // A refresh inside the achievement engine dropped this association too.
         Box::pin(self.sync()).await?;
         if self.decks.is_none() {
-            let d = sqlx::query_as("SELECT id, name, level, exp FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            let d = sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
                 .bind(self.row.id)
                 .fetch_all(&self.pool)
                 .await?;

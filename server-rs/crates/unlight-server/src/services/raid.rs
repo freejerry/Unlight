@@ -946,9 +946,10 @@ impl RaidServer {
                 false,
             ),
         );
-        av.set_exp(tmp_exp).await?;
+        // raid_controller passes r = false to both.
+        av.set_exp_r(tmp_exp, false).await?;
         av.set_duel_deck_exp(tmp_exp, 0).await?;
-        av.set_gems_f(tmp_gems).await?;
+        av.set_gems_fr(tmp_gems, false).await?;
         if n(av.row.level) > LOW_AVATAR_DUEL_RECORD_LV {
             av.failed_achievement(&EVENT_DUEL_05).await?;
         }
