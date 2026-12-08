@@ -1049,7 +1049,7 @@ impl World {
                     let p = self.feat_pow(s, i, FEAT_HELL);
                     let sum = self.get_battle_table_point(owner, SWD) + self.get_battle_table_point(owner, ARW);
                     let d = sum as f64 / p as f64;
-                    let d = if p < 5 { d.ceil() as i64 } else { d as i64 };
+                    let d = if p < 5 { crate::rule::num::float_to_i(d.ceil()) } else { crate::rule::num::float_to_i(d) };
                     let se = self.second_entrant();
                     let dmg = self.attribute_damage(s, i, ATTRIBUTE_CONSTANT, foe, d);
                     self.damaged_event(se, dmg);

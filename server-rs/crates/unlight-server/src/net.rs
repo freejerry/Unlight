@@ -840,7 +840,15 @@ async fn run_conn<S: Service>(
             }
             ctx.write_pages();
         }
-        service.unbind(&mut conn, &mut ctx).await;
+        // Every server's `unbind` wraps its logout in `rescue => e; puts e.message`.
+        if let Err(e) = rescued(async {
+            service.unbind(&mut conn, &mut ctx).await;
+            Ok(())
+        })
+        .await
+        {
+            println!("{e}");
+        }
         service.after(&mut conn, &mut ctx).await;
         // The descriptor is gone: EventMachine deletes it with its unwritten
         // pages, and what unbind sends to it is never written.

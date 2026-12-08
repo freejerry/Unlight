@@ -317,3 +317,14 @@ mod tests {
         assert_eq!(Num::F(7.0), 7);
     }
 }
+
+/// `Float#to_i` / `Float#ceil`: Infinity and NaN raise FloatDomainError.
+pub fn float_to_i(f: f64) -> i64 {
+    if f.is_nan() {
+        panic!("NaN");
+    }
+    if f.is_infinite() {
+        panic!("{}", if f > 0.0 { "Infinity" } else { "-Infinity" });
+    }
+    f as i64
+}
