@@ -121,6 +121,8 @@ impl DataServer {
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
                     let mut ach = Achievements::new(&self.pool, avatar_id).await?;
                     ach.chain.server = crate::db::ev_chain::EvServer::Data;
+                    // The listeners are registered: events fired before a raise went out.
+                    let r: anyhow::Result<()> = async {
                     if ach.get_apology_items().await? {
                         // write_notice refreshed the avatar: its associations are read again.
                         st = AvatarState::load(&self.pool, avatar_id).await?.unwrap_or(st);
@@ -140,6 +142,13 @@ impl DataServer {
                     ctx.send(info.encode()?);
                     let [a, b, c, d, e] = ach.info_set().await?;
                     ctx.send(send::sc_achievement_info(a, b, c, d, e));
+                    Ok(())
+                    }
+                    .await;
+                    if r.is_err() {
+                        Self::send_achievement_events(ctx, &mut ach);
+                    }
+                    r?;
                     // The object keeps the decks get_avatar_info_set loaded and
                     // the achievement_inventories get_achievement_info_set loaded.
                     if let Some(lv) = conn.live.as_mut() {

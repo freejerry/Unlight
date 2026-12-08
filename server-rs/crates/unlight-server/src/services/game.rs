@@ -169,6 +169,9 @@ struct State {
     /// avatar is the single Ruby object again (a finish handler of either side
     /// may have dropped the links to it).
     touched: Vec<u64>,
+    /// A side whose avatar events wait while the packets a reward dice item
+    /// generated go out (Ruby sends those inside `it.use`, before `item_use_event`).
+    hold: Option<u64>,
 }
 
 impl State {
@@ -257,9 +260,12 @@ fn event_msgs(side: &mut Side) -> Vec<Vec<u8>> {
 
 /// Sends `p` to connection `c` (its avatar's pending events first).
 fn send_to(st: &mut State, c: u64, p: Vec<u8>) {
+    let hold = st.hold == Some(c);
     if let Some(s) = st.sides.get_mut(&c) {
-        for m in event_msgs(s) {
-            let _ = s.tx.send(Control::Send(m));
+        if !hold {
+            for m in event_msgs(s) {
+                let _ = s.tx.send(Control::Send(m));
+            }
         }
         let _ = s.tx.send(Control::Send(p));
     }
@@ -1333,17 +1339,29 @@ impl GameServer {
                 Request::CsAvatarUseItem { inv_id } => {
                     let s = st.sides.get_mut(&me).unwrap();
                     if s.listeners > 0 {
+                        flush(st, me);
                         let State { sides, duels, .. } = &mut *st;
                         let s = sides.get_mut(&me).unwrap();
                         let av = s.avatar.as_mut().unwrap();
+                        let held = s.avatar_reward.map(|(d, _)| d);
                         let e = match s.avatar_reward.and_then(|(d, k)| duels.get_mut(&d).map(|d| (d, k))) {
                             Some((d, k)) => {
                                 d.w.now = time::now_micros();
                                 let mut r = WorldReward(&mut d.w, k);
-                                av.use_item_with(inv_id as i64, Some(0), Some(&mut r)).await?
+                                av.use_item_with(inv_id as i64, Some(0), Some(&mut r)).await
                             }
-                            None => av.use_item(inv_id as i64).await?,
+                            None => av.use_item(inv_id as i64).await,
                         };
+                        // The reward packets `it.use` sent go out before the item's avatar events.
+                        if let Some(d) = held {
+                            st.hold = Some(me);
+                            let r = self.pump(st, d).await;
+                            st.hold = None;
+                            r?;
+                        }
+                        let e = e?;
+                        flush(st, me);
+                        let s = st.sides.get_mut(&me).unwrap();
                         let reward = s.reward;
                         if let Some((d, k)) = reward {
                             if let Some(dd) = st.duels.get_mut(&d) {

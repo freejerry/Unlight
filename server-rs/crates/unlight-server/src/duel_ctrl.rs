@@ -186,6 +186,21 @@ fn cards_of(v: &V) -> Vec<usize> {
 
 impl DuelCtrl {
     fn send(&mut self, name: &'static str, vals: Vec<Value>) {
+        // The `sc_` method packs its arguments right here: nil in a Char or
+        // Int field raises inside the handler, as `pack` does.
+        if vals.iter().any(|v| matches!(v, Value::Nil)) {
+            use unlight_protocol::wire::FieldType;
+            let def = [unlight_protocol::game::SEND_TABLE, unlight_protocol::quest::SEND_TABLE, unlight_protocol::raid::SEND_TABLE]
+                .into_iter()
+                .find_map(|t| t.iter().find(|c| c.name == name));
+            if let Some(def) = def {
+                for (f, v) in def.fields.iter().zip(&vals) {
+                    if matches!(v, Value::Nil) && !matches!(f.ty, FieldType::Boolean) {
+                        panic!("no implicit conversion of nil into Integer ({name}.{})", f.name);
+                    }
+                }
+            }
+        }
         self.out.push((name, vals));
     }
 

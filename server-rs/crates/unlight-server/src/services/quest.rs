@@ -57,6 +57,9 @@ pub struct QuestServer {
 #[derive(Default)]
 pub struct QuestConn {
     session: Session,
+    /// Avatar events wait while the packets a reward dice item generated go
+    /// out (Ruby sends those inside `it.use`, before `item_use_event`).
+    hold_av: bool,
     avatar: Option<LiveAvatar>,
     /// `@current_inv_id`, `@current_no`, `@current_deck_index`.
     current_inv_id: i64,
@@ -563,7 +566,7 @@ impl QuestServer {
                     }
                     MSG_REWARD_DONE => conn.reward_on = false,
                     _ => {
-                        if let Some(av) = conn.avatar.as_mut() {
+                        if let Some(av) = conn.avatar.as_mut().filter(|_| !conn.hold_av) {
                             Self::flush(ctx, av);
                         }
                         match encode_named(SEND_TABLE, name, &vals) {
@@ -825,6 +828,7 @@ impl QuestServer {
         }
         let held = conn.avatar_reward || old;
         let av = conn.avatar.as_mut().unwrap();
+        Self::flush(ctx, av);
         let e = match conn.world.as_mut().filter(|_| held) {
             Some(w) => {
                 w.now = crate::time::now_micros();
@@ -833,9 +837,18 @@ impl QuestServer {
             }
             None => av.use_item_with(inv_id, quest_map_no, None).await,
         };
-        let e = match e {
-            Ok(e) => self.pump(conn, ctx).await.map(|_| e),
-            Err(e) => Err(e),
+        // The reward packets `it.use` sent go out before the item's avatar events.
+        conn.hold_av = held;
+        let p = self.pump(conn, ctx).await;
+        conn.hold_av = false;
+        let e = match (e, p) {
+            (Ok(e), Ok(())) => {
+                if let Some(av) = conn.avatar.as_mut() {
+                    Self::flush(ctx, av);
+                }
+                Ok(e)
+            }
+            (Err(e), _) | (_, Err(e)) => Err(e),
         };
         // `@reward.update if @reward && !@reward.finished`: `@reward` is the
         // same Reward as `@avatar.get_reward`, also after a later duel.
