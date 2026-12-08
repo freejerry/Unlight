@@ -1,5 +1,5 @@
 import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
-import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes } from './stage-clock.js';
+import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-feat-art/', import.meta.url);
 const STAGE = { width: 760, height: 680 };
@@ -73,11 +73,18 @@ export function stageFrameMs(time, drops) {
 
 export { stageFrameTimes };
 
+// Two uses in a row show their clips 9 stage frames apart. FeatScene queues FeatClip's ShowThread on the view sequence,
+// QuestView#eventWait runs one command per pass through a SerialExecutor, and a libspark Thread steps once a stage
+// frame plus one frame to finalize. A clip is added 7 frames after its command; the ShowThread and the executor
+// finalize over the next 2 frames, then the next command starts and its clip follows 7 frames later.
+export const FEAT_SHOW_GAP_FRAMES = 9;
+
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
 export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, onFeat, wait }) {
   const active = new Map();
   const observed = new Map();
   let insertion = Promise.resolve();
+  let lastMount = null;
   let preloadedThrough = 0;
   const fpsDrops = new Map();
   const noteDrops = events => {
@@ -219,8 +226,10 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
       const prepared = prepare(event.featId, 'feats');
       insertion = insertion.then(async () => {
         const clip = await prepared;
+        if (clip && lastMount !== null) await waitStageFrames(FEAT_SHOW_GAP_FRAMES, signal, lastMount);
         if (live()) onFeat?.(event);
         mount(event, clip);
+        if (clip && live()) lastMount = performance.now();
       }).catch(() => undefined);
       observed.set(event.sequence, insertion);
     }
