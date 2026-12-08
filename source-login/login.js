@@ -72,6 +72,8 @@ const failureMessages = {
   protocol: '無法驗證遊戲服務的回覆。請再試一次。',
   cancelled: '登入已取消。',
   expired: '工作階段已逾時。請重新登入。',
+  // AuthServer.scErrorNo(8) (ERROR_LOCK_ACOUNT, players.penalty has PN_LOCK): Const.ERROR_STR[8] under "Error".
+  locked: ERROR_STRINGS[8],
 };
 
 const registrationFailures = {
@@ -505,7 +507,7 @@ function returnToTitle(session, reason, focus = true) {
     resetConnectedTitleState();
     // AuthServer.scErrorNo(8) after login: an Error alert with Const.ERROR_STR[8] (Ruby only sends it before login).
     const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
-    showError(kind, kind === 'locked' ? ERROR_STRINGS[8] : failureMessages[kind], username);
+    showError(kind, failureMessages[kind], username);
   } else if (focus) {
     username.focus({ preventScroll: true });
   }
@@ -1224,8 +1226,14 @@ form.addEventListener('submit', async event => {
     await closeSession(attempt).catch(() => {});
     if (currentAttempt === attempt) {
       currentAttempt = null;
+      // LoginPanel.panelEditable(true) only runs on AUTH_FAILED: after AuthServer.scErrorNo(8) the form stays locked
+      // until the page reloads, while Create New Account still switches the form.
       fields.disabled = false;
       accountMode.disabled = false;
+      if (failure?.kind === 'locked') {
+        for (const input of fields.querySelectorAll('input')) input.readOnly = true;
+        fields.querySelector('#login-submit').disabled = true;
+      }
       if (failure) {
         showError(failure.kind, failure.message, target, failure.alertKind);
       } else if (focusAfterDismissal || (restoreFocus && document.activeElement === status)) {

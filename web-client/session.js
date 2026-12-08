@@ -452,6 +452,7 @@ const LOGIN_FIELD = /^[A-Za-z0-9_.-]{1,16}$/;
 
 const messages = {
   credentials: '登入未通過，請確認帳號和密碼。',
+  locked: '這個帳號目前被封鎖。',
   network: '無法連線至遊戲服務，請稍後再試。',
   'match-unavailable': '目前無法進入這個頻道。',
   'match-list-uncertain': '目前無法確認頻道清單，請重新登入後再試。',
@@ -1201,6 +1202,8 @@ function observeLobbyAvatar(reply, publish) {
 function authReply(reply, expected) {
   if (reply.command === expected) return reply;
   if (reply.command === 4) throw new SessionError('network');
+  // sc_error_no(8): Ruby refuses a locked account (ERROR_LOCK_ACOUNT) before the challenge.
+  if (reply.command === 8 && reply.int() === 8) throw new SessionError('locked', 8);
   throw new SessionError('credentials');
 }
 
