@@ -1,0 +1,127 @@
+### Columns with a default (model file: column=default)
+- achievement.rb: kind=0, items="", prerequisite=0, exclusion="", loop=0, caption="", success_cond=0, explanation="", set_loop="", set_end_type="0", clear_code_type=0, clear_code_max=0
+- achievement_inventory.rb: state=0 NOT NULL, progress=0, before_avatar_id=0, code=""
+- avatar.rb: gems=0, exp=0, level=1, energy=5, energy_max=5, recovery_interval=Unlight::AVATAR_RECOVERY_SEC, current_deck=1, win=0, lose=0, draw=0, point=1500, free_duel_count=Unlight::FREE_DUEL_COUNT, friend_max=10, part_inventory_max=Unlight::AP_INV_MAX, quest_inventory_max=Unlight::QUEST_MAX, quest_flag=0, quest_clear_num=0, exp_pow=100, gem_pow=100, quest_find_pow=100, quest_point=0, sale_type=0, favorite_chara_id=1, floor_count=1, server_type=0
+- avatar_apology.rb: body=""
+- avatar_item.rb: sub_kind="", duration=0, cond="", image="", image_frame=0, effect_image="", caption=""
+- avatar_notice.rb: body=""
+- avatar_part.rb: image="", parts_type=0, power_type=0, power=0, duration=0, caption="", color=0, offset_x=0, offset_y=0, offset_scale=100
+- avatar_quest_inventory.rb: progress=0, deck_index=1, hp0=0, hp1=0, hp2=0, before_avatar_id=0 (alter :45)
+- card_inventory.rb: position=0 NOT NULL, before_deck_id=0 (alter :40)
+- channel.rb: name="新規サーバ", order=0, rule=0, max=Unlight::DUEL_CHANNEL_MAX, host_name="", host="", port=0, chat_host="", chat_port=0, duel_host="", duel_port=0, watch_host="", watch_port=0, state=Unlight::DSS_DOWN, caption="", count=0, penalty_type=0, watch_mode=0, cost_limit_min=0, cost_limit_max=0, cpu_matching_type=0, cpu_matching_condition="", server_type=0
+- chara_card.rb: ab_name="", level=1, hp=1, ap=1, dp=1, rarity=1, deck_cost=1, slot=0, stand_image="", chara_image="", artifact_image="", bg_image="", caption="", kind=0
+- chara_card_deck.rb: name="No Name", kind=0, level=1, exp=0, max_cost=45, status=0
+- chara_card_slot_inventory.rb: weapon_type=WEAPON_TYPE_NORMAL, combine_param1=0, combine_param2=PARAM2_DEFAULT, combine_param1_str="0", level=1, exp=0, combine_param3=0, before_deck_id=0 (alter :121)
+- chara_card_story.rb: title="", content="", image="", age_no=""
+- chara_record.rb: likability=0, hit_point=0, tension=50
+- charactor.rb: parent_id=0, chara_attribute="", lobby_image="", chara_voice=""
+- clear_code.rb: kind=0, state=0
+- combine_case.rb: weapon_card_id=0, requirement="", mod_type=0, mod_args="", limited=0, priority=0, combined_w_id=0, pow=100
+- combine_weapon_card_inventory.rb: combine_cnt=0, combine_max=10, base_sap=0, base_sdp=0, base_aap=0, base_adp=0, add_sap=0.0, add_sdp=0.0, add_aap=0.0, add_adp=0.0, card_cost=0, passive_id="", restriction=""
+- comeback_log.rb: comebacked=false
+- cpu_card_data.rb: name="monster", allocation_type=QUEST_ALLOC_TYPE_NONE, chara_card_id="1001+1001+1001", weapon_card_id="0+0+0", equip_card_id="0+0+0", event_card_id="1/1/1+1/1/1+1/1/1", ai_rank=CPU_AI_OLD
+- cpu_room_data.rb: name="", level=0, cpu_card_data_no=0, rule=0
+- dialogue.rb: content=""
+- dialogue_weight.rb: dialogue_type=0, other_chara_id=0, weight=1, level=1
+- equip_card.rb: card_cost=0, restriction="", image="", caption=""
+- estimation_ranking.rb: point=0, ranking=0, user_num=0, server_type=0
+- event_card.rb: card_cost=0, color=0, max_in_deck=0, restriction="", image="", caption="", filler=false
+- event_quest_flag_inventory.rb: event_quest_flag_id=0, quest_clear_num=0
+- event_serial.rb: pass="pass", rm_item_type=0, item_id=0, num=1, extra_id=0, state=0
+- feat.rb: dice_attribute="", effect_image="", caption="", condition=""
+- friend_link.rb: friend_type=Unlight::FriendLink::TYPE_CONFIRM, invated=false, server_type=0
+- infection_collabo_serial.rb: server_type=0
+- invite_log.rb: invited=false
+- item_inventory.rb: state=0, server_type=0
+- match_log.rb: match_name="", cpu_card_data_id=0, match_option=0, channel_set_rule=CRULE_FREE, turn_num=0, warn=0, watch_mode=0, server_type=0, lose_bp=0 (alter :70), a_deck_cost=0 (alter :71), b_deck_cost=0 (alter :72)
+- part_inventory.rb: used=0, before_avatar_id=0
+- passive_skill.rb: effect_image="", caption=""
+- payment_log.rb: num=1, amount=0, result=0, buyer_data=""
+- player.rb: role=0, state=0, total_time=0, penalty=0, tutorial=0, server_type=0
+- profound.rb: copy_type=PRF_COPY_TYPE_OWNER, set_defeat_reward=true, server_type=0, map_id=PRF_MAP_ID_MAX (alter :59), found_avatar_id=0 (alter :60), defeat_avatar_id=0 (alter :61), finish_at=nil (alter :62)
+- profound_data.rb: finder_start_point=RAID_FINDER_START_POINT_DEF, member_limit=RAID_MEMBER_LIMIT_DEF, caption=""
+- profound_inventory.rb: deck_idx=0, chara_card_dmg_1=0, chara_card_dmg_2=0, chara_card_dmg_3=0, damage_count=0, score=0, state=PRF_INV_ST_NEW, found=false, defeat=false, reward_state=PRF_INV_REWARD_ST_STILL, btl_count=0
+- profound_treasure_data.rb: prf_trs_type=PRF_TRS_TYPE_RANK, rank_min=0, rank_max=0, treasure_type=0, treasure_id=0, slot_type=0, value=0
+- quest.rb: name="", caption="", ap=0, kind=0, difficulty=0, rarity=0, story_no=0, quest_land_id_0_0=0 NOT NULL, next_0_0=0 NOT NULL, quest_land_id_0_1=0 NOT NULL, next_0_1=0 NOT NULL, quest_land_id_0_2=0 NOT NULL, next_0_2=0 NOT NULL, quest_land_id_1_0=0 NOT NULL, next_1_0=0 NOT NULL, quest_land_id_1_1=0 NOT NULL, next_1_1=0 NOT NULL, quest_land_id_1_2=0 NOT NULL, next_1_2=0 NOT NULL, quest_land_id_2_0=0 NOT NULL, next_2_0=0 NOT NULL, quest_land_id_2_1=0 NOT NULL, next_2_1=0 NOT NULL, quest_land_id_2_2=0 NOT NULL, next_2_2=0 NOT NULL, quest_land_id_3_0=0 NOT NULL, next_3_0=0 NOT NULL, quest_land_id_3_1=0 NOT NULL, next_3_1=0 NOT NULL, quest_land_id_3_2=0 NOT NULL, next_3_2=0 NOT NULL, quest_land_id_4_0=0 NOT NULL, next_4_0=0 NOT NULL, quest_land_id_4_1=0 NOT NULL, next_4_1=0 NOT NULL, quest_land_id_4_2=0 NOT NULL, next_4_2=0 NOT NULL
+- quest_clear_log.rb: server_type=0
+- quest_land.rb: name="", monstar_no=0, treasure_no=0, event_no=0, stage=0, caption=""
+- quest_map.rb: name="", caption="", region=0, level=0, difficulty=1, ap=0
+- rare_card_lot.rb: lot_kind=0, article_kind=0, order=0, rarity=0, visible=0, num=1, image_url="", description=""
+- real_money_item.rb: name="real_money_item", price=0, rm_item_type=0, item_id=0, num=0, order=0, state=0, image_url="", tab=0, description="", extra_id=0, view_frame=0, sale_type=0, deck_image_url="", twd=0, hkd=0, usd=0, eur=0
+- reissue_request.rb: player_id=0, status=RR_ST_START
+- reward_data.rb: exps=0, gems=0, item_id=0, item_num=0, own_card_lv=0, own_card_num=0, random_card_rarity=0, random_card_num=0, rare_card_lv=0, event_card_id=0, event_card_num=0, weapon_card_id=0, weapon_card_num=0
+- scenario.rb: script=""
+- scenario_flag_inventory.rb: flags="{}"
+- shop.rb: price=0, coin_0=0, coin_1=0, coin_2=0, coin_3=0, coin_4=0, coin_ex=0, view_frame=0
+- total_chara_vote_ranking.rb: name="", point=0, avatar_item_id=0, server_type=0 (alter :45)
+- total_duel_ranking.rb: name="", point=0, server_type=0
+- total_event_ranking.rb: name="", point=0, server_type=0
+- total_quest_ranking.rb: name="", point=0, server_type=0
+- treasure_data.rb: name="treasure", allocation_type=0, allocation_id="", treasure_type=0, slot_type=0, value=0
+- weapon_card.rb: passive_id="", card_cost=0, restriction="", image="", caption="", weapon_type=WEAPON_TYPE_NORMAL, material_use_cnt=0, material_add_param=0, material_exp=0
+- weekly_duel_ranking.rb: name="", point=0, arrow=0, server_type=0
+- weekly_quest_ranking.rb: name="", point=0, arrow=0, server_type=0
+
+### Nullable columns with NO default (besides created_at/updated_at)
+- achievement.rb: cond, event_start_at, event_end_at
+- achievement_inventory.rb: avatar_id, achievement_id, end_at
+- avatar.rb: name, player_id, sale_limit_at, last_recovery_at
+- avatar_apology.rb: avatar_id
+- avatar_item.rb: name, item_no, kind
+- avatar_notice.rb: avatar_id, send_at
+- avatar_part.rb: name
+- avatar_quest_inventory.rb: avatar_id, quest_id, status, find_at
+- card_inventory.rb: chara_card_deck_id, chara_card_id
+- chara_card.rb: name, charactor_id, next_id
+- chara_card_deck.rb: avatar_id
+- chara_card_requirement.rb: chara_card_id, require_chara_card_id, require_num
+- chara_card_slot_inventory.rb: chara_card_deck_id, deck_position, card_position, kind, card_id
+- chara_card_story.rb: chara_card_id, book_type, text_id
+- chara_record.rb: avatar_id, charactor_id, chara_card_id
+- charactor.rb: name
+- clear_code.rb: code
+- comeback_log.rb: send_player_id, comebacked_player_id
+- cpu_card_data.rb: treasure_id
+- dialogue_weight.rb: chara_id, dialogue_id
+- equip_card.rb: name, equip_no
+- estimation_ranking.rb: rank_type, rank_index
+- event_card.rb: name, event_no
+- event_quest_flag.rb: avatar_id
+- event_quest_flag_inventory.rb: avatar_id, event_id, quest_flag
+- event_serial.rb: serial
+- feat.rb: name, feat_no, pow
+- feat_inventory.rb: chara_card_id, feat_id
+- friend_link.rb: relating_player_id, related_player_id
+- infection_collabo_serial.rb: serial, player_id
+- invite_log.rb: invite_player_id, invited_user_id, sns_log_id
+- item_inventory.rb: avatar_id, avatar_item_id, use_at
+- lot_log.rb: player_id, lot_type, description, geted_lot_no
+- match_log.rb: channel_id, match_rule, match_stage, a_avatar_id, b_avatar_id, a_chara_card_id_0, a_chara_card_id_1, a_chara_card_id_2, b_chara_card_id_0, b_chara_card_id_1, b_chara_card_id_2, state, match_level, winner_avatar_id, get_bp, a_remain_hp_set, b_remain_hp_set, start_at, finish_at
+- monster_treasure_inventory.rb: cpu_card_data_id, treasure_data_id, num, step
+- part_inventory.rb: avatar_id, avatar_part_id, end_at
+- passive_skill.rb: name, passive_skill_no, pow
+- passive_skill_inventory.rb: chara_card_id, passive_skill_id
+- payment_log.rb: player_id, real_money_item_id, payment_id
+- player.rb: name, email, salt, verifier, game_session, login_at, logout_at, last_ip, data_ver, session_key
+- profound.rb: data_id, profound_hash, close_at, state, pos_idx
+- profound_comment.rb: profound_id, avatar_id, name, comment
+- profound_data.rb: prf_type, name, rarity, level, ttl, core_monster_id, quest_map_id, group_id, treasure_level, stage
+- profound_inventory.rb: avatar_id, profound_id
+- profound_log.rb: profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor
+- profound_treasure_data.rb: level
+- quest.rb: quest_map_id
+- quest_clear_log.rb: avatar_id, quest_inventory_id, chara_card_id_0, chara_card_id_1, chara_card_id_2, finish_point, result, quest_point
+- quest_log.rb: avatar_id, type_no, type_id, name, body
+- rare_card_lot.rb: article_id
+- reissue_request.rb: uniq_str, email, limit_at
+- scenario.rb: chara_id, count, priority, event_start_at, event_end_at
+- scenario_flag_inventory.rb: avatar_id
+- scenario_inventory.rb: avatar_id, scenario_id, state, end_at
+- shop.rb: shop_type, article_kind, article_id
+- total_chara_vote_ranking.rb: avatar_id
+- total_duel_ranking.rb: avatar_id
+- total_event_ranking.rb: avatar_id
+- total_quest_ranking.rb: avatar_id
+- weapon_card.rb: name, weapon_no
+- weekly_duel_ranking.rb: avatar_id
+- weekly_quest_ranking.rb: avatar_id

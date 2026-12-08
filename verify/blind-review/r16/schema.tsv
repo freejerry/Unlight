@@ -1,0 +1,899 @@
+achievement.rb	19	primary_key	id			
+achievement.rb	20	integer	kind	0		
+achievement.rb	21	integer	cond			
+achievement.rb	22	String	items	""		
+achievement.rb	23	integer	prerequisite	0		
+achievement.rb	24	String	exclusion	""		
+achievement.rb	25	integer	loop	0		
+achievement.rb	26	String	caption	""		
+achievement.rb	28	integer	success_cond	0		
+achievement.rb	29	String	explanation	""		
+achievement.rb	31	String	set_loop	""		
+achievement.rb	33	String	set_end_type	"0"		
+achievement.rb	35	datetime	event_start_at			
+achievement.rb	36	datetime	event_end_at			
+achievement.rb	38	integer	clear_code_type	0		
+achievement.rb	39	integer	clear_code_max	0		
+achievement.rb	41	datetime	created_at			
+achievement.rb	42	datetime	updated_at			
+achievement.rb	58	integer	success_cond	0		alter
+achievement.rb	59	String	explanation	""		alter
+achievement.rb	60	integer	loop	0		alter
+achievement.rb	61	String	set_loop	""		alter
+achievement.rb	62	integer	clear_code_type	0		alter
+achievement.rb	63	integer	clear_code_max	0		alter
+achievement.rb	64	String	set_end_type	"0"		alter
+achievement_inventory.rb	19	primary_key	id			
+achievement_inventory.rb	20	integer	avatar_id			
+achievement_inventory.rb	21	integer	achievement_id			
+achievement_inventory.rb	22	integer	state	0	NOTNULL	
+achievement_inventory.rb	23	integer	progress	0		
+achievement_inventory.rb	24	integer	before_avatar_id	0		
+achievement_inventory.rb	25	datetime	end_at			
+achievement_inventory.rb	26	String	code	""		
+achievement_inventory.rb	27	datetime	created_at			
+achievement_inventory.rb	28	datetime	updated_at			
+achievement_inventory.rb	38	integer	progress	0		alter
+achievement_inventory.rb	39	integer	before_avatar_id	0		alter
+achievement_inventory.rb	40	datetime	end_at			alter
+achievement_inventory.rb	41	String	code	""		alter
+avatar.rb	37	primary_key	id			
+avatar.rb	38	String	name			
+avatar.rb	39	integer	player_id			
+avatar.rb	40	integer	gems	0		
+avatar.rb	41	integer	exp	0		
+avatar.rb	42	integer	level	1		
+avatar.rb	43	integer	energy	5		
+avatar.rb	44	integer	energy_max	5		
+avatar.rb	45	integer	recovery_interval	Unlight::AVATAR_RECOVERY_SEC		
+avatar.rb	46	integer	current_deck	1		
+avatar.rb	47	integer	win	0		
+avatar.rb	48	integer	lose	0		
+avatar.rb	49	integer	draw	0		
+avatar.rb	50	integer	point	1500		
+avatar.rb	51	integer	free_duel_count	Unlight::FREE_DUEL_COUNT		
+avatar.rb	52	integer	friend_max	10		
+avatar.rb	53	integer	part_inventory_max	Unlight::AP_INV_MAX		
+avatar.rb	54	integer	quest_inventory_max	Unlight::QUEST_MAX		
+avatar.rb	55	integer	quest_flag	0		
+avatar.rb	56	integer	quest_clear_num	0		
+avatar.rb	58	integer	exp_pow	100		
+avatar.rb	59	integer	gem_pow	100		
+avatar.rb	60	integer	quest_find_pow	100		
+avatar.rb	62	integer	quest_point	0		
+avatar.rb	64	integer	sale_type	0		
+avatar.rb	65	datetime	sale_limit_at			
+avatar.rb	67	integer	favorite_chara_id	1		
+avatar.rb	69	integer	floor_count	1		
+avatar.rb	71	integer	server_type	0		
+avatar.rb	73	datetime	last_recovery_at			
+avatar.rb	74	datetime	created_at			
+avatar.rb	75	datetime	updated_at			
+avatar.rb	90	integer	sale_type	0		alter
+avatar.rb	91	datetime	sale_limit_at			alter
+avatar.rb	92	integer	favorite_chara_id	1		alter
+avatar.rb	93	integer	floor_count	1		alter
+avatar.rb	94	integer	server_type	0		alter
+avatar_apology.rb	22	primary_key	id			
+avatar_apology.rb	23	integer	avatar_id			
+avatar_apology.rb	24	String	body	""		
+avatar_apology.rb	25	datetime	created_at			
+avatar_apology.rb	26	datetime	updated_at			
+avatar_item.rb	22	primary_key	id			
+avatar_item.rb	23	String	name			
+avatar_item.rb	24	integer	item_no			
+avatar_item.rb	25	integer	kind			
+avatar_item.rb	26	String	sub_kind	""		
+avatar_item.rb	27	integer	duration	0		
+avatar_item.rb	28	String	cond	""		
+avatar_item.rb	29	String	image	""		
+avatar_item.rb	30	integer	image_frame	0		
+avatar_item.rb	31	String	effect_image	""		
+avatar_item.rb	32	String	caption	""		
+avatar_item.rb	33	datetime	created_at			
+avatar_item.rb	34	datetime	updated_at			
+avatar_item.rb	47	String	sub_kind	""		alter
+avatar_item.rb	48	String	cond	""		alter
+avatar_notice.rb	23	primary_key	id			
+avatar_notice.rb	24	integer	avatar_id			
+avatar_notice.rb	25	String	body	""		
+avatar_notice.rb	26	datetime	created_at			
+avatar_notice.rb	27	datetime	updated_at			
+avatar_notice.rb	28	datetime	send_at			
+avatar_notice.rb	42	datetime	send_at			alter
+avatar_part.rb	21	primary_key	id			
+avatar_part.rb	22	String	name			
+avatar_part.rb	23	String	image	""		
+avatar_part.rb	25	integer	parts_type	0		
+avatar_part.rb	27	integer	power_type	0		
+avatar_part.rb	28	integer	power	0		
+avatar_part.rb	29	integer	duration	0		
+avatar_part.rb	30	String	caption	""		
+avatar_part.rb	32	integer	color	0		
+avatar_part.rb	33	integer	offset_x	0		
+avatar_part.rb	34	integer	offset_y	0		
+avatar_part.rb	35	integer	offset_scale	100		
+avatar_part.rb	36	datetime	created_at			
+avatar_part.rb	37	datetime	updated_at			
+avatar_quest_inventory.rb	20	primary_key	id			
+avatar_quest_inventory.rb	21	integer	avatar_id			
+avatar_quest_inventory.rb	22	integer	quest_id			
+avatar_quest_inventory.rb	23	integer	status			
+avatar_quest_inventory.rb	24	integer	progress	0		
+avatar_quest_inventory.rb	25	integer	deck_index	1		
+avatar_quest_inventory.rb	26	integer	hp0	0		
+avatar_quest_inventory.rb	27	integer	hp1	0		
+avatar_quest_inventory.rb	28	integer	hp2	0		
+avatar_quest_inventory.rb	29	integer	before_avatar_id			
+avatar_quest_inventory.rb	30	datetime	find_at			
+avatar_quest_inventory.rb	31	datetime	created_at			
+avatar_quest_inventory.rb	32	datetime	updated_at			
+avatar_quest_inventory.rb	45	integer	before_avatar_id	0		alter
+card_inventory.rb	21	primary_key	id			
+card_inventory.rb	22	integer	chara_card_deck_id			
+card_inventory.rb	23	integer	chara_card_id			
+card_inventory.rb	24	integer	position	0	NOTNULL	
+card_inventory.rb	25	integer	before_deck_id			
+card_inventory.rb	26	datetime	created_at			
+card_inventory.rb	27	datetime	updated_at			
+card_inventory.rb	40	integer	before_deck_id	0		alter
+channel.rb	17	primary_key	id			
+channel.rb	18	String	name	"新規サーバ"		
+channel.rb	19	integer	order	0		
+channel.rb	20	integer	rule	0		
+channel.rb	21	integer	max	Unlight::DUEL_CHANNEL_MAX		
+channel.rb	22	String	host_name	""		
+channel.rb	23	String	host	""		
+channel.rb	24	integer	port	0		
+channel.rb	25	String	chat_host	""		
+channel.rb	26	integer	chat_port	0		
+channel.rb	27	String	duel_host	""		
+channel.rb	28	integer	duel_port	0		
+channel.rb	29	String	watch_host	""		
+channel.rb	30	integer	watch_port	0		
+channel.rb	31	integer	state	Unlight::DSS_DOWN		
+channel.rb	32	String	caption	""		
+channel.rb	33	integer	count	0		
+channel.rb	34	integer	penalty_type	0		
+channel.rb	35	integer	watch_mode	0		
+channel.rb	36	integer	cost_limit_min	0		
+channel.rb	37	integer	cost_limit_max	0		
+channel.rb	38	integer	cpu_matching_type	0		
+channel.rb	39	String	cpu_matching_condition	""		
+channel.rb	40	integer	server_type	0		
+channel.rb	41	datetime	created_at			
+channel.rb	42	datetime	updated_at			
+channel.rb	52	integer	count	0		alter
+channel.rb	53	integer	penalty_type	0		alter
+channel.rb	54	integer	cost_limit_min	0		alter
+channel.rb	55	integer	cost_limit_max	0		alter
+channel.rb	56	integer	watch_mode	0		alter
+channel.rb	57	integer	cpu_matching_type	0		alter
+channel.rb	58	String	cpu_matching_condition	""		alter
+channel.rb	59	integer	server_type	0		alter
+chara_card.rb	30	primary_key	id			
+chara_card.rb	31	String	name			
+chara_card.rb	32	String	ab_name	""		
+chara_card.rb	33	integer	level	1		
+chara_card.rb	34	integer	hp	1		
+chara_card.rb	35	integer	ap	1		
+chara_card.rb	36	integer	dp	1		
+chara_card.rb	37	integer	rarity	1		
+chara_card.rb	38	integer	deck_cost	1		
+chara_card.rb	39	integer	slot	0		
+chara_card.rb	40	String	stand_image	""		
+chara_card.rb	41	String	chara_image	""		
+chara_card.rb	42	String	artifact_image	""		
+chara_card.rb	43	String	bg_image	""		
+chara_card.rb	44	String	caption	""		
+chara_card.rb	45	integer	charactor_id			
+chara_card.rb	46	integer	next_id			
+chara_card.rb	47	datetime	created_at			
+chara_card.rb	48	datetime	updated_at			
+chara_card.rb	50	integer	kind	0		
+chara_card.rb	70	integer	kind	0		alter
+chara_card_deck.rb	22	primary_key	id			
+chara_card_deck.rb	23	String	name	"No Name"		
+chara_card_deck.rb	24	integer	avatar_id			
+chara_card_deck.rb	25	integer	kind	0		
+chara_card_deck.rb	26	integer	level	1		
+chara_card_deck.rb	27	integer	exp	0		
+chara_card_deck.rb	28	integer	max_cost	45		
+chara_card_deck.rb	29	integer	status	0		
+chara_card_deck.rb	30	datetime	created_at			
+chara_card_deck.rb	31	datetime	updated_at			
+chara_card_deck.rb	40	integer	level	1		alter
+chara_card_deck.rb	41	integer	exp	0		alter
+chara_card_requirement.rb	20	primary_key	id			
+chara_card_requirement.rb	21	integer	chara_card_id			
+chara_card_requirement.rb	22	integer	require_chara_card_id			
+chara_card_requirement.rb	23	integer	require_num			
+chara_card_requirement.rb	24	datetime	created_at			
+chara_card_requirement.rb	25	datetime	updated_at			
+chara_card_slot_inventory.rb	22	primary_key	id			
+chara_card_slot_inventory.rb	23	integer	chara_card_deck_id			
+chara_card_slot_inventory.rb	24	integer	deck_position			
+chara_card_slot_inventory.rb	25	integer	card_position			
+chara_card_slot_inventory.rb	26	integer	kind			
+chara_card_slot_inventory.rb	27	integer	card_id			
+chara_card_slot_inventory.rb	28	integer	weapon_type	WEAPON_TYPE_NORMAL		
+chara_card_slot_inventory.rb	29	integer	before_deck_id			
+chara_card_slot_inventory.rb	30	integer	combine_param1	0		
+chara_card_slot_inventory.rb	31	integer	combine_param2	PARAM2_DEFAULT		
+chara_card_slot_inventory.rb	32	String	combine_param1_str	"0"		
+chara_card_slot_inventory.rb	33	integer	level	1		
+chara_card_slot_inventory.rb	34	integer	exp	0		
+chara_card_slot_inventory.rb	35	integer	combine_param3	0		
+chara_card_slot_inventory.rb	36	datetime	created_at			
+chara_card_slot_inventory.rb	37	datetime	updated_at			
+chara_card_slot_inventory.rb	120	integer	weapon_type	WEAPON_TYPE_NORMAL		alter
+chara_card_slot_inventory.rb	121	integer	before_deck_id	0		alter
+chara_card_slot_inventory.rb	122	bignum	combine_param1	0		alter
+chara_card_slot_inventory.rb	123	int	combine_param2	0		alter
+chara_card_slot_inventory.rb	124	String	combine_param1_str	0		alter
+chara_card_slot_inventory.rb	125	integer	level	1		alter
+chara_card_slot_inventory.rb	126	integer	exp	0		alter
+chara_card_slot_inventory.rb	127	int	combine_param3	0		alter
+chara_card_story.rb	19	primary_key	id			
+chara_card_story.rb	20	integer	chara_card_id			
+chara_card_story.rb	21	integer	book_type			
+chara_card_story.rb	22	String	title	""		
+chara_card_story.rb	23	String	content	""		
+chara_card_story.rb	24	String	image	""		
+chara_card_story.rb	25	String	age_no	""		
+chara_card_story.rb	26	integer	text_id			
+chara_card_story.rb	27	datetime	created_at			
+chara_card_story.rb	28	datetime	updated_at			
+chara_card_story.rb	41	String	age_no	""		alter
+chara_record.rb	25	primary_key	id			
+chara_record.rb	26	integer	avatar_id			
+chara_record.rb	27	integer	charactor_id			
+chara_record.rb	28	integer	chara_card_id			
+chara_record.rb	29	integer	likability	0		
+chara_record.rb	30	integer	hit_point	0		
+chara_record.rb	31	integer	tension	50		
+chara_record.rb	32	datetime	created_at			
+chara_record.rb	33	datetime	updated_at			
+charactor.rb	20	primary_key	id			
+charactor.rb	21	String	name			
+charactor.rb	22	integer	parent_id	0		
+charactor.rb	23	String	chara_attribute	""		
+charactor.rb	24	String	lobby_image	""		
+charactor.rb	25	String	chara_voice	""		
+charactor.rb	26	datetime	created_at			
+charactor.rb	27	datetime	updated_at			
+charactor.rb	63	integer	parent_id	0		alter
+charactor.rb	64	String	lobby_image	""		alter
+charactor.rb	65	String	chara_attribute	""		alter
+charactor.rb	66	String	chara_voice	""		alter
+clear_code.rb	22	primary_key	id			
+clear_code.rb	23	String	code			
+clear_code.rb	24	integer	kind	0		
+clear_code.rb	25	integer	state	0		
+clear_code.rb	26	datetime	created_at			
+clear_code.rb	27	datetime	updated_at			
+combine_case.rb	19	primary_key	id			
+combine_case.rb	20	integer	weapon_card_id	0		
+combine_case.rb	21	String	requirement	""		
+combine_case.rb	22	integer	mod_type	0		
+combine_case.rb	23	String	mod_args	""		
+combine_case.rb	24	integer	limited	0		
+combine_case.rb	25	integer	priority	0		
+combine_case.rb	26	integer	combined_w_id	0		
+combine_case.rb	27	integer	pow	100		
+combine_case.rb	28	datetime	created_at			
+combine_case.rb	29	datetime	updated_at			
+combine_weapon_card_inventory.rb	18	primary_key	id			
+combine_weapon_card_inventory.rb	19	integer	combine_cnt	0		
+combine_weapon_card_inventory.rb	20	integer	combine_max	10		
+combine_weapon_card_inventory.rb	21	integer	base_sap	0		
+combine_weapon_card_inventory.rb	22	integer	base_sdp	0		
+combine_weapon_card_inventory.rb	23	integer	base_aap	0		
+combine_weapon_card_inventory.rb	24	integer	base_adp	0		
+combine_weapon_card_inventory.rb	25	float	add_sap	0.0		
+combine_weapon_card_inventory.rb	26	float	add_sdp	0.0		
+combine_weapon_card_inventory.rb	27	float	add_aap	0.0		
+combine_weapon_card_inventory.rb	28	float	add_adp	0.0		
+combine_weapon_card_inventory.rb	29	integer	card_cost	0		
+combine_weapon_card_inventory.rb	30	String	passive_id	""		
+combine_weapon_card_inventory.rb	31	String	restriction	""		
+combine_weapon_card_inventory.rb	32	datetime	created_at			
+combine_weapon_card_inventory.rb	33	datetime	updated_at			
+comeback_log.rb	23	primary_key	id			
+comeback_log.rb	24	integer	send_player_id			
+comeback_log.rb	25	String	comebacked_player_id			
+comeback_log.rb	26	Boolean	comebacked	false		
+comeback_log.rb	27	datetime	created_at			
+comeback_log.rb	28	datetime	updated_at			
+cpu_card_data.rb	22	primary_key	id			
+cpu_card_data.rb	23	String	name	"monster"		
+cpu_card_data.rb	24	integer	allocation_type	QUEST_ALLOC_TYPE_NONE		
+cpu_card_data.rb	25	String	chara_card_id	"1001+1001+1001"		
+cpu_card_data.rb	26	String	weapon_card_id	"0+0+0"		
+cpu_card_data.rb	27	String	equip_card_id	"0+0+0"		
+cpu_card_data.rb	28	String	event_card_id	"1/1/1+1/1/1+1/1/1"		
+cpu_card_data.rb	29	integer	ai_rank	CPU_AI_OLD		
+cpu_card_data.rb	31	integer	treasure_id			
+cpu_card_data.rb	32	datetime	created_at			
+cpu_card_data.rb	33	datetime	updated_at			
+cpu_card_data.rb	48	integer	ai_rank	CPU_AI_OLD		alter
+cpu_card_data.rb	49	integer	allocation_type	QUEST_ALLOC_TYPE_NONE		alter
+cpu_room_data.rb	20	primary_key	id			
+cpu_room_data.rb	21	String	name	""		
+cpu_room_data.rb	22	integer	level	0		
+cpu_room_data.rb	23	integer	cpu_card_data_no	0		
+cpu_room_data.rb	24	integer	rule	0		
+cpu_room_data.rb	26	datetime	created_at			
+cpu_room_data.rb	27	datetime	updated_at			
+dialogue.rb	18	primary_key	id			
+dialogue.rb	19	String	content	""		
+dialogue.rb	20	datetime	created_at			
+dialogue.rb	21	datetime	updated_at			
+dialogue_weight.rb	20	primary_key	id			
+dialogue_weight.rb	21	integer	dialogue_type	0		
+dialogue_weight.rb	22	integer	chara_id			
+dialogue_weight.rb	23	integer	other_chara_id	0		
+dialogue_weight.rb	24	integer	dialogue_id			
+dialogue_weight.rb	25	integer	weight	1		
+dialogue_weight.rb	26	integer	level	1		
+dialogue_weight.rb	27	datetime	created_at			
+dialogue_weight.rb	28	datetime	updated_at			
+equip_card.rb	20	primary_key	id			
+equip_card.rb	21	String	name			
+equip_card.rb	22	integer	equip_no			
+equip_card.rb	23	integer	card_cost	0		
+equip_card.rb	24	String	restriction	""		
+equip_card.rb	25	String	image	""		
+equip_card.rb	26	String	caption	""		
+equip_card.rb	27	datetime	created_at			
+equip_card.rb	28	datetime	updated_at			
+estimation_ranking.rb	26	primary_key	id			
+estimation_ranking.rb	27	integer	rank_type			
+estimation_ranking.rb	28	integer	point	0		
+estimation_ranking.rb	29	integer	ranking	0		
+estimation_ranking.rb	30	Float	user_num	0		
+estimation_ranking.rb	31	integer	rank_index			
+estimation_ranking.rb	32	integer	server_type	0		
+estimation_ranking.rb	33	datetime	created_at			
+estimation_ranking.rb	34	datetime	updated_at			
+estimation_ranking.rb	47	integer	server_type	0		alter
+event_card.rb	20	primary_key	id			
+event_card.rb	21	String	name			
+event_card.rb	22	integer	event_no			
+event_card.rb	23	integer	card_cost	0		
+event_card.rb	24	integer	color	0		
+event_card.rb	25	integer	max_in_deck	0		
+event_card.rb	26	String	restriction	""		
+event_card.rb	27	String	image	""		
+event_card.rb	28	String	caption	""		
+event_card.rb	29	Boolean	filler	false		
+event_card.rb	30	datetime	created_at			
+event_card.rb	31	datetime	updated_at			
+event_quest_flag.rb	21	primary_key	id			
+event_quest_flag.rb	22	integer	avatar_id			
+event_quest_flag.rb	23	datetime	created_at			
+event_quest_flag.rb	24	datetime	updated_at			
+event_quest_flag_inventory.rb	17	primary_key	id			
+event_quest_flag_inventory.rb	18	integer	avatar_id			
+event_quest_flag_inventory.rb	19	integer	event_quest_flag_id	0		
+event_quest_flag_inventory.rb	20	integer	event_id			
+event_quest_flag_inventory.rb	21	integer	quest_flag			
+event_quest_flag_inventory.rb	22	integer	quest_clear_num	0		
+event_quest_flag_inventory.rb	23	datetime	created_at			
+event_quest_flag_inventory.rb	24	datetime	updated_at			
+event_quest_flag_inventory.rb	37	integer	avatar_id			alter
+event_serial.rb	22	primary_key	id			
+event_serial.rb	23	String	serial			
+event_serial.rb	24	String	pass	"pass"		
+event_serial.rb	25	integer	rm_item_type	0		
+event_serial.rb	26	integer	item_id	0		
+event_serial.rb	27	integer	num	1		
+event_serial.rb	28	integer	extra_id	0		
+event_serial.rb	29	integer	state	0		
+event_serial.rb	30	datetime	created_at			
+event_serial.rb	31	datetime	updated_at			
+feat.rb	118	primary_key	id			
+feat.rb	119	String	name			
+feat.rb	120	integer	feat_no			
+feat.rb	121	integer	pow			
+feat.rb	122	String	dice_attribute	""		
+feat.rb	123	String	effect_image	""		
+feat.rb	124	String	caption	""		
+feat.rb	125	String	condition	""		
+feat.rb	126	datetime	created_at			
+feat.rb	127	datetime	updated_at			
+feat.rb	141	string	dice_attribute	""		alter
+feat_inventory.rb	21	primary_key	id			
+feat_inventory.rb	22	integer	chara_card_id			
+feat_inventory.rb	23	integer	feat_id			
+feat_inventory.rb	24	datetime	created_at			
+feat_inventory.rb	25	datetime	updated_at			
+friend_link.rb	21	primary_key	id			
+friend_link.rb	22	integer	relating_player_id			
+friend_link.rb	23	integer	related_player_id			
+friend_link.rb	24	integer	friend_type	Unlight::FriendLink::TYPE_CONFIRM		
+friend_link.rb	25	Boolean	invated	false		
+friend_link.rb	26	integer	server_type	0		
+friend_link.rb	27	datetime	created_at			
+friend_link.rb	28	datetime	updated_at			
+friend_link.rb	43	integer	server_type	0		alter
+infection_collabo_serial.rb	22	primary_key	id			
+infection_collabo_serial.rb	23	String	serial			
+infection_collabo_serial.rb	24	integer	player_id			
+infection_collabo_serial.rb	25	integer	server_type	0		
+infection_collabo_serial.rb	26	datetime	created_at			
+infection_collabo_serial.rb	27	datetime	updated_at			
+infection_collabo_serial.rb	41	integer	server_type	0		alter
+invite_log.rb	22	primary_key	id			
+invite_log.rb	23	integer	invite_player_id			
+invite_log.rb	24	String	invited_user_id			
+invite_log.rb	25	Boolean	invited	false		
+invite_log.rb	26	integer	sns_log_id			
+invite_log.rb	27	datetime	created_at			
+invite_log.rb	28	datetime	updated_at			
+invite_log.rb	40	integer	sns_log_id			alter
+item_inventory.rb	21	primary_key	id			
+item_inventory.rb	22	integer	avatar_id			
+item_inventory.rb	23	integer	avatar_item_id			
+item_inventory.rb	24	integer	state	0		
+item_inventory.rb	25	integer	server_type	0		
+item_inventory.rb	26	datetime	use_at			
+item_inventory.rb	27	datetime	created_at			
+item_inventory.rb	28	datetime	updated_at			
+item_inventory.rb	42	integer	server_type	0		alter
+lot_log.rb	23	primary_key	id			
+lot_log.rb	24	int	player_id			
+lot_log.rb	25	int	lot_type			
+lot_log.rb	26	String	description			
+lot_log.rb	27	int	geted_lot_no			
+lot_log.rb	28	datetime	created_at			
+lot_log.rb	29	datetime	updated_at			
+match_log.rb	23	primary_key	id			
+match_log.rb	24	integer	channel_id			
+match_log.rb	25	String	match_name	""		
+match_log.rb	26	integer	match_rule			
+match_log.rb	27	integer	match_stage			
+match_log.rb	28	integer	a_avatar_id			
+match_log.rb	29	integer	b_avatar_id			
+match_log.rb	30	integer	a_chara_card_id_0			
+match_log.rb	31	integer	a_chara_card_id_1			
+match_log.rb	32	integer	a_chara_card_id_2			
+match_log.rb	33	integer	b_chara_card_id_0			
+match_log.rb	34	integer	b_chara_card_id_1			
+match_log.rb	35	integer	b_chara_card_id_2			
+match_log.rb	36	integer	a_deck_cost			
+match_log.rb	37	integer	b_deck_cost			
+match_log.rb	38	integer	cpu_card_data_id	0		
+match_log.rb	39	integer	state			
+match_log.rb	40	integer	match_option	0		
+match_log.rb	41	integer	match_level			
+match_log.rb	42	integer	winner_avatar_id			
+match_log.rb	43	integer	get_bp			
+match_log.rb	44	integer	lose_bp			
+match_log.rb	45	integer	channel_set_rule	CRULE_FREE		
+match_log.rb	46	String	a_remain_hp_set			
+match_log.rb	47	String	b_remain_hp_set			
+match_log.rb	48	integer	turn_num	0		
+match_log.rb	49	integer	warn	0		
+match_log.rb	50	integer	watch_mode	0		
+match_log.rb	51	integer	server_type	0		
+match_log.rb	52	datetime	start_at			
+match_log.rb	53	datetime	finish_at			
+match_log.rb	54	datetime	created_at			
+match_log.rb	55	datetime	updated_at			
+match_log.rb	69	integer	watch_mode	0		alter
+match_log.rb	70	integer	lose_bp	0		alter
+match_log.rb	71	integer	a_deck_cost	0		alter
+match_log.rb	72	integer	b_deck_cost	0		alter
+match_log.rb	73	integer	channel_set_rule	CRULE_FREE		alter
+match_log.rb	74	integer	server_type	0		alter
+monster_treasure_inventory.rb	20	primary_key	id			
+monster_treasure_inventory.rb	21	integer	cpu_card_data_id			
+monster_treasure_inventory.rb	22	integer	treasure_data_id			
+monster_treasure_inventory.rb	23	integer	num			
+monster_treasure_inventory.rb	24	integer	step			
+monster_treasure_inventory.rb	25	datetime	created_at			
+monster_treasure_inventory.rb	26	datetime	updated_at			
+part_inventory.rb	20	primary_key	id			
+part_inventory.rb	21	integer	avatar_id			
+part_inventory.rb	22	integer	avatar_part_id			
+part_inventory.rb	23	integer	used	0		
+part_inventory.rb	24	datetime	end_at			
+part_inventory.rb	25	integer	before_avatar_id	0		
+part_inventory.rb	26	datetime	created_at			
+part_inventory.rb	27	datetime	updated_at			
+part_inventory.rb	41	datetime	end_at			alter
+part_inventory.rb	42	integer	before_avatar_id	0		alter
+passive_skill.rb	21	primary_key	id			
+passive_skill.rb	22	String	name			
+passive_skill.rb	23	integer	passive_skill_no			
+passive_skill.rb	24	integer	pow			
+passive_skill.rb	25	String	effect_image	""		
+passive_skill.rb	26	String	caption	""		
+passive_skill.rb	27	datetime	created_at			
+passive_skill.rb	28	datetime	updated_at			
+passive_skill_inventory.rb	21	primary_key	id			
+passive_skill_inventory.rb	22	integer	chara_card_id			
+passive_skill_inventory.rb	23	integer	passive_skill_id			
+passive_skill_inventory.rb	24	datetime	created_at			
+passive_skill_inventory.rb	25	datetime	updated_at			
+payment_log.rb	28	primary_key	id			
+payment_log.rb	29	integer	player_id			
+payment_log.rb	30	integer	real_money_item_id			
+payment_log.rb	31	String	payment_id			
+payment_log.rb	32	integer	num	1		
+payment_log.rb	33	float	amount	0		
+payment_log.rb	34	integer	result	0		
+payment_log.rb	35	String	buyer_data	""		
+payment_log.rb	36	datetime	created_at			
+payment_log.rb	37	datetime	updated_at			
+player.rb	24	primary_key	id			
+player.rb	25	String	name			
+player.rb	26	String	email			
+player.rb	27	varchar	salt			
+player.rb	28	varchar	verifier			
+player.rb	29	integer	role	0		
+player.rb	30	integer	state	0		
+player.rb	31	integer	game_session			
+player.rb	32	datetime	login_at			
+player.rb	33	datetime	logout_at			
+player.rb	34	integer	total_time	0		
+player.rb	35	String	last_ip			
+player.rb	36	String	data_ver			
+player.rb	37	integer	penalty	0		
+player.rb	38	String	session_key			
+player.rb	39	integer	tutorial	0		
+player.rb	40	integer	server_type	0		
+player.rb	41	datetime	created_at			
+player.rb	42	datetime	updated_at			
+player.rb	57	integer	tutorial	0		alter
+player.rb	58	integer	server_type	0		alter
+profound.rb	23	primary_key	id			
+profound.rb	24	integer	data_id			
+profound.rb	25	String	profound_hash			
+profound.rb	26	datetime	close_at			
+profound.rb	27	integer	state			
+profound.rb	28	integer	map_id			
+profound.rb	29	integer	pos_idx			
+profound.rb	30	integer	copy_type	PRF_COPY_TYPE_OWNER		
+profound.rb	31	Boolean	set_defeat_reward	true		
+profound.rb	32	integer	found_avatar_id			
+profound.rb	33	integer	defeat_avatar_id			
+profound.rb	34	datetime	finish_at			
+profound.rb	35	integer	server_type	0		
+profound.rb	36	datetime	created_at			
+profound.rb	37	datetime	updated_at			
+profound.rb	57	integer	copy_type	PRF_COPY_TYPE_OWNER		alter
+profound.rb	58	Boolean	set_defeat_reward	PRF_COPY_TYPE_OWNER		alter
+profound.rb	59	integer	map_id	PRF_MAP_ID_MAX		alter
+profound.rb	60	integer	found_avatar_id	0		alter
+profound.rb	61	integer	defeat_avatar_id	0		alter
+profound.rb	62	datetime	finish_at	nil		alter
+profound.rb	63	integer	server_type	0		alter
+profound_comment.rb	20	primary_key	id			
+profound_comment.rb	21	integer	profound_id			
+profound_comment.rb	22	integer	avatar_id			
+profound_comment.rb	23	String	name			
+profound_comment.rb	24	String	comment			
+profound_comment.rb	25	datetime	created_at			
+profound_comment.rb	26	datetime	updated_at			
+profound_data.rb	21	primary_key	id			
+profound_data.rb	22	integer	prf_type			
+profound_data.rb	23	String	name			
+profound_data.rb	24	integer	rarity			
+profound_data.rb	25	integer	level			
+profound_data.rb	26	String	ttl			
+profound_data.rb	27	integer	core_monster_id			
+profound_data.rb	28	integer	quest_map_id			
+profound_data.rb	29	integer	group_id			
+profound_data.rb	30	integer	treasure_level			
+profound_data.rb	31	integer	stage			
+profound_data.rb	32	integer	finder_start_point	RAID_FINDER_START_POINT_DEF		
+profound_data.rb	33	integer	member_limit	RAID_MEMBER_LIMIT_DEF		
+profound_data.rb	34	String	caption	""		
+profound_data.rb	35	datetime	created_at			
+profound_data.rb	36	datetime	updated_at			
+profound_data.rb	46	integer	member_limit	RAID_MEMBER_LIMIT_DEF		alter
+profound_inventory.rb	20	primary_key	id			
+profound_inventory.rb	21	integer	avatar_id			
+profound_inventory.rb	22	integer	profound_id			
+profound_inventory.rb	23	integer	deck_idx	0		
+profound_inventory.rb	24	integer	chara_card_dmg_1	0		
+profound_inventory.rb	25	integer	chara_card_dmg_2	0		
+profound_inventory.rb	26	integer	chara_card_dmg_3	0		
+profound_inventory.rb	27	integer	damage_count	0		
+profound_inventory.rb	28	integer	score	0		
+profound_inventory.rb	29	integer	state	PRF_INV_ST_NEW		
+profound_inventory.rb	30	Boolean	found	false		
+profound_inventory.rb	31	Boolean	defeat	false		
+profound_inventory.rb	32	integer	reward_state	PRF_INV_REWARD_ST_STILL		
+profound_inventory.rb	33	integer	btl_count	0		
+profound_inventory.rb	34	datetime	created_at			
+profound_inventory.rb	35	datetime	updated_at			
+profound_inventory.rb	43	integer	score	0		alter
+profound_log.rb	19	primary_key	id			
+profound_log.rb	20	integer	profound_id			
+profound_log.rb	21	integer	avatar_id			
+profound_log.rb	22	String	avatar_name			
+profound_log.rb	23	integer	chara_no			
+profound_log.rb	24	String	boss_name			
+profound_log.rb	25	integer	damage			
+profound_log.rb	26	integer	atk_charactor			
+profound_log.rb	27	datetime	created_at			
+profound_log.rb	28	datetime	updated_at			
+profound_treasure_data.rb	17	primary_key	id			
+profound_treasure_data.rb	18	integer	level			
+profound_treasure_data.rb	19	integer	prf_trs_type	PRF_TRS_TYPE_RANK		
+profound_treasure_data.rb	20	integer	rank_min	0		
+profound_treasure_data.rb	21	integer	rank_max	0		
+profound_treasure_data.rb	22	integer	treasure_type	0		
+profound_treasure_data.rb	23	integer	treasure_id	0		
+profound_treasure_data.rb	24	integer	slot_type	0		
+profound_treasure_data.rb	25	integer	value	0		
+profound_treasure_data.rb	26	datetime	created_at			
+profound_treasure_data.rb	27	datetime	updated_at			
+quest.rb	23	primary_key	id			
+quest.rb	24	integer	quest_map_id			
+quest.rb	25	String	name	""		
+quest.rb	26	String	caption	""		
+quest.rb	27	integer	ap	0		
+quest.rb	28	integer	kind	0		
+quest.rb	29	integer	difficulty	0		
+quest.rb	30	integer	rarity	0		
+quest.rb	31	integer	story_no	0		
+quest.rb	33	integer	quest_land_id_0_0	0	NOTNULL	
+quest.rb	34	integer	next_0_0	0	NOTNULL	
+quest.rb	35	integer	quest_land_id_0_1	0	NOTNULL	
+quest.rb	36	integer	next_0_1	0	NOTNULL	
+quest.rb	37	integer	quest_land_id_0_2	0	NOTNULL	
+quest.rb	38	integer	next_0_2	0	NOTNULL	
+quest.rb	40	integer	quest_land_id_1_0	0	NOTNULL	
+quest.rb	41	integer	next_1_0	0	NOTNULL	
+quest.rb	42	integer	quest_land_id_1_1	0	NOTNULL	
+quest.rb	43	integer	next_1_1	0	NOTNULL	
+quest.rb	44	integer	quest_land_id_1_2	0	NOTNULL	
+quest.rb	45	integer	next_1_2	0	NOTNULL	
+quest.rb	46	integer	quest_land_id_2_0	0	NOTNULL	
+quest.rb	47	integer	next_2_0	0	NOTNULL	
+quest.rb	48	integer	quest_land_id_2_1	0	NOTNULL	
+quest.rb	49	integer	next_2_1	0	NOTNULL	
+quest.rb	50	integer	quest_land_id_2_2	0	NOTNULL	
+quest.rb	51	integer	next_2_2	0	NOTNULL	
+quest.rb	52	integer	quest_land_id_3_0	0	NOTNULL	
+quest.rb	53	integer	next_3_0	0	NOTNULL	
+quest.rb	54	integer	quest_land_id_3_1	0	NOTNULL	
+quest.rb	55	integer	next_3_1	0	NOTNULL	
+quest.rb	56	integer	quest_land_id_3_2	0	NOTNULL	
+quest.rb	57	integer	next_3_2	0	NOTNULL	
+quest.rb	58	integer	quest_land_id_4_0	0	NOTNULL	
+quest.rb	59	integer	next_4_0	0	NOTNULL	
+quest.rb	60	integer	quest_land_id_4_1	0	NOTNULL	
+quest.rb	61	integer	next_4_1	0	NOTNULL	
+quest.rb	62	integer	quest_land_id_4_2	0	NOTNULL	
+quest.rb	63	integer	next_4_2	0	NOTNULL	
+quest.rb	65	datetime	created_at			
+quest.rb	66	datetime	updated_at			
+quest.rb	81	integer	story_no	0		alter
+quest_clear_log.rb	27	primary_key	id			
+quest_clear_log.rb	28	int	avatar_id			
+quest_clear_log.rb	29	int	quest_inventory_id			
+quest_clear_log.rb	30	integer	chara_card_id_0			
+quest_clear_log.rb	31	integer	chara_card_id_1			
+quest_clear_log.rb	32	integer	chara_card_id_2			
+quest_clear_log.rb	33	int	finish_point			
+quest_clear_log.rb	34	int	result			
+quest_clear_log.rb	35	int	quest_point			
+quest_clear_log.rb	36	integer	server_type	0		
+quest_clear_log.rb	37	datetime	created_at			
+quest_clear_log.rb	38	datetime	updated_at			
+quest_clear_log.rb	52	integer	server_type	0		alter
+quest_land.rb	19	primary_key	id			
+quest_land.rb	20	String	name	""		
+quest_land.rb	21	integer	monstar_no	0		
+quest_land.rb	22	integer	treasure_no	0		
+quest_land.rb	23	integer	event_no	0		
+quest_land.rb	24	integer	stage	0		
+quest_land.rb	25	String	caption	""		
+quest_land.rb	26	datetime	created_at			
+quest_land.rb	27	datetime	updated_at			
+quest_log.rb	29	primary_key	id			
+quest_log.rb	30	integer	avatar_id			
+quest_log.rb	31	int	type_no			
+quest_log.rb	32	int	type_id			
+quest_log.rb	33	String	name			
+quest_log.rb	34	String	body			
+quest_log.rb	35	datetime	created_at			
+quest_log.rb	36	datetime	updated_at			
+quest_map.rb	21	primary_key	id			
+quest_map.rb	22	String	name	""		
+quest_map.rb	23	String	caption	""		
+quest_map.rb	24	integer	region	0		
+quest_map.rb	25	integer	level	0		
+quest_map.rb	26	integer	difficulty	1		
+quest_map.rb	27	integer	ap	0		
+quest_map.rb	28	datetime	created_at			
+quest_map.rb	29	datetime	updated_at			
+rare_card_lot.rb	67	primary_key	id			
+rare_card_lot.rb	68	integer	lot_kind	0		
+rare_card_lot.rb	69	integer	article_kind	0		
+rare_card_lot.rb	70	integer	article_id			
+rare_card_lot.rb	71	integer	order	0		
+rare_card_lot.rb	72	integer	rarity	0		
+rare_card_lot.rb	73	integer	visible	0		
+rare_card_lot.rb	74	integer	num	1		
+rare_card_lot.rb	75	String	image_url	""		
+rare_card_lot.rb	76	String	description	""		
+rare_card_lot.rb	77	datetime	created_at			
+rare_card_lot.rb	78	datetime	updated_at			
+rare_card_lot.rb	119	integer	num	1		alter
+real_money_item.rb	20	primary_key	id			
+real_money_item.rb	21	String	name	"real_money_item"		
+real_money_item.rb	22	float	price	0		
+real_money_item.rb	23	integer	rm_item_type	0		
+real_money_item.rb	24	integer	item_id	0		
+real_money_item.rb	25	integer	num	0		
+real_money_item.rb	26	integer	order	0		
+real_money_item.rb	27	integer	state	0		
+real_money_item.rb	28	String	image_url	""		
+real_money_item.rb	29	integer	tab	0		
+real_money_item.rb	30	String	description	""		
+real_money_item.rb	31	integer	extra_id	0		
+real_money_item.rb	32	integer	view_frame	0		
+real_money_item.rb	33	integer	sale_type	0		
+real_money_item.rb	34	String	deck_image_url	""		
+real_money_item.rb	35	float	twd	0		
+real_money_item.rb	36	float	hkd	0		
+real_money_item.rb	37	float	usd	0		
+real_money_item.rb	38	float	eur	0		
+real_money_item.rb	39	datetime	created_at			
+real_money_item.rb	40	datetime	updated_at			
+real_money_item.rb	54	integer	extra_id	0		alter
+real_money_item.rb	55	integer	view_frame	0		alter
+real_money_item.rb	56	integer	sale_type	0		alter
+real_money_item.rb	57	String	deck_image_url	""		alter
+real_money_item.rb	58	float	twd	0		alter
+real_money_item.rb	59	float	hkd	0		alter
+real_money_item.rb	60	float	usd	0		alter
+real_money_item.rb	61	float	eur	0		alter
+reissue_request.rb	32	primary_key	id			
+reissue_request.rb	33	String	uniq_str			
+reissue_request.rb	34	String	email			
+reissue_request.rb	35	integer	player_id	0		
+reissue_request.rb	36	integer	status	RR_ST_START		
+reissue_request.rb	37	datetime	limit_at			
+reissue_request.rb	38	datetime	created_at			
+reissue_request.rb	39	datetime	updated_at			
+reissue_request.rb	52	integer	player_id	0		alter
+reward_data.rb	20	primary_key	id			
+reward_data.rb	21	integer	exps	0		
+reward_data.rb	22	integer	gems	0		
+reward_data.rb	23	integer	item_id	0		
+reward_data.rb	24	integer	item_num	0		
+reward_data.rb	25	integer	own_card_lv	0		
+reward_data.rb	26	integer	own_card_num	0		
+reward_data.rb	27	integer	random_card_rarity	0		
+reward_data.rb	28	integer	random_card_num	0		
+reward_data.rb	29	integer	rare_card_lv	0		
+reward_data.rb	30	integer	event_card_id	0		
+reward_data.rb	31	integer	event_card_num	0		
+reward_data.rb	32	integer	weapon_card_id	0		
+reward_data.rb	33	integer	weapon_card_num	0		
+reward_data.rb	36	datetime	created_at			
+reward_data.rb	37	datetime	updated_at			
+scenario.rb	19	primary_key	id			
+scenario.rb	20	integer	chara_id			
+scenario.rb	21	String	script	""		
+scenario.rb	22	integer	count			
+scenario.rb	23	integer	priority			
+scenario.rb	24	datetime	event_start_at			
+scenario.rb	25	datetime	event_end_at			
+scenario.rb	26	datetime	created_at			
+scenario.rb	27	datetime	updated_at			
+scenario_flag_inventory.rb	20	primary_key	id			
+scenario_flag_inventory.rb	21	integer	avatar_id			
+scenario_flag_inventory.rb	22	String	flags	"{}"		
+scenario_flag_inventory.rb	23	datetime	created_at			
+scenario_flag_inventory.rb	24	datetime	updated_at			
+scenario_inventory.rb	19	primary_key	id			
+scenario_inventory.rb	20	integer	avatar_id			
+scenario_inventory.rb	21	integer	scenario_id			
+scenario_inventory.rb	22	integer	state			
+scenario_inventory.rb	23	datetime	end_at			
+scenario_inventory.rb	24	datetime	created_at			
+scenario_inventory.rb	25	datetime	updated_at			
+shop.rb	22	primary_key	id			
+shop.rb	23	integer	shop_type			
+shop.rb	24	integer	article_kind			
+shop.rb	25	integer	article_id			
+shop.rb	26	integer	price	0		
+shop.rb	27	integer	coin_0	0		
+shop.rb	28	integer	coin_1	0		
+shop.rb	29	integer	coin_2	0		
+shop.rb	30	integer	coin_3	0		
+shop.rb	31	integer	coin_4	0		
+shop.rb	32	integer	coin_ex	0		
+shop.rb	33	integer	view_frame	0		
+shop.rb	34	datetime	created_at			
+shop.rb	35	datetime	updated_at			
+shop.rb	50	integer	coin_ex	0		alter
+shop.rb	51	integer	view_frame	0		alter
+total_chara_vote_ranking.rb	24	primary_key	id			
+total_chara_vote_ranking.rb	25	integer	avatar_id			
+total_chara_vote_ranking.rb	26	String	name	""		
+total_chara_vote_ranking.rb	27	integer	point	0		
+total_chara_vote_ranking.rb	28	integer	avatar_item_id	0		
+total_chara_vote_ranking.rb	29	datetime	created_at			
+total_chara_vote_ranking.rb	30	datetime	updated_at			
+total_chara_vote_ranking.rb	44	integer	avatar_item_id	0		alter
+total_chara_vote_ranking.rb	45	integer	server_type	0		alter
+total_duel_ranking.rb	23	primary_key	id			
+total_duel_ranking.rb	24	integer	avatar_id			
+total_duel_ranking.rb	25	String	name	""		
+total_duel_ranking.rb	26	integer	point	0		
+total_duel_ranking.rb	27	integer	server_type	0		
+total_duel_ranking.rb	28	datetime	created_at			
+total_duel_ranking.rb	29	datetime	updated_at			
+total_duel_ranking.rb	43	integer	server_type	0		alter
+total_event_ranking.rb	23	primary_key	id			
+total_event_ranking.rb	24	integer	avatar_id			
+total_event_ranking.rb	25	String	name	""		
+total_event_ranking.rb	26	integer	point	0		
+total_event_ranking.rb	27	integer	server_type	0		
+total_event_ranking.rb	28	datetime	created_at			
+total_event_ranking.rb	29	datetime	updated_at			
+total_event_ranking.rb	43	integer	server_type	0		alter
+total_quest_ranking.rb	23	primary_key	id			
+total_quest_ranking.rb	24	integer	avatar_id			
+total_quest_ranking.rb	25	String	name	""		
+total_quest_ranking.rb	26	integer	point	0		
+total_quest_ranking.rb	27	integer	server_type	0		
+total_quest_ranking.rb	28	datetime	created_at			
+total_quest_ranking.rb	29	datetime	updated_at			
+total_quest_ranking.rb	43	integer	server_type	0		alter
+treasure_data.rb	20	primary_key	id			
+treasure_data.rb	21	String	name	"treasure"		
+treasure_data.rb	22	integer	allocation_type	0		
+treasure_data.rb	23	String	allocation_id	""		
+treasure_data.rb	24	integer	treasure_type	0		
+treasure_data.rb	25	integer	slot_type	0		
+treasure_data.rb	26	integer	value	0		
+treasure_data.rb	27	datetime	created_at			
+treasure_data.rb	28	datetime	updated_at			
+treasure_data.rb	43	integer	allocation_type	0		alter
+treasure_data.rb	44	String	allocation_id	""		alter
+weapon_card.rb	23	primary_key	id			
+weapon_card.rb	24	String	name			
+weapon_card.rb	25	integer	weapon_no			
+weapon_card.rb	26	String	passive_id	""		
+weapon_card.rb	27	integer	card_cost	0		
+weapon_card.rb	28	String	restriction	""		
+weapon_card.rb	29	String	image	""		
+weapon_card.rb	30	String	caption	""		
+weapon_card.rb	31	integer	weapon_type	WEAPON_TYPE_NORMAL		
+weapon_card.rb	32	integer	material_use_cnt	0		
+weapon_card.rb	33	integer	material_add_param	0		
+weapon_card.rb	34	integer	material_exp	0		
+weapon_card.rb	35	datetime	created_at			
+weapon_card.rb	36	datetime	updated_at			
+weapon_card.rb	72	String	passive_id	""		alter
+weapon_card.rb	73	integer	material_use_cnt	0		alter
+weapon_card.rb	74	integer	material_add_param	0		alter
+weapon_card.rb	75	integer	material_exp	0		alter
+weekly_duel_ranking.rb	24	primary_key	id			
+weekly_duel_ranking.rb	25	integer	avatar_id			
+weekly_duel_ranking.rb	26	String	name	""		
+weekly_duel_ranking.rb	27	integer	point	0		
+weekly_duel_ranking.rb	28	integer	arrow	0		
+weekly_duel_ranking.rb	29	integer	server_type	0		
+weekly_duel_ranking.rb	30	datetime	created_at			
+weekly_duel_ranking.rb	31	datetime	updated_at			
+weekly_duel_ranking.rb	45	integer	server_type	0		alter
+weekly_quest_ranking.rb	24	primary_key	id			
+weekly_quest_ranking.rb	25	integer	avatar_id			
+weekly_quest_ranking.rb	26	String	name	""		
+weekly_quest_ranking.rb	27	integer	point	0		
+weekly_quest_ranking.rb	28	integer	arrow	0		
+weekly_quest_ranking.rb	29	integer	server_type	0		
+weekly_quest_ranking.rb	30	datetime	created_at			
+weekly_quest_ranking.rb	31	datetime	updated_at			
+weekly_quest_ranking.rb	45	integer	server_type	0		alter
