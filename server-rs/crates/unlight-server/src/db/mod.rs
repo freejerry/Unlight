@@ -258,7 +258,7 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
             return Ok(DbTime(None));
         }
         let kind = v.type_info().name().to_string();
-        let utc = |t: chrono::NaiveDateTime| t.format("%Y-%m-%d %H:%M:%S+00:00").to_string();
+        let utc = |t: chrono::NaiveDateTime| t.format("%Y-%m-%d %H:%M:%S+00:00").to_string().trim_start_matches('+').to_string();
         match kind.as_str() {
             "INTEGER" => {
                 let i = <i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;

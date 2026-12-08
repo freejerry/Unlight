@@ -7,6 +7,7 @@
 pub mod client;
 pub mod constants;
 pub mod db;
+pub mod date_parse;
 pub mod duel_ctrl;
 pub mod net;
 pub mod rule;
