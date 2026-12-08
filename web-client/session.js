@@ -739,6 +739,12 @@ class SessionSocket {
 
   async releaseQuest(signal) {
     signal?.throwIfAborted();
+    if (this.#dropped) {
+      // QuestServer#exit on a socket that is already gone: Flash leaves the Quest without a reply to wait for.
+      this.#reason ??= 'closed';
+      this.#resolveClose(this.#reason);
+      return;
+    }
     this.send(2, []);
     this.#reason = 'closed';
     try {
@@ -12014,6 +12020,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           }
           questData.rows = rows;
           scene.state = 'open';
+          // QuestCtrl (DuelCtrl#getServerDisconnectedHandler) only marks a lost Quest connection while no duel runs:
+          // the map stays without a message and later requests go unanswered. A run through the lands still ends.
+          socket.keepOnDrop(() => !scene.closeTask && !activeSceneAdventure(scene));
           publishQuestScene(scene);
           scheduleQuestDiscovery(scene);
           return {
