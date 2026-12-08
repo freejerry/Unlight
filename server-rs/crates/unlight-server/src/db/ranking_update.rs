@@ -87,7 +87,7 @@ impl WeeklyRow {
         .bind(self.point)
         .bind(self.arrow)
         .bind(self.server_type)
-        .bind(&self.created_at)
+        .bind(crate::db::time_literal(&self.created_at))
         .bind(now)
         .bind(self.id)
         .execute(pool)

@@ -683,7 +683,7 @@ impl Player {
         let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
         let mut q = sqlx::query(&sql);
         if self.login_at != login_was {
-            q = q.bind(&self.login_at);
+            q = q.bind(crate::db::time_literal(&self.login_at));
         }
         if self.logout_at != logout_was {
             q = q.bind(&self.logout_at);

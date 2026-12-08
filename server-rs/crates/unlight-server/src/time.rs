@@ -254,7 +254,7 @@ fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut mi
 }
 
 /// The host zone's UTC offset (seconds) at a UTC instant.
-fn local_offset(t: NaiveDateTime) -> i64 {
+pub fn local_offset(t: NaiveDateTime) -> i64 {
     use chrono::{Offset, TimeZone};
     chrono::Local.offset_from_utc_datetime(&t).fix().local_minus_utc() as i64
 }
@@ -505,6 +505,24 @@ mod parse_tests {
             }
         }
         assert!(bad.is_empty(), "{tz}: {} wrong, e.g. {:?}", bad.len(), &bad[..bad.len().min(5)]);
+    }
+
+    /// `PARSE_FILE=<tsv of string, Ruby result>`: compare a scratch list.
+    #[test]
+    #[ignore]
+    fn ruby_reads_file() {
+        let Ok(f) = std::env::var("PARSE_FILE") else { return };
+        let text = std::fs::read_to_string(&f).unwrap();
+        let mut bad = Vec::new();
+        for line in text.lines() {
+            let Some((s, want)) = line.split_once('\t') else { continue };
+            let got = parse(s).map_or("RAISE".to_string(), super::format);
+            if got != want {
+                bad.push(format!("{s:?}\t{got}\t{want}"));
+            }
+        }
+        std::fs::write(format!("{f}.bad"), bad.join("\n")).unwrap();
+        assert!(bad.is_empty(), "{} wrong", bad.len());
     }
 
     #[test]

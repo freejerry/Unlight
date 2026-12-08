@@ -258,30 +258,78 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
             return Ok(DbTime(None));
         }
         let kind = v.type_info().name().to_string();
-        let utc = |t: chrono::NaiveDateTime| t.format("%Y-%m-%d %H:%M:%S+00:00").to_string().trim_start_matches('+').to_string();
-        match kind.as_str() {
+        let s = match kind.as_str() {
             "INTEGER" => {
+                // `Time.at(i).to_s`: local time with a `%z` offset (seconds of an LMT offset dropped)
                 let i = <i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                let t = chrono::DateTime::from_timestamp(i, 0).ok_or("argument out of range")?;
-                Ok(DbTime(Some(utc(t.naive_utc()))))
+                let t = chrono::DateTime::from_timestamp(i, 0).ok_or("argument out of range")?.naive_utc();
+                let off = crate::time::local_offset(t);
+                let w = t + chrono::Duration::seconds(off);
+                let a = off.abs();
+                format!("{} {}{:02}{:02}", ruby_ymd_hms(w, ' '), if off < 0 { '-' } else { '+' }, a / 3600, a % 3600 / 60)
             }
             "REAL" => {
-                // chronological JD 2440588 is 1970-01-01; `to_s` drops the fraction of a second
+                // `DateTime.jd(f).to_s`: chronological JD (Julian calendar before 1582-10-15), whole seconds
                 let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                let secs = ((f - 2440588.0) * 86400.0).floor() as i64;
-                let t = chrono::DateTime::from_timestamp(secs, 0).ok_or("invalid date")?;
-                Ok(DbTime(Some(utc(t.naive_utc()))))
-            }
-            _ => {
-                let s = <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                match crate::time::parse(&s) {
-                    Some(_) => Ok(DbTime(Some(s))),
-                    None => Err(format!("Sequel::InvalidValue: invalid datetime {s:?}").into()),
+                if !f.is_finite() {
+                    return Err("FloatDomainError".into());
                 }
+                // `jd = f.div(1)`, `fr = f % 1`, then `d_lite_plus(fr)`: whole seconds
+                // truncated, nanoseconds rounded (carrying into the second)
+                let day = f.floor();
+                if day.abs() > 1e15 {
+                    return Err("invalid date".into());
+                }
+                let fr = f - day;
+                let x = fr * 86400.0;
+                let mut sod = x.trunc() as i64;
+                if ((x - x.trunc()) * 1e9).round() >= 1e9 {
+                    sod += 1;
+                }
+                let jd = day as i64 + sod.div_euclid(86400);
+                let sod = sod.rem_euclid(86400);
+                let (y, m, d) = jd_to_civil(jd);
+                let ymd = if y < 0 { format!("-{:04}", -y) } else { format!("{y:04}") };
+                format!("{ymd}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", sod / 3600, sod % 3600 / 60, sod % 60)
             }
+            _ => <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?,
+        };
+        match crate::time::parse(&s) {
+            Some(_) => Ok(DbTime(Some(s))),
+            None => Err(format!("Sequel::InvalidValue: invalid datetime {s:?}").into()),
         }
     }
 }
+
+/// `%Y-%m-%d<sep>%H:%M:%S` as Ruby prints it (no `+` before a year past 9999).
+fn ruby_ymd_hms(t: chrono::NaiveDateTime, sep: char) -> String {
+    let s = t.format(&format!("%Y-%m-%d{sep}%H:%M:%S")).to_string();
+    s.strip_prefix('+').map(str::to_string).unwrap_or(s)
+}
+
+/// date_core.c `c_jd_to_civil` with the ITALY reform (JD 2299161).
+fn jd_to_civil(jd: i64) -> (i64, i64, i64) {
+    let a = if jd < 2299161 {
+        jd
+    } else {
+        let x = ((jd as f64 - 1867216.25) / 36524.25).floor() as i64;
+        jd + 1 + x - (x as f64 / 4.0).floor() as i64
+    };
+    let b = a + 1524;
+    let c = ((b as f64 - 122.1) / 365.25).floor() as i64;
+    let d = (365.25 * c as f64).floor() as i64;
+    let e = ((b - d) as f64 / 30.6001).floor() as i64;
+    let dom = b - d - (30.6001 * e as f64).floor() as i64;
+    let (m, y) = if e <= 13 { (e - 1, c - 4716) } else { (e - 13, c - 4715) };
+    (y, m, dom)
+}
+
+/// A loaded `datetime` value as `Model#save` writes it back: Sequel's literal
+/// of the Time it was read as.
+pub fn time_literal(s: &Option<String>) -> Option<String> {
+    s.as_deref().and_then(crate::time::parse).map(crate::time::format)
+}
+
 
 impl From<DbTime> for Option<String> {
     fn from(r: DbTime) -> Self {
@@ -446,5 +494,36 @@ mod db_time_tests {
         assert!(get(5).await.is_err());
         // the whole fetch fails, as `Model.all` raises
         assert!(sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t ORDER BY id").fetch_all(&pool).await.is_err());
+    }
+
+    /// Integers and floats stored in a `datetime` column, read by Ruby 2.7.8 +
+    /// Sequel 4.49 in the zone (tests/fixtures/dst/num-<zone>.tsv: literal,
+    /// sqlite storage class, UTC value). Run with `TZ=<zone>`. Years from
+    /// 262143 on are left out: chrono cannot hold them, Ruby reads them.
+    #[tokio::test]
+    async fn ruby_reads_numbers() {
+        let Ok(tz) = std::env::var("TZ") else { return };
+        let f = format!("{}/tests/fixtures/dst/num-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
+        let Ok(text) = std::fs::read_to_string(&f) else { return };
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE t (id integer, at datetime)").execute(&pool).await.unwrap();
+        let mut bad = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            let mut it = line.split('\t');
+            let (lit, kind, want) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
+            sqlx::query(&format!("INSERT INTO t VALUES ({i}, {lit})")).execute(&pool).await.unwrap();
+            let (k,): (String,) = sqlx::query_as("SELECT typeof(at) FROM t WHERE id = ?").bind(i as i64).fetch_one(&pool).await.unwrap();
+            assert_eq!(k, kind, "{lit}");
+            let got = sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t WHERE id = ?").bind(i as i64).fetch_one(&pool).await;
+            let got = match got {
+                Ok((DbTime(Some(s)),)) => crate::time::parse(&s).map_or("RAISE".to_string(), crate::time::format),
+                Ok(_) => "nil".to_string(),
+                Err(_) => "RAISE".to_string(),
+            };
+            if got != want {
+                bad.push(format!("{lit}: {got} != {want}"));
+            }
+        }
+        assert!(bad.is_empty(), "{tz}: {} wrong, e.g. {:?}", bad.len(), &bad[..bad.len().min(6)]);
     }
 }
