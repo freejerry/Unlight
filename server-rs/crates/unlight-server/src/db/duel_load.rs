@@ -38,7 +38,9 @@ pub async fn boot_feat_check(pool: &SqlitePool) -> anyhow::Result<()> {
     // generated condisin/ai_dist sources (`__FEAT__` replaced by
     // `feat_no.to_s`), ai_phase_cond_gen (regexps on the caption) and
     // ai_card_cond_gen (`str.delete!`).
-    static CARD: std::sync::OnceLock<Vec<regex::Regex>> = std::sync::OnceLock::new();
+    // Values come back as Sequel's sqlite adapter hands them over: TEXT as a
+    // UTF-8 String, BLOB as a binary String, INTEGER/REAL as numbers.
+    static CARD: std::sync::OnceLock<Vec<regex::bytes::Regex>> = std::sync::OnceLock::new();
     let card = CARD.get_or_init(|| {
         // COND_CARD's patterns whose check source holds `__FEAT__` (all but `W*n`).
         [
@@ -52,23 +54,37 @@ pub async fn boot_feat_check(pool: &SqlitePool) -> anyhow::Result<()> {
             r"S([0])", r"A([0])", r"E([0])", r"D([0])", r"M([0])",
         ]
         .iter()
-        .map(|p| regex::Regex::new(p).unwrap())
+        .map(|p| regex::bytes::Regex::new(&format!("(?-u){p}")).unwrap())
         .collect()
     });
-    type R = (i64, Option<i64>, Option<Vec<u8>>, Option<Vec<u8>>);
-    for (id, no, caption, cond) in sqlx::query_as::<_, R>(
-        "SELECT id, feat_no, CAST(caption AS BLOB), CAST(condition AS BLOB) FROM feats ORDER BY id",
+    type R = (i64, String, Option<Vec<u8>>, String, Option<Vec<u8>>, String, Option<Vec<u8>>);
+    for (id, no_t, no, cap_t, caption, cond_t, cond) in sqlx::query_as::<_, R>(
+        "SELECT id, typeof(feat_no), CAST(feat_no AS BLOB), typeof(caption), CAST(caption AS BLOB), \
+         typeof(condition), CAST(condition AS BLOB) FROM feats ORDER BY id",
     )
     .fetch_all(pool)
     .await?
     {
-        let cond = match cond {
-            Some(c) => Some(String::from_utf8(c).map_err(|_| anyhow::anyhow!("invalid byte sequence in UTF-8"))?),
-            None => None,
-        };
-        if no.is_none() && cond.as_deref().is_some_and(|c| card.iter().any(|r| r.is_match(c))) {
+        let numeric = |t: &str| t == "integer" || t == "real";
+        // condition_str_gen: `Regexp#match` of a number raises TypeError; a
+        // UTF-8 String with a broken byte raises ArgumentError (a binary one
+        // is matched as bytes).
+        if numeric(&cond_t) {
+            anyhow::bail!("wrong argument type Integer (expected Regexp)");
+        }
+        if cond_t == "text" && cond.as_deref().is_some_and(|c| std::str::from_utf8(c).is_err()) {
+            anyhow::bail!("invalid byte sequence in UTF-8");
+        }
+        // `f.orig_caption.force_encoding("UTF-8")`.
+        if numeric(&cap_t) {
+            anyhow::bail!("undefined method `force_encoding' for Integer");
+        }
+        // `__FEAT__` -> `feat_no.to_s`: only an empty text breaks the source.
+        let _ = no_t;
+        if no.as_deref().is_none_or(|n| n.is_empty()) && cond.as_deref().is_some_and(|c| card.iter().any(|r| r.is_match(c))) {
             anyhow::bail!("syntax error in the generated feat checker (Feat {id} has no feat_no)");
         }
+        // ai_phase_cond_gen: regexps on the caption, forced to UTF-8.
         if caption.is_some_and(|c| std::str::from_utf8(&c).is_err()) {
             anyhow::bail!("invalid byte sequence in UTF-8");
         }
@@ -98,17 +114,21 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     {
         m.event_cards.push(EcRow { id, event_no: n(ev), max_in_deck: n(max), filler: filler.unwrap_or(false) });
     }
-    type Fe = (i64, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>);
+    type Fe = (i64, Option<i64>, Option<i64>, Option<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>);
+    // Any storage class `boot_feat_check` let through: a feat_no that is not an
+    // Integer matches no feat number (as nil), the strings are read as bytes.
     for (id, no, pow, da, cap, cond) in sqlx::query_as::<_, Fe>(
-        "SELECT id, feat_no, pow, dice_attribute, caption, condition FROM feats ORDER BY id",
+        "SELECT id, CASE WHEN typeof(feat_no) = 'integer' THEN feat_no END, pow, CAST(dice_attribute AS BLOB), \
+         CAST(caption AS BLOB), CAST(condition AS BLOB) FROM feats ORDER BY id",
     )
     .fetch_all(pool)
     .await?
     {
         // `boot_feat_check` stopped the boot for every feat_no nil whose
-        // generated source breaks; the others only use it as `nil.to_s`.
-        let no = no.unwrap_or(0);
-        let row = FeatRow { id, feat_no: no, pow, dice_attribute: da, caption: cap, condition: cond.unwrap_or_default() };
+        // generated source breaks; the others keep nil.
+        let no = no.unwrap_or(crate::rule::feat::FEAT_NO_NIL);
+        let text = |v: Option<Vec<u8>>| v.map(|b| String::from_utf8_lossy(&b).into_owned());
+        let row = FeatRow { id, feat_no: no, pow, dice_attribute: text(da), caption: text(cap), condition: text(cond).unwrap_or_default() };
         m.feats.insert(id, Feat::new(row));
     }
     for (id, no, pow) in sqlx::query_as::<_, (i64, Option<i64>, Option<i64>)>(
@@ -248,7 +268,7 @@ pub async fn cc_row(pool: &SqlitePool, c: &crate::db::avatar::CharaCardRow) -> a
         let Some(row) = mc::lookup_opt(pool, &mc::FEAT, f).await? else {
             anyhow::bail!("undefined method `feat_no' for nil:NilClass")
         };
-        fs.push((n(row.opt_i64("feat_no")?), row.i64("id")?));
+        fs.push((row.opt_i64("feat_no")?.unwrap_or(crate::rule::feat::FEAT_NO_NIL), row.i64("id")?));
     }
     let passives: Vec<(Option<i64>,)> =
         sqlx::query_as("SELECT passive_skill_id FROM passive_skill_inventories WHERE chara_card_id = ? ORDER BY id")

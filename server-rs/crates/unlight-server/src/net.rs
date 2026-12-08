@@ -245,6 +245,11 @@ impl<C> ConnCtx<C> {
     /// returns, so database changes made by the handler are visible before
     /// the client sees the reply.
     pub fn send(&mut self, payload: Vec<u8>) {
+        // `@crypt.encrypt(data)` runs first: a zero-length key raises
+        // ZeroDivisionError in the sending handler (its rescue sees it).
+        if self.crypt.is_empty_key() && !payload.is_empty() {
+            panic!("divided by 0");
+        }
         // After `close_connection` EventMachine drops what is sent.
         if self.closing && !self.keep_pending {
             return;

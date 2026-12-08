@@ -183,6 +183,6 @@ impl World {
     /// `change_feat_event(@cc.index, index, feat_id, feat_no)`.
     fn change_feat_event(&mut self, s: usize, i: usize, index: usize, feat_id: i64, feat_no: i64) {
         let idx = self.charas[s][i].index as i64;
-        self.ev(Obj::Chara(s as u8, i as u8), "change_feat_event", vec![V::I(idx), V::I(index as i64), V::I(feat_id), V::I(feat_no)]);
+        self.ev(Obj::Chara(s as u8, i as u8), "change_feat_event", vec![V::I(idx), V::I(index as i64), V::I(feat_id), if feat_no == crate::rule::feat::FEAT_NO_NIL { V::Nil } else { V::I(feat_no) }]);
     }
 }

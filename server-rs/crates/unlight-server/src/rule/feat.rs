@@ -15,6 +15,7 @@ use super::World;
 #[derive(Clone, Debug, Default)]
 pub struct FeatRow {
     pub id: i64,
+    /// `FEAT_NO_NIL` for a NULL column (Ruby keeps nil).
     pub feat_no: i64,
     /// NULL columns stay nil until they are used.
     pub pow: Option<i64>,
@@ -624,3 +625,7 @@ mod tests {
         assert_eq!(gen_ai_card("LM:A2+"), vec![("greater_card".to_string(), 2, 2)]);
     }
 }
+
+/// A NULL `feats.feat_no`: as a hash key or in `include?`/`case` it matches no
+/// feat number, and packing it into a field raises, as nil does in Ruby.
+pub const FEAT_NO_NIL: i64 = i64::MIN;
