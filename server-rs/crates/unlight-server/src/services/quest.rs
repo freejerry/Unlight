@@ -673,17 +673,24 @@ impl QuestServer {
                 return Err(e);
             }
         };
-        let r = Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await;
+        // The bonus path runs only `if @reward && @player`: after a failed
+        // renegotiation (`@player` nil) the lingering duel grants nothing there.
+        let give = !bonus_on || conn.session.player.is_some();
+        let r = if give {
+            Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await
+        } else {
+            Ok(())
+        };
         // `@reward = duel.result[@no][:reward]` only on the bonus path.
         if bonus_on {
             conn.reward_on = true;
         }
-        if bonus_on {
+        if bonus_on && give {
             // `@avatar.set_reward(@reward)`.
             conn.avatar_reward = true;
             conn.reward_world = None;
         }
-        let started = if r.is_ok() && bonus_on {
+        let started = if r.is_ok() && bonus_on && give {
             duel_ctrl::set_reward_handler(&mut w, 0);
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 w.ev(Obj::Reward(0), "reward_event", vec![]);
@@ -1395,6 +1402,14 @@ impl Service for QuestServer {
         let mut l = self.ticks.lock().unwrap();
         l.sync(ticks::Kind::Duel, ctx.id, duel, |serial| ticks::ConnKey { conn: ctx.id, serial, tx: tx.clone() });
         l.sync(ticks::Kind::Ai, ctx.id, ai, |serial| ticks::ConnKey { conn: ctx.id, serial, tx });
+    }
+
+    /// An unbind that skipped do_logout (`@player` nil after a failed
+    /// renegotiation) or whose do_logout raised leaves the duel in
+    /// `MultiDuel.update`: it plays on by its phase timeouts (the AI acts) and
+    /// `duel_finish_handler` writes the result with `@avatar`.
+    fn lingers(&self, conn: &QuestConn, ctx: &ConnCtx<Control>) -> bool {
+        conn.world.is_some() && self.ticks.lock().unwrap().holds(ctx.id)
     }
 
     async fn unbind(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {

@@ -1219,10 +1219,12 @@ impl Service for RaidServer {
         conn.session.player = None;
     }
 
-    /// An unbind whose do_logout raised leaves the duel (and `@avatar`,
-    /// `@prf_inv`) in `MultiDuel.update`: it plays on and its finish handler runs.
+    /// An unbind whose do_logout raised, or that skipped it (`@player` nil after
+    /// a failed renegotiation), leaves the duel (and `@avatar`, `@prf_inv`) in
+    /// `MultiDuel.update`: it plays on by its phase timeouts and its finish
+    /// handler runs.
     fn lingers(&self, conn: &RaidConn, ctx: &ConnCtx<Control>) -> bool {
-        conn.session.player.is_some() && conn.world.is_some() && self.ticks.lock().unwrap().holds(ctx.id)
+        conn.world.is_some() && self.ticks.lock().unwrap().holds(ctx.id)
     }
 
     async fn after(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) {
