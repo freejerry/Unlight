@@ -28,7 +28,8 @@ pub struct Player {
     pub login_at: Option<String>,
     #[sqlx(try_from = "crate::db::DbTime")]
     pub logout_at: Option<String>,
-    pub total_time: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbBig")]
+    pub total_time: Option<num_bigint::BigInt>,
     pub last_ip: Option<String>,
     pub penalty: Option<i64>,
     /// The in-memory `penalty` is `true`/`false` (see [`Rb`]).
@@ -636,7 +637,7 @@ impl Player {
         }
         // `save_changes` writes only the columns whose value changed.
         let (login_was, logout_was, total_was, state_was) =
-            (self.login_at.clone(), self.logout_at.clone(), self.total_time, self.state_rb());
+            (self.login_at.clone(), self.logout_at.clone(), self.total_time.clone(), self.state_rb());
         let now = time::now();
         self.logout_at = Some(time::format(now));
         // count_total_time
@@ -652,10 +653,19 @@ impl Player {
         // `logout_at - login_at`: a Float
         let secs = crate::rtime::RTime::from(now).minus(&login_at);
         // `nil + x` raises for a NULL total_time.
-        let Some(total) = self.total_time else {
+        let Some(total) = self.total_time.as_ref() else {
             return Err(sqlx::Error::Protocol("undefined method `+' for nil:NilClass".into()));
         };
-        self.total_time = Some((total as f64 + secs) as i64);
+        // Integer + Float is a Float (a Bignum through `big2dbl`); the
+        // Integer column setter then typecasts it with `Integer()`.
+        let total = match num_traits::ToPrimitive::to_i64(total) {
+            Some(i) if crate::rtime::fixnum_i64(i) => i as f64,
+            _ => crate::rtime::big2dbl(total),
+        } + secs;
+        let Some(total) = crate::rtime::float_to_i(total) else {
+            return Err(sqlx::Error::Protocol(if total.is_nan() { "NaN" } else if total > 0.0 { "Infinity" } else { "-Infinity" }.into()));
+        };
+        self.total_time = Some(total);
         if pushout {
             tracing::info!("Player: Logout(pushout) id:{}", self.id);
         } else {
@@ -690,7 +700,7 @@ impl Player {
             q = q.bind(&self.logout_at);
         }
         if self.total_time != total_was {
-            q = q.bind(self.total_time);
+            q = crate::db::bind_big(q, self.total_time.as_ref());
         }
         if self.state_rb() != state_was {
             q = q.bind(self.state);

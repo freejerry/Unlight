@@ -19,6 +19,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use chrono::NaiveDateTime;
 use serde_json::Value;
+use num_bigint::BigInt;
 use sqlx::{FromRow, SqlitePool};
 
 use crate::db::scenario::{IntBind, Lit};
@@ -571,14 +572,15 @@ impl Achievement {
     /// `get_progress`: only card and item-set records report a value other
     /// than the stored progress.
     /// `inv.progress & ...` raises on a nil progress (when there is at least one condition).
-    fn get_progress(&self, progress: Option<i64>, has_inv: bool) -> anyhow::Result<Option<String>> {
+    fn get_progress(&self, progress: Option<&BigInt>, has_inv: bool) -> anyhow::Result<Option<String>> {
         let Some(c) = condition(self.id) else { return Ok(None) };
         let bits = |n: usize, shift: i64, mask: i64| -> anyhow::Result<String> {
             let mut out = Vec::new();
             for i in 0..n {
                 if has_inv {
                     let Some(progress) = progress else { anyhow::bail!("undefined method `&' for nil:NilClass") };
-                    out.push(((progress & (mask << (shift * i as i64))) >> (shift * i as i64)).to_string());
+                    let sh = (shift * i as i64) as usize;
+                    out.push(((progress & (BigInt::from(mask) << sh)) >> sh).to_string());
                 } else {
                     out.push("0".to_string());
                 }
@@ -606,7 +608,8 @@ pub struct InvRow {
     pub avatar_id: Option<i64>,
     pub achievement_id: Option<i64>,
     pub state: i64,
-    pub progress: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbBig")]
+    pub progress: Option<BigInt>,
     pub before_avatar_id: Option<i64>,
     #[sqlx(try_from = "crate::db::DbTime")]
     pub end_at: Option<String>,
@@ -620,8 +623,8 @@ impl InvRow {
         self.achievement_id.unwrap_or(0)
     }
     /// `inv.progress` used with `op`: nil raises NoMethodError.
-    fn progress(&self, op: &str) -> anyhow::Result<i64> {
-        self.progress.ok_or_else(|| anyhow::anyhow!("undefined method `{op}' for nil:NilClass"))
+    fn progress(&self, op: &str) -> anyhow::Result<BigInt> {
+        self.progress.clone().ok_or_else(|| anyhow::anyhow!("undefined method `{op}' for nil:NilClass"))
     }
 }
 
@@ -717,9 +720,9 @@ impl InfoLists {
         let Some(ach) = ach else { anyhow::bail!("undefined method `get_progress' for nil:NilClass") };
         self.ids.push(inv.ach_id().to_string());
         self.states.push(inv.state.to_string());
-        let p = match ach.get_progress(inv.progress, true)? {
+        let p = match ach.get_progress(inv.progress.as_ref(), true)? {
             Some(p) => p,
-            None => inv.progress.map_or(String::new(), |v| v.to_string()),
+            None => inv.progress.as_ref().map_or(String::new(), |v| v.to_string()),
         };
         self.progress.push(p);
         self.end_at.push(end_at_str(inv.end_at.as_deref()));
@@ -903,18 +906,17 @@ pub async fn unsaved_avatar_achievement_check(pool: &SqlitePool) -> anyhow::Resu
     let (st_c, st_u) = time::save_stamps();
     let id = q.bind(&st_c).bind(&st_u).execute(pool).await?.last_insert_rowid();
     if a.get_inheriting_progress() != 0 {
-        let prev: Option<(Option<i64>,)> = sqlx::query_as(
+        let prev: Option<(crate::db::DbBig,)> = sqlx::query_as(
             "SELECT progress FROM achievement_inventories WHERE avatar_id IS NULL AND achievement_id = ? ORDER BY id LIMIT 1",
         )
         .bind(a.get_inheriting_progress())
         .fetch_optional(pool)
         .await?;
-        let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
+        let Some((crate::db::DbBig(p),)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
         // save_changes writes only a changed value (the new row holds the column default).
-        let cur: Option<i64> = sqlx::query_scalar("SELECT progress FROM achievement_inventories WHERE id = ?").bind(id).fetch_one(pool).await?;
-        if cur != p {
-            crate::db::require_one(sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
-                .bind(p)
+        let cur: crate::db::DbBig = sqlx::query_scalar("SELECT progress FROM achievement_inventories WHERE id = ?").bind(id).fetch_one(pool).await?;
+        if cur.0 != p {
+            crate::db::require_one(crate::db::bind_big(sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?"), p.as_ref())
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(pool)
@@ -1100,7 +1102,7 @@ impl Achievements {
             q = match *c {
                 "avatar_id" => q.bind(r.avatar_id),
                 "state" => q.bind(r.state),
-                "progress" => q.bind(r.progress),
+                "progress" => crate::db::bind_big(q, r.progress.as_ref()),
                 "before_avatar_id" => q.bind(r.before_avatar_id),
                 "code" => q.bind(r.code.clone()),
                 other => unreachable!("column {other}"),
@@ -1111,10 +1113,11 @@ impl Achievements {
     }
 
     /// Set `progress` and `save_changes` (no write when unchanged).
-    async fn set_progress(&self, inv: &Inv, v: i64) -> anyhow::Result<()> {
+    async fn set_progress(&self, inv: &Inv, v: impl Into<BigInt>) -> anyhow::Result<()> {
+        let v: BigInt = v.into();
         let changed = {
             let mut r = inv.lock().unwrap();
-            let changed = r.progress != Some(v);
+            let changed = r.progress.as_ref() != Some(&v);
             r.progress = Some(v);
             changed
         };
@@ -1130,10 +1133,18 @@ impl Achievements {
     async fn cache_check_inv(&self, inv: &Inv) -> anyhow::Result<()> {
         let (ach, progress) = {
             let r = inv.lock().unwrap();
-            (r.ach_id(), r.progress)
+            (r.ach_id(), r.progress.clone())
         };
         let key = format!("achi_check_inv:{}_{ach}", self.avatar_id);
-        crate::db::cache::set(&self.pool, &key, &serde_json::json!(progress), 0).await
+        // a Bignum is kept as its digits
+        let v = match &progress {
+            None => serde_json::Value::Null,
+            Some(p) => match num_traits::ToPrimitive::to_i64(p) {
+                Some(i) => serde_json::json!(i),
+                None => serde_json::json!(p.to_string()),
+            },
+        };
+        crate::db::cache::set(&self.pool, &key, &v, 0).await
     }
 
     /// `inv.progress = v; inv.save_changes`, then the caller compares the
@@ -1154,9 +1165,9 @@ impl Achievements {
         }
     }
 
-    async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<i64> {
+    async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<BigInt> {
         let v = inv.lock().unwrap().progress("+")? + n;
-        self.set_progress(inv, v).await?;
+        self.set_progress(inv, v.clone()).await?;
         Ok(v)
     }
 
@@ -1190,8 +1201,8 @@ impl Achievements {
         }
         {
             let mut r = inv.lock().unwrap();
-            if r.progress != Some(0) {
-                r.progress = Some(0);
+            if r.progress != Some(BigInt::from(0)) {
+                r.progress = Some(BigInt::from(0));
                 cols.push("progress");
             }
         }
@@ -1272,14 +1283,14 @@ impl Achievements {
         };
         let prev_id = a.get_inheriting_progress();
         if prev_id != 0 {
-            let prev: Option<(Option<i64>,)> = sqlx::query_as(
+            let prev: Option<(crate::db::DbBig,)> = sqlx::query_as(
                 "SELECT progress FROM achievement_inventories WHERE avatar_id = ? AND achievement_id = ? ORDER BY id LIMIT 1",
             )
             .bind(avatar_id)
             .bind(prev_id)
             .fetch_optional(&self.pool)
             .await?;
-            let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
+            let Some((crate::db::DbBig(p),)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
             // `self.progress = prev_ai.progress` copies a nil too.
             let changed = {
                 let mut r = inv.lock().unwrap();
@@ -1944,7 +1955,7 @@ impl Achievements {
                 // one aggregate row (its bare datetime columns) is converted.
                 let (since, progress) = {
                     let r = inv.lock().unwrap();
-                    (crate::db::time_literal(&r.created_at), r.progress)
+                    (crate::db::time_literal(&r.created_at), r.progress.clone())
                 };
                 let (sum, _, _): (Option<i64>, crate::db::DbTime, crate::db::DbTime) = sqlx::query_as(
                     "SELECT sum(damage) AS sum_damage, created_at, updated_at FROM profound_logs WHERE avatar_id = ? AND created_at > ?",
@@ -1954,10 +1965,10 @@ impl Achievements {
                 .fetch_one(&self.pool)
                 .await?;
                 // sum() of no rows (or only NULLs) is NULL: the progress stays.
-                let set = sum.or(progress);
+                let set = sum.map(BigInt::from).or(progress);
                 let Some(set) = set else { anyhow::bail!("undefined method `>=' for nil:NilClass") };
-                self.set_progress(inv, set).await?;
-                set >= s_cond.unwrap_or(vi(v))
+                self.set_progress(inv, set.clone()).await?;
+                set >= BigInt::from(s_cond.unwrap_or(vi(v)))
             }
             "created_days_check" => {
                 let Some(created) = av.created_at.as_deref().and_then(time::parse) else {
@@ -1965,13 +1976,14 @@ impl Achievements {
                 };
                 // `(now - created_at).divmod(86400).first`: Float divmod floors (-0.5 s is day -1).
                 let d = crate::rtime::RTime::from(time::now()).minus(&created);
-                let q = crate::rtime::float_to_i(time::float_divmod(d, 86400.0).0).unwrap_or_default();
-                // a progress past 64 bits cannot be stored (sqlite3 raises RangeError)
-                let Some(days) = num_traits::ToPrimitive::to_i64(&q) else {
-                    anyhow::bail!("bignum too big to convert into `long long'")
+                // Float#divmod makes the quotient an Integer: Infinity or NaN raises.
+                let q = time::float_divmod(d, 86400.0).0;
+                let Some(days) = crate::rtime::float_to_i(q) else {
+                    anyhow::bail!(if q.is_nan() { "NaN" } else if q > 0.0 { "Infinity" } else { "-Infinity" })
                 };
-                self.set_progress(inv, days).await?;
-                days >= s_cond.unwrap_or(vi(v))
+                // past 64 bits Sequel's literal is stored as REAL (crate::db::bind_big)
+                self.set_progress(inv, days.clone()).await?;
+                days >= BigInt::from(s_cond.unwrap_or(vi(v)))
             }
             "event_point_cnt_check" => {
                 // The inventory event_point_check cached (its progress then); on a
@@ -1987,9 +1999,13 @@ impl Achievements {
                         self.save_inv(inv, &["progress"]).await?;
                     }
                 } else {
-                    self.set_progress(inv, p.as_i64().unwrap_or(0)).await?;
+                    let p = match p.as_str() {
+                        Some(d) => d.parse::<BigInt>().unwrap_or_default(),
+                        None => BigInt::from(p.as_i64().unwrap_or(0)),
+                    };
+                    self.set_progress(inv, p).await?;
                 }
-                inv.lock().unwrap().progress(">=")? >= s_cond.unwrap_or(vi(&v[1]))
+                inv.lock().unwrap().progress(">=")? >= BigInt::from(s_cond.unwrap_or(vi(&v[1])))
             }
             "item_full_num_check" => {
                 let n = self.full_item_count(vi(&v[0])).await?;
@@ -2010,7 +2026,7 @@ impl Achievements {
             | "quest_present_check"
             | "record_clear_check" => {
                 let p = self.add_progress(inv, 1).await?;
-                let ret = p >= vi(v);
+                let ret = p >= BigInt::from(vi(v));
                 if ret && check == "quest_no_clear_check" && RARE_CARD_RECORD_IDS.contains(&ach_id) {
                     self.achievement_check(Some(vec![345]), None, 0, true, false).await?;
                 }
@@ -2034,7 +2050,7 @@ impl Achievements {
                 .await?;
                 c >= vi(v)
             }
-            "get_card_level_check" => self.add_progress(inv, 1).await? >= vi(&v[3]),
+            "get_card_level_check" => self.add_progress(inv, 1).await? >= BigInt::from(vi(&v[3])),
             "week_duel_clear_check"
             | "get_weapon_check"
             | "week_quest_clear_check"
@@ -2047,7 +2063,7 @@ impl Achievements {
             | "daily_record_clear_check"
             | "other_raid_btl_cnt"
             | "use_item_check"
-            | "self_raid_claer_check" => self.add_progress(inv, 1).await? >= s_cond.unwrap_or(vi(v)),
+            | "self_raid_claer_check" => self.add_progress(inv, 1).await? >= BigInt::from(s_cond.unwrap_or(vi(v))),
             "other_duel_cnt_check" => {
                 // duel_foe_avatar_get_cache: the distinct opponents in MatchLog since
                 // RECORD_OTHER_AVATAR_DUEL_CHECK_START (Time.new(2115,9,16,13,0).utc).
@@ -2085,7 +2101,7 @@ impl Achievements {
         for c in &card_list.list {
             *r_list.entry(*c).or_insert(0) += 1;
         }
-        let progress = inv.lock().unwrap().progress;
+        let progress = inv.lock().unwrap().progress.clone();
         let conds = arr(v);
         let mut ret = 0;
         let mut cnt = 0;
@@ -2093,9 +2109,9 @@ impl Achievements {
             let (card, need) = (vi(&i[0]), vi(&i[1]));
             let shift = CHARA_CARD_CHECK_SHIFT_BIT * c as i64;
             if card_list.is_update {
-                let Some(progress) = progress else { anyhow::bail!("undefined method `&' for nil:NilClass") };
-                let num = (progress & (CHARA_CARD_CHECK_COMP_NUM << shift)) >> shift;
-                *r_list.entry(card).or_insert(0) += num;
+                let Some(progress) = progress.as_ref() else { anyhow::bail!("undefined method `&' for nil:NilClass") };
+                let num = (progress & (BigInt::from(CHARA_CARD_CHECK_COMP_NUM) << shift as usize)) >> shift as usize;
+                *r_list.entry(card).or_insert(0) += num_traits::ToPrimitive::to_i64(&num).unwrap_or(0);
             }
             let mut set_cnt = 0;
             if let Some(&have) = r_list.get(&card) {

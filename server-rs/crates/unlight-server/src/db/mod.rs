@@ -462,6 +462,59 @@ pub enum BigVal {
     F(f64),
 }
 
+/// An Integer column read as Ruby does, unbounded: Sequel wrote a Bignum
+/// past 64 bits as a literal SQLite keeps as REAL, which reads back as the
+/// Float's exact Integer (Infinity raises FloatDomainError).
+pub struct DbBig(pub Option<num_bigint::BigInt>);
+
+impl sqlx::Type<sqlx::Sqlite> for DbBig {
+    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
+        <i64 as sqlx::Type<sqlx::Sqlite>>::type_info()
+    }
+    fn compatible(t: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        <i64 as sqlx::Type<sqlx::Sqlite>>::compatible(t) || <f64 as sqlx::Type<sqlx::Sqlite>>::compatible(t)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbBig {
+    fn decode(v: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        use sqlx::{TypeInfo, ValueRef};
+        if v.is_null() {
+            return Ok(DbBig(None));
+        }
+        if v.type_info().name() == "REAL" {
+            let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+            return match crate::rtime::float_to_i(f) {
+                Some(i) => Ok(DbBig(Some(i))),
+                None => Err(if f.is_nan() { "NaN" } else if f > 0.0 { "Infinity" } else { "-Infinity" }.into()),
+            };
+        }
+        Ok(DbBig(Some(<i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?.into())))
+    }
+}
+
+impl From<DbBig> for Option<num_bigint::BigInt> {
+    fn from(r: DbBig) -> Self {
+        r.0
+    }
+}
+
+/// Binds an Integer the way Sequel's literal lands in SQLite: INTEGER within
+/// 64 bits, otherwise the REAL SQLite reads from the digits.
+pub fn bind_big<'q>(
+    q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    v: Option<&num_bigint::BigInt>,
+) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+    use num_traits::ToPrimitive;
+    match v {
+        None => q.bind(None::<i64>),
+        Some(x) => match x.to_i64() {
+            Some(i) => q.bind(i),
+            None => q.bind(x.to_f64().unwrap_or(f64::INFINITY)),
+        },
+    }
+}
+
 /// `Avatar#save_changes` validates `uniqueness_of :name`, writing the name read from the database
 /// (tagged UTF-8) into the SQL; the sqlite3 adapter's quote raises on invalid UTF-8.
 pub fn avatar_name_check(name: Option<&str>) -> sqlx::Result<()> {
@@ -587,5 +640,51 @@ mod db_time_tests {
             }
         }
         assert!(bad.is_empty(), "{tz}: {} wrong, e.g. {:?}", bad.len(), &bad[..bad.len().min(6)]);
+    }
+}
+
+#[cfg(test)]
+mod db_big_tests {
+    use super::{bind_big, DbBig};
+    use num_bigint::BigInt;
+
+    /// tests/fixtures/bigint/ruby.tsv from ruby.rb (Ruby 2.7.8 + Sequel 4.49 +
+    /// sqlite3 1.3.13): `S` rows store an Integer and read it back with its
+    /// storage class; `A` rows typecast `Integer + Float` into the column.
+    #[tokio::test]
+    async fn bignum_columns_match_ruby() {
+        let text = std::fs::read_to_string(format!("{}/tests/fixtures/bigint/ruby.tsv", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE t (id integer, progress integer)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES (1, 1)").execute(&pool).await.unwrap();
+        let mut n = 0;
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            match c[0] {
+                "S" => {
+                    let v: BigInt = c[1].parse().unwrap();
+                    bind_big(sqlx::query("UPDATE t SET progress = ? WHERE id = 1"), Some(&v)).execute(&pool).await.unwrap();
+                    let (DbBig(got), kind): (DbBig, String) =
+                        sqlx::query_as("SELECT progress, typeof(progress) FROM t").fetch_one(&pool).await.unwrap();
+                    assert_eq!((got.unwrap().to_string(), kind.as_str()), (c[2].to_string(), c[3]), "{line}");
+                }
+                "A" => {
+                    let a: BigInt = c[1].parse().unwrap();
+                    let (p, q) = c[2].split_once('/').unwrap();
+                    let f = p.parse::<f64>().unwrap() / q.parse::<f64>().unwrap();
+                    let x = match num_traits::ToPrimitive::to_i64(&a) {
+                        Some(i) if crate::rtime::fixnum_i64(i) => i as f64,
+                        _ => crate::rtime::big2dbl(&a),
+                    } + f;
+                    assert_eq!(crate::rtime::float_to_i(x).unwrap().to_string(), c[3], "{line}");
+                }
+                _ => unreachable!(),
+            }
+            n += 1;
+        }
+        assert_eq!(n, 23);
+        // a REAL Infinity raises when read (FloatDomainError)
+        sqlx::query("UPDATE t SET progress = 1e400").execute(&pool).await.unwrap();
+        assert!(sqlx::query_as::<_, (DbBig,)>("SELECT progress FROM t").fetch_one(&pool).await.is_err());
     }
 }
