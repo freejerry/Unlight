@@ -7,24 +7,25 @@
 //! the match with one space and fills the hash, in date__parse's order.
 //! Onigmo's `\d`/`\s` are ASCII, `\b` and `[[:alpha:]]` Unicode.
 
+use num_bigint::BigInt;
 use regex::Regex;
 use std::sync::LazyLock;
 
 /// The parsed fields (`nil` is `None`).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Parsed {
-    pub year: Option<i128>,
+    pub year: Option<BigInt>,
     pub yday: Option<i128>,
     pub mon: Option<i128>,
     pub mday: Option<i128>,
     pub hour: Option<i128>,
     pub min: Option<i128>,
     pub sec: Option<i128>,
-    /// `Rational(num, 10**digits)`.
-    pub sec_fraction: Option<(i128, u32)>,
+    /// The fraction's digits (`Rational(digits, 10**len)`).
+    pub sec_fraction: Option<String>,
     pub zone: Option<String>,
     pub wday: Option<i128>,
-    pub cwyear: Option<i128>,
+    pub cwyear: Option<BigInt>,
     pub cweek: Option<i128>,
     pub cwday: Option<i128>,
     /// `:offset` is set (to `date_zone_to_diff(zone)`, maybe nil) whenever a
@@ -49,6 +50,30 @@ macro_rules! pat {
     ($name:ident, $src:expr, $icase:expr) => {
         static $name: LazyLock<Regex> = LazyLock::new(|| re(&$src, $icase));
     };
+}
+
+/// `str2num` without a bound (a year can be any Integer).
+fn str2big(s: &str) -> BigInt {
+    let t = s.trim_start_matches([' ', '\t', '\n', '\x0B', '\x0C', '\r']);
+    let (neg, t) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let mut d = String::new();
+    let mut prev_us = false;
+    for (i, c) in t.bytes().enumerate() {
+        match c {
+            b'0'..=b'9' => {
+                d.push(c as char);
+                prev_us = false;
+            }
+            b'_' if i > 0 && !prev_us => prev_us = true,
+            _ => break,
+        }
+    }
+    let v: BigInt = if d.is_empty() { BigInt::from(0) } else { d.parse().unwrap() };
+    if neg { -v } else { v }
 }
 
 /// `rb_str_to_inum(s, 10, 0)`: leading space, a sign, digits (underscores between).
@@ -189,7 +214,7 @@ fn s3e(h: &mut Parsed, y: Option<String>, m: Option<String>, d: Option<String>, 
             if l > 2 {
                 c = Some(false);
             }
-            h.year = Some(str2num(&ys[bp..ep]));
+            h.year = Some(str2big(&ys[bp..ep]));
         }
     }
 
@@ -310,8 +335,8 @@ fn have(s: &str, x: u8) -> bool {
     class(s) & x == x
 }
 
-fn sec_fraction(f: &str) -> (i128, u32) {
-    (str2num(f), f.len() as u32)
+fn sec_fraction(f: &str) -> String {
+    f.to_string()
 }
 
 fn parse_time(str: &mut String, h: &mut Parsed) -> bool {
@@ -375,7 +400,7 @@ fn parse_iso(str: &mut String, h: &mut Parsed) -> bool {
 fn parse_iso2(str: &mut String, h: &mut Parsed) -> bool {
     if sub(str, &ISO21, h, |c, h| {
         if let Some(y) = c.get(1) {
-            h.cwyear = Some(str2num(y));
+            h.cwyear = Some(str2big(y));
         }
         h.cweek = Some(str2num(c.get(2).unwrap_or("")));
         if let Some(d) = c.get(3) {
@@ -405,7 +430,7 @@ fn parse_iso2(str: &mut String, h: &mut Parsed) -> bool {
     }
     if !ISO25_0.is_match(str)
         && sub(str, &ISO25, h, |c, h| {
-            h.year = Some(str2num(c.get(1).unwrap_or("")));
+            h.year = Some(str2big(c.get(1).unwrap_or("")));
             h.yday = Some(str2num(c.get(2).unwrap_or("")));
         })
     {
@@ -431,7 +456,7 @@ fn gengo(c: u8) -> i128 {
 fn parse_jis(str: &mut String, h: &mut Parsed) -> bool {
     sub(str, &JIS, h, |c, h| {
         let ep = gengo(c.get(1).unwrap_or(" ").as_bytes()[0]);
-        h.year = Some(str2num(c.get(2).unwrap_or("")) + ep);
+        h.year = Some(str2big(c.get(2).unwrap_or("")) + ep);
         h.mon = Some(str2num(c.get(3).unwrap_or("")));
         h.mday = Some(str2num(c.get(4).unwrap_or("")));
     })
@@ -500,7 +525,7 @@ fn parse_ddd(str: &mut String, h: &mut Parsed) -> bool {
                     h.hour = Some(n2i(s2, l2 - 6, 2));
                 } else {
                     let y = n2i(s2, 0, 2);
-                    h.year = Some(if neg { -y } else { y });
+                    h.year = Some(BigInt::from(if neg { -y } else { y }));
                     h.mon = Some(n2i(s2, 2, 2));
                     h.mday = Some(n2i(s2, 4, 2));
                 }
@@ -516,16 +541,16 @@ fn parse_ddd(str: &mut String, h: &mut Parsed) -> bool {
                     }
                     if l2 == 12 {
                         let y = n2i(s2, l2 - 12, 2);
-                        h.year = Some(if neg { -y } else { y });
+                        h.year = Some(BigInt::from(if neg { -y } else { y }));
                     }
                     if l2 == 14 {
                         let y = n2i(s2, l2 - 14, 4);
-                        h.year = Some(if neg { -y } else { y });
+                        h.year = Some(BigInt::from(if neg { -y } else { y }));
                         h.comp = Some(false);
                     }
                 } else {
                     let y = n2i(s2, 0, 4);
-                    h.year = Some(if neg { -y } else { y });
+                    h.year = Some(BigInt::from(if neg { -y } else { y }));
                     h.mon = Some(n2i(s2, 4, 2));
                     h.mday = Some(n2i(s2, 6, 2));
                     if l2 >= 10 {
@@ -555,7 +580,7 @@ fn parse_ddd(str: &mut String, h: &mut Parsed) -> bool {
                     h.hour = Some(n2i(s2, l2 - 5, 1));
                 } else {
                     let y = n2i(s2, 0, 2);
-                    h.year = Some(if neg { -y } else { y });
+                    h.year = Some(BigInt::from(if neg { -y } else { y }));
                     h.yday = Some(n2i(s2, 2, 3));
                 }
             }
@@ -567,7 +592,7 @@ fn parse_ddd(str: &mut String, h: &mut Parsed) -> bool {
                     h.mday = Some(n2i(s2, l2 - 7, 1));
                 } else {
                     let y = n2i(s2, 0, 4);
-                    h.year = Some(if neg { -y } else { y });
+                    h.year = Some(BigInt::from(if neg { -y } else { y }));
                     h.yday = Some(n2i(s2, 4, 3));
                 }
             }
@@ -669,7 +694,7 @@ pub fn date_parse(s: &str) -> Result<Parsed, ()> {
         if have(&str, C_DIGIT) && parse_iso2(&mut str, &mut h) {
             break 'ok;
         }
-        if have(&str, C_DIGIT) && sub(&mut str, &YEAR, &mut h, |c, h| h.year = Some(str2num(c.get(1).unwrap_or("")))) {
+        if have(&str, C_DIGIT) && sub(&mut str, &YEAR, &mut h, |c, h| h.year = Some(str2big(c.get(1).unwrap_or("")))) {
             break 'ok;
         }
         if have(&str, C_ALPHA) && sub(&mut str, &MON, &mut h, |c, h| h.mon = Some(mon_num(c.get(1).unwrap_or("")))) {
@@ -691,19 +716,20 @@ pub fn date_parse(s: &str) -> Result<Parsed, ()> {
     }
 
     if std::mem::take(&mut h.bc) {
-        if let Some(y) = h.cwyear {
+        if let Some(y) = h.cwyear.take() {
             h.cwyear = Some(-y + 1);
         }
-        if let Some(y) = h.year {
+        if let Some(y) = h.year.take() {
             h.year = Some(-y + 1);
         }
     }
     if h.comp.take() == Some(true) {
-        let c = |y: i128| if (0..=99).contains(&y) { Some(if y >= 69 { y + 1900 } else { y + 2000 }) } else { None };
-        if let Some(y) = h.cwyear.and_then(c) {
+        use num_traits::ToPrimitive;
+        let c = |y: &BigInt| y.to_i64().filter(|y| (0..=99).contains(y)).map(|y| BigInt::from(if y >= 69 { y + 1900 } else { y + 2000 }));
+        if let Some(y) = h.cwyear.as_ref().and_then(c) {
             h.cwyear = Some(y);
         }
-        if let Some(y) = h.year.and_then(c) {
+        if let Some(y) = h.year.as_ref().and_then(c) {
             h.year = Some(y);
         }
     }

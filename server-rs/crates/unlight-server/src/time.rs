@@ -1,6 +1,10 @@
 //! Timestamps as Sequel stores them in SQLite: `YYYY-MM-DD HH:MM:SS.ffffff` (UTC).
 
+use crate::rtime::{self, RTime};
 use chrono::{NaiveDateTime, Utc};
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_traits::Zero;
 
 pub const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
@@ -55,12 +59,8 @@ pub fn local_today() -> chrono::NaiveDate {
 
 /// `Time.new(y, m, d, h, min).utc`: a local wall-clock time as UTC.
 pub fn local_to_utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
-    use chrono::TimeZone;
-    match chrono::Local.with_ymd_and_hms(y, m, d, h, min, 0).earliest() {
-        Some(t) => t.naive_utc(),
-        // In the spring-forward gap `Time.new` moves the wall time forward.
-        None => local_instant(chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()),
-    }
+    let v = rtime::time_arg(BigInt::from(y), m as i64, d as i64, h as i64, min as i64, 0, "").expect("a valid wall time");
+    rtime::time_local(&v).and_then(|t| t.to_naive()).expect("a time chrono holds")
 }
 
 /// Sequel's literal (`strftime`): Ruby prints a year past 9999 without the
@@ -70,53 +70,26 @@ pub fn format(t: NaiveDateTime) -> String {
     s.strip_prefix('+').map(str::to_string).unwrap_or(s)
 }
 
-/// `Time.local(wall).getutc + utc_offset` (Sequel's correction of a local Time
-/// read with `default_timezone = :utc`): the wall clock itself, except in the
-/// host zone's spring-forward gap, where `Time.local` moves it forward by the
-/// gap and the value reads that much later.
-fn local_wall(w: NaiveDateTime) -> NaiveDateTime {
-    use chrono::{Offset, TimeZone};
-    let off = |u: NaiveDateTime| chrono::Local.offset_from_utc_datetime(&u).fix().local_minus_utc() as i64;
-    // The offset before any transition near `w`, and the one in force at the
-    // instant `w` names under it. In a gap `w` read with the earlier offset
-    // is past the transition, and read with the later one is before it
-    // (the gap's first wall second, e.g. 02:00:00, included).
-    let before = off(w - chrono::Duration::days(1));
-    let after = off(w - chrono::Duration::seconds(before));
-    if after > before && off(w - chrono::Duration::seconds(after)) == before {
-        return w + chrono::Duration::seconds(after - before);
-    }
-    w
-}
-
-/// `Time.local(...)` of a wall time as an instant (what `Time.parse` gives
-/// for a zone abbreviation it does not apply).
-fn local_instant(w: NaiveDateTime) -> NaiveDateTime {
-    use chrono::TimeZone;
-    match chrono::Local.from_local_datetime(&local_wall_norm(w)).earliest() {
-        Some(t) => t.naive_utc(),
-        None => w,
-    }
-}
-
-/// `Time.local`'s normalisation of a wall time in a gap (forward by the gap).
-fn local_wall_norm(w: NaiveDateTime) -> NaiveDateTime {
-    local_wall(w)
+/// Sequel's literal of any Time (`%Y-%m-%d %H:%M:%S.%6N` of its UTC parts).
+pub fn format_wide(t: &RTime) -> String {
+    let v = rtime::gmtimew(&t.secs, &t.frac);
+    format!("{}.{:06}", v.ymd_hms(' '), t.nsec() / 1000)
 }
 
 /// The constants.rb `Time.relaxed_rfc3339` patch: `Some(Ok(t))` read,
 /// `Some(Err(()))` raises (a zone it cannot turn into an offset), `None` no match.
-fn relaxed_rfc3339(s: &str) -> Option<Result<(NaiveDateTime, i64), ()>> {
+fn relaxed_rfc3339(s: &str) -> Option<Result<(RTime, i64), ()>> {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(?i)\A[ \t\r\n\f\v]*(-?[0-9]+)-([0-9][0-9])-([0-9][0-9])[T ]([0-9][0-9]):([0-9][0-9]):([0-9][0-9])(?:\.([0-9]+))?(Z|[+-][0-9][0-9](?::?[0-9][0-9])?)?[ \t\r\n\f\v]*\z").unwrap()
     });
     let c = RE.captures(s)?;
     let num = |i: usize| c[i].parse::<i64>().unwrap_or(0);
-    let usec: i64 = c.get(7).map_or(0, |m| format!("{}000000", m.as_str())[..6].parse().unwrap_or(0));
-    let (y, mon, day, h, mi, sec) = (num(1), num(2), num(3), num(4), num(5), num(6));
+    let usec = c.get(7).map_or(String::new(), |m| format!("{}000000", m.as_str())[..6].to_string());
+    let y: BigInt = c[1].parse().unwrap_or_default();
+    let (mon, day, h, mi, sec) = (num(2), num(3), num(4), num(5), num(6));
     match c.get(8).map(|m| m.as_str()) {
-        // `Time.local`: out-of-range parts normalise (or raise), then the gap rule.
-        None => Some(ruby_time_args(y, mon, day, h, mi, sec, usec * 1000).map(local_time).ok_or(())),
+        // `Time.local`: out-of-range parts raise, then `timelocalw`.
+        None => Some(rtime::time_arg(y, mon, day, h, mi, sec, &usec).and_then(|v| local_time(&v)).ok_or(())),
         Some(z) => {
             // `zone == 'Z'`, else `/^([+-])(\d\d):?(\d\d)?$/`; a lowercase `z`
             // leaves the offset nil and `apply_offset` raises.
@@ -130,37 +103,25 @@ fn relaxed_rfc3339(s: &str) -> Option<Result<(NaiveDateTime, i64), ()>> {
                 return Some(Err(()));
             };
             let (y, mon, day, h, mi, sec) = apply_offset(y, mon, day, h, mi, sec, off);
-            let Some(t) = ruby_time_args(y, mon, day, h, mi, sec, usec * 1000) else { return Some(Err(())) };
+            let Some(v) = rtime::time_arg(y, mon, day, h, mi, sec, &usec) else { return Some(Err(())) };
+            let t = rtime::time_utc(&v);
             // `t.localtime unless zone =~ /Z|-00:?(00)?/`
             let utc = z.contains('Z') || z.contains("-00");
-            Some(Ok((t, if utc { 0 } else { local_offset(t) })))
+            if utc {
+                return Some(Ok((t, 0)));
+            }
+            let Some(off) = rtime::localtimew(&t).map(|l| l.utc_offset) else { return Some(Err(())) };
+            Some(Ok((t, off)))
         }
     }
 }
 
-/// `Time.utc` / `Time.local` arguments: each part is range-checked (`mon`
-/// 1-12, `mday` 1-31, `hour` 0-24, `min` 0-59, `sec` 0-60, and 24 only as
-/// 24:00:00), then the wall time is normalised (Feb 30 is Mar 2, 24:00 and
-/// :60 carry). `None`: ArgumentError.
-fn ruby_time_args(y: i64, mon: i64, day: i64, h: i64, mi: i64, sec: i64, nsec: i64) -> Option<NaiveDateTime> {
-    if !(1..=12).contains(&mon) || !(1..=31).contains(&day) || !(0..=24).contains(&h) || !(0..=59).contains(&mi) || !(0..=60).contains(&sec) {
-        return None;
-    }
-    if h == 24 && (mi > 0 || sec > 0) {
-        return None;
-    }
-    let first = chrono::NaiveDate::from_ymd_opt(i32::try_from(y).ok()?, mon as u32, 1)?;
-    let base = first.and_hms_opt(0, 0, 0)?;
-    base.checked_add_signed(chrono::Duration::days(day - 1))?
-        .checked_add_signed(chrono::Duration::seconds(h * 3600 + mi * 60 + sec))?
-        .checked_add_signed(chrono::Duration::nanoseconds(nsec))
-}
-
 /// time.rb's `month_days(y, m)`: `LeapYearMonthDays[m-1]` / `CommonYearMonthDays[m-1]`
 /// (Ruby Array indexing: a negative index counts from the end, past it nil).
-fn month_days(y: i64, m: i64) -> Option<i64> {
+fn month_days(y: &BigInt, m: i64) -> Option<i64> {
     const COMMON: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let r = |n: i64| y.mod_floor(&BigInt::from(n)).is_zero();
+    let leap = (r(4) && !r(100)) || r(400);
     let mut i = m - 1;
     if i < 0 {
         i += 12;
@@ -174,7 +135,8 @@ fn month_days(y: i64, m: i64) -> Option<i64> {
 /// time.rb's private `Time.apply_offset`: subtracts `off` seconds from the
 /// parts with Ruby's floored `divmod`, moving at most one day (and fixing the
 /// month only at its ends).
-fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut min: i64, mut sec: i64, off: i64) -> (i64, i64, i64, i64, i64, i64) {
+#[allow(clippy::type_complexity)]
+fn apply_offset(mut year: BigInt, mut mon: i64, mut day: i64, mut hour: i64, mut min: i64, mut sec: i64, off: i64) -> (BigInt, i64, i64, i64, i64, i64) {
     let dm = |a: i64, b: i64| (a.div_euclid(b), a.rem_euclid(b));
     if off < 0 {
         let (mut off, o) = dm(-off, 60);
@@ -202,7 +164,7 @@ fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut mi
         }
         if off != 0 {
             day += off;
-            if let Some(days) = month_days(year, mon) {
+            if let Some(days) = month_days(&year, mon) {
                 if days < day {
                     mon += 1;
                     if 12 < mon {
@@ -246,7 +208,7 @@ fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut mi
                     mon = 12;
                 }
                 // `month_days` of a valid month is never nil here.
-                day = month_days(year, mon).unwrap_or(0);
+                day = month_days(&year, mon).unwrap_or(0);
             }
         }
     }
@@ -255,30 +217,18 @@ fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut mi
 
 /// The host zone's UTC offset (seconds) at a UTC instant.
 pub fn local_offset(t: NaiveDateTime) -> i64 {
-    use chrono::{Offset, TimeZone};
-    chrono::Local.offset_from_utc_datetime(&t).fix().local_minus_utc() as i64
+    rtime::local_offset(&RTime::from_naive(t))
 }
 
-/// `Time.local` of a wall time `Time.utc`'s argument rules already normalised:
-/// the instant (moved forward in a gap) and its UTC offset.
-fn local_time(w: NaiveDateTime) -> (NaiveDateTime, i64) {
-    let t = local_instant(w);
-    (t, local_offset(t))
-}
-
-/// The host zone's abbreviation at a UTC instant (`Time#zone`).
-fn local_zone_name(t: NaiveDateTime) -> Option<String> {
-    let secs: libc::time_t = t.and_utc().timestamp().try_into().ok()?;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let r = unsafe { libc::localtime_r(&secs, &mut tm) };
-    if r.is_null() || tm.tm_zone.is_null() {
-        return None;
-    }
-    Some(unsafe { std::ffi::CStr::from_ptr(tm.tm_zone) }.to_string_lossy().into_owned())
+/// `Time.local(...)` of checked parts: the instant and its UTC offset.
+fn local_time(v: &rtime::Vtm) -> Option<(RTime, i64)> {
+    let t = rtime::time_local(v)?;
+    let off = rtime::localtimew(&t)?.utc_offset;
+    Some((t, off))
 }
 
 /// time.rb's `Time.zone_offset(zone, year)`.
-fn zone_offset(zone: &str, year: i64) -> Option<i64> {
+fn zone_offset(zone: &str, year: &BigInt) -> Option<i64> {
     static HMS: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"\A([+-])([0-9][0-9])(:?)([0-9][0-9])(?:(:?)([0-9][0-9]))?\z").unwrap());
     let zone = zone.to_uppercase();
@@ -304,10 +254,12 @@ fn zone_offset(zone: &str, year: i64) -> Option<i64> {
         return Some(h * 3600);
     }
     for m in [1, 7] {
-        let Some(w) = chrono::NaiveDate::from_ymd_opt(i32::try_from(year).ok()?, m, 1).and_then(|d| d.and_hms_opt(0, 0, 0)) else { continue };
-        let (t, off) = local_time(w);
-        if local_zone_name(t).is_some_and(|n| n.to_uppercase() == zone) {
-            return Some(off);
+        // `t = self.local(year, m, 1)`; `t.zone.upcase == zone` gives `t.utc_offset`.
+        let v = rtime::time_arg(year.clone(), m, 1, 0, 0, 0, "")?;
+        let t = rtime::time_local(&v)?;
+        let l = rtime::localtimew(&t)?;
+        if l.zone.is_some_and(|n| n.to_uppercase() == zone) {
+            return Some(l.utc_offset);
         }
     }
     None
@@ -315,39 +267,34 @@ fn zone_offset(zone: &str, year: i64) -> Option<i64> {
 
 /// `Time.parse(s)` (time.rb's `make_time` over `Date._parse(s, true)`):
 /// the instant and the Time's UTC offset. `None`: it raises.
-fn time_parse(s: &str) -> Option<(NaiveDateTime, i64)> {
+fn time_parse(s: &str) -> Option<(RTime, i64)> {
     let d = crate::date_parse::date_parse(s).ok()?;
     let n = |v: Option<i128>| v.map(|x| i64::try_from(x).ok()).map_or(Ok(None), |x| x.ok_or(()).map(Some));
-    let (year, yday, mon, day) = (n(d.year).ok()?, n(d.yday).ok()?, n(d.mon).ok()?, n(d.mday).ok()?);
+    let (yday, mon, day) = (n(d.yday).ok()?, n(d.mon).ok()?, n(d.mday).ok()?);
     let (hour, min, sec) = (n(d.hour).ok()?, n(d.min).ok()?, n(d.sec).ok()?);
-    // `sec_fraction * 1000000` as usec; kept to the nanosecond.
-    let nsec = match d.sec_fraction {
-        Some((num, digits)) => Some(i64::try_from(num.checked_mul(1_000_000_000)? / 10i128.checked_pow(digits)?).ok()?),
-        None => None,
-    };
-    make_time(year, yday, mon, day, hour, min, sec, nsec, d.zone.as_deref())
+    make_time(d.year.clone(), yday, mon, day, hour, min, sec, d.sec_fraction.clone(), d.zone.as_deref())
 }
 
 #[allow(clippy::too_many_arguments)]
 fn make_time(
-    year: Option<i64>,
+    year: Option<BigInt>,
     yday: Option<i64>,
     mut mon: Option<i64>,
     mut day: Option<i64>,
     mut hour: Option<i64>,
     mut min: Option<i64>,
     mut sec: Option<i64>,
-    nsec: Option<i64>,
+    frac: Option<String>,
     zone: Option<&str>,
-) -> Option<(NaiveDateTime, i64)> {
+) -> Option<(RTime, i64)> {
     use chrono::{Datelike, Timelike};
-    if year.is_none() && yday.is_none() && mon.is_none() && day.is_none() && hour.is_none() && min.is_none() && sec.is_none() && nsec.is_none() {
+    if year.is_none() && yday.is_none() && mon.is_none() && day.is_none() && hour.is_none() && min.is_none() && sec.is_none() && frac.is_none() {
         return None;
     }
     let now_utc = now();
-    let now_year = (now_utc + chrono::Duration::seconds(local_offset(now_utc))).year() as i64;
-    let off_year = year.unwrap_or(now_year);
-    let mut off = zone.and_then(|z| zone_offset(z, off_year));
+    let now_year = BigInt::from((now_utc + chrono::Duration::seconds(local_offset(now_utc))).year());
+    let off_year = year.clone().unwrap_or_else(|| now_year.clone());
+    let mut off = zone.and_then(|z| zone_offset(z, &off_year));
 
     if let Some(yday) = yday {
         if !(1..=366).contains(&yday) {
@@ -355,8 +302,8 @@ fn make_time(
         }
         let (m0, d0) = ((yday - 1).div_euclid(31), (yday - 1).rem_euclid(31));
         let (m1, mut d1) = (m0 + 1, d0 + 1);
-        let (t, o) = make_time(year, None, Some(m1), Some(d1), hour, min, sec, nsec, zone)?;
-        let t_yday = (t + chrono::Duration::seconds(o)).ordinal() as i64;
+        let (t, o) = make_time(year.clone(), None, Some(m1), Some(d1), hour, min, sec, frac.clone(), zone)?;
+        let t_yday = rtime::gmtimew(&(&t.secs + o), &t.frac).yday as i64;
         let diff = yday - t_yday;
         if diff == 0 {
             return Some((t, o));
@@ -364,7 +311,7 @@ fn make_time(
         d1 += diff;
         let mut m1 = m1;
         if d1 > 28 {
-            let mday = month_days(off_year, m1)?;
+            let mday = month_days(&off_year, m1)?;
             if d1 > mday {
                 m1 += 1;
                 if m1 > 12 {
@@ -373,17 +320,17 @@ fn make_time(
                 d1 -= mday;
             }
         }
-        return make_time(year, None, Some(m1), Some(d1), hour, min, sec, nsec, zone);
+        return make_time(year, None, Some(m1), Some(d1), hour, min, sec, frac, zone);
     }
 
     // `now.getlocal(off)` / `now.getlocal`
     let now_off = off.unwrap_or_else(|| local_offset(now_utc));
     let nl = now_utc + chrono::Duration::seconds(now_off);
     let mut year = year;
-    let mut nsec = nsec;
+    let mut frac = frac;
     'fill: {
         if year.is_some() { break 'fill; }
-        year = Some(nl.year() as i64);
+        year = Some(BigInt::from(nl.year()));
         if mon.is_some() { break 'fill; }
         mon = Some(nl.month() as i64);
         if day.is_some() { break 'fill; }
@@ -394,19 +341,20 @@ fn make_time(
         min = Some(nl.minute() as i64);
         if sec.is_some() { break 'fill; }
         sec = Some(nl.second() as i64);
-        if nsec.is_some() { break 'fill; }
+        if frac.is_some() { break 'fill; }
         // `now.tv_usec`
-        nsec = Some((nl.nanosecond() / 1000 * 1000) as i64);
+        frac = Some(format!("{:06}", nl.nanosecond() / 1000));
     }
-    let year = year.unwrap_or(1970);
-    let (mon, day, hour, min, sec, nsec) = (mon.unwrap_or(1), day.unwrap_or(1), hour.unwrap_or(0), min.unwrap_or(0), sec.unwrap_or(0), nsec.unwrap_or(0));
+    let year = year.unwrap_or_else(|| BigInt::from(1970));
+    let (mon, day, hour, min, sec) = (mon.unwrap_or(1), day.unwrap_or(1), hour.unwrap_or(0), min.unwrap_or(0), sec.unwrap_or(0));
+    let frac = frac.unwrap_or_default();
     if year != off_year {
-        off = zone.and_then(|z| zone_offset(z, year));
+        off = zone.and_then(|z| zone_offset(z, &year));
     }
     match off {
         Some(o) => {
             let (y, mo, d, h, mi, s) = apply_offset(year, mon, day, hour, min, sec, o);
-            let t = ruby_time_args(y, mo, d, h, mi, s, nsec)?;
+            let t = rtime::time_utc(&rtime::time_arg(y, mo, d, h, mi, s, &frac)?);
             // `force_zone!`: UTC for the UTC names, else the zone's offset.
             static UTC_Z: std::sync::LazyLock<regex::Regex> =
                 std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)\A(?:-00:00|-0000|-00|UTC|Z|UT)\z").unwrap());
@@ -417,7 +365,7 @@ fn make_time(
             }
             Some((t, if utc { 0 } else { o }))
         }
-        None => ruby_time_args(year, mon, day, hour, min, sec, nsec).map(local_time),
+        None => local_time(&rtime::time_arg(year, mon, day, hour, min, sec, &frac)?),
     }
 }
 
@@ -425,8 +373,9 @@ fn make_time(
 /// constants.rb `relaxed_rfc3339` patch, else `Time.parse`), then
 /// `convert_input_timestamp` with `default_timezone = :utc`: a string for
 /// which `Date._parse` finds no zone is read as a UTC wall clock
-/// (`getutc + utc_offset`). `None`: Ruby raises Sequel::InvalidValue.
-pub fn parse(s: &str) -> Option<NaiveDateTime> {
+/// (`getutc + utc_offset`). The value is then `getutc` (a UTC Time).
+/// `None`: Ruby raises Sequel::InvalidValue.
+pub fn parse_wide(s: &str) -> Option<RTime> {
     // `Date._parse`'s 128-byte limit raises in `convert_input_timestamp`.
     if s.len() > 128 {
         return None;
@@ -436,7 +385,12 @@ pub fn parse(s: &str) -> Option<NaiveDateTime> {
         None => time_parse(s)?,
     };
     let d = crate::date_parse::date_parse(s).ok()?;
-    Some(if d.has_offset { t } else { t + chrono::Duration::seconds(off) })
+    Some(if d.has_offset { t } else { t.add_secs(off) })
+}
+
+/// `parse_wide` of a time chrono can hold.
+pub fn parse(s: &str) -> Option<NaiveDateTime> {
+    parse_wide(s)?.to_naive()
 }
 
 #[cfg(test)]
@@ -480,7 +434,7 @@ mod parse_tests {
         ];
         for (s, utc, l) in rows {
             let want = if la { l } else { utc };
-            let got = parse(s).map_or("RAISE".to_string(), super::format);
+            let got = super::parse_wide(s).map_or("RAISE".to_string(), |t| super::format_wide(&t));
             assert_eq!(&got, want, "{s:?}");
         }
     }
@@ -492,14 +446,14 @@ mod parse_tests {
     fn ruby_reads_dst_days() {
         let Ok(tz) = std::env::var("TZ") else { return };
         let mut text = String::new();
-        for kind in ["dense", "range", "parse"] {
+        for kind in ["dense", "range", "parse", "wide", "rnd"] {
             let f = format!("{}/tests/fixtures/dst/{kind}-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
             text += &std::fs::read_to_string(&f).unwrap_or_default();
         }
         let mut bad = Vec::new();
         for line in text.lines() {
             let (s, want) = line.split_once('\t').unwrap();
-            let got = parse(s).map_or("RAISE".to_string(), super::format);
+            let got = super::parse_wide(s).map_or("RAISE".to_string(), |t| super::format_wide(&t));
             if got != want {
                 bad.push(format!("{s}: {got} != {want}"));
             }
@@ -516,7 +470,7 @@ mod parse_tests {
         let mut bad = Vec::new();
         for line in text.lines() {
             let Some((s, want)) = line.split_once('\t') else { continue };
-            let got = parse(s).map_or("RAISE".to_string(), super::format);
+            let got = super::parse_wide(s).map_or("RAISE".to_string(), |t| super::format_wide(&t));
             if got != want {
                 bad.push(format!("{s:?}\t{got}\t{want}"));
             }

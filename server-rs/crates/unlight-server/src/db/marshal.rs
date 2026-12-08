@@ -17,8 +17,8 @@ pub enum MVal {
     Bool(bool),
     Float(f64),
     Str(Vec<u8>),
-    /// A UTC Time; `nsec` is the sub-second part in nanoseconds.
-    Time { nsec: u32 },
+    /// A Time as Sequel loaded it (a UTC Time).
+    Time(crate::rtime::RTime),
 }
 
 /// Writes nothing; counts bytes and tracks Marshal's symbol and object tables.
@@ -169,49 +169,91 @@ impl W {
         self.len += 1;
     }
 
-    /// `Time#_dump` of a UTC time: `Iu`, the class, 8 bytes, then its ivars
-    /// (`nano_num`, `nano_den`, `submicro` for sub-microsecond parts, then
-    /// `zone`). The Time is remembered after its ivars.
-    fn time(&mut self, nsec: u32) {
-        self.len += 2;
-        self.symbol("Time");
-        self.long(8);
-        self.len += 8;
-        let sub = nsec % 1000;
-        let mut ivars = 1;
-        if sub != 0 {
-            ivars += 2;
-            // submicro: two BCD digits per byte, trailing zero digits dropped.
-            let (d1, d2, d3) = (sub / 100, sub / 10 % 10, sub % 10);
-            let _ = d1;
-            if d2 != 0 || d3 != 0 {
-                ivars += 1;
-            } else {
-                ivars += 1;
+    /// `int` of any Integer.
+    fn bigint(&mut self, v: &num_bigint::BigInt) {
+        use num_traits::ToPrimitive;
+        match v.to_i128() {
+            Some(i) => self.int(i),
+            None => {
+                self.remember();
+                let shorts = (v.bits() as usize).div_ceil(8).div_ceil(2);
+                self.len += 2;
+                self.long(shorts as i64);
+                self.len += shorts * 2;
             }
         }
+    }
+
+    /// `Time#_dump` of a UTC Time (time.c `time_mdump`): `Iu`, the class,
+    /// the dump string (8 bytes, plus the year's distance from
+    /// 1900..1900+0xffff when outside it), then its ivars: `nano_num` and
+    /// `nano_den` for any sub-microsecond part, `submicro` for its whole
+    /// nanoseconds, and `zone`. The Time is remembered after its ivars.
+    fn time(&mut self, t: &crate::rtime::RTime) {
+        use num_bigint::BigInt;
+        use num_integer::Integer;
+        use num_traits::{One, Zero};
+        let v = crate::rtime::gmtimew(&t.secs, &t.frac);
+        let max_year = BigInt::from(1900 + 0xffff);
+        let ext = if v.year > max_year {
+            Some(&v.year - &max_year)
+        } else if v.year < BigInt::from(1900) {
+            Some(BigInt::from(1900) - &v.year)
+        } else {
+            None
+        };
+        let mut dlen = 8usize;
+        if let Some(e) = ext {
+            let ysize = (e.bits() as usize).div_ceil(8);
+            dlen += long_len(ysize as i64) + ysize;
+        }
+        self.len += 2;
+        self.symbol("Time");
+        self.long(dlen as i64);
+        self.len += dlen;
+        // nano = subsec * 10**9: whole nanoseconds below the microsecond
+        // (`nsec`) plus the exact rest.
+        let nsec = t.nsec() % 1000;
+        let (mut num, mut den) = (BigInt::zero(), BigInt::one());
+        if t.frac.len() > 9 {
+            let extra = &t.frac[9..];
+            let n: BigInt = extra.parse().unwrap_or_default();
+            let d = BigInt::from(10).pow(extra.len() as u32);
+            let g = n.gcd(&d);
+            num = n / &g;
+            den = d / g;
+        }
+        let nano_num = BigInt::from(nsec) * &den + num;
+        let mut ivars = 1;
+        if !nano_num.is_zero() {
+            ivars += 2;
+        }
+        if nsec != 0 {
+            ivars += 1;
+        }
         self.long(ivars);
-        if sub != 0 {
-            // nano_num / nano_den: Rational(sub, 1) reduced, as Integers.
+        if !nano_num.is_zero() {
             self.symbol("nano_num");
-            self.int(sub as i128);
+            self.bigint(&nano_num);
             self.symbol("nano_den");
-            self.int(1);
+            self.bigint(&den);
+        }
+        if nsec != 0 {
             self.symbol("submicro");
-            let digits = if sub % 10 != 0 { 2 } else { 1 };
+            // two BCD digits per byte; one byte when the last digit is 0
+            let digits = if nsec % 10 != 0 { 2 } else { 1 };
             self.remember();
             self.len += 2;
             self.long(digits);
             self.len += digits as usize;
-            // the submicro string carries no encoding ivar (binary)
+            // a binary String: no encoding ivar
             self.len -= 1;
         }
         self.symbol("zone");
         match self.utc_zone {
             Some(i) => self.link(i),
             None => {
-                let i = self.objs;
-                self.utc_zone = Some(i);
+                self.utc_zone = Some(self.objs);
                 // "UTC" is US-ASCII: `I"`, 3 bytes, `E false`.
                 self.remember();
                 self.len += 2;
@@ -231,7 +273,7 @@ impl W {
             MVal::Int(i) => self.int(*i),
             MVal::Float(f) => self.float(*f),
             MVal::Str(b) => self.string(b),
-            MVal::Time { nsec } => self.time(*nsec),
+            MVal::Time(t) => self.time(t),
         }
     }
 }
@@ -348,9 +390,8 @@ fn column_value(row: &SqliteRow, i: usize, decl: &str) -> MVal {
     }
     if decl.starts_with("datetime") || decl.starts_with("timestamp") {
         // the adapter's conversion (a value it cannot read was refused by `load_rows`)
-        let t = row.try_get::<crate::db::DbTime, _>(i).ok().and_then(|t| t.0).and_then(|t| crate::time::parse(&t));
-        use chrono::Timelike;
-        return MVal::Time { nsec: t.map_or(0, |t| t.nanosecond()) };
+        let t = row.try_get::<crate::db::DbTime, _>(i).ok().and_then(|t| t.0).and_then(|t| crate::time::parse_wide(&t));
+        return t.map_or(MVal::Nil, MVal::Time);
     }
     match storage.as_str() {
         "INTEGER" => MVal::Int(int_v().unwrap_or(0) as i128),
@@ -422,8 +463,9 @@ mod tests {
         row.push(("found".into(), MVal::Bool(false)));
         row.push(("defeat".into(), MVal::Bool(false)));
         row.extend(ints(&[("reward_state", 0), ("btl_count", 0)]));
-        row.push(("created_at".into(), MVal::Time { nsec: 0 }));
-        row.push(("updated_at".into(), MVal::Time { nsec: 0 }));
+        let t = || MVal::Time(crate::rtime::RTime::new(0.into(), ""));
+        row.push(("created_at".into(), t()));
+        row.push(("updated_at".into(), t()));
         assert_eq!(model_array_size("Unlight::ProfoundInventory", &[row]), 311);
     }
 

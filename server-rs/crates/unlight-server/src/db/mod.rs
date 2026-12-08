@@ -262,11 +262,10 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
             "INTEGER" => {
                 // `Time.at(i).to_s`: local time with a `%z` offset (seconds of an LMT offset dropped)
                 let i = <i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                let t = chrono::DateTime::from_timestamp(i, 0).ok_or("argument out of range")?.naive_utc();
-                let off = crate::time::local_offset(t);
-                let w = t + chrono::Duration::seconds(off);
+                let l = crate::rtime::localtimew(&crate::rtime::RTime::new(num_bigint::BigInt::from(i), "")).ok_or("localtime error")?;
+                let off = l.utc_offset;
                 let a = off.abs();
-                format!("{} {}{:02}{:02}", ruby_ymd_hms(w, ' '), if off < 0 { '-' } else { '+' }, a / 3600, a % 3600 / 60)
+                format!("{} {}{:02}{:02}", l.ymd_hms(' '), if off < 0 { '-' } else { '+' }, a / 3600, a % 3600 / 60)
             }
             "REAL" => {
                 // `DateTime.jd(f).to_s`: chronological JD (Julian calendar before 1582-10-15), whole seconds
@@ -277,57 +276,66 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
                 // `jd = f.div(1)`, `fr = f % 1`, then `d_lite_plus(fr)`: whole seconds
                 // truncated, nanoseconds rounded (carrying into the second)
                 let day = f.floor();
-                if day.abs() > 1e15 {
-                    return Err("invalid date".into());
-                }
                 let fr = f - day;
                 let x = fr * 86400.0;
                 let mut sod = x.trunc() as i64;
                 if ((x - x.trunc()) * 1e9).round() >= 1e9 {
                     sod += 1;
                 }
-                let jd = day as i64 + sod.div_euclid(86400);
+                let jd = <num_bigint::BigInt as num_traits::FromPrimitive>::from_f64(day).ok_or("FloatDomainError")? + sod.div_euclid(86400);
                 let sod = sod.rem_euclid(86400);
-                let (y, m, d) = jd_to_civil(jd);
-                let ymd = if y < 0 { format!("-{:04}", -y) } else { format!("{y:04}") };
-                format!("{ymd}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", sod / 3600, sod % 3600 / 60, sod % 60)
+                let (y, m, d) = jd_to_civil(&jd);
+                format!("{}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", crate::rtime::ruby_year(&y), sod / 3600, sod % 3600 / 60, sod % 60)
             }
             _ => <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?,
         };
-        match crate::time::parse(&s) {
+        match crate::time::parse_wide(&s) {
             Some(_) => Ok(DbTime(Some(s))),
             None => Err(format!("Sequel::InvalidValue: invalid datetime {s:?}").into()),
         }
     }
 }
 
-/// `%Y-%m-%d<sep>%H:%M:%S` as Ruby prints it (no `+` before a year past 9999).
-fn ruby_ymd_hms(t: chrono::NaiveDateTime, sep: char) -> String {
-    let s = t.format(&format!("%Y-%m-%d{sep}%H:%M:%S")).to_string();
-    s.strip_prefix('+').map(str::to_string).unwrap_or(s)
+/// date_core.c's civil date of a chronological JD: `decode_jd` splits off
+/// whole `CM_PERIOD`s (`nth`), `c_jd_to_civil` converts the rest (the ITALY
+/// reform when `nth` is 0, else proleptic Gregorian after and Julian before),
+/// and `encode_year` adds the periods' years back.
+fn jd_to_civil(jd: &num_bigint::BigInt) -> (num_bigint::BigInt, i64, i64) {
+    use num_integer::Integer;
+    use num_traits::{Signed, ToPrimitive, Zero};
+    const CM_PERIOD: i64 = 0xfffffff / 71149239 * 71149239;
+    const CM_PERIOD_JCY: i64 = CM_PERIOD / 1461 * 4;
+    const CM_PERIOD_GCY: i64 = CM_PERIOD / 146097 * 400;
+    let (nth, rjd) = jd.div_mod_floor(&num_bigint::BigInt::from(CM_PERIOD));
+    let rjd = rjd.to_i64().unwrap_or(0);
+    let sg = if nth.is_zero() { 2299161.0 } else if nth.is_negative() { f64::INFINITY } else { f64::NEG_INFINITY };
+    let (y, m, d) = c_jd_to_civil(rjd, sg);
+    let julian = (rjd as f64) < sg;
+    let year = nth * if julian { CM_PERIOD_JCY } else { CM_PERIOD_GCY } + y;
+    (year, m, d)
 }
 
-/// date_core.c `c_jd_to_civil` with the ITALY reform (JD 2299161).
-fn jd_to_civil(jd: i64) -> (i64, i64, i64) {
-    let a = if jd < 2299161 {
-        jd
+/// date_core.c `c_jd_to_civil` (double arithmetic).
+fn c_jd_to_civil(jd: i64, sg: f64) -> (i64, i64, i64) {
+    let a = if (jd as f64) < sg {
+        jd as f64
     } else {
-        let x = ((jd as f64 - 1867216.25) / 36524.25).floor() as i64;
-        jd + 1 + x - (x as f64 / 4.0).floor() as i64
+        let x = ((jd as f64 - 1867216.25) / 36524.25).floor();
+        jd as f64 + 1.0 + x - (x / 4.0).floor()
     };
-    let b = a + 1524;
-    let c = ((b as f64 - 122.1) / 365.25).floor() as i64;
-    let d = (365.25 * c as f64).floor() as i64;
-    let e = ((b - d) as f64 / 30.6001).floor() as i64;
-    let dom = b - d - (30.6001 * e as f64).floor() as i64;
-    let (m, y) = if e <= 13 { (e - 1, c - 4716) } else { (e - 13, c - 4715) };
-    (y, m, dom)
+    let b = a + 1524.0;
+    let c = ((b - 122.1) / 365.25).floor();
+    let d = (365.25 * c).floor();
+    let e = ((b - d) / 30.6001).floor();
+    let dom = b - d - (30.6001 * e).floor();
+    let (m, y) = if e <= 13.0 { (e - 1.0, c - 4716.0) } else { (e - 13.0, c - 4715.0) };
+    (y as i64, m as i64, dom as i64)
 }
 
 /// A loaded `datetime` value as `Model#save` writes it back: Sequel's literal
 /// of the Time it was read as.
 pub fn time_literal(s: &Option<String>) -> Option<String> {
-    s.as_deref().and_then(crate::time::parse).map(crate::time::format)
+    s.as_deref().and_then(crate::time::parse_wide).map(|t| crate::time::format_wide(&t))
 }
 
 
@@ -553,8 +561,7 @@ mod db_time_tests {
 
     /// Integers and floats stored in a `datetime` column, read by Ruby 2.7.8 +
     /// Sequel 4.49 in the zone (tests/fixtures/dst/num-<zone>.tsv: literal,
-    /// sqlite storage class, UTC value). Run with `TZ=<zone>`. Years from
-    /// 262143 on are left out: chrono cannot hold them, Ruby reads them.
+    /// sqlite storage class, UTC value). Run with `TZ=<zone>`.
     #[tokio::test]
     async fn ruby_reads_numbers() {
         let Ok(tz) = std::env::var("TZ") else { return };
@@ -571,7 +578,7 @@ mod db_time_tests {
             assert_eq!(k, kind, "{lit}");
             let got = sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t WHERE id = ?").bind(i as i64).fetch_one(&pool).await;
             let got = match got {
-                Ok((DbTime(Some(s)),)) => crate::time::parse(&s).map_or("RAISE".to_string(), crate::time::format),
+                Ok((DbTime(Some(s)),)) => crate::time::parse_wide(&s).map_or("RAISE".to_string(), |t| crate::time::format_wide(&t)),
                 Ok(_) => "nil".to_string(),
                 Err(_) => "RAISE".to_string(),
             };
