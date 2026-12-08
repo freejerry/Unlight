@@ -4144,7 +4144,8 @@ def check_friend_rows(rows, database, expected):
         assert sorted(relation.evaluate_all("buttons => buttons.map(button => button.dataset.friendAction)")) == actions[status]
         for action in relation.all():
             expect(action).to_be_enabled()
-        assert row.locator("button:not([data-friend-action]):enabled").count() == 0
+        # A friend's 送信 button stays live and inert like Flash's clickMail (cb57407).
+        assert row.locator("button:not([data-friend-action]):not(.lobby-friend-card-action):enabled").count() == 0
 
 
 def check_friend_invites(panel, *, visible=True):
@@ -4152,10 +4153,8 @@ def check_friend_invites(panel, *, visible=True):
         invite = panel.locator(f"#lobby-friend-{control}")
         if visible:
             expect(invite).to_be_visible()
-            if control == "invite-code":
-                expect(invite).to_be_enabled()
-            else:
-                expect(invite).to_be_disabled()
+            # FriendListView never gives the SNS _inviteButton a handler, but the SimpleButton stays live (cb57407).
+            expect(invite).to_be_enabled()
         else:
             expect(invite).to_have_count(1)
             expect(invite).to_be_hidden()
