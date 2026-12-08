@@ -1,0 +1,7 @@
+--- progress_update path via Dalli ---
+  key before: progress=31
+  CACHE.set returned false
+  key after: progress=31 (unchanged object from earlier set)
+  dalli.log tail:
+E, [2026-12-08T08:53:13.187074 #1372] ERROR -- : You are trying to cache a Ruby object which cannot be serialized to memcached.
+	/tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/gemhome/gems/dalli-2.0.5/lib/dalli/server.rb:277:in `serialize'

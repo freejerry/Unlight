@@ -1,0 +1,27 @@
+ruby 2.7.8 sequel 4.0.0 dalli 2.0.5 sqlite3 1.3.13
+--- Marshal.dump per reachable state ---
+1 fresh from avatar.achievement_inventories                    OK   (216 bytes) ivars=[:@values]
+2 fresh + ai.achievement (assoc cached)                        OK   (354 bytes) ivars=[:@values, :@associations, :@raise_on_save_failure]
+3 after refresh                                                FAIL TypeError: can't dump File ivars=[:@values, :@changed_columns, :@this]
+4 save_changes WITH changes (no refresh)                       OK   (509 bytes) ivars=[:@values, :@new, :@modified, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@raise_on_save_failure, :@errors, :@use_transactions, :@use_after_commit_rollback, :@this, :@columns_updated, :@require_modification]
+5 save_changes WITHOUT changes (no refresh) ret=nil            OK   (236 bytes) ivars=[:@values, :@changed_columns]
+6 refresh + progress+=5 + save_changes (event_point_check)     OK   (510 bytes) ivars=[:@values, :@new, :@modified, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@raise_on_save_failure, :@errors, :@use_transactions, :@use_after_commit_rollback, :@this, :@columns_updated, :@require_modification]
+7 refresh + progress+=0 + save_changes (progress_update path)  FAIL TypeError: can't dump File ivars=[:@values, :@new, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@this]
+8 refresh + achievement + save (achievement_check order)       OK   (623 bytes) ivars=[:@values, :@new, :@modified, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@associations, :@raise_on_save_failure, :@errors, :@use_transactions, :@use_after_commit_rollback, :@this, :@columns_updated, :@require_modification]
+9 after refresh + marshallable!                                OK   (244 bytes) ivars=[:@values, :@changed_columns, :@this]
+10 assign equal value + save_changes                           OK   (298 bytes) ivars=[:@values, :@new, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns]
+11 save (full) with changes                                    OK   (510 bytes) ivars=[:@values, :@new, :@modified, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@raise_on_save_failure, :@errors, :@use_transactions, :@use_after_commit_rollback, :@this, :@columns_updated, :@require_modification]
+12 'fresh from cache' (Marshal.load of a clean dump)           OK   (216 bytes) ivars=[:@values]
+13 cache copy + achievement access                             OK   (354 bytes) ivars=[:@values, :@associations, :@raise_on_save_failure]
+14 cache copy + save_changes with changes                      OK   (623 bytes) ivars=[:@values, :@new, :@modified, :@typecast_on_assignment, :@raise_on_typecast_failure, :@changed_columns, :@associations, :@raise_on_save_failure, :@errors, :@use_transactions, :@use_after_commit_rollback, :@this, :@columns_updated, :@require_modification]
+15 Achievement[528] via caching plugin                         OK   (94 bytes) ivars=[:@values]
+--- Dalli round trip, faithful event_point_check / event_point_cnt_check ---
+  CACHE.set(achi_check_inv:1_528) returned true
+  CACHE.get(achi_check_inv:1_528) -> AchievementInventory
+  DB progress of 528 now: 31
+  control set of clean object: true
+  control get: AchievementInventory
+--- dalli.log (first 3 lines) ---
+D, [2026-12-08T08:52:00.797795 #1082] DEBUG -- : Dalli::Server#connect localhost:21211
+D, [2026-12-08T08:52:07.240929 #1093] DEBUG -- : Dalli::Server#connect localhost:21211
+D, [2026-12-08T08:53:04.968461 #1342] DEBUG -- : Dalli::Server#connect localhost:21211
