@@ -1,0 +1,22 @@
+# Logfile created on 2026-12-08 10:47:09 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:47:14.858423 #23468]  INFO -- : GameServer: Start.
+I, [2026-12-08T10:47:17.847109 #23468]  INFO -- : GameServer Start: ip[localhost] port[13008]
+I, [2026-12-08T10:47:17.910307 #23468]  INFO -- : GameServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:47:17.910426 #23468]  INFO -- : GameServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:47:23.847538 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:29.848039 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:35.848548 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:41.849084 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:47.851735 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:53.852349 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:47:59.852944 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:05.853450 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:11.854042 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:17.854468 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:23.854925 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:29.855597 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:35.856085 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:41.856612 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:47.857125 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:53.857588 #23468]  INFO -- : GameServer: [Login Num] 0
+I, [2026-12-08T10:48:59.858013 #23468]  INFO -- : GameServer: [Login Num] 0

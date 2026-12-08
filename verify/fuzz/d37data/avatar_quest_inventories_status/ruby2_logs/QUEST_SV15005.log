@@ -1,0 +1,128 @@
+# Logfile created on 2026-12-08 10:45:23 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:28.386912 #22337]  INFO -- : QuestServer: Start.
+I, [2026-12-08T10:45:31.791949 #22337]  INFO -- : QuestServer Start: port[15005]
+I, [2026-12-08T10:45:31.919885 #22337]  INFO -- : QuestServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:31.920071 #22337]  INFO -- : QuestServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:45:55.031070 #22337]  INFO -- : QuestServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:56.035585 #22337]  INFO -- : <UID:4>QuestServer: [sc_get_quest] invID:5 questID:20563 before avatar name:n
+F, [2026-12-08T10:45:56.035647 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):9:in `sc_get_quest'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:351:in `get_quest_event_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_get_event'", "(eval):98:in `each'", "(eval):98:in `quest_get_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2663:in `block in resend_quest_inventory'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `each'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `resend_quest_inventory'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:521:in `do_login'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:194:in `login'", "(eval):7:in `login_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:45:56.035767 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:56 +0000
+I, [2026-12-08T10:45:56.287454 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:56 +0000
+I, [2026-12-08T10:45:56.539733 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:56 +0000
+W, [2026-12-08T10:45:56.791149 #22337]  WARN -- : QuestServer:Command [cs_select_game_session] is Undefined
+I, [2026-12-08T10:45:56.791264 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:56 +0000
+I, [2026-12-08T10:45:57.042878 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:57 +0000
+I, [2026-12-08T10:45:57.294987 #22337]  INFO -- : <UID:4>QuestServer: [sc_quest_deck_state_update] [1, nil, 0, 0, 0]
+F, [2026-12-08T10:45:57.295080 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):6:in `sc_deck_state_update'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:461:in `quest_deck_state_update_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_deck_state_update_event'", "(eval):98:in `each'", "(eval):98:in `quest_deck_state_update_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3212:in `set_damage_set'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3297:in `quest_all_clear'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:233:in `cs_quest_abort'", "(eval):5:in `cs_quest_abort_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:45:57.295157 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:57 +0000
+I, [2026-12-08T10:45:57.546813 #22337]  INFO -- : <UID:4>QuestServer: [cs_get_quest_log_page_info] 4294967295
+I, [2026-12-08T10:45:57.547758 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:57 +0000
+I, [2026-12-08T10:45:57.799815 #22337]  INFO -- : <UID:4>QuestServer: [sc_quest_deck_state_update] [1, nil, 0, 0, 0]
+F, [2026-12-08T10:45:57.799931 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):6:in `sc_deck_state_update'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:461:in `quest_deck_state_update_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_deck_state_update_event'", "(eval):98:in `each'", "(eval):98:in `quest_deck_state_update_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3212:in `set_damage_set'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3297:in `quest_all_clear'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:233:in `cs_quest_abort'", "(eval):5:in `cs_quest_abort_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:45:57.799991 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:57 +0000
+I, [2026-12-08T10:45:58.052319 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:58 +0000
+I, [2026-12-08T10:45:58.303740 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:58 +0000
+I, [2026-12-08T10:45:58.555696 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:58 +0000
+W, [2026-12-08T10:45:58.807168 #22337]  WARN -- : QuestServer:Command [cs_request_actioncard_info] is Undefined
+I, [2026-12-08T10:45:58.807503 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:58 +0000
+I, [2026-12-08T10:45:59.059020 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:59 +0000
+I, [2026-12-08T10:45:59.311416 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:59 +0000
+I, [2026-12-08T10:45:59.563779 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:59 +0000
+I, [2026-12-08T10:45:59.815365 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:45:59 +0000
+I, [2026-12-08T10:46:00.066928 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:00 +0000
+I, [2026-12-08T10:46:00.318231 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:00 +0000
+I, [2026-12-08T10:46:00.570309 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:00 +0000
+I, [2026-12-08T10:46:00.823383 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:00 +0000
+I, [2026-12-08T10:46:01.074857 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:01 +0000
+I, [2026-12-08T10:46:01.326466 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:01 +0000
+I, [2026-12-08T10:46:01.579498 #22337]  INFO -- : <UID:4>QuestServer: [sc_use_energy] [20, 0]
+I, [2026-12-08T10:46:01.580553 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:01 +0000
+W, [2026-12-08T10:46:01.832505 #22337]  WARN -- : QuestServer:Command [cs_request_actioncard_ver_info] is Undefined
+I, [2026-12-08T10:46:01.832603 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:01 +0000
+I, [2026-12-08T10:46:02.084147 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:02 +0000
+I, [2026-12-08T10:46:02.335491 #22337]  INFO -- : <UID:4> QuestServer : KeepAlive! 2026-12-08 10:46:02 +0000
+I, [2026-12-08T10:46:02.586978 #22337]  INFO -- : <UID:4>QuestServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:02.587053 #22337]  INFO -- : QuestServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:11.880959 #22337]  INFO -- : QuestServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:12.885225 #22337]  INFO -- : <UID:6>QuestServer: [sc_get_quest] invID:9 questID:20088 before avatar name:n
+F, [2026-12-08T10:46:12.885322 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):9:in `sc_get_quest'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:351:in `get_quest_event_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_get_event'", "(eval):98:in `each'", "(eval):98:in `quest_get_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2663:in `block in resend_quest_inventory'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `each'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `resend_quest_inventory'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:521:in `do_login'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:194:in `login'", "(eval):7:in `login_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:46:12.885374 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:12 +0000
+I, [2026-12-08T10:46:13.137057 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:13 +0000
+I, [2026-12-08T10:46:13.389966 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:13 +0000
+E, [2026-12-08T10:46:13.642498 #22337] ERROR -- : <UID:6>QuestServer: [cs_quest_start] faild, 2
+I, [2026-12-08T10:46:13.642551 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:13 +0000
+I, [2026-12-08T10:46:13.895126 #22337]  INFO -- : <UID:6>QuestServer: [sc_use_energy] [20, 0]
+I, [2026-12-08T10:46:13.896268 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:13 +0000
+I, [2026-12-08T10:46:14.148530 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:14 +0000
+I, [2026-12-08T10:46:14.400715 #22337]  INFO -- : <UID:6>QuestServer: [sc_quest_deck_state_update] [1, nil, 0, 0, 0]
+F, [2026-12-08T10:46:14.400798 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):6:in `sc_deck_state_update'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:461:in `quest_deck_state_update_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_deck_state_update_event'", "(eval):98:in `each'", "(eval):98:in `quest_deck_state_update_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3212:in `set_damage_set'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3297:in `quest_all_clear'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:233:in `cs_quest_abort'", "(eval):5:in `cs_quest_abort_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:46:14.400831 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:14 +0000
+I, [2026-12-08T10:46:14.653193 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:14 +0000
+I, [2026-12-08T10:46:14.905331 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:14 +0000
+I, [2026-12-08T10:46:15.158103 #22337]  INFO -- : <UID:6>QuestServer: [sc_use_energy] [20, 0]
+I, [2026-12-08T10:46:15.159397 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:15 +0000
+I, [2026-12-08T10:46:15.413332 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:15 +0000
+I, [2026-12-08T10:46:15.664999 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:15 +0000
+I, [2026-12-08T10:46:15.917897 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:15 +0000
+I, [2026-12-08T10:46:16.169961 #22337]  INFO -- : <UID:6>QuestServer: [cs_get_quest_log_info] 9
+I, [2026-12-08T10:46:16.170606 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:16 +0000
+I, [2026-12-08T10:46:16.421917 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:16 +0000
+I, [2026-12-08T10:46:16.673300 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:16 +0000
+I, [2026-12-08T10:46:16.924740 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:16 +0000
+I, [2026-12-08T10:46:17.176194 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:17 +0000
+I, [2026-12-08T10:46:17.428596 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:17 +0000
+I, [2026-12-08T10:46:17.680089 #22337]  INFO -- : <UID:6>QuestServer: [cs_get_quest_log_info] 29
+I, [2026-12-08T10:46:17.680885 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:17 +0000
+W, [2026-12-08T10:46:17.932856 #22337]  WARN -- : QuestServer:Command [cs_set_quest_log] is Undefined
+I, [2026-12-08T10:46:17.932974 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:17 +0000
+I, [2026-12-08T10:46:18.185296 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:18 +0000
+I, [2026-12-08T10:46:18.437057 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:18 +0000
+I, [2026-12-08T10:46:18.689092 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:18 +0000
+W, [2026-12-08T10:46:18.940691 #22337]  WARN -- : QuestServer:Command [cs_set_quest_log] is Undefined
+I, [2026-12-08T10:46:18.941144 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:18 +0000
+E, [2026-12-08T10:46:19.193874 #22337] ERROR -- : <UID:6>QuestServer: [cs_quest_start] faild, 1
+I, [2026-12-08T10:46:19.193954 #22337]  INFO -- : <UID:6> QuestServer : KeepAlive! 2026-12-08 10:46:19 +0000
+I, [2026-12-08T10:46:19.445207 #22337]  INFO -- : <UID:6>QuestServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:19.445301 #22337]  INFO -- : QuestServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:28.824052 #22337]  INFO -- : QuestServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:29.828345 #22337]  INFO -- : <UID:8>QuestServer: [sc_get_quest] invID:13 questID:887 before avatar name:n
+F, [2026-12-08T10:46:29.828416 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):9:in `sc_get_quest'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:351:in `get_quest_event_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_get_event'", "(eval):98:in `each'", "(eval):98:in `quest_get_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2663:in `block in resend_quest_inventory'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `each'", "/tmp/fz/ruby2/server/src/model/avatar.rb:2654:in `resend_quest_inventory'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:521:in `do_login'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:194:in `login'", "(eval):7:in `login_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:46:29.828438 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:29 +0000
+I, [2026-12-08T10:46:30.080651 #22337]  INFO -- : <UID:8>QuestServer: [sc_quest_deck_state_update] [1, nil, 0, 0, 0]
+F, [2026-12-08T10:46:30.080799 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):6:in `sc_deck_state_update'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:461:in `quest_deck_state_update_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_deck_state_update_event'", "(eval):98:in `each'", "(eval):98:in `quest_deck_state_update_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3212:in `set_damage_set'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3297:in `quest_all_clear'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:276:in `cs_quest_delete'", "(eval):4:in `cs_quest_delete_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:46:30.080839 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:30 +0000
+I, [2026-12-08T10:46:30.332410 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:30 +0000
+W, [2026-12-08T10:46:30.584302 #22337]  WARN -- : QuestServer:Command [cs_request_actioncard_info] is Undefined
+I, [2026-12-08T10:46:30.584386 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:30 +0000
+I, [2026-12-08T10:46:30.836159 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:30 +0000
+I, [2026-12-08T10:46:31.087704 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:31 +0000
+I, [2026-12-08T10:46:31.339548 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:31 +0000
+I, [2026-12-08T10:46:31.591322 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:31 +0000
+I, [2026-12-08T10:46:31.792390 #22337]  INFO -- : <UID:8>QuestServer: [keep alive go]
+I, [2026-12-08T10:46:31.792468 #22337]  INFO -- : QuestServer: [Login Num] 1
+I, [2026-12-08T10:46:32.044579 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:32 +0000
+I, [2026-12-08T10:46:32.296154 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:32 +0000
+I, [2026-12-08T10:46:32.547948 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:32 +0000
+I, [2026-12-08T10:46:32.799883 #22337]  INFO -- : <UID:8>QuestServer: [cs_get_quest_log_info] 2027724296
+I, [2026-12-08T10:46:32.800534 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:32 +0000
+I, [2026-12-08T10:46:33.053804 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:33 +0000
+I, [2026-12-08T10:46:33.304933 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:33 +0000
+I, [2026-12-08T10:46:33.559973 #22337]  INFO -- : <UID:8>QuestServer: [sc_quest_map_info] 1,2,3,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,300,301,1000,1001,3011
+I, [2026-12-08T10:46:33.560011 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:33 +0000
+I, [2026-12-08T10:46:33.811532 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:33 +0000
+I, [2026-12-08T10:46:34.063744 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:34 +0000
+I, [2026-12-08T10:46:34.316091 #22337]  INFO -- : <UID:8>QuestServer: [sc_quest_deck_state_update] [1, nil, 0, 0, 0]
+F, [2026-12-08T10:46:34.316174 #22337] FATAL -- : QuestServer: [docommand:] fatal error no implicit conversion of nil into Integer:["<internal:pack>:134:in `pack'", "(eval):6:in `sc_deck_state_update'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:461:in `quest_deck_state_update_handler'", "(eval):98:in `call'", "(eval):98:in `block in quest_deck_state_update_event'", "(eval):98:in `each'", "(eval):98:in `quest_deck_state_update_event'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3212:in `set_damage_set'", "/tmp/fz/ruby2/server/src/model/avatar.rb:3297:in `quest_all_clear'", "/tmp/fz/ruby2/server/src/controller/quest_controller.rb:233:in `cs_quest_abort'", "(eval):5:in `cs_quest_abort_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/quest.rb:30:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/quest.rb:25:in `<main>'"]
+I, [2026-12-08T10:46:34.316252 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:34 +0000
+I, [2026-12-08T10:46:34.568337 #22337]  INFO -- : <UID:8>QuestServer: [cs_get_quest] 3004 time:11
+I, [2026-12-08T10:46:34.571254 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:34 +0000
+I, [2026-12-08T10:46:35.071648 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:35 +0000
+I, [2026-12-08T10:46:35.323241 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:35 +0000
+I, [2026-12-08T10:46:35.575061 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:35 +0000
+I, [2026-12-08T10:46:35.827008 #22337]  INFO -- : <UID:8>QuestServer: [cs_get_quest_log_info] 1
+I, [2026-12-08T10:46:35.827758 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:35 +0000
+I, [2026-12-08T10:46:36.079581 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:36 +0000
+I, [2026-12-08T10:46:36.331394 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:36 +0000
+I, [2026-12-08T10:46:36.583238 #22337]  INFO -- : <UID:8> QuestServer : KeepAlive! 2026-12-08 10:46:36 +0000
+I, [2026-12-08T10:46:36.834404 #22337]  INFO -- : <UID:8>QuestServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:36.834490 #22337]  INFO -- : QuestServer: Connection unbind >> 127.0.0.1

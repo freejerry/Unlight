@@ -1,0 +1,132 @@
+# Logfile created on 2026-12-08 10:45:23 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:28.573556 #22335]  INFO -- : LobbyServer: Start.
+I, [2026-12-08T10:45:28.580033 #22335]  INFO -- : LobbyServer Start: port[15002]
+I, [2026-12-08T10:45:28.612609 #22335]  INFO -- : LobbyServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:28.612779 #22335]  INFO -- : LobbyServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:28.596012 #22335]  INFO -- : LobbyServer: [Login Num] 0
+I, [2026-12-08T10:46:37.697197 #22335]  INFO -- : LobbyServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:38.845345 #22335]  INFO -- : <UID:9>LobbyServer: [sc_get_chara_card] invID:3259 cardID:10003
+I, [2026-12-08T10:46:38.845390 #22335]  INFO -- : <UID:9>LobbyServer: [sc_login_bonus] tg_type:1 slot_type:0 value or id:10003
+I, [2026-12-08T10:46:38.845857 #22335]  INFO -- : <UID:9>LobbyServer: [sc_use_fdc] 3
+I, [2026-12-08T10:46:38.848977 #22335]  INFO -- : <UID:9>LobbyServer: [sc_drop_achievement] ID: 288
+I, [2026-12-08T10:46:38.851232 #22335]  INFO -- : <UID:9>Avatar: [add_new_achievement] ID: 288
+I, [2026-12-08T10:46:38.851255 #22335]  INFO -- : <UID:9>LobbyServer: [sc_add_new_achievement] ID: 288
+I, [2026-12-08T10:46:38.853844 #22335]  INFO -- : <UID:9>LobbyServer: [sc_drop_achievement] ID: 429
+I, [2026-12-08T10:46:38.856033 #22335]  INFO -- : <UID:9>Avatar: [add_new_achievement] ID: 429
+I, [2026-12-08T10:46:38.856050 #22335]  INFO -- : <UID:9>LobbyServer: [sc_add_new_achievement] ID: 429
+I, [2026-12-08T10:46:38.856885 #22335]  INFO -- : <UID:9>LobbyServer: [sc_use_energy] [5, 0]
+I, [2026-12-08T10:46:38.856938 #22335]  INFO -- : <UID:9>LobbyServer: [sc_use_fdc] 3
+I, [2026-12-08T10:46:38.857836 #22335]  INFO -- : <UID:9>LobbyServer: [sc_get_deck_exp] 0
+I, [2026-12-08T10:46:38.858722 #22335]  INFO -- : <UID:9>LobbyServer: [sc_deck_level_up] 1
+I, [2026-12-08T10:46:38.858783 #22335]  INFO -- : <UID:9>LobbyServer: [sc_avatar_info] #av0007 ap:5, 0
+I, [2026-12-08T10:46:38.858826 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:38 +0000
+I, [2026-12-08T10:46:39.118372 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:39 +0000
+I, [2026-12-08T10:46:39.493336 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:39 +0000
+I, [2026-12-08T10:46:39.745136 #22335]  INFO -- : <UID:9>LobbyServer: [cs_lobby_chara_dialogue_update]
+I, [2026-12-08T10:46:39.745259 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:39 +0000
+I, [2026-12-08T10:46:39.996874 #22335]  INFO -- : <UID:9>LobbyServer: [cs_copy_card] id:3
+I, [2026-12-08T10:46:40.001339 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:40 +0000
+I, [2026-12-08T10:46:40.253482 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:40 +0000
+I, [2026-12-08T10:46:40.505587 #22335]  INFO -- : <UID:9>LobbyServer: [sc_use_energy] [5, 0]
+I, [2026-12-08T10:46:40.505641 #22335]  INFO -- : <UID:9>LobbyServer: [sc_use_fdc] 3
+I, [2026-12-08T10:46:40.506369 #22335]  INFO -- : <UID:9>LobbyServer: [sc_get_deck_exp] 0
+I, [2026-12-08T10:46:40.507018 #22335]  INFO -- : <UID:9>LobbyServer: [sc_deck_level_up] 1
+I, [2026-12-08T10:46:40.507400 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:40 +0000
+I, [2026-12-08T10:46:41.167424 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:41 +0000
+I, [2026-12-08T10:46:41.493251 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:41 +0000
+F, [2026-12-08T10:46:41.746089 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined deck:["/tmp/fz/ruby2/server/src/model/avatar.rb:1141:in `update_deck_name'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:112:in `cs_update_deck_name'", "(eval):6:in `cs_update_deck_name_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:41.746152 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:41 +0000
+I, [2026-12-08T10:46:41.998869 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:41 +0000
+I, [2026-12-08T10:46:42.250194 #22335]  INFO -- : <UID:9>LobbyServer: [cs_change_favorite_chara_id] set id:3
+I, [2026-12-08T10:46:42.253725 #22335]  INFO -- : <UID:9>LobbyServer: [change_favorite_chara_id_event_handler] ID: 3
+I, [2026-12-08T10:46:42.253815 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:42 +0000
+I, [2026-12-08T10:46:42.505393 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:42 +0000
+I, [2026-12-08T10:46:42.757633 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:42 +0000
+F, [2026-12-08T10:46:43.009494 #22335] FATAL -- : LobbyServer: [docommand:] fatal error odd number of arguments for Hash:["/tmp/fz/ruby2/server/src/model/avatar.rb:4686:in `[]'", "/tmp/fz/ruby2/server/src/model/avatar.rb:4686:in `clear_notice'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:367:in `cs_notice_clear'", "(eval):6:in `cs_notice_clear_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:43.009631 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:43 +0000
+I, [2026-12-08T10:46:43.262084 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:43 +0000
+I, [2026-12-08T10:46:43.513967 #22335]  INFO -- : <UID:9>LobbyServer: [cs_update_slot_cardinventory_info] kind:-1 id:11 index:3 position:10, cardPsition:10 
+F, [2026-12-08T10:46:43.516862 #22335] FATAL -- : LobbyServer: [docommand:] fatal error wrong card inventory id:["/tmp/fz/ruby2/server/src/model/avatar.rb:1394:in `update_slot_card_deck'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:61:in `cs_update_slot_card_inventory_info'", "(eval):8:in `cs_update_slot_card_inventory_info_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:43.516949 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:43 +0000
+I, [2026-12-08T10:46:43.769479 #22335]  INFO -- : <UID:9>LobbyServer: [cs_friend_delete] 98
+I, [2026-12-08T10:46:43.770533 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:43 +0000
+I, [2026-12-08T10:46:44.022041 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:44 +0000
+I, [2026-12-08T10:46:44.275966 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:44 +0000
+I, [2026-12-08T10:46:44.545679 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:44 +0000
+I, [2026-12-08T10:46:44.798124 #22335]  INFO -- : <UID:9>LobbyServer: [cs_friend_confirm] 2147483648
+I, [2026-12-08T10:46:44.799130 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:44 +0000
+I, [2026-12-08T10:46:45.053190 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:45 +0000
+I, [2026-12-08T10:46:45.306371 #22335]  INFO -- : <UID:9>LobbyServer: [:cs_request_combine] 0
+I, [2026-12-08T10:46:45.308283 #22335]  INFO -- : <UID:9>LobbyServer: [:cs_request_combine] ret:[false, 0, 0]
+I, [2026-12-08T10:46:45.308339 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:45 +0000
+I, [2026-12-08T10:46:45.565909 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:45 +0000
+I, [2026-12-08T10:46:45.818393 #22335]  INFO -- : <UID:9>LobbyServer: [cs_lobby_chara_dialogue_start]
+I, [2026-12-08T10:46:45.818513 #22335]  INFO -- : <UID:9>LOBBY_SV15002: [get_lobby_chara_scenario]fav_id:3
+F, [2026-12-08T10:46:45.820219 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `first' for nil:NilClass:["/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:443:in `cs_lobby_chara_dialogue_start'", "(eval):3:in `cs_lobby_chara_dialogue_start_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:45.820314 #22335]  INFO -- : <UID:9> LobbyServer : KeepAlive! 2026-12-08 10:46:45 +0000
+I, [2026-12-08T10:46:46.072476 #22335]  INFO -- : <UID:9>LobbyServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:46.072618 #22335]  INFO -- : LobbyServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:55.374215 #22335]  INFO -- : LobbyServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:56.383417 #22335]  INFO -- : <UID:11>LobbyServer: [sc_update_gems] 3150
+I, [2026-12-08T10:46:56.383496 #22335]  INFO -- : <UID:11>LobbyServer: [sc_login_bonus] tg_type:5 slot_type:0 value or id:50
+I, [2026-12-08T10:46:56.384032 #22335]  INFO -- : <UID:11>LobbyServer: [sc_use_fdc] 3
+I, [2026-12-08T10:46:56.386199 #22335]  INFO -- : <UID:11>LobbyServer: [sc_drop_achievement] ID: 288
+I, [2026-12-08T10:46:56.387809 #22335]  INFO -- : <UID:11>Avatar: [add_new_achievement] ID: 288
+I, [2026-12-08T10:46:56.387860 #22335]  INFO -- : <UID:11>LobbyServer: [sc_add_new_achievement] ID: 288
+I, [2026-12-08T10:46:56.389401 #22335]  INFO -- : <UID:11>LobbyServer: [sc_drop_achievement] ID: 429
+I, [2026-12-08T10:46:56.391235 #22335]  INFO -- : <UID:11>Avatar: [add_new_achievement] ID: 429
+I, [2026-12-08T10:46:56.391256 #22335]  INFO -- : <UID:11>LobbyServer: [sc_add_new_achievement] ID: 429
+I, [2026-12-08T10:46:56.392153 #22335]  INFO -- : <UID:11>LobbyServer: [sc_use_energy] [5, 0]
+I, [2026-12-08T10:46:56.392206 #22335]  INFO -- : <UID:11>LobbyServer: [sc_use_fdc] 3
+I, [2026-12-08T10:46:56.397166 #22335]  INFO -- : <UID:11>LobbyServer: [sc_get_deck_exp] 0
+I, [2026-12-08T10:46:56.397932 #22335]  INFO -- : <UID:11>LobbyServer: [sc_deck_level_up] 1
+I, [2026-12-08T10:46:56.397963 #22335]  INFO -- : <UID:11>LobbyServer: [sc_avatar_info] #av0009 ap:5, 0
+I, [2026-12-08T10:46:56.397981 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:56 +0000
+F, [2026-12-08T10:46:56.679484 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `exchageable' for #<Unlight::AvatarEvent:0x000055b5bdea2fe0>:["/tmp/fz/ruby2/server/src/model/avatar.rb:3002:in `method_missing'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:141:in `cs_request_exchangeable_info'", "(eval):5:in `cs_request_exchangeable_info_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:56.679634 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:56 +0000
+I, [2026-12-08T10:46:56.932514 #22335]  INFO -- : <UID:11>LobbyServer: [cs_copy_card] id:9
+I, [2026-12-08T10:46:56.934772 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:56 +0000
+I, [2026-12-08T10:46:57.188804 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:57 +0000
+I, [2026-12-08T10:46:57.443366 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:57 +0000
+I, [2026-12-08T10:46:57.697328 #22335]  INFO -- : <UID:11>LOBBY_SV15002: [cs_get_notice_selectable_item] args:16,45
+I, [2026-12-08T10:46:57.698435 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:57 +0000
+I, [2026-12-08T10:46:57.950629 #22335]  INFO -- : <UID:11>LobbyServer: [cs_friend_delete] 2
+I, [2026-12-08T10:46:57.953553 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:57 +0000
+I, [2026-12-08T10:46:58.205127 #22335]  INFO -- : <UID:11>LobbyServer: [cs_lobby_chara_select_panel] set i:6
+F, [2026-12-08T10:46:58.205930 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `[]' for nil:NilClass:["/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:465:in `cs_lobby_chara_select_panel'", "(eval):4:in `cs_lobby_chara_select_panel_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:58.206042 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:58 +0000
+I, [2026-12-08T10:46:58.462350 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:58 +0000
+I, [2026-12-08T10:46:58.714443 #22335]  INFO -- : <UID:11>LobbyServer: [cs_request_achievement_info]
+I, [2026-12-08T10:46:58.719232 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:58 +0000
+I, [2026-12-08T10:46:58.971710 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:58 +0000
+I, [2026-12-08T10:46:59.225296 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:59 +0000
+I, [2026-12-08T10:46:59.477367 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:59 +0000
+I, [2026-12-08T10:46:59.729285 #22335]  INFO -- : <UID:11>LobbyServer: [cs_update_slot_cardinventory_info] kind:1 id:4294967294 index:-128 position:6, cardPsition:3 
+F, [2026-12-08T10:46:59.731278 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `[]' for nil:NilClass:["/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:62:in `cs_update_slot_card_inventory_info'", "(eval):8:in `cs_update_slot_card_inventory_info_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:46:59.731357 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:59 +0000
+I, [2026-12-08T10:46:59.983757 #22335]  INFO -- : <UID:11>LobbyServer: [cs_friend_delete] 3604455271
+I, [2026-12-08T10:46:59.984723 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:46:59 +0000
+I, [2026-12-08T10:47:00.244868 #22335]  INFO -- : <UID:11>LOBBY_SV15002: [avatar.get_item] item_id:3
+I, [2026-12-08T10:47:00.248055 #22335]  INFO -- : <UID:11>LobbyServer: [sc_get_item] invID:5823 itemID:3
+I, [2026-12-08T10:47:00.248179 #22335]  INFO -- : <UID:11>LobbyServer: [sc_achievement_clear] [37, 3, 3, 1, 0]
+I, [2026-12-08T10:47:00.453537 #22335]  INFO -- : <UID:11>Avatar: [add_new_achievement] ID: 38
+I, [2026-12-08T10:47:00.453558 #22335]  INFO -- : <UID:11>LobbyServer: [sc_add_new_achievement] ID: 38
+I, [2026-12-08T10:47:00.462430 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:00 +0000
+I, [2026-12-08T10:47:00.715155 #22335]  INFO -- : <UID:11>LobbyServer: [cs_lobby_chara_dialogue_update]
+I, [2026-12-08T10:47:00.715306 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:00 +0000
+I, [2026-12-08T10:47:00.968182 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:00 +0000
+F, [2026-12-08T10:47:01.223275 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `include?' for 1076:Integer:["/tmp/fz/ruby2/server/src/model/avatar.rb:4255:in `block in achievement_check'", "/tmp/fz/ruby2/server/src/model/avatar.rb:4252:in `each'", "/tmp/fz/ruby2/server/src/model/avatar.rb:4252:in `achievement_check'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:362:in `cs_achievement_special_clear_check'", "(eval):4:in `cs_achievement_special_clear_check_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:47:01.223327 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:01 +0000
+I, [2026-12-08T10:47:01.474939 #22335]  INFO -- : <UID:11>LobbyServer: [cs_lobby_chara_dialogue_update]
+I, [2026-12-08T10:47:01.475056 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:01 +0000
+I, [2026-12-08T10:47:01.727537 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:01 +0000
+I, [2026-12-08T10:47:01.980187 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:01 +0000
+I, [2026-12-08T10:47:02.231876 #22335]  INFO -- : <UID:11>LobbyServer: [cs_copy_card] id:0
+I, [2026-12-08T10:47:02.235602 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:02 +0000
+I, [2026-12-08T10:47:02.488520 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:02 +0000
+I, [2026-12-08T10:47:02.740460 #22335]  INFO -- : <UID:11>RaidDataServer: [cs_profound_notice_clear] n:3
+I, [2026-12-08T10:47:02.743544 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:02 +0000
+F, [2026-12-08T10:47:03.001352 #22335] FATAL -- : LobbyServer: [docommand:] fatal error undefined method `include?' for 938:Integer:["/tmp/fz/ruby2/server/src/model/avatar.rb:4255:in `block in achievement_check'", "/tmp/fz/ruby2/server/src/model/avatar.rb:4252:in `each'", "/tmp/fz/ruby2/server/src/model/avatar.rb:4252:in `achievement_check'", "/tmp/fz/ruby2/server/src/controller/lobby_controller.rb:362:in `cs_achievement_special_clear_check'", "(eval):4:in `cs_achievement_special_clear_check_r'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `call'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:92:in `do_command'", "/tmp/fz/ruby2/server/src/protocol/ulserver.rb:60:in `receive_data'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run_machine'", "/tmp/fz/gems/vendor/ruby/2.7.0/gems/eventmachine-1.2.7/lib/eventmachine.rb:195:in `run'", "/tmp/fz/ruby2/server/src/lobby.rb:39:in `<module:Unlight>'", "/tmp/fz/ruby2/server/src/lobby.rb:33:in `<main>'"]
+I, [2026-12-08T10:47:03.001404 #22335]  INFO -- : <UID:11> LobbyServer : KeepAlive! 2026-12-08 10:47:03 +0000
+I, [2026-12-08T10:47:03.252314 #22335]  INFO -- : <UID:11>LobbyServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:47:03.252417 #22335]  INFO -- : LobbyServer: Connection unbind >> 127.0.0.1

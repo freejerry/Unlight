@@ -1,0 +1,6 @@
+# Logfile created on 2026-12-08 10:45:11 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:16.751958 #22196]  INFO -- : RaidServer: Start.
+I, [2026-12-08T10:45:20.879228 #22196]  INFO -- : RaidServer Start: port[13010]
+I, [2026-12-08T10:45:20.915465 #22196]  INFO -- : RaidServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:20.915575 #22196]  INFO -- : RaidServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:20.879591 #22196]  INFO -- : RaidServer: [Login Num] 0

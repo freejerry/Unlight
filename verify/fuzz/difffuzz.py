@@ -340,9 +340,9 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
         same = ka == kb or (nd_here and kb == kc)
         if os.environ.get('FZ_ALLSTEPS'):
             print('   step %d %s %s %s same=%s' % (step, cmd['name'], args, desc, same), flush=True)
-        if not same:
-            ndiff += 0 if nd_here else 1
-            out.write(json.dumps(dict(kind='step', seed=seq_seed, user=user, service=service, step=step, cmd=cmd['name'],
+        if not same or os.environ.get('FZ_ALLREC'):
+            ndiff += 0 if (nd_here or same) else 1
+            out.write(json.dumps(dict(kind='step', same=same, seed=seq_seed, user=user, service=service, step=step, cmd=cmd['name'],
                                       nd=nd_here, nd_before=nd_seen, ruby2=nc,
                                       args=args, frame=desc, payload=payload.hex(), ruby=na, rust=nb,
                                       ruby_ok=oka, rust_ok=okb, ruby_closed=cla, rust_closed=clb,

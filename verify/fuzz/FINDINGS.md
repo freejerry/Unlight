@@ -496,13 +496,17 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 
 ### D37 其他資料表的 NULL（1990ea30）
 
+資料（`d37data.sh`，`FZ_ALLREC=1` 讓 difffuzz 把每一步都記下）：`verify/fuzz/d37data/`，每個案例有全部步驟 `steps.jsonl`、兩套原版全部服務的紀錄檔 `ruby_logs/`、`ruby2_logs/`，以及 `seed4_rows_fz0006_fz0007.txt`（快照中兩名玩家的 players、avatars、chara_card_decks、avatar_quest_inventories 列）。任務 status 這例在重跑中重現：第 16 步 `cs_quest_abort(1, 4)` 時原版在 `sc_deck_state_update` 打包 nil 丟例外（紀錄 `[sc_quest_deck_state_update] [1, nil, 0, 0, 0]`），第 17 步 `cs_get_quest` 原版沒有例外、正常回 `sc_error_no(30)`。牌組 avatar_id 那例原版 Lobby 例外是 `avatar.rb:1475 update_check` 的 ``undefined method `level' for nil``，但三套哪一套會走到是不確定的，撤回。
+
+同名玩家：`players.name` 在資料庫上有 UNIQUE 索引，做不出同名玩家；同名角色（`dupname.sh`，4 個角色改成同名，30 步）三套 0 差異。
+
 重現：`nullsweep.sh TABLE`（`FZ_COLS` 指定欄位；fz0000–fz0009 的資料列該欄設 NULL，seed 841），例如 `FZ_COLS=state ./nullsweep.sh item_inventories`、`FZ_COLS=status ./nullsweep.sh avatar_quest_inventories`、`FZ_COLS=avatar_id ./nullsweep.sh chara_card_decks`（`recheckA.sh`）。
 
 | 欄位 | 命令 | 原版（兩套） | Rust |
 | --- | --- | --- | --- |
 | item_inventories.state | RaidData `cs_avatar_use_item(1)`、`(4)`（fz0000 第 2、23 步） | `sc_error_no(72)` | 無回覆 |
 | avatar_quest_inventories.status | Quest `cs_get_quest(3004, 11)`（fz0006 第 17 步） | `sc_error_no(30)` | 無回覆 |
-| chara_card_decks.avatar_id | fz0007 登入 Lobby | 只有 `nego_cert`、`login_cert` | 照常送 `sc_get_item`、`sc_login_bonus`、`sc_free_duel_count_info`、成就 |
+| ~~chara_card_decks.avatar_id~~（撤回：重跑時第一套原版照常登入、Rust 與第二套原版停在 `login_cert`，是不確定的，見下） | fz0007 登入 Lobby | — | — |
 | card_inventories.chara_card_id | Lobby `cs_avatar_buy_chara_card(3, -1, 10)`（fz0009 第 3 步） | 無回覆 | `sc_error_no(20)` |
 | friend_links.relating_player_id／related_player_id | RaidData 登入，以及 `cs_request_update_inventory`（任何參數，fz0000、fz0001、fz0008） | 登入只有 `nego_cert`、`login_cert`；`cs_request_update_inventory` 無回覆 | 登入多送 `sc_resend_profound_inventory_finish`；每次 `cs_request_update_inventory` 都回 `sc_resend_profound_inventory_finish` |
 

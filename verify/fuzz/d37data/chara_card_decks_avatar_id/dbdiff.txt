@@ -1,0 +1,1 @@
+TOTAL differing rows 0 nondeterministic rows skipped 19

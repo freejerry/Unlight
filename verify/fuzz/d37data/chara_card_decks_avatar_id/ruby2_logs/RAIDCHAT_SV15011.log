@@ -1,0 +1,5 @@
+# Logfile created on 2026-12-08 10:47:20 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:47:25.747633 #23615]  INFO -- : RaidChatServer: Start.
+I, [2026-12-08T10:47:25.756351 #23615]  INFO -- : RaidChatServer Start: ip[localhost] port[15011]
+I, [2026-12-08T10:47:29.461586 #23615]  INFO -- : RaidChatServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:48:25.811996 #23615]  INFO -- : RaidChatServer: [Login Num] 0

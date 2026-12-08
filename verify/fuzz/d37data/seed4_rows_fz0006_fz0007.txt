@@ -1,0 +1,24 @@
+== players (id in (8,9))
+id|name|email|salt|verifier|role|state|game_session|login_at|logout_at|total_time|last_ip|data_ver|penalty|session_key|tutorial|server_type|created_at|updated_at
+8|fz0006|fz0006@x|aad1426810872756|dcd14056750f1501fdf4d4902409cf46f2bcd85c8c59e23d8218f28e4eb6d580|0|0||2026-12-05 09:52:54|2026-12-03 08:13:46.950125|5|127.0.0.1||0|109a20e52eea4e1e4e1d18e399f492f0a5101eb1|0|0|2026-12-03 08:13:41.209754|2026-12-03 08:13:46.950963
+9|fz0007|fz0007@x|16c40a33acd51e66|e6f01864a645067b714e65549fb3d1c9a71e33aeaff3f573919b70e1eb30a932|0|0||2026-12-05 09:52:54|2026-12-03 08:13:52.715418|5|127.0.0.1||0|2c7fd1f3533f4bf5f801278a55326886462aa3d4|0|0|2026-12-03 08:13:46.954157|2026-12-03 08:13:52.716149
+== avatars (player_id in (8,9))
+id|name|player_id|gems|exp|level|energy|energy_max|recovery_interval|current_deck|win|lose|draw|point|free_duel_count|friend_max|part_inventory_max|quest_inventory_max|quest_flag|quest_clear_num|exp_pow|gem_pow|quest_find_pow|quest_point|sale_type|sale_limit_at|favorite_chara_id|floor_count|server_type|last_recovery_at|created_at|updated_at
+8|av0006|8|99999|1362|29|20|20|1800|1|0|0|0|1500|3|10|30|4|0|0|100|100|100|0|0||12|1|0||2026-12-03 08:13:46.736726|2026-12-03 08:13:46.926916
+9|av0007|9|3100|0|1|5|5|1800|1|0|0|0|1500|3|10|30|4|0|0|100|100|100|0|0||4|1|0||2026-12-03 08:13:52.482787|2026-12-03 08:13:52.692319
+== chara_card_decks (avatar_id in (select id from avatars where player_id in (8,9)))
+id|name|avatar_id|kind|level|exp|max_cost|status|created_at|updated_at
+1643|Binder|8|0|1|0|45|0|2026-12-03 08:13:46.737655|2026-12-03 08:13:46.737625
+1644|Deck 1|8|0|1|0|45|0|2026-12-03 08:13:46.742374|2026-12-03 08:13:46.742345
+1645|Deck 2|8|0|1|0|45|0|2026-12-03 08:13:46.745268|2026-12-03 08:13:46.745242
+1646|Deck 3|8|0|1|0|45|0|2026-12-03 08:13:46.747889|2026-12-03 08:13:46.747868
+1647|Binder|9|0|1|0|45|0|2026-12-03 08:13:52.483448|2026-12-03 08:13:52.483427
+1648|Deck 1|9|0|1|0|45|0|2026-12-03 08:13:52.486995|2026-12-03 08:13:52.486974
+1649|Deck 2|9|0|1|0|45|0|2026-12-03 08:13:52.491473|2026-12-03 08:13:52.491446
+1650|Deck 3|9|0|1|0|45|0|2026-12-03 08:13:52.494822|2026-12-03 08:13:52.494782
+== avatar_quest_inventories (avatar_id in (select id from avatars where player_id in (8,9)))
+id|avatar_id|quest_id|status|progress|deck_index|hp0|hp1|hp2|before_avatar_id|find_at|created_at|updated_at
+13|8|887|1|0|1|0|0|0||2026-11-30 00:00:00.000000|2026-12-01 00:00:00.000000|2026-12-01 00:00:00.000000
+14|8|20574|4|0|1|0|0|0||2026-11-30 00:00:00.000000|2026-12-01 00:00:00.000000|2026-12-01 00:00:00.000000
+15|8|20648|0|0|1|0|0|0||2026-11-30 00:00:00.000000|2026-12-01 00:00:00.000000|2026-12-01 00:00:00.000000
+16|8|20752|1|0|1|0|0|0||2026-11-30 00:00:00.000000|2026-12-01 00:00:00.000000|2026-12-01 00:00:00.000000

@@ -1,0 +1,191 @@
+# Logfile created on 2026-12-08 10:45:11 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:17.089413 #22198]  INFO -- : RaidDataServer: Start.
+I, [2026-12-08T10:45:17.090978 #22198]  INFO -- : RaidDataServer Start: ip[localhost] port[13012]
+I, [2026-12-08T10:45:20.919689 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:38.136967 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:39.143749 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:39 +0000
+I, [2026-12-08T10:45:39.396550 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:39 +0000
+I, [2026-12-08T10:45:39.649926 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:39 +0000
+I, [2026-12-08T10:45:39.901866 #22198]  INFO -- : <UID:2>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:45:39.910029 #22198]  INFO -- : <UID:2>RaidServer: [avatar_use_item] use_item_id:12
+I, [2026-12-08T10:45:39.910126 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:39 +0000
+I, [2026-12-08T10:45:40.161880 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:40 +0000
+I, [2026-12-08T10:45:40.413884 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:40 +0000
+I, [2026-12-08T10:45:40.665971 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:40 +0000
+I, [2026-12-08T10:45:40.918526 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:40 +0000
+I, [2026-12-08T10:45:41.174587 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:41 +0000
+I, [2026-12-08T10:45:41.428080 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:41 +0000
+I, [2026-12-08T10:45:41.681853 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:41 +0000
+I, [2026-12-08T10:45:41.934092 #22198]  INFO -- : <UID:2>RaidServer: [cs_give_up_profound] inv_id:2
+I, [2026-12-08T10:45:41.934538 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:41 +0000
+I, [2026-12-08T10:45:42.186550 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_get_profound] hash:(ur7~~ avatar:#<Unlight::Avatar:0x00005646198bb540>
+I, [2026-12-08T10:45:42.187179 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_get_profound] e:101
+I, [2026-12-08T10:45:42.187228 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:42 +0000
+I, [2026-12-08T10:45:42.438804 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_request_profound_hash] prf_id:7
+I, [2026-12-08T10:45:42.439974 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:42 +0000
+I, [2026-12-08T10:45:42.692347 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:42 +0000
+I, [2026-12-08T10:45:42.945151 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:42 +0000
+I, [2026-12-08T10:45:43.196766 #22198]  INFO -- : <UID:2>RaidServer: [cs_give_up_profound] inv_id:4294967295
+I, [2026-12-08T10:45:43.197290 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:43 +0000
+I, [2026-12-08T10:45:43.449373 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:43 +0000
+I, [2026-12-08T10:45:43.701312 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:43 +0000
+I, [2026-12-08T10:45:43.954442 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:43 +0000
+I, [2026-12-08T10:45:44.207233 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_change_profound_config] prf_id:108 type:0 set_defeat_reward:true
+I, [2026-12-08T10:45:44.207739 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:44 +0000
+I, [2026-12-08T10:45:44.460136 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:44 +0000
+I, [2026-12-08T10:45:44.712264 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:44 +0000
+I, [2026-12-08T10:45:44.963441 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_change_profound_config] prf_id:64 type:7 set_defeat_reward:true
+I, [2026-12-08T10:45:44.964350 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:44 +0000
+I, [2026-12-08T10:45:45.215927 #22198]  INFO -- : <UID:2>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:45:45.221329 #22198]  INFO -- : <UID:2>RaidServer: [avatar_use_item] use_item_id:12
+I, [2026-12-08T10:45:45.221374 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:45 +0000
+I, [2026-12-08T10:45:45.473694 #22198]  INFO -- : <UID:2>RaidDataServer: [cs_change_profound_config] prf_id:1184049210 type:4294967295 set_defeat_reward:false
+I, [2026-12-08T10:45:45.474180 #22198]  INFO -- : <UID:2> RaidDataServer : KeepAlive! 2026-12-08 10:45:45 +0000
+I, [2026-12-08T10:45:45.726105 #22198]  INFO -- : <UID:2>RaidDataServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:45:46.590127 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:47.595944 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:47 +0000
+I, [2026-12-08T10:45:47.847415 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_request_profound_hash] prf_id:13
+I, [2026-12-08T10:45:47.848415 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:47 +0000
+I, [2026-12-08T10:45:48.100151 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:48 +0000
+I, [2026-12-08T10:45:48.354978 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:48 +0000
+I, [2026-12-08T10:45:48.607353 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_change_profound_config] prf_id:22 type:9 set_defeat_reward:false
+I, [2026-12-08T10:45:48.608169 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:48 +0000
+I, [2026-12-08T10:45:48.861377 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:48 +0000
+I, [2026-12-08T10:45:49.113679 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_request_profound_hash] prf_id:15
+I, [2026-12-08T10:45:49.114275 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:49 +0000
+I, [2026-12-08T10:45:49.367411 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:49 +0000
+I, [2026-12-08T10:45:49.621415 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:49 +0000
+I, [2026-12-08T10:45:49.874715 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:49 +0000
+I, [2026-12-08T10:45:50.128502 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:50 +0000
+I, [2026-12-08T10:45:50.381418 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:50 +0000
+I, [2026-12-08T10:45:50.632714 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_change_profound_config] prf_id:0 type:2 set_defeat_reward:false
+I, [2026-12-08T10:45:50.633243 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:50 +0000
+I, [2026-12-08T10:45:50.886171 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:50 +0000
+I, [2026-12-08T10:45:51.139465 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:51 +0000
+I, [2026-12-08T10:45:51.390940 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_get_profound] hash:true avatar:#<Unlight::Avatar:0x00005646197dab30>
+I, [2026-12-08T10:45:51.391503 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_get_profound] e:101
+I, [2026-12-08T10:45:51.391569 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:51 +0000
+I, [2026-12-08T10:45:51.646068 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:51 +0000
+I, [2026-12-08T10:45:51.899577 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:51 +0000
+I, [2026-12-08T10:45:52.150744 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_request_profound_hash] prf_id:55
+I, [2026-12-08T10:45:52.151163 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:52 +0000
+I, [2026-12-08T10:45:52.403996 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:52 +0000
+I, [2026-12-08T10:45:52.656647 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:52 +0000
+I, [2026-12-08T10:45:52.908552 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:52 +0000
+I, [2026-12-08T10:45:53.159974 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_request_profound_hash] prf_id:256
+I, [2026-12-08T10:45:53.160608 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:53 +0000
+I, [2026-12-08T10:45:53.413013 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:53 +0000
+I, [2026-12-08T10:45:53.665138 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:53 +0000
+I, [2026-12-08T10:45:53.917902 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_get_profound] hash:a avatar:#<Unlight::Avatar:0x00005646197dab30>
+I, [2026-12-08T10:45:53.918583 #22198]  INFO -- : <UID:3>RaidDataServer: [cs_get_profound] e:101
+I, [2026-12-08T10:45:53.918756 #22198]  INFO -- : <UID:3> RaidDataServer : KeepAlive! 2026-12-08 10:45:53 +0000
+I, [2026-12-08T10:45:54.170187 #22198]  INFO -- : <UID:3>RaidDataServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:03.447603 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:04.451761 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:04 +0000
+I, [2026-12-08T10:46:04.704468 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:04 +0000
+I, [2026-12-08T10:46:04.955608 #22198]  INFO -- : <UID:5>RaidDataServer: [cs_request_profound_hash] prf_id:51
+I, [2026-12-08T10:46:04.956506 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:04 +0000
+I, [2026-12-08T10:46:05.210372 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:05 +0000
+I, [2026-12-08T10:46:05.463488 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:05 +0000
+I, [2026-12-08T10:46:05.715068 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:05 +0000
+I, [2026-12-08T10:46:05.966411 #22198]  INFO -- : <UID:5>RaidDataServer: [cs_change_profound_config] prf_id:49 type:5 set_defeat_reward:true
+I, [2026-12-08T10:46:05.966841 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:05 +0000
+I, [2026-12-08T10:46:06.217923 #22198]  INFO -- : <UID:5>RaidServer: [cs_give_up_profound] inv_id:4294967295
+I, [2026-12-08T10:46:06.218321 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:06 +0000
+I, [2026-12-08T10:46:06.470001 #22198]  INFO -- : <UID:5>RaidServer: [cs_give_up_profound] inv_id:4
+I, [2026-12-08T10:46:06.470492 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:06 +0000
+I, [2026-12-08T10:46:06.722191 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:06 +0000
+I, [2026-12-08T10:46:06.975503 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:06 +0000
+I, [2026-12-08T10:46:07.229141 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:07 +0000
+I, [2026-12-08T10:46:07.480605 #22198]  INFO -- : <UID:5>RaidDataServer: [cs_change_profound_config] prf_id:31 type:0 set_defeat_reward:true
+I, [2026-12-08T10:46:07.481122 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:07 +0000
+I, [2026-12-08T10:46:07.735024 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:07 +0000
+I, [2026-12-08T10:46:07.986953 #22198]  INFO -- : <UID:5>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:07.988358 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:07 +0000
+I, [2026-12-08T10:46:08.243625 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:08 +0000
+I, [2026-12-08T10:46:08.496722 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:08 +0000
+I, [2026-12-08T10:46:08.747978 #22198]  INFO -- : <UID:5>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:08.748774 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:08 +0000
+I, [2026-12-08T10:46:09.001323 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:09 +0000
+I, [2026-12-08T10:46:09.253305 #22198]  INFO -- : <UID:5>RaidDataServer: [cs_request_profound_hash] prf_id:135
+I, [2026-12-08T10:46:09.253963 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:09 +0000
+I, [2026-12-08T10:46:09.506364 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:09 +0000
+I, [2026-12-08T10:46:09.758203 #22198]  INFO -- : <UID:5>RaidServer: [cs_give_up_profound] inv_id:5
+I, [2026-12-08T10:46:09.758832 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:09 +0000
+I, [2026-12-08T10:46:10.010367 #22198]  INFO -- : <UID:5>RaidDataServer: [cs_request_profound_hash] prf_id:145
+I, [2026-12-08T10:46:10.011003 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:10 +0000
+I, [2026-12-08T10:46:10.262775 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:10 +0000
+I, [2026-12-08T10:46:10.514903 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:10 +0000
+I, [2026-12-08T10:46:10.766859 #22198]  INFO -- : <UID:5> RaidDataServer : KeepAlive! 2026-12-08 10:46:10 +0000
+I, [2026-12-08T10:46:11.018690 #22198]  INFO -- : <UID:5>RaidDataServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:17.097259 #22198]  INFO -- : RaidDataServer: [Login Num] 0
+I, [2026-12-08T10:46:20.305464 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:21.309986 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:21 +0000
+I, [2026-12-08T10:46:21.561989 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:21 +0000
+I, [2026-12-08T10:46:21.816142 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:21 +0000
+I, [2026-12-08T10:46:22.068609 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:22 +0000
+I, [2026-12-08T10:46:22.320785 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:22 +0000
+I, [2026-12-08T10:46:22.576456 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:22 +0000
+I, [2026-12-08T10:46:22.831108 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:22 +0000
+I, [2026-12-08T10:46:23.086417 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:23 +0000
+I, [2026-12-08T10:46:23.338910 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:23 +0000
+I, [2026-12-08T10:46:23.590628 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:23 +0000
+I, [2026-12-08T10:46:23.841941 #22198]  INFO -- : <UID:7>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:23.842999 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:23 +0000
+I, [2026-12-08T10:46:24.096478 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:24 +0000
+I, [2026-12-08T10:46:24.350340 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:24 +0000
+I, [2026-12-08T10:46:24.602194 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:24 +0000
+I, [2026-12-08T10:46:24.855048 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:24 +0000
+I, [2026-12-08T10:46:25.107405 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:25 +0000
+I, [2026-12-08T10:46:25.360417 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:25 +0000
+I, [2026-12-08T10:46:25.611966 #22198]  INFO -- : <UID:7>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:25.612919 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:25 +0000
+I, [2026-12-08T10:46:25.865049 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:25 +0000
+I, [2026-12-08T10:46:26.117299 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:26 +0000
+I, [2026-12-08T10:46:26.369130 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:26 +0000
+I, [2026-12-08T10:46:26.621411 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:26 +0000
+I, [2026-12-08T10:46:26.874182 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:26 +0000
+I, [2026-12-08T10:46:27.126757 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:27 +0000
+I, [2026-12-08T10:46:27.378764 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:27 +0000
+I, [2026-12-08T10:46:27.630774 #22198]  INFO -- : <UID:7> RaidDataServer : KeepAlive! 2026-12-08 10:46:27 +0000
+I, [2026-12-08T10:46:27.882032 #22198]  INFO -- : <UID:7>RaidDataServer: [LogOut] 127.0.0.1
+I, [2026-12-08T10:46:46.934643 #22198]  INFO -- : RaidDataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:47.942828 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:47 +0000
+I, [2026-12-08T10:46:48.194807 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:48 +0000
+I, [2026-12-08T10:46:48.447380 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:48 +0000
+I, [2026-12-08T10:46:48.698607 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_change_profound_config] prf_id:6 type:2 set_defeat_reward:true
+I, [2026-12-08T10:46:48.699230 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:48 +0000
+I, [2026-12-08T10:46:48.956254 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:48 +0000
+I, [2026-12-08T10:46:49.208698 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:49 +0000
+I, [2026-12-08T10:46:49.460512 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_get_profound] hash:日本語テスト avatar:#<Unlight::Avatar:0x00005646195e9330>
+I, [2026-12-08T10:46:49.461477 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_get_profound] e:101
+I, [2026-12-08T10:46:49.461562 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:49 +0000
+I, [2026-12-08T10:46:49.713252 #22198]  INFO -- : <UID:10>RaidServer: [cs_give_up_profound] inv_id:255
+I, [2026-12-08T10:46:49.713932 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:49 +0000
+I, [2026-12-08T10:46:49.965761 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_request_profound_hash] prf_id:81
+I, [2026-12-08T10:46:49.966313 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:49 +0000
+I, [2026-12-08T10:46:50.218147 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_request_profound_hash] prf_id:3466119632
+I, [2026-12-08T10:46:50.218621 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:50 +0000
+I, [2026-12-08T10:46:50.471365 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:50 +0000
+I, [2026-12-08T10:46:50.722760 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_get_profound] hash:1_2 avatar:#<Unlight::Avatar:0x00005646195e9330>
+I, [2026-12-08T10:46:50.723414 #22198]  INFO -- : <UID:10>RaidDataServer: [cs_get_profound] e:101
+I, [2026-12-08T10:46:50.723487 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:50 +0000
+I, [2026-12-08T10:46:50.977424 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:50 +0000
+I, [2026-12-08T10:46:51.229679 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:51 +0000
+I, [2026-12-08T10:46:51.480792 #22198]  INFO -- : <UID:10>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:51.481894 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:51 +0000
+I, [2026-12-08T10:46:51.734309 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:51 +0000
+I, [2026-12-08T10:46:51.987356 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:51 +0000
+I, [2026-12-08T10:46:52.240873 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:52 +0000
+I, [2026-12-08T10:46:52.492563 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:52 +0000
+I, [2026-12-08T10:46:52.745490 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:52 +0000
+I, [2026-12-08T10:46:52.996704 #22198]  INFO -- : <UID:10>RaidServer: [cs_give_up_profound] inv_id:6
+I, [2026-12-08T10:46:52.997254 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:52 +0000
+I, [2026-12-08T10:46:53.250267 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:53 +0000
+I, [2026-12-08T10:46:53.503138 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:53 +0000
+I, [2026-12-08T10:46:53.754929 #22198]  INFO -- : <UID:10>RaidServer: [cs_avatar_use_item]
+I, [2026-12-08T10:46:53.755749 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:53 +0000
+I, [2026-12-08T10:46:54.007541 #22198]  INFO -- : <UID:10>RaidServer: [cs_give_up_profound] inv_id:4294967294
+I, [2026-12-08T10:46:54.008250 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:54 +0000
+I, [2026-12-08T10:46:54.262516 #22198]  INFO -- : <UID:10> RaidDataServer : KeepAlive! 2026-12-08 10:46:54 +0000
+I, [2026-12-08T10:46:54.513775 #22198]  INFO -- : <UID:10>RaidDataServer: [LogOut] 127.0.0.1

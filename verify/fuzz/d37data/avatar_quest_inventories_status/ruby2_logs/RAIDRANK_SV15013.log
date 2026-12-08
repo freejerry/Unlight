@@ -1,0 +1,5 @@
+# Logfile created on 2026-12-08 10:45:22 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:28.180950 #22345]  INFO -- : RaidRankServer: Start.
+I, [2026-12-08T10:45:28.181522 #22345]  INFO -- : RaidRankServer Start: ip[localhost] port[15013]
+I, [2026-12-08T10:45:32.190802 #22345]  INFO -- : RaidRankServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:28.219589 #22345]  INFO -- : RaidRankServer: [Login Num] 0

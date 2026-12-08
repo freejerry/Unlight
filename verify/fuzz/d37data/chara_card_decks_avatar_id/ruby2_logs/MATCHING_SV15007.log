@@ -1,0 +1,20 @@
+# Logfile created on 2026-12-08 10:47:20 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:47:25.873289 #23611]  INFO -- : MatchServer: Start.
+I, [2026-12-08T10:47:25.930523 #23611]  INFO -- : MatchServer Start: port[15007]
+I, [2026-12-08T10:47:29.451860 #23611]  INFO -- : MatchServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:47:29.451973 #23611]  INFO -- : MatchServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:47:31.931782 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:47:37.934017 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:47:43.936284 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:47:49.938547 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:47:55.941972 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:01.943212 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:07.945449 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:13.947706 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:19.949418 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:25.949638 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:31.950692 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:37.951959 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:43.953838 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:49.956134 #23611]  INFO -- : MatchServer: [Login Num] 0
+I, [2026-12-08T10:48:55.956392 #23611]  INFO -- : MatchServer: [Login Num] 0

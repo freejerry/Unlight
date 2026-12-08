@@ -1,0 +1,6 @@
+# Logfile created on 2026-12-08 10:45:22 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:28.053128 #22336]  INFO -- : DataServer: Start.
+I, [2026-12-08T10:45:28.055585 #22336]  INFO -- : DataServer Start: port[15003]
+I, [2026-12-08T10:45:28.619500 #22336]  INFO -- : DataServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:28.619597 #22336]  INFO -- : DataServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:28.108800 #22336]  INFO -- : DataServer: [Login Num] 0

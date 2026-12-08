@@ -1,0 +1,5 @@
+# Logfile created on 2026-12-08 10:47:20 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:47:25.603072 #23610]  INFO -- : ChatServer: Start.
+I, [2026-12-08T10:47:25.603772 #23610]  INFO -- : ChatServer Start: ip[localhost] port[15006]
+I, [2026-12-08T10:47:29.449266 #23610]  INFO -- : ChatServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:48:25.660133 #23610]  INFO -- : ChatServer: [Login Num] 0

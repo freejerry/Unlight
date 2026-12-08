@@ -1,0 +1,87 @@
+# Logfile created on 2026-12-08 10:45:22 +0000 by logger.rb/v1.4.2
+I, [2026-12-08T10:45:28.421058 #22334]  INFO -- : AuthServer: Start.
+I, [2026-12-08T10:45:28.422328 #22334]  INFO -- : AuthServer Start: ip[localhost] port[15001]
+I, [2026-12-08T10:45:28.604975 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:28.605083 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:45:37.326331 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:37.326458 #22334]  INFO -- : AuthServer: [auth_start] fz0000 ,b1721f415de7cfafcfb1fce1bd5338e6328cf8e8d1239ba75f5ef8d7497fcb1f ,0
+I, [2026-12-08T10:45:37.329891 #22334]  INFO -- : AuthServer: [auth_return] c735df5ef7697fb9,76ed35d473d4660173a5e6c4675eb39159339cd0718e989332681ae131084947
+I, [2026-12-08T10:45:37.731530 #22334]  INFO -- : AuthServer: [auth_cert] fz0000
+I, [2026-12-08T10:45:37.731722 #22334]  INFO -- : Player: Login id:2
+I, [2026-12-08T10:45:45.777087 #22334]  INFO -- : Player: Logout id:2
+I, [2026-12-08T10:45:45.780473 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:45:45.780489 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:45:45.780605 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:45.780715 #22334]  INFO -- : AuthServer: [auth_start] fz0001 ,edde73f79c25f2f11b01b9e1f8a6ddb60885ad179a7e993ab8ab10d0b36d60a8 ,0
+I, [2026-12-08T10:45:45.784636 #22334]  INFO -- : AuthServer: [auth_return] f149f542e935b870,b6dba9540bb47c9f01acaa5d282f0752e2387eb57dd0c658b09046157c8a8332
+I, [2026-12-08T10:45:46.185924 #22334]  INFO -- : AuthServer: [auth_cert] fz0001
+I, [2026-12-08T10:45:46.186113 #22334]  INFO -- : Player: Login id:3
+I, [2026-12-08T10:45:54.221261 #22334]  INFO -- : Player: Logout id:3
+I, [2026-12-08T10:45:54.223948 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:45:54.223962 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:45:54.224114 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:45:54.224173 #22334]  INFO -- : AuthServer: [auth_start] fz0002 ,b73363fce0230f563e6b2b31b193baf2460b37f4ab6c9798cc42d7afb40851fb ,0
+I, [2026-12-08T10:45:54.226602 #22334]  INFO -- : AuthServer: [auth_return] c438183619322fed,2d88e997e07d1648687e5ef16f04ba206eebb1da30f5da157cf30590f269924b
+I, [2026-12-08T10:45:54.627874 #22334]  INFO -- : AuthServer: [auth_cert] fz0002
+I, [2026-12-08T10:45:54.628032 #22334]  INFO -- : Player: Login id:4
+I, [2026-12-08T10:46:02.637643 #22334]  INFO -- : Player: Logout id:4
+I, [2026-12-08T10:46:02.640121 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:02.640129 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:02.640204 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:02.640248 #22334]  INFO -- : AuthServer: [auth_start] fz0003 ,3be8b9d7794555dc849ce5c3fe9c45cbb5517acd151939ddc291f4aa09369bb1 ,0
+I, [2026-12-08T10:46:02.643008 #22334]  INFO -- : AuthServer: [auth_return] c9ed0248fc9799a7,970379b2c9e87f351d08c5637be6e6daa0e1fdc9c70c76066b9fa3a9c62d2d66
+I, [2026-12-08T10:46:03.044222 #22334]  INFO -- : AuthServer: [auth_cert] fz0003
+I, [2026-12-08T10:46:03.044358 #22334]  INFO -- : Player: Login id:5
+I, [2026-12-08T10:46:11.069495 #22334]  INFO -- : Player: Logout id:5
+I, [2026-12-08T10:46:11.072093 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:11.072106 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:11.072230 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:11.072290 #22334]  INFO -- : AuthServer: [auth_start] fz0004 ,9f85ca03559729b70ab7d85960632a013f64b669122f92acad74e3bcda2913d6 ,0
+I, [2026-12-08T10:46:11.074735 #22334]  INFO -- : AuthServer: [auth_return] 9da618fd7bf78a4d,110ece95240742fd16860ce08d666afdc8f54fee6ec2a57d90fb2ad9c97fff0aa
+I, [2026-12-08T10:46:11.476691 #22334]  INFO -- : AuthServer: [auth_cert] fz0004
+I, [2026-12-08T10:46:11.476886 #22334]  INFO -- : Player: Login id:6
+I, [2026-12-08T10:46:19.495951 #22334]  INFO -- : Player: Logout id:6
+I, [2026-12-08T10:46:19.497898 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:19.497908 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:19.498000 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:19.498050 #22334]  INFO -- : AuthServer: [auth_start] fz0005 ,5fb792f8b6cafd89a6225bf5191da79d9403b765d2e5300c09c4511e60bf2b3c ,0
+I, [2026-12-08T10:46:19.500026 #22334]  INFO -- : AuthServer: [auth_return] 1d4a2b12b6a20bb0,3ba6b253cde97651f96909a7f93dee48d29536342bf4db7ffa5d82d496c56ec1
+I, [2026-12-08T10:46:19.901314 #22334]  INFO -- : AuthServer: [auth_cert] fz0005
+I, [2026-12-08T10:46:19.901453 #22334]  INFO -- : Player: Login id:7
+I, [2026-12-08T10:46:27.932892 #22334]  INFO -- : Player: Logout id:7
+I, [2026-12-08T10:46:27.935048 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:27.935057 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:27.935172 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:27.935259 #22334]  INFO -- : AuthServer: [auth_start] fz0006 ,4b0d222c1c7d09704f29f8538982f321f9c24d5e6e668fc16f67d53c0582cbf8 ,0
+I, [2026-12-08T10:46:27.938589 #22334]  INFO -- : AuthServer: [auth_return] aad1426810872756,6a9dbaa166e7e30906d0c33570624c6a74c7a7e42c8c883bf2c1f44f32c83615
+I, [2026-12-08T10:46:28.339777 #22334]  INFO -- : AuthServer: [auth_cert] fz0006
+I, [2026-12-08T10:46:28.339968 #22334]  INFO -- : Player: Login id:8
+I, [2026-12-08T10:46:28.422672 #22334]  INFO -- : <UID:8>AuthServer: [keep alive go]
+I, [2026-12-08T10:46:28.422780 #22334]  INFO -- : AuthServer: [Login Num] 1
+I, [2026-12-08T10:46:36.885175 #22334]  INFO -- : Player: Logout id:8
+I, [2026-12-08T10:46:36.888113 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:36.888123 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:36.888219 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:36.888272 #22334]  INFO -- : AuthServer: [auth_start] fz0007 ,b970796625e8cab3998f5321c2235e943a80fa8fde1814137dfa22f33553bb3e ,0
+I, [2026-12-08T10:46:36.891921 #22334]  INFO -- : AuthServer: [auth_return] 16c40a33acd51e66,e340e52320d1b4eaeaaf5d7f0bb0636725c39d968beee3861c8bcbdf3dfb0611
+I, [2026-12-08T10:46:37.293135 #22334]  INFO -- : AuthServer: [auth_cert] fz0007
+I, [2026-12-08T10:46:37.293328 #22334]  INFO -- : Player: Login id:9
+I, [2026-12-08T10:46:46.123819 #22334]  INFO -- : Player: Logout id:9
+I, [2026-12-08T10:46:46.126960 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:46.126971 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:46.127129 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:46.127189 #22334]  INFO -- : AuthServer: [auth_start] fz0008 ,f7cb768c9e32a03af80c3e04c46f538f996f7696fc97d347130b6b173243e529 ,0
+I, [2026-12-08T10:46:46.129462 #22334]  INFO -- : AuthServer: [auth_return] 8e725d57d30aad4b,261ac35c4735f7341af6d53e756e696cfad69592af37ee31c2a0a977f7b8e2fb
+I, [2026-12-08T10:46:46.531063 #22334]  INFO -- : AuthServer: [auth_cert] fz0008
+I, [2026-12-08T10:46:46.531239 #22334]  INFO -- : Player: Login id:10
+I, [2026-12-08T10:46:54.564638 #22334]  INFO -- : Player: Logout id:10
+I, [2026-12-08T10:46:54.567064 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:46:54.567073 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
+I, [2026-12-08T10:46:54.567156 #22334]  INFO -- : AuthServer: [Connected IP:] 127.0.0.1
+I, [2026-12-08T10:46:54.567225 #22334]  INFO -- : AuthServer: [auth_start] fz0009 ,5169e69d45236dfc52c67db946f50c1ea473e26514537e65881957df7f111d65 ,0
+I, [2026-12-08T10:46:54.569288 #22334]  INFO -- : AuthServer: [auth_return] 5af0f3e0d9a54a0d,922cb1078a78e6505b7f7bc88dc8496c2d7a0bc8f6c16d04062447a7775b208f
+I, [2026-12-08T10:46:54.970588 #22334]  INFO -- : AuthServer: [auth_cert] fz0009
+I, [2026-12-08T10:46:54.970753 #22334]  INFO -- : Player: Login id:11
+I, [2026-12-08T10:47:03.303302 #22334]  INFO -- : Player: Logout id:11
+I, [2026-12-08T10:47:03.305598 #22334]  INFO -- : AuthServer: [online num] 0
+I, [2026-12-08T10:47:03.305631 #22334]  INFO -- : AuthServer: Connection unbind >> 127.0.0.1
