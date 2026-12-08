@@ -72,7 +72,9 @@ impl WatchDuel {
     async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
         // Ruby stores the Array of `{:func=>.., :args=>..}` Hashes with Marshal.
         let v = Value::Array(self.act_command.clone());
-        let size = crate::db::marshal::json_size(&v);
+        // `DUEL_NAME_PL` / `DUEL_NAME_FOE` (duel_message args) are one String
+        // object each, which Marshal writes once and then links.
+        let size = crate::db::marshal::json_size_shared(&v, &[crate::duel_ctrl::DUEL_NAME_PL, crate::duel_ctrl::DUEL_NAME_FOE]);
         cache::set_sized(pool, &format!("watch_duel_command:{}", self.key), &v, COMMAND_CACHE_TIME, size).await
     }
 

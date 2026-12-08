@@ -31,6 +31,9 @@ struct W {
     flonums: HashMap<u64, usize>,
     /// The shared "UTC" zone string of UTC Times.
     utc_zone: Option<usize>,
+    /// Strings that stand for one Ruby String object (a constant): written
+    /// once, then linked (index once written).
+    shared: HashMap<String, Option<usize>>,
 }
 
 /// `w_long`: the byte length of Marshal's integer encoding.
@@ -248,7 +251,15 @@ impl W {
                     None => self.float(n.as_f64().unwrap_or(0.0)),
                 },
             },
-            J::String(t) => self.string(&unlight_protocol::rawstr::decode(t.as_bytes())),
+            J::String(t) => match self.shared.get(t.as_str()).copied() {
+                Some(Some(i)) => self.link(i),
+                Some(None) => {
+                    let i = self.objs;
+                    self.string(&unlight_protocol::rawstr::decode(t.as_bytes()));
+                    self.shared.insert(t.clone(), Some(i));
+                }
+                None => self.string(&unlight_protocol::rawstr::decode(t.as_bytes())),
+            },
             J::Array(a) => {
                 self.remember();
                 self.len += 1;
@@ -273,6 +284,17 @@ impl W {
 /// `Marshal.dump` of the Ruby value a cached JSON value stands for (see `W::json`).
 pub fn json_size(v: &serde_json::Value) -> usize {
     let mut w = W { len: 2, ..W::default() };
+    w.json(v);
+    w.len
+}
+
+/// `json_size` where each String equal to one of `shared` is the same Ruby
+/// object everywhere in the value (a constant such as `DUEL_NAME_PL`).
+pub fn json_size_shared(v: &serde_json::Value, shared: &[&str]) -> usize {
+    let mut w = W { len: 2, ..W::default() };
+    for s in shared {
+        w.shared.insert(s.to_string(), None);
+    }
     w.json(v);
     w.len
 }
@@ -396,6 +418,18 @@ mod tests {
         row.push(("created_at".into(), MVal::Time { nsec: 0 }));
         row.push(("updated_at".into(), MVal::Time { nsec: 0 }));
         assert_eq!(model_array_size("Unlight::ProfoundInventory", &[row]), 311);
+    }
+
+    #[test]
+    fn shared_constant_strings() {
+        // Ruby 2.7.8: `Marshal.dump(v).bytesize` with `a`/`b` one object each.
+        let v = serde_json::json!([
+            {"func": "plEntrant_duel_message_event_handler", "args": [1, "あなた"]},
+            {"func": "foeEntrant_duel_message_event_handler", "args": [3, "相手"]},
+            {"func": "x", "args": [2, 5, "あなた"]},
+            {"func": "duel_determine_move_phase_handler", "args": [[1, "x"], [true, 3, "1,2", "0,1", "", "", -2, 1.5, false, false], [5, 1]]}
+        ]);
+        assert_eq!(super::json_size_shared(&v, &["あなた", "相手"]), 285);
     }
 
     /// `Marshal.dump(JSON.parse(s, symbolize_names: true)).bytesize` in Ruby 2.7.8.

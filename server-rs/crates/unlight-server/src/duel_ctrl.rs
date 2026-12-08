@@ -1090,7 +1090,13 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             args.push(val(at(&ret, no + 2)));
             args.push(val(at(&ret, foe + 2)));
             args.extend(t[4..].iter().cloned());
-            let move_args = jvals(&args);
+            // Ruby records `ret[@no+2]` / `ret[@foe+2]` themselves (negative
+            // when moving forward, a Float for a Float move point), not as packed.
+            let mut move_args = jvals(&args);
+            if let J::Array(m) = &mut move_args {
+                m[6] = jv(w, at(&ret, no + 2));
+                m[7] = jv(w, at(&ret, foe + 2));
+            }
             let c = ctrl(w);
             c.send("sc_duel_determine_move_phase", args);
             c.message(DUEL_MSGDLG_DISTANCE, &[dist.to_string()]);
