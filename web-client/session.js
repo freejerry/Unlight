@@ -598,6 +598,7 @@ class SessionSocket {
   #fault = null;
   #cleanPeerClose = false;
   #expireCommand = null;
+  #expireReason = null;
   #onStartupFailure;
   #onPushedReply;
 
@@ -665,8 +666,10 @@ class SessionSocket {
     }
   }
 
-  expireOn(command) {
+  /** A pushed `command` ends the session; `reasonOf(reply)` names the reason, or null to ignore that reply. */
+  expireOn(command, reasonOf = () => 'expired') {
     this.#expireCommand = command;
+    this.#expireReason = reasonOf;
   }
 
   observe(commands, receive, accepts) {
@@ -735,7 +738,8 @@ class SessionSocket {
         } else if (observer?.commands.includes(reply.command) && (!observer.accepts || observer.accepts(readReply(body)))) {
           observer.receive(reply);
         } else if (reply.command === this.#expireCommand) {
-          this.#fail(new SessionError('network'), 'expired');
+          const reason = this.#expireReason(reply);
+          if (reason) this.#fail(new SessionError('network'), reason);
         } else if (!this.#onPushedReply?.(reply) && waiter && !waiter.allowOther && !waiter.skip?.includes(reply.command)) {
           throw new SessionError('protocol');
         }
@@ -12486,7 +12490,13 @@ export async function startSession(username, password, { signal, onAuthSent, onA
       throw new SessionError('protocol');
     }
     sessionKeyBytes = Uint8Array.from(sessionKey.match(/../g), (pair) => Number.parseInt(pair, 16));
-    auth.expireOn(8);
+    // AuthServer.scErrorNo after login: 7 (ERROR_DOUBLE_LOGIN, another login pushed this one out) shuts every
+    // server and shows the reload alert; 8 (ERROR_LOCK_ACOUNT) closes Auth with an Error alert; other codes only log.
+    auth.expireOn(8, (reply) => {
+      const code = reply.int();
+      reply.done();
+      return code === 7 ? 'double-login' : code === 8 ? 'locked' : null;
+    });
     startupSignal.throwIfAborted();
     auth.assertOpen();
     if (typeof onAuthenticated === 'function') {

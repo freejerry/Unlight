@@ -589,7 +589,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) {
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) {
   --alert-height: 100px;
   inline-size: max-content;
   min-inline-size: 174px;
@@ -599,7 +599,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-title { padding-block-start: 3px; }
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) #login-alert-title { padding-block-start: 3px; }
 #login-alert[data-kind="registration-success"] #login-alert-title {
   padding-block-start: 2px;
   color: #000;
@@ -609,7 +609,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) .login-alert-body {
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) .login-alert-body {
   box-sizing: border-box;
   min-block-size: calc(var(--alert-height) - 48px);
   grid-template-rows: 1fr 22px;
@@ -624,7 +624,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-message {
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) #login-alert-message {
   inline-size: max-content;
   max-inline-size: 354px;
   text-align: left;
@@ -633,7 +633,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-ok {
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) #login-alert-ok {
   inline-size: 64px;
   padding: 1px 5px;
   border-width: 2px;
@@ -641,13 +641,13 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
     [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
     [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-ok:focus {
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"]) #login-alert-ok:focus {
   border-color: #650000 #640000 #4d0000;
   outline: none;
 }
 /* Alerter.showWithSize(…, 150) for a rejected registration and (…, 110) for the idle warnings. */
 #login-alert[data-kind="registration-error"] { --alert-height: 150px; }
-#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) { --alert-height: 110px; }
+#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind="double-login"]) { --alert-height: 110px; }
 
 /* Compact Flex alerts: Flash stretches one plate; the user asked for the proper nine-slice (2026-12-02). */
 

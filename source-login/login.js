@@ -23,6 +23,7 @@ import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 import { stageRect } from './stage-zoom.js';
+import { ERROR_STRINGS } from './error-strings.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -197,6 +198,31 @@ function checkDuelOperation(session) {
     openAlert('no-operation-warning', '警告', NO_OPERATION_WARNING);
     loginAlertOK.focus({ preventScroll: true });
   }
+}
+
+// AuthServer._TRANS_DOUBLE, CONFIG::LOCALE_TCN.
+const DOUBLE_LOGIN = '您重覆登入了。無法使用另一瀏覽器或是從其他電腦登入';
+
+/**
+ * AuthServer.scErrorNo(7): another login pushed this one out. Flash exits every server and calls
+ * Alerter.showWithSize(_TRANS_DOUBLE, 'Error', 4, null, Alerter.reloadWindow, 110) over the current view. When an
+ * alert is already up, Alerter shows nothing new but keeps reloadWindow as the close handler of the one showing.
+ */
+function showDoubleLogin() {
+  const reloadOnClose = () => {
+    loginAlert.addEventListener('close', function reload() {
+      if (loginAlert.open) return;
+      loginAlert.removeEventListener('close', reload);
+      window.location.reload();
+    });
+  };
+  if (loginAlert.open || friendConfirm.open) {
+    reloadOnClose();
+    return;
+  }
+  openAlert('double-login', 'Error', DOUBLE_LOGIN);
+  loginAlertOK.focus({ preventScroll: true });
+  reloadOnClose();
 }
 
 function showError(kind, message, field, alertKind = 'error') {
@@ -477,8 +503,9 @@ function returnToTitle(session, reason, focus = true) {
   showStatus('idle');
   if (reason && reason !== 'closed') {
     resetConnectedTitleState();
-    const kind = reason === 'expired' ? 'expired' : 'network';
-    showError(kind, failureMessages[kind], username);
+    // AuthServer.scErrorNo(8) after login: an Error alert with Const.ERROR_STR[8] (Ruby only sends it before login).
+    const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
+    showError(kind, kind === 'locked' ? ERROR_STRINGS[8] : failureMessages[kind], username);
   } else if (focus) {
     username.focus({ preventScroll: true });
   }
@@ -1139,7 +1166,15 @@ form.addEventListener('submit', async event => {
         loginAlertOK.focus({ preventScroll: true });
       }, () => {});
     }, { signal: helpScope.signal });
-    void session.closed.then(reason => returnToTitle(session, reason), () => returnToTitle(session, 'network'));
+    void session.closed.then(reason => {
+      if (reason !== 'double-login') {
+        returnToTitle(session, reason);
+      } else if (activeSession === session) {
+        // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
+        activeSession = null;
+        showDoubleLogin();
+      }
+    }, () => returnToTitle(session, 'network'));
     // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
     const idleWatch = setInterval(() => {
       if (activeSession !== session) clearInterval(idleWatch);
