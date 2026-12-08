@@ -2064,17 +2064,20 @@ impl Achievements {
             Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
             Lit::Arr(a) if a.is_empty() => "(1 = 0)".to_string(),
             Lit::Arr(a) => {
+                // `level IN (e, ...)`: each element is its literal (`[[2]]` is `((2))`).
                 for e in a {
-                    match e {
-                        Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
-                        Lit::Arr(_) => anyhow::bail!("SQLite3::SQLException: row value misused"),
-                        other => binds.push(other.sql_literal()),
+                    match e.sql_literal() {
+                        IntBind::Err(m) => anyhow::bail!(m),
+                        b => binds.push(b),
                     }
                 }
                 format!("level IN ({})", vec!["?"; a.len()].join(", "))
             }
             other => {
-                binds.push(other.sql_literal());
+                match other.sql_literal() {
+                    IntBind::Err(m) => anyhow::bail!(m),
+                    b => binds.push(b),
+                }
                 "level = ?".to_string()
             }
         };
@@ -2087,6 +2090,7 @@ impl Achievements {
                 IntBind::Int(i) => q.bind(i),
                 IntBind::Text(t) => q.bind(t),
                 IntBind::Null => q.bind(None::<i64>),
+                IntBind::Err(m) => anyhow::bail!(m),
             };
         }
         let own = q.bind(cid).fetch_optional(&self.pool).await?;
@@ -2298,6 +2302,15 @@ impl Achievements {
         if matches!(v, Lit::Nil) {
             return Ok(None);
         }
+        // The caching plugin's `cache_key`: `pk.is_a?(Array) ? pk.all? : pk`.
+        let falsy = |x: &Lit| matches!(x, Lit::Nil | Lit::Bool(false));
+        match v {
+            Lit::Bool(false) => anyhow::bail!("no primary key for this record"),
+            Lit::Arr(a) if a.iter().any(falsy) => anyhow::bail!("no primary key for this record"),
+            // `[]`: the plugin's lookup finds nothing.
+            Lit::Arr(a) if a.is_empty() => return Ok(None),
+            _ => {}
+        }
         let mut v = v;
         while let Lit::Arr(a) = v {
             match a.len() {
@@ -2310,7 +2323,15 @@ impl Achievements {
             Lit::Nil => return Ok(None),
             Lit::Int(i) => *i,
             Lit::Bool(b) => *b as i64,
-            Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
+            // `id = `s``: a column of the row itself.
+            Lit::Sym(s) => {
+                let r: Option<(i64,)> =
+                    sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = `{}` LIMIT 1", s.replace('`', "``")))
+                        .fetch_optional(&self.pool)
+                        .await?;
+                let Some((id,)) = r else { return Ok(None) };
+                id
+            }
             Lit::Str(s) => {
                 let r: Option<(i64,)> = sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ? LIMIT 1"))
                     .bind(s.clone())
@@ -2329,6 +2350,18 @@ impl Achievements {
         anyhow::anyhow!("no implicit conversion of {} into Integer", v.type_name())
     }
 
+    /// The `*_get_event` of a non-Integer id: a listened handler raises in its `pack`, and the
+    /// event stays in the context chain (unless the chain skips its handler).
+    fn fire_pack_error(&mut self, name: &'static str, v: &Lit) -> anyhow::Result<()> {
+        if self.no_event || !self.chain.server.listens(name) {
+            return Ok(());
+        }
+        match self.chain.fire(name, true) {
+            Err(_) => Err(Self::pack_error(v)),
+            Ok(_) => Ok(()),
+        }
+    }
+
     /// `get_chara_card(card_id)` for a scenario value.
     pub async fn get_chara_card_lit(&mut self, id: &Lit) -> anyhow::Result<()> {
         if let Lit::Int(i) = id {
@@ -2342,7 +2375,7 @@ impl Achievements {
             .bind(sqlx::query(
                 "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
             )
-            .bind(binder))
+            .bind(binder))?
             .bind(&st_c)
             .bind(&st_u)
             .execute(&self.pool)
@@ -2351,7 +2384,7 @@ impl Achievements {
         self.achievement_check(Some(Vec::new()), Some(CardList { is_update: true, list: Vec::new() }), 0, true, false)
             .await?;
         self.get_card_level_record_check(&[Some(real)]).await?;
-        Err(Self::pack_error(id))
+        self.fire_pack_error("chara_card_get_event", id)
     }
 
     /// `get_slot_card(sct_type, card_id, check_record)` for scenario values.
@@ -2380,11 +2413,11 @@ impl Achievements {
                 )
                 .bind(binder)
                 .bind(kind),
-            )
+            )?
             .bind(time::format(time::now()))
             .execute(&self.pool)
             .await?;
-        Err(Self::pack_error(id))
+        self.fire_pack_error("slot_card_get_event", id)
     }
 
     /// `get_item(item_id)` for a scenario value.
@@ -2408,7 +2441,7 @@ impl Achievements {
         .bind(&st_u)
         .execute(&self.pool)
         .await?;
-        Err(Self::pack_error(id))
+        self.fire_pack_error("item_get_event", id)
     }
 
     /// `parts_dupe_check(id)` for a scenario value: `avatar_part_id == id`
@@ -2448,12 +2481,12 @@ impl Achievements {
             .bind(
                 sqlx::query("INSERT INTO part_inventories (avatar_id, avatar_part_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(self.avatar_id),
-            )
+            )?
             .bind(&st_c)
             .bind(&st_u)
             .execute(&self.pool)
             .await?;
-        Err(Self::pack_error(id))
+        self.fire_pack_error("part_get_event", id)
     }
 
     /// `set_gems(i)` for a scenario value: `gems += i` after the refresh.

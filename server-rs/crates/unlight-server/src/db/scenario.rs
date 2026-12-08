@@ -87,7 +87,8 @@ impl Lit {
             Lit::Int(i) => IntBind::Int(*i),
             Lit::Bool(b) => IntBind::Int(*b as i64),
             Lit::Str(s) => crate::scripts::ruby_integer(s).map_or_else(|| IntBind::Text(s.clone()), IntBind::Int),
-            other => IntBind::Text(other.to_s()),
+            // `Integer(v)` fails and the raw value is kept: its SQL literal goes in.
+            other => other.sql_literal(),
         }
     }
 
@@ -97,8 +98,15 @@ impl Lit {
             Lit::Nil => IntBind::Null,
             Lit::Int(i) => IntBind::Int(*i),
             Lit::Bool(b) => IntBind::Int(*b as i64),
-            Lit::Str(s) | Lit::Sym(s) => IntBind::Text(s.clone()),
-            Lit::Arr(_) => IntBind::Text(self.to_s()),
+            Lit::Str(s) => IntBind::Text(s.clone()),
+            // `` `s` ``: a column reference, which a VALUES list or an unknown name rejects.
+            Lit::Sym(s) => IntBind::Err(format!("SQLite3::SQLException: no such column: {s}")),
+            // `(a, b)`: one element is that element, none is a syntax error, more a row value.
+            Lit::Arr(a) => match a.len() {
+                0 => IntBind::Err("SQLite3::SQLException: near \")\": syntax error".into()),
+                1 => a[0].sql_literal(),
+                _ => IntBind::Err("SQLite3::SQLException: row value misused".into()),
+            },
         }
     }
 
@@ -119,18 +127,21 @@ pub enum IntBind {
     Null,
     Int(i64),
     Text(String),
+    /// A literal the statement fails on (SQLite's message).
+    Err(String),
 }
 
 impl IntBind {
     pub fn bind<'q>(
         self,
         q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-        match self {
+    ) -> anyhow::Result<sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>> {
+        Ok(match self {
             IntBind::Null => q.bind(None::<i64>),
             IntBind::Int(i) => q.bind(i),
             IntBind::Text(t) => q.bind(t),
-        }
+            IntBind::Err(e) => anyhow::bail!(e),
+        })
     }
 }
 
