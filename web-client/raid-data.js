@@ -404,8 +404,8 @@ function rankRows(cells) {
 /**
  * ProfoundNotice sorts its Vector after every new notice and every getNotice, and its compare answers 0 for two
  * notices of one Profound and type. Vector.sort is not stable, so the reward notices of a Profound come out in the
- * order this sort leaves them: the quicksort of the Ruffle player the port is compared against (avm2 array.rs
- * qsort: a middle pivot, the left index stops at a greater element and the right one at a lower one).
+ * order this sort leaves them: Adobe Flash Player's ArraySort::qsort (avmplus ArrayClass.cpp, which Ruffle's avm2
+ * array.rs ports as is): a middle pivot, the left index stops at a greater element and the right one at a lower one.
  */
 function sortNotices(list, compare, start = 0, end = list.length) {
   const length = end - start;

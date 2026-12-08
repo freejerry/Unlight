@@ -159,12 +159,14 @@ export function mountFlexScrollBar(bar, root, {
     }, { signal });
   }
   if (container) {
-    // Ruffle's AVM2 MouseEvent.delta is signed lines, with 100 DOM pixels per line.
+    // Container.mouseWheelHandler over the Flash Player plugin's MouseEvent.delta (three a notch).
     bar.parentElement.addEventListener('wheel', event => {
-      if (bar.hidden || !event.deltaY || event.deltaMode > 1) return;
+      if (bar.hidden || !event.deltaY) return;
       event.preventDefault();
       event.stopPropagation();
-      const delta = Math.trunc(-event.deltaY / (event.deltaMode === 0 ? 100 : 1));
+      const delta = flashWheelDelta(event);
+      // A trackpad step under a third of a notch rounds to no delta; it is ignored here (not measured on the plugin).
+      if (!delta) return;
       const direction = delta <= 0 ? 1 : -1;
       root.scrollTop += 3 * Math.max(Math.abs(delta), line) * direction;
     }, { passive: false, signal });

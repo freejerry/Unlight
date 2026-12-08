@@ -153,8 +153,8 @@ function follows(first, next) {
   return firstType === nextType ? first.achievementId > next.achievementId : firstType > nextType;
 }
 
-// LobbyNotice.as:545–565 returns -1 on ties. Ruffle 0.8.0's Vector.sort uses array.rs:qsort,
-// so a stable Array.sort by ID would lose the observed order when new notices share the same list.
+// LobbyNotice.as:545–565 returns -1 on ties. Vector.sort runs Adobe Flash Player's ArraySort::qsort (avmplus
+// ArrayClass.cpp; Ruffle's array.rs:qsort ports it as is), so a stable Array.sort by ID would lose that order.
 function sortNoticeList(list, start = 0, end = list.length) {
   const length = end - start;
   if (length < 2) return;
