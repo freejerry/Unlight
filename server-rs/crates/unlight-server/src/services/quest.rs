@@ -1239,10 +1239,7 @@ impl Service for QuestServer {
                     anyhow::bail!("undefined method `{}'", req.name());
                 }
                 Request::CsDebugCode { code } => {
-                    let admin: Option<Option<i64>> = match conn.session.player.as_ref() {
-                        Some(p) => sqlx::query_scalar("SELECT role FROM players WHERE id = ?").bind(p.id).fetch_optional(pool).await?,
-                        None => None,
-                    };
+                    let admin: Option<Option<i64>> = conn.session.player.as_ref().map(|p| p.role); // `@player.role` as loaded at negotiation
                     if admin == Some(Some(ROLE_ADMIN)) {
                         self.debug_code(conn, ctx, duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0)).await?;
                     }

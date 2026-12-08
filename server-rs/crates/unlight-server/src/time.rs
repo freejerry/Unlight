@@ -1,6 +1,6 @@
 //! Timestamps as Sequel stores them in SQLite: `YYYY-MM-DD HH:MM:SS.ffffff` (UTC).
 
-use chrono::{NaiveDateTime, Utc};
+use chrono::{NaiveDateTime, Timelike, Utc};
 
 pub const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
@@ -58,7 +58,8 @@ pub fn local_to_utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
     use chrono::TimeZone;
     match chrono::Local.with_ymd_and_hms(y, m, d, h, min, 0).earliest() {
         Some(t) => t.naive_utc(),
-        None => chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, min, 0).unwrap(),
+        // In the spring-forward gap `Time.new` moves the wall time forward.
+        None => local_instant(chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()),
     }
 }
 
@@ -66,22 +67,121 @@ pub fn format(t: NaiveDateTime) -> String {
     t.format(FORMAT).to_string()
 }
 
-/// A stored time as Sequel reads it (`Sequel.string_to_datetime` with
-/// `default_timezone = :utc`): the usual `YYYY-MM-DD HH:MM:SS.ffffff`, and also
-/// slashes, a `T`, minute or date-only precision, compact digits and an offset,
-/// which is applied. Unreadable text gives `None`.
+/// `Time.local(wall).getutc + utc_offset` (Sequel's correction of a local Time
+/// read with `default_timezone = :utc`): the wall clock itself, except in the
+/// host zone's spring-forward gap, where `Time.local` moves it forward by the
+/// gap and the value reads that much later.
+fn local_wall(w: NaiveDateTime) -> NaiveDateTime {
+    use chrono::{Offset, TimeZone};
+    if !matches!(chrono::Local.from_local_datetime(&w), chrono::LocalResult::None) {
+        return w;
+    }
+    // The first valid wall time after the gap, and the offsets on each side.
+    let mut g = w;
+    for _ in 0..(24 * 60) {
+        g += chrono::Duration::minutes(1);
+        if let Some(t) = chrono::Local.from_local_datetime(&g).earliest() {
+            let after = t.offset().fix().local_minus_utc() as i64;
+            let utc = t.naive_utc() - chrono::Duration::seconds(1);
+            let before = chrono::Local.offset_from_utc_datetime(&utc).fix().local_minus_utc() as i64;
+            return w + chrono::Duration::seconds(after - before);
+        }
+    }
+    w
+}
+
+/// `Time.local(...)` of a wall time as an instant (what `Time.parse` gives
+/// for a zone abbreviation it does not apply).
+fn local_instant(w: NaiveDateTime) -> NaiveDateTime {
+    use chrono::TimeZone;
+    match chrono::Local.from_local_datetime(&local_wall_norm(w)).earliest() {
+        Some(t) => t.naive_utc(),
+        None => w,
+    }
+}
+
+/// `Time.local`'s normalisation of a wall time in a gap (forward by the gap).
+fn local_wall_norm(w: NaiveDateTime) -> NaiveDateTime {
+    local_wall(w)
+}
+
+/// The constants.rb `Time.relaxed_rfc3339` patch: `Some(Ok(t))` read,
+/// `Some(Err(()))` raises (a zone it cannot turn into an offset), `None` no match.
+fn relaxed_rfc3339(s: &str) -> Option<Result<NaiveDateTime, ()>> {
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\A[ \t\r\n\f\v]*(-?[0-9]+)-([0-9][0-9])-([0-9][0-9])[T ]([0-9][0-9]):([0-9][0-9]):([0-9][0-9])(?:\.([0-9]+))?(Z|[+-][0-9][0-9](?::?[0-9][0-9])?)?[ \t\r\n\f\v]*\z").unwrap()
+    });
+    let c = RE.captures(s)?;
+    let num = |i: usize| c[i].parse::<i64>().unwrap_or(0);
+    let usec: i64 = c.get(7).map_or(0, |m| format!("{}000000", m.as_str())[..6].parse().unwrap_or(0));
+    let date = chrono::NaiveDate::from_ymd_opt(num(1) as i32, num(2) as u32, num(3) as u32);
+    let w = date.and_then(|d| d.and_hms_micro_opt(num(4) as u32, num(5) as u32, num(6) as u32, usec as u32));
+    let Some(w) = w else { return Some(Err(())) };
+    match c.get(8).map(|m| m.as_str()) {
+        None => Some(Ok(local_wall(w))),
+        Some("Z") => Some(Ok(w)),
+        Some(z) if z.starts_with('+') || z.starts_with('-') => {
+            let d: String = z[1..].chars().filter(|c| *c != ':').collect();
+            let (h, m) = (d[..2].parse::<i64>().unwrap_or(0), d.get(2..4).map_or(0, |m| m.parse().unwrap_or(0)));
+            let off = (h * 3600 + m * 60) * if z.starts_with('+') { 1 } else { -1 };
+            Some(Ok(w - chrono::Duration::seconds(off)))
+        }
+        // `z`: neither 'Z' nor an offset, so `apply_offset` gets nil and raises.
+        Some(_) => Some(Err(())),
+    }
+}
+
+/// A stored time as Sequel reads it (`Sequel.string_to_datetime` with the
+/// constants.rb patch and `default_timezone = :utc`). A string without an
+/// offset is a local wall time (see `local_wall`). Unreadable text gives
+/// `None` (Ruby raises Sequel::InvalidValue when the row loads).
 pub fn parse(s: &str) -> Option<NaiveDateTime> {
+    if let Some(r) = relaxed_rfc3339(s) {
+        return r.ok();
+    }
+    // `Time.parse`
     let s = s.trim();
-    let s = s.strip_suffix(" UTC").or_else(|| s.strip_suffix('Z')).unwrap_or(s);
+    for z in [" UTC", " GMT", " UT"] {
+        if let Some(b) = s.strip_suffix(z) {
+            return parse_wall(b);
+        }
+    }
+    if let Some(b) = s.strip_suffix('Z') {
+        return parse_wall(b);
+    }
     for f in ["%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f %z", "%Y-%m-%d %H:%M:%S%.f%z", "%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M%:z"] {
         if let Ok(t) = chrono::DateTime::parse_from_str(s, f) {
             return Some(t.naive_utc());
         }
     }
+    // A zone abbreviation other than UTC/GMT: the wall time in the host zone.
+    if let Some((b, z)) = s.rsplit_once(' ') {
+        if z.len() >= 3 && z.chars().all(|c| c.is_ascii_uppercase()) {
+            return parse_wall(b).map(local_instant);
+        }
+    }
+    parse_wall(s).map(local_wall)
+}
+
+/// The wall-clock forms `Time.parse` reads (no zone).
+fn parse_wall(s: &str) -> Option<NaiveDateTime> {
+    let s = s.trim();
+    // `dd/mm/yyyy` (Date._parse reads a leading day)
+    static DMY: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{3,})(.*)$").unwrap());
+    let owned;
+    let s = match DMY.captures(s) {
+        Some(c) => {
+            owned = format!("{}-{}-{}{}", &c[3], &c[2], &c[1], &c[4]);
+            owned.as_str()
+        }
+        None => s,
+    };
     let n = s.replace('/', "-").replacen('T', " ", 1);
     for f in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y%m%d %H%M%S"] {
         if let Ok(t) = NaiveDateTime::parse_from_str(&n, f) {
-            return Some(t);
+            // Time keeps microseconds (Sequel truncates the fraction to 6 digits).
+            return Some(t.with_nanosecond(t.nanosecond() / 1000 * 1000).unwrap_or(t));
         }
     }
     chrono::NaiveDate::parse_from_str(&n, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0))
@@ -90,6 +190,44 @@ pub fn parse(s: &str) -> Option<NaiveDateTime> {
 #[cfg(test)]
 mod parse_tests {
     use super::parse;
+
+    /// Ruby 2.7.8 + Sequel 4.49 + the constants.rb patch reading each string
+    /// (scratch t.rb), in UTC and, with `TZ=America/Los_Angeles`, in LA.
+    #[test]
+    fn ruby_reads() {
+        let la = std::env::var("TZ").as_deref() == Ok("America/Los_Angeles");
+        let rows: &[(&str, &str, &str)] = &[
+            ("2026-03-08 02:30:00.123456", "2026-03-08 02:30:00.123456", "2026-03-08 03:30:00.123456"),
+            ("2026-03-08 02:30:00", "2026-03-08 02:30:00.000000", "2026-03-08 03:30:00.000000"),
+            ("2026-03-08 03:30:00", "2026-03-08 03:30:00.000000", "2026-03-08 03:30:00.000000"),
+            ("2026-11-01 01:30:00", "2026-11-01 01:30:00.000000", "2026-11-01 01:30:00.000000"),
+            ("2026-12-05 09:00:00+09", "2026-12-05 00:00:00.000000", "2026-12-05 00:00:00.000000"),
+            ("2026-12-05 09:00:00+09:00", "2026-12-05 00:00:00.000000", "2026-12-05 00:00:00.000000"),
+            ("2026-12-05 09:00:00 +0900", "2026-12-05 00:00:00.000000", "2026-12-05 00:00:00.000000"),
+            ("2026-12-05 09:00:00 JST", "2026-12-05 09:00:00.000000", "2026-12-05 17:00:00.000000"),
+            ("2026-12-05 09:00:00 GMT", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-12-05 09:00:00 UTC", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-12-05 09:00:00-00", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-12-05T09:00:00Z", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-12-05t09:00:00z", "RAISE", "RAISE"),
+            ("12/05/2026 09:00", "2026-05-12 09:00:00.000000", "2026-05-12 09:00:00.000000"),
+            ("2026/12/05 09:00:00", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-12-05 09:00", "2026-12-05 09:00:00.000000", "2026-12-05 09:00:00.000000"),
+            ("2026-03-08 02:30", "2026-03-08 02:30:00.000000", "2026-03-08 03:30:00.000000"),
+            ("2026-12-05", "2026-12-05 00:00:00.000000", "2026-12-05 00:00:00.000000"),
+            ("20261205T010203", "2026-12-05 01:02:03.000000", "2026-12-05 01:02:03.000000"),
+            ("2026-12-01 11:37:09.1234567", "2026-12-01 11:37:09.123456", "2026-12-01 11:37:09.123456"),
+            ("2026-12-01 11:37:09.9", "2026-12-01 11:37:09.900000", "2026-12-01 11:37:09.900000"),
+            (" 2026-12-01 11:37:09 ", "2026-12-01 11:37:09.000000", "2026-12-01 11:37:09.000000"),
+            ("garbage", "RAISE", "RAISE"),
+            ("", "RAISE", "RAISE"),
+        ];
+        for (s, utc, l) in rows {
+            let want = if la { l } else { utc };
+            let got = parse(s).map_or("RAISE".to_string(), |t| t.format("%Y-%m-%d %H:%M:%S%.6f").to_string());
+            assert_eq!(&got, want, "{s:?}");
+        }
+    }
     #[test]
     fn sequel_like_formats() {
         let f = |s: &str| parse(s).map(|t| t.format("%Y-%m-%d %H:%M:%S%.f").to_string());
