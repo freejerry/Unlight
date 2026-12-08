@@ -87,6 +87,10 @@ impl DataServer {
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
+                    // a raise ends the firing (the timer's rescue)
+                    if tx.send_raises() {
+                        break;
+                    }
                     let _ = tx.send(Control::KeepAlive);
                 }
                 tracing::info!("DataServer: [Login Num] {}", s.online.len());

@@ -311,6 +311,7 @@ impl<C> ConnCtx<C> {
     /// `set_session_key`: encryption applies to the following frames in both directions.
     pub fn set_session_key(&mut self, key: &str) {
         self.crypt = Crypt::from_hex(key);
+        self.control_tx.1.store(self.crypt.is_empty_key(), Ordering::SeqCst);
     }
 
     /// The session key packed to no bytes (see `Crypt::is_empty_key`).
@@ -320,6 +321,7 @@ impl<C> ConnCtx<C> {
 
     pub fn clear_session_key(&mut self) {
         self.crypt = Crypt::none();
+        self.control_tx.1.store(false, Ordering::SeqCst);
     }
 
     /// `close_connection`: EventMachine closes at once and discards what the
@@ -549,11 +551,13 @@ impl<C> Drop for Lent<C> {
 }
 
 /// Sender other connections and timers use to reach a connection.
-pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>);
+/// The second field mirrors whether the connection's session key packs to no
+/// bytes: its `send_data` raises, which a timer walking `@@check_list` sees.
+pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>);
 
 impl<C> Clone for ControlTx<C> {
     fn clone(&self) -> Self {
-        Self(self.0.clone())
+        Self(self.0.clone(), self.1.clone())
     }
 }
 
@@ -571,6 +575,13 @@ impl<C> ControlTx<C> {
 
     pub fn is_closed(&self) -> bool {
         self.0.is_closed()
+    }
+
+    /// `s.sc_keep_alive` from a timer raises ZeroDivisionError for this
+    /// connection (an empty session key): the timer's rescue then skips
+    /// every later connection of that firing.
+    pub fn send_raises(&self) -> bool {
+        self.1.load(Ordering::SeqCst)
     }
 }
 
@@ -1085,7 +1096,7 @@ async fn run_conn<S: Service>(
     });
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
-    let control_tx = ControlTx(control_tx);
+    let control_tx = ControlTx(control_tx, Default::default());
     let mut ctx = ConnCtx {
         id,
         ip,

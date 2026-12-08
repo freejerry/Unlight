@@ -34,8 +34,11 @@ struct Registered {
 struct Shared {
     /// `@@online_list`: player id -> connection.
     online: HashMap<i64, Registered>,
-    /// `@@check_list`: minute -> connections to ping in that minute.
-    check: HashMap<u64, (u32, crate::net::ControlTx<Control>)>,
+    /// `@@check_list`: (minute, connection) in `<<` order, a connection
+    /// registered twice listed twice.
+    check: Vec<(u32, u64, crate::net::ControlTx<Control>)>,
+    /// Each connection's `@check_min`.
+    check_min: HashMap<u64, u32>,
 }
 
 pub struct AuthServer {
@@ -75,8 +78,12 @@ impl AuthServer {
     pub fn check_connection(&self) {
         let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
         let shared = self.shared.lock().unwrap();
-        for (min, tx) in shared.check.values() {
+        for (min, _, tx) in &shared.check {
             if *min == minute {
+                // a raise ends the firing (the timer's rescue)
+                if tx.send_raises() {
+                    break;
+                }
                 let _ = tx.send(Control::KeepAlive);
             }
         }
@@ -106,7 +113,8 @@ impl AuthServer {
     fn regist_connection(&self, ctx: &ConnCtx<Control>, player_id: i64) {
         let mut shared = self.shared.lock().unwrap();
         let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
-        shared.check.insert(ctx.id, (minute, ctx.control_sender()));
+        shared.check_min.insert(ctx.id, minute);
+        shared.check.push((minute, ctx.id, ctx.control_sender()));
         shared.online.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender(), orphan: None });
     }
 
@@ -116,7 +124,10 @@ impl AuthServer {
         if let Some(id) = player_id {
             shared.online.remove(&id);
         }
-        shared.check.remove(&ctx.id);
+        // `@@check_list[@check_min].delete(self) if @check_min`
+        if let Some(&m) = shared.check_min.get(&ctx.id) {
+            shared.check.retain(|(em, id, _)| !(*em == m && *id == ctx.id));
+        }
     }
 
     /// Begin SRP for a registered player (shared by `auth_start` and `cs_open_social_auth`).

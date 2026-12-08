@@ -374,6 +374,10 @@ impl GameServer {
         // `@@check_list[idx].clone.each`: one connection after the other, with one `time_now`.
         let now = chrono::Utc::now();
         for tx in self.online.due_in_minutes(&mins) {
+            // `s.sc_keep_alive` raising ends the firing (the timer's rescue)
+            if tx.send_raises() {
+                break;
+            }
             let (ack, done) = tokio::sync::oneshot::channel();
             if tx.send(Control::CheckSec(now, ack)).is_ok() {
                 let _ = done.await;

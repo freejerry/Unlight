@@ -147,12 +147,21 @@ impl ChatServer {
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::timer_reactor(&timer).await;
-                for tx in s.online.due_this_minute() {
-                    let _ = tx.send(Control::KeepAlive);
-                }
-                tracing::info!("ChatServer: [Login Num] {}", s.online.len());
+                s.check_connection();
             }
         });
+    }
+
+    /// `ULServer.check_connection` (the caller holds the reactor).
+    pub fn check_connection(&self) {
+        for tx in self.online.due_this_minute() {
+            // `s.sc_keep_alive` raising ends the firing (the timer's rescue)
+            if tx.send_raises() {
+                return;
+            }
+            let _ = tx.send(Control::KeepAlive);
+        }
+        tracing::info!("ChatServer: [Login Num] {}", self.online.len());
     }
 
     /// `v.sc_...(...)`: this connection answers directly, another one through its task.
