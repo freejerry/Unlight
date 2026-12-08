@@ -1376,7 +1376,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       ...Array.from(view.querySelectorAll('.raid-art'), image => image.decode().catch(() => {}))]);
     if (lifetime.aborted) return;
     if (error) {
-      setPhase('error', '無法連線到襲擊伺服器。');
+      // Host only logs an IOError and RaidView waits for its four servers, so the original stays on a black stage
+      // with no message.
+      setPhase('unreachable');
       return;
     }
     raid = opened;

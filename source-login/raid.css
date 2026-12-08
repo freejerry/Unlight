@@ -9,6 +9,15 @@
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
 }
 
+/* RaidView is added only once Raid, RaidChat, RaidData and RaidRank have connected: until then the stage is black. */
+#lobby-raid:is([data-phase='loading'], [data-phase='unreachable'])::after {
+  position: absolute;
+  z-index: 100;
+  inset: 0 20px 0 0;
+  background: #000;
+  content: "";
+}
+
 #lobby-raid :is(.raid-map, .raid-list, .raid-list-art, .raid-floor, .raid-chat-window, .raid-chat-plate, .raid-chat-blur,
   .raid-count-art, .raid-deck, .raid-deck-clip, .raid-deck-case, .raid-deck-cards, .raid-deck-controls, .raid-deck-icon) {
   position: absolute;
