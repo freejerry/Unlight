@@ -86,7 +86,8 @@ const EMPTY_INFO: &str = "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
 pub enum Control {
     PushOut(crate::net::Ack),
     /// `check_connection_sec` reached this connection.
-    CheckSec,
+    /// `(time_now, ack)`: the timer goes on to the next entry once this one is done.
+    CheckSec(chrono::DateTime<chrono::Utc>, tokio::sync::oneshot::Sender<()>),
     /// A payload another connection or a timer sends to this client.
     Send(Vec<u8>),
 }
@@ -436,7 +437,7 @@ impl MatchServer {
         });
         every(60 / GAME_CHECK_CONNECT_INTERVAL as u64, |s| {
             Box::pin(async move {
-                s.check_connection_sec();
+                s.check_connection_sec().await;
             })
         });
         every(5, |s| {
@@ -560,13 +561,18 @@ impl MatchServer {
 
     /// `check_connection_sec`: keep-alive to the connections registered in the
     /// minutes of this second's slice.
-    fn check_connection_sec(&self) {
+    async fn check_connection_sec(&self) {
         let t = time::now().second();
         let split = 60 / GAME_CHECK_CONNECT_INTERVAL;
         let lo = t / split * split;
         let mins: Vec<u32> = (lo..lo + split).collect();
+        // `@@check_list[idx].clone.each`: one connection after the other, with one `time_now`.
+        let now = chrono::Utc::now();
         for tx in self.online.due_in_minutes(&mins) {
-            let _ = tx.send(Control::CheckSec);
+            let (ack, done) = tokio::sync::oneshot::channel();
+            if tx.send(Control::CheckSec(now, ack)).is_ok() {
+                let _ = done.await;
+            }
         }
         tracing::info!("MatchServer: [Login Num] {}", self.online.len());
     }
@@ -1734,7 +1740,8 @@ impl Service for MatchServer {
                 }
             }
             Control::Send(p) => ctx.send(p),
-            Control::CheckSec => {
+            Control::CheckSec(now, ack) => {
+                let _ack = ack;
                 // A connection closed by its own read is unbound in the same
                 // reactor turn: `check_connection_sec` never reaches it.
                 if ctx.is_closing() {
@@ -1745,7 +1752,7 @@ impl Service for MatchServer {
                 ctx.send(send::sc_keep_alive());
                 let stale = conn
                     .last_connect
-                    .is_none_or(|t| t < chrono::Utc::now() - chrono::Duration::seconds(GAME_CHECK_CONNECT_TIME_INTERVAL as i64));
+                    .is_none_or(|t| t < now - chrono::Duration::seconds(GAME_CHECK_CONNECT_TIME_INTERVAL as i64));
                 if stale {
                     tracing::info!("<UID:{}>MatchServer: [unbind] last_connect", conn.session.uid);
                     self.unbind(conn, ctx).await;
