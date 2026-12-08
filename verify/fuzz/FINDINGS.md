@@ -50,6 +50,7 @@
 | D37 | NULL 語意 | 其他玩家資料表的欄位是 NULL 時（1990ea30；c0c9197d 已修）：`item_inventories.state` → RaidData `cs_avatar_use_item`；`avatar_quest_inventories.status` → Quest `cs_get_quest`；`chara_card_decks.avatar_id` → Lobby 登入 | `cs_avatar_use_item` 回 `sc_error_no(72)`；`cs_get_quest` 回 `sc_error_no(30)`；登入只回 `nego_cert`、`login_cert` 就停（之後的成就資料也因此不同） | `cs_avatar_use_item`、`cs_get_quest` 都不回；登入照常送登入獎勵、`sc_free_duel_count_info`、成就 |
 | D38 | 訊號 | Game／Raid 啟動中建 CPU 牌組（CPU 玩家沒有角色時要重建 1614 組）時收到 TERM（78b3098f；f5aaee46 已修） | `Signal.trap(:TERM){exit_server}` 在任何 Ruby 步驟之間都會 `exit`，正在建的那組停在一半（`Monster: 401` 只有 1 張卡、1 個 slot，完整是 18 個） | 只在每組之間檢查停止，最後一組永遠完整 |
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
+| D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
 
 ## 每一項的細節與重現
 
@@ -522,6 +523,12 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - Raid NULL 掃描（`nsR.sh`，raid_shared.db，players 25..34，profound_inventories 與 profounds 每個欄位）：只有 D39；其他欄位只有登入獎勵的隨機列。
 - 事件處理器先出錯再繼續（`evraise.sh`：evraise.db 讓 fz0000–fz0019 一半的任務 status、三分之一的道具 state 是 NULL，Quest/Lobby/Data 80 步、任務命令加權）：3 條種子 0 差異。
 - f5aaee46：D38（`startprobe.sh /tmp/fz/cpu_noav.db game t 10`，Rust 也會留下半組）、D39（`FZ_COLS=score nullsweep.sh profound_inventories`）都一致。劇本測試 6 個快照在 f5aaee46 重跑 0 差異；`broad24.sh`（Lobby、Data、Quest、GlobalChat、Chat、RaidData、RaidRank、RaidChat，畸形 0.1 與截斷，50 名玩家 40 步 × 3 種子）0 步差異，資料庫只差登入獎勵的隨機列。
+
+### 第三十一輪（b49eeeba：交易、require_modification、並行啟動）
+
+- 交易失敗：`mk_trig_db.py SRC DST` 在快照加 SQLite 觸發器讓部分寫入 `RAISE(ABORT)`：新增某些道具／卡／零件／slot／任務，偶數角色寶石減少、id%3=0 角色 AP 減少（或任何寶石落在 %7=3、AP 變 0），偶數道具使用，刪偶數牌組。`trig.sh`（一般命令，4 條種子）與 `trig2.sh`（rich_nb.db，Lobby/Quest 加權買、交換、合成、拿任務、開始任務，3 條種子；`FZ_KERNEL_SRAND=7` 再 3 條）都 0 差異、資料庫逐列相同。沒開 srand 的一步不同是隨機抽到的任務 id 撞到觸發器（兩套原版也抽到不同任務），不算差異。
+- 資料列在登入中被外部改動：difffuzz 新增 `FZ_MIDSQL`（第 `FZ_MIDSQL_STEP` 步前對三個資料庫下同一段 SQL，`{user}` 是玩家名）。`middel.sh`：md1 刪道具、零件、任務、成就、牌組內卡片與一組牌組，md3 改寶石、AP、free_duel_count，兩者 0 差異；md2 刪角色列，找到 D40（34 步，全是那兩個命令）。
+- 並行啟動 `concstart.sh SNAP TAG`：Game/Raid/Quest/Watch 同時在 cpu_noav.db 上啟動。三次中原版一次、Rust 一次有服務因 SQLite `database is locked` 結束，Rust 一次多一組重複牌組（同時檢查到沒有牌組），屬時序；其餘結果相同。
 
 ## 以最新 rust-backend 重驗（第三輪）
 

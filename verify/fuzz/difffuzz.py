@@ -315,7 +315,16 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
     weights = None
     if opts.focus:
         weights = [int(os.environ.get('FZ_FOCUS_W', '5')) if table[i]['name'] in opts.focus else 1 for i in choices]
+    midsql = os.environ.get('FZ_MIDSQL')
+    midstep = int(os.environ.get('FZ_MIDSQL_STEP', '10'))
+    middbs = os.environ.get('FZ_MIDSQL_DBS', '/tmp/fz/ruby/server/data/game_dev2.db,/tmp/fz/rustdb/game.db,/tmp/fz/ruby2/server/data/game_dev2.db').split(',')
     for step in range(steps):
+        if midsql and step == midstep:
+            # FZ_MIDSQL: the same SQL on every stack's database before this step ({user} is the player name), e.g.
+            # rows deleted under a logged-in avatar
+            import sqlite3 as _sq
+            for _d in middbs:
+                _c = _sq.connect(_d, timeout=30); _c.executescript(midsql.replace('{user}', user)); _c.commit(); _c.close()
         ci = rng.choices(choices, weights)[0] if weights else rng.choice(choices)
         cmd = table[ci]
         args = gen.args(service, cmd)
