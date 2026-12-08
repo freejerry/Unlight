@@ -1,0 +1,33 @@
+achievement_inventories.avatar_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 28
+achievement_inventories.achievement_id steps: TOTAL step diffs 1 | 1 nd | TOTAL differing rows 3 nondeterministic rows skipped 12
+Error: stepping, NOT NULL constraint failed: achievement_inventories.state (19)
+achievement_inventories.state steps: TOTAL step diffs 0 | 1 nd | TOTAL differing rows 0 nondeterministic rows skipped 12
+achievement_inventories.progress steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 1 nondeterministic rows skipped 14
+achievement_inventories.before_avatar_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+achievement_inventories.end_at steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 2 nondeterministic rows skipped 14
+achievement_inventories.code steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 3 nondeterministic rows skipped 13
+card_inventories.chara_card_deck_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 13
+card_inventories.chara_card_id steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 5 nondeterministic rows skipped 16
+Error: stepping, NOT NULL constraint failed: card_inventories.position (19)
+card_inventories.position steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 2 nondeterministic rows skipped 13
+card_inventories.before_deck_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+chara_card_slot_inventories.chara_card_deck_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+chara_card_slot_inventories.deck_position steps: TOTAL step diffs 0 | 1 nd | TOTAL differing rows 0 nondeterministic rows skipped 12
+chara_card_slot_inventories.card_position steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+chara_card_slot_inventories.kind steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+chara_card_slot_inventories.card_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 14
+chara_card_slot_inventories.weapon_type steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 1 nondeterministic rows skipped 14
+chara_card_slot_inventories.before_deck_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 16
+chara_card_slot_inventories.combine_param1 steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+chara_card_slot_inventories.combine_param2 steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+chara_card_slot_inventories.combine_param1_str steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+chara_card_slot_inventories.level steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 2 nondeterministic rows skipped 14
+chara_card_slot_inventories.exp steps: TOTAL step diffs 1 | 0 nd | TOTAL differing rows 3 nondeterministic rows skipped 11
+chara_card_slot_inventories.combine_param3 steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 16
+avatar_notices.avatar_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+avatar_notices.body steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+avatar_notices.send_at steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 1 nondeterministic rows skipped 14
+friend_links.relating_player_id steps: TOTAL step diffs 3 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 13
+friend_links.related_player_id steps: TOTAL step diffs 5 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 13
+friend_links.friend_type steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+friend_links.invated steps: TOTAL step diffs 0 | 1 nd | TOTAL differing rows 0 nondeterministic rows skipped 12

@@ -46,7 +46,8 @@
 | D33 | 閒置連線 | Match、Game 的閒置連線檢查（`check_connection_sec`），伺服器時鐘被調整時（NTP 校時跳動、手動改時間）（f46ea273；a7c86706 已修） | `last_connect = Time.now`，檢查時比 `last_connect < Time.now − 180`，用的是牆上時鐘。時鐘往前跳 10 分鐘，下一輪檢查（約 20 秒內）就切斷；往後跳 10 分鐘，要再等 13 分鐘才切 | `last_connect` 用 `Instant`（單調時鐘），一律在最後一次 keep-alive 後約 180 秒切斷，不受時鐘調整影響 |
 | D34 | 資料驗證 | Auth `auth_start`（以及任何 `Player` 存檔），玩家的 `salt` 是 NULL 或少於 8 個字元時（38c8a2a1；fec02d6a 已修） | `Player` 有 `validates { length_of :salt, :minimum=>8; uniqueness_of :name }`，`auth_on` 的 `save_changes` 驗證失敗丟 `ValidationFailed`（紀錄 `fatal error salt is too short`），`state` 不寫入、不回 `auth_return`；接著的 `auth_get_matcher` 因 `@rnd` 是 nil 再丟例外，什麼都不回、`penalty` 不變 | 沒有驗證：回 `auth_return`，`state` 存成 2；送 matcher 後回 `sc_request_reregist` 並把 `penalty` 存成 2（PN_PASS_FAIL） |
 | D35 | NULL 語意 | 成就「好友數」（37–42 `friend_num_check`）等以 `FriendLink::get_link(id, server_type)` 查好友的地方，`players.server_type` 是 NULL 時（38c8a2a1；fec02d6a 已修） | `filter(:server_type=>nil)` 產生 `server_type IS NULL`，好友連結（server_type 0）一筆都找不到，成就不達成 | `db/achievement.rs` `confirmed_friend_num` 把 NULL 當 0，找到好友，成就 37 達成並送 `sc_get_item`、`sc_achievement_clear`、新成就 38 |
-| D36 | NULL 語意 | avatars 的整數欄位是 NULL 時（fec02d6a）：`level`／`win`／`quest_flag` → Lobby `cs_achievement_clear_check`；`energy`、`quest_inventory_max` → Quest `cs_get_quest`；`quest_point` → Quest `cs_quest_abort`；`sale_type` → Lobby `cs_request_sale_limit_info` | 對 nil 做比較、加法或 `[nil].pack('c')` 丟例外，該命令到例外為止（成就檢查只回第一個 `sc_update_achievement_info`；`cs_get_quest`、`cs_request_sale_limit_info` 什麼都不回；`cs_quest_abort` 不回 `sc_quest_finish`） | 把 NULL 當 0 繼續：成就照常檢查並達成（fz0009 拿到成就 37 獎勵）、`cs_get_quest` 回 `sc_error_no(1)` 或照發任務、`cs_quest_abort` 回 `sc_quest_finish`、`sc_update_sale_rest_time(0, …)` |
+| D36 | NULL 語意 | avatars 的整數欄位是 NULL 時（fec02d6a；1990ea30 已修）：`level`／`win`／`quest_flag` → Lobby `cs_achievement_clear_check`；`energy`、`quest_inventory_max` → Quest `cs_get_quest`；`quest_point` → Quest `cs_quest_abort`；`sale_type` → Lobby `cs_request_sale_limit_info` | 對 nil 做比較、加法或 `[nil].pack('c')` 丟例外，該命令到例外為止（成就檢查只回第一個 `sc_update_achievement_info`；`cs_get_quest`、`cs_request_sale_limit_info` 什麼都不回；`cs_quest_abort` 不回 `sc_quest_finish`） | 把 NULL 當 0 繼續：成就照常檢查並達成（fz0009 拿到成就 37 獎勵）、`cs_get_quest` 回 `sc_error_no(1)` 或照發任務、`cs_quest_abort` 回 `sc_quest_finish`、`sc_update_sale_rest_time(0, …)` |
+| D37 | NULL 語意 | 其他玩家資料表的欄位是 NULL 時（1990ea30）：`item_inventories.state` → RaidData `cs_avatar_use_item`；`avatar_quest_inventories.status` → Quest `cs_get_quest`；`chara_card_decks.avatar_id` → Lobby 登入 | `cs_avatar_use_item` 回 `sc_error_no(72)`；`cs_get_quest` 回 `sc_error_no(30)`；登入只回 `nego_cert`、`login_cert` 就停（之後的成就資料也因此不同） | `cs_avatar_use_item`、`cs_get_quest` 都不回；登入照常送登入獎勵、`sc_free_duel_count_info`、成就 |
 
 ## 每一項的細節與重現
 
@@ -492,6 +493,18 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 | sale_type | Lobby `cs_request_sale_limit_info`（fz0007、fz0009） | 無回覆（`sc_update_sale_rest_time(nil, …)` 打包時丟 TypeError） | `sc_update_sale_rest_time` |
 
 不算差異的：`name`、`server_type`、`sale_limit_at` 那幾步只是兩個玩家同時拿道具時 `inv_id` 5823／5824 對調，以及登入獎勵亂數。其他欄位（gems、exp、energy_max、recovery_interval、current_deck、lose、draw、point、free_duel_count、friend_max、part_inventory_max、quest_clear_num、exp_pow、gem_pow、quest_find_pow、favorite_chara_id、floor_count、last_recovery_at、created_at、updated_at、player_id）在這個工作量下沒有差異。D34、D35 在 fec02d6a 重驗通過（`saltprobe.sh` NULL 與 7 字元三套都無回覆、state／penalty 0；players.salt／server_type／penalty／state 掃描 0 差異）。
+
+### D37 其他資料表的 NULL（1990ea30）
+
+重現：`nullsweep.sh TABLE`（`FZ_COLS` 指定欄位；fz0000–fz0009 的資料列該欄設 NULL，seed 841），例如 `FZ_COLS=state ./nullsweep.sh item_inventories`、`FZ_COLS=status ./nullsweep.sh avatar_quest_inventories`、`FZ_COLS=avatar_id ./nullsweep.sh chara_card_decks`（`recheckA.sh`）。
+
+| 欄位 | 命令 | 原版（兩套） | Rust |
+| --- | --- | --- | --- |
+| item_inventories.state | RaidData `cs_avatar_use_item(1)`、`(4)`（fz0000 第 2、23 步） | `sc_error_no(72)` | 無回覆 |
+| avatar_quest_inventories.status | Quest `cs_get_quest(3004, 11)`（fz0006 第 17 步） | `sc_error_no(30)` | 無回覆 |
+| chara_card_decks.avatar_id | fz0007 登入 Lobby | 只有 `nego_cert`、`login_cert` | 照常送 `sc_get_item`、`sc_login_bonus`、`sc_free_duel_count_info`、成就 |
+
+掃描範圍（fec02d6a，`nsA.sh`、`nsB.sh`，結果 `nullsweep_tables_*_fec02d6a.txt`）：item_inventories、part_inventories、chara_card_decks、avatar_quest_inventories、achievement_inventories、card_inventories、chara_card_slot_inventories、avatar_notices、friend_links 的每個欄位（created_at／updated_at 除外；NOT NULL 欄位設不了）。其他欄位只有 `inv_id` 對調（同時拿道具）與登入獎勵亂數。`card_inventories.chara_card_id`、`friend_links` 兩個玩家欄在 fec02d6a 也有差異（`cs_avatar_buy_chara_card` 原版不回、Rust 回 `sc_error_no`；RaidData 登入與 `cs_request_update_inventory` 原版不回、Rust 回 `sc_resend_profound_inventory_finish`），在 1990ea30 重跑中。D36 在 1990ea30 重驗通過（7 個欄位的命令三套相同）。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
