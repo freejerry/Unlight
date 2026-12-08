@@ -89,16 +89,14 @@ async fn main() -> anyhow::Result<()> {
     unlight_server::rule::live::set_pool(pool.clone());
     // Loading feat.rb, passive_skill.rb, charactor.rb and event_card.rb builds the feat
     // checkers, pows, attributes and fillers once, from the rows of that moment.
+    // Every server requires 'unlight', which builds the feat sets: broken feat
+    // data stops it at boot.
+    db::duel_load::boot_feat_check(&pool).await?;
     let master = match args.service {
         ServiceKind::Game | ServiceKind::Quest | ServiceKind::Raid | ServiceKind::Watch => {
             Some(std::sync::Arc::new(db::duel_load::load_master(&pool).await?))
         }
-        _ => {
-            // Every server requires 'unlight', which builds the same sets: broken feat data
-            // stops it at boot too.
-            db::duel_load::boot_feat_check(&pool).await?;
-            None
-        }
+        _ => None,
     };
     // `XServer.setup` runs from here: its first step traps TERM.
     unlight_server::net::install_term_trap();

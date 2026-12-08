@@ -33,9 +33,47 @@ static WEAPON_EFFECTS: LazyLock<HashMap<i64, HashMap<String, i64>>> = LazyLock::
 /// What loading feat.rb raises at boot in every server (a server that runs
 /// no duel keeps nothing of it).
 pub async fn boot_feat_check(pool: &SqlitePool) -> anyhow::Result<()> {
-    for (id, no) in sqlx::query_as::<_, (i64, Option<i64>)>("SELECT id, feat_no FROM feats ORDER BY id").fetch_all(pool).await? {
-        if no.is_none() {
+    // `Feat.initialize_condition_method`, per row of `Feat.all`:
+    // condition_str_gen (regexps on the condition), the caption gsubs, the
+    // generated condisin/ai_dist sources (`__FEAT__` replaced by
+    // `feat_no.to_s`), ai_phase_cond_gen (regexps on the caption) and
+    // ai_card_cond_gen (`str.delete!`).
+    static CARD: std::sync::OnceLock<Vec<regex::Regex>> = std::sync::OnceLock::new();
+    let card = CARD.get_or_init(|| {
+        // COND_CARD's patterns whose check source holds `__FEAT__` (all but `W*n`).
+        [
+            r"S([1-9])[+]", r"A([1-9])[+]", r"E([1-9])[+]", r"D([1-9])[+]", r"M([1-9])[+]",
+            r"(\[([SAEDM]+)\])([1-9])[+]",
+            r"S([1-9])[-]", r"A([1-9])[-]", r"E([1-9])[-]", r"D([1-9])[-]", r"M([1-9])[-]",
+            r"S([1-9])([^+\-*]|\z)", r"A([1-9])([^+\-*]|\z)", r"E([1-9])([^+\-*]|\z)",
+            r"D([1-9])([^+\-*]|\z)", r"M([1-9])([^+\-*]|\z)", r"W([1-9])([^+\-*]|\z)",
+            r"S([1-9])[^+\-]([1-9])", r"A([1-9])[^+\-]([1-9])", r"E([1-9])[^+\-]([1-9])",
+            r"D([1-9])[^+\-]([1-9])", r"M([1-9])[^+\-]([1-9])", r"W([1-9])[^+\-]([1-9])",
+            r"S([0])", r"A([0])", r"E([0])", r"D([0])", r"M([0])",
+        ]
+        .iter()
+        .map(|p| regex::Regex::new(p).unwrap())
+        .collect()
+    });
+    type R = (i64, Option<i64>, Option<Vec<u8>>, Option<Vec<u8>>);
+    for (id, no, caption, cond) in sqlx::query_as::<_, R>(
+        "SELECT id, feat_no, CAST(caption AS BLOB), CAST(condition AS BLOB) FROM feats ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        let cond = match cond {
+            Some(c) => Some(String::from_utf8(c).map_err(|_| anyhow::anyhow!("invalid byte sequence in UTF-8"))?),
+            None => None,
+        };
+        if no.is_none() && cond.as_deref().is_some_and(|c| card.iter().any(|r| r.is_match(c))) {
             anyhow::bail!("syntax error in the generated feat checker (Feat {id} has no feat_no)");
+        }
+        if caption.is_some_and(|c| std::str::from_utf8(&c).is_err()) {
+            anyhow::bail!("invalid byte sequence in UTF-8");
+        }
+        if cond.is_none() {
+            anyhow::bail!("undefined method `delete!' for nil:NilClass");
         }
     }
     Ok(())
@@ -67,8 +105,9 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     .fetch_all(pool)
     .await?
     {
-        // A nil feat_no breaks the generated FeatChecker source the original evaluates when it loads.
-        let Some(no) = no else { anyhow::bail!("syntax error in the generated feat checker (Feat {id} has no feat_no)") };
+        // `boot_feat_check` stopped the boot for every feat_no nil whose
+        // generated source breaks; the others only use it as `nil.to_s`.
+        let no = no.unwrap_or(0);
         let row = FeatRow { id, feat_no: no, pow, dice_attribute: da, caption: cap, condition: cond.unwrap_or_default() };
         m.feats.insert(id, Feat::new(row));
     }
