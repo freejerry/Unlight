@@ -314,7 +314,12 @@ pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyho
 pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ruby_size: usize) -> anyhow::Result<()> {
     check_key(key)?;
     guard_max_value(key, ruby_size)?;
-    item_size_ok(key, ruby_size)?;
+    if let Err(e) = item_size_ok(key, ruby_size) {
+        // memcached unlinks the key's old item when it refuses a set as too
+        // large ("avoid stale data persisting"), so a later get is nil.
+        delete(pool, key).await?;
+        return Err(e);
+    }
     let body = value.to_string();
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
@@ -361,5 +366,23 @@ mod item_size_tests {
     fn memcached_refuses_past_the_item_limit() {
         assert!(super::item_size_ok("watch_duel_command:abc", 1_048_483).is_ok());
         assert!(super::item_size_ok("watch_duel_command:abc", 1_048_484).is_err());
+    }
+
+    /// A set memcached refuses drops the old value (Dalli 2.0.5 + memcached
+    /// 1.6.24: `get` is nil afterwards); one Dalli refuses itself keeps it.
+    #[tokio::test]
+    async fn a_refused_set_drops_the_old_value() {
+        // needs `UNLIGHT_MEMCACHE` (a scratch memcached, or `sqlite`)
+        if std::env::var("UNLIGHT_MEMCACHE").is_err() {
+            return;
+        }
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE rs_cache (key TEXT PRIMARY KEY, value TEXT, expires_at REAL)").execute(&pool).await.unwrap();
+        let v = serde_json::json!([1, 2, 3]);
+        super::set(&pool, "k", &v, 0).await.unwrap();
+        assert!(super::set_sized(&pool, "k", &v, 0, 2 * 1024 * 1024).await.is_err());
+        assert_eq!(super::get(&pool, "k").await.unwrap(), Some(v.clone()));
+        assert!(super::set_sized(&pool, "k", &v, 0, 1_048_576).await.is_err());
+        assert_eq!(super::get(&pool, "k").await.unwrap(), None);
     }
 }

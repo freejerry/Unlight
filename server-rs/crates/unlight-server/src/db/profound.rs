@@ -1535,9 +1535,10 @@ impl ProfoundInventory {
             Some(r) => r,
             None => {
                 let r = self.score_list(pool).await?;
+                // Ruby caches the ProfoundInventory objects themselves: Dalli and
+                // memcached check their Marshal dump, not this body.
+                let mut ruby_size = None;
                 if let Some(k) = self.rkey("all") {
-                    // Ruby caches the ProfoundInventory objects themselves: Dalli
-                    // refuses their Marshal dump once it passes 1 MB.
                     if r.len() >= RANKING_MARSHAL_CHECK_ROWS {
                         let rows = crate::db::marshal::load_rows(
                             pool,
@@ -1546,10 +1547,13 @@ impl ProfoundInventory {
                             &[self.profound_id, Some(PRF_INV_ST_FAILED), Some(PRF_INV_ST_GIVE_UP)],
                         )
                         .await?;
-                        cache::guard_max_value(&k, crate::db::marshal::model_array_size("Unlight::ProfoundInventory", &rows))?;
+                        ruby_size = Some((k, crate::db::marshal::model_array_size("Unlight::ProfoundInventory", &rows)));
                     }
                 }
-                self.rank_cache_set(pool, &self.rkey("all"), &pairs_json(&r), PRF_RANKING_CACHE_TTL).await?;
+                match ruby_size {
+                    Some((k, size)) => cache::set_sized(pool, &k, &pairs_json(&r), PRF_RANKING_CACHE_TTL, size).await?,
+                    None => self.rank_cache_set(pool, &self.rkey("all"), &pairs_json(&r), PRF_RANKING_CACHE_TTL).await?,
+                }
                 let ids: Vec<i64> = r.iter().map(|x| x.0).collect();
                 self.rank_cache_set(pool, &self.rkey("all_id"), &json!(ids), PRF_RANKING_CACHE_TTL).await?;
                 self.create_arrow(pool).await?;
