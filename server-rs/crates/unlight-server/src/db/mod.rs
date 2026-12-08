@@ -248,6 +248,16 @@ pub async fn avatar_validate(pool: &sqlx::SqlitePool, id: i64, name: Option<&str
     }
 }
 
+/// A string read from the database is tagged UTF-8 in Ruby: Sequel's literal
+/// (`gsub`) of one that holds invalid bytes raises. Call this where the
+/// original first writes such a value into a query.
+pub fn utf8_literal_check(s: &str) -> anyhow::Result<()> {
+    if unlight_protocol::rawstr::decode(s.as_bytes()).as_ref() != s.as_bytes() {
+        anyhow::bail!("invalid byte sequence in UTF-8");
+    }
+    Ok(())
+}
+
 /// Sequel writes strings into the SQL as literals; SQLite stops reading the
 /// statement at a NUL byte and raises `unrecognized token: "'"`. Call this
 /// where the original's first query carrying `s` runs.
