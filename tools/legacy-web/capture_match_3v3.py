@@ -346,7 +346,11 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                         drop_all(page, limit=3, keep=saved(role, page))
                     except Exception:
                         pass
-                done.click()
+                try:
+                    # A knockout as Move starts closes the phase under the pointer: nothing is left to commit.
+                    done.click(timeout=3000)
+                except Exception as error:
+                    print(round(time.monotonic(), 1), role, "move done skipped", str(error).splitlines()[0][:120], flush=True)
                 continue
             fight = page.locator('button[data-combat-command="done"]')
             combat_role = battle.get_attribute("data-combat-role")

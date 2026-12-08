@@ -1,0 +1,45 @@
+{
+  "source": "Original Ruby 015d92e4 with --duel-events '1:damage=0/99': the host's first character falls to the damage as turn 1 Move starts. Ruby sends the host's SC37 at once, ignores its later Forward, resolves the Move with SC18 and no SC17 once the Flash guest's Move timer ends, then opens the defeated change. Native host Game frames from CS7 to turn 2's SC16; heartbeats omitted.",
+  "roster": [
+    1,
+    41,
+    351
+  ],
+  "opponentRoster": [
+    21,
+    141,
+    191
+  ],
+  "trace": [
+    "CS 0007",
+    "SC 004e00000001",
+    "SC 003e0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30",
+    "SC 000d01",
+    "SC 000e0000000d34372c34322c372c33352c33330000001f05",
+    "SC 000f0000000236340000000101",
+    "SC 0010",
+    "SC 002501",
+    "SC 003f0106",
+    "SC 002b010000000800",
+    "CS 0008ff",
+    "SC 002500",
+    "SC 002802",
+    "SC 00060000000b343ae38182e381aae3819f",
+    "SC 001201020000000000000000000000000000000000000000",
+    "SC 000600000003353a32",
+    "SC 001b00010000000000000000",
+    "CS 001401",
+    "SC 002a01010000002900000010302c302c302c302c302c302c302c302c",
+    "SC 002a00000000001500000010302c302c302c302c302c302c302c302c",
+    "SC 000600000002363a",
+    "SC 001c",
+    "SC 0046",
+    "SC 0046",
+    "SC 001e0102",
+    "SC 004e00000031",
+    "SC 000d02",
+    "SC 000e000000000000000000",
+    "SC 000f000000033236300000000101",
+    "SC 0010"
+  ]
+}

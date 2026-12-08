@@ -3132,6 +3132,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let movePoints = null;
   let publicMoveDistance = null;
   let moveSubmitted = false;
+  // SC37 for this player without its own commit: Ruby marked the fallen side done as Move started.
+  let serverMoveDone = false;
   const moveHeals = [];
   let moveStartedAt = null;
   let moveDeadline;
@@ -3325,6 +3327,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         movePoints = null;
         publicMoveDistance = null;
         moveSubmitted = false;
+        serverMoveDone = false;
         moveHeals.length = 0;
         // The original action draws precede SC45 and follow any surviving hand cards.
         hand ??= [];
@@ -3932,6 +3935,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveMoveSubmission(reply) {
+    if (!moveSubmitted && phase === 'move' && pending?.kind !== 'commit') {
+      // DropTable.plDoneSuccessHandler only turns the done button off; the rest of the table stays live.
+      if (isOwnSubmission(reply)) serverMoveDone = true;
+      return;
+    }
     if (moveSubmitted || pending?.kind !== 'commit' || (phase !== 'committing' && phase !== 'settling')
         || !isOwnSubmission(reply)) return;
     moveSubmitted = true;
@@ -5623,6 +5631,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             // A knockout as Move starts (a damage event) aborts Ruby's move_card_drop_phase before its finish hook, so
             // SC47 never comes; Flash runs the SC48 it gets. The commit was already acknowledged by SC67.
             phase = 'settling';
+          } else if (phase === 'move' && !playerChance) {
+            // The same knockout before this player committed: Ruby marks the fallen side done (SC37) and resolves the
+            // Move once the other side is done or times out. Flash runs the SC48 it gets here too.
+            if ((pending?.cardTransfer || pending?.rotation) && !pending.answered) {
+              uncertain();
+              break;
+            }
+            phase = 'settling';
+            if (pending?.kind === 'direction') pending.reject(new SessionError('quest-battle-unavailable'));
           }
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
@@ -5776,6 +5793,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if ((combat || choosingCharacter || phase === 'move') && remaining <= 0) {
       uncertain();
       throw new SessionError('quest-battle-uncertain');
+    }
+    if (serverMoveDone && phase === 'move') {
+      // After that SC37 Flash still sends a direction (and drops or turns, which stay in the hand without an
+      // answer); Ruby's entrant no longer acts on any of them.
+      if (kind === 'direction') socket.send(command, fields);
+      throw new SessionError(transferring || rotating ? 'quest-card-unavailable' : 'quest-battle-unavailable');
     }
 
     if (combat && !rotating) command = combatCommands[command];

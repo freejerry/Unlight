@@ -124,6 +124,20 @@ test('the Quest battle core replays an original 18-turn 3vs3 Game duel with a kn
   }
 });
 
+test('the Quest battle core follows a 3vs3 knockout as Move starts into the defeated change', async t => {
+  installCatalog(t);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-3v3-move-start-knockout.json', import.meta.url), 'utf8'));
+  const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: fixture.roster,
+    opponentCardIds: [fixture.opponentRoster[0], 0, 0] });
+  // Ruby leaves the Forward sent after its own SC37 unanswered; the core sends it as Flash does and expects nothing.
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, fixture.trace, 'move-start knockout'),
+    ['CS 0008ff: quest-battle-unavailable']);
+  const { turn, phase, roster } = duel.snapshot;
+  assert.deepEqual([turn, phase], [2, 'move']);
+  assert.equal(roster.player.activeIndex, 1);
+  assert.equal(roster.player.cards[0].alive, false);
+});
+
 test('the Quest battle core replays the original 1vs1 Move, both exchanges and turn-two Forward on both peers', async t => {
   installCatalog(t);
   for (const [name, fixture] of Object.entries({ originalMove, originalCombat, originalTurnTwo })) {
