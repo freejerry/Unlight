@@ -85,13 +85,29 @@ pub fn set_rlimit_nofile(n: u64) {
     }
 }
 
-/// Wait for SIGTERM or SIGINT and stop the servers the way the original does.
+/// `Signal.trap(:TERM){exit_server}` in `ULServer.setup`: from here a TERM
+/// stops the server the way the original does. Before it, Ruby's default
+/// handler ends the process at once, as the default action does here.
+pub fn install_term_trap() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        // Registered now (not in the task), so a TERM from this point on is kept.
+        let Ok(mut term) = signal(SignalKind::terminate()) else { return };
+        tokio::spawn(async move {
+            if term.recv().await.is_some() {
+                request_stop(Stop::Term);
+            }
+        });
+    }
+}
+
+/// Wait for SIGINT, USR1, USR2 or ALRM and stop the servers the way the original does.
 pub fn spawn_signal_watch() {
     tokio::spawn(async {
         #[cfg(unix)]
         {
             use tokio::signal::unix::{signal, SignalKind};
-            let Ok(mut term) = signal(SignalKind::terminate()) else { return };
             // Ruby raises SignalException for USR1, USR2 and ALRM (no trap set): like INT's
             // Interrupt it leaves `EM.run`, whose teardown unbinds every connection.
             let (Ok(mut usr1), Ok(mut usr2), Ok(mut alrm)) =
@@ -100,7 +116,6 @@ pub fn spawn_signal_watch() {
                 return;
             };
             tokio::select! {
-                _ = term.recv() => request_stop(Stop::Term),
                 _ = tokio::signal::ctrl_c() => request_stop(Stop::Interrupt),
                 _ = usr1.recv() => request_stop(Stop::Interrupt),
                 _ = usr2.recv() => request_stop(Stop::Interrupt),

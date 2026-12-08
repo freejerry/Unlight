@@ -101,7 +101,7 @@ pub struct CardInv {
     pub id: i64,
     pub chara_card_deck_id: Option<i64>,
     pub chara_card_id: Option<i64>,
-    pub position: i64,
+    pub position: Option<i64>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -124,7 +124,7 @@ impl SlotInv {
         self.exp.unwrap_or(0) > 0
     }
     fn param1(&self) -> i128 {
-        self.combine_param1_str.as_deref().and_then(|s| s.trim().parse::<i128>().ok()).unwrap_or(0)
+        self.combine_param1_str.as_deref().map_or(0, crate::db::achievement::ruby_to_inum)
     }
     pub fn combine_param1_upper(&self) -> i128 {
         self.param1() >> 32
@@ -397,6 +397,10 @@ impl AvatarState {
     /// `deck.cards(false)`: chara cards of a deck ordered by position.
     async fn deck_cards(pool: &SqlitePool, d: &DeckSet) -> anyhow::Result<Vec<CharaCardRow>> {
         let mut invs = d.cards.clone();
+        // A nil position hits the `positon` typo in the sort, which compares only with two or more.
+        if invs.len() > 1 && invs.iter().any(|i| i.position.is_none()) {
+            anyhow::bail!("undefined method `positon=' for CardInventory");
+        }
         invs.sort_by_key(|i| i.position);
         Ok(deck_cards_of(pool, invs.iter().map(|i| i.chara_card_id).collect()).await?.into_iter().flatten().collect())
     }
@@ -435,8 +439,13 @@ impl AvatarState {
                     }
                 }
             }
-            if ok && !cs.is_empty() && d.cards.iter().any(|c| c.position >= cs.len() as i64) {
-                ok = false;
+            if ok && !cs.is_empty() {
+                for c in &d.cards {
+                    let Some(p) = c.position else { anyhow::bail!("undefined method `>=' for nil:NilClass") };
+                    if p >= cs.len() as i64 {
+                        ok = false;
+                    }
+                }
             }
             // Every slot is checked (no break), so a later slot can still raise.
             if ok {
@@ -938,7 +947,7 @@ impl AvatarState {
             return Ok(0);
         }
         let kind_ok = |k: Option<i64>| matches!(k, Some(CC_KIND_CHARA | CC_KIND_REBORN_CHARA | CC_KIND_EPISODE));
-        let mut idx: Vec<i64> = Vec::new();
+        let mut idx: Vec<Option<i64>> = Vec::new();
         if d.cards.len() == 1 {
             if let Some(cc) = chara_card_opt(pool, d.cards[0].chara_card_id).await? {
                 if kind_ok(cc.kind) {
@@ -964,7 +973,8 @@ impl AvatarState {
             }
         }
         for s in &d.slots {
-            if s.deck_position.is_some_and(|p| idx.contains(&p)) {
+            // `check_idx_list.include?(c.deck_position)`: a nil position matches a nil.
+            if idx.contains(&s.deck_position) {
                 ret += Self::slot_cost(pool, s).await?;
             }
         }
@@ -1087,7 +1097,7 @@ impl AvatarState {
             deck_index: join(cards.iter().map(|c| {
                 decks.iter().position(|d| Some(d.deck.id) == c.chara_card_deck_id).map_or(String::new(), |i| i.to_string())
             })),
-            deck_position: join(cards.iter().map(|c| c.position)),
+            deck_position: join_opt(cards.iter().map(|c| c.position)),
             slots_num: slots.len() as i64,
             slot_inv_id: join(slots.iter().map(|(_, s)| s.id)),
             slot_array: join_opt(slots.iter().map(|(_, s)| s.card_id)),

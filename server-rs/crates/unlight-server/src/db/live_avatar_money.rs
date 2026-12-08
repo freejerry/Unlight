@@ -373,7 +373,8 @@ impl LiveAvatar {
     pub fn real_money_item_to_item(&mut self, rmi: Rmi) -> BoxFut<'_, ()> {
         Box::pin(async move {
             let id = rmi.item_id;
-            let typed = [RMI_TYPE_ITEM, RMI_TYPE_PARTS, RMI_TYPE_EVENT_CARD, RMI_TYPE_WEAPON_CARD, RMI_TYPE_CHARA_CARD, RMI_TYPE_DECK];
+            // A DECK gives its set cards before `rmi.num.times` raises.
+            let typed = [RMI_TYPE_ITEM, RMI_TYPE_PARTS, RMI_TYPE_EVENT_CARD, RMI_TYPE_WEAPON_CARD, RMI_TYPE_CHARA_CARD];
             if rmi.num == NIL_NUM && typed.contains(&rmi.kind) {
                 anyhow::bail!("undefined method `times' for nil:NilClass");
             }
@@ -398,6 +399,9 @@ impl LiveAvatar {
             if rmi.kind == RMI_TYPE_DECK {
                 // The set items go into the deck; the deck ends the set itself.
                 let list = self.real_money_deck_set_all_cards(rmi, Vec::new()).await?;
+                if rmi.num == NIL_NUM {
+                    anyhow::bail!("undefined method `times' for nil:NilClass");
+                }
                 for _ in 0..rmi.num {
                     self.create_deck(rmi.item_id, &list).await?;
                 }
@@ -419,6 +423,10 @@ impl LiveAvatar {
         mut list: Vec<(i64, Option<i64>)>,
     ) -> BoxFut<'_, Vec<(i64, Option<i64>)>> {
         Box::pin(async move {
+            let cards = [RMI_TYPE_EVENT_CARD, RMI_TYPE_WEAPON_CARD, RMI_TYPE_CHARA_CARD];
+            if rmi.num == NIL_NUM && cards.contains(&rmi.kind) {
+                anyhow::bail!("undefined method `times' for nil:NilClass");
+            }
             for _ in 0..rmi.num {
                 let inv = match rmi.kind {
                     RMI_TYPE_EVENT_CARD => self.ach_live().get_slot_card(Some(SCT_EVENT), rmi.item_id, true).await?,
@@ -588,7 +596,16 @@ impl LiveAvatar {
                     anyhow::bail!("undefined method `[]' for nil:NilClass")
                 };
                 let g = |i: usize| item.get(i).copied();
-                self.ach_live().get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
+                // `get_treasures(item[0], item[1], item[3], item[2], false)`: missing elements are nil.
+                match (g(0), g(1), g(2)) {
+                    (Some(genr), Some(id), Some(num)) => {
+                        self.ach_live().get_treasures(genr, id, g(3), num, false).await?;
+                    }
+                    _ => {
+                        let lit = |v: Option<i64>| v.map_or(crate::db::scenario::Lit::Nil, crate::db::scenario::Lit::Int);
+                        self.ach_live().get_treasures_lit(&lit(g(0)), &lit(g(1)), &lit(g(3)), &lit(g(2))).await?;
+                    }
+                }
             }
         }
         self.sync().await

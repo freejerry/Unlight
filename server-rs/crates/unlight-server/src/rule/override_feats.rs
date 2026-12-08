@@ -102,7 +102,12 @@ impl World {
         let mut f_no_src = 0;
         let actor_index = actor.then(|| self.ents[owner].current_chara_card_no.idx());
         let foe_index = match self.cv(s, i, "skill_drain_target_chara_index") {
-            V::I(t) if self.charas[foe][t as usize].row.charactor_id != GREGOR => Some(t as usize),
+            V::I(t) => {
+                // `foe.chara_cards[index]`: a negative index counts from the end.
+                let t = crate::db::live_avatar::ruby_index(self.charas[foe].len(), t)
+                    .unwrap_or_else(|| panic!("undefined method `charactor_id' for nil:NilClass"));
+                (self.charas[foe][t].row.charactor_id != GREGOR).then_some(t)
+            }
             _ => None,
         };
         let mut other_feats: Vec<(i64, i64)> = Vec::new();

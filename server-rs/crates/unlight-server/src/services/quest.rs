@@ -300,13 +300,9 @@ impl QuestServer {
                 duel_load::ai_init(pool).await?;
                 let Some(enemy) = enemy else { anyhow::bail!("no implicit conversion from nil to integer") };
                 if enemy != 0 {
-                    // `chara_card_decks[nil]` raises.
-                    let cd = av.row.current_deck.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?;
-                    let cost = match av.deck_at(cd).await? {
-                        Some((d, _)) => Some(crate::db::avatar::deck_current_cost(pool, av.id(), d).await?),
-                        None => None,
-                    };
-                    let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, cost).await? else {
+                    // The deck cost is read only by cost-allocated CPU data.
+                    let player = duel_load::CostAvatar { avatar_id: av.id(), current_deck: av.row.current_deck };
+                    let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, Some(player)).await? else {
                         anyhow::bail!("undefined method `card_inventories' for nil:NilClass")
                     };
                     // `ai_chara_card_deck.card_inventories.length>0`: raw rows, unfiltered.
@@ -627,15 +623,18 @@ impl QuestServer {
                 av.quest_all_clear(&mut inv, conn.current_deck_index, conn.current_no, true, res.result).await?;
                 Self::reply(ctx, av, send::sc_quest_finish(q::RESULT_WIN as i8, conn.current_inv_id as u32));
                 let quest = q::Quest::load(pool, inv.quest_id.unwrap_or(0)).await?;
-                let story = quest.as_ref().map_or(0, |q| q.story_no);
-                if story != 0 {
-                    let di = conn.current_deck_index.unwrap_or(0);
+                // The `[duel finish quest win]` log line reads `current_inv.quest.kind`.
+                let Some(quest) = quest else { anyhow::bail!("undefined method `kind' for nil:NilClass") };
+                let story = quest.story_no;
+                // `nil != 0` is true too.
+                if story != Some(0) {
+                    let Some(di) = conn.current_deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
                     let Some((deck, _)) = av.deck_at(di).await? else {
                         anyhow::bail!("undefined method `cards' for nil:NilClass")
                     };
                     let cards = duel_load::deck_cards(pool, deck).await?;
                     let Some(first) = cards.first() else { anyhow::bail!("undefined method `parent_id' for nil:NilClass") };
-                    let parent = crate::db::live_avatar::n(first.parent(pool).await?);
+                    let parent = first.parent(pool).await?;
                     for (d, id, t) in crate::db::dialogue::quest_clear_dialogue(pool, parent, story).await? {
                         tracing::info!("<UID:{uid}>QuestServer: [sc_dialogue_info_update] {}", d.as_deref().unwrap_or(""));
                         let Some(d) = d else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
@@ -735,7 +734,9 @@ impl QuestServer {
         // A missing int/char field is nil (`unpack` past the end); a nil card id
         // finds no card, as 0 does.
         let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
-        match req {
+        // A raise inside the engine leaves the frames already sent this turn
+        // in EventMachine's buffer: they still go out.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match req {
             Request::CsStartOk => w.ents[0].start_ok = true,
             Request::CsSetDirection { dir } => {
                 w.ev(e, "set_direction_action", vec![n(0, *dir as i64)]);
@@ -777,8 +778,12 @@ impl QuestServer {
                 w.ev(e, "chara_change_action", vec![n(0, *index as i64)]);
             }
             _ => unreachable!(),
+        }));
+        self.pump(conn, ctx).await?;
+        if let Err(p) = r {
+            std::panic::resume_unwind(p);
         }
-        self.pump(conn, ctx).await
+        Ok(())
     }
 
     /// `cs_avatar_use_item(inv_id, quest_map_no)`.

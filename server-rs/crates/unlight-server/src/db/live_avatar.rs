@@ -998,6 +998,11 @@ impl LiveAvatar {
                 // removed_deck_remain_card_update(old_deck)
                 let Some(old) = old_deck else { anyhow::bail!("card without a deck") };
                 let mut list = deck_card_rows(&self.pool, old).await?;
+                // `position_list_card`: the sort block gives nil for a nil position, and
+                // Ruby's sort raises once it compares one (always, with two or more).
+                if list.len() > 1 && list.iter().any(|c| c.position.is_none()) {
+                    anyhow::bail!("comparison of CardInventory with CardInventory failed");
+                }
                 list.sort_by_key(|c| c.position);
                 for (i, c) in list.iter().enumerate() {
                     let decks = self.decks().await?;

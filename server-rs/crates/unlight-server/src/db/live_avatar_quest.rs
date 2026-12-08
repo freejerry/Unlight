@@ -251,7 +251,7 @@ pub struct Quest {
     pub nexts: [i64; 15],
     /// `next_set` as the columns hold it (nil included).
     pub next_ids: [Option<i64>; 15],
-    pub story_no: i64,
+    pub story_no: Option<i64>,
 }
 
 const CELLS: [&str; 15] = ["0_0", "0_1", "0_2", "1_0", "1_1", "1_2", "2_0", "2_1", "2_2", "3_0", "3_1", "3_2", "4_0", "4_1", "4_2"];
@@ -284,7 +284,7 @@ impl Quest {
             land_ids,
             nexts,
             next_ids,
-            story_no: n(g("story_no")?),
+            story_no: g("story_no")?,
         }))
     }
 
@@ -603,8 +603,8 @@ impl LiveAvatar {
         match Self::event_id_of(map_id) {
             None => Ok((self.row.quest_flag, self.row.quest_clear_num)),
             Some((ev, _)) => {
-                let (f, c) = AvatarState::event_flag(&self.pool, self.id(), ev).await?;
-                Ok((Some(f), Some(c)))
+                // `eqf_inv.quest_flag` / `quest_clear_num` as stored (nil included).
+                Ok(AvatarState::event_flag_opt(&self.pool, self.id(), ev).await?)
             }
         }
     }
@@ -979,9 +979,11 @@ impl LiveAvatar {
     /// The chara cards of the deck the quest started with, for the
     /// `quest_use_cards` log line.
     pub async fn duel_deck_cards(&self) -> anyhow::Result<Vec<i64>> {
-        match self.deck_at(n(self.row.current_deck)).await? {
+        // `duel_deck.cards_id(true)`: a nil current_deck raises, a missing deck is nil.
+        let Some(cur) = self.row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
+        match self.deck_at(cur).await? {
             Some((id, _)) => self.deck_card_ids(id).await,
-            None => Ok(Vec::new()),
+            None => anyhow::bail!("undefined method `cards_id' for nil:NilClass"),
         }
     }
 
@@ -1092,7 +1094,9 @@ impl LiveAvatar {
             Some(cost) => cost,
             None => {
                 let row = Self::refreshed_row(&self.pool, self.id()).await?;
-                let Some((deck, _)) = self.deck_at(n(row.current_deck)).await? else {
+                // `chara_card_decks[avatar.current_deck]`: a nil index raises.
+                let Some(cur) = row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
+                let Some((deck, _)) = self.deck_at(cur).await? else {
                     anyhow::bail!("undefined method `current_cost' for nil:NilClass");
                 };
                 let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;
@@ -1728,8 +1732,8 @@ impl LiveAvatar {
                     ERROR_ITEM_UNABLE_MAP
                 } else if self.quest_flag_capacity(QUEST_EVENT_MAP_START).await? {
                     // inc_event_quest_map_clear_num(1)
-                    let (flag, _) = AvatarState::event_flag(&self.pool, self.id(), QUEST_EVENT_ID).await?;
-                    self.quest_map_clear(flag + 1).await?;
+                    let (flag, _) = AvatarState::event_flag_opt(&self.pool, self.id(), QUEST_EVENT_ID).await?;
+                    self.quest_map_clear(nm(flag, "+")? + 1).await?;
                     0
                 } else {
                     -1

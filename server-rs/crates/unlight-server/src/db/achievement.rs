@@ -161,13 +161,19 @@ fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Null | Value::Bool(false))
 }
 
-/// Ruby `String#to_i`.
-pub fn ruby_to_i(s: &str) -> i64 {
-    // rb_cstr_to_inum: ASCII whitespace, a sign, then digits where a single
-    // `_` may sit between two digits. A Bignum saturates here.
+/// Ruby's `ISSPACE`: the ASCII whitespace `String#to_i` / `to_f` / `hex` skip.
+fn ruby_isspace(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// Ruby `String#to_i` as a wide integer (saturating at the `i128` bounds, past any
+/// value the callers keep): ASCII whitespace, a sign, then digits where a single
+/// `_` may sit between two digits (rb_cstr_to_inum). The one parser every
+/// `to_i` port uses.
+pub fn ruby_to_inum(s: &str) -> i128 {
     let b = s.as_bytes();
     let mut k = 0;
-    while k < b.len() && matches!(b[k], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') {
+    while k < b.len() && ruby_isspace(b[k]) {
         k += 1;
     }
     let neg = match b.get(k) {
@@ -186,7 +192,7 @@ pub fn ruby_to_i(s: &str) -> i64 {
     while k < b.len() {
         match b[k] {
             c @ b'0'..=b'9' => {
-                n = (n * 10 + (c - b'0') as i128).min(i64::MAX as i128 + 1);
+                n = n.saturating_mul(10).saturating_add((c - b'0') as i128);
                 seen = true;
                 k += 1;
             }
@@ -194,8 +200,72 @@ pub fn ruby_to_i(s: &str) -> i64 {
             _ => break,
         }
     }
-    let n = if neg { -n } else { n };
-    n.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+    if neg {
+        -n
+    } else {
+        n
+    }
+}
+
+/// Ruby `String#to_i` (a Bignum saturates at the `i64` bounds).
+pub fn ruby_to_i(s: &str) -> i64 {
+    ruby_to_inum(s).clamp(i64::MIN as i128, i64::MAX as i128) as i64
+}
+
+/// Ruby `String#to_f`: ASCII whitespace, a sign, digits (single `_` between
+/// digits), an optional fraction (`.5` too) and exponent; else 0.0.
+pub fn ruby_to_f(s: &str) -> f64 {
+    let b = s.as_bytes();
+    let mut k = 0;
+    while k < b.len() && ruby_isspace(b[k]) {
+        k += 1;
+    }
+    let mut out = String::new();
+    if let Some(&c @ (b'+' | b'-')) = b.get(k) {
+        out.push(c as char);
+        k += 1;
+    }
+    let digits = |k: &mut usize, out: &mut String| -> bool {
+        let mut seen = false;
+        while *k < b.len() {
+            match b[*k] {
+                c @ b'0'..=b'9' => {
+                    out.push(c as char);
+                    seen = true;
+                    *k += 1;
+                }
+                b'_' if seen && b.get(*k + 1).is_some_and(|c| c.is_ascii_digit()) => *k += 1,
+                _ => break,
+            }
+        }
+        seen
+    };
+    let int = digits(&mut k, &mut out);
+    let mut frac = false;
+    if b.get(k) == Some(&b'.') && b.get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
+        let mut f = String::from(".");
+        let mut j = k + 1;
+        frac = digits(&mut j, &mut f);
+        if frac {
+            out.push_str(&f);
+            k = j;
+        }
+    }
+    if !int && !frac {
+        return 0.0;
+    }
+    if matches!(b.get(k), Some(b'e' | b'E')) {
+        let mut e = String::from("e");
+        let mut j = k + 1;
+        if let Some(&c @ (b'+' | b'-')) = b.get(j) {
+            e.push(c as char);
+            j += 1;
+        }
+        if digits(&mut j, &mut e) {
+            out.push_str(&e);
+        }
+    }
+    out.parse().unwrap_or(0.0)
 }
 
 /// Ruby `String#split(sep)` for a non-empty separator (trailing empties dropped).
@@ -2802,5 +2872,40 @@ mod tests {
         assert_eq!(a.get_items(), vec![vec![3, 9, 1, 0], vec![1, 10006, 7, 0]]);
         assert_eq!(a.get_selectable_array(), vec![vec![1, 51, 1, 0], vec![1, 61, 1, 0]]);
         assert!(a.get_exclusion_list().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ruby_num_tests {
+    use super::{ruby_to_f, ruby_to_i};
+
+    /// Expected values from Ruby 2.7.8 `String#to_f` / `to_i`.
+    #[test]
+    fn to_f_and_to_i_match_ruby() {
+        let cases: [(&str, f64, i64); 20] = [
+            ("  1.5x", 1.5, 1),
+            (".5", 0.5, 0),
+            ("-.5", -0.5, 0),
+            ("1e2", 100.0, 1),
+            ("1.e2", 1.0, 1),
+            ("1_000.5", 1000.5, 1000),
+            ("_1", 0.0, 0),
+            ("1__0", 1.0, 1),
+            ("\u{3000} 3", 0.0, 0),
+            ("1e", 1.0, 1),
+            ("1e+3", 1000.0, 1),
+            ("1E-2", 0.01, 1),
+            ("+7.25e1_0", 72500000000.0, 7),
+            ("abc", 0.0, 0),
+            ("", 0.0, 0),
+            ("-", 0.0, 0),
+            ("12abc", 12.0, 12),
+            (" \u{b}9", 9.0, 9),
+            ("1.2.3", 1.2, 1),
+            ("0x1A", 0.0, 0),
+        ];
+        for (s, f, i) in cases {
+            assert_eq!((ruby_to_f(s), ruby_to_i(s)), (f, i), "{s:?}");
+        }
     }
 }

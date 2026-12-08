@@ -65,9 +65,9 @@ pub async fn quest_start_dialogue(
 }
 
 /// `DialogueWeight::quest_clear_dialogue(chara_id, map_no)`: `[content, id, type]`.
-pub async fn quest_clear_dialogue(pool: &SqlitePool, chara_id: i64, map_no: i64) -> anyhow::Result<Vec<(Option<String>, i64, i64)>> {
+pub async fn quest_clear_dialogue(pool: &SqlitePool, chara_id: Option<i64>, map_no: Option<i64>) -> anyhow::Result<Vec<(Option<String>, i64, i64)>> {
     let rows: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
-        "SELECT id, dialogue_id, dialogue_type FROM dialogue_weights WHERE chara_id = ? AND level = ? \
+        "SELECT id, dialogue_id, dialogue_type FROM dialogue_weights WHERE chara_id IS ? AND level IS ? \
          AND dialogue_type BETWEEN ? AND ? ORDER BY weight",
     )
     .bind(chara_id)

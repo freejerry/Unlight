@@ -2912,7 +2912,9 @@ impl World {
             }
             "finish_skill_drain_feat_finish" => {
                 if let (true, V::I(t)) = (fe(self, FEAT_SKILL_DRAIN), self.cv(s, i, "skill_drain_target_chara_index")) {
-                    let t = t as usize;
+                    // `foe.chara_cards[index]`: a negative index counts from the end.
+                    let t = crate::db::live_avatar::ruby_index(self.charas[foe].len(), t)
+                        .unwrap_or_else(|| panic!("undefined method `get_feat_ids' for nil:NilClass"));
                     self.set_fe(s, i, FEAT_SKILL_DRAIN, false);
                     if self.get_feat_ids(foe, t).is_empty() {
                         return Some(V::Nil);

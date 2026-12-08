@@ -35,7 +35,8 @@ async fn duel_deck_cards_id(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result
         .bind(avatar_id)
         .fetch_all(pool)
         .await?;
-    let cur = cur.flatten().unwrap_or(0);
+    // `chara_card_decks[current_deck]`: a nil index raises.
+    let Some(cur) = cur.flatten() else { anyhow::bail!("no implicit conversion from nil to integer") };
     let Some(deck) = crate::db::live_avatar::ruby_index(decks.len(), cur).map(|i| decks[i]) else {
         anyhow::bail!("undefined method `cards_id' for nil:NilClass")
     };

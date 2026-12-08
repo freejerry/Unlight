@@ -234,14 +234,18 @@ pub async fn deck_card_ids(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Ve
 /// `CharaCardDeck#cards`: `ret << c if c` over `CharaCard[i.chara_card_id]`
 /// by inventory position, so inventories whose chara card is missing are left out.
 pub async fn deck_cards(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<crate::db::avatar::CharaCardRow>> {
-    let rows: Vec<(Option<i64>,)> = sqlx::query_as(
-        "SELECT ci.chara_card_id FROM card_inventories ci \
-         WHERE ci.chara_card_deck_id = ? ORDER BY COALESCE(ci.position, 2), ci.id",
+    let mut rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ? ORDER BY ci.id",
     )
     .bind(deck_id)
     .fetch_all(pool)
     .await?;
-    let cards = crate::db::avatar::deck_cards_of(pool, rows.into_iter().map(|r| r.0).collect()).await?;
+    // A nil position hits the `positon` typo in the sort, which compares only with two or more.
+    if rows.len() > 1 && rows.iter().any(|r| r.0.is_none()) {
+        anyhow::bail!("undefined method `positon=' for CardInventory");
+    }
+    rows.sort_by_key(|r| r.0);
+    let cards = crate::db::avatar::deck_cards_of(pool, rows.into_iter().map(|r| r.1).collect()).await?;
     Ok(cards.into_iter().flatten().collect())
 }
 
@@ -419,7 +423,29 @@ pub async fn ai_init(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> anyhow::Result<Option<i64>> {
+/// The player whose deck cost a cost-allocated CPU data reads:
+/// `player.current_avatar` (its id and `current_deck`).
+#[derive(Clone, Copy)]
+pub struct CostAvatar {
+    pub avatar_id: i64,
+    pub current_deck: Option<i64>,
+}
+
+/// `avatar.chara_card_decks[avatar.current_deck].current_cost`.
+async fn cost_of(pool: &SqlitePool, a: CostAvatar) -> anyhow::Result<i64> {
+    let Some(cur) = a.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
+    let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+        .bind(a.avatar_id)
+        .fetch_all(pool)
+        .await?;
+    let Some(deck) = crate::db::live_avatar::ruby_index(decks.len(), cur).map(|i| decks[i]) else {
+        anyhow::bail!("undefined method `current_cost' for nil:NilClass")
+    };
+    crate::db::avatar::deck_current_cost(pool, a.avatar_id, deck).await
+}
+
+/// `CpuCardData#get_allocation_id(player)` (with a player) and the CPU deck of the result.
+pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, player: Option<CostAvatar>) -> anyhow::Result<Option<i64>> {
     // `CpuCardData[no]`
     let ccd: Option<(Option<i64>, Option<String>)> =
         match crate::db::model_cache::lookup(pool, &crate::db::model_cache::CPU_CARD_DATA, no).await? {
@@ -427,16 +453,30 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
             None => None,
         };
     let mut alloc = no;
-    if let (Some((Some(QUEST_ALLOC_TYPE_COST), ids)), Some(cost)) = (&ccd, deck_cost) {
+    if let (Some((Some(QUEST_ALLOC_TYPE_COST), ids)), Some(player)) = (&ccd, player) {
+        static COND: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"([\d~]+):(\d+)").unwrap());
+        let Some(ids) = ids.as_deref() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
+        // `split(",").map{ |s| s.scan(/([\d~]+):(\d+)/)[0] }`: every condition is scanned first.
+        let conds: Vec<Option<(String, String)>> = crate::db::achievement::ruby_split(ids, ",")
+            .into_iter()
+            .map(|c| COND.captures(c).map(|m| (m[1].to_string(), m[2].to_string())))
+            .collect();
         let mut found = 0;
-        for cond in ids.as_deref().unwrap_or("").split(',') {
-            let Some((range, id)) = cond.split_once(':') else { continue };
-            let range: String = range.chars().rev().take_while(|c| c.is_ascii_digit() || *c == '~').collect();
-            let range: String = range.chars().rev().collect();
+        for cond in conds {
+            let Some((range, id)) = cond else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
             let mut r = range.splitn(2, '~').map(crate::db::achievement::ruby_to_i);
-            let (lo, hi) = (r.next().unwrap_or(0), r.next().unwrap_or(0));
-            if if hi == 0 { lo < cost } else { lo <= cost && cost <= hi } {
-                found = crate::db::achievement::ruby_to_i(id);
+            let (lo, hi) = (r.next().unwrap_or(0), r.next());
+            let cost = cost_of(pool, player).await?;
+            // check_condition: `range[1] == 0`, else `range[0] <= value && value <= range[1]`.
+            let hit = match hi {
+                Some(0) => lo < cost,
+                Some(hi) => lo <= cost && cost <= hi,
+                None if lo <= cost => anyhow::bail!("comparison of Integer with nil failed"),
+                None => false,
+            };
+            if hit {
+                found = crate::db::achievement::ruby_to_i(&id);
                 break;
             }
         }

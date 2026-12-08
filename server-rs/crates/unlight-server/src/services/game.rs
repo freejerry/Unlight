@@ -1367,6 +1367,9 @@ impl GameServer {
         // A missing int/char field is nil (`unpack` past the end); a nil card id
         // finds no card, as 0 does.
         let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
+        // A raise inside the engine (the watch cache write) leaves the frames
+        // already sent this turn in EventMachine's buffer: they still go out.
+        let handled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         match req {
             Request::CsStartOk => w.ents[no].start_ok = true,
             Request::CsSetDirection { dir } => {
@@ -1408,9 +1411,18 @@ impl GameServer {
             Request::CsCharaChange { index } => {
                 w.ev(e, "chara_change_action", vec![n(0, *index as i64)]);
             }
-            _ => return Ok(()),
+            _ => return false,
         }
-        self.pump(st, id).await
+        true
+        }));
+        match handled {
+            Ok(false) => Ok(()),
+            Ok(true) => self.pump(st, id).await,
+            Err(p) => {
+                self.pump(st, id).await?;
+                std::panic::resume_unwind(p)
+            }
+        }
     }
 
     /// `cs_result_up` / `down` / `cancel` / `cs_retry_reward`.

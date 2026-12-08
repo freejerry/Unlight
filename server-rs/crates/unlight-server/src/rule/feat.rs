@@ -284,19 +284,7 @@ pub fn gen_ai_phase(caption: &str) -> String {
         .join("")
 }
 
-fn ruby_to_i(s: &str) -> i64 {
-    let s = s.trim_start();
-    let (neg, d) = match s.strip_prefix('-') {
-        Some(r) => (true, r),
-        None => (false, s.strip_prefix('+').unwrap_or(s)),
-    };
-    let n: i64 = d.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0);
-    if neg {
-        -n
-    } else {
-        n
-    }
-}
+use crate::db::achievement::ruby_to_i;
 
 fn parse_ai_dist(s: &str) -> Vec<i64> {
     let list = s.rsplit(": ").next().unwrap_or(s);

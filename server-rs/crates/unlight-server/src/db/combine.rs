@@ -133,19 +133,7 @@ fn param32_to_point(num: i64, f: F) -> i64 {
 
 /// `String#to_i` for the 64-bit `combine_param1_str`, as `NUM2ULL` reads it.
 fn param1_value(s: &str) -> u64 {
-    let t = s.trim_start();
-    let (neg, t) = match t.strip_prefix('-') {
-        Some(r) => (true, r),
-        None => (false, t.strip_prefix('+').unwrap_or(t)),
-    };
-    let digits: String = t.chars().take_while(|c| c.is_ascii_digit() || *c == '_').filter(|c| *c != '_').collect();
-    let v: u128 = digits.parse().unwrap_or(0);
-    let v = v as u64;
-    if neg {
-        v.wrapping_neg()
-    } else {
-        v
-    }
+    crate::db::achievement::ruby_to_inum(s) as u64
 }
 
 /// `CharaCardSlotInventory#combine_cost` from the raw columns: the base

@@ -102,24 +102,7 @@ fn nil(what: &str) -> anyhow::Error {
     anyhow::anyhow!("undefined method `{what}' for nil:NilClass")
 }
 
-/// Ruby `String#to_f` (the leading number, else 0.0).
-pub fn ruby_to_f(s: &str) -> f64 {
-    let t = s.trim_start();
-    let mut end = 0;
-    let mut seen_dot = false;
-    let mut seen_digit = false;
-    for (i, c) in t.char_indices() {
-        match c {
-            '+' | '-' if i == 0 => {}
-            '0'..='9' => seen_digit = true,
-            '_' if seen_digit => {}
-            '.' if !seen_dot && seen_digit => seen_dot = true,
-            _ => break,
-        }
-        end = i + c.len_utf8();
-    }
-    t[..end].replace('_', "").trim_end_matches('.').parse().unwrap_or(0.0)
-}
+pub use crate::db::achievement::ruby_to_f;
 
 /// Ruby `array[st..en]` on an array of `len` items: the index range, or `None` for `nil`.
 pub fn ruby_range(len: usize, st: i64, en: i64) -> Option<std::ops::Range<usize>> {

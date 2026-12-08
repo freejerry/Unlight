@@ -62,7 +62,8 @@ impl Num {
     pub fn to_i(self) -> i64 {
         match self {
             Num::I(i) => i,
-            Num::F(f) => f as i64,
+            // Infinity and NaN raise FloatDomainError.
+            Num::F(f) => float_to_i(f),
         }
     }
 

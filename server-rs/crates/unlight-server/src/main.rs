@@ -87,6 +87,8 @@ async fn main() -> anyhow::Result<()> {
     db::ranking::initialize(&pool).await?;
     // The duel engine reads cached models while it runs.
     unlight_server::rule::live::set_pool(pool.clone());
+    // `XServer.setup` runs from here: its first step traps TERM.
+    unlight_server::net::install_term_trap();
     match args.service {
         ServiceKind::Auth => {
             let port = args.port.unwrap_or(ports::AUTH);
