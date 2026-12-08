@@ -4199,6 +4199,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return (exchange.playerAttacks === null ? 0 : 1) + 2 * exchange.index;
   }
 
+  // An HP change after SC47 (a poison tick in determine_move_phase) follows the Move settlement's bonus, feat clip,
+  // extra draw and SC70 distance tween in Flash's view sequence, and precedes the SC48 reveal.
+  function hitPointStage() {
+    return phase === 'settling' ? 1.5 : buffStage();
+  }
+
   function recordBuff({ op, player, index, id = 0, value = 0, turns = 0 }, joining = false) {
     if (buffEvents.length >= 2048) return; // Far beyond any duel; later icons are dropped, the duel itself goes on.
     const side = player ? 'player' : 'opponent';
@@ -4216,7 +4222,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const damage = hitPointEvents.at(-1);
     const phaseDamage = !joining && phase === 'settling' && op === 'update' && turns === -1
       && damage?.kind === 'damage' && damage.nonHostile
-      && damage.turn === turn && damage.stage === stage && damage.side === side && damage.index === target;
+      && damage.turn === turn && damage.stage === hitPointStage() && damage.side === side && damage.index === target;
     const poisonTick = phaseDamage && damage.value === POISON_TICK_DAMAGE[id];
     // FinishParalysisStateEvent can follow the same side's poison update in determine_move_phase.
     const paralysisAfterPoison = phaseDamage && id === QUEST_PARALYSIS_BUFF
@@ -4242,7 +4248,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       : characterChange && !characterChange.applied[side] && !characterChange[player ? 'playerDone' : 'opponentDone']) return;
     const target = index ?? characterChange?.applied[side]?.index ?? position.activeIndex;
     hitPointEvents = Object.freeze([...hitPointEvents, Object.freeze({
-      sequence: (hitPointEvents.at(-1)?.sequence ?? 0) + 1, turn: turn ?? 0, stage: buffStage(),
+      sequence: (hitPointEvents.at(-1)?.sequence ?? 0) + 1, turn: turn ?? 0, stage: hitPointStage(),
       side, index: target, kind, value, ...(kind === 'damage' ? { nonHostile } : {}), hp: position.cards[target]?.hp ?? null,
     })]);
   }

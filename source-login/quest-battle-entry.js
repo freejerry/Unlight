@@ -4037,6 +4037,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return;
     await moveDistanceStart;
     if (signal.aborted || !isCurrent()) return;
+    // HP changes after SC47 (stage 1.5, a poison tick) play here, ahead of the SC48 reveal.
+    reachStage(visibleTurn, 1.5, { field: false });
+    await phaseHpTail;
+    if (signal.aborted || !isCurrent()) return;
     hands.opponentTable.hidden = false;
     // Duel.determineMovePhase (SC48): the initiative line unless a heal in the last Move result marked the stay heal.
     if (result.playerInitiative && !stayHealDone) charaVoice(VOICE_SITUATION.initiative, 0, 0, VOICE_METHOD.exclusive);

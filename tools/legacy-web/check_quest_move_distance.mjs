@@ -97,7 +97,7 @@ test('SC70 alone cannot settle movement or extend the existing timeout', async t
 
 const entry = await readFile(new URL('../../source-login/quest-battle-entry.js', import.meta.url), 'utf8');
 const presentation = entry.slice(entry.indexOf('  async function settleMoveTable() {'), entry.indexOf('\n  function showTable(state)'));
-const build = Function(`{ battle, events, startShift, placement, signal, bonusTail = Promise.resolve(), logFeat = false }`, `
+const build = Function(`{ battle, events, startShift, placement, signal, bonusTail = Promise.resolve(), logFeat = false, logStage = false }`, `
   const visibleTurn = 1, main = {querySelector() {}}, status = {}, standees = {querySelectorAll: () => []}, controls = {},
     latest = {phase: 'settling'}, hud = {}, distanceArt = {}, rangeNames = [], isCurrent = () => true,
     covered = {settled() {}}, move = {placementsSettled: () => placement, discardsSettled() {}},
@@ -106,19 +106,20 @@ const build = Function(`{ battle, events, startShift, placement, signal, bonusTa
     moveStands = (_standees, distance) => startShift(distance),
     revealMoveCards = () => events.push('reveal'), showMoveArrows = () => events.push('arrows'),
     sweepQuestTableCards = () => events.push('sweep'), animate = () => {}, wait = () => {},
-    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false, reachStage = () => {},
+    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false,
+    reachStage = (_turn, stage) => { if (logStage) events.push('stage:' + stage); },
     releaseMoveLines = () => events.push('lines');
-  let presentedMove = false, range, queuedMoveDistance, moveDistanceStart = Promise.resolve(), moveDistanceAnimation;
+  let presentedMove = false, phaseHpTail = null, range, queuedMoveDistance, moveDistanceStart = Promise.resolve(), moveDistanceAnimation;
   ${presentation}
   return {queueMoveDistance, presentMove};`);
 
-function visualMove(bonusTail, logFeat) {
+function visualMove(bonusTail, logFeat, logStage) {
   const events = [];
   const battle = { dataset: { distance: '2' } };
   const placement = Promise.withResolvers();
   const shift = Promise.withResolvers();
   const { signal } = new AbortController();
-  const view = build({ battle, events, signal, bonusTail, logFeat, placement: placement.promise, startShift(distance) {
+  const view = build({ battle, events, signal, bonusTail, logFeat, logStage, placement: placement.promise, startShift(distance) {
     events.push(`slide:${distance}`);
     return shift.promise;
   } });
@@ -179,4 +180,16 @@ test('the Move settlement bonus notice finishes before the feat clip, the SC70 s
   bonus.resolve();
   await result;
   assert.deepEqual(view.events, ['feat', 'slide:3', 'reveal', 'arrows', 'sweep', 'lines']);
+});
+
+test('an HP change after SC47 waits for the feat clip and the SC70 slide, and plays before the SC48 reveal', async () => {
+  const bonus = Promise.withResolvers();
+  const view = visualMove(bonus.promise, true, true);
+  view.queueMoveDistance(3);
+  const result = view.presentMove(view.result);
+  view.placement.resolve();
+  view.shift.resolve();
+  bonus.resolve();
+  await result;
+  assert.deepEqual(view.events, ['feat', 'slide:3', 'stage:1.5', 'reveal', 'arrows', 'sweep', 'lines', 'stage:2']);
 });
