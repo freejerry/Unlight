@@ -47,7 +47,9 @@
 | D34 | 資料驗證 | Auth `auth_start`（以及任何 `Player` 存檔），玩家的 `salt` 是 NULL 或少於 8 個字元時（38c8a2a1；fec02d6a 已修） | `Player` 有 `validates { length_of :salt, :minimum=>8; uniqueness_of :name }`，`auth_on` 的 `save_changes` 驗證失敗丟 `ValidationFailed`（紀錄 `fatal error salt is too short`），`state` 不寫入、不回 `auth_return`；接著的 `auth_get_matcher` 因 `@rnd` 是 nil 再丟例外，什麼都不回、`penalty` 不變 | 沒有驗證：回 `auth_return`，`state` 存成 2；送 matcher 後回 `sc_request_reregist` 並把 `penalty` 存成 2（PN_PASS_FAIL） |
 | D35 | NULL 語意 | 成就「好友數」（37–42 `friend_num_check`）等以 `FriendLink::get_link(id, server_type)` 查好友的地方，`players.server_type` 是 NULL 時（38c8a2a1；fec02d6a 已修） | `filter(:server_type=>nil)` 產生 `server_type IS NULL`，好友連結（server_type 0）一筆都找不到，成就不達成 | `db/achievement.rs` `confirmed_friend_num` 把 NULL 當 0，找到好友，成就 37 達成並送 `sc_get_item`、`sc_achievement_clear`、新成就 38 |
 | D36 | NULL 語意 | avatars 的整數欄位是 NULL 時（fec02d6a；1990ea30 已修）：`level`／`win`／`quest_flag` → Lobby `cs_achievement_clear_check`；`energy`、`quest_inventory_max` → Quest `cs_get_quest`；`quest_point` → Quest `cs_quest_abort`；`sale_type` → Lobby `cs_request_sale_limit_info` | 對 nil 做比較、加法或 `[nil].pack('c')` 丟例外，該命令到例外為止（成就檢查只回第一個 `sc_update_achievement_info`；`cs_get_quest`、`cs_request_sale_limit_info` 什麼都不回；`cs_quest_abort` 不回 `sc_quest_finish`） | 把 NULL 當 0 繼續：成就照常檢查並達成（fz0009 拿到成就 37 獎勵）、`cs_get_quest` 回 `sc_error_no(1)` 或照發任務、`cs_quest_abort` 回 `sc_quest_finish`、`sc_update_sale_rest_time(0, …)` |
-| D37 | NULL 語意 | 其他玩家資料表的欄位是 NULL 時（1990ea30）：`item_inventories.state` → RaidData `cs_avatar_use_item`；`avatar_quest_inventories.status` → Quest `cs_get_quest`；`chara_card_decks.avatar_id` → Lobby 登入 | `cs_avatar_use_item` 回 `sc_error_no(72)`；`cs_get_quest` 回 `sc_error_no(30)`；登入只回 `nego_cert`、`login_cert` 就停（之後的成就資料也因此不同） | `cs_avatar_use_item`、`cs_get_quest` 都不回；登入照常送登入獎勵、`sc_free_duel_count_info`、成就 |
+| D37 | NULL 語意 | 其他玩家資料表的欄位是 NULL 時（1990ea30；c0c9197d 已修）：`item_inventories.state` → RaidData `cs_avatar_use_item`；`avatar_quest_inventories.status` → Quest `cs_get_quest`；`chara_card_decks.avatar_id` → Lobby 登入 | `cs_avatar_use_item` 回 `sc_error_no(72)`；`cs_get_quest` 回 `sc_error_no(30)`；登入只回 `nego_cert`、`login_cert` 就停（之後的成就資料也因此不同） | `cs_avatar_use_item`、`cs_get_quest` 都不回；登入照常送登入獎勵、`sc_free_duel_count_info`、成就 |
+| D38 | 訊號 | Game／Raid 啟動中建 CPU 牌組（CPU 玩家沒有角色時要重建 1614 組）時收到 TERM（78b3098f；f5aaee46 已修） | `Signal.trap(:TERM){exit_server}` 在任何 Ruby 步驟之間都會 `exit`，正在建的那組停在一半（`Monster: 401` 只有 1 張卡、1 個 slot，完整是 18 個） | 只在每組之間檢查停止，最後一組永遠完整 |
+| D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
 
 ## 每一項的細節與重現
 
@@ -511,6 +513,15 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 | friend_links.relating_player_id／related_player_id | RaidData 登入，以及 `cs_request_update_inventory`（任何參數，fz0000、fz0001、fz0008） | 登入只有 `nego_cert`、`login_cert`；`cs_request_update_inventory` 無回覆 | 登入多送 `sc_resend_profound_inventory_finish`；每次 `cs_request_update_inventory` 都回 `sc_resend_profound_inventory_finish` |
 
 掃描範圍（fec02d6a，`nsA.sh`、`nsB.sh`，結果 `nullsweep_tables_*_fec02d6a.txt`）：item_inventories、part_inventories、chara_card_decks、avatar_quest_inventories、achievement_inventories、card_inventories、chara_card_slot_inventories、avatar_notices、friend_links 的每個欄位（created_at／updated_at 除外；NOT NULL 欄位設不了）。其他欄位只有 `inv_id` 對調（同時拿道具）與登入獎勵亂數。`card_inventories.chara_card_id`、`friend_links` 兩個玩家欄在 fec02d6a 也有差異（`cs_avatar_buy_chara_card` 原版不回、Rust 回 `sc_error_no`；RaidData 登入與 `cs_request_update_inventory` 原版不回、Rust 回 `sc_resend_profound_inventory_finish`），在 1990ea30 重跑後仍不同，已併入上表（`recheckB.sh`）。D36 在 1990ea30 重驗通過（7 個欄位的命令三套相同）。
+
+### 第三十輪（c0c9197d、78b3098f、f5aaee46）
+
+- D37 重驗：`recheck37.sh`（四個欄位加上已撤回的牌組 avatar_id）在 c0c9197d、78b3098f 三套相同（只剩登入獎勵的隨機寶石數）。
+- 大廳角色劇本（scenarios 表原本是空的，這區從沒測過）：`mk_scen_db.py SRC DST SEED` 隨機產生劇本（對話、Panel、標籤、`=`、FlagCheck、FlagSet、Jump、GiveItem，參數混用字串、符號、整數、nil、true/false、陣列，CRLF、最後一行沒換行），另有角色專屬劇本與 scenario_flag_inventories。`scen.sh`（替代堆疊，Lobby，三個劇本命令加權 25，登入時間設成現在避開登入獎勵）6 個快照各 50 名玩家 30 步，約 5,700 步劇本命令，c0c9197d 與 f5aaee46 都 0 差異、資料庫逐列相同。原版例外涵蓋 `flasg` 拼錯、`flag_set_lobby_chara` 不存在、GiveItem 參數個數錯、`times` 對陣列、Panel 元素是 false 等。
+- 啟動探測 `startprobe.sh SNAP SERVICE TAG [TERM秒數] [等待秒數]`：只啟動一個服務（原版用第五套 stage `/tmp/fz/ruby5`、memcached 11217；Rust 用 `/tmp/fz/rustdb5`、memcached 11218），記錄埠何時打開、結束狀態，並摘要資料庫。CPU 玩家沒有角色（`cpu_noav.db`）時 Game、Raid 兩邊都建 1614 組 avatar_id NULL 的牌組後開埠，資料庫逐列相同；沒有 CPU 玩家（`cpu_none.db` 名稱衝突、`cpu_none2.db` 改名後 Avatar.regist）Game、Raid、Quest 兩邊都以狀態 1 結束、資料列相同。啟動途中 TERM 找到 D38。TERM 在 1 秒（原版還在載入程式、trap 未設）原版以 143 結束，Rust 沒有載入期，不列為差異。
+- Raid NULL 掃描（`nsR.sh`，raid_shared.db，players 25..34，profound_inventories 與 profounds 每個欄位）：只有 D39；其他欄位只有登入獎勵的隨機列。
+- 事件處理器先出錯再繼續（`evraise.sh`：evraise.db 讓 fz0000–fz0019 一半的任務 status、三分之一的道具 state 是 NULL，Quest/Lobby/Data 80 步、任務命令加權）：3 條種子 0 差異。
+- f5aaee46：D38（`startprobe.sh /tmp/fz/cpu_noav.db game t 10`，Rust 也會留下半組）、D39（`FZ_COLS=score nullsweep.sh profound_inventories`）都一致。劇本測試 6 個快照在 f5aaee46 重跑 0 差異；`broad24.sh`（Lobby、Data、Quest、GlobalChat、Chat、RaidData、RaidRank、RaidChat，畸形 0.1 與截斷，50 名玩家 40 步 × 3 種子）0 步差異，資料庫只差登入獎勵的隨機列。
 
 ## 以最新 rust-backend 重驗（第三輪）
 

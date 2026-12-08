@@ -314,7 +314,7 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
     choices = [i for i, c in enumerate(table) if c['name'] not in skip and c['name'] != 'cs_keep_alive' and c['name'] not in opts.exclude]
     weights = None
     if opts.focus:
-        weights = [5 if table[i]['name'] in opts.focus else 1 for i in choices]
+        weights = [int(os.environ.get('FZ_FOCUS_W', '5')) if table[i]['name'] in opts.focus else 1 for i in choices]
     for step in range(steps):
         ci = rng.choices(choices, weights)[0] if weights else rng.choice(choices)
         cmd = table[ci]
