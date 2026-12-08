@@ -252,7 +252,6 @@ struct Waiting {
 /// `@opponent_player` and `@match_log` stay with the socket when it later
 /// negotiates as another player (`player`, `uid`, `server_type` follow `@player`).
 struct ConnShared {
-    conn_id: u64,
     /// `@player.id`.
     player: Option<i64>,
     tx: crate::net::ControlTx<Control>,
@@ -277,9 +276,34 @@ struct State {
     rooms: OrderHash,
     player_list: Vec<i64>,
     waiting: Vec<(i64, Waiting)>,
-    conns: HashMap<i64, ConnShared>,
+    /// Each socket's own state (its instance variables), by connection id.
+    socks: HashMap<u64, ConnShared>,
+    /// `@@online_list` as Match sees it (player id -> socket; a re-login on
+    /// the same socket keeps the old id too), plus each socket's own key
+    /// `-(conn id)`, which `@opponent_player` holds.
+    conns: HashMap<i64, u64>,
     /// `MatchController`'s module-level `@match` used by the CPU quick match.
     cpu_match: Option<String>,
+}
+
+impl State {
+    fn c(&self, k: i64) -> Option<&ConnShared> {
+        self.conns.get(&k).and_then(|id| self.socks.get(id))
+    }
+
+    fn c_mut(&mut self, k: i64) -> Option<&mut ConnShared> {
+        let id = *self.conns.get(&k)?;
+        self.socks.get_mut(&id)
+    }
+
+    fn has(&self, k: i64) -> bool {
+        self.c(k).is_some()
+    }
+
+    /// The socket's own key (what `@opponent_player` refers to).
+    fn sock_key(&self, k: i64) -> Option<i64> {
+        self.conns.get(&k).filter(|id| self.socks.contains_key(id)).map(|id| -(*id as i64))
+    }
 }
 
 /// Payloads to deliver, by player id, after the state lock is released.
@@ -303,8 +327,8 @@ pub struct MatchServer {
 #[derive(Default)]
 pub struct MatchConn {
     session: Session,
-    /// The `State::conns` key of this socket (the player id of its login).
-    key: Option<i64>,
+    /// This socket's connection id once it has state in `State::socks`.
+    sock: Option<u64>,
     avatar: Option<LiveAvatar>,
     /// `@last_connect = Time.now`: the wall clock (a clock change moves it, as in Ruby).
     last_connect: Option<chrono::DateTime<chrono::Utc>>,
@@ -615,7 +639,7 @@ impl MatchServer {
         // another connection's handler queued for it earlier.
         let mut me = me;
         for (pid, p) in out.0 {
-            if let Some(c) = st.conns.get(&pid) {
+            if let Some(c) = st.c(pid) {
                 let _ = c.tx.send(Control::Send(p));
             } else if let Some((_, ctx)) = me.as_mut().filter(|(id, _)| *id == pid) {
                 ctx.send(p);
@@ -773,7 +797,7 @@ impl MatchServer {
         let info = self.room_info_str(&mut room).await?;
         st.rooms.map.insert(room_id.to_string(), room);
         for p in st.player_list.clone() {
-            if st.conns.contains_key(&p) {
+            if st.has(p) {
                 out.to(p, send::sc_matching_info_update(&info));
             }
         }
@@ -782,7 +806,7 @@ impl MatchServer {
 
     /// `@match.room_info_str` for a connection's own `@match` (which may have left the room list).
     async fn own_room_info(&self, st: &mut State, pid: i64) -> anyhow::Result<Vec<u8>> {
-        let Some(mut room) = st.conns.get(&pid).and_then(|c| c.match_room.clone()) else {
+        let Some(mut room) = st.c(pid).and_then(|c| c.match_room.clone()) else {
             anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
         };
         let live = st.rooms.map.get(&room.id).cloned();
@@ -793,7 +817,7 @@ impl MatchServer {
         if st.rooms.map.contains_key(&room.id) {
             st.rooms.map.insert(room.id.clone(), room.clone());
         }
-        if let Some(c) = st.conns.get_mut(&pid) {
+        if let Some(c) = st.c_mut(pid) {
             c.match_room = Some(room);
         }
         Ok(info)
@@ -801,66 +825,64 @@ impl MatchServer {
 
     fn set_match(st: &mut State, pid: i64, room_id: Option<&str>) {
         let room = room_id.and_then(|r| st.rooms.map.get(r).cloned());
-        if let Some(c) = st.conns.get_mut(&pid) {
+        if let Some(c) = st.c_mut(pid) {
             c.match_room = room;
         }
     }
 
     /// `@player.id` of the socket keyed `pid`.
     fn me(st: &State, pid: i64) -> i64 {
-        st.conns.get(&pid).and_then(|c| c.player).unwrap_or(pid)
+        st.c(pid).and_then(|c| c.player).unwrap_or(pid)
     }
 
-    /// This socket's `conns` key, with `player`, `uid` and `server_type`
+    /// This socket's own key, with `player`, `uid` and `server_type`
     /// brought up to its current `@player`.
     fn own_key(st: &mut State, conn: &MatchConn, ctx: &ConnCtx<Control>) -> Option<i64> {
-        let k = conn.key?;
-        let c = st.conns.get_mut(&k).filter(|c| c.conn_id == ctx.id)?;
+        let c = st.socks.get_mut(&ctx.id)?;
         c.player = conn.session.player.as_ref().map(|p| p.id);
         c.uid = conn.session.uid;
         if let Some(p) = conn.session.player.as_ref() {
             c.server_type = p.server_type;
         }
+        let k = -(ctx.id as i64);
+        st.conns.insert(k, ctx.id);
         Some(k)
     }
 
-    /// This socket's `conns` key. A socket that only negotiated gets an
-    /// entry of its own (a key no player id takes) with empty state, as its
-    /// `@match` and `@opponent_player` are nil.
+    /// This socket's own key; its state starts empty (`@match` and
+    /// `@opponent_player` nil).
     fn ensure_key(st: &mut State, conn: &mut MatchConn, ctx: &ConnCtx<Control>) -> i64 {
+        conn.sock = Some(ctx.id);
         if let Some(k) = Self::own_key(st, conn, ctx) {
             return k;
         }
-        let k = -(ctx.id as i64);
-        st.conns.insert(
-            k,
+        st.socks.insert(
+            ctx.id,
             ConnShared {
-                conn_id: ctx.id,
-                player: conn.session.player.as_ref().map(|p| p.id),
+                player: None,
                 tx: ctx.control_sender(),
-                uid: conn.session.uid,
-                server_type: conn.session.player.as_ref().and_then(|p| p.server_type),
+                uid: 0,
+                server_type: None,
                 match_room: None,
                 opponent: None,
                 match_log: None,
                 av_refresh: None,
             },
         );
-        conn.key = Some(k);
-        k
+        Self::own_key(st, conn, ctx).unwrap()
     }
 
     fn match_id(st: &State, pid: i64) -> Option<String> {
-        st.conns.get(&pid).and_then(|c| c.match_room.as_ref().map(|r| r.id.clone()))
+        st.c(pid).and_then(|c| c.match_room.as_ref().map(|r| r.id.clone()))
     }
 
     /// `cs_room_exit` of connection `pid`.
     fn room_exit<'a>(&'a self, st: &'a mut State, out: &'a mut Out, pid: i64) -> futures_box::BoxFutureR<'a> {
         Box::pin(async move {
-            let me = st.conns.get(&pid).and_then(|c| c.player);
+            let me = st.c(pid).and_then(|c| c.player);
             if let Some(me) = me.filter(|_| st.channel.is_some()) {
                 if !Self::exit_room(st, me)? {
-                    if let Some(c) = st.conns.get_mut(&pid) {
+                    if let Some(c) = st.c_mut(pid) {
                         c.match_room = None;
                         c.match_log = None;
                     }
@@ -870,23 +892,23 @@ impl MatchServer {
                 MatchLog::delete_cache(&self.pool, &mid).await?;
                 for p in st.player_list.clone() {
                     // `online_list[p]`: a player logging out has already left it.
-                    if st.conns.contains_key(&p) && self.online.get(p).is_some() {
+                    if st.has(p) && self.online.get(p).is_some() {
                         out.to(p, send::sc_delete_room_id(&mid));
                     }
                 }
                 out.to(pid, send::sc_room_exit_success());
-                let opp = st.conns.get(&pid).and_then(|c| c.opponent);
+                let opp = st.c(pid).and_then(|c| c.opponent);
                 if let Some(o) = opp {
-                    if let Some(oc) = st.conns.get_mut(&o) {
+                    if let Some(oc) = st.c_mut(o) {
                         oc.opponent = None;
                     }
                     self.room_exit(st, out, o).await?;
-                    if let Some(c) = st.conns.get_mut(&pid) {
+                    if let Some(c) = st.c_mut(pid) {
                         c.opponent = None;
                     }
                 }
             }
-            if let Some(c) = st.conns.get_mut(&pid) {
+            if let Some(c) = st.c_mut(pid) {
                 c.match_room = None;
                 c.match_log = None;
             }
@@ -906,18 +928,17 @@ impl MatchServer {
     /// reloads the row and drops the avatar's cached associations.
     async fn refresh_avatar(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<crate::db::live_avatar::Row> {
         let r = LiveAvatar::refreshed_row(&self.pool, aid).await?;
-        if let Some(c) = st.conns.get_mut(&pid) {
+        if let Some(c) = st.c_mut(pid) {
             c.av_refresh = Some(Box::new(r.clone()));
         }
         Ok(r)
     }
 
     /// Applies a refresh done by `refresh_avatar` to the connection's avatar.
-    async fn take_avatar_refresh(&self, conn: &mut MatchConn) {
+    async fn take_avatar_refresh(&self, conn: &mut MatchConn, cid: u64) {
         // The refresh lands on the socket's entry; `@player.current_avatar`
         // is the socket's `@avatar` only while it is the same avatar.
-        let Some(pid) = conn.key else { return };
-        let r = self.st.lock().await.conns.get_mut(&pid).and_then(|c| c.av_refresh.take());
+        let r = self.st.lock().await.socks.get_mut(&cid).and_then(|c| c.av_refresh.take());
         let r = r.filter(|r| conn.avatar.as_ref().is_some_and(|av| av.row.id == r.id));
         if let (Some(r), Some(av)) = (r, conn.avatar.as_mut()) {
             av.apply_refresh(*r);
@@ -1086,16 +1107,16 @@ impl MatchServer {
     }
 
     async fn join_option(&self, st: &State, pid: i64) -> anyhow::Result<(i64, i64)> {
-        let room = st.conns.get(&pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        let room = st.c(pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         let Some(Some(host)) = room.players.first() else { anyhow::bail!("undefined method `id' for nil:NilClass") };
-        let stp = st.conns.get(&pid).and_then(|c| c.server_type);
+        let stp = st.c(pid).and_then(|c| c.server_type);
         let friend = crate::db::social::is_friend(&self.pool, Self::me(st, pid), host.id, stp).await?;
         Ok((if friend { DUEL_OPTION_FRIEND } else { DUEL_OPTION_FREE }, room.rule))
     }
 
     async fn create_match_log(&self, st: &mut State, pid: i64, get_bp: i64) -> anyhow::Result<()> {
         let ch = Self::channel(st)?;
-        let room = st.conns.get(&pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        let room = st.c(pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         let ml = MatchLog::create_room(
             &self.pool,
             ch.id,
@@ -1111,7 +1132,7 @@ impl MatchServer {
             ch.rule,
         )
         .await?;
-        if let Some(c) = st.conns.get_mut(&pid) {
+        if let Some(c) = st.c_mut(pid) {
             c.match_log = Some(ml);
         }
         Ok(())
@@ -1137,18 +1158,20 @@ impl MatchServer {
         let ok = self.room_join(st, room_id, Self::me(st, pid)).await?;
         match ok {
             Some(ok) => {
-                st.conns.get_mut(&pid).unwrap().opponent = ok.first().copied().filter(|o| st.conns.contains_key(o));
+                let o = ok.first().and_then(|o| st.sock_key(*o));
+                st.c_mut(pid).unwrap().opponent = o;
                 tracing::info!("<UID:{uid}>GameServer: [room_join] join ok. room_id:{room_id} player_id:{}", Self::me(st, pid));
                 Self::set_match(st, pid, Some(room_id));
                 self.broadcast_info(st, out, room_id).await?;
                 Self::set_match(st, pid, Some(room_id));
                 if ok.len() >= ROOM_CAP {
                     let host = ok[0];
-                    if st.conns.contains_key(&host) {
-                        st.conns.get_mut(&pid).unwrap().opponent = Some(host);
-                        st.conns.get_mut(&host).unwrap().opponent = Some(pid);
+                    if st.has(host) {
+                        let (hk, pk) = (st.sock_key(host), st.sock_key(pid));
+                        st.c_mut(pid).unwrap().opponent = hk;
+                        st.c_mut(host).unwrap().opponent = pk;
                         self.create_match_log(st, pid, 0).await?;
-                        let room = st.conns[&pid].match_room.clone().unwrap();
+                        let room = st.c(pid).unwrap().match_room.clone().unwrap();
                         out.to(host, send::sc_match_join_ok(&room.id));
                         if room.rule == RULE_3VS3 {
                             for a in room.avatar_ids.iter().take(2) {
@@ -1207,11 +1230,11 @@ impl MatchServer {
     /// `cpu_quickmatch_join`: true on success.
     async fn cpu_quickmatch_join(&self, st: &mut State, out: &mut Out, pid: i64, room_id: &str) -> anyhow::Result<bool> {
         Self::set_match(st, pid, Some(room_id));
-        let uid = st.conns.get(&pid).map(|c| c.uid).unwrap_or(pid);
+        let uid = st.c(pid).map(|c| c.uid).unwrap_or(pid);
         if penalty(&self.pool, uid).await? {
             out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
         }
-        let rule = st.conns[&pid].match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        let rule = st.c(pid).unwrap().match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         if !self.join_checks(st, out, pid, ap_of(&RADDER_DUEL_AP, rule), rule).await? {
             return Ok(false);
         }
@@ -1251,19 +1274,21 @@ impl MatchServer {
         let mut ret = false;
         match self.room_join(st, room_id, Self::me(st, pid)).await? {
             Some(ok) => {
-                st.conns.get_mut(&pid).unwrap().opponent = ok.first().copied().filter(|o| st.conns.contains_key(o));
+                let o = ok.first().and_then(|o| st.sock_key(*o));
+                st.c_mut(pid).unwrap().opponent = o;
                 Self::set_match(st, pid, Some(room_id));
                 self.broadcast_info(st, out, room_id).await?;
                 Self::set_match(st, pid, Some(room_id));
                 if ok.len() == ROOM_CAP {
                     let host = ok[0];
-                    if st.conns.contains_key(&host) {
-                        st.conns.get_mut(&pid).unwrap().opponent = Some(host);
-                        st.conns.get_mut(&host).unwrap().opponent = Some(pid);
+                    if st.has(host) {
+                        let (hk, pk) = (st.sock_key(host), st.sock_key(pid));
+                        st.c_mut(pid).unwrap().opponent = hk;
+                        st.c_mut(host).unwrap().opponent = pk;
                         self.create_match_log(st, pid, 1).await?;
                         out.to(pid, send::sc_quickmatch_join_ok(room_id));
                         out.to(host, send::sc_match_join_ok(room_id));
-                        let room = st.conns[&pid].match_room.clone().unwrap();
+                        let room = st.c(pid).unwrap().match_room.clone().unwrap();
                         for a in room.avatar_ids.iter().take(2) {
                             self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
                         }
@@ -1372,10 +1397,10 @@ impl MatchServer {
             let Started::With(other) = v.started else { continue };
             let mut room_id = None;
             let mut success = false;
-            if st.conns.contains_key(&k) {
+            if st.has(k) {
                 room_id = self.create_quickmatch_room(st, out, k, v.rule).await?;
             }
-            if st.conns.contains_key(&other) {
+            if st.has(other) {
                 if let Some(r) = &room_id {
                     success = self.join_quickmatch_room(st, out, other, r).await?;
                 }
@@ -1384,7 +1409,7 @@ impl MatchServer {
             del.push(k);
             if success {
                 cache::set(&self.pool, &format!("quickmatch_pair:{k},{other}"), &json!(true), DUEL_RADDER_LIST_CACHE_TIME).await?;
-            } else if room_id.is_some() && st.conns.contains_key(&k) {
+            } else if room_id.is_some() && st.has(k) {
                 self.room_exit(st, out, k).await?;
             }
             if let Some(w) = Self::waiting_mut(st, other) {
@@ -1413,7 +1438,7 @@ impl MatchServer {
                 let (level, name, rule, cpu) = room;
                 let id = self.create_room(st, AI_PLAYER_ID, format!("R{} {name}", level.map_or(String::new(), |l| l.to_string())).as_bytes(), Some(0), rule, 0, 0, cpu).await?;
                 st.cpu_match = Some(id.clone());
-                if st.conns.contains_key(&k) {
+                if st.has(k) {
                     success = self.cpu_quickmatch_join(st, out, k, &id).await?;
                 } else {
                     anyhow::bail!("undefined method `cpu_quickmatch_join' for nil:NilClass");
@@ -1422,7 +1447,7 @@ impl MatchServer {
                 let info = self.room_info_str(&mut room).await?;
                 st.rooms.map.insert(id.clone(), room);
                 for p in st.player_list.clone() {
-                    if st.conns.contains_key(&p) {
+                    if st.has(p) {
                         out.to(p, send::sc_matching_info_update(&info));
                     }
                 }
@@ -1432,7 +1457,7 @@ impl MatchServer {
                     w.started = Started::Yes;
                 }
                 del.push(k);
-            } else if st.cpu_match.is_some() && v.started == Started::With(AI_PLAYER_ID) && st.conns.contains_key(&k) {
+            } else if st.cpu_match.is_some() && v.started == Started::With(AI_PLAYER_ID) && st.has(k) {
                 self.room_exit(st, out, k).await?;
             }
         }
@@ -1510,40 +1535,10 @@ impl MatchServer {
         let mut st = self.st.lock().await;
         self.server_channel(&mut st).await?;
         let Some(ch) = st.channel.clone() else { anyhow::bail!("undefined method `rule' for nil:NilClass") };
-        // A socket that logged in before keeps its `@match`, `@opponent_player`
-        // and `@match_log`: its entry moves to the new key.
-        let kept = conn
-            .key
-            .filter(|k| st.conns.get(k).is_some_and(|c| c.conn_id == ctx.id))
-            .and_then(|k| st.conns.remove(&k).map(|c| (k, c)));
-        let (match_room, opponent, match_log) = match kept {
-            Some((k, c)) => {
-                if k != player.id {
-                    for o in st.conns.values_mut() {
-                        if o.opponent == Some(k) {
-                            o.opponent = Some(player.id);
-                        }
-                    }
-                }
-                (c.match_room, c.opponent, c.match_log)
-            }
-            None => (None, None, None),
-        };
-        st.conns.insert(
-            player.id,
-            ConnShared {
-                conn_id: ctx.id,
-                player: Some(player.id),
-                tx: ctx.control_sender(),
-                uid: conn.session.uid,
-                server_type: player.server_type,
-                match_room,
-                opponent,
-                match_log,
-                av_refresh: None,
-            },
-        );
-        conn.key = Some(player.id);
+        // `regist_connection`: `@@online_list[@player.id] = self`; an id this
+        // socket logged in with before stays, and its state is kept.
+        Self::ensure_key(&mut st, conn, ctx);
+        st.conns.insert(player.id, ctx.id);
         if ch.rule == Some(CRULE_EVENT) && player.role != Some(ROLE_ADMIN) {
             drop(st);
             Box::pin(self.leave(conn, ctx)).await?;
@@ -1676,13 +1671,13 @@ impl MatchServer {
                     }
                 }
                 Request::CsMatchFinish => {
-                    let opp = st.conns.get(&pid).and_then(|c| c.opponent);
+                    let opp = st.c(pid).and_then(|c| c.opponent);
                     if let Some(o) = opp {
-                        if let Some(oc) = st.conns.get_mut(&o) {
+                        if let Some(oc) = st.c_mut(o) {
                             oc.opponent = None;
                         }
                         self.room_exit(&mut st, &mut out, o).await?;
-                        st.conns.get_mut(&pid).unwrap().opponent = None;
+                        st.c_mut(pid).unwrap().opponent = None;
                     }
                     self.room_exit(&mut st, &mut out, pid).await?;
                 }
@@ -1747,6 +1742,13 @@ impl Service for MatchServer {
 
     fn negotiation_nil(&self, conn: &mut Self::Conn) {
         conn.session.player = None;
+        // Other sockets see `@player` nil at once (the state is free here:
+        // this runs inside the connection's own callback).
+        if let Ok(mut st) = self.st.try_lock() {
+            if let Some(c) = conn.sock.and_then(|id| st.socks.get_mut(&id)) {
+                c.player = None;
+            }
+        }
     }
 
     fn exit_order(&self) -> Vec<u64> {
@@ -1780,10 +1782,13 @@ impl Service for MatchServer {
         // Missing int/char fields are nil (`unpack` past the end); a nil uid
         // finds no player, as 0 does.
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
-        self.take_avatar_refresh(conn).await;
+        self.take_avatar_refresh(conn, ctx.id).await;
         match req {
             Request::Negotiation { uid } => {
-                if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
+                let r = conn.session.negotiation(&self.pool, ctx, uid).await;
+                // Other sockets see this socket's new `@player` at once.
+                Self::own_key(&mut *self.st.lock().await, conn, ctx);
+                if let Some(sign) = r? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
                 }
             }
@@ -1847,7 +1852,7 @@ impl Service for MatchServer {
     }
 
     async fn control(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
-        self.take_avatar_refresh(conn).await;
+        self.take_avatar_refresh(conn, ctx.id).await;
         match msg {
             Control::PushOut(ack) => {
                 if let Err(e) = Box::pin(self.leave(conn, ctx)).await {
@@ -1904,18 +1909,21 @@ impl MatchServer {
             // do_logout
             tracing::info!("<UID:{}>MatchServer: [Logout]", conn.session.uid);
             let mut st = self.st.lock().await;
+            // `delete_connection`: `@@online_list.delete(@player.id)`, whichever
+            // socket it holds.
+            st.conns.remove(&player.id);
             let mut out = Out::default();
             // The socket's own `@opponent_player` and `@match`.
             let k = Self::ensure_key(&mut st, conn, ctx);
             let r: anyhow::Result<()> = async {
                 self.server_channel(&mut st).await?;
-                let opp = st.conns.get(&k).and_then(|c| c.opponent);
+                let opp = st.c(k).and_then(|c| c.opponent);
                 if let Some(o) = opp {
-                    if let Some(oc) = st.conns.get_mut(&o) {
+                    if let Some(oc) = st.c_mut(o) {
                         oc.opponent = None;
                     }
                     self.room_exit(&mut st, &mut out, o).await?;
-                    if let Some(c) = st.conns.get_mut(&k) {
+                    if let Some(c) = st.c_mut(k) {
                         c.opponent = None;
                     }
                 }
@@ -1929,10 +1937,17 @@ impl MatchServer {
             }
             .await;
             self.deliver(&st, out, Some((k, ctx)));
-            if st.conns.get(&k).is_some_and(|c| c.conn_id == ctx.id) {
+            // An id this socket logged in with earlier still reaches it (Ruby's
+            // stale `@@online_list` entry); otherwise nothing refers to it any more.
+            if !st.conns.iter().any(|(key, id)| *key > 0 && *id == ctx.id) {
+                st.socks.remove(&ctx.id);
                 st.conns.remove(&k);
+                conn.sock = None;
+            } else if r.is_ok() {
+                if let Some(c) = st.socks.get_mut(&ctx.id) {
+                    c.player = None;
+                }
             }
-            conn.key = None;
             drop(st);
             r?;
             conn.avatar = None;

@@ -132,6 +132,10 @@ pub fn list_entry(list: &str, i: i64) -> Option<&'static Vec<Value>> {
 
 /// `list_events` with a Ruby index (negative counts from the end).
 pub fn list_events_rb(list: &str, i: i64) -> Vec<Name> {
+    // `LIST[nil]` (a NULL feat_no) raises TypeError.
+    if i == super::feat::FEAT_NO_NIL {
+        panic!("no implicit conversion from nil to integer");
+    }
     list_entry(list, i).map(|e| e.iter().filter_map(|n| n.as_str().map(leak)).collect()).unwrap_or_default()
 }
 

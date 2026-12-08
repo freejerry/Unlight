@@ -1399,6 +1399,12 @@ impl GameServer {
             anyhow::Ok(())
         }
         .await;
+        if r.is_err() {
+            // Before any other connection's callback takes the state: the
+            // sides this command's duels touched are still listed.
+            let duel = st.sides.get(&me).and_then(|s| s.duel).unwrap_or(u64::MAX);
+            Self::sync_sides(st, duel, Some(me)).await;
+        }
         flush(st, me);
         Self::gc(st);
         r
