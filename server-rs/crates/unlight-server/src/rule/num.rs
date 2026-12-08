@@ -303,6 +303,14 @@ impl PartialOrd<Num> for i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn float_to_i_huge_keeps_low_bits() {
+        // Ruby 2.7.8: `[f].pack("N").unpack1("N")`.
+        for (f, want) in [(1e19, 2313682944u32), (1e30, 0), (-1e19, 1981284352), (9223372036854775808.0, 0), (1.5e20, 345505792), (-9223372036854775808.0, 0)] {
+            assert_eq!(super::float_to_i(f) as u32, want, "{f}");
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -327,5 +335,15 @@ pub fn float_to_i(f: f64) -> i64 {
     if f.is_infinite() {
         panic!("{}", if f > 0.0 { "Infinity" } else { "-Infinity" });
     }
-    f as i64
+    if f.abs() < 9223372036854775808.0 {
+        return f as i64;
+    }
+    // Ruby makes an exact Bignum; what reaches an int field (`pack('N')`)
+    // is its low bits, so keep the value mod 2^64.
+    let bits = f.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64 - 1075;
+    let m = (bits & ((1u64 << 52) - 1)) | (1u64 << 52);
+    let v = if exp >= 64 { 0 } else { m.wrapping_shl(exp as u32) };
+    let v = if f < 0.0 { v.wrapping_neg() } else { v };
+    v as i64
 }

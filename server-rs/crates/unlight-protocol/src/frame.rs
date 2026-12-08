@@ -23,6 +23,13 @@ impl Crypt {
         Self { key: Some(pack_hex(s_key.as_bytes())) }
     }
 
+    /// A key that packed to no bytes (`[nil].pack('H*')`, `['']`): every
+    /// `encrypt`/`decrypt` of a non-empty string raises ZeroDivisionError
+    /// (`s[i % 0]`).
+    pub fn is_empty_key(&self) -> bool {
+        self.key.as_ref().is_some_and(|k| k.is_empty())
+    }
+
     pub fn is_on(&self) -> bool {
         self.key.is_some()
     }

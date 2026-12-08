@@ -281,6 +281,11 @@ impl<C> ConnCtx<C> {
         self.crypt = Crypt::from_hex(key);
     }
 
+    /// The session key packed to no bytes (see `Crypt::is_empty_key`).
+    pub fn session_key_empty(&self) -> bool {
+        self.crypt.is_empty_key()
+    }
+
     pub fn clear_session_key(&mut self) {
         self.crypt = Crypt::none();
     }
@@ -717,7 +722,15 @@ async fn exit_logouts<S: Service>(
 /// whole, then `do_command` runs every command, also after a handler closed
 /// the connection. `true` when an exception left `EM.run`.
 async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>, data: &[u8], errors: &mut u32) -> bool {
-    for cmd in data2command(data, &ctx.crypt) {
+    let cmds = data2command(data, &ctx.crypt);
+    if ctx.crypt.is_empty_key() && !cmds.is_empty() {
+        // `@crypt.decrypt` of the first command with a zero-length key raises
+        // ZeroDivisionError in `data2command`, outside every rescue.
+        reactor_crash(service.name(), "divided by 0");
+        ctx.flush();
+        return true;
+    }
+    for cmd in cmds {
         let Some(cmd) = cmd else {
             // `cmd[0] > @func_list.size` on a nil command number raises
             // outside do_command's rescue: the exception leaves EM.run.

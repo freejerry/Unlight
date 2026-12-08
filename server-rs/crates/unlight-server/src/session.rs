@@ -173,14 +173,17 @@ impl Session {
                 self.uid = id;
                 let sign = crate::rule::rng::kernel_below(10000).to_string();
                 self.nego_crypt = Some(sign.clone());
-                // `Crypt::XOR.new(nil)`: `[nil].pack('H*')` raises TypeError, which
-                // the rescue logs; the crypt stays and no nego_cert is sent.
-                let Some(key) = p.session_key.clone() else {
-                    self.player = Some(p);
-                    tracing::error!("[negotiatin fatal error] no implicit conversion of nil into String");
-                    return Ok(None);
-                };
+                // `Crypt::XOR.new(nil)`: `[nil].pack('H*')` is "", so a nil or
+                // empty key replaces the crypt with a zero-length one; the
+                // `nego_cert` encrypt then raises ZeroDivisionError, which the
+                // rescue logs, and nothing is sent.
+                let key = p.session_key.clone().unwrap_or_default();
                 ctx.set_session_key(&key);
+                if ctx.session_key_empty() {
+                    self.player = Some(p);
+                    tracing::error!("[negotiatin fatal error] divided by 0");
+                    return Ok(None);
+                }
                 self.player = Some(p);
                 Ok(Some(sign))
             }

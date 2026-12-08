@@ -567,14 +567,14 @@ impl AvatarState {
             i += 1;
             let st = q.status.unwrap_or(-1);
             if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
-                // clear_all(false)
+                // clear_all(false): the log line comes before the save.
+                tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
                 crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET status = ?, before_avatar_id = avatar_id, avatar_id = 0, updated_at = ? WHERE id = ?")
                     .bind(QS_FAILED)
                     .bind(time::format(time::now()))
                     .bind(q.id)
                     .execute(pool)
                     .await?.rows_affected(), "update")?;
-                tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
                 self.quests.remove(i - 1);
                 self.quest_clear_log(pool, &q).await?;
             }
