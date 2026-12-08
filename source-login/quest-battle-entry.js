@@ -4709,9 +4709,23 @@ async function renderBattleHud(battle, sourceAvatar, {
       terminalTask = presentWatchFinish(outcome.duel);
       return;
     }
-    // A duel can also end outside an exchange (a status or skill damage at a phase start, the foe leaving): Flash
-    // shows the result at once, in a Match as well.
+    // A duel can also end outside an exchange (a status or skill damage at a phase start, the foe leaving), in a
+    // Match as well: no exchange is left to play.
     if (!combatView && latest.phase === 'terminal' && outcome?.duel) {
+      // Server.commandPush queues endGame behind the turn's refills, the Move start and its phase damage (a
+      // knockout as Move starts), so their view sequences play out before the bring-off.
+      if (drawing && !drawn && drawing.turn === visibleTurn && latest.draw?.turn === visibleTurn && !drawing.signal.aborted) {
+        advanceDraw(latest.draw);
+        if (!drawn) return;
+        if (latest.ready?.turn === visibleTurn) paint('move');
+        if (phaseHpTail) {
+          phaseHpResume ??= phaseHpTail.then(() => {
+            phaseHpResume = null;
+            advance();
+          });
+          return;
+        }
+      }
       terminalTask = presentDuelResult();
       return;
     }
