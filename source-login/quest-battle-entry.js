@@ -4709,7 +4709,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     // A player's own duel aborted by the server (ERROR_GAME_ABORT) leaves the same way, under the Flash alert.
     if (outcome?.duel && (audience ? outcome.duel.roomOut || outcome.duel.aborted : outcome.duel.aborted === true)) {
       // Const.ERROR_STR[5] and [9].
-      if (!audience) onAlert?.('match-duel-aborted', outcome.duel.code === 9 ? '因為對手尚未準備完成，所以遊戲中止' : '遊戲中斷');
+      if (!audience && outcome.duel.code) onAlert?.('match-duel-aborted', outcome.duel.code === 9 ? '因為對手尚未準備完成，所以遊戲中止' : '遊戲中斷');
       terminalTask = presentWatchFinish(outcome.duel);
       return;
     }

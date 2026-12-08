@@ -603,6 +603,9 @@ class SessionSocket {
   #dropOnClose = null;
   #onDrop = null;
   #dropped = false;
+  #resolveLost;
+  /** Settles when a socket kept by keepOnDrop loses its peer. */
+  lost = new Promise((resolve) => { this.#resolveLost = resolve; });
   #onStartupFailure;
   #onPushedReply;
 
@@ -793,6 +796,7 @@ class SessionSocket {
     if (this.#dropOnClose?.() && !this.#reason) {
       this.#dropped = true;
       queueMicrotask(() => this.#onDrop?.());
+      this.#resolveLost();
       this.#socket.onopen = this.#socket.onmessage = this.#socket.onerror = this.#socket.onclose = null;
       this.#key?.fill(0);
       this.#key = null;
@@ -5254,20 +5258,26 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     } else if (gameDuel?.abortable && !audience && GAME_ABORT_ERRORS.includes(code) && !outcomeState && phase !== 'uncertain') {
       // GameServer#oppnent_event_destructor: the duel is gone on the server. Flash shows the alert, clears its
       // queued commands and leaves for the Match lobby without a result (DuelCtrl#errorAbortGame).
-      outcomeDuel = Object.freeze({ aborted: true, code, end: false, winnerName: '', roomOut: false });
-      duelFinish = { result: null, bonus: false };
-      outcomeState = 'aborted';
-      clearTimeout(settlementTimer);
-      playerChance = undefined;
-      pending?.reject(new SessionError('quest-battle-unavailable'));
-      if (exchange && !['complete', 'terminal', 'uncertain', 'closed'].includes(exchange.phase)) {
-        exchange.duelFinish = duelFinish;
-        finishCombat('terminal');
-      } else phase = 'terminal';
-      unsubscribe();
-      try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The view still leaves the duel. */ }
-      onStateChange?.();
+      abortGameDuel(code);
     } else uncertain();
+  }
+
+  // Code 0: the Game connection itself is gone (DuelCtrl#getServerDisconnectedHandler → abortGame), with no alert.
+  function abortGameDuel(code) {
+    if (!gameDuel?.abortable || audience || outcomeState || phase === 'closed') return;
+    outcomeDuel = Object.freeze({ aborted: true, code, end: false, winnerName: '', roomOut: false });
+    duelFinish = { result: null, bonus: false };
+    outcomeState = 'aborted';
+    clearTimeout(settlementTimer);
+    playerChance = undefined;
+    pending?.reject(new SessionError('quest-battle-unavailable'));
+    if (exchange && !['complete', 'terminal', 'uncertain', 'closed'].includes(exchange.phase)) {
+      exchange.duelFinish = duelFinish;
+      finishCombat('terminal');
+    } else phase = 'terminal';
+    unsubscribe();
+    try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The view still leaves the duel. */ }
+    onStateChange?.();
   }
 
   function receiveReply(reply) {
@@ -5996,6 +6006,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     get settlement() { return structuredClone(settlementSnapshot()); },
     get nextLands() { return nextLands(); },
     resume() { unsubscribe = socket.observe(replies, receiveReply); },
+    abortGameDuel,
     receiveSpectator,
     sceneSnapshot(operation) {
       const freezeRefill = ({ cards, opponentDrawCount }) => Object.freeze({ cards: freezeCards(cards), opponentDrawCount });
@@ -6194,6 +6205,7 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = 
   const stop = () => void battle.stop('closed');
   signal?.addEventListener('abort', stop, { once: true });
   void gameSocket.closed.then(() => battle.stop('network'));
+  void gameSocket.lost?.then(() => battle.abortGameDuel(0));
 
   async function run(kind, options = {}, scope, act) {
     const { signal: actionSignal, encounterKey: key } = options;
@@ -7132,6 +7144,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         wait.throwIfAborted();
         if (signal?.aborted) throw new SessionError('cancelled');
       }
+      // RoomArea#reconnectHandler shows the LoadingPanel until the room list comes back after the duel, which it
+      // never does once the Game connection is lost.
+      if (entry.gameSocket?.dropped) await bounded(new Promise(() => {}), signal ? AbortSignal.any([wait, signal]) : wait, null);
       dispatched = true;
       const rooms = await readMatchRoomList(entry, wait);
       wait.throwIfAborted();
@@ -7676,14 +7691,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.assertOpen();
         socket.finishStartup();
       }
-      // MatchCtrl, DuelCtrl and WatchCtrl only mark a lost connection (no reconnect, no message) unless a duel or a
-      // watched duel is running on it; ChatCtrl keeps BaseCtrl's alert. A kept socket sends nothing and its requests
+      // MatchCtrl, DuelCtrl and WatchCtrl only mark a lost connection (no reconnect, no message) unless a watched
+      // duel is running on it; ChatCtrl keeps BaseCtrl's alert. A kept socket sends nothing and its requests
       // stay pending, as on Flash's closed socket.
       let resolveChatLost;
       entry.chatLost = new Promise((resolve) => { resolveChatLost = resolve; });
       for (const { service, socket } of entry.peers) {
-        const when = service === 'game' ? () => !entry.matchDuel
-          : service === 'watch' ? () => !entry.watch : () => true;
+        // A Game drop during a duel aborts it silently (DuelCtrl → abortGame) and the return to the room list then
+        // waits for good on Flash's LoadingPanel; a watched duel still ends as before.
+        const when = service === 'watch' ? () => !entry.watch : () => true;
         socket.keepOnDrop(() => !entry.closing && when(), service === 'chat' ? () => resolveChatLost() : null);
       }
       entry.ready = true;

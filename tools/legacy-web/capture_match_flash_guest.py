@@ -50,8 +50,25 @@ new MutationObserver(records => {
 """
 
 
-def flash_page(browser, origin, log_sink=None):
+KEEP_SOCKETS = """(() => {
+  const Native = window.WebSocket;
+  window.__sockets = [];
+  window.WebSocket = class extends Native {
+    constructor(...args) { super(...args); window.__sockets.push(this); }
+  };
+})();"""
+
+
+def drop_socket(page, port):
+    """Close the page's open WebSockets to /socket/PORT, as a server or network drop would."""
+    return page.evaluate(f"""() => {{ const hit = window.__sockets.filter(s => s.readyState === 1
+        && new URL(s.url).pathname.endsWith('/{port}')); hit.forEach(s => s.close()); return hit.length; }}""")
+
+
+def flash_page(browser, origin, log_sink=None, init_script=None):
     context = browser.new_context(viewport={"width": 900, "height": 760}, service_workers="block")
+    if init_script:
+        context.add_init_script(init_script)
     page = context.new_page()
     cb.route_original_debug_bridge(page, origin)
     if log_sink:
@@ -150,6 +167,9 @@ def main():
     parser.add_argument("--host-leaves", type=int, default=0,
                         help="Close the new-client host this many seconds into the first move phase and save the "
                              "Flash guest's stage as left-NN-flash.png")
+    parser.add_argument("--drop", default="",
+                        help="ROLE:PORT, e.g. guest:12004 or host:12004: in the first move phase that client's "
+                             "connection to PORT is closed, then both stages are saved")
     parser.add_argument("--result-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on, in a loop, "
                         "once the duel has finished (result-NN-flash.png / result-NN-host.png)")
     parser.add_argument("--result-get", action="store_true",
@@ -187,6 +207,8 @@ def main():
         host = context.new_page()
         if args.host_trace:
             host.add_init_script(HOST_TRACE)
+        if args.drop:
+            host.add_init_script(KEEP_SOCKETS)
         for role, actor in actors.items():
             cm.register(host, origin, actor["name"], actor["password"])
             try:
@@ -210,7 +232,7 @@ def main():
         if args.flash_console:
             console_file = (args.out / "flash-console.txt").open("w", buffering=1)
             sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
-        guest = flash_page(browser, flash_origin, sink)
+        guest = flash_page(browser, flash_origin, sink, KEEP_SOCKETS if args.drop else None)
         cm.record_frames(guest, actors["guest"]["frames"])
         flash_login(guest, actors["guest"]["name"], actors["guest"]["password"])
         record = Recorder(guest, args.out, hover=[int(value) for value in args.flash_hover.split(",")] if args.flash_hover else None)
@@ -358,6 +380,18 @@ def main():
         at(guest, 440, 294, 1000)  # join
         record(force=True)
 
+        if args.drop:
+            role, port = args.drop.split(":")
+            cm.wait_move(host)
+            guest.wait_for_timeout(3000)
+            print("dropped", role, drop_socket(host if role == "host" else guest, int(port)), flush=True)
+            clip = {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+            for index in range(16):
+                guest.wait_for_timeout(2500)
+                guest.screenshot(path=str(args.out / f"drop-{index:02d}-flash.png"), clip=clip)
+                host.locator("#stage").screenshot(path=str(args.out / f"drop-{index:02d}-host.png"))
+            browser.close()
+            return
         if args.host_leaves:
             # The new client goes away in the first move phase; Flash shows what the original server tells it.
             cm.wait_move(host)
