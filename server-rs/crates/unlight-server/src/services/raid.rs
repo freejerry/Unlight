@@ -843,10 +843,14 @@ impl RaidServer {
         ));
         conn.world = Some(w);
         self.start_duel_ticks();
-        let r = run(conn, |w| {
+        // Frames queued before an engine raise still go out, as each was sent as it fired.
+        let (r, raised) = run_held(conn, |w| {
             w.ev(Obj::Duel, "three_to_three_duel", vec![]);
         });
         self.pump(conn, ctx).await?;
+        if let Some(p) = raised {
+            std::panic::resume_unwind(p);
+        }
         r?;
 
         let RaidConn { avatar, world, st, .. } = conn;
@@ -1194,6 +1198,12 @@ impl RaidServer {
 }
 
 impl Service for RaidServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = RaidConn;
     type Control = Control;
 

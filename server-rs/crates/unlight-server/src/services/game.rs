@@ -1010,8 +1010,12 @@ impl GameServer {
             st.logs.get_mut(&ml_id).unwrap().before = Some(before);
             let d = st.duels.get_mut(&id).unwrap();
             d.w.now = time::now_micros();
-            d.w.ev(Obj::Duel, "three_to_three_duel", vec![]);
+            // Frames queued before an engine raise still go out, as each was sent as it fired.
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| d.w.ev(Obj::Duel, "three_to_three_duel", vec![])));
             self.pump(st, id).await?;
+            if let Err(p) = r {
+                std::panic::resume_unwind(p);
+            }
         }
         // The watch data.
         if WATCH_MODE_ON && ml.watch_mode == Some(DUEL_WATCH_MODE_ON) {
@@ -1470,6 +1474,13 @@ fn s_duel(st: &State, me: u64) -> Option<u64> {
 }
 
 impl Service for GameServer {
+    async fn after_error(&self, _conn: &mut Self::Conn, ctx: &mut ConnCtx<Control>) {
+        let mut st = self.st.lock().await;
+        if let Some(av) = st.sides.get_mut(&ctx.id).and_then(|s| s.avatar.as_mut()) {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = GameConn;
     type Control = Control;
 

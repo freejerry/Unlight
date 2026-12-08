@@ -1566,6 +1566,9 @@ impl WatchServer {
             };
             let seed: Option<u64> = std::env::var("UNLIGHT_WATCH_SEED").ok().and_then(|s| s.parse().ok());
             let mut w = World::new_multi_duel(m.clone(), crate::rule::rng::duel_rng(seed), time::now_micros(), p);
+            // `@duel = MultiDuel.new(...)` comes before do_determine_session: a raise
+            // after it leaves the viewer's duel set.
+            st.viewers.get_mut(&cid).expect("viewer").duel = Some(LocalDuel { avatar_names: w.duel.avatar_names.clone() });
             // do_determine_session
             let (pl_str, foe_str) = if multi {
                 (mask_str(pool, a_deck).await?, mask_str(pool, b_deck).await?)

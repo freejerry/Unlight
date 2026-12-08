@@ -436,7 +436,7 @@ impl MatchServer {
         };
         every(60, |s| {
             Box::pin(async move {
-                if let Err(e) = s.check_boot().await {
+                if let Err(e) = crate::net::rescued(s.check_boot()).await {
                     tracing::error!("MatchServer [check_connection:] fatal error {e:#}");
                 }
             })
@@ -446,9 +446,11 @@ impl MatchServer {
                 s.check_connection_sec().await;
             })
         });
+        // The timer's `rescue => e` also catches an exception the deck cost raises
+        // (an out-of-range combine param): it logs and runs again next time.
         every(5, |s| {
             Box::pin(async move {
-                if let Err(e) = s.radder_match_update().await {
+                if let Err(e) = crate::net::rescued(s.radder_match_update()).await {
                     tracing::error!("MatchServer [check_connection:] fatal error {e:#}");
                 }
             })
@@ -1648,6 +1650,12 @@ mod futures_box {
 }
 
 impl Service for MatchServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = MatchConn;
     type Control = Control;
 

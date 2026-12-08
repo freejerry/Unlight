@@ -379,6 +379,12 @@ pub trait Service: Send + Sync + 'static {
         false
     }
 
+    /// After a command or control message raised: Ruby's avatar object already
+    /// holds what the achievement engine changed before the raise.
+    fn after_error(&self, _conn: &mut Self::Conn, _ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
     /// After each command, control message, logout or unbind: the server's
     /// `MultiDuel.update` / `AI.update` lists take on what it created or ended.
     fn after(&self, _conn: &mut Self::Conn, _ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send {
@@ -588,11 +594,13 @@ async fn run_control<S: Service>(
     let inner = msg.0.take().unwrap();
     if let Err(e) = rescued(service.control(conn, ctx, inner)).await {
         tracing::error!("{}: [control] fatal error {e:#}", service.name());
+        service.after_error(conn, ctx).await;
     }
     if ctx.closing && ctx.keep_pending {
         while let Ok(more) = control_rx.try_recv() {
             if let Err(e) = rescued(service.control(conn, ctx, more.take())).await {
                 tracing::error!("{}: [control] fatal error {e:#}", service.name());
+                service.after_error(conn, ctx).await;
             }
         }
     }
@@ -682,6 +690,7 @@ async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx
                 return true;
             }
             tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
+            service.after_error(conn, ctx).await;
         }
         service.after(conn, ctx).await;
     }

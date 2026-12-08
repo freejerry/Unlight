@@ -470,6 +470,12 @@ fn check_pairs(args: &[u8]) -> anyhow::Result<()> {
 }
 
 impl Service for LobbyServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = LobbyConn;
     type Control = Control;
 

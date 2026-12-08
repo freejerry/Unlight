@@ -102,10 +102,17 @@ impl DataServer {
                 let avatar_id = avatar.id;
                 conn.rank_points = rank_points(&self.pool, avatar_id).await?;
                 conn.avatar = Some(avatar);
-                conn.avatar_without_events = false;
-                if let Some(mut st) = AvatarState::load(&self.pool, avatar_id).await? {
+                // regist_avatar_event (`@avatar.init`) comes after the clean-ups: a raise
+                // in them leaves the avatar without events.
+                conn.avatar_without_events = true;
+                let st = AvatarState::load(&self.pool, avatar_id).await?;
+                if st.is_none() {
+                    conn.avatar_without_events = false;
+                }
+                if let Some(mut st) = st {
                     st.deck_clean_up_all(&self.pool).await?;
                     st.quest_all_out(&self.pool).await?;
+                    conn.avatar_without_events = false;
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
                     let mut ach = Achievements::new(&self.pool, avatar_id).await?;
                     ach.chain.server = crate::db::ev_chain::EvServer::Data;

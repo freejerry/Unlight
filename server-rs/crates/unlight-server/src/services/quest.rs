@@ -455,7 +455,15 @@ impl QuestServer {
                 list.get(n).or(list.last()).and_then(|v| v.trim().parse().ok())
             })
             ;
-        let mut w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), crate::time::now_micros(), p));
+        // `@duel = MultiDuel.new(...)` (joining MultiDuel's update list) comes before
+        // do_determine_session: a raise after it leaves the duel set.
+        let w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), crate::time::now_micros(), p));
+        let old = conn.world.replace(w);
+        if std::mem::take(&mut conn.avatar_reward) {
+            conn.reward_world = old;
+        }
+        conn.duel_on = true;
+        self.start_duel_ticks();
         // do_determine_session
         let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let map_id = quest.quest_map_id;
@@ -483,7 +491,8 @@ impl QuestServer {
             c(foe_dmg[1]),
             c(foe_dmg[2]),
         ));
-        duel_ctrl::set_duel_handler(&mut w, 0, RULE_3VS3);
+        let w = conn.world.as_mut().unwrap();
+        duel_ctrl::set_duel_handler(w, 0, RULE_3VS3);
         let multi = !(pl_one && cpu_ids.is_empty());
         ctx.send(send::sc_three_to_three_duel_start(
             w.deck.deck_cards.len() as i8,
@@ -493,14 +502,13 @@ impl QuestServer {
             multi,
         ));
         w.now = crate::time::now_micros();
-        w.ev(Obj::Duel, "three_to_three_duel", vec![]);
-        let old = conn.world.replace(w);
-        if std::mem::take(&mut conn.avatar_reward) {
-            conn.reward_world = old;
+        // Frames queued before an engine raise still go out, as each was sent as it fired.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.ev(Obj::Duel, "three_to_three_duel", vec![])));
+        self.pump(conn, ctx).await?;
+        if let Err(p) = r {
+            std::panic::resume_unwind(p);
         }
-        conn.duel_on = true;
-        self.start_duel_ticks();
-        self.pump(conn, ctx).await
+        Ok(())
     }
 
     /// The MultiDuel.update (0.3 s) and AI.update (1 s) timers, which quest.rb starts with the server.
@@ -933,6 +941,12 @@ fn q_id(inv: &QuestInv) -> i64 {
 }
 
 impl Service for QuestServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = QuestConn;
     type Control = Control;
 

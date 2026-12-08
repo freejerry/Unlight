@@ -307,6 +307,15 @@ impl LiveAvatar {
         Ok(())
     }
 
+    /// After a raise: there is one `@avatar` in the original, so what the
+    /// achievement engine refreshed or changed before the raise is this
+    /// object's state too.
+    pub async fn sync_after_raise(&mut self) {
+        if let Err(e) = self.sync().await {
+            tracing::error!("avatar sync after a raise: {e:#}");
+        }
+    }
+
     /// `save_changes` of the given columns (also refreshes `updated_at`).
     pub async fn save(&self, cols: &[(&str, Val)]) -> anyhow::Result<()> {
         if cols.is_empty() {
@@ -399,6 +408,8 @@ impl LiveAvatar {
             let d = &mut self.decks.as_mut().unwrap()[index as usize];
             if d.name.as_deref() != Some(name) {
                 d.name = Some(name.to_string());
+                // Sequel writes the name as a literal: SQLite rejects a NUL in it.
+                crate::db::sql_literal_check(name)?;
                 crate::db::require_one(sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
                     .bind(crate::db::raw(name))
                     .bind(time::format(time::now()))

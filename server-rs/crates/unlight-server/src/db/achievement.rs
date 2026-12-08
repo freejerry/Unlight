@@ -216,28 +216,22 @@ pub fn ruby_to_i(s: &str) -> i64 {
     ruby_to_inum(s).clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
-/// The hexadecimal float after a signed `0x` in `String#to_f`: hex digits (a
-/// single `_` between two), then a fraction only together with a `p` exponent;
-/// anything malformed gives +0.0.
-fn ruby_hex_float(b: &[u8], neg: bool) -> f64 {
+/// ruby_strtod's hexadecimal path after the `0x`: hex digits, then a fraction
+/// only together with a `p` exponent. `None` when it fails outright (Ruby then
+/// gives 0.0); else the unsigned value and the bytes it read.
+fn hex_strtod(b: &[u8]) -> Option<(f64, usize)> {
     let mut k = 0;
     let hex = |k: &mut usize| -> Vec<u32> {
         let mut d = Vec::new();
-        while *k < b.len() {
-            match (b[*k] as char).to_digit(16) {
-                Some(v) => {
-                    d.push(v);
-                    *k += 1;
-                }
-                None if b[*k] == b'_' && !d.is_empty() && b.get(*k + 1).is_some_and(|c| c.is_ascii_hexdigit()) => *k += 1,
-                None => break,
-            }
+        while let Some(v) = b.get(*k).and_then(|c| (*c as char).to_digit(16)) {
+            d.push(v);
+            *k += 1;
         }
         d
     };
     let int = hex(&mut k);
     if int.is_empty() {
-        return 0.0;
+        return None;
     }
     let mut v = int.iter().fold(0.0f64, |a, &d| a * 16.0 + d as f64);
     let mut frac = Vec::new();
@@ -245,7 +239,7 @@ fn ruby_hex_float(b: &[u8], neg: bool) -> f64 {
         k += 1;
         frac = hex(&mut k);
         if frac.is_empty() || !matches!(b.get(k), Some(b'p' | b'P')) {
-            return 0.0;
+            return None;
         }
     }
     let mut scale = 1.0;
@@ -273,14 +267,106 @@ fn ruby_hex_float(b: &[u8], neg: bool) -> f64 {
             k += 1;
         }
         if k == st {
-            return 0.0;
+            return None;
         }
-        v *= 2f64.powi(if eneg { -e } else { e });
+        // ldexp: a zero stays zero, and the scaling goes in steps so a large
+        // mantissa with a large negative exponent does not underflow early.
+        let mut e = if eneg { -e } else { e };
+        while v != 0.0 && v.is_finite() && e != 0 {
+            let step = e.clamp(-1000, 1000);
+            v *= 2f64.powi(step);
+            e -= step;
+        }
     }
-    if neg {
-        -v
-    } else {
-        v
+    Some((v, k))
+}
+
+/// `String#to_f` of a signed `0x` (`b` starts at the sign): `rb_cstr_to_dbl`
+/// parses it; when bytes are left it copies the string again into a 70-byte
+/// buffer, dropping a `_` only between two decimal digits and stopping at
+/// anything but decimal digits, one `.` and an exponent letter, then parses
+/// that copy.
+fn ruby_hex_float(b: &[u8]) -> f64 {
+    let neg = b[0] == b'-';
+    let Some((v, used)) = hex_strtod(&b[3..]) else { return 0.0 };
+    let end = 3 + used;
+    let sign = |v: f64| if neg { -v } else { v };
+    // A C string: a NUL ends it.
+    if b.get(end).is_none_or(|c| *c == 0) {
+        return sign(v);
+    }
+    const DBL_DIG: usize = 15;
+    let init_e = DBL_DIG * 4;
+    let size = DBL_DIG * 4 + 10;
+    let mut buf: Vec<u8> = Vec::with_capacity(size);
+    let mut e = init_e;
+    let mut p = 0;
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    let mut prev;
+    // The sign.
+    buf.push(b[p]);
+    p += 1;
+    // `0` and the zeros after it (the next byte is the `x`).
+    buf.push(b'0');
+    p += 1;
+    while at(p) == b'0' {
+        p += 1;
+    }
+    while p < end && buf.len() < e {
+        buf.push(b[p]);
+        p += 1;
+    }
+    prev = buf.last().copied().unwrap_or(0);
+    let mut dot_seen = 0;
+    while at(p) != 0 {
+        if at(p) == b'_' {
+            p += 1;
+            if !prev.is_ascii_digit() || !at(p).is_ascii_digit() {
+                break;
+            }
+        }
+        prev = at(p);
+        p += 1;
+        if e == init_e && matches!(prev, b'e' | b'E' | b'p' | b'P') {
+            e = size - 1;
+            buf.push(prev);
+            if matches!(at(p), b'+' | b'-') {
+                prev = at(p);
+                buf.push(prev);
+                p += 1;
+            }
+            if at(p) == b'0' {
+                prev = b'0';
+                buf.push(b'0');
+                p += 1;
+                while at(p) == b'0' {
+                    p += 1;
+                }
+            }
+            continue;
+        } else if ruby_isspace(prev) {
+            while ruby_isspace(at(p)) {
+                p += 1;
+            }
+            if at(p) != 0 {
+                break;
+            }
+        } else if if prev == b'.' {
+            dot_seen += 1;
+            dot_seen > 1
+        } else {
+            !prev.is_ascii_digit()
+        } {
+            break;
+        }
+        if buf.len() < e {
+            buf.push(prev);
+        }
+    }
+    // The copy starts with the sign and `0x`.
+    match hex_strtod(&buf[3..]) {
+        Some((v, _)) => sign(v),
+        None => 0.0,
     }
 }
 
@@ -299,7 +385,7 @@ pub fn ruby_to_f(s: &str) -> f64 {
     }
     // A signed `0x` goes through ruby_strtod's hexadecimal path (an unsigned one is 0.0).
     if !out.is_empty() && b.get(k) == Some(&b'0') && matches!(b.get(k + 1), Some(b'x' | b'X')) {
-        return ruby_hex_float(&b[k + 2..], out == "-");
+        return ruby_hex_float(&b[k - 1..]);
     }
     let digits = |k: &mut usize, out: &mut String| -> bool {
         let mut seen = false;
@@ -2964,6 +3050,27 @@ mod tests {
 #[cfg(test)]
 mod ruby_num_tests {
     use super::{ruby_to_f, ruby_to_i};
+
+    /// `UNLIGHT_TO_F_CASES=<file>` of `hex(input) hex(f64 big-endian)` lines from Ruby.
+    #[test]
+    fn to_f_cases_file() {
+        let Ok(f) = std::env::var("UNLIGHT_TO_F_CASES") else { return };
+        let unhex = |h: &str| (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+        let mut bad = 0;
+        for l in std::fs::read_to_string(f).unwrap().lines() {
+            let (i, o) = l.split_once(' ').unwrap();
+            let s = String::from_utf8(unhex(i)).unwrap();
+            let want = f64::from_bits(u64::from_be_bytes(unhex(o).try_into().unwrap()));
+            let got = ruby_to_f(&s);
+            if got.to_bits() != want.to_bits() {
+                bad += 1;
+                if bad < 20 {
+                    eprintln!("{s:?}: ruby {want:?} rust {got:?}");
+                }
+            }
+        }
+        assert_eq!(bad, 0);
+    }
 
     /// Expected values from Ruby 2.7.8 `String#to_f` / `to_i`.
     #[test]
