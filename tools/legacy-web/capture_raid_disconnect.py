@@ -39,6 +39,8 @@ def main():
                         help="lobby: drop the connection on the Lobby instead (12001 Auth, 12002 Lobby, 12003 Data, "
                              "12020 GlobalChat); match: in the room list of channel 1 (12016 Match, 12004 Game, "
                              "12010 Chat, 12080 Watch); quest: on the Quest map (12005 Quest)")
+    parser.add_argument("--duel", action="store_true",
+                        help="raid: open the first vortex, start its boss duel and drop the connection 25 s into it")
     parser.add_argument("--then-click", action="append", default=[],
                         help="X,Y stage clicks after the watch (Flash), or a CSS selector (new client)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -77,6 +79,10 @@ def main():
             cf.at(page, 380, 540, 3000)  # news OK
             if args.scene == "raid":
                 cf.at(page, 400, 395, 12000)  # Raid
+                if args.duel:
+                    cf.at(page, 442, 165, 4000)  # vortex
+                    cf.at(page, 30, 51, 4000)  # start
+                    cf.at(page, 406, 374, 25000)  # start OK
             elif args.scene == "match":
                 cf.at(page, 272, 250, 20000)  # DUEL
                 cf.at(page, 95, 78, 15000)  # first channel
@@ -92,6 +98,11 @@ def main():
             if args.scene == "raid":
                 capture_raid.open_raid_entry(page)
                 expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+                if args.duel:
+                    for step in ("vortex", "start", "start-ok"):
+                        page.locator(capture_raid.STEPS[step]).click()
+                        page.wait_for_timeout(3000)
+                    page.wait_for_timeout(19000)
             elif args.scene == "match":
                 cm.open_match({"drop": page}, args.out)
             elif args.scene == "quest":

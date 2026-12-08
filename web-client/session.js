@@ -7815,10 +7815,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           peer.service === 'data' ? (reply) => observeSceneAchievement(reply, RAID_DATA_ACHIEVEMENT_REPLY_SET) : undefined);
         entry.peers.push(peer);
         // A Raid connection lost while the scene runs is not reported: RaidDataCtrl, RaidChatCtrl and RaidRankCtrl
-        // only reconnect the socket (without logging in again) and RaidCtrl has no disconnect listener, so Flash shows
-        // nothing and its requests on that connection go unanswered. Startup and a running boss duel still end here.
+        // only reconnect the socket (without logging in again), so Flash shows nothing and its requests on that
+        // connection go unanswered. RaidCtrl keeps DuelCtrl#getServerDisconnectedHandler, whose abortGame in a boss
+        // duel reads DuelCtrl's GameView, never set for Raid: the handler stops on that null and the duel stays as it
+        // is. Only a drop during startup ends here.
         peer.socket.closed.then(() => {
-          if (entry.ready && !entry.closing && !(peer.service === 'raid' && (entry.duel || entry.duelRequest))) {
+          if (entry.ready && !entry.closing) {
             peer.dropped = true;
             return;
           }
