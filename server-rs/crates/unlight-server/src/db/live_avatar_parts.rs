@@ -154,8 +154,9 @@ impl Inv {
                 Val::S(s) => q.bind(s.clone()),
             };
         }
-        crate::db::require_one(q.bind(time::format(time::now())).bind(c.id).execute(&av.pool).await?.rows_affected(), "update")?;
+        // Sequel clears the changed columns before the UPDATE, also when it raises.
         self.orig = self.cur.clone();
+        crate::db::require_one(q.bind(time::format(time::now())).bind(c.id).execute(&av.pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 

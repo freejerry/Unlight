@@ -1115,9 +1115,9 @@ impl Achievements {
                 .bind(id)
                 .fetch_optional(&self.pool)
                 .await?;
-        if let Some(row) = row {
-            *inv.lock().unwrap() = row;
-        }
+        // `refresh` raises when the row is gone.
+        let Some(row) = row else { anyhow::bail!("Record not found") };
+        *inv.lock().unwrap() = row;
         Ok(())
     }
 

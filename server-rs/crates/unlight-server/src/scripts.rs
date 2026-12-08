@@ -188,6 +188,11 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
                     }
                 }
             }
+            // before_destroy ends with `refresh` (raising when the row is gone).
+            let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck).fetch_optional(&mut *tx).await?;
+            if here.is_none() {
+                anyhow::bail!("Record not found");
+            }
             crate::db::require_one(sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?.rows_affected(), "delete")?;
             tx.commit().await?;
         }

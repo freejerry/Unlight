@@ -523,31 +523,38 @@ impl LiveAvatar {
             "heal_ap_force" => {
                 self.refresh().await?;
                 let e = crate::db::live_avatar::nm(self.row.energy, "+")? + v;
-                self.row.energy = Some(e);
-                self.save(&[("energy", Val::I(Some(e)))]).await?;
+                // save_changes writes nothing when the value is unchanged (an effect of 0).
+                if self.row.energy.replace(e) != Some(e) {
+                    self.save(&[("energy", Val::I(Some(e)))]).await?;
+                }
                 self.use_energy_event(false).await?;
                 0
             }
             "ap_max_up" => {
                 let m = self.row.energy_max.unwrap_or(5) + v;
-                self.row.energy_max = Some(m);
+                let was = self.row.energy_max.replace(m);
                 self.push(AchEvent::EnergyMax(m))?;
-                self.save(&[("energy_max", Val::I(Some(m)))]).await?;
+                if was != Some(m) {
+                    self.save(&[("energy_max", Val::I(Some(m)))]).await?;
+                }
                 0
             }
             "friend_max_up" => {
                 let m = self.row.friend_max.unwrap_or(10) + v;
-                self.row.friend_max = Some(m);
+                let was = self.row.friend_max.replace(m);
                 self.push(AchEvent::FriendMax(m))?;
-                self.save(&[("friend_max", Val::I(Some(m)))]).await?;
+                if was != Some(m) {
+                    self.save(&[("friend_max", Val::I(Some(m)))]).await?;
+                }
                 0
             }
             "part_max_up" => {
                 let m = self.row.part_inventory_max.unwrap_or(AP_INV_MAX) + v;
-                self.row.part_inventory_max = Some(m);
+                let was = self.row.part_inventory_max.replace(m);
                 self.push(AchEvent::PartMax(m))?;
-                self.save(&[("part_inventory_max", Val::I(Some(m)))])
-                    .await?;
+                if was != Some(m) {
+                    self.save(&[("part_inventory_max", Val::I(Some(m)))]).await?;
+                }
                 0
             }
             "reset_result" => {
@@ -587,8 +594,9 @@ impl LiveAvatar {
             "get_gems" => {
                 self.refresh().await?;
                 let g = crate::db::live_avatar::nm(self.row.gems, "+")? + v;
-                self.row.gems = Some(g);
-                self.save(&[("gems", Val::I(Some(g)))]).await?;
+                if self.row.gems.replace(g) != Some(g) {
+                    self.save(&[("gems", Val::I(Some(g)))]).await?;
+                }
                 self.push(AchEvent::Gems(g))?;
                 0
             }

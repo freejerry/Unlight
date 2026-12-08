@@ -30,6 +30,17 @@ static WEAPON_EFFECTS: LazyLock<HashMap<i64, HashMap<String, i64>>> = LazyLock::
 });
 
 /// The master tables, read once per server.
+/// What loading feat.rb raises at boot in every server (a server that runs
+/// no duel keeps nothing of it).
+pub async fn boot_feat_check(pool: &SqlitePool) -> anyhow::Result<()> {
+    for (id, no) in sqlx::query_as::<_, (i64, Option<i64>)>("SELECT id, feat_no FROM feats ORDER BY id").fetch_all(pool).await? {
+        if no.is_none() {
+            anyhow::bail!("syntax error in the generated feat checker (Feat {id} has no feat_no)");
+        }
+    }
+    Ok(())
+}
+
 pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     let consts: serde_json::Value =
         serde_json::from_str(include_str!("../../../../protocol/duel_constants.json")).unwrap();
@@ -699,6 +710,24 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
                 .execute(pool)
                 .await?
                 .last_insert_rowid();
+            // `create` reads the new row back (raising when it is gone), then `ret.save`
+            // writes the whole row again with a new updated_at.
+            let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck).fetch_optional(pool).await?;
+            if here.is_none() {
+                anyhow::bail!("Record not found");
+            }
+            if crate::net::stop_requested() {
+                return Ok(());
+            }
+            crate::db::require_one(
+                sqlx::query("UPDATE chara_card_decks SET updated_at = ? WHERE id = ?")
+                    .bind(crate::time::format(crate::time::now()))
+                    .bind(deck)
+                    .execute(pool)
+                    .await?
+                    .rows_affected(),
+                "update",
+            )?;
             let Some(cards) = chara_cards_id()? else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
             for (i, c) in cards.iter().enumerate() {
                 // The TERM trap runs between any two Ruby steps, so a deck can stop half built.

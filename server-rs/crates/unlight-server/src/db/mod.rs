@@ -133,18 +133,19 @@ pub async fn transaction_end<T>(pool: &SqlitePool, began: bool, r: anyhow::Resul
                 return Err(e.into());
             }
         } else {
-            sqlx::query("ROLLBACK").execute(pool).await?;
+            // Sequel ignores an error of the ROLLBACK itself and raises the block's.
+            let _ = sqlx::query("ROLLBACK").execute(pool).await;
         }
     }
     r
 }
 
-/// `require_modification` on a statement already run: `n` rows changed.
 /// `require_one` for paths that return `sqlx::Result`.
 pub fn require_one_sqlx(n: u64, what: &str) -> sqlx::Result<()> {
     require_one(n, what).map_err(|e| sqlx::Error::Protocol(e.to_string()))
 }
 
+/// `require_modification` on a statement already run: `n` rows changed.
 pub fn require_one(n: u64, what: &str) -> anyhow::Result<()> {
     if n != 1 {
         let verb = if what == "delete" { "Deleted" } else { "Updated" };

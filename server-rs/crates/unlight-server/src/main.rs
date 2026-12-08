@@ -93,7 +93,12 @@ async fn main() -> anyhow::Result<()> {
         ServiceKind::Game | ServiceKind::Quest | ServiceKind::Raid | ServiceKind::Watch => {
             Some(std::sync::Arc::new(db::duel_load::load_master(&pool).await?))
         }
-        _ => None,
+        _ => {
+            // Every server requires 'unlight', which builds the same sets: broken feat data
+            // stops it at boot too.
+            db::duel_load::boot_feat_check(&pool).await?;
+            None
+        }
     };
     // `XServer.setup` runs from here: its first step traps TERM.
     unlight_server::net::install_term_trap();

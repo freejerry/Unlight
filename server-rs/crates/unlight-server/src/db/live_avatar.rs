@@ -703,8 +703,9 @@ impl LiveAvatar {
     async fn notice_reload(&mut self, id: i64) -> anyhow::Result<String> {
         let r: Option<(Option<String>,)> =
             sqlx::query_as("SELECT body FROM avatar_notices WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
-        // Every caller splits the body: a NULL body raises there.
-        let Some(body) = r.and_then(|r| r.0) else { anyhow::bail!("undefined method `split' for nil:NilClass") };
+        // `refresh` raises when the row is gone; every caller splits the body, and a NULL body raises there.
+        let Some(r) = r else { anyhow::bail!("Record not found") };
+        let Some(body) = r.0 else { anyhow::bail!("undefined method `split' for nil:NilClass") };
         self.notice = Some(Some((id, body.clone())));
         Ok(body)
     }

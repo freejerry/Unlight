@@ -1274,15 +1274,18 @@ impl Service for RaidServer {
                     let id = conn.session.player.as_ref().unwrap().id;
                     if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{id}>RaidServer: [login push out] pushed out");
-                        // pushout: online_list[id].player.logout(true), then online_list[id].logout.
-                        conn.session.player.as_mut().unwrap().logout(pool, true).await?;
+                        // pushout: online_list[id].player.logout(true), then online_list[id].logout,
+                        // both on the old connection's own @player.
                         if is_self {
+                            conn.session.player.as_mut().unwrap().logout(pool, true).await?;
                             return self.leave(conn, ctx, false).await;
                         }
                         if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
                             let (ack, done) = crate::net::ack_pair();
-                            let _ = tx.send(Control::PushOut(ack));
+                            // A connection gone without its logout (a ghost entry) has no @player.
+                            if tx.send(Control::PushOut(ack)).is_err() {
+                                anyhow::bail!("undefined method `logout' for nil:NilClass");
+                            }
                             if let Some(e) = done.await {
                                 anyhow::bail!("{e}");
                             }
@@ -1376,7 +1379,13 @@ impl Service for RaidServer {
     async fn control(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
             Control::PushOut(ack) => {
-                if let Err(e) = self.leave(conn, ctx, true).await {
+                let r = match conn.session.player.as_mut() {
+                    Some(p) => p.logout(&self.pool, true).await.map(|_| ()).map_err(anyhow::Error::from),
+                    None => Err(anyhow::anyhow!("undefined method `logout' for nil:NilClass")),
+                };
+                if let Err(e) = r {
+                    ack.raise(format!("{e:#}"));
+                } else if let Err(e) = self.leave(conn, ctx, false).await {
                     ack.raise(format!("{e:#}"));
                 }
             }

@@ -1024,17 +1024,22 @@ impl Service for QuestServer {
                         let id = conn.session.player.as_ref().unwrap().id;
                         if let Some((_, is_self)) = previous {
                             tracing::info!("<UID:{id}>QuestServer: [login push out] pushed out");
-                            // pushout: online_list[id].player.logout(true), then online_list[id].logout.
-                            conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
+                            // pushout: online_list[id].player.logout(true), then online_list[id].logout,
+                            // both on the old connection's own @player.
                             if is_self {
+                                conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
                                 self.logout(conn, ctx).await;
                                 return Ok(());
                             }
                             if let Some((_, tx)) = self.online.get(id) {
-                                self.online.delete_player(id);
                                 let (ack, done) = crate::net::ack_pair();
-                                let _ = tx.send(Control::PushOut(ack));
-                                done.await;
+                                // A connection gone without its logout (a ghost entry) has no @player.
+                                if tx.send(Control::PushOut(ack)).is_err() {
+                                    anyhow::bail!("undefined method `logout' for nil:NilClass");
+                                }
+                                if let Some(e) = done.await {
+                                    anyhow::bail!("{e}");
+                                }
                             }
                         }
                         self.online.regist(ctx, id);
@@ -1202,7 +1207,16 @@ impl Service for QuestServer {
 
     async fn control(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => self.leave(conn, ctx, true).await,
+            Control::PushOut(ack) => {
+                let r = match conn.session.player.as_mut() {
+                    Some(p) => p.logout(&self.pool, true).await.map(|_| ()).map_err(anyhow::Error::from),
+                    None => Err(anyhow::anyhow!("undefined method `logout' for nil:NilClass")),
+                };
+                match r {
+                    Ok(()) => self.leave(conn, ctx, false).await,
+                    Err(e) => ack.raise(format!("{e:#}")),
+                }
+            }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             Control::DuelTick(serial, ack) => {
                 let mut raised = false;

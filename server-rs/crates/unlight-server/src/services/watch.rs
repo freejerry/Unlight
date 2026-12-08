@@ -1716,24 +1716,20 @@ impl Service for WatchServer {
             Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
                 LoginStep::Accepted { previous } => {
                     let id = conn.session.player.as_ref().unwrap().id;
-                    if let Some((old, is_self)) = previous {
+                    if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{id}>WatchServer: [login push out] pushed out");
                         // pushout: online_list[id].logout
                         if is_self {
                             self.do_logout(conn, ctx).await;
                             return Ok(());
                         }
+                        // The old connection's `logout` acts on its own @player.
                         if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
-                            let mut st = self.st.lock().await;
-                            st.release_object(old)?;
-                            if let Some(v) = st.viewers.get_mut(&old) {
-                                v.player_id = None;
-                            }
-                            tracing::info!("<UID:{id}>WatchServer: [LogOut] ");
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
-                            done.await;
+                            if let Some(e) = done.await {
+                                anyhow::bail!("{e}");
+                            }
                         }
                     }
                     self.online.regist(ctx, id);
@@ -1786,10 +1782,22 @@ impl Service for WatchServer {
 
     async fn control(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => {
-                // The new connection already logged this one out.
-                self.online.delete(ctx, None);
-                conn.session.player = None;
+            Control::PushOut(ack) => {
+                // `logout` with this connection's @player: a raise in release_object goes
+                // on in the pushing login and leaves this connection as it is.
+                if let Some(id) = conn.session.player.as_ref().map(|p| p.id) {
+                    self.online.delete(ctx, Some(id));
+                    let mut st = self.st.lock().await;
+                    if let Err(e) = st.release_object(ctx.id) {
+                        ack.raise(format!("{e:#}"));
+                        return Ok(());
+                    }
+                    if let Some(v) = st.viewers.get_mut(&ctx.id) {
+                        v.player_id = None;
+                    }
+                    tracing::info!("<UID:{id}>WatchServer: [LogOut] {}", ctx.ip);
+                    conn.session.player = None;
+                }
                 ctx.close();
             }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),

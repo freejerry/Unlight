@@ -1055,8 +1055,12 @@ impl LiveAvatar {
         if n(inv.progress) & bit > 0 {
             return Ok(());
         }
+        let was = inv.progress;
         inv.progress = Some(n(inv.progress) | bit);
-        inv.save(&self.pool, &[("progress", inv.progress)]).await?;
+        // save_changes: `1 << negative` is 0, so nothing changed and nothing is written.
+        if inv.progress != was {
+            inv.save(&self.pool, &[("progress", inv.progress)]).await?;
+        }
         self.qpush(QuestEvent::ProgressUpdate(inv.id, n(inv.progress)))?;
         let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else { return Ok(()) };
         let t = quest.position_treasure(&self.pool, land_no).await?;
@@ -1659,12 +1663,15 @@ impl LiveAvatar {
                         .and_then(time::parse)
                         .ok_or_else(|| anyhow::anyhow!("undefined method `-' for nil:NilClass"))?;
                     let find_at = find_at - chrono::Duration::seconds(v * 60);
-                    crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
-                        .bind(time::format(find_at))
-                        .bind(time::format(time::now()))
-                        .bind(aqi.id)
-                        .execute(&self.pool)
-                        .await?.rows_affected(), "update")?;
+                    // save_changes: an unchanged time (0 minutes) writes nothing.
+                    if v != 0 {
+                        crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
+                            .bind(time::format(find_at))
+                            .bind(time::format(time::now()))
+                            .bind(aqi.id)
+                            .execute(&self.pool)
+                            .await?.rows_affected(), "update")?;
+                    }
                     let t = (find_at - time::now()).num_microseconds().unwrap_or(0) / 1_000_000;
                     self.qpush(QuestEvent::FindAtUpdate(aqi.id, t))?;
                     ret = 0;

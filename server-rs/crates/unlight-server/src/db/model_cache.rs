@@ -95,7 +95,7 @@ pub fn by_table(table: &str) -> Option<&'static Model> {
 }
 
 /// A row as the cache keeps it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Row(pub Map<String, Value>);
 
 impl Row {

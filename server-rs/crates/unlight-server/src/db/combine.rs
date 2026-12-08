@@ -509,10 +509,11 @@ impl Slot {
                 Val::S(s) => q.bind(s),
             };
         }
-        crate::db::require_one(q.bind(r.id).execute(pool).await?.rows_affected(), "update")?;
+        // Sequel clears the changed columns before the UPDATE, also when it raises.
         self.orig = self.row.clone();
         self.modified = false;
         self.card_id_changed = false;
+        crate::db::require_one(q.bind(r.id).execute(pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 

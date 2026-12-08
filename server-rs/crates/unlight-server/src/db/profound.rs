@@ -1026,8 +1026,9 @@ impl ProfoundInventory {
                 q = q.bind(*v);
             }
         }
-        crate::db::require_one_sqlx(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
+        // Sequel clears the changed columns before the UPDATE, also when it raises.
         self.saved = now;
+        crate::db::require_one_sqlx(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 

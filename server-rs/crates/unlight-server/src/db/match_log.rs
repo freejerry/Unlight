@@ -47,11 +47,10 @@ fn key(uid: &str) -> String {
     format!("{uid}}}")
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone)]
 pub struct MatchLog {
     pub id: i64,
     pub channel_id: Option<i64>,
-    #[sqlx(try_from = "crate::db::RawText")]
     pub match_name: Option<String>,
     pub match_rule: Option<i64>,
     pub match_stage: Option<i64>,
@@ -65,20 +64,21 @@ pub struct MatchLog {
     pub watch_mode: Option<i64>,
     pub server_type: Option<i64>,
     pub warn: Option<i64>,
+    /// The object's column values as loaded (from the row or the cache):
+    /// `save_changes` compares with them.
+    orig: crate::db::model_cache::Row,
 }
-
-const COLS: &str = "id, channel_id, match_name, match_rule, match_stage, a_avatar_id, b_avatar_id, cpu_card_data_id, \
-                    state, match_option, get_bp, channel_set_rule, watch_mode, server_type, warn";
 
 impl MatchLog {
     pub async fn get(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
-        Ok(sqlx::query_as(&format!("SELECT {COLS} FROM match_logs WHERE id = ?")).bind(id).fetch_optional(pool).await?)
+        let r = sqlx::query("SELECT * FROM match_logs WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        r.map(|r| Self::from_row(crate::db::model_cache::to_row(&r)?)).transpose()
     }
 
+    /// `refresh` (Sequel raises when the row is gone).
     pub async fn refresh(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
-        if let Some(m) = Self::get(pool, self.id).await? {
-            *self = m;
-        }
+        let Some(m) = Self::get(pool, self.id).await? else { anyhow::bail!("Record not found") };
+        *self = m;
         Ok(())
     }
 
@@ -131,7 +131,11 @@ impl MatchLog {
         let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::MATCH_LOG, id).await? else {
             return Ok(None);
         };
-        Ok(Some(Self {
+        Self::from_row(r).map(Some)
+    }
+
+    fn from_row(r: crate::db::model_cache::Row) -> anyhow::Result<Self> {
+        Ok(Self {
             id: r.i64("id")?,
             channel_id: r.opt_i64("channel_id")?,
             match_name: r.opt_str("match_name")?,
@@ -147,7 +151,8 @@ impl MatchLog {
             watch_mode: r.opt_i64("watch_mode")?,
             server_type: r.opt_i64("server_type")?,
             warn: r.opt_i64("warn")?,
-        }))
+            orig: r,
+        })
     }
 
     /// `MatchLog::get_cache(uid)`: `MatchLog[cache_store.get(k)] if cache_store.get(k)`.
@@ -170,18 +175,23 @@ impl MatchLog {
         Ok(())
     }
 
-    /// `save_changes`: only the columns whose value differs from the row; no UPDATE when none do.
-    async fn save(&self, pool: &SqlitePool, cols: &[(&str, Option<String>)]) -> anyhow::Result<()> {
+    /// `save_changes`: only the columns whose value differs from this object's; no UPDATE when none do.
+    async fn save(&mut self, pool: &SqlitePool, cols: &[(&str, Option<String>)]) -> anyhow::Result<()> {
+        let text = |v: &serde_json::Value| match v {
+            serde_json::Value::Null => None,
+            serde_json::Value::String(s) => Some(s.clone()),
+            v => Some(v.to_string()),
+        };
         let mut changed: Vec<(&str, Option<String>)> = Vec::new();
         for (c, v) in cols {
-            let cur: Option<Option<String>> = sqlx::query_scalar(&format!("SELECT CAST({c} AS TEXT) FROM match_logs WHERE id = ?"))
-                .bind(self.id)
-                .fetch_optional(pool)
-                .await?;
-            if cur.flatten() != *v {
+            if text(self.orig.value(c)) != *v {
                 changed.retain(|(k, _)| k != c);
                 changed.push((c, v.clone()));
             }
+        }
+        // The object takes the new values (Sequel clears the changed columns before the UPDATE).
+        for (c, v) in &changed {
+            self.orig.0.insert(c.to_string(), v.clone().map_or(serde_json::Value::Null, serde_json::Value::String));
         }
         if changed.is_empty() {
             return Ok(());

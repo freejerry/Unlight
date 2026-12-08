@@ -171,12 +171,15 @@ impl Player {
             .await
     }
 
-    /// `refresh`.
+    /// `refresh` (Sequel raises when the row is gone).
     pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        if let Some(p) = Self::find(pool, self.id).await? {
-            *self = p;
+        match Self::find(pool, self.id).await? {
+            Some(p) => {
+                *self = p;
+                Ok(())
+            }
+            None => Err(sqlx::Error::Protocol("Record not found".into())),
         }
-        Ok(())
     }
 
     /// `self.state = v; save_changes` / `self.penalty = v; save_changes`.
@@ -386,28 +389,26 @@ impl Player {
 
     /// `Player.auth_off_all` (server start).
     pub async fn auth_off_all(pool: &SqlitePool) -> sqlx::Result<()> {
-        let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM players WHERE state >= ?")
+        // `.all{}` loads every row first, then saves each loaded object.
+        let ps: Vec<Player> = sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state >= ?"))
             .bind(ST_AUTH)
             .fetch_all(pool)
             .await?;
-        for (id,) in ids {
-            if let Some(mut p) = Self::find(pool, id).await? {
-                p.auth_off(pool).await?;
-            }
+        for mut p in ps {
+            p.auth_off(pool).await?;
         }
         Ok(())
     }
 
     /// `Player.logout_all` (server shutdown).
     pub async fn logout_all(pool: &SqlitePool) -> sqlx::Result<()> {
-        let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM players WHERE state = ?")
+        // `.all{}` loads every row first, then logs out each loaded object.
+        let ps: Vec<Player> = sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state = ?"))
             .bind(ST_LOGIN)
             .fetch_all(pool)
             .await?;
-        for (id,) in ids {
-            if let Some(mut p) = Self::find(pool, id).await? {
-                p.logout(pool, false).await?;
-            }
+        for mut p in ps {
+            p.logout(pool, false).await?;
         }
         Ok(())
     }
