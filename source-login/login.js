@@ -202,15 +202,21 @@ function checkDuelOperation(session) {
   }
 }
 
-// AuthServer._TRANS_DOUBLE, CONFIG::LOCALE_TCN.
-const DOUBLE_LOGIN = '您重覆登入了。無法使用另一瀏覽器或是從其他電腦登入';
+// CONFIG::LOCALE_TCN: AuthServer._TRANS_DOUBLE and TitleCtrl._TRANS_MSG_CUTOUT.
+const RELOAD_ALERTS = {
+  'double-login': '您重覆登入了。無法使用另一瀏覽器或是從其他電腦登入',
+  disconnected: '與伺服器連線中斷,請重新連線',
+};
 
 /**
- * AuthServer.scErrorNo(7): another login pushed this one out. Flash exits every server and calls
- * Alerter.showWithSize(_TRANS_DOUBLE, 'Error', 4, null, Alerter.reloadWindow, 110) over the current view. When an
- * alert is already up, Alerter shows nothing new but keeps reloadWindow as the close handler of the one showing.
+ * Alerts whose OK runs Alerter.reloadWindow, over the current view:
+ * - double-login, AuthServer.scErrorNo(7): another login pushed this one out; Flash exits every server and shows
+ *   Alerter.showWithSize(_TRANS_DOUBLE, 'Error', 4, null, Alerter.reloadWindow, 110).
+ * - disconnected, TitleCtrl.getServerDisconnectedHandler: the Auth connection is lost; Alerter.showWithSize(
+ *   _TRANS_MSG_CUTOUT, 'Error', 4, null, Alerter.reloadWindow, 100).
+ * When an alert is already up, Alerter shows nothing new but keeps reloadWindow as the close handler of the one showing.
  */
-function showDoubleLogin() {
+function showReloadAlert(kind) {
   const reloadOnClose = () => {
     loginAlert.addEventListener('close', function reload() {
       if (loginAlert.open) return;
@@ -222,7 +228,7 @@ function showDoubleLogin() {
     reloadOnClose();
     return;
   }
-  openAlert('double-login', 'Error', DOUBLE_LOGIN);
+  openAlert(kind, 'Error', RELOAD_ALERTS[kind]);
   loginAlertOK.focus({ preventScroll: true });
   reloadOnClose();
 }
@@ -1169,12 +1175,12 @@ form.addEventListener('submit', async event => {
       }, () => {});
     }, { signal: helpScope.signal });
     void session.closed.then(reason => {
-      if (reason !== 'double-login') {
+      if (!Object.hasOwn(RELOAD_ALERTS, reason)) {
         returnToTitle(session, reason);
       } else if (activeSession === session) {
         // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
         activeSession = null;
-        showDoubleLogin();
+        showReloadAlert(reason);
       }
     }, () => returnToTitle(session, 'network'));
     // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.

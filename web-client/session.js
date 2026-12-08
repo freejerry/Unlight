@@ -600,6 +600,8 @@ class SessionSocket {
   #cleanPeerClose = false;
   #expireCommand = null;
   #expireReason = null;
+  #dropOnClose = false;
+  #dropped = false;
   #onStartupFailure;
   #onPushedReply;
 
@@ -618,7 +620,7 @@ class SessionSocket {
     this.closed = new Promise((resolve) => { this.#resolveClose = resolve; });
     this.#socket.onopen = () => this.#resolveOpen(true);
     this.#socket.onmessage = ({ data }) => this.#receive(data);
-    this.#socket.onerror = () => this.#fail(new SessionError('network'));
+    this.#socket.onerror = () => { if (!this.#dropOnClose) this.#fail(new SessionError('network')); };
     this.#socket.onclose = (event) => this.#finishClose(event);
   }
 
@@ -629,6 +631,7 @@ class SessionSocket {
   }
 
   assertOpen() {
+    if (this.#dropped) return;
     if (this.#socket.readyState !== WebSocket.OPEN || this.#reason) {
       throw this.#fault ?? new SessionError('network');
     }
@@ -638,7 +641,22 @@ class SessionSocket {
     this.#onStartupFailure = null;
   }
 
+  /**
+   * After login, Flash's LobbyCtrl, DataCtrl and GlobalChatCtrl answer a lost connection with `_server.connect()`
+   * alone: the socket comes back without logging in again, nothing is shown, and every later request on it goes
+   * unanswered. A socket marked here does the same once its peer goes: it never reports `closed`, sends nothing
+   * and leaves every later request pending until the session closes it.
+   */
+  keepOnDrop() {
+    this.#dropOnClose = true;
+  }
+
+  get dropped() {
+    return this.#dropped;
+  }
+
   send(command, fields) {
+    if (this.#dropped) return;
     this.assertOpen();
     const frame = encodeCommand(command, fields, this.#key);
     try {
@@ -650,6 +668,7 @@ class SessionSocket {
 
   async ask(command, fields, replies, { signal, skip, allowOther, nextKey, onSend, onReply, accepts } = {}) {
     signal?.throwIfAborted();
+    if (this.#dropped) return bounded(new Promise(() => {}), signal, null);
     this.assertOpen();
     if (this.#waiting) throw new SessionError('protocol');
 
@@ -687,6 +706,11 @@ class SessionSocket {
   }
 
   async close(logout, { waitForPeer = false } = {}) {
+    if (this.#dropped) {
+      this.#reason ??= 'closed';
+      this.#resolveClose(this.#reason);
+      return;
+    }
     if (!this.#reason) {
       this.#reason = 'closed';
       let sentLogout = false;
@@ -764,6 +788,17 @@ class SessionSocket {
   }
 
   #finishClose(event) {
+    if (this.#dropOnClose && !this.#reason) {
+      this.#dropped = true;
+      this.#socket.onopen = this.#socket.onmessage = this.#socket.onerror = this.#socket.onclose = null;
+      this.#key?.fill(0);
+      this.#key = null;
+      this.#observer = null;
+      this.#operationObserver = null;
+      this.#onPushedReply = null;
+      this.#parser.reset();
+      return;
+    }
     this.#cleanPeerClose = event?.wasClean === true && event.code === 1000 && this.#fault === null;
     this.#socket.onopen = this.#socket.onmessage = this.#socket.onerror = this.#socket.onclose = null;
     this.#key?.fill(0);
@@ -11393,7 +11428,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         auth.ask(6, [], [7], { allowOther: true }),
         ...channels.map((channel) => {
           const { socket, pong } = channel;
-          if (profileRequest?.channel === channel || channel.heartbeat || (channel === data && dataReadQueue)) return null;
+          if (socket.dropped || profileRequest?.channel === channel || channel.heartbeat
+              || (channel === data && dataReadQueue)) return null;
           const heartbeat = socket.ask(3, [], [pong], { allowOther: true }).finally(() => {
             if (channel.heartbeat === heartbeat) channel.heartbeat = null;
           });
@@ -11407,8 +11443,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }, HEARTBEAT);
 
-  Promise.race([auth.closed, ...channels.map(({ socket }) => socket.closed)])
-    .then((reason) => stop(reason));
+  // Lobby, Data and GlobalChat are kept on a drop (SessionSocket.keepOnDrop). Losing Auth is TitleCtrl's
+  // getServerDisconnectedHandler: the reload alert over the current view.
+  Promise.race([
+    auth.closed.then((reason) => (reason === 'network' ? 'disconnected' : reason)),
+    ...channels.map(({ socket }) => socket.closed),
+  ]).then((reason) => stop(reason));
   return {
     playerId,
     lobbyVerified: true,
@@ -12463,7 +12503,10 @@ export async function startSession(username, password, { signal, onAuthSent, onA
   function finishStartup() {
     signal?.removeEventListener('abort', cancelStartup);
     auth?.finishStartup();
-    for (const { socket } of channels) socket.finishStartup();
+    for (const { socket } of channels) {
+      socket.finishStartup();
+      socket.keepOnDrop();
+    }
   }
 
   try {

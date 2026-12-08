@@ -35,6 +35,9 @@ def main():
     parser.add_argument("--profounds", default="1,1,1,1:0")
     parser.add_argument("--port-to-drop", type=int, default=12100)
     parser.add_argument("--watch", type=float, default=20)
+    parser.add_argument("--scene", choices=("raid", "lobby"), default="raid",
+                        help="lobby: drop the connection on the Lobby instead (12001 Auth, 12002 Lobby, 12003 Data, "
+                             "12004 Chat, 12020 GlobalChat)")
     parser.add_argument("--then-click", action="append", default=[],
                         help="X,Y stage clicks after the watch (Flash), or a CSS selector (new client)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -71,7 +74,8 @@ def main():
             page.keyboard.type(password, delay=60)
             cf.at(page, 614, 154, 35000)
             cf.at(page, 380, 540, 3000)  # news OK
-            cf.at(page, 400, 395, 12000)  # Raid
+            if args.scene == "raid":
+                cf.at(page, 400, 395, 12000)  # Raid
             shoot = lambda path: page.screenshot(path=path, clip={"x": cf.STAGE_X, "y": cf.STAGE_Y, "width": 780, "height": 680})
         else:
             page.add_init_script(KEEP_SOCKETS)
@@ -79,8 +83,9 @@ def main():
             stage = cm.login(page, origin, name, password)
             expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
             cm.close_news(page)
-            capture_raid.open_raid_entry(page)
-            expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+            if args.scene == "raid":
+                capture_raid.open_raid_entry(page)
+                expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
             page.wait_for_timeout(3000)
             shoot = lambda path: stage.screenshot(path=path)
         shoot(str(args.out / "00-ready.png"))
