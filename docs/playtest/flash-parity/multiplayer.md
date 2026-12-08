@@ -583,6 +583,8 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 
 Flash 對照（2026-12-03）：`capture_match_flash_guest.py --host-leaves 20` 讓新版房主在移動階段離線，Flash 訪客顯示同一句「對手已放棄遊戲。對手將由電腦取代」，面板約 198×96、文字單行、置中於舞台，背後的對戰由 AI 繼續。新版原本用登入頁的窄面板（文字折成兩行），已改用大廳的 Flex Alert 版型，寬度、單行文字與位置和 Flash 截圖一致。
 
+換角時離線（2026-12-08）：`run.py --duel-events '1:damage=1/99'` 讓訪客的第一位角色在第 1 回合移動開始時倒下，`capture_match_3v3.py --scenario leave --leave-at-change` 在訪客的陣亡換角面板打開後關掉訪客。新版房主立刻顯示「對手已放棄遊戲。對手將由電腦取代」，約 15 秒後原版 AI 替訪客選好角色，第 2 回合照常開始，之後打到第 14 回合結算並領獎。
+
 結果畫面時離線：`--duel-events '1:damage=1/99'` 加 `--scenario leave --leave-at-result`，訪客在房主的勝利結果出現後關閉瀏覽器。原版不再送錯誤，房主照常按 OK、領取獎勵並結算（實跑通過）。
 
 3vs3：`--scenario leave --rule 1` 在一般隔離服務實跑，訪客離線後房主看到警告，與接手的 AI 打到第 8 回合（含換角）沒有進入無法確認。探針 `damage=WHO/99` 不適用於 3vs3：它在 `move_card_drop` 內擊倒角色，原版因此不送 `SC47` 就送移動結果，這個順序在實際對戰不會出現。

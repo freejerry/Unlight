@@ -566,6 +566,9 @@ def main():
     parser.add_argument("--guest-events", default="")
     parser.add_argument("--leave-at-result", action="store_true",
                         help="leave scenario: the guest goes once the host's result is up (use a turn-1 damage probe)")
+    parser.add_argument("--leave-at-change", action="store_true",
+                        help="leave scenario: the guest goes once its defeated-change selector is open "
+                             "(use a probe that knocks the guest out, e.g. --duel-events '1:damage=1/99')")
     parser.add_argument("--leave-early", type=int, default=0,
                         help="leave scenario: the guest goes this many ms after joining instead of in the move phase")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -706,6 +709,9 @@ def main():
                 if args.leave_early:
                     # Before both sides are ready: GameServer answers ERROR_GAME_NOT_START.
                     host.wait_for_timeout(args.leave_early)
+                elif args.leave_at_change:
+                    expect(guest.locator('#quest-battle-character-change[data-kind="defeated"]')).to_be_visible(timeout=120000)
+                    guest.locator("#stage").screenshot(path=str(args.out / "guest-before-leave.png"))
                 else:
                     wait_move(host)
                     wait_move(guest)
