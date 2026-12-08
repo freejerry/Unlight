@@ -110,21 +110,141 @@ fn relaxed_rfc3339(s: &str) -> Option<Result<NaiveDateTime, ()>> {
     let c = RE.captures(s)?;
     let num = |i: usize| c[i].parse::<i64>().unwrap_or(0);
     let usec: i64 = c.get(7).map_or(0, |m| format!("{}000000", m.as_str())[..6].parse().unwrap_or(0));
-    let date = chrono::NaiveDate::from_ymd_opt(num(1) as i32, num(2) as u32, num(3) as u32);
-    let w = date.and_then(|d| d.and_hms_micro_opt(num(4) as u32, num(5) as u32, num(6) as u32, usec as u32));
-    let Some(w) = w else { return Some(Err(())) };
+    let (y, mon, day, h, mi, sec) = (num(1), num(2), num(3), num(4), num(5), num(6));
     match c.get(8).map(|m| m.as_str()) {
-        None => Some(Ok(local_wall(w))),
-        Some("Z") => Some(Ok(w)),
-        Some(z) if z.starts_with('+') || z.starts_with('-') => {
-            let d: String = z[1..].chars().filter(|c| *c != ':').collect();
-            let (h, m) = (d[..2].parse::<i64>().unwrap_or(0), d.get(2..4).map_or(0, |m| m.parse().unwrap_or(0)));
-            let off = (h * 3600 + m * 60) * if z.starts_with('+') { 1 } else { -1 };
-            Some(Ok(w - chrono::Duration::seconds(off)))
+        // `Time.local`: out-of-range parts normalise (or raise), then the gap rule.
+        None => Some(ruby_time_args(y, mon, day, h, mi, sec, usec).map(local_wall).ok_or(())),
+        Some(z) => {
+            // `zone == 'Z'`, else `/^([+-])(\d\d):?(\d\d)?$/`; a lowercase `z`
+            // leaves the offset nil and `apply_offset` raises.
+            let off = if z == "Z" {
+                0
+            } else if z.starts_with('+') || z.starts_with('-') {
+                let d: String = z[1..].chars().filter(|c| *c != ':').collect();
+                let (oh, om) = (d[..2].parse::<i64>().unwrap_or(0), d.get(2..4).map_or(0, |m| m.parse().unwrap_or(0)));
+                (oh * 3600 + om * 60) * if z.starts_with('+') { 1 } else { -1 }
+            } else {
+                return Some(Err(()));
+            };
+            let (y, mon, day, h, mi, sec) = apply_offset(y, mon, day, h, mi, sec, off);
+            Some(ruby_time_args(y, mon, day, h, mi, sec, usec).ok_or(()))
         }
-        // `z`: neither 'Z' nor an offset, so `apply_offset` gets nil and raises.
-        Some(_) => Some(Err(())),
     }
+}
+
+/// `Time.utc` / `Time.local` arguments: each part is range-checked (`mon`
+/// 1-12, `mday` 1-31, `hour` 0-24, `min` 0-59, `sec` 0-60, and 24 only as
+/// 24:00:00), then the wall time is normalised (Feb 30 is Mar 2, 24:00 and
+/// :60 carry). `None`: ArgumentError.
+fn ruby_time_args(y: i64, mon: i64, day: i64, h: i64, mi: i64, sec: i64, usec: i64) -> Option<NaiveDateTime> {
+    if !(1..=12).contains(&mon) || !(1..=31).contains(&day) || !(0..=24).contains(&h) || !(0..=59).contains(&mi) || !(0..=60).contains(&sec) {
+        return None;
+    }
+    if h == 24 && (mi > 0 || sec > 0) {
+        return None;
+    }
+    let first = chrono::NaiveDate::from_ymd_opt(i32::try_from(y).ok()?, mon as u32, 1)?;
+    let base = first.and_hms_opt(0, 0, 0)?;
+    base.checked_add_signed(chrono::Duration::days(day - 1))?
+        .checked_add_signed(chrono::Duration::seconds(h * 3600 + mi * 60 + sec))?
+        .checked_add_signed(chrono::Duration::microseconds(usec))
+}
+
+/// time.rb's `month_days(y, m)`: `LeapYearMonthDays[m-1]` / `CommonYearMonthDays[m-1]`
+/// (Ruby Array indexing: a negative index counts from the end, past it nil).
+fn month_days(y: i64, m: i64) -> Option<i64> {
+    const COMMON: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let mut i = m - 1;
+    if i < 0 {
+        i += 12;
+    }
+    if !(0..12).contains(&i) {
+        return None;
+    }
+    Some(if leap && i == 1 { 29 } else { COMMON[i as usize] })
+}
+
+/// time.rb's private `Time.apply_offset`: subtracts `off` seconds from the
+/// parts with Ruby's floored `divmod`, moving at most one day (and fixing the
+/// month only at its ends).
+fn apply_offset(mut year: i64, mut mon: i64, mut day: i64, mut hour: i64, mut min: i64, mut sec: i64, off: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let dm = |a: i64, b: i64| (a.div_euclid(b), a.rem_euclid(b));
+    if off < 0 {
+        let (mut off, o) = dm(-off, 60);
+        if o != 0 {
+            sec += o;
+            let (q, r) = dm(sec, 60);
+            sec = r;
+            off += q;
+        }
+        let (o2, o) = dm(off, 60);
+        off = o2;
+        if o != 0 {
+            min += o;
+            let (q, r) = dm(min, 60);
+            min = r;
+            off += q;
+        }
+        let (o2, o) = dm(off, 24);
+        off = o2;
+        if o != 0 {
+            hour += o;
+            let (q, r) = dm(hour, 24);
+            hour = r;
+            off += q;
+        }
+        if off != 0 {
+            day += off;
+            if let Some(days) = month_days(year, mon) {
+                if days < day {
+                    mon += 1;
+                    if 12 < mon {
+                        mon = 1;
+                        year += 1;
+                    }
+                    day = 1;
+                }
+            }
+        }
+    } else if 0 < off {
+        let (mut off, o) = dm(off, 60);
+        if o != 0 {
+            sec -= o;
+            let (q, r) = dm(sec, 60);
+            sec = r;
+            off -= q;
+        }
+        let (o2, o) = dm(off, 60);
+        off = o2;
+        if o != 0 {
+            min -= o;
+            let (q, r) = dm(min, 60);
+            min = r;
+            off -= q;
+        }
+        let (o2, o) = dm(off, 24);
+        off = o2;
+        if o != 0 {
+            hour -= o;
+            let (q, r) = dm(hour, 24);
+            hour = r;
+            off -= q;
+        }
+        if off != 0 {
+            day -= off;
+            if day < 1 {
+                mon -= 1;
+                if mon < 1 {
+                    year -= 1;
+                    mon = 12;
+                }
+                // `month_days` of a valid month is never nil here.
+                day = month_days(year, mon).unwrap_or(0);
+            }
+        }
+    }
+    (year, mon, day, hour, min, sec)
 }
 
 /// A stored time as Sequel reads it (`Sequel.string_to_datetime` with the
@@ -230,12 +350,16 @@ mod parse_tests {
     }
     /// Every minute (seconds 0, 1, 30, 59) of 00:00-03:59 on a 2026 transition
     /// day, read by Ruby 2.7.8 + Sequel 4.49 + the constants.rb patch in that
-    /// zone (tests/fixtures/dst/dense-<zone>.tsv). Run with `TZ=<zone>`.
+    /// zone (tests/fixtures/dst/dense-<zone>.tsv), and out-of-range parts and
+    /// offsets (range-<zone>.tsv). Run with `TZ=<zone>`.
     #[test]
     fn ruby_reads_dst_days() {
         let Ok(tz) = std::env::var("TZ") else { return };
-        let f = format!("{}/tests/fixtures/dst/dense-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
-        let Ok(text) = std::fs::read_to_string(&f) else { return };
+        let mut text = String::new();
+        for kind in ["dense", "range"] {
+            let f = format!("{}/tests/fixtures/dst/{kind}-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
+            text += &std::fs::read_to_string(&f).unwrap_or_default();
+        }
         let mut bad = Vec::new();
         for line in text.lines() {
             let (s, want) = line.split_once('\t').unwrap();
