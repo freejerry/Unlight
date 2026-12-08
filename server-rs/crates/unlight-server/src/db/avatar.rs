@@ -56,7 +56,8 @@ pub struct AvatarRow {
     #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
-    pub gems: Option<i64>,
+    #[sqlx(try_from = "crate::db::BigInt")]
+    pub gems: Option<i128>,
     pub exp: Option<i64>,
     pub level: Option<i64>,
     pub energy: Option<i64>,
@@ -1153,7 +1154,7 @@ impl AvatarState {
 pub struct AvatarInfo {
     pub id: i64,
     pub name: String,
-    pub gems: i64,
+    pub gems: i128,
     pub exp: i64,
     pub level: i64,
     pub energy: i64,
@@ -1229,7 +1230,7 @@ macro_rules! avatar_info_call {
         let c = |v: i64| v as i8;
         let s = $s;
         Ok($f(
-            i(s.id), &s.name, i(s.gems), i(s.exp), i(s.level), i(s.energy), i(s.energy_max),
+            i(s.id), &s.name, s.gems as u32, i(s.exp), i(s.level), i(s.energy), i(s.energy_max),
             i(s.recov_inter), i(s.remain_time), i(s.point), i(s.win), i(s.lose), i(s.draw),
             i(s.part_num), &s.part_inv_id, &s.part_array, &s.part_used, &s.part_end_at,
             i(s.item_num), &s.item_inv_id, &s.item_array, &s.item_state_array, i(s.deck_num),

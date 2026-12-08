@@ -2,6 +2,7 @@
 //! (`model/chara_card_slot_inventory.rb`), `CombineCase`
 //! (`model/combine_case.rb`) and `Avatar#combine`.
 
+use crate::rule::num::Num;
 use crate::rule::rng::RubyRandom;
 use sqlx::{FromRow, SqlitePool};
 
@@ -209,7 +210,8 @@ pub struct Slot {
     modified: bool,
     /// Sequel's `changed_columns` keeps card_id once a setter changed it, also when a later one sets it back.
     card_id_changed: bool,
-    memo: [Option<i64>; 17],
+    /// The memoised getters' values (a Float only after a `rand(0)` combine case).
+    memo: [Option<Num>; 17],
 }
 
 impl Slot {
@@ -285,27 +287,44 @@ impl Slot {
         FIELDS.iter().position(|x| *x == f).unwrap()
     }
 
-    /// The field getter (`combine_base_sap` and friends), memoised.
-    pub fn get(&mut self, f: F) -> i64 {
+    /// The field getter (`combine_base_sap` and friends), memoised. Only
+    /// `combine_base_sap` returns `to_i` of its value; the others return it as set.
+    pub fn getn(&mut self, f: F) -> Num {
         let i = Self::idx(f);
-        if let Some(v) = self.memo[i] {
-            return v;
-        }
-        let v = match mask(f).0 {
-            1 => param64_to_point(param1_value(self.row.combine_param1_str.as_deref().unwrap_or("")), f),
-            2 => param32_to_point(n(self.row.combine_param2), f),
-            _ => param32_to_point(n(self.row.combine_param3), f),
+        let v = match self.memo[i] {
+            Some(v) => v,
+            None => {
+                let v = match mask(f).0 {
+                    1 => param64_to_point(param1_value(self.row.combine_param1_str.as_deref().unwrap_or("")), f),
+                    2 => param32_to_point(n(self.row.combine_param2), f),
+                    _ => param32_to_point(n(self.row.combine_param3), f),
+                };
+                self.memo[i] = Some(Num::I(v));
+                Num::I(v)
+            }
         };
-        self.memo[i] = Some(v);
-        v
+        if f == F::BaseSap {
+            Num::I(v.to_i())
+        } else {
+            v
+        }
     }
 
-    pub fn set(&mut self, f: F, v: i64) {
+    /// The getter where an Integer is used (`pack`, an index): `to_i`.
+    pub fn get(&mut self, f: F) -> i64 {
+        self.getn(f).to_i()
+    }
+
+    pub fn setn(&mut self, f: F, v: Num) {
         let i = Self::idx(f);
         if self.memo[i] != Some(v) {
             self.modified = true;
         }
         self.memo[i] = Some(v);
+    }
+
+    pub fn set(&mut self, f: F, v: i64) {
+        self.setn(f, Num::I(v));
     }
 
     fn cnt_field(idx: usize) -> anyhow::Result<(F, F, F)> {
@@ -344,7 +363,7 @@ impl Slot {
     /// `combine_cost`: from the base points only (the passive costs are
     /// added to a value that is thrown away).
     pub fn combine_cost(&mut self) -> i64 {
-        let total = self.get(F::BaseSap) + self.get(F::BaseSdp) + self.get(F::BaseAap) + self.get(F::BaseAdp);
+        let total = self.getn(F::BaseSap) + self.getn(F::BaseSdp) + self.getn(F::BaseAap) + self.getn(F::BaseAdp);
         for (i, c) in COMB_BASE_COST_RULE.iter().rev().enumerate() {
             if total > *c {
                 return (COMB_BASE_COST_RULE.len() - i) as i64;
@@ -362,6 +381,17 @@ impl Slot {
             }
         }
         Ok(c)
+    }
+
+    /// `combine_passive_pass_set` as the values are (a Float prints as one).
+    fn passive_pass_set_n(&mut self) -> anyhow::Result<Vec<Num>> {
+        let mut l = Vec::new();
+        for i in 0..self.get(F::PsvNumMax).max(0) as usize {
+            if self.cnt(i)? > 0 {
+                l.push(self.getn(Self::cnt_field(i)?.2));
+            }
+        }
+        Ok(l)
     }
 
     /// `combine_passive_pass_set`.
@@ -454,10 +484,12 @@ impl Slot {
             return Ok(());
         }
         for (i, f) in FIELDS.iter().enumerate() {
-            let Some(mut v) = self.memo[i] else { continue };
-            if v < 0 {
-                v = -v + 128;
+            let Some(mut x) = self.memo[i] else { continue };
+            if x < 0 {
+                x = -x + 128;
             }
+            // `NUM2INT` of the C packers truncates a Float.
+            let v = x.to_i();
             let (p, bit, shift) = mask(*f);
             match p {
                 1 => {
@@ -517,22 +549,22 @@ impl Slot {
         Ok(())
     }
 
-    fn limit(v: i64, max: i64, min: i64) -> i64 {
+    fn limit(v: Num, max: i64, min: i64) -> Num {
         if v > max {
-            max
+            Num::I(max)
         } else if v < min {
-            min
+            Num::I(min)
         } else {
             v
         }
     }
 
-    async fn add_limit(&self, pool: &SqlitePool, v: i64) -> anyhow::Result<i64> {
+    async fn add_limit(&self, pool: &SqlitePool, v: Num) -> anyhow::Result<Num> {
         Ok(Self::limit(v, self.level() + self.restriction_add_param(pool).await?, COMB_ADD_PARAM_MIN))
     }
 
     /// `combine_update(result)`.
-    async fn combine_update(&mut self, pool: &SqlitePool, result: &[(String, i64)]) -> anyhow::Result<()> {
+    async fn combine_update(&mut self, pool: &SqlitePool, result: &[(String, Num)]) -> anyhow::Result<()> {
         let mut incre: Vec<F> = Vec::new();
         for (k, v) in result {
             let field = match k.as_str() {
@@ -550,32 +582,38 @@ impl Slot {
             };
             match (k.as_str(), field) {
                 ("base_sap" | "base_sdp" | "base_aap" | "base_adp", Some(f)) => {
-                    let a = self.get(f);
-                    self.set(f, Self::limit(a + v, COMB_BASE_PARAM_MAX, COMB_BASE_PARAM_MIN));
+                    let a = self.getn(f);
+                    self.setn(f, a + *v);
+                    let x = self.getn(f);
+                    self.setn(f, Self::limit(x, COMB_BASE_PARAM_MAX, COMB_BASE_PARAM_MIN));
                 }
                 ("add_sap" | "add_sdp" | "add_aap" | "add_adp", Some(f)) => {
-                    let a = self.get(f);
-                    let x = self.add_limit(pool, a + v).await?;
-                    self.set(f, x);
+                    let a = self.getn(f);
+                    self.setn(f, a + *v);
+                    let x = self.getn(f);
+                    let x = self.add_limit(pool, x).await?;
+                    self.setn(f, x);
                 }
-                (_, Some(f)) => self.set(f, *v),
+                (_, Some(f)) => self.setn(f, *v),
                 ("passive_id", None) => {
                     let idx = self.passive_set_idx()?;
                     let (cnt, cnt_max, pass) = Self::cnt_field(idx)?;
-                    let Some(i) = crate::db::live_avatar::ruby_index(COMB_PASSIVE_SET.len(), *v) else {
+                    // `COMB_PASSIVE_SET[v]`: a Float index is truncated.
+                    let Some(i) = crate::db::live_avatar::ruby_index(COMB_PASSIVE_SET.len(), v.to_i()) else {
                         anyhow::bail!("undefined method `[]' for nil:NilClass");
                     };
                     self.get(pass);
-                    self.set(pass, *v);
+                    self.setn(pass, *v);
                     self.set(cnt, COMB_PASSIVE_SET[i][2]);
                     self.set(cnt_max, COMB_PASSIVE_SET[i][2]);
                 }
                 ("new_weapon_id", None) => {
-                    self.set_card_id(Some(*v));
+                    // Sequel's integer typecast: `Integer(v)` truncates a Float.
+                    self.set_card_id(Some(v.to_i()));
                 }
                 _ => {}
             }
-            if k != "set" && *v > 0 {
+            if k != "set" && *v > 0i64 {
                 if let Some(f) = field {
                     incre.push(f);
                 }
@@ -589,22 +627,23 @@ impl Slot {
     /// `over_check(keys)`: random decreases until the base total fits.
     fn over_check(&mut self, keys: &[F]) {
         let all = [F::BaseSap, F::BaseSdp, F::BaseAap, F::BaseAdp];
-        let total: i64 = all.iter().map(|f| self.get(*f)).sum();
-        let max = self.get(F::BaseMax);
+        let total = all.iter().fold(Num::I(0), |t, f| t + self.getn(*f));
+        let max = self.getn(F::BaseMax);
         if total <= max {
             return;
         }
+        // A Float `combine_base_max` leaves a fraction: Ruby's loop never ends then.
         let mut decre = total - max;
         let mut l: Vec<F> = all.iter().copied().filter(|f| !keys.contains(f)).collect();
         if l.is_empty() {
             l = all.to_vec();
         }
-        while decre != 0 {
+        while decre != 0i64 {
             let r = kernel_rand(l.len());
             let f = l[r];
-            if self.get(f) > COMB_BASE_PARAM_MIN {
-                let v = self.get(f);
-                self.set(f, v - 1);
+            if self.getn(f) > COMB_BASE_PARAM_MIN {
+                let v = self.getn(f);
+                self.setn(f, v - 1);
                 decre -= 1;
             } else {
                 l.retain(|x| *x != f);
@@ -621,18 +660,18 @@ impl Slot {
             return Ok(());
         }
         let set = [
-            (F::BaseSap, self.get(F::BaseSap)),
-            (F::BaseSdp, self.get(F::BaseSdp)),
-            (F::BaseAap, self.get(F::BaseAap)),
-            (F::BaseAdp, self.get(F::BaseAdp)),
+            (F::BaseSap, self.getn(F::BaseSap)),
+            (F::BaseSdp, self.getn(F::BaseSdp)),
+            (F::BaseAap, self.getn(F::BaseAap)),
+            (F::BaseAdp, self.getn(F::BaseAdp)),
         ];
         let mut keys: Vec<Option<F>> = vec![Some(F::BaseSdp)];
-        let mut max = 0;
+        let mut max = Num::I(0);
         for (k, v) in set {
             if v > max {
                 keys = vec![Some(k)];
                 max = v;
-            } else if v == max && v != 0 {
+            } else if v == max && v != 0i64 {
                 keys.push(Some(k));
             }
         }
@@ -669,9 +708,11 @@ impl Slot {
     async fn change_restriction_act(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
         let add = self.restriction_add_param(pool).await?;
         for f in [F::AddSap, F::AddSdp, F::AddAap, F::AddAdp] {
-            let a = self.get(f);
-            let x = self.add_limit(pool, a + add).await?;
-            self.set(f, x);
+            let a = self.getn(f);
+            self.setn(f, a + add);
+            let x = self.getn(f);
+            let x = self.add_limit(pool, x).await?;
+            self.setn(f, x);
         }
         self.save(pool).await
     }
@@ -727,7 +768,7 @@ impl Slot {
     pub async fn weapon_data(&mut self, pool: &SqlitePool, vanish: &str) -> anyhow::Result<AchEvent> {
         let ids: Vec<String> = self.all_passive_id(pool).await?.iter().map(|i| i.to_string()).collect();
         let restriction = self.restriction(pool).await?.unwrap_or_default();
-        let pass: Vec<String> = self.passive_pass_set()?.iter().map(|i| i.to_string()).collect();
+        let pass: Vec<String> = self.passive_pass_set_n()?.iter().map(|i| i.to_string()).collect();
         Ok(AchEvent::CombineWeaponData(Box::new(CombineWeaponData {
             inv_id: self.row.id,
             card_id: n(self.row.card_id),
@@ -737,8 +778,8 @@ impl Slot {
             add_max: self.get(F::AddMax),
             passive_id: ids.join("|"),
             restriction,
-            cnt: format!("{}|{}", self.get(F::CntA), self.get(F::CntB)),
-            cnt_max: format!("{}|{}", self.get(F::CntAMax), self.get(F::CntBMax)),
+            cnt: format!("{}|{}", self.getn(F::CntA), self.getn(F::CntB)),
+            cnt_max: format!("{}|{}", self.getn(F::CntAMax), self.getn(F::CntBMax)),
             level: self.level(),
             exp: self.exp(),
             psv_num_max: self.get(F::PsvNumMax),
@@ -994,8 +1035,8 @@ impl Case {
     }
 
     /// `get_result_combined_param`.
-    fn result(&self, random: &mut CombineRandom) -> anyhow::Result<Vec<(String, i64)>> {
-        let mut ret: Vec<(String, i64)> = Vec::new();
+    fn result(&self, random: &mut CombineRandom) -> anyhow::Result<Vec<(String, Num)>> {
+        let mut ret: Vec<(String, Num)> = Vec::new();
         // `if self.mod_type > 0`: nil raises, a negative type changes nothing.
         let Some(mod_type) = self.mod_type else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         if mod_type > 0 && self.mod_args.is_none() {
@@ -1013,55 +1054,58 @@ impl Case {
         };
         let base_list = ["base_sap", "base_sdp", "base_aap", "base_adp"];
         let add_list = ["add_sap", "add_sdp", "add_aap", "add_adp"];
-        let shift = |list: &[&str], t: String, n: i64, random: &mut CombineRandom| -> anyhow::Result<Vec<(String, i64)>> {
+        let shift = |list: &[&str], t: String, n: i64, random: &mut CombineRandom| -> anyhow::Result<Vec<(String, Num)>> {
             let l: Vec<&str> = list.iter().copied().filter(|x| *x != t).collect();
-            let mut r = vec![(t, -n)];
+            let mut r = vec![(t, Num::I(-n))];
             for _ in 0..n {
                 let k = l[random.rand(l.len() as i64, false)? as usize].to_string();
                 match r.iter_mut().find(|(a, _)| *a == k) {
                     Some(e) => e.1 += 1,
-                    None => r.push((k, 1)),
+                    None => r.push((k, Num::I(1))),
                 }
             }
             Ok(r)
         };
         match mod_type {
             ..=0 => {}
-            1 => ret.push((sym(0)?, int(1)?)),
+            1 => ret.push((sym(0)?, Num::I(int(1)?))),
             2 => {
                 let (t, min, max) = (sym(0)?, int(1)?, int(2)?);
                 // `Kernel#rand(max)` draws with `max.abs`; `rand(0)` gives a Float.
-                anyhow::ensure!(max != 0, "rand(0) gives a Float");
-                ret.push((t, random.rand(max.abs(), false)? + min));
+                if max == 0 {
+                    ret.push((t, Num::F(random.float()) + min));
+                } else {
+                    ret.push((t, Num::I(random.rand(max.abs(), false)? + min)));
+                }
             }
             3 => ret = shift(&base_list, sym(0)?, int(1)?, random)?,
             4 => ret = shift(&add_list, sym(0)?, int(1)?, random)?,
             5 | 6 => {
                 let (f, t, v) = (sym(0)?, sym(1)?, int(2)?);
-                ret.push((f, -v));
+                ret.push((f, Num::I(-v)));
                 match ret.iter_mut().find(|(k, _)| *k == t) {
-                    Some(e) => e.1 = v,
-                    None => ret.push((t, v)),
+                    Some(e) => e.1 = Num::I(v),
+                    None => ret.push((t, Num::I(v))),
                 }
             }
             7 => {
-                ret.push(("set".into(), 1));
-                ret.push((sym(0)?, int(1)?));
+                ret.push(("set".into(), Num::I(1)));
+                ret.push((sym(0)?, Num::I(int(1)?)));
             }
             8 => {
-                ret.push(("set".into(), 1));
-                ret.push(("passive_id".into(), int(0)?));
+                ret.push(("set".into(), Num::I(1)));
+                ret.push(("passive_id".into(), Num::I(int(0)?)));
             }
             9 => {
                 ret = shift(&base_list, sym(0)?, int(1)?, random)?;
-                ret.push(("base_max".into(), COMB_BASE_TOTAL_MAX));
-                ret.push(("add_max".into(), COMB_ADD_TOTAL_MAX));
+                ret.push(("base_max".into(), Num::I(COMB_BASE_TOTAL_MAX)));
+                ret.push(("add_max".into(), Num::I(COMB_ADD_TOTAL_MAX)));
             }
             m => anyhow::bail!("undefined mod type {m}"),
         }
         let Some(cw) = self.combined_w_id else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         if cw > 0 {
-            set_key(&mut ret, "new_weapon_id", n(self.combined_w_id));
+            set_key(&mut ret, "new_weapon_id", Num::I(n(self.combined_w_id)));
         }
         Ok(ret)
     }
@@ -1073,7 +1117,7 @@ enum Arg {
     Int(i64),
 }
 
-fn set_key(h: &mut Vec<(String, i64)>, k: &str, v: i64) {
+fn set_key(h: &mut Vec<(String, Num)>, k: &str, v: Num) {
     match h.iter_mut().find(|(a, _)| a == k) {
         Some(e) => e.1 = v,
         None => h.push((k.to_string(), v)),
@@ -1102,6 +1146,16 @@ impl CombineRandom {
             }
             _ => kernel_rand(max as usize) as i64,
         })
+    }
+}
+
+impl CombineRandom {
+    /// `rand(0)`: a Float in [0, 1).
+    fn float(&mut self) -> f64 {
+        match self {
+            CombineRandom::Seeded(r) => r.float(),
+            _ => crate::rule::rng::kernel_float(),
+        }
     }
 }
 
@@ -1144,7 +1198,7 @@ fn combine_cases(
     cases: &[Case],
     conds: &[(Vec<Lit>, Vec<Vec<Lit>>)],
     random: &mut CombineRandom,
-) -> anyhow::Result<Vec<(String, i64)>> {
+) -> anyhow::Result<Vec<(String, Num)>> {
     let mut ok: Vec<(i64, Vec<Case>)> = Vec::new();
     for (c, cond) in cases.iter().zip(conds) {
         if c.check(cond, base_id, adds)? {
@@ -1186,7 +1240,7 @@ fn combine_cases(
     }
     // get_update_param_hash
     let points = ["add_sap", "add_sdp", "add_aap", "add_adp", "base_sap", "base_sdp", "base_aap", "base_adp"];
-    let mut h: Vec<(String, i64)> = Vec::new();
+    let mut h: Vec<(String, Num)> = Vec::new();
     for c in ret {
         for (k, v) in c.result(random)? {
             match h.iter_mut().find(|(a, _)| *a == k) {

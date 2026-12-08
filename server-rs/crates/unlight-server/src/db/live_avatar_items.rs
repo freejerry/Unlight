@@ -113,10 +113,10 @@ fn buy_article(
     list: &[SaleRow],
     kind: i64,
     id: Option<i64>,
-    gems: Option<i64>,
+    gems: Option<i128>,
     coins: &[Vec<i64>; 6],
     amount: i64,
-) -> anyhow::Result<Option<(i64, [i64; 6])>> {
+) -> anyhow::Result<Option<(i128, [i64; 6])>> {
     let mut ret = None;
     for a in list {
         if a[0] != Some(kind) || a[1] != id {
@@ -128,7 +128,7 @@ fn buy_article(
         let price = mul(2)?;
         // `price <= gems` with a nil gems.
         let Some(gems) = gems else { anyhow::bail!("comparison of Integer with nil failed") };
-        let mut ok = price <= gems as i128;
+        let mut ok = price <= gems;
         for i in 0..6 {
             if !ok {
                 break;
@@ -141,8 +141,8 @@ fn buy_article(
             let c: [i64; 6] = std::array::from_fn(|i| {
                 (a[3 + i].unwrap_or(0) as i128 * amount as i128).clamp(i64::MIN as i128, i64::MAX as i128) as i64
             });
-            let left = gems as i128 - a[2].unwrap_or(0) as i128 * amount as i128;
-            let left = i64::try_from(left).map_err(|_| anyhow::anyhow!("bignum too big to convert into `long long'"))?;
+            // A Bignum stays one (Sequel writes it, SQLite keeps it as REAL).
+            let left = gems - a[2].unwrap_or(0) as i128 * amount as i128;
             ret = Some((left, c));
         }
     }
@@ -228,11 +228,11 @@ impl LiveAvatar {
     }
 
     /// The end of every `buy_*`: spend the coins, store the gems left, `update_gems_event`.
-    async fn pay(&mut self, gems: i64, uses: [i64; 6]) -> anyhow::Result<()> {
+    async fn pay(&mut self, gems: i128, uses: [i64; 6]) -> anyhow::Result<()> {
         self.use_coin(uses).await?;
         if self.row.gems != Some(gems) {
             self.row.gems = Some(gems);
-            self.save(&[("gems", Val::I(Some(gems)))]).await?;
+            self.save(&[("gems", Val::B(Some(gems)))]).await?;
         }
         self.push(AchEvent::Gems(gems))?;
         Ok(())
@@ -606,9 +606,10 @@ impl LiveAvatar {
             }
             "get_gems" => {
                 self.refresh().await?;
-                let g = crate::db::live_avatar::nm(self.row.gems, "+")? + v;
+                let Some(g) = self.row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+                let g = g + v as i128;
                 if self.row.gems.replace(g) != Some(g) {
-                    self.save(&[("gems", Val::I(Some(g)))]).await?;
+                    self.save(&[("gems", Val::B(Some(g)))]).await?;
                 }
                 self.push(AchEvent::Gems(g))?;
                 0

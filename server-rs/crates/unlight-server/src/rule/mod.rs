@@ -358,6 +358,14 @@ impl World {
         }
     }
 
+    /// `rand(n)` where the value is used as a number: `rand(0)` is a Float.
+    pub fn rand_num(&mut self, n: i64) -> num::Num {
+        if n == 0 {
+            return num::Num::F(self.rng.float());
+        }
+        num::Num::I(self.rng.below(n.unsigned_abs()) as i64)
+    }
+
     /// `rand(n)` (`n > 0`).
     pub fn rand(&mut self, n: i64) -> i64 {
         if n == 0 {

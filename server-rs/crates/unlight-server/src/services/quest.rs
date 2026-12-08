@@ -61,6 +61,11 @@ pub struct QuestConn {
     /// out (Ruby sends those inside `it.use`, before `item_use_event`).
     hold_av: bool,
     avatar: Option<LiveAvatar>,
+    /// `@avatar` is `@player.current_avatar` (do_login of this `@player` set it).
+    avatar_is_current: bool,
+    /// `@player.current_avatar` when it is not `@avatar`: the Player object of the
+    /// last negotiation caches its own avatar, with no event listeners.
+    player_avatar: Option<LiveAvatar>,
     /// `@current_inv_id`, `@current_no`, `@current_deck_index`.
     current_inv_id: i64,
     current_no: Option<i64>,
@@ -136,7 +141,7 @@ impl QuestServer {
                 AchEvent::PartGet(inv, id) => send::sc_get_part(u(inv), u(id)),
                 AchEvent::SlotCardGet(inv, k, id) => send::sc_get_slot_card(u(inv), u(k), u(id)),
                 AchEvent::CharaCardGet(inv, id) => send::sc_get_chara_card(u(inv), u(id)),
-                AchEvent::Gems(g) => send::sc_update_gems(u(g)),
+                AchEvent::Gems(g) => send::sc_update_gems(g as u32),
                 AchEvent::Energy(e, r) => send::sc_energy_info(u(e), u(r)),
                 // quest_controller sends `ret[0]` of the Integer energy_max: Integer#[] is bit 0.
                 AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m & 1)),
@@ -203,7 +208,18 @@ impl QuestServer {
             .fetch_optional(&self.pool)
             .await?;
         let Some(avatar_id) = first else { return Ok(()) };
-        let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
+        // `@player.avatars[0]`: the object `@player.current_avatar` already cached, if any.
+        let av = match conn.player_avatar.take() {
+            Some(mut av) if av.row.id == avatar_id => {
+                av.events_off = false;
+                av
+            }
+            _ => {
+                let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
+                av
+            }
+        };
+        conn.avatar_is_current = true;
         conn.reset_current_param();
         let av = conn.avatar.insert(av);
         av.quest_listener = true;
@@ -1043,6 +1059,9 @@ impl Service for QuestServer {
             let pool = &self.pool;
             match req {
                 Request::Negotiation { uid } => {
+                    // A new Player object: its current_avatar is not `@avatar`.
+                    conn.avatar_is_current = false;
+                    conn.player_avatar = None;
                     if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                         ctx.send(send::nego_cert(sign, "are you ok"));
                     }
@@ -1136,16 +1155,41 @@ impl Service for QuestServer {
                 }
                 Request::CsGetQuest { quest_map_id, find_time } => {
                     tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest] {quest_map_id} time:{find_time}");
-                    if conn.session.player.is_some() {
-                        let Some(av) = conn.avatar.as_mut() else {
-                            let ret = q::get_quest_without_avatar(pool, quest_map_id as i64).await?;
-                            if ret > 0 {
-                                ctx.send(send::sc_error_no(ret as u32));
+                    if let Some(pid) = conn.session.player.as_ref().map(|p| p.id) {
+                        let time = (!last_nil).then_some(find_time as i64);
+                        let r = match conn.avatar.as_mut() {
+                            Some(av) if conn.avatar_is_current => {
+                                let r = av.get_quest(quest_map_id as i64, time).await;
+                                Self::flush(ctx, av);
+                                r
                             }
-                            return Ok(());
+                            _ => {
+                                // `@player.current_avatar`: this Player object's own avatar,
+                                // whose events reach no listener.
+                                if conn.player_avatar.is_none() {
+                                    let first: Option<i64> =
+                                        sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+                                            .bind(pid)
+                                            .fetch_optional(pool)
+                                            .await?;
+                                    if let Some(id) = first {
+                                        conn.player_avatar = LiveAvatar::load(pool, id).await?.map(|mut av| {
+                                            av.ach.chain.server = crate::db::ev_chain::EvServer::Quest;
+                                            av.events_off = true;
+                                            av
+                                        });
+                                    }
+                                }
+                                match conn.player_avatar.as_mut() {
+                                    Some(av) => {
+                                        let r = av.get_quest(quest_map_id as i64, time).await;
+                                        av.ach.events.clear();
+                                        r
+                                    }
+                                    None => q::get_quest_without_avatar(pool, quest_map_id as i64).await,
+                                }
+                            }
                         };
-                        let r = av.get_quest(quest_map_id as i64, (!last_nil).then_some(find_time as i64)).await;
-                        Self::flush(ctx, av);
                         let ret = r?;
                         if ret > 0 {
                             ctx.send(send::sc_error_no(ret as u32));

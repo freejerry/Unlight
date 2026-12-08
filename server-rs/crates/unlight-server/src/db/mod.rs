@@ -262,6 +262,55 @@ impl From<RawText> for Option<String> {
     }
 }
 
+/// An Integer column that may hold a Bignum Sequel wrote (SQLite stores a
+/// literal past 64 bits as REAL; Sequel reads it back as `Integer`).
+pub struct BigInt(pub Option<i128>);
+
+impl sqlx::Type<sqlx::Sqlite> for BigInt {
+    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
+        <i64 as sqlx::Type<sqlx::Sqlite>>::type_info()
+    }
+    fn compatible(t: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        <i64 as sqlx::Type<sqlx::Sqlite>>::compatible(t) || <f64 as sqlx::Type<sqlx::Sqlite>>::compatible(t)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for BigInt {
+    fn decode(v: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        use sqlx::{TypeInfo, ValueRef};
+        if v.is_null() {
+            return Ok(BigInt(None));
+        }
+        if v.type_info().name() == "REAL" {
+            let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+            return Ok(BigInt(Some(f as i128)));
+        }
+        Ok(BigInt(Some(<i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)? as i128)))
+    }
+}
+
+impl From<BigInt> for Option<i128> {
+    fn from(r: BigInt) -> Self {
+        r.0
+    }
+}
+
+/// Binds an Integer Sequel writes: past 64 bits its literal becomes a REAL in SQLite.
+pub fn big_bind(v: Option<i128>) -> BigVal {
+    match v {
+        None => BigVal::I(None),
+        Some(x) => match i64::try_from(x) {
+            Ok(i) => BigVal::I(Some(i)),
+            Err(_) => BigVal::F(x as f64),
+        },
+    }
+}
+
+pub enum BigVal {
+    I(Option<i64>),
+    F(f64),
+}
+
 /// `Avatar#save_changes` validates `uniqueness_of :name`, writing the name read from the database
 /// (tagged UTF-8) into the SQL; the sqlite3 adapter's quote raises on invalid UTF-8.
 pub fn avatar_name_check(name: Option<&str>) -> sqlx::Result<()> {

@@ -100,10 +100,11 @@ impl LiveAvatar {
         if r {
             self.refresh().await?;
         }
-        let gems = trunc(nm(self.row.gems, "+")? as f64 + i);
+        let Some(g) = self.row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+        let gems = (g as f64 + i).trunc() as i128;
         if self.row.gems != Some(gems) {
             self.row.gems = Some(gems);
-            self.save(&[("gems", Val::I(Some(gems)))]).await?;
+            self.save(&[("gems", Val::B(Some(gems)))]).await?;
         }
         self.push(AchEvent::Gems(gems))?;
         Ok(())

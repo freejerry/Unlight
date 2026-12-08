@@ -1362,7 +1362,7 @@ impl World {
                 if fe(self, FEAT_SCOLOR_ATTACK) {
                     if self.duel.tmp_damage > 0 {
                         let p = self.feat_pow(s, i, FEAT_SCOLOR_ATTACK);
-                        let r = self.rand(p);
+                        let r = self.rand_num(p);
                         self.duel.tmp_damage += self.duel.tmp_damage * r;
                     }
                     self.set_fe(s, i, FEAT_SCOLOR_ATTACK, false);

@@ -47,7 +47,9 @@ pub struct Row {
     #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
-    pub gems: Option<i64>,
+    /// A Bignum after a purchase at an absurd negative price (`Integer` in Ruby).
+    #[sqlx(try_from = "crate::db::BigInt")]
+    pub gems: Option<i128>,
     pub exp: Option<i64>,
     pub level: Option<i64>,
     pub energy: Option<i64>,
@@ -142,6 +144,8 @@ pub struct SlotFail {
 pub enum Val {
     I(Option<i64>),
     S(Option<String>),
+    /// An Integer that may be a Bignum (`gems`).
+    B(Option<i128>),
 }
 
 pub(crate) fn n(v: Option<i64>) -> i64 {
@@ -375,6 +379,10 @@ impl LiveAvatar {
             q = match v {
                 Val::I(i) => q.bind(*i),
                 Val::S(s) => q.bind(s.clone()),
+                Val::B(b) => match crate::db::big_bind(*b) {
+                    crate::db::BigVal::I(i) => q.bind(i),
+                    crate::db::BigVal::F(f) => q.bind(f),
+                },
             };
         }
         crate::db::require_one(q.bind(time::format(time::now())).bind(self.row.id).execute(&self.pool).await?.rows_affected(), "update")?;
@@ -391,9 +399,9 @@ impl LiveAvatar {
 
     /// Fire a value event: a listened one with a nil value raises in its
     /// handler's `pack`, before anything after it runs.
-    pub(crate) fn push_vals(&mut self, ev: Ev, vals: &[Option<i64>], e: impl FnOnce(&[i64]) -> AchEvent) -> anyhow::Result<()> {
+    pub(crate) fn push_vals<T: Copy + Default>(&mut self, ev: Ev, vals: &[Option<T>], e: impl FnOnce(&[T]) -> AchEvent) -> anyhow::Result<()> {
         let raises = !self.events_off && (self.listen)(ev) && vals.iter().any(|v| v.is_none());
-        let v: Vec<i64> = vals.iter().map(|v| n(*v)).collect();
+        let v: Vec<T> = vals.iter().map(|v| v.unwrap_or_default()).collect();
         let e = e(&v);
         if self.events_off {
             self.ach.events.push(e);

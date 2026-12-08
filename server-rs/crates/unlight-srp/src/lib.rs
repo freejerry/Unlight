@@ -185,8 +185,12 @@ impl Srp {
     /// `rand_hex`: `SHA1(Time.now.to_s + rand(1000).to_s + "takuramakuran")`
     /// as 40 hex characters (`Time#to_s` is local time, `%Y-%m-%d %H:%M:%S %z`).
     pub fn rand_hex(&self) -> String {
+        self.rand_hex_with(rand::Rng::gen_range(&mut rand::thread_rng(), 0..1000))
+    }
+
+    /// `rand_hex` with `rand(1000)` drawn by the caller (the server's `Kernel#rand`).
+    pub fn rand_hex_with(&self, r: u64) -> String {
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z");
-        let r: u32 = rand::Rng::gen_range(&mut rand::thread_rng(), 0..1000);
         sha1_hex(format!("{now}{r}takuramakuran").as_bytes())
     }
 

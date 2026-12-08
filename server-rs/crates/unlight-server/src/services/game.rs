@@ -215,6 +215,8 @@ impl ticks::Key for TickKey {
 #[derive(Default)]
 pub struct GameConn {
     session: Session,
+    /// The socket's id once a command ran (its side in the shared state).
+    sock: Option<u64>,
 }
 
 /// Avatar events the Game controller listens to (`regist_avatar_event`
@@ -1556,6 +1558,14 @@ impl Service for GameServer {
         conn.session.player = None;
     }
 
+    /// `@player = nil`: the side's player is the controller's `@player`.
+    async fn negotiation_nil_shared(&self, conn: &mut Self::Conn) {
+        let Some(id) = conn.sock else { return };
+        if let Some(s) = self.st.lock().await.sides.get_mut(&id) {
+            s.player = None;
+        }
+    }
+
     fn exit_order(&self) -> Vec<u64> {
         self.online.exit_order()
     }
@@ -1577,6 +1587,7 @@ impl Service for GameServer {
         // Missing int/char fields are nil (`unpack` past the end); a nil id finds
         // nothing, as id 0 does.
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        conn.sock = Some(ctx.id);
         match req {
             Request::Negotiation { uid } => {
                 let r = conn.session.negotiation(&self.pool, ctx, uid).await;

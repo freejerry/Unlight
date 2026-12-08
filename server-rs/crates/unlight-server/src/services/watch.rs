@@ -977,6 +977,9 @@ struct Viewer {
     /// `set_duel_handler` ran once: before that `@no` is nil and
     /// `@duel.entrants[@no]` raises.
     no_set: bool,
+    /// Unbound while `@player` was nil: Ruby's object stays in `@@audience_list`
+    /// (and keeps being updated) until its entry is replaced or deleted.
+    gone: bool,
 }
 
 #[derive(Default)]
@@ -992,6 +995,13 @@ impl State {
             Some(e) => e.1 = cid,
             None => self.audience.push((pid, cid)),
         }
+        self.prune_gone();
+    }
+
+    /// Drops unbound connections no audience entry refers to any more.
+    fn prune_gone(&mut self) {
+        let audience = &self.audience;
+        self.viewers.retain(|c, v| !v.gone || audience.iter().any(|(_, a)| a == c));
     }
 
     /// `release_object`.
@@ -1000,6 +1010,8 @@ impl State {
         tracing::info!("<UID:{}>WatchServer: [release_object]", v.uid);
         let Some(pid) = v.player_id else { bail!("undefined method `id' for nil:NilClass") };
         self.audience.retain(|(p, _)| *p != pid);
+        self.prune_gone();
+        let Some(v) = self.viewers.get_mut(&cid) else { return Ok(()) };
         v.watch = None;
         // `@duel.entrants[@no]` with a nil @no (no duel handler yet) raises before `@duel = nil`.
         if v.duel.is_some() && !v.no_set {
@@ -1380,6 +1392,8 @@ pub struct WatchServer {
 #[derive(Default)]
 pub struct WatchConn {
     session: Session,
+    /// The socket's id once a command ran (its viewer in the shared state).
+    sock: Option<u64>,
 }
 
 /// `Player[id].current_avatar`: (avatar id, name, current_deck).
@@ -1669,6 +1683,7 @@ impl WatchServer {
             no: 0,
             foe: 1,
             no_set: false,
+            gone: false,
         })
     }
 
@@ -1699,6 +1714,14 @@ impl Service for WatchServer {
         conn.session.player = None;
     }
 
+    /// `@player = nil`: `release_object` reads the controller's `@player`.
+    async fn negotiation_nil_shared(&self, conn: &mut Self::Conn) {
+        let Some(id) = conn.sock else { return };
+        if let Some(v) = self.st.lock().await.viewers.get_mut(&id) {
+            v.player_id = None;
+        }
+    }
+
     fn exit_order(&self) -> Vec<u64> {
         self.online.exit_order()
     }
@@ -1717,6 +1740,7 @@ impl Service for WatchServer {
 
     async fn handle(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
+        conn.sock = Some(ctx.id);
         Self::viewer(&mut *self.st.lock().await, ctx, conn);
         // A nil uid (`unpack` past the end) finds no player, as 0 does.
         match Request::decode_nils(cmd.cmd, &cmd.body)?.0 {
@@ -1844,7 +1868,18 @@ impl Service for WatchServer {
                 println!("{e}");
             }
         }
-        self.st.lock().await.viewers.remove(&ctx.id);
+        {
+            // Without `@player` no logout runs: an audience entry still holding this
+            // connection keeps it (its sends go nowhere).
+            let mut st = self.st.lock().await;
+            if st.audience.iter().any(|(_, c)| *c == ctx.id) {
+                if let Some(v) = st.viewers.get_mut(&ctx.id) {
+                    v.gone = true;
+                }
+            } else {
+                st.viewers.remove(&ctx.id);
+            }
+        }
         tracing::info!("WatchServer: Connection unbind >> {}", ctx.ip);
     }
 }

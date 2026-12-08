@@ -640,7 +640,7 @@ pub enum AchEvent {
     /// `chara_card_get_event(inv_id, card_id)`
     CharaCardGet(i64, i64),
     /// `update_gems_event` (the new total)
-    Gems(i64),
+    Gems(i128),
     /// `use_energy_event`: `[energy, remain]`
     Energy(i64, i64),
     /// `update_remain_time_event`: `[energy, remain]`
@@ -2454,11 +2454,15 @@ impl Achievements {
         // only when it changed.
         let row = self.pending_row.as_mut().expect("refresh read the row");
         let Some(was) = row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
-        let gems = was + n;
+        let gems = was + n as i128;
         if gems != was {
             crate::db::avatar_validate(&self.pool, self.avatar_id, row.name.as_deref()).await?;
-            crate::db::require_one(sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
-                .bind(gems)
+            let q = sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?");
+            let q = match crate::db::big_bind(Some(gems)) {
+                crate::db::BigVal::I(i) => q.bind(i),
+                crate::db::BigVal::F(f) => q.bind(f),
+            };
+            crate::db::require_one(q
                 .bind(time::format(time::now()))
                 .bind(self.avatar_id)
                 .execute(&self.pool)

@@ -104,16 +104,18 @@ impl LobbyServer {
         });
     }
 
-    fn updating_key(player_id: i64, slot: bool) -> String {
+    /// Keyed by `@avatar.player_id` (nil prints as nothing).
+    fn updating_key(player_id: Option<i64>, slot: bool) -> String {
+        let p = player_id.map(|p| p.to_string()).unwrap_or_default();
         if slot {
-            format!("update_slot_card_inventory_info_{player_id}")
+            format!("update_slot_card_inventory_info_{p}")
         } else {
-            format!("update_card_inventory_info_{player_id}")
+            format!("update_card_inventory_info_{p}")
         }
     }
 
     /// `CACHE.set("update_(slot_)card_inventory_info_#{pid}", true, 1h)` / `CACHE.delete(...)`.
-    async fn set_updating(&self, player_id: i64, slot: bool, on: bool) -> anyhow::Result<()> {
+    async fn set_updating(&self, player_id: Option<i64>, slot: bool, on: bool) -> anyhow::Result<()> {
         let key = Self::updating_key(player_id, slot);
         if on {
             crate::db::cache::set(&self.pool, &key, &serde_json::Value::Bool(true), 60 * 60).await
@@ -123,7 +125,7 @@ impl LobbyServer {
     }
 
     /// `(cache_tmp != nil) ? cache_tmp : false`.
-    async fn updating(&self, player_id: i64, slot: bool) -> anyhow::Result<bool> {
+    async fn updating(&self, player_id: Option<i64>, slot: bool) -> anyhow::Result<bool> {
         let v = crate::db::cache::get(&self.pool, &Self::updating_key(player_id, slot)).await?;
         Ok(match v {
             None | Some(serde_json::Value::Null) => false,
@@ -252,7 +254,7 @@ impl LobbyServer {
                 AchEvent::PartGet(inv, id) => send::sc_get_part(u(inv), u(id)),
                 AchEvent::SlotCardGet(inv, k, id) => send::sc_get_slot_card(u(inv), u(k), u(id)),
                 AchEvent::CharaCardGet(inv, id) => send::sc_get_chara_card(u(inv), u(id)),
-                AchEvent::Gems(g) => send::sc_update_gems(u(g)),
+                AchEvent::Gems(g) => send::sc_update_gems(g as u32),
                 AchEvent::Energy(e, r) | AchEvent::RemainTime(e, r) => send::sc_energy_info(u(e), u(r)),
                 AchEvent::FreeDuelCount(f) => send::sc_free_duel_count_info(f as i8),
                 AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m)),
@@ -670,22 +672,20 @@ impl Service for LobbyServer {
                     tracing::info!(
                         "<UID:{uid}>LobbyServer: [cs_update_card_inventory_info] id:{inv_id} index:{index} position:{position} "
                     );
-                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
                     let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                    self.set_updating(pid, false, true).await?;
+                    self.set_updating(av.row.player_id, false, true).await?;
                     let e = av.update_chara_card_deck(inv_id as i64, index as i64, (!last_nil).then_some(position as i64)).await;
                     Self::flush(ctx, av);
                     let e = e?;
                     if e != 0 {
                         ctx.send(send::sc_error_no(e));
                     }
-                    self.set_updating(pid, false, false).await?;
+                    self.set_updating(av.row.player_id, false, false).await?;
                     ctx.send(send::sc_update_card_inventory_info_finish());
                 }
                 Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => {
-                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
                     let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                    self.set_updating(pid, true, true).await?;
+                    self.set_updating(av.row.player_id, true, true).await?;
                     // An exception leaves the flag set, as the memcached entry in the original.
                     let ret = av
                         .update_slot_card_deck(
@@ -706,6 +706,7 @@ impl Service for LobbyServer {
                             f.card_position as i8,
                         ));
                     }
+                    let pid = conn.avatar.as_ref().and_then(|a| a.row.player_id);
                     self.set_updating(pid, true, false).await?;
                     ctx.send(send::sc_update_slot_card_inventory_info_finish());
                 }
@@ -730,8 +731,8 @@ impl Service for LobbyServer {
                 }
                 Request::CsInventoryUpdateCheck => {
                     let (mut c, mut s) = (false, false);
-                    if conn.avatar.is_some() {
-                        let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                    if let Some(av) = conn.avatar.as_ref() {
+                        let pid = av.row.player_id;
                         c = self.updating(pid, false).await?;
                         s = self.updating(pid, true).await?;
                     }

@@ -3766,9 +3766,9 @@ impl World {
                     self.use_feat_event(s, i, FEAT_CARP_QUAKE);
                     self.set_fe(s, i, FEAT_CARP_QUAKE, false);
                     let p = self.feat_pow(s, i, FEAT_CARP_QUAKE);
-                    let r = self.rand(p) + 1;
+                    let r = self.rand_num(p) + 1;
                     self.special_deal(foe, r);
-                    let r = self.rand(p) + 1;
+                    let r = self.rand_num(p) + 1;
                     self.special_deal(owner, r);
                 }
             }
@@ -4195,7 +4195,7 @@ impl World {
             "use_directional_beam_feat_damage" => {
                 if fe(self, FEAT_DIRECTIONAL_BEAM) {
                     if self.duel.tmp_damage > 0 {
-                        let r = self.rand(self.feat_pow(s, i, FEAT_DIRECTIONAL_BEAM));
+                        let r = self.rand_num(self.feat_pow(s, i, FEAT_DIRECTIONAL_BEAM));
                         self.duel.tmp_damage += self.duel.tmp_damage * r;
                     }
                     self.set_fe(s, i, FEAT_DIRECTIONAL_BEAM, false);
