@@ -72,10 +72,13 @@ pub struct Row {
     pub friend_max: Option<i64>,
     pub part_inventory_max: Option<i64>,
     pub sale_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub sale_limit_at: Option<String>,
     pub favorite_chara_id: Option<i64>,
     pub server_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub last_recovery_at: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
 }
 

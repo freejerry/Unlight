@@ -457,7 +457,9 @@ pub struct Achievement {
     pub success_cond: Option<i64>,
     pub set_loop: Option<String>,
     pub set_end_type: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub event_start_at: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub event_end_at: Option<String>,
     pub clear_code_type: Option<i64>,
     pub clear_code_max: Option<i64>,
@@ -606,8 +608,10 @@ pub struct InvRow {
     pub state: i64,
     pub progress: Option<i64>,
     pub before_avatar_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub end_at: Option<String>,
     pub code: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
 }
 
@@ -844,6 +848,7 @@ struct AvatarCols {
     quest_point: Option<i64>,
     server_type: Option<i64>,
     player_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     created_at: Option<String>,
 }
 
@@ -1932,14 +1937,14 @@ impl Achievements {
                     let r = inv.lock().unwrap();
                     (r.created_at.as_deref().and_then(time::parse), r.progress)
                 };
-                let rows: Vec<(Option<i64>, Option<String>)> =
+                let rows: Vec<(Option<i64>, crate::db::DbTime)> =
                     sqlx::query_as("SELECT damage, created_at FROM profound_logs WHERE avatar_id = ?")
                         .bind(self.avatar_id)
                         .fetch_all(&self.pool)
                         .await?;
                 let later: Vec<i64> = rows
                     .into_iter()
-                    .filter(|(_, at)| match (at.as_deref().and_then(time::parse), since) {
+                    .filter(|(_, at)| match (at.0.as_deref().and_then(time::parse), since) {
                         (Some(t), Some(s)) => t > s,
                         _ => false,
                     })
@@ -2138,7 +2143,7 @@ impl Achievements {
         let Some(since) = since.and_then(time::parse) else {
             return Ok(0);
         };
-        let rows: Vec<(Option<i64>, Option<String>)> =
+        let rows: Vec<(Option<i64>, crate::db::DbTime)> =
             sqlx::query_as("SELECT avatar_item_id, created_at FROM item_inventories WHERE avatar_id = ? AND state = ?")
                 .bind(self.avatar_id)
                 .bind(ITEM_STATE_NOT_USE)
@@ -2147,7 +2152,7 @@ impl Achievements {
         Ok(rows
             .into_iter()
             .filter(|(id, at)| {
-                ids.contains(&id.unwrap_or(0)) && at.as_deref().and_then(time::parse).is_some_and(|t| t > since)
+                ids.contains(&id.unwrap_or(0)) && at.0.as_deref().and_then(time::parse).is_some_and(|t| t > since)
             })
             .count() as i64)
     }

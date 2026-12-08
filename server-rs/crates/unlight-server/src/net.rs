@@ -1035,10 +1035,29 @@ async fn run_conn<S: Service>(
     tracing::info!("{}: [Connected IP:] {ip}", service.name());
     let (mut rd, mut wr) = stream.into_split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    // Set when the descriptor is deleted: EventMachine writes without blocking
+    // (`writev` of what the socket takes) and drops the pages still queued, so
+    // a peer that stopped reading never holds the close (or the reactor) up.
+    let gone = Arc::new(tokio::sync::Notify::new());
+    let gone_w = gone.clone();
     let writer = tokio::spawn(async move {
-        while let Some(frame) = out_rx.recv().await {
-            if wr.write_all(&frame).await.is_err() {
-                break;
+        let mut deleted = false;
+        'frames: while let Some(frame) = out_rx.recv().await {
+            let mut rest = &frame[..];
+            while !rest.is_empty() {
+                match wr.try_write(rest) {
+                    Ok(n) => rest = &rest[n..],
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        if deleted {
+                            break 'frames;
+                        }
+                        tokio::select! {
+                            r = wr.writable() => if r.is_err() { break 'frames },
+                            _ = gone_w.notified() => deleted = true,
+                        }
+                    }
+                    Err(_) => break 'frames,
+                }
             }
         }
         let _ = wr.shutdown().await;
@@ -1267,6 +1286,7 @@ async fn run_conn<S: Service>(
         }
     }
     drop(ctx);
+    gone.notify_one();
     let _ = writer.await;
     Ok(())
 }

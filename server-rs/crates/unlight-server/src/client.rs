@@ -18,6 +18,20 @@ impl Client {
     }
 
     /// Send a client payload (`Request::encode()`).
+    /// Like `connect`, with a small receive buffer (set before the handshake, so the window stays small).
+    pub async fn connect_small_rcvbuf(addr: &str, bytes: u32) -> anyhow::Result<Self> {
+        let a: std::net::SocketAddr = tokio::net::lookup_host(addr).await?.next().ok_or_else(|| anyhow::anyhow!("no address"))?;
+        let sock = if a.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+        sock.set_recv_buffer_size(bytes)?;
+        Ok(Self { stream: sock.connect(a).await?, decoder: ServerFrameDecoder::new(), crypt: Crypt::none() })
+    }
+
+    /// Half-close: no more data from this side, the socket stays open (and unread).
+    pub async fn shutdown_write(&mut self) -> anyhow::Result<()> {
+        self.stream.shutdown().await?;
+        Ok(())
+    }
+
     pub async fn send(&mut self, payload: &[u8]) -> anyhow::Result<()> {
         self.stream.write_all(&encode_client_frame(payload, &self.crypt)).await?;
         Ok(())

@@ -35,6 +35,15 @@ struct Args {
     /// `command=v1,v2,...` sent after login, in order.
     #[arg(long)]
     send: Vec<String>,
+    /// After the `--send`s: send `--stall-send` this many times without reading,
+    /// half-close the Data socket and keep it open, unread, for `--stall-secs`
+    /// (the Data connection uses a 4 KiB receive buffer).
+    #[arg(long, default_value_t = 0)]
+    stall: u32,
+    #[arg(long, default_value = "cs_keep_alive")]
+    stall_send: String,
+    #[arg(long, default_value_t = 60)]
+    stall_secs: u64,
     /// Auth commands sent on the Auth connection before `auth_start` (replies printed as `auth_reply_<n>`).
     #[arg(long)]
     auth_pre: Vec<String>,
@@ -959,7 +968,7 @@ async fn main() -> anyhow::Result<()> {
         None if args.lobby => &LOBBY,
         None => &DATA,
     };
-    let mut d = Client::connect(&args.data).await?;
+    let mut d = if args.stall > 0 { Client::connect_small_rcvbuf(&args.data, 4096).await? } else { Client::connect(&args.data).await? };
     d.send(&(p.negotiation)(uid)).await?;
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
@@ -1017,6 +1026,16 @@ async fn main() -> anyhow::Result<()> {
                     let spec = spec.replace("{room}", &room);
                     d.send(&encode_request(p.receive, &spec)?).await?;
                     continue;
+                }
+                None if args.stall > 0 => {
+                    let req = encode_request(p.receive, &args.stall_send)?;
+                    for _ in 0..args.stall {
+                        let _ = tokio::time::timeout(Duration::from_secs(5), d.send(&req)).await;
+                    }
+                    d.shutdown_write().await?;
+                    println!("## stalled (half-closed, not reading) for {}s", args.stall_secs);
+                    tokio::time::sleep(Duration::from_secs(args.stall_secs)).await;
+                    break;
                 }
                 None => break,
             }

@@ -146,7 +146,9 @@ pub struct QuestInv {
     pub hp1: Option<i64>,
     pub hp2: Option<i64>,
     pub before_avatar_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub find_at: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     created_at: Option<String>,
 }
 

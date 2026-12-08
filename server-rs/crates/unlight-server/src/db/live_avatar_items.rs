@@ -764,6 +764,7 @@ struct TotalRow {
     name: Option<String>,
     point: Option<i64>,
     server_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     created_at: Option<String>,
 }
 

@@ -18,11 +18,11 @@ pub fn version_of(updated_at: Option<&str>) -> u32 {
 
 /// `Model::data_version`: version of the most recently updated row, 0 for an empty table.
 pub async fn data_version(pool: &SqlitePool, table: &str) -> sqlx::Result<u32> {
-    let row: Option<(Option<String>,)> =
+    let row: Option<(crate::db::DbTime,)> =
         sqlx::query_as(&format!("SELECT updated_at FROM {table} ORDER BY updated_at DESC LIMIT 1"))
             .fetch_optional(pool)
             .await?;
-    Ok(row.map_or(0, |(u,)| version_of(u.as_deref())))
+    Ok(row.map_or(0, |(u,)| version_of(u.0.as_deref())))
 }
 
 /// `Dialogue::data_version` / `CharaCardStory::data_version`: the version kept
@@ -88,6 +88,7 @@ pub struct CharaCardStory {
     pub content: Option<String>,
     pub image: Option<String>,
     pub age_no: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub updated_at: Option<String>,
 }
 

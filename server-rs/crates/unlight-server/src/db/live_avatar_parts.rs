@@ -27,6 +27,7 @@ pub struct PartInv {
     pub avatar_id: Option<i64>,
     pub avatar_part_id: Option<i64>,
     pub used: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub end_at: Option<String>,
     pub before_avatar_id: Option<i64>,
     /// The `avatar_part` association has been loaded (Sequel keeps it on the

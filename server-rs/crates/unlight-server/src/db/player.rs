@@ -24,7 +24,9 @@ pub struct Player {
     /// The in-memory `state` is `true`/`false` (see [`Rb`]).
     #[sqlx(skip)]
     pub state_b: Option<bool>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub login_at: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub logout_at: Option<String>,
     pub total_time: Option<i64>,
     pub last_ip: Option<String>,
@@ -35,7 +37,9 @@ pub struct Player {
     pub session_key: Option<String>,
     pub tutorial: Option<i64>,
     pub server_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub updated_at: Option<String>,
 }
 

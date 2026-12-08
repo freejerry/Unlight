@@ -19,6 +19,9 @@ struct Toy {
     max_active: AtomicUsize,
     marks: AtomicI64,
     peers: Mutex<Vec<(u64, ControlTx<()>)>>,
+    /// Connections that sent command 4: their unbind reaches themselves
+    /// (as Match's `leave` delivers `sc_channel_exit_success` to its own player).
+    big: Mutex<Vec<u64>>,
 }
 
 impl Service for Toy {
@@ -60,6 +63,13 @@ impl Service for Toy {
                 }
                 ctx.send(vec![0, 2]);
             }
+            // Far more output than the socket buffers take.
+            4 => {
+                self.big.lock().unwrap().push(ctx.id);
+                for _ in 0..64 {
+                    ctx.send(vec![7u8; 256 * 1024]);
+                }
+            }
             // What the other connections' part left.
             3 => ctx.send(vec![0, 3, self.marks.load(Ordering::SeqCst) as u8]),
             _ => {}
@@ -75,7 +85,11 @@ impl Service for Toy {
 
     async fn logout(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
 
-    async fn unbind(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
+    async fn unbind(&self, _conn: &mut (), ctx: &mut ConnCtx<()>) {
+        if self.big.lock().unwrap().contains(&ctx.id) {
+            let _ = ctx.control_sender().send(());
+        }
+    }
 }
 
 async fn start() -> (Arc<Toy>, String) {
@@ -135,4 +149,23 @@ async fn what_a_callback_does_to_another_connection_is_done_before_the_next_call
     b.write_all(&frame(3)).await.unwrap();
     assert_eq!(reply(&mut b).await, vec![0, 3, 1]);
     assert_eq!(toy.marks.load(Ordering::SeqCst), 1);
+}
+
+/// A peer that stops reading and half-closes: EventMachine drops the pages it
+/// could not write when the descriptor goes, so the other connections go on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_peer_that_stops_reading_does_not_hold_the_reactor() {
+    let (_toy, addr) = start().await;
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.set_recv_buffer_size(4096).unwrap();
+    let mut a = sock.connect(addr.parse().unwrap()).await.unwrap();
+    a.write_all(&frame(4)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    a.shutdown().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut b = TcpStream::connect(&addr).await.unwrap();
+    b.write_all(&frame(1)).await.unwrap();
+    let r = tokio::time::timeout(Duration::from_secs(5), reply(&mut b)).await;
+    assert_eq!(r.expect("B's reply while A is unread"), vec![0, 1]);
+    drop(a);
 }

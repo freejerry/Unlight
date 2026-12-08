@@ -78,10 +78,12 @@ pub struct AvatarRow {
     pub gem_pow: Option<i64>,
     pub quest_find_pow: Option<i64>,
     pub sale_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub sale_limit_at: Option<String>,
     pub favorite_chara_id: Option<i64>,
     pub floor_count: Option<i64>,
     pub server_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub last_recovery_at: Option<String>,
 }
 
@@ -141,6 +143,7 @@ pub struct PartInv {
     pub avatar_id: Option<i64>,
     pub avatar_part_id: Option<i64>,
     pub used: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub end_at: Option<String>,
     pub before_avatar_id: Option<i64>,
 }
@@ -170,6 +173,7 @@ pub struct QuestInv {
     pub status: Option<i64>,
     pub deck_index: Option<i64>,
     pub before_avatar_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub find_at: Option<String>,
 }
 

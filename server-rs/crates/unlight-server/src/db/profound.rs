@@ -322,6 +322,7 @@ pub struct Profound {
     pub id: i64,
     pub data_id: Option<i64>,
     pub profound_hash: Option<String>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub close_at: Option<String>,
     pub state: Option<i64>,
     pub map_id: Option<i64>,
@@ -330,8 +331,10 @@ pub struct Profound {
     pub set_defeat_reward: Option<bool>,
     pub found_avatar_id: Option<i64>,
     pub defeat_avatar_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub finish_at: Option<String>,
     pub server_type: Option<i64>,
+    #[sqlx(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
     /// The cached `p_data` association.
     #[sqlx(skip)]

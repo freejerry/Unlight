@@ -320,9 +320,9 @@ impl LobbyServer {
     /// `Player#login_bonus_set`: a new day since the last login (or more
     /// than a day ago). Always moves `login_at` to now.
     async fn login_bonus_set(&self, player_id: i64) -> anyhow::Result<bool> {
-        let r: Option<(Option<String>,)> =
+        let r: Option<(crate::db::DbTime,)> =
             sqlx::query_as("SELECT login_at FROM players WHERE id = ?").bind(player_id).fetch_optional(&self.pool).await?;
-        let login_at = r.and_then(|r| r.0).as_deref().and_then(time::parse);
+        let login_at = r.and_then(|r| r.0 .0).as_deref().and_then(time::parse);
         let now = time::now();
         let Some(login_at) = login_at else { anyhow::bail!("login_bonus_set: login_at is nil") };
         use chrono::Datelike;

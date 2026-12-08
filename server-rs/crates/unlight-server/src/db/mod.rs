@@ -234,6 +234,61 @@ pub fn sequel_bool(col: &str) -> String {
     )
 }
 
+/// A `datetime` column as Sequel's sqlite adapter converts it when the row is
+/// fetched (`to_application_timestamp`): text goes through
+/// `Sequel.string_to_datetime`, an Integer through `Time.at(i).to_s`, a Float
+/// through `DateTime.jd(f).to_s`. A value Ruby cannot read raises there, so
+/// the whole fetch fails. Use as `#[sqlx(try_from = "DbTime")]` on an
+/// `Option<String>` (or decode it directly in a tuple).
+pub struct DbTime(pub Option<String>);
+
+impl sqlx::Type<sqlx::Sqlite> for DbTime {
+    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
+        <String as sqlx::Type<sqlx::Sqlite>>::type_info()
+    }
+    fn compatible(_: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        true
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
+    fn decode(v: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        use sqlx::{TypeInfo, ValueRef};
+        if v.is_null() {
+            return Ok(DbTime(None));
+        }
+        let kind = v.type_info().name().to_string();
+        let utc = |t: chrono::NaiveDateTime| t.format("%Y-%m-%d %H:%M:%S+00:00").to_string();
+        match kind.as_str() {
+            "INTEGER" => {
+                let i = <i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+                let t = chrono::DateTime::from_timestamp(i, 0).ok_or("argument out of range")?;
+                Ok(DbTime(Some(utc(t.naive_utc()))))
+            }
+            "REAL" => {
+                // chronological JD 2440588 is 1970-01-01; `to_s` drops the fraction of a second
+                let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+                let secs = ((f - 2440588.0) * 86400.0).floor() as i64;
+                let t = chrono::DateTime::from_timestamp(secs, 0).ok_or("invalid date")?;
+                Ok(DbTime(Some(utc(t.naive_utc()))))
+            }
+            _ => {
+                let s = <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+                match crate::time::parse(&s) {
+                    Some(_) => Ok(DbTime(Some(s))),
+                    None => Err(format!("Sequel::InvalidValue: invalid datetime {s:?}").into()),
+                }
+            }
+        }
+    }
+}
+
+impl From<DbTime> for Option<String> {
+    fn from(r: DbTime) -> Self {
+        r.0
+    }
+}
+
 /// A text column that may hold invalid UTF-8 (stored from a client string), read into a `String`
 /// with `unlight_protocol::rawstr`. Use as `#[sqlx(try_from = "RawText")]` on an `Option<String>`.
 pub struct RawText(pub Option<String>);
@@ -360,4 +415,36 @@ pub fn sql_literal_check(s: &str) -> sqlx::Result<()> {
         return Err(sqlx::Error::Protocol("unrecognized token: \"'\"".into()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod db_time_tests {
+    use super::DbTime;
+
+    /// Ruby 2.7.8 + Sequel 4.49 reading a `datetime` column (TZ=UTC): text it
+    /// parses, an Integer as `Time.at`, a Float as `DateTime.jd`; other text raises.
+    #[tokio::test]
+    async fn fetch_converts_or_fails() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE t (id integer, at datetime)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES (1, '2026-01-02 03:04:05'), (2, 1700000000), (3, 2440588.5), (4, NULL), (5, 'garbage')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let get = |id: i64| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t WHERE id = ?").bind(id).fetch_one(&pool).await.map(|r| r.0 .0)
+            }
+        };
+        assert_eq!(get(1).await.unwrap().as_deref(), Some("2026-01-02 03:04:05"));
+        let two = get(2).await.unwrap().unwrap();
+        assert_eq!(crate::time::parse(&two).unwrap().to_string(), "2023-11-14 22:13:20");
+        let three = get(3).await.unwrap().unwrap();
+        assert_eq!(crate::time::parse(&three).unwrap().to_string(), "1970-01-01 12:00:00");
+        assert_eq!(get(4).await.unwrap(), None);
+        assert!(get(5).await.is_err());
+        // the whole fetch fails, as `Model.all` raises
+        assert!(sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t ORDER BY id").fetch_all(&pool).await.is_err());
+    }
 }
