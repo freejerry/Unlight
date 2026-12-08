@@ -751,6 +751,7 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - NULL 掃描：players、avatars 與 9 張玩家資料表每個欄位，找到 D34–D37（見上）。D34、D35、D36 已修並重驗通過。
 - 亂數逐筆比對（`ksall.sh`，`FZ_KERNEL_SRAND=7`／`UNLIGHT_KERNEL_SRAND=7`，每個命令前重設 Kernel#rand；不排除抽獎與克朗普斯點擊，加上 Chat、GlobalChat、RaidChat、RaidRank，格式錯誤 10%）：3 × 20 人 × 50 步，步驟差異 0、nd 0、資料列差異 0。
 - 測試工具修正：`seedduel.rb` 的 `FZ_KERNEL_SRAND` 改寫 `do_command` 時，`SERVER_LOG`、`COMMAND_ERROR_MAX` 在 eval 字串裡找不到，原版一遇到被 rescue 的例外或錯誤命令號就整個程序結束。已改成完整常數名；第二十七輪 `ksq.sh` 的結果不受影響（那次沒有例外，0 差異）。
+- 多場任務對戰的疑點（第二十七輪 fz0003）查清：`qrepn.sh 8 v7` 把縮小後的 5 個命令（`cs_move_card_add` 54、0(反向)、50）在 ruby3／rust2 各重跑 8 次，最後一步出卡 50 原版 3 次成功、5 次無回覆，Rust 3 次成功、5 次無回覆，兩邊都會出現兩種結果，和是哪一版無關，取決於命令送到時對戰計時器（移動階段）走到哪裡。之後那幾次骰子不同也是這樣：結算階段由計時器推進，不在命令裡，每個命令前重設亂數蓋不到。判定為時序，不是差異。
 
 ## 沒有涵蓋
 
