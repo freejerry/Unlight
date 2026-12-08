@@ -50,7 +50,7 @@
 | D37 | NULL 語意 | 其他玩家資料表的欄位是 NULL 時（1990ea30；c0c9197d 已修）：`item_inventories.state` → RaidData `cs_avatar_use_item`；`avatar_quest_inventories.status` → Quest `cs_get_quest`；`chara_card_decks.avatar_id` → Lobby 登入 | `cs_avatar_use_item` 回 `sc_error_no(72)`；`cs_get_quest` 回 `sc_error_no(30)`；登入只回 `nego_cert`、`login_cert` 就停（之後的成就資料也因此不同） | `cs_avatar_use_item`、`cs_get_quest` 都不回；登入照常送登入獎勵、`sc_free_duel_count_info`、成就 |
 | D38 | 訊號 | Game／Raid 啟動中建 CPU 牌組（CPU 玩家沒有角色時要重建 1614 組）時收到 TERM（78b3098f；f5aaee46 已修） | `Signal.trap(:TERM){exit_server}` 在任何 Ruby 步驟之間都會 `exit`，正在建的那組停在一半（`Monster: 401` 只有 1 張卡、1 個 slot，完整是 18 個） | 只在每組之間檢查停止，最後一組永遠完整 |
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
-| D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
+| D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba；bbea24e4 已修） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
 
 ## 每一項的細節與重現
 
@@ -529,6 +529,13 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 交易失敗：`mk_trig_db.py SRC DST` 在快照加 SQLite 觸發器讓部分寫入 `RAISE(ABORT)`：新增某些道具／卡／零件／slot／任務，偶數角色寶石減少、id%3=0 角色 AP 減少（或任何寶石落在 %7=3、AP 變 0），偶數道具使用，刪偶數牌組。`trig.sh`（一般命令，4 條種子）與 `trig2.sh`（rich_nb.db，Lobby/Quest 加權買、交換、合成、拿任務、開始任務，3 條種子；`FZ_KERNEL_SRAND=7` 再 3 條）都 0 差異、資料庫逐列相同。沒開 srand 的一步不同是隨機抽到的任務 id 撞到觸發器（兩套原版也抽到不同任務），不算差異。
 - 資料列在登入中被外部改動：difffuzz 新增 `FZ_MIDSQL`（第 `FZ_MIDSQL_STEP` 步前對三個資料庫下同一段 SQL，`{user}` 是玩家名）。`middel.sh`：md1 刪道具、零件、任務、成就、牌組內卡片與一組牌組，md3 改寶石、AP、free_duel_count，兩者 0 差異；md2 刪角色列，找到 D40（34 步，全是那兩個命令）。
 - 並行啟動 `concstart.sh SNAP TAG`：Game/Raid/Quest/Watch 同時在 cpu_noav.db 上啟動。三次中原版一次、Rust 一次有服務因 SQLite `database is locked` 結束，Rust 一次多一組重複牌組（同時檢查到沒有牌組），屬時序；其餘結果相同。
+
+### 第三十二輪（bbea24e4：快取與物件生命週期）
+
+- 重跑（`reg26.sh`）：middel md1–md3（D40 已一致）、trig2 加 srand 兩條、evraise 兩條、broad24 三條、recheck37、D39，全部 0 差異；broad24 與 D37 欄位那幾步不同都是登入獎勵隨機（inv_id 位移、寶石 +50、隨機卡）。劇本 3 個快照 0 差異。
+- 快取 refresh 時機（`cachems.sh`，`multisvc_alt.sh` 讓同一角色同時在 Lobby、Quest、Data、RaidData 操作，rich_nb.db，買東西、使用道具、交換、合成、任務、牌組、零件加權）：3 條種子 0 步差異；資料庫一列不同是隨機抽到的任務 id。
+- 名稱特殊字元（`mk_names_db.py` 把 fz 角色名改成含 `\`、`\\`、`\0`、`\1`、`\&`、`'`、`%`、`_`、`,`、`"`、`#{1}`、`%s`、`\k<a>` 的名稱；`names.sh` 用 `FZ_EXTRA_STRS=names_strs.json` 把這些名稱放進字串池，名稱相關命令加權）：Lobby/Data/Chat/GlobalChat 兩條、Raid 系列一條，0 差異。
+- 布林欄位：`invite.sh` 讓 invite_logs.invited 存成 0、1、't'、'f'、'true'、''、NULL、'false'、2、'0'，被邀請的十名玩家建角色：兩邊都只把整數 0 與文字 '0' 那幾列當成未邀請（設為 1、送邀請道具），其餘不動，回覆與資料庫相同。`boolsweep.sh`（nullsweep 加 `FZ_VAL`）把 profound_inventories.found/defeat、profounds.set_defeat_reward（Raid 快照）、event_cards.filler（全部，Quest）設成 0、1、't'、'f'、'true'、''、2：28 次 0 步差異，資料列差異只有登入獎勵。
 
 ## 以最新 rust-backend 重驗（第三輪）
 

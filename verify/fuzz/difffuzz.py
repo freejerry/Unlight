@@ -42,6 +42,8 @@ BOUND_INT = [0, 1, -1, 2, 255, 256, 65535, 65536, 2**31 - 1, -2**31, 2**32 - 1, 
 STRINGS = ['', 'a', '0', '1', '-1', '1,2,3', ',', ',,', '1,', ' 1', 'abc', '日本語テスト', "'; drop table players; --",
            '%s%n', '\x00', 'A' * 300, 'B' * 4000, '9' * 30, '1.5', 'null', 'nil', '0x10', '[1,2]', '{"a":1}',
            '1_2', 'true', '\n', '漢' * 50]
+if os.environ.get('FZ_EXTRA_STRS'):
+    STRINGS += json.load(open(os.environ['FZ_EXTRA_STRS']))
 
 
 class Gen:
