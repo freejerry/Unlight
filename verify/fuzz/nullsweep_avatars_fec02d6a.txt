@@ -1,0 +1,46 @@
+== saltprobe NULL
+ruby
+start [] closed False (0, 0, None)
+matcher [] closed False (0, 0, None)
+rust
+start [] closed False (0, 0, None)
+matcher [] closed False (0, 0, None)
+ruby2
+start [] closed False (0, 0, None)
+== saltprobe 7
+ruby
+start [] closed False (0, 0, 'c735df5')
+matcher [] closed False (0, 0, 'c735df5')
+rust
+start [] closed False (0, 0, 'c735df5')
+matcher [] closed False (0, 0, 'c735df5')
+ruby2
+start [] closed False (0, 0, 'c735df5')
+players.salt steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.server_type steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+players.penalty steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+players.state steps: TOTAL step diffs 0 | 0 nd | TOTAL differing rows 0 nondeterministic rows skipped 1
+avatars.name steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 2 nondeterministic rows skipped 13
+avatars.level steps: TOTAL step diffs 4 | 2 nd | TOTAL differing rows 6 nondeterministic rows skipped 14
+avatars.energy steps: TOTAL step diffs 1 | 1 nd | TOTAL differing rows 0 nondeterministic rows skipped 12
+avatars.energy_max steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+avatars.win steps: TOTAL step diffs 4 | 2 nd | TOTAL differing rows 6 nondeterministic rows skipped 14
+avatars.point steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 13
+avatars.draw steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+avatars.friend_max steps: TOTAL step diffs 0 | 1 nd | TOTAL differing rows 1 nondeterministic rows skipped 12
+avatars.part_inventory_max steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 15
+avatars.quest_inventory_max steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+avatars.quest_flag steps: TOTAL step diffs 4 | 1 nd | TOTAL differing rows 7 nondeterministic rows skipped 13
+avatars.quest_clear_num steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+avatars.exp_pow steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 14
+avatars.gem_pow steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 0 nondeterministic rows skipped 15
+avatars.quest_find_pow steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+avatars.quest_point steps: TOTAL step diffs 4 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
+avatars.sale_type steps: TOTAL step diffs 3 | 1 nd | TOTAL differing rows 1 nondeterministic rows skipped 12
+avatars.sale_limit_at steps: TOTAL step diffs 1 | 1 nd | TOTAL differing rows 4 nondeterministic rows skipped 12
+avatars.favorite_chara_id steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 15
+avatars.floor_count steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 1 nondeterministic rows skipped 13
+avatars.server_type steps: TOTAL step diffs 1 | 2 nd | TOTAL differing rows 3 nondeterministic rows skipped 13
+avatars.last_recovery_at steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 14
+avatars.created_at steps: TOTAL step diffs 0 | 3 nd | TOTAL differing rows 1 nondeterministic rows skipped 15
+avatars.updated_at steps: TOTAL step diffs 0 | 2 nd | TOTAL differing rows 0 nondeterministic rows skipped 13
