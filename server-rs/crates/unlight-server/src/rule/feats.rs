@@ -441,14 +441,14 @@ impl World {
     }
 
     /// `set_state(@cc.status[id], power, turn)` on chara `idx` of entrant `e`.
-    pub(crate) fn set_state(&mut self, e: usize, idx: usize, id: usize, power: i64, turn: i64) -> bool {
+    pub(crate) fn set_state(&mut self, e: usize, idx: usize, id: usize, power: impl Into<Num>, turn: impl Into<Num>) -> bool {
         let r = self.rand(100) + 1;
         let st = &mut self.charas[e][idx].status[id];
         if st[2] > r {
             return false;
         }
-        st[0] = power.min(9);
-        st[1] = turn.min(9);
+        st[0] = power.into().min(9);
+        st[1] = turn.into().min(9);
         true
     }
 
@@ -467,14 +467,14 @@ impl World {
 
     /// `on_buff_event(player, index, id, value, turn)` from chara (s, i).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn on_buff_event(&mut self, s: usize, i: usize, player: bool, index: i64, id: usize, value: i64, turn: i64) {
-        let args = vec![V::B(player), V::I(index), V::I(id as i64), V::I(value), V::I(turn)];
+    pub(crate) fn on_buff_event(&mut self, s: usize, i: usize, player: bool, index: i64, id: usize, value: impl Into<Num>, turn: impl Into<Num>) {
+        let args = vec![V::B(player), V::I(index), V::I(id as i64), value.into().v(), turn.into().v()];
         self.ev(Obj::Chara(s as u8, i as u8), "on_buff_event", args);
     }
 
     /// Sets state `id` on the owner's current card and sends on_buff_event
     /// (the common `set_state(@cc.status[X], pow, turn); on_buff_event(true, ...)`).
-    pub(crate) fn buff_self(&mut self, s: usize, i: usize, id: usize, power: i64, turn: i64) {
+    pub(crate) fn buff_self(&mut self, s: usize, i: usize, id: usize, power: impl Into<Num>, turn: impl Into<Num>) {
         let owner = self.charas[s][i].owner;
         self.set_state(s, i, id, power, turn);
         let st = self.charas[s][i].status[id];

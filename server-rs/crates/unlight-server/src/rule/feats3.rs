@@ -514,7 +514,7 @@ impl World {
                     let p = self.feat_pow(s, i, FEAT_BLACK_ARTS);
                     self.buff_self(s, i, STATE_DEF_UP, p, 3);
                     let t = self.cur_chara(foe).status[STATE_CURSE][1];
-                    self.buff_foe(s, i, STATE_CURSE, 1, if t > 0 { t + 1 } else { 1 });
+                    self.buff_foe(s, i, STATE_CURSE, 1, if t > 0 { (t + 1).to_i()} else { 1 });
                     let alpha = if p == 7 { 10 } else { 5 };
                     let r = self.rand(100);
                     if self.ents[foe].direction == DIRECTION_CHARA_CHANGE && r < 50 + alpha * self.cur_chara(foe).status[STATE_CURSE][1] {
@@ -530,9 +530,9 @@ impl World {
                         self.damaged_event(foe, d);
                         self.healed_event(owner, p);
                         let fc = self.ents[foe].current_chara_card_no;
-                        self.charas[foe][fc.idx()].status[STATE_CURSE][1] = 0;
+                        self.charas[foe][fc.idx()].status[STATE_CURSE][1] = Num::from(0);
                         let v = self.charas[foe][fc.idx()].status[STATE_CURSE][0];
-                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_CURSE as i64), V::I(v)]);
+                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_CURSE as i64), v.v()]);
                     }
                     self.set_fe(s, i, FEAT_BLASPHEMY_CURSE, false);
                 }
@@ -700,13 +700,13 @@ impl World {
                         if dc[1] == 0 {
                             self.buff_foe(s, i, STATE_DEAD_COUNT, 1, 5);
                         } else if dc[1] <= 2 {
-                            self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_DEAD_COUNT as i64), V::I(dc[0])]);
-                            self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] = 0;
+                            self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_DEAD_COUNT as i64), dc[0].v()]);
+                            self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] = Num::from(0);
                             let d = self.attribute_damage(s, i, ATTRIBUTE_DEATH, foe, 0);
                             self.damaged_event(foe, d);
                         } else {
                             self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] -= 2;
-                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(STATE_DEAD_COUNT as i64), V::I(dc[0])]);
+                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(STATE_DEAD_COUNT as i64), dc[0].v()]);
                         }
                     }
                     self.set_fe(s, i, FEAT_BLUTKONTAMINA, false);
@@ -750,9 +750,9 @@ impl World {
                         while self.charas[foe][fc.idx()].status[k][1] > min_turn && n < reduce {
                             self.charas[foe][fc.idx()].status[k][1] -= 1;
                             let v = self.charas[foe][fc.idx()].status[k][0];
-                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(k as i64), V::I(v)]);
+                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(k as i64), v.v()]);
                             if self.charas[foe][fc.idx()].status[k][1] == 0 {
-                                let args = vec![V::B(false), V::I(fc.raw()), V::I(k as i64), V::I(v)];
+                                let args = vec![V::B(false), V::I(fc.raw()), V::I(k as i64), v.v()];
                                 self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", args);
                                 if k == STATE_DEAD_COUNT || k == STATE_CONTROL {
                                     let d = self.attribute_damage(s, i, ATTRIBUTE_DEATH, foe, 0);
@@ -805,7 +805,7 @@ impl World {
                                 self.off_buff_self(s, i, STATE_BLESS);
                             } else {
                                 let v = self.charas[s][i].status[STATE_BLESS][0];
-                                self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_BLESS as i64), V::I(v)]);
+                                self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_BLESS as i64), v.v()]);
                             }
                         }
                         self.cool_down_feat4(s, i);
@@ -1001,9 +1001,9 @@ impl World {
                             self.buff_self(s, i, st, v, 2);
                         } else if self.charas[owner][idx.idx()].status[st][1] > 0 {
                             let v = self.charas[owner][idx.idx()].status[st][0];
-                            let args = vec![V::B(true), V::I(idx.raw()), V::I(st as i64), V::I(v)];
+                            let args = vec![V::B(true), V::I(idx.raw()), V::I(st as i64), v.v()];
                             self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", args);
-                            self.charas[owner][idx.idx()].status[st][1] = 0;
+                            self.charas[owner][idx.idx()].status[st][1] = Num::from(0);
                         }
                     }
                 }
@@ -1430,18 +1430,18 @@ impl World {
                                 self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] -= 1;
                             }
                             let v = self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][0];
-                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(STATE_DEAD_COUNT as i64), V::I(v)]);
+                            self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(false), V::I(STATE_DEAD_COUNT as i64), v.v()]);
                             if odc > 0 && odc < 9 {
                                 self.charas[s][i].status[STATE_DEAD_COUNT][1] += 1;
                                 let v = self.charas[s][i].status[STATE_DEAD_COUNT][0];
                                 let idx = self.ents[owner].current_chara_card_no.raw();
-                                self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_DEAD_COUNT as i64), V::I(v), V::I(idx), V::I(1)]);
+                                self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_DEAD_COUNT as i64), v.v(), V::I(idx), V::I(1)]);
                             }
                             if fdc == 1 {
                                 if upd {
                                     let v = self.charas[s][i].status[STATE_DEAD_COUNT][0];
-                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_DEAD_COUNT as i64), V::I(v)]);
-                                    self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] = 0;
+                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(false), V::I(fc.raw()), V::I(STATE_DEAD_COUNT as i64), v.v()]);
+                                    self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][1] = Num::from(0);
                                 } else {
                                     let v = self.charas[foe][fc.idx()].status[STATE_DEAD_COUNT][0];
                                     self.on_buff_event(s, i, false, fc.raw(), STATE_DEAD_COUNT, v, 0);
@@ -2215,7 +2215,7 @@ impl World {
                         let cur = self.ents[owner].current_chara_card_no;
                         for k in 0..n {
                             let st = self.charas[owner][k].status[STATE_ATK_UP];
-                            let pow = if st[1] > 0 { st[0] + buff } else { buff };
+                            let pow = if st[1] > 0 { st[0] + buff } else { Num::from(buff)};
                             let turn = if cur.is(k) { 3 } else { 2 };
                             self.set_state(owner, k, STATE_ATK_UP, pow, turn);
                             let st = self.charas[owner][k].status[STATE_ATK_UP];
@@ -2237,7 +2237,7 @@ impl World {
                     let cur = self.ents[owner].current_chara_card_no;
                     let fp = self.feat_pow(s, i, FEAT_SHARPEN_EDGE);
                     let st = self.charas[owner][cur.idx()].status[STATE_ATK_UP];
-                    let pow = if st[1] > 0 { st[0] + fp } else { fp };
+                    let pow = if st[1] > 0 { st[0] + fp } else { Num::from(fp)};
                     self.set_state(owner, cur.idx(), STATE_ATK_UP, pow, 3);
                     let st = self.charas[owner][cur.idx()].status[STATE_ATK_UP];
                     self.on_buff_event(s, i, true, cur.raw(), STATE_ATK_UP, st[0], st[1]);
@@ -2560,14 +2560,14 @@ impl World {
                                     self.charas[foe][fc.idx()].status[st][0] = v[0];
                                     self.charas[foe][fc.idx()].status[st][1] = v[1];
                                     self.on_buff_event(s, i, false, fc.raw(), st, v[0], v[1]);
-                                    self.charas[owner][k.idx()].status[st][1] = 0;
-                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(k.raw()), V::I(st as i64), V::I(v[0])]);
+                                    self.charas[owner][k.idx()].status[st][1] = Num::from(0);
+                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(k.raw()), V::I(st as i64), v[0].v()]);
                                     break 'exit;
                                 }
                             }
                         }
                     } else {
-                        let mut proc: Vec<(usize, [i64; 2])> = status_list.iter().map(|&st| (st, [1, 0])).collect();
+                        let mut proc: Vec<(usize, [Num; 2])> = status_list.iter().map(|&st| (st, [Num::I(1), Num::I(0)])).collect();
                         for (st, val) in proc.iter_mut() {
                             for &k in &order {
                                 let v = self.charas[owner][k.idx()].status[*st];
@@ -2578,8 +2578,8 @@ impl World {
                                     if val[1] < v[1] {
                                         val[1] = v[1];
                                     }
-                                    self.charas[owner][k.idx()].status[*st][1] = 0;
-                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(k.raw()), V::I(*st as i64), V::I(v[0])]);
+                                    self.charas[owner][k.idx()].status[*st][1] = Num::from(0);
+                                    self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(k.raw()), V::I(*st as i64), v[0].v()]);
                                 }
                             }
                         }
@@ -4179,7 +4179,7 @@ impl World {
                 if fe(self, FEAT_HEAT_SEEKER_R) {
                     self.use_feat_event(s, i, FEAT_HEAT_SEEKER_R);
                     if self.charas[s][i].status[STATE_DEF_DOWN][1] > 0 {
-                        self.charas[s][i].status[STATE_DEF_DOWN][1] = 0;
+                        self.charas[s][i].status[STATE_DEF_DOWN][1] = Num::from(0);
                         self.off_buff_self(s, i, STATE_DEF_DOWN);
                     }
                     let p = self.feat_pow(s, i, FEAT_HEAT_SEEKER_R);
@@ -4324,7 +4324,7 @@ impl World {
                     if sp > 0 {
                         let cur = self.ents[owner].current_chara_card_no;
                         if self.charas[s][i].status[STATE_STIGMATA][1] > 0 {
-                            self.charas[s][i].status[STATE_STIGMATA][1] = sp;
+                            self.charas[s][i].status[STATE_STIGMATA][1] = Num::from(sp);
                         } else {
                             self.set_state(s, i, STATE_STIGMATA, 1, sp);
                         }
@@ -4341,7 +4341,7 @@ impl World {
                         let st = &mut self.charas[s][i].status[STATE_STIGMATA];
                         st[1] = (st[1] - 1).max(0);
                         let v = st[0];
-                        self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_STIGMATA as i64), V::I(v)]);
+                        self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(STATE_STIGMATA as i64), v.v()]);
                     }
                     self.set_fe(s, i, FEAT_ANGER_BACK, false);
                 }

@@ -157,7 +157,7 @@ impl World {
 
     fn set_resist(&mut self, s: usize, i: usize, l: &[(usize, i64)]) {
         for &(st, v) in l {
-            self.charas[s][i].status[st][2] = v;
+            self.charas[s][i].status[st][2] = Num::from(v);
         }
     }
 
@@ -165,14 +165,14 @@ impl World {
         if self.charas[s][i].using {
             for (k, st) in self.charas[s][i].status.iter_mut().enumerate() {
                 if k != STATE_CONTROL {
-                    st[2] = v;
+                    st[2] = Num::from(v);
                 }
             }
         }
     }
 
     /// `set_state(@cc.status[id], p, t)` + on_buff_event(true, ...) always.
-    fn buff_self_always(&mut self, s: usize, i: usize, id: usize, p: i64, t: i64) {
+    fn buff_self_always(&mut self, s: usize, i: usize, id: usize, p: impl Into<Num>, t: impl Into<Num>) {
         self.buff_self(s, i, id, p, t);
     }
 
@@ -432,7 +432,7 @@ impl World {
                 if using && self.rand(99) < 5 {
                     self.force_on_passive(s, i, PASSIVE_LIBERATION);
                     if self.charas[s][i].status[STATE_SEAL][1] > 0 {
-                        self.charas[s][i].status[STATE_SEAL][1] = 0;
+                        self.charas[s][i].status[STATE_SEAL][1] = Num::from(0);
                         self.off_buff_self(s, i, STATE_SEAL);
                     }
                 }
@@ -513,7 +513,7 @@ impl World {
                     self.set_pe(s, i, PASSIVE_JUMP, true);
                     self.set_cv(s, i, "jump_passive_pre_hp", (hp(self, owner)).v());
                     let cur = self.ents[owner].current_chara_card_no;
-                    let st = V::A(self.charas[owner][cur.idx()].status.iter().map(|x| V::A(x.iter().map(|&v| V::I(v)).collect())).collect());
+                    let st = V::A(self.charas[owner][cur.idx()].status.iter().map(|x| V::A(x.iter().map(|&v| v.v()).collect())).collect());
                     self.set_cv(s, i, "jump_passive_pre_status", st);
                     self.set_cv(s, i, "jump_passive_pre_cards_max", V::I(self.ents[owner].cards_max));
                 }
@@ -525,13 +525,13 @@ impl World {
                     // jump_passive_restore
                     let pre_hp = self.cv(s, i, "jump_passive_pre_hp");
                     self.ev(Obj::Ent(owner as u8), "hit_point_changed_event", vec![pre_hp]);
-                    let pre: Vec<[i64; 2]> = self.cv(s, i, "jump_passive_pre_status").arr().iter().map(|x| [x.arr()[0].i(), x.arr()[1].i()]).collect();
+                    let pre: Vec<[Num; 2]> = self.cv(s, i, "jump_passive_pre_status").arr().iter().map(|x| [Num::of(&x.arr()[0]), Num::of(&x.arr()[1])]).collect();
                     let cur = self.ents[owner].current_chara_card_no;
                     for (k, p) in pre.into_iter().enumerate() {
                         let st = self.charas[s][i].status[k];
                         if st[0] != p[0] || st[1] != p[1] {
                             if p[1] == 0 {
-                                self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(cur.raw()), V::I(k as i64), V::I(st[0])]);
+                                self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(cur.raw()), V::I(k as i64), st[0].v()]);
                                 self.charas[s][i].status[k][0] = p[0];
                                 self.charas[s][i].status[k][1] = p[1];
                             } else {
@@ -902,12 +902,12 @@ impl World {
             "check_resist_kamuy_passive" => {
                 if using {
                     self.force_on_passive(s, i, PASSIVE_RESIST_KAMUY);
-                    self.charas[s][i].status[STATE_SEAL][2] = 92;
+                    self.charas[s][i].status[STATE_SEAL][2] = Num::from(92);
                 }
             }
             "check_chara_resist_kamuy_passive" | "restore_resist_kamuy_passive" => {
                 if using && self.cur_chara(foe).row.charactor_id == 10 {
-                    self.charas[s][i].status[STATE_SEAL][2] = if f == "check_chara_resist_kamuy_passive" { 75 } else { 92 };
+                    self.charas[s][i].status[STATE_SEAL][2] = if f == "check_chara_resist_kamuy_passive" { Num::from(75)} else { Num::from(92)};
                 }
             }
             // -------------------------------------------------- 33 revisers

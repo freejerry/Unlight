@@ -72,7 +72,7 @@ pub struct Chara {
     pub owner: usize,
     pub index: usize,
     /// `@status`: [power, turn, resistance] per STATE_*.
-    pub status: Vec<[i64; 3]>,
+    pub status: Vec<[Num; 3]>,
     pub special_status: Vec<[i64; 3]>,
     pub using: bool,
     pub status_update: bool,
@@ -149,7 +149,7 @@ impl World {
         self.init_events(o);
         let n_state = DEFS.lists["CHARA_STATE_EVENT_NO"].len();
         let n_special = DEFS.lists["CHARA_SPECIAL_STATE_EVENT_NO"].len();
-        self.charas[s][i].status = vec![[1, 0, 0]; n_state];
+        self.charas[s][i].status = vec![[Num::I(1), Num::I(0), Num::I(0)]; n_state];
         for k in 0..n_state {
             for g in list_events("CHARA_STATE_EVENT_NO", k) {
                 self.ev(o, g, vec![]);
@@ -257,7 +257,7 @@ impl World {
         }
         for (k, st) in c.status.iter_mut().enumerate() {
             if !IRREMEDIABLE_STATE.contains(&k) {
-                st[1] = 0;
+                st[1] = Num::I(0);
             }
         }
         if HAS_PILOTS.contains(&c.row.charactor_id) {
@@ -269,8 +269,8 @@ impl World {
     /// `set_state_raid(@status[id], power, turn)`: no probability check.
     pub fn chara_set_state_raid(&mut self, s: usize, i: usize, id: usize, power: i64, turn: i64) {
         if let Some(st) = self.charas[s][i].status.get_mut(id) {
-            st[0] = power.min(9);
-            st[1] = turn.min(9);
+            st[0] = Num::I(power.min(9));
+            st[1] = Num::I(turn.min(9));
         }
     }
 
@@ -328,7 +328,7 @@ impl World {
     /// `update_buff_event(true, id, value)` for the card's own status.
     fn update_buff(&mut self, s: usize, i: usize, id: usize) {
         let v = self.charas[s][i].status[id][0];
-        self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(id as i64), V::I(v)]);
+        self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", vec![V::B(true), V::I(id as i64), v.v()]);
     }
 
     /// The common `finish_*_state`: count the turn down and tell the client.
@@ -393,9 +393,9 @@ impl World {
                 };
                 if let Some(x) = excl {
                     if self.charas[target][index].status[x][1] > 0 {
-                        self.charas[target][index].status[x][1] = 0;
+                        self.charas[target][index].status[x][1] = Num::I(0);
                         let v = self.charas[target][index].status[x][0];
-                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(player), V::I(raw), V::I(x as i64), V::I(v)]);
+                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(player), V::I(raw), V::I(x as i64), v.v()]);
                     }
                 }
                 // state_adjust
@@ -406,7 +406,7 @@ impl World {
                         _ => {
                             turn2 = (turn + 1).min(9);
                             if turn2 > turn {
-                                self.charas[target][index].status[id][1] = turn2;
+                                self.charas[target][index].status[id][1] = Num::I(turn2);
                             }
                         }
                     }
@@ -554,8 +554,8 @@ impl World {
                     let mp = self.ents[owner].move_point.abs();
                     let dmg = if mp > 2 { 2 } else { mp };
                     let p = self.charas[s][i].status[STATE_BIND][0];
-                    let add = if p > 1 { p - 1 } else { 0 };
-                    self.ev(Obj::Ent(owner as u8), "damaged_event", vec![V::I(dmg + add), V::B(true)]);
+                    let add = if p > 1 { p - 1 } else { Num::I(0) };
+                    self.ev(Obj::Ent(owner as u8), "damaged_event", vec![(dmg + add).v(), V::B(true)]);
                 }
                 V::Nil
             }
@@ -594,7 +594,7 @@ impl World {
             }
             "check_curse_attack_state" => {
                 if alive && current && st(self, STATE_CURSE) && self.ents[owner].initiative && self.duel.tmp_damage > 0 {
-                    let mut cap = 10 - self.charas[s][i].status[STATE_CURSE][1];
+                    let mut cap = (10 - self.charas[s][i].status[STATE_CURSE][1]).to_i();
                     if self.instant_kill_guard(owner) && cap < 5 {
                         cap = 5;
                     }
@@ -606,7 +606,7 @@ impl World {
             }
             "check_bless_state" => {
                 if alive && current && st(self, STATE_BLESS) && self.ents[owner].tmp_power > 0 {
-                    match self.charas[s][i].status[STATE_BLESS][1] {
+                    match self.charas[s][i].status[STATE_BLESS][1].to_i() {
                         n @ 1..=2 => self.ents[owner].tmp_power += n,
                         3 => self.ents[owner].tmp_power += 5,
                         _ => {}
@@ -634,7 +634,7 @@ impl World {
                         self.attribute_party_damage(s, i, owner, vec![i], 99, ATTRIBUTE_DEATH, TARGET_TYPE_SINGLE, 1, true);
                     }
                     let v = self.charas[s][i].status[STATE_CONTROL][0];
-                    let mut args = vec![V::B(true), V::I(STATE_CONTROL as i64), V::I(v)];
+                    let mut args = vec![V::B(true), V::I(STATE_CONTROL as i64), v.v()];
                     if !current {
                         args.push(V::I(i as i64));
                     }
@@ -834,7 +834,7 @@ impl World {
                         self.set_state(owner, hps[0], STATE_SEAL, 1, 0);
                         let v = self.charas[owner][hps[0]].status[STATE_SEAL][0];
                         self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event",
-                                vec![V::B(true), V::I(hps[0] as i64), V::I(STATE_SEAL as i64), V::I(v)]);
+                                vec![V::B(true), V::I(hps[0] as i64), V::I(STATE_SEAL as i64), v.v()]);
                     }
                     self.ents[owner].is_highgate = false;
                 }
