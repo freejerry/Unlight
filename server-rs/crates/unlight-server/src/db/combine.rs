@@ -1430,7 +1430,7 @@ impl LiveAvatar {
                 }
             }
             let ev = base.weapon_data(&pool, "").await?;
-            self.push(ev);
+            self.push(ev)?;
         }
         Ok((success, n(base.row.card_id), base.row.id))
     }
@@ -1459,7 +1459,7 @@ impl LiveAvatar {
         for (mut slot, vani) in list {
             let vani: Vec<String> = vani.iter().map(i64::to_string).collect();
             let ev = slot.weapon_data(&pool, &vani.join("|")).await?;
-            self.push(ev);
+            self.push(ev)?;
         }
         Ok(())
     }

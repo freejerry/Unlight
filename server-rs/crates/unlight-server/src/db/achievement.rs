@@ -592,6 +592,8 @@ pub struct Achievements {
     /// The avatar object has no `@event` (one not registered with a
     /// controller): cleared records are written to its notices instead.
     pub no_event: bool,
+    /// The `AvatarEvent` context chain of the avatar object.
+    pub chain: crate::db::ev_chain::EvChain,
 }
 
 #[derive(Debug, FromRow)]
@@ -690,7 +692,16 @@ impl Achievements {
             mem_row: None,
             notice_seen: None,
             no_event: false,
+            chain: Default::default(),
         })
+    }
+
+    /// Fire an avatar event through the context chain (see `ev_chain`).
+    pub fn fire(&mut self, e: AchEvent) -> anyhow::Result<()> {
+        if self.chain.idle() || self.chain.fire(crate::db::ev_chain::ev_name(&e), false)? {
+            self.events.push(e);
+        }
+        Ok(())
     }
 
     /// `ai.achievement`: loaded once per inventory object.
@@ -1101,7 +1112,7 @@ impl Achievements {
                 let r = ai.lock().unwrap().clone();
                 lists.push(Some(&ach), &r)?;
             }
-            self.events.push(AchEvent::Update(lists));
+            self.fire(AchEvent::Update(lists))?;
             Ok(())
         })
     }
@@ -1124,13 +1135,13 @@ impl Achievements {
                 let s = |k: usize| g(k).map(|v| v.to_string()).unwrap_or_default();
                 notice_items.push(format!("{}_{}_{}_{}", s(0), s(1), s(2), s(3)));
             } else if r != ERROR_PARTS_DUPE {
-                self.events.push(AchEvent::Clear([
+                self.fire(AchEvent::Clear([
                     ach.id,
                     g(0).unwrap_or(0),
                     g(1).unwrap_or(0),
                     g(2).unwrap_or(0),
                     g(3).unwrap_or(0),
-                ]));
+                ]))?;
             }
         }
         if ach.get_selectable_items() {
@@ -1167,10 +1178,10 @@ impl Achievements {
         if ach.loop_count.unwrap_or(0) > 0 {
             if loop_stop {
                 self.inv_failed(ai).await?;
-                self.events.push(AchEvent::Delete(ach.id));
+                self.fire(AchEvent::Delete(ach.id))?;
             } else {
                 self.inv_restart(ai).await?;
-                self.events.push(AchEvent::AddNew(ach.id));
+                self.fire(AchEvent::AddNew(ach.id))?;
             }
         }
         self.check_set_loop_achievement(ach.get_set_loop_list(), card_list).await?;
@@ -1201,7 +1212,7 @@ impl Achievements {
                 let new_ai = self.create_inv(a.id, Some(state), a.get_end_at(time::now())).await?;
                 self.progress_inheriting(&new_ai).await?;
                 if state == ACHIEVEMENT_STATE_START {
-                    self.events.push(AchEvent::AddNew(a.id));
+                    self.fire(AchEvent::AddNew(a.id))?;
                 }
                 self.refresh().await?;
                 if is_any_time_check(a.id) {
@@ -1214,7 +1225,7 @@ impl Achievements {
                 let r = new_ai.lock().unwrap().clone();
                 lists.push(Some(&a), &r)?;
             }
-            self.events.push(AchEvent::Update(lists));
+            self.fire(AchEvent::Update(lists))?;
             Ok(())
         })
     }
@@ -1231,7 +1242,7 @@ impl Achievements {
                     continue;
                 }
                 self.inv_failed(&a).await?;
-                self.events.push(AchEvent::Delete(id));
+                self.fire(AchEvent::Delete(id))?;
                 self.refresh().await?;
                 if is_chara_card_check(id) {
                     self.achievement_check(Some(vec![id]), card_list.clone(), 0, true, false).await?;
@@ -1253,13 +1264,13 @@ impl Achievements {
                 let id = a.lock().unwrap().ach_id();
                 if a_set.contains(&id.to_string()) {
                     self.inv_detach(&a, false).await?;
-                    self.events.push(AchEvent::Drop(id));
+                    self.fire(AchEvent::Drop(id))?;
                 }
             }
             let new_id = a_set.iter().map(|s| ruby_to_i(s)).min().unwrap_or(0);
             let new_ai = self.create_inv(new_id, None, None).await?;
             self.progress_inheriting(&new_ai).await?;
-            self.events.push(AchEvent::AddNew(new_id));
+            self.fire(AchEvent::AddNew(new_id))?;
             self.refresh().await?;
             if is_chara_card_check(new_id) {
                 self.achievement_check(Some(vec![new_id]), card_list, 0, true, false).await?;
@@ -1308,7 +1319,7 @@ impl Achievements {
             for ai in drop {
                 self.inv_detach(&ai, false).await?;
                 let id = ai.lock().unwrap().ach_id();
-                self.events.push(AchEvent::Drop(id));
+                self.fire(AchEvent::Drop(id))?;
             }
         }
         Ok(())
@@ -1365,7 +1376,7 @@ impl Achievements {
         }
         if let Some(ai) = new_ai {
             let id = ai.lock().unwrap().ach_id();
-            self.events.push(AchEvent::AddNew(id));
+            self.fire(AchEvent::AddNew(id))?;
             records.push(ai);
         }
         let mut lists = InfoLists::default();
@@ -1374,7 +1385,7 @@ impl Achievements {
             let r = ai.lock().unwrap().clone();
             lists.push(a.as_ref(), &r)?;
         }
-        self.events.push(AchEvent::Update(lists));
+        self.fire(AchEvent::Update(lists))?;
         Ok(())
     }
 
@@ -2086,7 +2097,7 @@ impl Achievements {
             };
             for _ in 0..num {
                 self.get_chara_card(own).await?;
-                self.events.push(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)));
+                self.fire(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)))?;
             }
         }
         Ok(())
@@ -2168,7 +2179,7 @@ impl Achievements {
                 .await?;
             row.gems = Some(gems);
         }
-        self.events.push(AchEvent::Gems(gems));
+        self.fire(AchEvent::Gems(gems))?;
         Ok(())
     }
 
@@ -2191,7 +2202,7 @@ impl Achievements {
         .execute(&self.pool)
         .await?
         .last_insert_rowid();
-        self.events.push(AchEvent::PartGet(inv, part_id));
+        self.fire(AchEvent::PartGet(inv, part_id))?;
         for (part, record) in EVENT_GET_PART {
             if part == part_id {
                 self.achievement_check(Some(vec![record]), None, 0, true, false).await?;
@@ -2223,7 +2234,7 @@ impl Achievements {
             .execute(&self.pool)
             .await?
             .last_insert_rowid();
-            self.events.push(AchEvent::ItemGet(inv, item_id));
+            self.fire(AchEvent::ItemGet(inv, item_id))?;
         }
         // CHARA_VOTE_EVENT is false in the shipped locale.
         if item_id == EVENT_ITEM_FULL_CHECK_IDS.0 {
@@ -2257,7 +2268,7 @@ impl Achievements {
         .execute(&self.pool)
         .await?
         .last_insert_rowid();
-        self.events.push(AchEvent::SlotCardGet(inv, kind.unwrap_or(0), card_id));
+        self.fire(AchEvent::SlotCardGet(inv, kind.unwrap_or(0), card_id))?;
         if check_record {
             if weapon {
                 self.achievement_check(Some(GET_WEAPON_ACHIEVEMENT_IDS.to_vec()), None, 0, true, false).await?;
@@ -2275,7 +2286,7 @@ impl Achievements {
             return Ok(None);
         }
         let inv = self.add_chara_card(card_id).await?;
-        self.events.push(AchEvent::CharaCardGet(inv, card_id));
+        self.fire(AchEvent::CharaCardGet(inv, card_id))?;
         Ok(Some(inv))
     }
 
@@ -2523,7 +2534,7 @@ impl Achievements {
             if set.contains(&id) && state == ACHIEVEMENT_STATE_START {
                 self.inv_failed(&inv).await?;
                 if !self.no_event {
-                    self.events.push(AchEvent::Delete(id));
+                    self.fire(AchEvent::Delete(id))?;
                 }
             }
         }

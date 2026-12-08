@@ -326,18 +326,25 @@ impl LiveAvatar {
         Ok(())
     }
 
-    pub(crate) fn push(&mut self, e: AchEvent) {
-        self.ach.events.push(e);
+    pub(crate) fn push(&mut self, e: AchEvent) -> anyhow::Result<()> {
+        if self.events_off {
+            self.ach.events.push(e);
+            return Ok(());
+        }
+        self.ach.fire(e)
     }
 
     /// Fire a value event: a listened one with a nil value raises in its
     /// handler's `pack`, before anything after it runs.
     pub(crate) fn push_vals(&mut self, ev: Ev, vals: &[Option<i64>], e: impl FnOnce(&[i64]) -> AchEvent) -> anyhow::Result<()> {
-        if !self.events_off && (self.listen)(ev) && vals.iter().any(|v| v.is_none()) {
-            anyhow::bail!("no implicit conversion of nil into Integer");
-        }
+        let raises = !self.events_off && (self.listen)(ev) && vals.iter().any(|v| v.is_none());
         let v: Vec<i64> = vals.iter().map(|v| n(*v)).collect();
-        self.push(e(&v));
+        let e = e(&v);
+        if self.events_off {
+            self.ach.events.push(e);
+        } else if (self.ach.chain.idle() && !raises) || self.ach.chain.fire(crate::db::ev_chain::ev_name(&e), raises)? {
+            self.ach.events.push(e);
+        }
         Ok(())
     }
 
@@ -637,7 +644,7 @@ impl LiveAvatar {
             self.save(&[("sale_type", Val::I(Some(kind))), ("sale_limit_at", Val::S(self.row.sale_limit_at.clone()))])
                 .await?;
             let rest = self.get_sale_limit_rest_time(true).await?;
-            self.push(AchEvent::StartSale(kind, rest));
+            self.push(AchEvent::StartSale(kind, rest))?;
         }
         Ok(())
     }
@@ -657,7 +664,7 @@ impl LiveAvatar {
             self.row.favorite_chara_id = Some(id);
             self.save(&[("favorite_chara_id", Val::I(Some(id)))]).await?;
         }
-        self.push(AchEvent::FavoriteChara(id));
+        self.push(AchEvent::FavoriteChara(id))?;
         self.lobby_script.list = None;
         Ok(())
     }
@@ -781,7 +788,7 @@ impl LiveAvatar {
                 NOTICE_TYPE_INVITE_SUCC => {
                     let lists = self.ach_live().info_set().await?;
                     self.sync().await?;
-                    self.push(AchEvent::Update(crate::db::achievement::InfoLists::from_strings(lists)));
+                    self.push(AchEvent::Update(crate::db::achievement::InfoLists::from_strings(lists)))?;
                 }
                 _ => {}
             }

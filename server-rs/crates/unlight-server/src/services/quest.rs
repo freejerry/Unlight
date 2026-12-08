@@ -201,6 +201,7 @@ impl QuestServer {
         let av = conn.avatar.insert(av);
         av.quest_listener = true;
         av.listen = crate::db::live_avatar::listen_quest;
+        av.ach.chain.server = crate::db::ev_chain::EvServer::Quest;
         let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM action_cards").fetch_one(&self.pool).await?;
         ctx.send(send::sc_actioncard_length(count as u32));
         av.resend_quest_inventory().await?;

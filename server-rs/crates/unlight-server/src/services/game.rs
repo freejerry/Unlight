@@ -1481,7 +1481,10 @@ impl Service for GameServer {
                         .fetch_optional(&self.pool)
                         .await?;
                     let avatar = match first {
-                        Some(a) => LiveAvatar::load(&self.pool, a).await?,
+                        Some(a) => LiveAvatar::load(&self.pool, a).await?.map(|mut av| {
+                            av.ach.chain.server = crate::db::ev_chain::EvServer::Game;
+                            av
+                        }),
                         None => None,
                     };
                     let mut st = self.st.lock().await;

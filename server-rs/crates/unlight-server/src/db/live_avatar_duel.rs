@@ -33,7 +33,7 @@ impl LiveAvatar {
             self.save(&[("exp", Val::I(Some(exp)))]).await?;
         }
         self.check_level_up().await?;
-        self.push(AchEvent::Exp(n(self.row.exp)));
+        self.push(AchEvent::Exp(n(self.row.exp)))?;
         Ok(())
     }
 
@@ -65,7 +65,7 @@ impl LiveAvatar {
                 self.row.level = Some(level + 1);
                 cols.push(("level", Val::I(Some(level + 1))));
                 self.save(&cols).await?;
-                self.push(AchEvent::LevelUp(level + 1));
+                self.push(AchEvent::LevelUp(level + 1))?;
                 // INVITE_SUCC_LEVEL is 0 in the shipped locale: never reached here.
                 self.check_level_up().await?;
             }
@@ -81,7 +81,7 @@ impl LiveAvatar {
             self.row.gems = Some(gems);
             self.save(&[("gems", Val::I(Some(gems)))]).await?;
         }
-        self.push(AchEvent::Gems(gems));
+        self.push(AchEvent::Gems(gems))?;
         Ok(())
     }
 
@@ -135,10 +135,10 @@ impl LiveAvatar {
             save(vec![("max_cost", max_cost), ("level", level)]).await?;
             // Ruby reads the active deck for the event and keeps leveling the awarded deck.
             let d = self.duel_deck().await?;
-            self.push(AchEvent::DeckLevelUp(n(d.level)));
+            self.push(AchEvent::DeckLevelUp(n(d.level)))?;
         }
         let d = self.duel_deck().await?;
-        self.push(AchEvent::DeckExp(n(d.exp)));
+        self.push(AchEvent::DeckExp(n(d.exp)))?;
         Ok(())
     }
 
@@ -201,7 +201,7 @@ impl LiveAvatar {
         self.ach_live().achievement_check(Some(vec![356, 361]), None, 0, true, false).await?;
         let r = &self.row;
         let ev = AchEvent::Result([n(r.point), n(r.win), n(r.lose), n(r.draw)]);
-        self.push(ev);
+        self.push(ev)?;
         Ok(())
     }
 

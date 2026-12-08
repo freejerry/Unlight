@@ -174,7 +174,7 @@ impl LiveAvatar {
             damage_count: n(inv.damage_count),
             inv_state: n(inv.state),
             deck_status,
-        })));
+        })))?;
         Ok(())
     }
 
@@ -577,7 +577,7 @@ impl LiveAvatar {
                 self.send_prf_info(&mut pi, false).await?;
             }
         }
-        self.push(AchEvent::ProfoundInventoryFinish);
+        self.push(AchEvent::ProfoundInventoryFinish)?;
         Ok(())
     }
 

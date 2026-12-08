@@ -265,23 +265,23 @@ impl LiveAvatar {
                 let x = (nm(self.row.recovery_interval, "+")? - up * 60).clamp(60, AVATAR_RECOVERY_SEC);
                 self.set_stat("recovery_interval", x).await?;
                 self.energy_recovery_check(true).await?;
-                self.push(AchEvent::PartStat("recovery_interval", n(self.row.recovery_interval)));
+                self.push(AchEvent::PartStat("recovery_interval", n(self.row.recovery_interval)))?;
             }
             2 => {
                 self.set_stat("quest_inventory_max", nm(self.row.quest_inventory_max, "+")? + up).await?;
-                self.push(AchEvent::PartStat("quest_inventory_max", n(self.row.quest_inventory_max)));
+                self.push(AchEvent::PartStat("quest_inventory_max", n(self.row.quest_inventory_max)))?;
             }
             3 => {
                 self.set_stat("exp_pow", nm(self.row.exp_pow, "+")? + up).await?;
-                self.push(AchEvent::PartStat("exp_pow", n(self.row.exp_pow)));
+                self.push(AchEvent::PartStat("exp_pow", n(self.row.exp_pow)))?;
             }
             4 => {
                 self.set_stat("gem_pow", nm(self.row.gem_pow, "+")? + up).await?;
-                self.push(AchEvent::PartStat("gem_pow", n(self.row.gem_pow)));
+                self.push(AchEvent::PartStat("gem_pow", n(self.row.gem_pow)))?;
             }
             5 => {
                 self.set_stat("quest_find_pow", (nm(self.row.quest_find_pow, "+")? - up).min(100)).await?;
-                self.push(AchEvent::PartStat("quest_find_pow", n(self.row.quest_find_pow)));
+                self.push(AchEvent::PartStat("quest_find_pow", n(self.row.quest_find_pow)))?;
             }
             _ => {}
         }
@@ -294,7 +294,7 @@ impl LiveAvatar {
         for mut pi in self.part_inventories().await? {
             if pi.work_end(self).await? {
                 tracing::info!("<UID:{}>Avatart:[chck_time_over] {}", n(self.row.player_id), pi.cur.id);
-                self.push(AchEvent::VanishPart(pi.cur.id, true));
+                self.push(AchEvent::VanishPart(pi.cur.id, true))?;
             }
         }
         Ok(())
@@ -312,7 +312,7 @@ impl LiveAvatar {
         let mut i = list.remove(idx);
         if i.work_end(self).await? {
             tracing::info!("<UID:{}>Avatart:[chck_time_over] {}", n(self.row.player_id), i.cur.id);
-            self.push(AchEvent::VanishPart(i.cur.id, true));
+            self.push(AchEvent::VanishPart(i.cur.id, true))?;
             return Ok(ret);
         }
         if i.equiped() {
@@ -379,7 +379,7 @@ impl LiveAvatar {
             inv.unequip(&mut other, true).await?;
         }
         inv.vanish(self).await?;
-        self.push(AchEvent::VanishPart(inv.cur.id, false));
+        self.push(AchEvent::VanishPart(inv.cur.id, false))?;
         Ok(())
     }
 }

@@ -216,7 +216,7 @@ impl LiveAvatar {
                 .await?;
             }
         }
-        self.push(AchEvent::CoinUse(ret));
+        self.push(AchEvent::CoinUse(ret))?;
         Ok(())
     }
 
@@ -227,7 +227,7 @@ impl LiveAvatar {
             self.row.gems = Some(gems);
             self.save(&[("gems", Val::I(Some(gems)))]).await?;
         }
-        self.push(AchEvent::Gems(gems));
+        self.push(AchEvent::Gems(gems))?;
         Ok(())
     }
 
@@ -341,7 +341,7 @@ impl LiveAvatar {
         }
         for id in t.into_iter().take(num.max(1) as usize) {
             self.inventory_use(id).await?;
-            self.push(AchEvent::ItemUse(id));
+            self.push(AchEvent::ItemUse(id))?;
         }
         Ok(true)
     }
@@ -352,7 +352,7 @@ impl LiveAvatar {
             return Ok(false);
         };
         self.inventory_use(id).await?;
-        self.push(AchEvent::ItemUse(id));
+        self.push(AchEvent::ItemUse(id))?;
         Ok(true)
     }
 
@@ -493,7 +493,7 @@ impl LiveAvatar {
         // false and the controller's `e > 0` raises after its reward update.
         let Some(ret) = ret else { return Ok(USE_ITEM_FALSE) };
         if ret == 0 {
-            self.push(AchEvent::ItemUse(inv_id));
+            self.push(AchEvent::ItemUse(inv_id))?;
             if EVENT_USE_ITEM_RECORD_ID.0.contains(&n(item_id)) {
                 self.ach_live()
                     .achievement_check(
@@ -531,21 +531,21 @@ impl LiveAvatar {
             "ap_max_up" => {
                 let m = self.row.energy_max.unwrap_or(5) + v;
                 self.row.energy_max = Some(m);
-                self.push(AchEvent::EnergyMax(m));
+                self.push(AchEvent::EnergyMax(m))?;
                 self.save(&[("energy_max", Val::I(Some(m)))]).await?;
                 0
             }
             "friend_max_up" => {
                 let m = self.row.friend_max.unwrap_or(10) + v;
                 self.row.friend_max = Some(m);
-                self.push(AchEvent::FriendMax(m));
+                self.push(AchEvent::FriendMax(m))?;
                 self.save(&[("friend_max", Val::I(Some(m)))]).await?;
                 0
             }
             "part_max_up" => {
                 let m = self.row.part_inventory_max.unwrap_or(AP_INV_MAX) + v;
                 self.row.part_inventory_max = Some(m);
-                self.push(AchEvent::PartMax(m));
+                self.push(AchEvent::PartMax(m))?;
                 self.save(&[("part_inventory_max", Val::I(Some(m)))])
                     .await?;
                 0
@@ -564,7 +564,7 @@ impl LiveAvatar {
                 }
                 let r = &self.row;
                 let ev = AchEvent::Result([n(r.point), 0, 0, 0]);
-                self.push(ev);
+                self.push(ev)?;
                 self.save(&cols).await?;
                 0
             }
@@ -577,7 +577,7 @@ impl LiveAvatar {
                     .await?;
                 let r = &self.row;
                 let ev = AchEvent::Result([DEFAULT_RATING_POINT, n(r.win), n(r.lose), n(r.draw)]);
-                self.push(ev);
+                self.push(ev)?;
                 if changed {
                     self.save(&[("point", Val::I(Some(DEFAULT_RATING_POINT)))])
                         .await?;
@@ -589,7 +589,7 @@ impl LiveAvatar {
                 let g = crate::db::live_avatar::nm(self.row.gems, "+")? + v;
                 self.row.gems = Some(g);
                 self.save(&[("gems", Val::I(Some(g)))]).await?;
-                self.push(AchEvent::Gems(g));
+                self.push(AchEvent::Gems(g))?;
                 0
             }
             "get_new_deck" => {
@@ -684,7 +684,7 @@ impl LiveAvatar {
             name,
             [n(kind), level, exp, n(status), cost, max_cost],
             cards.join(","),
-        ));
+        ))?;
         Ok(())
     }
 }

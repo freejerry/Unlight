@@ -517,19 +517,28 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
 }
 
 impl LiveAvatar {
-    fn qpush(&mut self, e: QuestEvent) {
-        self.push(AchEvent::Quest(e));
+    fn qpush(&mut self, e: QuestEvent) -> anyhow::Result<()> {
+        self.push(AchEvent::Quest(e))
+    }
+
+    /// `qpush` of an event whose Quest handler raises in its `pack` (`raises`): the event stays
+    /// in the avatar's context chain.
+    fn qpush_raising(&mut self, e: QuestEvent, raises: bool) -> anyhow::Result<()> {
+        let e = AchEvent::Quest(e);
+        if self.events_off {
+            self.ach.events.push(e);
+        } else if (self.ach.chain.idle() && !raises) || self.ach.chain.fire(crate::db::ev_chain::ev_name(&e), raises)? {
+            self.ach.events.push(e);
+        }
+        Ok(())
     }
 
     /// `@event.quest_deck_state_update_event(inv.deck_index, inv.status, inv.hp0, inv.hp1, inv.hp2)`: the Quest
     /// handler's `sc_deck_state_update` packs them, so a nil one raises there (other servers do not listen).
     fn deck_state_event(&mut self, inv: &QuestInv) -> anyhow::Result<()> {
-        if self.quest_listener && [inv.deck_index, inv.status, inv.hp0, inv.hp1, inv.hp2].iter().any(|v| v.is_none()) {
-            anyhow::bail!("no implicit conversion of nil into Integer");
-        }
+        let raises = self.quest_listener && [inv.deck_index, inv.status, inv.hp0, inv.hp1, inv.hp2].iter().any(|v| v.is_none());
         let [a, b, c] = inv.damage_set();
-        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), a, b, c));
-        Ok(())
+        self.qpush_raising(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), a, b, c), raises)
     }
 
     /// `check_energy(ap)` (refreshes).
@@ -639,8 +648,8 @@ impl LiveAvatar {
             None => {
                 self.row.quest_flag = Some(map_id);
                 self.row.quest_clear_num = Some(0);
-                self.qpush(QuestEvent::ClearNumUpdate(0));
-                self.qpush(QuestEvent::FlagUpdate(map_id));
+                self.qpush(QuestEvent::ClearNumUpdate(0))?;
+                self.qpush(QuestEvent::FlagUpdate(map_id))?;
             }
             Some((ev, ty)) => {
                 let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
@@ -655,8 +664,8 @@ impl LiveAvatar {
                     .bind(map_id)
                     .execute(&self.pool)
                     .await?;
-                self.qpush(QuestEvent::EventClearNumUpdate(ty, 0));
-                self.qpush(QuestEvent::EventFlagUpdate(ty, map_id));
+                self.qpush(QuestEvent::EventClearNumUpdate(ty, 0))?;
+                self.qpush(QuestEvent::EventFlagUpdate(ty, map_id))?;
             }
         }
         Ok(())
@@ -668,7 +677,7 @@ impl LiveAvatar {
             None => {
                 let Some(c) = self.row.quest_clear_num else { anyhow::bail!("undefined method `+' for nil:NilClass") };
                 self.row.quest_clear_num = Some(c + i);
-                self.qpush(QuestEvent::ClearNumUpdate(n(self.row.quest_clear_num)));
+                self.qpush(QuestEvent::ClearNumUpdate(n(self.row.quest_clear_num)))?;
             }
             Some((ev, ty)) => {
                 let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
@@ -694,7 +703,7 @@ impl LiveAvatar {
                     .bind(id)
                     .fetch_one(&self.pool)
                     .await?;
-                self.qpush(QuestEvent::EventClearNumUpdate(ty, n(c)));
+                self.qpush(QuestEvent::EventClearNumUpdate(ty, n(c)))?;
             }
         }
         Ok(())
@@ -755,10 +764,8 @@ impl LiveAvatar {
                 }
             };
             // The Quest handler's `sc_get_quest` packs quest_id and status: a nil one raises there.
-            if self.quest_listener && (aqi.quest_id.is_none() || aqi.status.is_none()) {
-                anyhow::bail!("no implicit conversion of nil into Integer");
-            }
-            self.qpush(QuestEvent::Get(aqi.id, n(aqi.quest_id), 0, 100, n(aqi.status), ba_name));
+            let raises = self.quest_listener && (aqi.quest_id.is_none() || aqi.status.is_none());
+            self.qpush_raising(QuestEvent::Get(aqi.id, n(aqi.quest_id), 0, 100, n(aqi.status), ba_name), raises)?;
         }
         Ok(())
     }
@@ -857,7 +864,7 @@ impl LiveAvatar {
             let inv = self.insert_quest_inv(qid).await?;
             let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
-            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()))?;
         } else {
             self.refresh().await?;
             // get_quest_find_pow: `nil < 1` raises.
@@ -877,7 +884,7 @@ impl LiveAvatar {
             };
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
             let inv = self.insert_pending_quest_inv(qid, timer, f_pow).await?;
-            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()))?;
             let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
         }
@@ -899,7 +906,7 @@ impl LiveAvatar {
                 inv.status = Some(QS_NEW);
                 inv.save(&self.pool, &[("status", inv.status)]).await?;
             }
-            self.qpush(QuestEvent::StateUpdate(inv_id, QS_NEW, n(inv.quest_id)));
+            self.qpush(QuestEvent::StateUpdate(inv_id, QS_NEW, n(inv.quest_id)))?;
         }
         Ok(())
     }
@@ -926,7 +933,7 @@ impl LiveAvatar {
                 cols.push(("deck_index", deck_index));
             }
             inv.save(&self.pool, &cols).await?;
-            self.qpush(QuestEvent::StateUpdate(inv.id, state, n(inv.quest_id)));
+            self.qpush(QuestEvent::StateUpdate(inv.id, state, n(inv.quest_id)))?;
         }
         Ok(())
     }
@@ -1019,7 +1026,7 @@ impl LiveAvatar {
         }
         inv.progress = Some(n(inv.progress) | bit);
         inv.save(&self.pool, &[("progress", inv.progress)]).await?;
-        self.qpush(QuestEvent::ProgressUpdate(inv.id, n(inv.progress)));
+        self.qpush(QuestEvent::ProgressUpdate(inv.id, n(inv.progress)))?;
         let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else { return Ok(()) };
         let t = quest.position_treasure(&self.pool, land_no).await?;
         if t == 0 {
@@ -1045,7 +1052,7 @@ impl LiveAvatar {
         self.ach_live().get_treasures(tt, value, Some(slot), 1, true).await?;
         self.sync().await?;
         if tt != TG_OWN_CARD {
-            self.qpush(QuestEvent::Treasure(tt, slot, value));
+            self.qpush(QuestEvent::Treasure(tt, slot, value))?;
         }
         Ok(())
     }
@@ -1174,7 +1181,7 @@ impl LiveAvatar {
                 self.save(&cols).await?;
             }
             inv.clear_all(&self.pool, win).await?;
-            self.qpush(QuestEvent::Deleted(inv.id));
+            self.qpush(QuestEvent::Deleted(inv.id))?;
         }
         self.refresh().await
     }
@@ -1437,7 +1444,7 @@ impl LiveAvatar {
         ai.status = Some(QS_PRESENTED);
         ai.save(&self.pool, &[("before_avatar_id", ai.before_avatar_id), ("avatar_id", ai.avatar_id), ("status", ai.status)])
             .await?;
-        self.qpush(QuestEvent::Deleted(ai.id));
+        self.qpush(QuestEvent::Deleted(ai.id))?;
         let mut other = crate::db::achievement::Achievements::new(&self.pool, a_id).await?;
         other.no_event = true;
         let body = format!("{},{qid}", self.row.name.clone().unwrap_or_default());
@@ -1479,7 +1486,7 @@ impl LiveAvatar {
         let f = nm(self.row.floor_count, "+")? + 1;
         self.row.floor_count = Some(f);
         self.save(&[("floor_count", Val::I(Some(f)))]).await?;
-        self.qpush(QuestEvent::FloorCount(f));
+        self.qpush(QuestEvent::FloorCount(f))?;
         Ok(())
     }
 
@@ -1503,14 +1510,14 @@ impl LiveAvatar {
         if timer == 0 {
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, false).await?;
             let inv = self.insert_quest_inv(qid).await?;
-            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()))?;
         } else {
             self.refresh().await?;
             // get_quest_find_pow: `nil < 1` raises.
             let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, false).await?;
             let inv = self.insert_pending_quest_inv(qid, timer, f_pow).await?;
-            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()))?;
         }
         Ok(0)
     }
@@ -1553,7 +1560,7 @@ impl LiveAvatar {
             let boss_quest_id = if q.is_empty() { 1 } else { q[crate::rule::rng::kernel_below(q.len() as u64) as usize] };
             if boss_quest_id != 1 {
                 let inv = self.insert_quest_inv(boss_quest_id).await?;
-                self.qpush(QuestEvent::Get(inv, boss_quest_id, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+                self.qpush(QuestEvent::Get(inv, boss_quest_id, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()))?;
             }
         }
         Ok(ret)
@@ -1608,7 +1615,7 @@ impl LiveAvatar {
                         .execute(&self.pool)
                         .await?;
                     let t = (find_at - time::now()).num_microseconds().unwrap_or(0) / 1_000_000;
-                    self.qpush(QuestEvent::FindAtUpdate(aqi.id, t));
+                    self.qpush(QuestEvent::FindAtUpdate(aqi.id, t))?;
                     ret = 0;
                 }
                 ret
@@ -1649,8 +1656,8 @@ impl LiveAvatar {
                             aqi.save(&self.pool, &[("progress", Some(0))]).await?;
                         }
                         self.set_damage_set_event(&mut aqi, &[0, 0, 0]).await?;
-                        self.qpush(QuestEvent::ProgressUpdate(aqi.id, 0));
-                        self.qpush(QuestEvent::StateUpdate(aqi.id, n(aqi.status), n(aqi.quest_id)));
+                        self.qpush(QuestEvent::ProgressUpdate(aqi.id, 0))?;
+                        self.qpush(QuestEvent::StateUpdate(aqi.id, n(aqi.status), n(aqi.quest_id)))?;
                     }
                 }
                 ret
@@ -1660,7 +1667,7 @@ impl LiveAvatar {
                     // inc_quest_clear_num(v)
                     let c = nm(self.row.quest_clear_num, "+")? + v;
                     self.row.quest_clear_num = Some(c);
-                    self.qpush(QuestEvent::ClearNumUpdate(c));
+                    self.qpush(QuestEvent::ClearNumUpdate(c))?;
                     if v != 0 {
                         self.save(&[("quest_clear_num", Val::I(Some(c)))]).await?;
                     }
@@ -1681,8 +1688,8 @@ impl LiveAvatar {
                     }
                     self.row.quest_flag = Some(map_id);
                     self.row.quest_clear_num = Some(0);
-                    self.qpush(QuestEvent::ClearNumUpdate(0));
-                    self.qpush(QuestEvent::FlagUpdate(map_id));
+                    self.qpush(QuestEvent::ClearNumUpdate(0))?;
+                    self.qpush(QuestEvent::FlagUpdate(map_id))?;
                     self.save(&cols).await?;
                     0
                 } else {

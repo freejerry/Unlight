@@ -1268,6 +1268,9 @@ impl Service for RaidServer {
                             .await?;
                     if let Some(avatar_id) = first {
                         conn.avatar = LiveAvatar::load(pool, avatar_id).await?;
+                        if let Some(av) = conn.avatar.as_mut() {
+                            av.ach.chain.server = crate::db::ev_chain::EvServer::Raid;
+                        }
                     }
                 }
                 LoginStep::Rejected => {

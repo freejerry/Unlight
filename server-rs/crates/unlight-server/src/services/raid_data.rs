@@ -121,6 +121,7 @@ impl RaidDataServer {
         let Some(avatar_id) = first else { return Ok(()) };
         let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
         let av = conn.avatar.insert(av);
+        av.ach.chain.server = crate::db::ev_chain::EvServer::RaidData;
         let r = async {
             av.new_profound_check().await?;
             av.resend_profound_inventory(None, true).await

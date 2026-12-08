@@ -1443,6 +1443,9 @@ impl MatchServer {
         drop(st);
         if let Some(aid) = current_avatar_id(&self.pool, player.id).await? {
             conn.avatar = LiveAvatar::load(&self.pool, aid).await?;
+            if let Some(av) = conn.avatar.as_mut() {
+                av.ach.chain.server = crate::db::ev_chain::EvServer::Match;
+            }
         }
         let _ = CRULE_FREE;
         Ok(())

@@ -350,6 +350,7 @@ impl LobbyServer {
         let Some((avatar_id,)) = first else { return Ok(()) };
         let Some(mut av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
         av.listen = crate::db::live_avatar::listen_lobby;
+        av.ach.chain.server = crate::db::ev_chain::EvServer::Lobby;
         let av = conn.avatar.insert(av);
         // Until login_bonus_set's `refresh` drops the player's avatars, its
         // `current_avatar` would be this very avatar object.
@@ -865,6 +866,7 @@ impl LobbyServer {
         r?;
         // regist_avatar_event
         av.listen = crate::db::live_avatar::listen_lobby;
+        av.ach.chain.server = crate::db::ev_chain::EvServer::Lobby;
         ctx.send(send::sc_create_avatar_success(true));
         if let Some(mut st) = AvatarState::load(pool, av.id()).await? {
             let info = st.info_set(pool).await?;
