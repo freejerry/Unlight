@@ -28,7 +28,7 @@ const hostNames = new Map([[watchFromStart, '對戰七丁丙己'], [watchFromTur
 const frame = line => Buffer.from(line.split(' ')[1], 'hex');
 
 /** The opening watchMatchRoom resolves: SC8, the messages that follow it, then SC11. */
-function watchOpening(trace) {
+function watchOpening(trace, playerName = hostNames.get(trace)) {
   let session;
   const messages = [];
   for (const line of trace) {
@@ -38,7 +38,7 @@ function watchOpening(trace) {
     else if ((reply.command === 6 || reply.command === 7) && session) {
       messages.push({ command: reply.command - 1, value: reply.string(64 * 1024, true) });
     } else if (reply.command === 11) {
-      return { roomId: '690c755f9a9', role: 'audience', playerName: hostNames.get(trace), ...session, ...readWatchStart(reply, session.rule), messages };
+      return { roomId: '690c755f9a9', role: 'audience', playerName, ...session, ...readWatchStart(reply, session.rule), messages };
     }
   }
   throw new Error('No Watch opening');
@@ -439,6 +439,27 @@ test('a join restated in a phase without a drop table holds until the next turn'
   assert.equal(snapshot.audienceHold, false);
   assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
     [8, 1, 8]);
+});
+
+test('a 3vs3 spectator follows a host knockout as Move starts into the defeated change', async t => {
+  installCatalog(t);
+  const { hostName, trace } = JSON.parse(readFileSync(new URL('./fixtures/watch-move-start-knockout.json', import.meta.url), 'utf8'));
+  const { play, receive } = watchPeer(t, watchOpening(trace, hostName));
+  let changed = false;
+  for (const line of trace.slice(trace.indexOf('CS 0005') + 1).filter(entry => entry.startsWith('SC '))) {
+    receive(line);
+    await settle();
+    const { phase, exchange, characterChange } = play.snapshot;
+    // Ruby resolves that Move with SC18 and no SC17; the spectator takes it in Move as Flash does.
+    assert.notEqual(phase, 'uncertain', `uncertain after ${line}`);
+    assert.notEqual(exchange?.phase, 'uncertain', `uncertain exchange after ${line}`);
+    if (characterChange?.kind === 'defeated' && characterChange.turn === 1) changed = true;
+  }
+  assert.ok(changed, 'the turn-one defeated change opens');
+  const { turn, roster } = play.snapshot;
+  assert.ok(turn >= 5, `turn ${turn}`);
+  assert.equal(roster.player.cards[0].alive, false);
+  assert.notEqual(roster.player.activeIndex, 0);
 });
 
 test('a 3vs3 spectator joining during a dead character change takes the masked rosters and each change from SC42', async t => {
