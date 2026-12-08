@@ -3937,6 +3937,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function receiveMoveSubmission(reply) {
     if (!moveSubmitted && phase === 'move' && pending?.kind !== 'commit') {
       // DropTable.plDoneSuccessHandler only turns the done button off; the rest of the table stays live.
+      // That SC37 arrives with SC16, before Flash's queued Move start turns the button on again, so the
+      // fallen side still sees a live OK.
       if (isOwnSubmission(reply)) serverMoveDone = true;
       return;
     }
@@ -5795,9 +5797,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       throw new SessionError('quest-battle-uncertain');
     }
     if (serverMoveDone && phase === 'move') {
-      // After that SC37 Flash still sends a direction (and drops or turns, which stay in the hand without an
-      // answer); Ruby's entrant no longer acts on any of them.
-      if (kind === 'direction') socket.send(command, fields);
+      // After that SC37 Flash still sends a direction or its OK (and drops or turns, which stay in the hand
+      // without an answer); Ruby's entrant no longer acts on any of them.
+      if (kind === 'direction' || kind === 'commit') socket.send(command, fields);
       throw new SessionError(transferring || rotating ? 'quest-card-unavailable' : 'quest-battle-unavailable');
     }
 
