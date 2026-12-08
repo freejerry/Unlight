@@ -48,7 +48,7 @@ pub struct DuelParams {
     pub rule: i64,
     pub is_get_bp: bool,
     pub ai: AiType,
-    pub stage: usize,
+    pub stage: i64,
     pub hp_sets: [[i64; 3]; 2],
     pub bonus_level: i64,
     pub wild_items_id: i64,
@@ -57,7 +57,7 @@ pub struct DuelParams {
     pub ups: [i64; 3],
     /// `CpuCardData[wild_items_id].treasure_items` (`None` without one):
     /// (step, [type, id, num]) by step.
-    pub wild_items: Option<Vec<(i64, [i64; 3])>>,
+    pub wild_items: Option<Vec<(i64, [Option<i64>; 3])>>,
 }
 
 /// One entry of `@result`.
@@ -89,7 +89,7 @@ pub struct DuelSt {
     pub first_attack_bonus_done: bool,
     pub bonus_level: i64,
     pub wild_items_id: i64,
-    pub wild_items: Option<Vec<(i64, [i64; 3])>>,
+    pub wild_items: Option<Vec<(i64, [Option<i64>; 3])>>,
     pub avatar_names: [String; 2],
     pub ai_rank: i64,
     pub finished: bool,

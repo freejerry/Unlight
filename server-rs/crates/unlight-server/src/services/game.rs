@@ -897,7 +897,7 @@ impl GameServer {
                     is_get_bp: ml.get_bp == Some(1),
                     ai: AiType::None,
                     // A nil stage: the fillers and entrants are made, then `STAGE_DECK[nil]` raises.
-                    stage: if stage_nil { usize::MAX } else { stage as usize },
+                    stage: if stage_nil { crate::rule::deck::STAGE_NIL } else { stage },
                     hp_sets: [[0; 3], [0; 3]],
                     bonus_level: 0,
                     wild_items_id: 0,
@@ -961,7 +961,7 @@ impl GameServer {
                     is_get_bp: false,
                     ai: AiType::DuelAi,
                     // A nil stage: the fillers and entrants are made, then `STAGE_DECK[nil]` raises.
-                    stage: if stage_nil { usize::MAX } else { stage as usize },
+                    stage: if stage_nil { crate::rule::deck::STAGE_NIL } else { stage },
                     hp_sets: [[0; 3], [0; 3]],
                     bonus_level: 0,
                     wild_items_id: cpu,

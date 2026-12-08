@@ -124,6 +124,17 @@ pub fn rule(name: &str) -> &'static Rule {
 }
 
 /// Event names of one entry of a list such as CHARA_STATE_EVENT_NO.
+/// `LIST[i]` with Ruby's index: a negative `i` counts from the end.
+pub fn list_entry(list: &str, i: i64) -> Option<&'static Vec<Value>> {
+    let l = &DEFS.lists[list];
+    crate::db::live_avatar::ruby_index(l.len(), i).and_then(|k| l[k].as_ref())
+}
+
+/// `list_events` with a Ruby index (negative counts from the end).
+pub fn list_events_rb(list: &str, i: i64) -> Vec<Name> {
+    list_entry(list, i).map(|e| e.iter().filter_map(|n| n.as_str().map(leak)).collect()).unwrap_or_default()
+}
+
 pub fn list_events(list: &str, i: usize) -> Vec<Name> {
     DEFS.lists[list].get(i).and_then(|e| e.as_ref()).map(|e| e.iter().filter_map(|n| n.as_str().map(leak)).collect()).unwrap_or_default()
 }

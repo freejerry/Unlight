@@ -1550,7 +1550,7 @@ impl WatchServer {
                 rule,
                 is_get_bp: ml.get_bp == Some(1),
                 ai: AiType::None,
-                stage: stage.max(0) as usize,
+                stage,
                 hp_sets: [hp(&real.pl), hp(&real.foe)],
                 bonus_level: 0,
                 wild_items_id: 0,

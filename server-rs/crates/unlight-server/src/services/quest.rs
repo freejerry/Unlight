@@ -424,7 +424,7 @@ impl QuestServer {
             rule: RULE_3VS3,
             is_get_bp: true,
             ai: AiType::QuestAi,
-            stage: stage as usize,
+            stage,
             hp_sets: [dmg, foe_dmg],
             bonus_level: bonus,
             wild_items_id: 0,

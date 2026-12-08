@@ -2,7 +2,6 @@
 //! `CharaCardEvent` (`model/chara_card.rb`).
 
 use super::chara::SPECIAL_STATE_OVERRIDE_SKILL;
-use super::defs::list_events;
 use super::{Obj, World, V};
 
 const GREGOR: i64 = 64;
@@ -52,7 +51,7 @@ impl World {
     /// `delete_feat_hook(f_no)`.
     fn delete_feat_hook(&mut self, s: usize, i: usize, f_no: i64) {
         let o = Obj::Chara(s as u8, i as u8);
-        for g in list_events("CHARA_FEAT_EVENT_NO", f_no as usize) {
+        for g in super::defs::list_events_rb("CHARA_FEAT_EVENT_NO", f_no) {
             self.delete_func_hook(o, g);
         }
     }
@@ -60,7 +59,7 @@ impl World {
     /// `regist_feat_hook(f_no)`.
     fn regist_feat_hook(&mut self, s: usize, i: usize, f_no: i64) {
         let o = Obj::Chara(s as u8, i as u8);
-        for g in list_events("CHARA_FEAT_EVENT_NO", f_no as usize) {
+        for g in super::defs::list_events_rb("CHARA_FEAT_EVENT_NO", f_no) {
             self.ev(o, g, vec![]);
         }
     }

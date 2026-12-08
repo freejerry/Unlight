@@ -255,8 +255,7 @@ pub fn charactor_name(m: &Master, id: i64) -> Option<String> {
 /// `ccd = CpuCardData[id]` and, when `ccd && get`, `ccd.treasure_items`
 /// (the inventories read from the database, each `treasure_data` through the
 /// cache). `None` offline; `Some(None)` leaves `@wild_items` empty.
-pub fn wild_items(ccd_id: i64, get: bool) -> Option<Option<Vec<(i64, [i64; 3])>>> {
-    use super::reward::{EVENT_CARD, ITEM, RANDOM_CARD, WEAPON_CARD};
+pub fn wild_items(ccd_id: i64, get: bool) -> Option<Option<Vec<(i64, [Option<i64>; 3])>>> {
     let r = run(|p| async move {
         let Some(_) = mc::lookup(&p, &mc::CPU_CARD_DATA, ccd_id).await? else { return Ok(None) };
         if !get {
@@ -274,28 +273,13 @@ pub fn wild_items(ccd_id: i64, get: bool) -> Option<Option<Vec<(i64, [i64; 3])>>
                 Some(t) => mc::lookup(&p, &mc::TREASURE_DATA, t).await?,
                 None => None,
             };
-            let mut item = (0, [0, 0, 0]);
-            if let Some(t) = t {
-                let g = |c: &str| t.opt_i64(c);
-                let (tt, slot, value) = (g("treasure_type")?, g("slot_type")?, g("value")?);
-                let (step, value, num) = (step.unwrap_or(0), value.unwrap_or(0), num.unwrap_or(0));
-                match tt.unwrap_or(0) {
-                    1 => item = (step, [RANDOM_CARD, value, num]),
-                    2 => {
-                        // SLOTS2REWARD = [WEAPON_CARD, 0, EVENT_CARD]
-                        let k = match slot.unwrap_or(0) {
-                            0 => WEAPON_CARD,
-                            2 => EVENT_CARD,
-                            _ => 0,
-                        };
-                        if k != 0 {
-                            item = (step, [k, value, num]);
-                        }
-                    }
-                    3 => item = (step, [ITEM, value, num]),
-                    _ => {}
+            let item = match t {
+                Some(t) => {
+                    let g = |c: &str| t.opt_i64(c);
+                    crate::db::duel_load::treasure_item(g("treasure_type")?, g("slot_type")?, g("value")?, num, step)?
                 }
-            }
+                None => (0, [Some(0); 3]),
+            };
             ret.push(item);
         }
         Ok(Some(ret))

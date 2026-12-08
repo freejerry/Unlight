@@ -133,7 +133,7 @@ pub struct RewardSt {
     pub deck_exp_pow: i64,
     pub card_bonus_pow: i64,
     before_genre: Vec<String>,
-    wild_items: Vec<(i64, [i64; 3])>,
+    wild_items: Vec<(i64, [Option<i64>; 3])>,
     /// `[true]`, or `[won, got, next, bonus]`.
     high_low_result: (bool, Option<Cand>, Option<Cand>, Option<i64>),
     pub exp: f64,
@@ -547,13 +547,13 @@ impl World {
                 }
                 "wild_item" => {
                     let r = self.reward(s);
-                    let mut ret = [0, 0, 0];
+                    let mut ret = [Some(0); 3];
                     for (st, item) in &r.wild_items {
                         if st + r.step_min == step {
                             ret = *item;
                         }
                     }
-                    ret.map(Some)
+                    ret
                 }
                 _ => unreachable!(),
             };

@@ -2,7 +2,7 @@
 //! owner) and its CharaCardEvent (feats, passives, state hooks).
 
 use super::num::Num;
-use super::defs::{list_events, DEFS};
+use super::defs::{list_events, list_events_rb, DEFS};
 use super::entrant::{DIRECTION_BACKWARD, DIRECTION_CHARA_CHANGE, DIRECTION_FORWARD, DIRECTION_PEND, DIRECTION_STAY, FIELD_AC_LOCK, FIELD_FOG};
 use super::{CcRow, Obj, World, V};
 
@@ -175,7 +175,7 @@ impl World {
         self.charas[s][i].using = true;
         let fnos: Vec<i64> = self.get_feat_nos(s, i);
         for fno in fnos {
-            for g in list_events("CHARA_FEAT_EVENT_NO", fno as usize) {
+            for g in list_events_rb("CHARA_FEAT_EVENT_NO", fno) {
                 self.ev(o, g, vec![]);
             }
         }
@@ -185,8 +185,8 @@ impl World {
             if registed >= 4 {
                 break;
             }
-            let evs = list_events("CHARA_PASSIVE_SKILL_EVENT_NO", pno as usize);
-            if DEFS.lists["CHARA_PASSIVE_SKILL_EVENT_NO"].get(pno as usize).is_some_and(|e| e.is_some()) {
+            let evs = list_events_rb("CHARA_PASSIVE_SKILL_EVENT_NO", pno);
+            if super::defs::list_entry("CHARA_PASSIVE_SKILL_EVENT_NO", pno).is_some() {
                 for g in evs {
                     self.ev(o, g, vec![]);
                 }
@@ -199,8 +199,8 @@ impl World {
                     break;
                 }
                 let pno = super::live::passive_no(&self.m, pid);
-                if DEFS.lists["CHARA_PASSIVE_SKILL_EVENT_NO"].get(pno as usize).is_some_and(|e| e.is_some()) {
-                    for g in list_events("CHARA_PASSIVE_SKILL_EVENT_NO", pno as usize) {
+                if super::defs::list_entry("CHARA_PASSIVE_SKILL_EVENT_NO", pno).is_some() {
+                    for g in list_events_rb("CHARA_PASSIVE_SKILL_EVENT_NO", pno) {
                         self.ev(o, g, vec![]);
                     }
                     registed += 1;

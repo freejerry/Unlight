@@ -1224,7 +1224,9 @@ impl LiveAvatar {
         if exists.is_none() {
             return Ok(());
         }
-        let Some(bonus) = usize::try_from(rarity).ok().and_then(|r| C["SEND_QUEST_BONUS"].get(r)).filter(|b| !b.is_null()) else {
+        // `SEND_QUEST_BONUS[rarity]`: a negative rarity counts from the end.
+        let list = C["SEND_QUEST_BONUS"].as_array().map_or(&[][..], |a| a.as_slice());
+        let Some(bonus) = crate::db::live_avatar::ruby_index(list.len(), rarity).map(|r| &list[r]).filter(|b| !b.is_null()) else {
             return Ok(());
         };
         let mut items = vec![self.row.name.clone().unwrap_or_default()];

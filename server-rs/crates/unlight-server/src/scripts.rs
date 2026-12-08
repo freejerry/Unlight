@@ -120,7 +120,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
     println!("CPUデータを削除します(y/n)");
     if gets_chomp()? == "y" {
         // Player.get_cpu_player.current_avatar.id
-        let cpus: Vec<(i64, String, Option<i64>)> =
+        let cpus: Vec<(i64, Option<String>, Option<i64>)> =
             sqlx::query_as("SELECT id, name, server_type FROM players WHERE (role = 4)").fetch_all(pool).await?;
         // `CACHE.get("cpu_player")` first: a cached player is used as it is.
         let cached = crate::db::cache::get(pool, "cpu_player").await?.and_then(|v| v.as_i64());

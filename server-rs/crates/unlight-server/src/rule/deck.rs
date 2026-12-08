@@ -6,6 +6,9 @@ use std::collections::HashMap;
 use super::defs::leak;
 use super::{AcRow, EcRow, Obj, World, V};
 
+/// A nil stage (`STAGE_DECK[nil]` raises).
+pub const STAGE_NIL: i64 = i64::MIN;
+
 pub const BLNK: i64 = 0;
 pub const SWD: i64 = 1;
 pub const ARW: i64 = 2;
@@ -123,7 +126,7 @@ pub struct DeckSt {
     pub deck_cards: Vec<Option<usize>>,
     pub using: Vec<usize>,
     pub used: Vec<usize>,
-    pub stage: usize,
+    pub stage: i64,
     pub joker_num: Option<i64>,
     /// EventDeck: `@dir` (true for the first player's deck).
     pub dir: bool,
@@ -219,10 +222,15 @@ impl World {
     }
 
     /// Deck.new(context, stage).
-    pub(crate) fn create_deck(&mut self, stage: usize) {
+    pub(crate) fn create_deck(&mut self, stage: i64) {
         self.deck = DeckSt { stage, ..Default::default() };
         self.init_events(Obj::Deck);
-        let ids = self.m.stage_deck[stage].clone();
+        // `STAGE_DECK[stage]`: a negative stage counts from the end; nil
+        // (`STAGE_NIL`) or one out of range gives nil, whose `each` raises.
+        let Some(si) = (stage != STAGE_NIL).then(|| crate::db::live_avatar::ruby_index(self.m.stage_deck.len(), stage)).flatten() else {
+            panic!("undefined method `each' for nil:NilClass")
+        };
+        let ids = self.m.stage_deck[si].clone();
         let mut cards = Vec::new();
         for id in ids {
             // `ac = ActionCard[c]` in a `rescue`, then `if ac`.

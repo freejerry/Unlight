@@ -978,6 +978,14 @@ impl LiveAvatar {
             let target = self.decks().await?[di].id;
             let binder = self.decks().await?[0].id;
             let old_deck = a.chara_card_deck_id;
+            // `a.chara_card_deck = deck`: Sequel adds `a` to the deck object's
+            // loaded card_inventories (the reciprocal of the many_to_one), before
+            // `save_changes`, so it stays there when the save fails.
+            if old_deck != Some(target) {
+                if let Some(cards) = self.decks.as_mut().and_then(|d| d.get_mut(di)).and_then(|d| d.cards.as_mut()) {
+                    cards.push(CardRow { chara_card_deck_id: Some(target), position, ..a.clone() });
+                }
+            }
             if old_deck != Some(target) || a.position != position {
                 sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
                     .bind(target)
@@ -986,13 +994,6 @@ impl LiveAvatar {
                     .bind(a.id)
                     .execute(&self.pool)
                     .await?;
-            }
-            // `a.chara_card_deck = deck`: Sequel adds `a` to the deck object's
-            // loaded card_inventories (the reciprocal of the many_to_one).
-            if old_deck != Some(target) {
-                if let Some(cards) = self.decks.as_mut().and_then(|d| d.get_mut(di)).and_then(|d| d.cards.as_mut()) {
-                    cards.push(CardRow { chara_card_deck_id: Some(target), position, ..a.clone() });
-                }
             }
             if old_deck != Some(target) && old_deck != Some(binder) {
                 // removed_deck_remain_card_update(old_deck)

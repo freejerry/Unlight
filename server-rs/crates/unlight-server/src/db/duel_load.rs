@@ -122,7 +122,9 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
         m.cc_search.push(CcSearch { id, name, rarity, level, charactor_id: cid });
     }
     for id in [crate::rule::passives::TRANSFORM_OF_FIRE_CARD_ID] {
-        if let Some(row) = chara_card(pool, &m, id).await? {
+        // Only the offline fallback: online the card is read when the
+        // transformation fires, so bad card data fails only that duel.
+        if let Ok(Some(row)) = chara_card(pool, &m, id).await {
             m.transform_cards.insert(id, row);
         }
     }
@@ -751,11 +753,32 @@ pub async fn cpu_deck_card_inventories(pool: &SqlitePool, deck: i64) -> anyhow::
 
 /// `CpuCardData[id].treasure_items` (`None` without the CpuCardData):
 /// `MonsterTreasureInventory#get_treasure` of each inventory by step.
-pub async fn wild_items(pool: &SqlitePool, ccd_id: i64) -> anyhow::Result<Option<Vec<(i64, [i64; 3])>>> {
+/// `MonsterTreasureInventory#get_treasure` of one inventory with its TreasureData:
+/// `{:step, :item}`; nil values stay nil.
+pub fn treasure_item(tt: Option<i64>, slot: Option<i64>, value: Option<i64>, num: Option<i64>, step: Option<i64>) -> anyhow::Result<(i64, [Option<i64>; 3])> {
     use crate::rule::reward::{EVENT_CARD, ITEM, RANDOM_CARD, WEAPON_CARD};
     const TG_CHARA_CARD: i64 = 1;
     const TG_SLOT_CARD: i64 = 2;
     const TG_AVATAR_ITEM: i64 = 3;
+    let step = step.unwrap_or(0);
+    Ok(match tt {
+        Some(TG_CHARA_CARD) => (step, [Some(RANDOM_CARD), value, num]),
+        Some(TG_SLOT_CARD) => {
+            // SLOTS2REWARD = [WEAPON_CARD, 0, EVENT_CARD]: a nil slot_type raises, a
+            // negative one counts from the end, one past the end gives nil.
+            let Some(slot) = slot else { anyhow::bail!("no implicit conversion from nil to integer") };
+            const SLOTS2REWARD: [i64; 3] = [WEAPON_CARD, 0, EVENT_CARD];
+            match crate::db::live_avatar::ruby_index(3, slot).map(|i| SLOTS2REWARD[i]) {
+                Some(0) => (0, [Some(0); 3]),
+                k => (step, [k, value, num]),
+            }
+        }
+        Some(TG_AVATAR_ITEM) => (step, [Some(ITEM), value, num]),
+        _ => (0, [Some(0); 3]),
+    })
+}
+
+pub async fn wild_items(pool: &SqlitePool, ccd_id: i64) -> anyhow::Result<Option<Vec<(i64, [Option<i64>; 3])>>> {
     let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM cpu_card_datas WHERE id = ?").bind(ccd_id).fetch_optional(pool).await?;
     if exists.is_none() {
         return Ok(None);
@@ -773,26 +796,10 @@ pub async fn wild_items(pool: &SqlitePool, ccd_id: i64) -> anyhow::Result<Option
                 .bind(tid)
                 .fetch_optional(pool)
                 .await?;
-        let mut item = (0, [0, 0, 0]);
-        if let Some((tt, slot, value)) = t {
-            let (step, value, num) = (step.unwrap_or(0), value.unwrap_or(0), num.unwrap_or(0));
-            match tt.unwrap_or(0) {
-                TG_CHARA_CARD => item = (step, [RANDOM_CARD, value, num]),
-                TG_SLOT_CARD => {
-                    // SLOTS2REWARD = [WEAPON_CARD, 0, EVENT_CARD]
-                    let k = match slot.unwrap_or(0) {
-                        0 => WEAPON_CARD,
-                        2 => EVENT_CARD,
-                        _ => 0,
-                    };
-                    if k != 0 {
-                        item = (step, [k, value, num]);
-                    }
-                }
-                TG_AVATAR_ITEM => item = (step, [ITEM, value, num]),
-                _ => {}
-            }
-        }
+        let item = match t {
+            Some((tt, slot, value)) => treasure_item(tt, slot, value, num, step)?,
+            None => (0, [Some(0); 3]),
+        };
         ret.push(item);
     }
     Ok(Some(ret))

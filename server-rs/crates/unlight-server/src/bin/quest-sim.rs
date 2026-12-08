@@ -305,7 +305,7 @@ async fn main() -> anyhow::Result<()> {
         rule: RULE_3VS3,
         is_get_bp: true,
         ai: AiType::QuestAi,
-        stage: i("stage") as usize,
+        stage: i("stage"),
         hp_sets: [arr("dmg"), arr("foe_dmg")],
         bonus_level: i("bonus"),
         wild_items_id: 0,

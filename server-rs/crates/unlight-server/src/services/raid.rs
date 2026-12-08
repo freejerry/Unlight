@@ -782,7 +782,7 @@ impl RaidServer {
             rule: RULE_3VS3,
             is_get_bp: false,
             ai: AiType::ProfoundAi,
-            stage: stage as usize,
+            stage,
             hp_sets: [deck_damages, boss_damage],
             bonus_level: 0,
             wild_items_id: 0,
