@@ -102,13 +102,15 @@ pub enum Control {
     /// `check_connection_sec` reached this connection.
     /// `(time_now, ack)`: the timer goes on to the next entry once this one is done.
     CheckSec(chrono::DateTime<chrono::Utc>, tokio::sync::oneshot::Sender<()>),
-    /// A payload another connection, a duel or a timer sends to this client.
+    /// A frame (encrypted when it was sent) for this client.
     Send(Vec<u8>),
 }
 
 /// One connection's controller (`GameServer` instance variables).
 struct Side {
     tx: crate::net::ControlTx<Control>,
+    /// The connection's crypt: a payload is encrypted when it is sent, with the key of then.
+    crypt: unlight_protocol::Crypt,
     uid: i64,
     /// `@player` (the object loaded at negotiation; `None` after logout).
     player: Option<Player>,
@@ -264,10 +266,10 @@ fn send_to(st: &mut State, c: u64, p: Vec<u8>) {
     if let Some(s) = st.sides.get_mut(&c) {
         if !hold {
             for m in event_msgs(s) {
-                let _ = s.tx.send(Control::Send(m));
+                let _ = s.tx.send(Control::Send(crate::net::encode_frame(&m, &s.crypt)));
             }
         }
-        let _ = s.tx.send(Control::Send(p));
+        let _ = s.tx.send(Control::Send(crate::net::encode_frame(&p, &s.crypt)));
     }
 }
 
@@ -275,7 +277,7 @@ fn send_to(st: &mut State, c: u64, p: Vec<u8>) {
 fn flush(st: &mut State, c: u64) {
     if let Some(s) = st.sides.get_mut(&c) {
         for m in event_msgs(s) {
-            let _ = s.tx.send(Control::Send(m));
+            let _ = s.tx.send(Control::Send(crate::net::encode_frame(&m, &s.crypt)));
         }
     }
 }
@@ -807,9 +809,9 @@ impl GameServer {
             true,
         );
         for m in event_msgs(side) {
-            let _ = side.tx.send(Control::Send(m));
+            let _ = side.tx.send(Control::Send(crate::net::encode_frame(&m, &side.crypt)));
         }
-        let _ = side.tx.send(Control::Send(msg));
+        let _ = side.tx.send(Control::Send(crate::net::encode_frame(&msg, &side.crypt)));
         let av = side.avatar.as_mut().unwrap();
         let r = rule as usize;
         let ap_at = |t: &[i64; 2]| t.get(r).copied().ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer"));
@@ -1579,11 +1581,22 @@ impl Service for GameServer {
             Request::Negotiation { uid } => {
                 let r = conn.session.negotiation(&self.pool, ctx, uid).await;
                 // `@player` is the controller's: a live side reads the new one at once.
-                if let Some(s) = self.st.lock().await.sides.get_mut(&ctx.id) {
-                    s.player = conn.session.player.clone();
-                }
+                let mut st = self.st.lock().await;
+                let live = match st.sides.get_mut(&ctx.id) {
+                    Some(s) => {
+                        s.player = conn.session.player.clone();
+                        s.crypt = ctx.crypt().clone();
+                        true
+                    }
+                    None => false,
+                };
                 if let Some(sign) = r? {
-                    ctx.send(send::nego_cert(sign, "are you ok"));
+                    // Behind what is already queued for this socket.
+                    if live {
+                        send_to(&mut st, ctx.id, send::nego_cert(sign, "are you ok"));
+                    } else {
+                        ctx.send(send::nego_cert(sign, "are you ok"));
+                    }
                 }
             }
             Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
@@ -1604,7 +1617,15 @@ impl Service for GameServer {
                     }
                     let player = conn.session.player.clone().unwrap();
                     self.online.regist(ctx, player.id);
-                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                    {
+                        let cert = send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey);
+                        let mut st = self.st.lock().await;
+                        if st.sides.contains_key(&ctx.id) {
+                            send_to(&mut st, ctx.id, cert);
+                        } else {
+                            ctx.send(cert);
+                        }
+                    }
                     // do_login: regist_avatar_event (`@avatar = @player.current_avatar unless @avatar`).
                     // A second login on a socket whose avatar was not released keeps the
                     // connection's @avatar, duel and the rest, and adds the listeners once more.
@@ -1633,6 +1654,7 @@ impl Service for GameServer {
                         ctx.id,
                         Side {
                             tx: ctx.control_sender(),
+                            crypt: ctx.crypt().clone(),
                             uid: conn.session.uid,
                             player: Some(player),
                             avatar,
@@ -1652,7 +1674,13 @@ impl Service for GameServer {
                     );
                 }
                 LoginStep::Rejected => {
-                    ctx.send(send::login_fail());
+                    let mut st = self.st.lock().await;
+                    if st.sides.contains_key(&ctx.id) {
+                        send_to(&mut st, ctx.id, send::login_fail());
+                    } else {
+                        ctx.send(send::login_fail());
+                    }
+                    drop(st);
                     ctx.close();
                 }
                 LoginStep::Ignored => {}
@@ -1686,7 +1714,7 @@ impl Service for GameServer {
                     ack.raise(format!("{e:#}"));
                 }
             }
-            Control::Send(p) => ctx.send(p),
+            Control::Send(f) => ctx.send_frame(f),
             Control::CheckSec(now, ack) => {
                 let _ack = ack;
                 // A connection closed by its own read is unbound in the same

@@ -88,7 +88,7 @@ pub enum Control {
     /// `check_connection_sec` reached this connection.
     /// `(time_now, ack)`: the timer goes on to the next entry once this one is done.
     CheckSec(chrono::DateTime<chrono::Utc>, tokio::sync::oneshot::Sender<()>),
-    /// A payload another connection or a timer sends to this client.
+    /// A frame (encrypted when it was sent) for this client.
     Send(Vec<u8>),
 }
 
@@ -262,6 +262,8 @@ struct ConnShared {
     /// `@player.id`.
     player: Option<i64>,
     tx: crate::net::ControlTx<Control>,
+    /// The socket's crypt: a payload is encrypted when it is sent, with the key of then.
+    crypt: unlight_protocol::Crypt,
     uid: i64,
     server_type: Option<i64>,
     /// `@match` (its room id, or the room it held after the room went away).
@@ -642,6 +644,18 @@ impl MatchServer {
         tracing::info!("MatchServer: [Login Num] {}", self.online.len());
     }
 
+    /// A reply of this socket's own handler: behind what is queued for it
+    /// once it has a registered entry, written at once before that.
+    fn send_own(st: &mut State, _conn: &MatchConn, ctx: &mut ConnCtx<Control>, p: Vec<u8>) {
+        if st.socks.contains_key(&ctx.id) {
+            let c = st.socks.get_mut(&ctx.id).unwrap();
+            c.crypt = ctx.crypt().clone();
+            let _ = c.tx.send(Control::Send(crate::net::encode_frame(&p, &c.crypt)));
+        } else {
+            ctx.send(p);
+        }
+    }
+
     fn deliver(&self, st: &State, out: Out, me: Option<(i64, &mut ConnCtx<Control>)>) {
         // EventMachine writes every `send_data` into the socket buffers in the
         // order the handlers run. Payloads for registered connections go through
@@ -650,7 +664,7 @@ impl MatchServer {
         let mut me = me;
         for (pid, p) in out.0 {
             if let Some(c) = st.c(pid) {
-                let _ = c.tx.send(Control::Send(p));
+                let _ = c.tx.send(Control::Send(crate::net::encode_frame(&p, &c.crypt)));
             } else if let Some((_, ctx)) = me.as_mut().filter(|(id, _)| *id == pid) {
                 ctx.send(p);
             }
@@ -856,6 +870,7 @@ impl MatchServer {
     /// brought up to its current `@player`.
     fn own_key(st: &mut State, conn: &MatchConn, ctx: &ConnCtx<Control>) -> Option<i64> {
         let c = st.socks.get_mut(&ctx.id)?;
+        c.crypt = ctx.crypt().clone();
         c.player = conn.session.player.as_ref().map(|p| p.id);
         c.uid = conn.session.uid;
         if let Some(p) = conn.session.player.as_ref() {
@@ -878,6 +893,7 @@ impl MatchServer {
             ConnShared {
                 player: None,
                 tx: ctx.control_sender(),
+                crypt: ctx.crypt().clone(),
                 uid: 0,
                 server_type: None,
                 match_room: None,
@@ -1607,7 +1623,7 @@ impl MatchServer {
         if !st.player_list.contains(&player.id) {
             st.player_list.push(player.id);
         }
-        ctx.send(send::sc_channel_join_success(ch.id as u32));
+        Self::send_own(&mut st, conn, ctx, send::sc_channel_join_success(ch.id as u32));
         st.waiting.retain(|(p, _)| *p != player.id);
         drop(st);
         if let Some(aid) = current_avatar_id(&self.pool, player.id).await? {
@@ -1620,10 +1636,12 @@ impl MatchServer {
         Ok(())
     }
 
-    fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
+    /// The achievement events this controller listens to, as payloads.
+    fn event_payloads(av: &mut LiveAvatar) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
         for ev in av.ach.events.drain(..) {
             let u = |v: i64| v as u32;
-            ctx.send(match ev {
+            out.push(match ev {
                 AchEvent::Clear([id, t, i, n, s]) => send::sc_achievement_clear(u(id), u(t), u(i), u(n), u(s)),
                 AchEvent::AddNew(id) => send::sc_add_new_achievement(u(id)),
                 AchEvent::Delete(id) => send::sc_delete_achievement(u(id)),
@@ -1634,6 +1652,7 @@ impl MatchServer {
                 _ => continue,
             });
         }
+        out
     }
 
     /// `cs_request_match_list_info`'s reply (None when there is no channel).
@@ -1665,8 +1684,8 @@ impl MatchServer {
                 // its `@player` went nil (failed renegotiation, or re-login
                 // then logout): these still clear them.
                 Request::CsRoomJoin { .. } => {
-                    ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
                     let mut st = self.st.lock().await;
+                    Self::send_own(&mut st, conn, ctx, send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
                     if let Some(pid) = Self::own_key(&mut st, conn, ctx) {
                         Self::set_match(&mut st, pid, None);
                     }
@@ -1695,13 +1714,13 @@ impl MatchServer {
                 Request::CsRequestMatchListInfo => {
                     let mut st = self.st.lock().await;
                     if let Some(info) = self.match_list_info(&mut st).await? {
-                        ctx.send(send::sc_matching_info(info));
+                        Self::send_own(&mut st, conn, ctx, send::sc_matching_info(info));
                     }
                 }
                 // `nil > 0` raises (or `friend?` on the nil @player first).
                 Request::CsRoomFriendCheck { .. } if nils & 0b110 != 0 => anyhow::bail!("undefined method `>' for nil:NilClass"),
                 Request::CsRoomFriendCheck { room_id, host_avatar_id: 0, guest_pavatar_id: 0 } => {
-                    ctx.send(send::sc_room_friend_info(room_id, false, false));
+                    Self::send_own(&mut *self.st.lock().await, conn, ctx, send::sc_room_friend_info(room_id, false, false));
                 }
                 Request::CsRoomFriendCheck { .. } => anyhow::bail!("undefined method `friend?' for nil:NilClass"),
                 _ => {}
@@ -1879,9 +1898,10 @@ impl Service for MatchServer {
             Request::Negotiation { uid } => {
                 let r = conn.session.negotiation(&self.pool, ctx, uid).await;
                 // Other sockets see this socket's new `@player` at once.
-                Self::own_key(&mut *self.st.lock().await, conn, ctx);
+                let mut st = self.st.lock().await;
+                Self::own_key(&mut st, conn, ctx);
                 if let Some(sign) = r? {
-                    ctx.send(send::nego_cert(sign, "are you ok"));
+                    Self::send_own(&mut st, conn, ctx, send::nego_cert(sign, "are you ok"));
                 }
             }
             Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
@@ -1903,11 +1923,12 @@ impl Service for MatchServer {
                     let id = conn.session.player.as_ref().unwrap().id;
                     self.online.regist(ctx, id);
                     conn.last_connect = Some(chrono::Utc::now());
-                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                    let cert = send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey);
+                    Self::send_own(&mut *self.st.lock().await, conn, ctx, cert);
                     self.do_login(conn, ctx).await?;
                 }
                 LoginStep::Rejected => {
-                    ctx.send(send::login_fail());
+                    Self::send_own(&mut *self.st.lock().await, conn, ctx, send::login_fail());
                     ctx.close();
                 }
                 LoginStep::Ignored => {}
@@ -1926,10 +1947,16 @@ impl Service for MatchServer {
             }
             Request::CsAchievementClearCheck => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_achievement_clear_check]");
-                if let Some(av) = conn.avatar.as_mut() {
-                    let r = av.ach_live().achievement_check(None, None, 0, true, false).await;
-                    Self::flush(ctx, av);
+                if conn.avatar.is_some() {
+                    let r = conn.avatar.as_mut().unwrap().ach_live().achievement_check(None, None, 0, true, false).await;
+                    {
+                        let mut st = self.st.lock().await;
+                        for p in Self::event_payloads(conn.avatar.as_mut().unwrap()) {
+                            Self::send_own(&mut st, conn, ctx, p);
+                        }
+                    }
                     r?;
+                    let av = conn.avatar.as_mut().unwrap();
                     // A refresh inside the check reloads `@avatar` (and its notice).
                     av.sync().await?;
                     let n = av.get_notice().await?;
@@ -1951,7 +1978,7 @@ impl Service for MatchServer {
                     ack.raise(format!("{e:#}"));
                 }
             }
-            Control::Send(p) => ctx.send(p),
+            Control::Send(f) => ctx.send_frame(f),
             Control::CheckSec(now, ack) => {
                 let _ack = ack;
                 // A connection closed by its own read is unbound in the same

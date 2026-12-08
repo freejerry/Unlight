@@ -257,6 +257,21 @@ impl<C> ConnCtx<C> {
         self.pending.push(encode_server_frame(&payload, &self.crypt));
     }
 
+    /// The connection's current crypt, for frames other code encodes ahead
+    /// (Ruby encrypts each `send_data` with the key of that moment).
+    pub fn crypt(&self) -> &Crypt {
+        &self.crypt
+    }
+
+    /// A frame `encode_frame` encoded earlier, written now (after
+    /// `close_connection` it is dropped, as `send` does).
+    pub fn send_frame(&mut self, frame: Vec<u8>) {
+        if self.closing && !self.keep_pending {
+            return;
+        }
+        self.pending.push(frame);
+    }
+
     fn flush(&mut self) {
         if crashed() {
             self.pending.clear();
@@ -925,6 +940,15 @@ async fn logout_rescued<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut C
     {
         reactor_crash(service.name(), &format!("{e:#}"));
     }
+}
+
+/// `@crypt.encrypt(data)` and the frame header, done where the `sc_` call
+/// runs: a zero-length key raises ZeroDivisionError there.
+pub fn encode_frame(payload: &[u8], crypt: &Crypt) -> Vec<u8> {
+    if crypt.is_empty_key() && !payload.is_empty() {
+        panic!("divided by 0");
+    }
+    encode_server_frame(payload, crypt)
 }
 
 /// `receive_data` of one chunk: the chunk is parsed (and decrypted) as a
