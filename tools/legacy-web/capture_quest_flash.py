@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
     parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME / wait:MS / move:X,Y")
-    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, or watch,SECONDS[,GAP_MS] to save frames without clicking, or move:X,Y")
+    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, drop:PORT to close that connection, or watch,SECONDS[,GAP_MS] to save frames without clicking, or move:X,Y")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--change-move", type=int, default=0,
                         help="On this Move phase (counted from 1), press --change-command before OK, then --change-pick")
@@ -82,7 +82,8 @@ def main():
         if args.flash_console:
             console_file = (args.out / "flash-console.txt").open("w", buffering=1)
             sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
-        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink)
+        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink,
+                              cf.KEEP_SOCKETS if any(click.startswith("drop:") for click in args.after) else None)
         cf.at(flash, 632, 88)
         flash.keyboard.type(name, delay=60)
         cf.at(flash, 632, 121)
@@ -188,6 +189,10 @@ def main():
             if click.startswith("play,"):
                 # Another battle on the same Quest: keep pressing OK in each lit phase.
                 play(int(click.split(",")[1]))
+                continue
+            if click.startswith("drop:"):
+                # A server or network drop, e.g. drop:12005 for the Quest server in a battle.
+                print(round(time.monotonic(), 1), "dropped", cf.drop_socket(flash, int(click[5:])), flush=True)
                 continue
             if click.startswith("move:"):
                 hover(click, f"after-{index:02d}.png")

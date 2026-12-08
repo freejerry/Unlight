@@ -889,4 +889,4 @@ Flash 領獎後，除了置中的獎勵卡本身，舞台上還有一小塊看�
 
 ### 任務地圖的連線中斷（2026-12-08）
 
-`capture_raid_disconnect.py --scene quest --port-to-drop 12005 [--flash-port 4391]` 在任務地圖切斷 Quest 連線。`QuestCtrl` 繼承 `DuelCtrl` 的 `getServerDisconnectedHandler`：不在對戰中時只記下未連線，Flash 不顯示訊息、留在地圖，之後送往任務伺服器的請求都沒有回應。新版原本退回大廳並顯示「任務連線已中斷。請重新整理並登入後再試。」，現改成一樣：沒有進行中的任務時，Quest 連線斷了也留在地圖（`keepOnDrop`），按 Back 直接回大廳（`releaseQuest` 不等回覆）。任務進行中（走格與戰鬥）斷線仍照原本結束。
+`capture_raid_disconnect.py --scene quest --port-to-drop 12005 [--flash-port 4391]` 在任務地圖切斷 Quest 連線。`QuestCtrl` 繼承 `DuelCtrl` 的 `getServerDisconnectedHandler`：不在對戰中時只記下未連線，Flash 不顯示訊息、留在地圖，之後送往任務伺服器的請求都沒有回應。新版原本退回大廳並顯示「任務連線已中斷。請重新整理並登入後再試。」，現改成一樣：沒有進行中的任務時，Quest 連線斷了也留在地圖（`keepOnDrop`），按 Back 直接回大廳（`releaseQuest` 不等回覆）。任務進行中也一樣：`QuestCtrl` 從不進入 `DuelCtrl.GAME_STAGE`（只有 MatchView 與 RaidView 設定），所以戰鬥中斷線也不會 `abortGame`。原版 Flash 實跑（`capture_quest_flash.py --roster 131 --map 1 --click 462,240,8000 --click 590,51,6000 --click 37,88,8000 --click 225,125,12000 --seconds 1 --after drop:12005 --after play,60`）在第 1 回合抽牌時切斷 Quest，移動階段按 OK 後一直停在 MOVE PHASE，沒有提示。新版原本在任務進行中斷線就結束任務回大廳，現改成同樣留在戰鬥畫面不提示（`capture_quest_buffs.py --drop-turn 1`：按 OK 後停在 committing）。

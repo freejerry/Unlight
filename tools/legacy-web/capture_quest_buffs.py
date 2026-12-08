@@ -97,6 +97,8 @@ def main():
     parser.add_argument("--defense-face", type=int, default=0,
                         help="Defend with one card of this face type only (5 special), so a feat like 反撃の狼煙 sees damage")
     parser.add_argument("--weapons", default="", help="Weapon card per party position, e.g. 208 (match-3v3-fixture.rb)")
+    parser.add_argument("--drop-turn", type=int, default=0,
+                        help="Close the Quest connection (12005) when this turn starts and save the stage while it stays")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -109,6 +111,8 @@ def main():
             args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        if args.drop_turn:
+            page.add_init_script(cf.KEEP_SOCKETS)
         screencast = []
         if args.change_frames:
             # The choosing state can last a third of a second, shorter than one play tick; record every painted frame
@@ -391,6 +395,23 @@ def main():
                 if kind == "buffs" and args.hover_buffs and value.strip("|") and not value.endswith("|hp"):
                     cw.hover_buffs(page, args.out, f"{kind}-{shots[0]:03d}", "quest")
 
+        if args.drop_turn:
+            # QuestCtrl never enters DuelCtrl.GAME_STAGE, so Flash only marks the Quest server as gone.
+            deadline = time.monotonic() + args.seconds
+            while (cw.battle_state(page) or "").split(" ")[0] != str(args.drop_turn):
+                assert time.monotonic() < deadline, "drop turn never reached"
+                page.wait_for_timeout(500)
+            print(round(time.monotonic(), 1), "dropped", cf.drop_socket(page, 12005), cw.battle_state(page), flush=True)
+            for index in range(1, 9):
+                done = page.locator('[data-move-command="done"]')
+                if index == 2 and done.count() and done.is_visible():
+                    done.click()  # Flash sends the move to the lost server and waits for a reply that never comes
+                    print(round(time.monotonic(), 1), "move OK pressed", flush=True)
+                page.wait_for_timeout(4000)
+                page.screenshot(path=str(args.out / f"dropped-{index:02d}.png"))
+                print(round(time.monotonic(), 1), index, cw.battle_state(page), page.evaluate(
+                    "document.querySelector('#stage')?.dataset.screen"), flush=True)
+            return
         try:
             cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
                               attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
