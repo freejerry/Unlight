@@ -1,0 +1,6 @@
+# Round 10: whole-file re-read of the most-patched files (read after BRIEF.md)
+Repo /home/user/Unlight at local branch `rb` = rust-backend c0c9197 (read with `git -C /home/user/Unlight show rb:<path>` if HEAD is not rb). Ruby is app/server.
+Since round 1 (c2403c8) these files were patched many times, and every recheck looked only at changed hunks. This round re-reads each assigned file IN FULL, top to bottom, against Ruby, with fresh eyes. Focus on: interactions between separate fixes (one fix undoing or contradicting another), stale code paths a fix missed (same Ruby method ported twice, only one copy fixed), ordering of DB writes / packet sends / raises within each handler, and anything earlier rounds marked "same" that no longer is.
+Our earlier reports (you may read, do not re-report known findings unless status changed): /tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/review/*.md and r2..r9/*.md (r9/*.md is the latest status).
+Blindness rules from BRIEF.md still apply (no tests/, fixtures, tools/compare, tools/legacy, READMEs, commit messages, memory; ignore parity claims in comments). Read only; modify nothing. Ruby 2.7 FrozenError cases: note, do not count.
+Report sections: (A) coverage: each file, each fn read, Ruby counterpart; (B) new findings in BRIEF format; (C) residual gaps. Final answer: short summary with counts.
