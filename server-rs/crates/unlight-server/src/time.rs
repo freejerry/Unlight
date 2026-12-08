@@ -73,19 +73,15 @@ pub fn format(t: NaiveDateTime) -> String {
 /// gap and the value reads that much later.
 fn local_wall(w: NaiveDateTime) -> NaiveDateTime {
     use chrono::{Offset, TimeZone};
-    if !matches!(chrono::Local.from_local_datetime(&w), chrono::LocalResult::None) {
-        return w;
-    }
-    // The first valid wall time after the gap, and the offsets on each side.
-    let mut g = w;
-    for _ in 0..(24 * 60) {
-        g += chrono::Duration::minutes(1);
-        if let Some(t) = chrono::Local.from_local_datetime(&g).earliest() {
-            let after = t.offset().fix().local_minus_utc() as i64;
-            let utc = t.naive_utc() - chrono::Duration::seconds(1);
-            let before = chrono::Local.offset_from_utc_datetime(&utc).fix().local_minus_utc() as i64;
-            return w + chrono::Duration::seconds(after - before);
-        }
+    let off = |u: NaiveDateTime| chrono::Local.offset_from_utc_datetime(&u).fix().local_minus_utc() as i64;
+    // The offset before any transition near `w`, and the one in force at the
+    // instant `w` names under it. In a gap `w` read with the earlier offset
+    // is past the transition, and read with the later one is before it
+    // (the gap's first wall second, e.g. 02:00:00, included).
+    let before = off(w - chrono::Duration::days(1));
+    let after = off(w - chrono::Duration::seconds(before));
+    if after > before && off(w - chrono::Duration::seconds(after)) == before {
+        return w + chrono::Duration::seconds(after - before);
     }
     w
 }
@@ -195,7 +191,11 @@ mod parse_tests {
     /// (scratch t.rb), in UTC and, with `TZ=America/Los_Angeles`, in LA.
     #[test]
     fn ruby_reads() {
-        let la = std::env::var("TZ").as_deref() == Ok("America/Los_Angeles");
+        let tz = std::env::var("TZ").unwrap_or_default();
+        if !matches!(tz.as_str(), "" | "UTC" | "America/Los_Angeles") {
+            return;
+        }
+        let la = tz == "America/Los_Angeles";
         let rows: &[(&str, &str, &str)] = &[
             ("2026-03-08 02:30:00.123456", "2026-03-08 02:30:00.123456", "2026-03-08 03:30:00.123456"),
             ("2026-03-08 02:30:00", "2026-03-08 02:30:00.000000", "2026-03-08 03:30:00.000000"),
@@ -228,6 +228,25 @@ mod parse_tests {
             assert_eq!(&got, want, "{s:?}");
         }
     }
+    /// Every minute (seconds 0, 1, 30, 59) of 00:00-03:59 on a 2026 transition
+    /// day, read by Ruby 2.7.8 + Sequel 4.49 + the constants.rb patch in that
+    /// zone (tests/fixtures/dst/dense-<zone>.tsv). Run with `TZ=<zone>`.
+    #[test]
+    fn ruby_reads_dst_days() {
+        let Ok(tz) = std::env::var("TZ") else { return };
+        let f = format!("{}/tests/fixtures/dst/dense-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
+        let Ok(text) = std::fs::read_to_string(&f) else { return };
+        let mut bad = Vec::new();
+        for line in text.lines() {
+            let (s, want) = line.split_once('\t').unwrap();
+            let got = parse(s).map_or("RAISE".to_string(), |t| t.format("%Y-%m-%d %H:%M:%S%.6f").to_string());
+            if got != want {
+                bad.push(format!("{s}: {got} != {want}"));
+            }
+        }
+        assert!(bad.is_empty(), "{tz}: {} wrong, e.g. {:?}", bad.len(), &bad[..bad.len().min(5)]);
+    }
+
     #[test]
     fn sequel_like_formats() {
         let f = |s: &str| parse(s).map(|t| t.format("%Y-%m-%d %H:%M:%S%.f").to_string());

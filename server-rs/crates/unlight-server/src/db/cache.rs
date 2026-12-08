@@ -261,6 +261,20 @@ pub fn guard_max_value(key: &str, size: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// memcached 1.6's `item_size_ok` (`-I 1m`) for the item Dalli would store:
+/// the item header (48 bytes), the key and its NUL, the 4-byte client flags
+/// (Dalli sets FLAG_SERIALIZED), the value with its CRLF and the 8-byte CAS
+/// must fit in 1 MiB, else the set answers status 3, which Dalli raises.
+/// The value is Ruby's Marshal dump of `ruby_size` bytes, whatever form
+/// this server stores.
+fn item_size_ok(key: &str, ruby_size: usize) -> anyhow::Result<()> {
+    let total = 48 + ns_key(key).len() + 1 + 4 + ruby_size + 2 + 8;
+    if total > 1024 * 1024 {
+        anyhow::bail!("Response error 3: Value too large (Dalli::DalliError)");
+    }
+    Ok(())
+}
+
 /// Marks a value body stored deflated: JSON never starts with a NUL.
 const PACKED: &[u8] = b"\0z";
 
@@ -300,6 +314,7 @@ pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyho
 pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ruby_size: usize) -> anyhow::Result<()> {
     check_key(key)?;
     guard_max_value(key, ruby_size)?;
+    item_size_ok(key, ruby_size)?;
     let body = value.to_string();
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
@@ -336,4 +351,15 @@ pub async fn delete(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
     }
     sqlx::query("DELETE FROM rs_cache WHERE key = ?").bind(key).execute(pool).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod item_size_tests {
+    /// Dalli 2.0.5 against memcached 1.6.24 (`-I 1m`): with this key the
+    /// largest Marshal dump stored is 1,048,483 bytes.
+    #[test]
+    fn memcached_refuses_past_the_item_limit() {
+        assert!(super::item_size_ok("watch_duel_command:abc", 1_048_483).is_ok());
+        assert!(super::item_size_ok("watch_duel_command:abc", 1_048_484).is_err());
+    }
 }
