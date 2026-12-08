@@ -177,6 +177,35 @@ impl QuestInv {
         Ok(())
     }
 
+    /// `save`: every column of the loaded row (Time columns in Sequel's literal form).
+    async fn save_full(&self, pool: &SqlitePool) -> anyhow::Result<()> {
+        let t = |v: &Option<String>| v.as_deref().and_then(time::parse).map(time::format);
+        crate::db::require_one(
+            sqlx::query(
+                "UPDATE avatar_quest_inventories SET avatar_id = ?, quest_id = ?, status = ?, progress = ?, deck_index = ?, \
+                 hp0 = ?, hp1 = ?, hp2 = ?, before_avatar_id = ?, find_at = ?, created_at = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(self.avatar_id)
+            .bind(self.quest_id)
+            .bind(self.status)
+            .bind(self.progress)
+            .bind(self.deck_index)
+            .bind(self.hp0)
+            .bind(self.hp1)
+            .bind(self.hp2)
+            .bind(self.before_avatar_id)
+            .bind(t(&self.find_at))
+            .bind(t(&self.created_at))
+            .bind(time::format(time::now()))
+            .bind(self.id)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            "update",
+        )?;
+        Ok(())
+    }
+
     fn unsolved(&self) -> bool {
         matches!(self.status, Some(QS_UNSOLVE | QS_NEW | QS_PRESENTED))
     }
@@ -575,7 +604,9 @@ impl LiveAvatar {
                 cols.push(("energy", Val::I(self.row.energy)));
             }
             self.save(&cols).await?;
-            self.use_energy_event(false).await?;
+            if !self.no_event {
+                self.use_energy_event(false).await?;
+            }
         }
         Ok(())
     }
@@ -1495,7 +1526,7 @@ impl LiveAvatar {
         if xmas.is_some() && quest.rarity >= QEV_RARITY {
             qid = get_quest_id(&self.pool, QM_EV_XMAS2014_LAND, Some(0), 0, false).await?;
             ai.quest_id = Some(qid);
-            ai.save(&self.pool, &[("quest_id", ai.quest_id)]).await?;
+            ai.save_full(&self.pool).await?;
             // Changing quest_id drops the cached `ai.quest`: later reads see the new quest.
             rarity = Quest::load(&self.pool, qid).await?.map(|q| q.rarity);
         }
@@ -1517,11 +1548,21 @@ impl LiveAvatar {
         self.sync().await?;
         self.energy_use(ap).await?;
         // send_avatar(a_id)
+        // save_changes: only the columns whose value changed.
+        let mut cols: Vec<(&str, Option<i64>)> = Vec::new();
+        if ai.before_avatar_id != ai.avatar_id {
+            cols.push(("before_avatar_id", ai.avatar_id));
+        }
         ai.before_avatar_id = ai.avatar_id;
+        if ai.avatar_id != Some(a_id) {
+            cols.push(("avatar_id", Some(a_id)));
+        }
         ai.avatar_id = Some(a_id);
+        if ai.status != Some(QS_PRESENTED) {
+            cols.push(("status", Some(QS_PRESENTED)));
+        }
         ai.status = Some(QS_PRESENTED);
-        ai.save(&self.pool, &[("before_avatar_id", ai.before_avatar_id), ("avatar_id", ai.avatar_id), ("status", ai.status)])
-            .await?;
+        ai.save(&self.pool, &cols).await?;
         self.qpush(QuestEvent::Deleted(ai.id))?;
         let mut other = crate::db::achievement::Achievements::new(&self.pool, a_id).await?;
         other.no_event = true;

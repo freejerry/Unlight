@@ -236,7 +236,7 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
             1 | 2 | 5 => return Ok(None),
             st => anyhow::bail!("Response error {st} (Dalli::DalliError)"),
         }
-        return Ok(serde_json::from_slice(&r.value).ok().filter(|v: &Value| !v.is_null()));
+        return Ok(serde_json::from_slice(&unpack_body(&r.value)).ok().filter(|v: &Value| !v.is_null()));
     }
     let row: Option<(Option<String>, Option<f64>)> =
         sqlx::query_as("SELECT value, expires_at FROM rs_cache WHERE key = ?").bind(key).fetch_optional(pool).await?;
@@ -249,24 +249,63 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
     Ok(v.and_then(|s| serde_json::from_str(&s).ok()).filter(|v: &Value| !v.is_null()))
 }
 
-/// `CACHE.set(key, value, ttl)`; a `ttl` of 0 never expires.
-pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
-    check_key(key)?;
-    let body = value.to_string();
-    // Dalli 2.0's guard_max_value (value_max_bytes, 1 MB) raises before the
-    // server is contacted.
-    if body.len() > 1024 * 1024 {
+/// Dalli 2.0's guard_max_value (value_max_bytes, 1 MB): a serialized value
+/// over the limit raises before the server is contacted.
+pub fn guard_max_value(key: &str, size: usize) -> anyhow::Result<()> {
+    if size > 1024 * 1024 {
         anyhow::bail!(
-            "Value too large, memcached can only store {} bytes per key [key: unlight:{key}, size: {}]",
-            1024 * 1024,
-            body.len()
+            "Value too large, memcached can only store {} bytes per key [key: unlight:{key}, size: {size}]",
+            1024 * 1024
         );
     }
+    Ok(())
+}
+
+/// Marks a value body stored deflated: JSON never starts with a NUL.
+const PACKED: &[u8] = b"\0z";
+
+/// A JSON body memcached would refuse (its item limit is 1 MB with the key)
+/// is stored deflated: Ruby's Marshal form of the same value can be smaller
+/// than Rust's JSON, and the 1 MB check is made on the Ruby size.
+fn pack_body(body: String) -> Vec<u8> {
+    if body.len() < 1000 * 1000 {
+        return body.into_bytes();
+    }
+    use std::io::Write;
+    let mut e = flate2::write::ZlibEncoder::new(PACKED.to_vec(), flate2::Compression::default());
+    e.write_all(body.as_bytes()).expect("deflate");
+    e.finish().expect("deflate")
+}
+
+fn unpack_body(b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    match b.strip_prefix(PACKED) {
+        Some(z) => {
+            use std::io::Read;
+            let mut out = Vec::new();
+            let _ = flate2::read::ZlibDecoder::new(z).read_to_end(&mut out);
+            std::borrow::Cow::Owned(out)
+        }
+        None => std::borrow::Cow::Borrowed(b),
+    }
+}
+
+/// `CACHE.set(key, value, ttl)`; a `ttl` of 0 never expires.
+pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
+    let body = value.to_string();
+    set_sized(pool, key, value, ttl, body.len()).await
+}
+
+/// `CACHE.set` of a value whose Ruby Marshal dump is `ruby_size` bytes (Dalli's
+/// size check reads that size, not the JSON's).
+pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ruby_size: usize) -> anyhow::Result<()> {
+    check_key(key)?;
+    guard_max_value(key, ruby_size)?;
+    let body = value.to_string();
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
         extras.extend_from_slice(&0u32.to_be_bytes());
         extras.extend_from_slice(&(ttl as u32).to_be_bytes());
-        let r = mc::call(addr, 0x01, &extras, &ns_key(key), body.as_bytes()).await?;
+        let r = mc::call(addr, 0x01, &extras, &ns_key(key), &pack_body(body)).await?;
         // `generic_response`: 2 and 5 return false (not stored), 1 nil; other errors raise.
         if !matches!(r.status, 0 | 1 | 2 | 5) {
             anyhow::bail!("Response error {} (Dalli::DalliError)", r.status);

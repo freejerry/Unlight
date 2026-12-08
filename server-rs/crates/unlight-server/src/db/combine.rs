@@ -317,10 +317,11 @@ impl Slot {
 
     pub fn setn(&mut self, f: F, v: Num) {
         let i = Self::idx(f);
+        // The setters assign only when `@x != n` (5 != 5.0 is false: an Integer stays).
         if self.memo[i] != Some(v) {
             self.modified = true;
+            self.memo[i] = Some(v);
         }
-        self.memo[i] = Some(v);
     }
 
     pub fn set(&mut self, f: F, v: i64) {

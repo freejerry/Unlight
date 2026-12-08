@@ -212,6 +212,9 @@ pub struct LiveAvatar {
     pub(crate) present_has_received: bool,
     /// No `@event` (regist_avatar_event never ran): avatar events are dropped.
     pub(crate) events_off: bool,
+    /// `@event` is nil (not just without listeners): `@event.x_event if @event`
+    /// skips the event method's body too.
+    pub(crate) no_event: bool,
     /// The Quest controller listens to quest_deck_state_update (its handler packs the values).
     pub(crate) quest_listener: bool,
     /// The lobby character script being played.
@@ -268,6 +271,7 @@ impl LiveAvatar {
             last_check_time: None,
             present_has_received: false,
             events_off: false,
+            no_event: false,
             quest_listener: false,
             lobby_script: Default::default(),
             listen: listen_none,

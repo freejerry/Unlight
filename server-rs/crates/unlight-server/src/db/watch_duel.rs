@@ -70,8 +70,10 @@ impl WatchDuel {
     }
 
     async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
-        cache::set(pool, &format!("watch_duel_command:{}", self.key), &Value::Array(self.act_command.clone()), COMMAND_CACHE_TIME)
-            .await
+        // Ruby stores the Array of `{:func=>.., :args=>..}` Hashes with Marshal.
+        let v = Value::Array(self.act_command.clone());
+        let size = crate::db::marshal::json_size(&v);
+        cache::set_sized(pool, &format!("watch_duel_command:{}", self.key), &v, COMMAND_CACHE_TIME, size).await
     }
 
     /// `set_cache_act_command(args, method)`.

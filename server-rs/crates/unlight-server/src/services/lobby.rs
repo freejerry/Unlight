@@ -870,6 +870,7 @@ impl LobbyServer {
         av.ach.events.clear();
         if r.is_err() {
             av.events_off = true;
+            av.no_event = true;
         }
         r?;
         // regist_avatar_event

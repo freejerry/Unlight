@@ -39,6 +39,9 @@ pub const PRF_ST_VAN_DEFEAT: i64 = 4;
 pub const PRF_INV_ST_NEW: i64 = 0;
 pub const PRF_INV_ST_INPROGRESS: i64 = 2;
 pub const PRF_INV_ST_SOLVED: i64 = 3;
+/// Below this many ranked rows the Marshal dump of the `all` entry stays far
+/// under 1 MB (a row dumps to at most about 400 bytes).
+const RANKING_MARSHAL_CHECK_ROWS: usize = 2000;
 pub const PRF_INV_ST_FAILED: i64 = 5;
 pub const PRF_INV_ST_GIVE_UP: i64 = 7;
 
@@ -1529,6 +1532,20 @@ impl ProfoundInventory {
             Some(r) => r,
             None => {
                 let r = self.score_list(pool).await?;
+                if let Some(k) = self.rkey("all") {
+                    // Ruby caches the ProfoundInventory objects themselves: Dalli
+                    // refuses their Marshal dump once it passes 1 MB.
+                    if r.len() >= RANKING_MARSHAL_CHECK_ROWS {
+                        let rows = crate::db::marshal::load_rows(
+                            pool,
+                            "profound_inventories",
+                            "SELECT * FROM profound_inventories WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
+                            &[self.profound_id, Some(PRF_INV_ST_FAILED), Some(PRF_INV_ST_GIVE_UP)],
+                        )
+                        .await?;
+                        cache::guard_max_value(&k, crate::db::marshal::model_array_size("Unlight::ProfoundInventory", &rows))?;
+                    }
+                }
                 self.rank_cache_set(pool, &self.rkey("all"), &pairs_json(&r), PRF_RANKING_CACHE_TTL).await?;
                 let ids: Vec<i64> = r.iter().map(|x| x.0).collect();
                 self.rank_cache_set(pool, &self.rkey("all_id"), &json!(ids), PRF_RANKING_CACHE_TTL).await?;
@@ -1987,6 +2004,23 @@ fn comments_json(l: &[Comment]) -> Value {
     Value::Array(l.iter().map(|c| json!([c.id, c.a_id, c.comment, c.a_name])).collect())
 }
 
+/// Marshal size of Ruby's comment list: Hashes `{:id, :a_id, :comment, :a_name}`.
+fn comments_ruby_size(l: &[Comment]) -> usize {
+    let v = Value::Array(
+        l.iter()
+            .map(|c| {
+                let mut m = serde_json::Map::new();
+                m.insert("id".into(), json!(c.id));
+                m.insert("a_id".into(), json!(c.a_id));
+                m.insert("comment".into(), json!(c.comment));
+                m.insert("a_name".into(), json!(c.a_name));
+                Value::Object(m)
+            })
+            .collect(),
+    );
+    crate::db::marshal::json_size(&v)
+}
+
 fn comments_from(v: &Value) -> Vec<Comment> {
     v.as_array()
         .map(|a| {
@@ -2026,7 +2060,7 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
     if let Some(v) = cache::get(pool, &key).await? {
         let mut list = comments_from(&v);
         list.push(Comment { id, a_id: Some(a_id), comment: Some(comment.to_string()), a_name: a_name.map(String::from) });
-        cache::set(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME).await?;
+        cache::set_sized(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME, comments_ruby_size(&list)).await?;
     }
     Ok(())
 }
@@ -2061,7 +2095,7 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
         }
     }
     if !list.is_empty() {
-        cache::set(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME).await?;
+        cache::set_sized(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME, comments_ruby_size(&list)).await?;
     }
     Ok((ret, last_id))
 }

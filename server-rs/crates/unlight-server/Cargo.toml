@@ -6,6 +6,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
 unlight-protocol.workspace = true
 unlight-srp.workspace = true
 anyhow = "1"

@@ -1825,6 +1825,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "flate2",
  "libc",
  "md5",
  "rand",

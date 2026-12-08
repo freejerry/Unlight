@@ -1720,7 +1720,7 @@ impl MatchServer {
                 // `nil > 0` raises (or `friend?` on the nil @player first).
                 Request::CsRoomFriendCheck { .. } if nils & 0b110 != 0 => anyhow::bail!("undefined method `>' for nil:NilClass"),
                 Request::CsRoomFriendCheck { room_id, host_avatar_id: 0, guest_pavatar_id: 0 } => {
-                    Self::send_own(&mut *self.st.lock().await, conn, ctx, send::sc_room_friend_info(room_id, false, false));
+                    Self::send_own(&mut *self.st.lock().await, conn, ctx, send::sc_room_friend_info(unlight_protocol::rawstr::encode(&room_id), false, false));
                 }
                 Request::CsRoomFriendCheck { .. } => anyhow::bail!("undefined method `friend?' for nil:NilClass"),
                 _ => {}
@@ -1816,7 +1816,7 @@ impl MatchServer {
                         anyhow::bail!("undefined method `>' for nil:NilClass");
                     }
                     let g = check(guest_pavatar_id as i64).await?;
-                    out.to(pid, send::sc_room_friend_info(room_id, h, g));
+                    out.to(pid, send::sc_room_friend_info(unlight_protocol::rawstr::encode(&room_id), h, g));
                 }
                 Request::CsRequestMatchingInfo | Request::CsSelectGameSession { .. } => {
                     anyhow::bail!("undefined method `{}'", req.name());

@@ -110,6 +110,19 @@ impl LiveAvatar {
         Ok(())
     }
 
+    /// `set_gems(i)` with an Integer `i`: exact (Bignum) arithmetic.
+    pub async fn set_gems_i(&mut self, i: i128) -> anyhow::Result<()> {
+        self.refresh().await?;
+        let Some(g) = self.row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+        let gems = g + i;
+        if self.row.gems != Some(gems) {
+            self.row.gems = Some(gems);
+            self.save(&[("gems", Val::B(Some(gems)))]).await?;
+        }
+        self.push(AchEvent::Gems(gems))?;
+        Ok(())
+    }
+
     /// `set_duel_deck_exp(i, is_get_bp)`: `duel_deck.set_deck_exp`, then the
     /// deck level ups.
     pub async fn set_duel_deck_exp(&mut self, i: f64, is_get_bp: i64) -> anyhow::Result<()> {
@@ -281,7 +294,7 @@ impl LiveAvatar {
             match e {
                 RewardEffect::Exp(i) => self.set_exp(i as f64).await?,
                 RewardEffect::DeckExp(i) => self.set_duel_deck_exp(i as f64, 0).await?,
-                RewardEffect::Gems(i) => self.set_gems_f(i as f64).await?,
+                RewardEffect::Gems(i) => self.set_gems_i(i as i128).await?,
                 // `AvatarItem[nil]` / `EventCard[nil]` are nil: nothing is added.
                 RewardEffect::Item(id) => {
                     if let Some(id) = id {

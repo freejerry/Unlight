@@ -83,6 +83,47 @@ pub struct QuestConn {
     reward_world: Option<Box<World>>,
 }
 
+/// Loads `@player.current_avatar` of a Player object whose avatar is not
+/// `@avatar` (the Player's own cached avatar, with no listeners).
+async fn ensure_player_avatar(pool: &SqlitePool, pid: i64, pa: &mut Option<LiveAvatar>) -> anyhow::Result<()> {
+    if pa.is_none() {
+        let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+            .bind(pid)
+            .fetch_optional(pool)
+            .await?;
+        if let Some(id) = first {
+            *pa = LiveAvatar::load(pool, id).await?.map(|mut av| {
+                av.ach.chain.server = crate::db::ev_chain::EvServer::Quest;
+                av.events_off = true;
+                av.no_event = true;
+                av
+            });
+        }
+    }
+    Ok(())
+}
+
+/// `@player.current_avatar` as the deck-cost source and duel name; `None`
+/// without `@player`. A player without avatars gets `Avatar.new(name: player.name)`
+/// (no decks, `current_deck` default 1).
+async fn current_avatar_info(
+    pool: &SqlitePool,
+    player: Option<&crate::db::player::Player>,
+    av: &LiveAvatar,
+    is_current: bool,
+    pa: &mut Option<LiveAvatar>,
+) -> anyhow::Result<Option<(duel_load::CostAvatar, Option<String>)>> {
+    let Some(player) = player else { return Ok(None) };
+    if is_current {
+        return Ok(Some((duel_load::CostAvatar { avatar_id: av.id(), current_deck: av.row.current_deck }, av.row.name.clone())));
+    }
+    ensure_player_avatar(pool, player.id, pa).await?;
+    Ok(Some(match pa.as_ref() {
+        Some(a) => (duel_load::CostAvatar { avatar_id: a.id(), current_deck: a.row.current_deck }, a.row.name.clone()),
+        None => (duel_load::CostAvatar { avatar_id: 0, current_deck: Some(1) }, player.name.clone()),
+    }))
+}
+
 impl QuestConn {
     /// `reset_current_param`.
     fn reset_current_param(&mut self) {
@@ -212,6 +253,7 @@ impl QuestServer {
         let av = match conn.player_avatar.take() {
             Some(mut av) if av.row.id == avatar_id => {
                 av.events_off = false;
+                av.no_event = false;
                 av
             }
             _ => {
@@ -241,7 +283,7 @@ impl QuestServer {
     ) -> anyhow::Result<Option<DuelStart>> {
         let last_nil = nils != 0;
         let pool = &self.pool;
-        let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, .. } = conn;
+        let QuestConn { session, avatar, avatar_is_current, player_avatar, current_inv_id, current_no, current_deck_index, duel_on, .. } = conn;
         let Some(av) = avatar.as_mut() else { unreachable!() };
         match req {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
@@ -323,15 +365,17 @@ impl QuestServer {
                 duel_load::ai_init(pool).await?;
                 let Some(enemy) = enemy else { anyhow::bail!("no implicit conversion from nil to integer") };
                 if enemy != 0 {
-                    // The deck cost is read only by cost-allocated CPU data.
-                    let player = duel_load::CostAvatar { avatar_id: av.id(), current_deck: av.row.current_deck };
-                    let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, Some(player)).await? else {
+                    // `AI.chara_card_deck(enemy, @player)`: the deck cost of `@player.current_avatar`,
+                    // read only by cost-allocated CPU data.
+                    let cur = current_avatar_info(pool, session.player.as_ref(), av, *avatar_is_current, player_avatar).await?;
+                    let player = cur.as_ref().map(|c| c.0);
+                    let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, player).await? else {
                         anyhow::bail!("undefined method `card_inventories' for nil:NilClass")
                     };
                     // `ai_chara_card_deck.card_inventories.length>0`: raw rows, unfiltered.
                     let inv_n = duel_load::cpu_deck_card_inventories(pool, cpu_deck).await?.len();
                     if inv_n > 0 {
-                        return Ok(Some(DuelStart { inv, quest, enemy, cpu_deck, deck_index: di, next }));
+                        return Ok(Some(DuelStart { pl_name: cur.map(|c| c.1), inv, quest, enemy, cpu_deck, deck_index: di, next }));
                     }
                 } else {
                     // Ruby calls AI.chara_card_deck before checking enemy != 0.
@@ -386,6 +430,8 @@ impl QuestServer {
 
 /// What `cs_quest_next_land` needs to start a land's duel.
 pub struct DuelStart {
+    /// `@player.current_avatar`'s name; `None` without `@player` (MultiDuel.new raises).
+    pl_name: Option<Option<String>>,
     inv: QuestInv,
     quest: q::Quest,
     enemy: i64,
@@ -413,7 +459,7 @@ impl QuestServer {
     /// `do_determine_session`, `set_duel_handler` and `three_to_three_duel`.
     async fn start_quest_duel(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, st: DuelStart) -> anyhow::Result<()> {
         let pool = &self.pool;
-        let DuelStart { inv, quest, enemy, cpu_deck, deck_index, next } = st;
+        let DuelStart { pl_name, inv, quest, enemy, cpu_deck, deck_index, next } = st;
         let m = self.master().await?;
         let av = conn.avatar.as_mut().unwrap();
         // `CpuCardData[enemy]`
@@ -424,6 +470,8 @@ impl QuestServer {
             let f = av.floor_count_check()?;
             ups = [(f - 1) - 10, f.div_euclid(5) - 2, f.div_euclid(5) - 2];
         }
+        // `MultiDuel.new(@player.current_avatar, ...)`
+        let Some(pl_name) = pl_name else { anyhow::bail!("undefined method `current_avatar' for nil:NilClass") };
         // `@avatar.chara_card_decks[deck_index]`: the cached list.
         let decks: Vec<i64> = av.decks().await?.iter().map(|d| d.id).collect();
         let Some(pl_deck) = ruby_index(decks.len(), deck_index).map(|i| decks[i]) else {
@@ -447,7 +495,7 @@ impl QuestServer {
         let cpu_ids = duel_load::deck_card_ids(pool, cpu_deck).await?;
         let pl_one = pl_ids.len() == 1;
         let p = DuelParams {
-            names: [av.row.name.clone().unwrap_or_default(), "Unlight::AI".into()],
+            names: [pl_name.unwrap_or_default(), "Unlight::AI".into()],
             decks: [pl, cpu],
             rule: RULE_3VS3,
             is_get_bp: false, // quest_controller passes 0
@@ -1166,20 +1214,7 @@ impl Service for QuestServer {
                             _ => {
                                 // `@player.current_avatar`: this Player object's own avatar,
                                 // whose events reach no listener.
-                                if conn.player_avatar.is_none() {
-                                    let first: Option<i64> =
-                                        sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
-                                            .bind(pid)
-                                            .fetch_optional(pool)
-                                            .await?;
-                                    if let Some(id) = first {
-                                        conn.player_avatar = LiveAvatar::load(pool, id).await?.map(|mut av| {
-                                            av.ach.chain.server = crate::db::ev_chain::EvServer::Quest;
-                                            av.events_off = true;
-                                            av
-                                        });
-                                    }
-                                }
+                                ensure_player_avatar(pool, pid, &mut conn.player_avatar).await?;
                                 match conn.player_avatar.as_mut() {
                                     Some(av) => {
                                         let r = av.get_quest(quest_map_id as i64, time).await;

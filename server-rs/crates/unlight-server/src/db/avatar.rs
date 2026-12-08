@@ -142,6 +142,7 @@ pub struct PartInv {
     pub avatar_part_id: Option<i64>,
     pub used: Option<i64>,
     pub end_at: Option<String>,
+    pub before_avatar_id: Option<i64>,
 }
 
 impl PartInv {
@@ -164,6 +165,7 @@ pub struct ItemInv {
 #[derive(Debug, Clone, FromRow)]
 pub struct QuestInv {
     pub id: i64,
+    pub avatar_id: Option<i64>,
     pub quest_id: Option<i64>,
     pub status: Option<i64>,
     pub deck_index: Option<i64>,
@@ -373,7 +375,7 @@ impl AvatarState {
         };
         let decks = load_decks(pool, avatar_id).await?;
         let quests = sqlx::query_as(
-            "SELECT id, quest_id, status, deck_index, before_avatar_id, find_at FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id",
+            "SELECT id, avatar_id, quest_id, status, deck_index, before_avatar_id, find_at FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id",
         )
         .bind(avatar_id)
         .fetch_all(pool)
@@ -570,12 +572,29 @@ impl AvatarState {
             if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
                 // clear_all(false): the log line comes before the save.
                 tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
-                crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET status = ?, before_avatar_id = avatar_id, avatar_id = 0, updated_at = ? WHERE id = ?")
-                    .bind(QS_FAILED)
-                    .bind(time::format(time::now()))
-                    .bind(q.id)
-                    .execute(pool)
-                    .await?.rows_affected(), "update")?;
+                // save_changes: only the columns whose loaded value changes.
+                let mut sets: Vec<&str> = Vec::new();
+                let mut vals: Vec<Option<i64>> = Vec::new();
+                if q.status != Some(QS_FAILED) {
+                    sets.push("status = ?");
+                    vals.push(Some(QS_FAILED));
+                }
+                if q.before_avatar_id != q.avatar_id {
+                    sets.push("before_avatar_id = ?");
+                    vals.push(q.avatar_id);
+                }
+                if q.avatar_id != Some(0) {
+                    sets.push("avatar_id = ?");
+                    vals.push(Some(0));
+                }
+                if !sets.is_empty() {
+                    let sql = format!("UPDATE avatar_quest_inventories SET {}, updated_at = ? WHERE id = ?", sets.join(", "));
+                    let mut qq = sqlx::query(&sql);
+                    for v in vals {
+                        qq = qq.bind(v);
+                    }
+                    crate::db::require_one(qq.bind(time::format(time::now())).bind(q.id).execute(pool).await?.rows_affected(), "update")?;
+                }
                 self.quests.remove(i - 1);
                 self.quest_clear_log(pool, &q).await?;
             }
@@ -634,7 +653,7 @@ impl AvatarState {
     async fn parts(&mut self, pool: &SqlitePool) -> sqlx::Result<&mut Vec<PartInv>> {
         if self.parts.is_none() {
             self.parts = Some(
-                sqlx::query_as("SELECT id, avatar_id, avatar_part_id, used, end_at FROM part_inventories WHERE avatar_id = ? ORDER BY id")
+                sqlx::query_as("SELECT id, avatar_id, avatar_part_id, used, end_at, before_avatar_id FROM part_inventories WHERE avatar_id = ? ORDER BY id")
                     .bind(self.id())
                     .fetch_all(pool)
                     .await?,
@@ -650,7 +669,8 @@ impl AvatarState {
         if time::now() <= end {
             return Ok(false);
         }
-        if p.equiped() {
+        let equiped = p.equiped();
+        if equiped {
             p.used = Some(p.used.unwrap_or(0) ^ APS_USED);
             // `self.avatar_part.detach`
             let r: Option<(Option<i64>, Option<i64>)> =
@@ -664,30 +684,59 @@ impl AvatarState {
             let pt = crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) as i64;
             self.detach_effect(pool, pt, pw.unwrap_or(0)).await?;
         }
-        let before = p.avatar_id;
+        // vanish_part's save_changes writes the columns that changed in memory.
+        let mut sets: Vec<&str> = Vec::new();
+        let mut vals: Vec<Option<i64>> = Vec::new();
+        if equiped {
+            sets.push("used = ?");
+            vals.push(p.used);
+        }
+        if p.before_avatar_id != p.avatar_id {
+            sets.push("before_avatar_id = ?");
+            vals.push(p.avatar_id);
+            p.before_avatar_id = p.avatar_id;
+        }
+        if p.avatar_id != Some(0) {
+            sets.push("avatar_id = ?");
+            vals.push(Some(0));
+        }
         p.avatar_id = Some(0);
-        crate::db::require_one(sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
-            .bind(p.used)
-            .bind(before)
-            .bind(time::format(time::now()))
-            .bind(p.id)
-            .execute(pool)
-            .await?.rows_affected(), "update")?;
+        if !sets.is_empty() {
+            let sql = format!("UPDATE part_inventories SET {}, updated_at = ? WHERE id = ?", sets.join(", "));
+            let mut q = sqlx::query(&sql);
+            for v in vals {
+                q = q.bind(v);
+            }
+            crate::db::require_one(q.bind(time::format(time::now())).bind(p.id).execute(pool).await?.rows_affected(), "update")?;
+        }
         Ok(true)
     }
 
     /// `AvatarPart#detach(avatar)`: the `PART_EFFECTS` method with `attached = false`.
     async fn detach_effect(&mut self, pool: &SqlitePool, power_type: i64, v: i64) -> anyhow::Result<()> {
         let id = self.id();
-        let (col, val) = match power_type {
+        // (column, the raw `+=` value, the value after the clamps)
+        let (col, raw, val) = match power_type {
             PE_SHORTEN_RECOVERY_TIME => {
-                let x = (self.row.recovery_interval.unwrap_or(0) + v * 60).min(AVATAR_RECOVERY_SEC).max(60);
-                ("recovery_interval", x)
+                let raw = self.row.recovery_interval.unwrap_or(0) + v * 60;
+                ("recovery_interval", raw, raw.min(AVATAR_RECOVERY_SEC).max(60))
             }
-            PE_INCREASE_QUEST_INVENTORY_MAX => ("quest_inventory_max", self.row.quest_inventory_max.unwrap_or(0) - v),
-            PE_MULTIPLY_EXP_POW => ("exp_pow", self.row.exp_pow.unwrap_or(0) - v),
-            PE_MULTIPLY_GEM_POW => ("gem_pow", self.row.gem_pow.unwrap_or(0) - v),
-            PE_SHORTEN_QUEST_FIND_TIME => ("quest_find_pow", (self.row.quest_find_pow.unwrap_or(0) + v).min(100)),
+            PE_INCREASE_QUEST_INVENTORY_MAX => {
+                let x = self.row.quest_inventory_max.unwrap_or(0) - v;
+                ("quest_inventory_max", x, x)
+            }
+            PE_MULTIPLY_EXP_POW => {
+                let x = self.row.exp_pow.unwrap_or(0) - v;
+                ("exp_pow", x, x)
+            }
+            PE_MULTIPLY_GEM_POW => {
+                let x = self.row.gem_pow.unwrap_or(0) - v;
+                ("gem_pow", x, x)
+            }
+            PE_SHORTEN_QUEST_FIND_TIME => {
+                let raw = self.row.quest_find_pow.unwrap_or(0) + v;
+                ("quest_find_pow", raw, raw.min(100))
+            }
             _ => return Ok(()),
         };
         let slot = match col {
@@ -697,7 +746,9 @@ impl AvatarState {
             "gem_pow" => &mut self.row.gem_pow,
             _ => &mut self.row.quest_find_pow,
         };
-        if *slot != Some(val) {
+        // Sequel marks the column on the `+=` when the raw value differs, and a clamp
+        // back to the old value leaves it marked: save_changes still writes it.
+        if *slot != Some(raw) || raw != val {
             *slot = Some(val);
             crate::db::avatar_validate(pool, id, self.row.name.as_deref()).await?;
             crate::db::require_one(sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
@@ -800,30 +851,33 @@ impl AvatarState {
             }
         }
         let r = &mut self.row;
-        let changed = r.recovery_interval != Some(recovery)
-            || r.quest_inventory_max != Some(quest_max)
-            || r.exp_pow != Some(exp_pow)
-            || r.gem_pow != Some(gem_pow)
-            || r.quest_find_pow != Some(find_pow);
-        r.recovery_interval = Some(recovery);
-        r.quest_inventory_max = Some(quest_max);
-        r.exp_pow = Some(exp_pow);
-        r.gem_pow = Some(gem_pow);
-        r.quest_find_pow = Some(find_pow);
-        if changed {
+        // save_changes writes only the columns whose value changed.
+        let mut sets: Vec<&str> = Vec::new();
+        let mut vals: Vec<i64> = Vec::new();
+        for (col, slot, v) in [
+            ("recovery_interval", &mut r.recovery_interval, recovery),
+            ("quest_inventory_max", &mut r.quest_inventory_max, quest_max),
+            ("exp_pow", &mut r.exp_pow, exp_pow),
+            ("gem_pow", &mut r.gem_pow, gem_pow),
+            ("quest_find_pow", &mut r.quest_find_pow, find_pow),
+        ] {
+            if *slot != Some(v) {
+                *slot = Some(v);
+                sets.push(col);
+                vals.push(v);
+            }
+        }
+        if !sets.is_empty() {
             crate::db::avatar_validate(pool, r.id, r.name.as_deref()).await?;
-            crate::db::require_one(sqlx::query(
-                "UPDATE avatars SET recovery_interval = ?, quest_inventory_max = ?, exp_pow = ?, gem_pow = ?, quest_find_pow = ?, updated_at = ? WHERE id = ?",
-            )
-            .bind(recovery)
-            .bind(quest_max)
-            .bind(exp_pow)
-            .bind(gem_pow)
-            .bind(find_pow)
-            .bind(time::format(time::now()))
-            .bind(r.id)
-            .execute(pool)
-            .await?.rows_affected(), "update")?;
+            let sql = format!(
+                "UPDATE avatars SET {}, updated_at = ? WHERE id = ?",
+                sets.iter().map(|c| format!("{c} = ?")).collect::<Vec<_>>().join(", ")
+            );
+            let mut q = sqlx::query(&sql);
+            for v in vals {
+                q = q.bind(v);
+            }
+            crate::db::require_one(q.bind(time::format(time::now())).bind(r.id).execute(pool).await?.rows_affected(), "update")?;
         }
         Ok(())
     }
