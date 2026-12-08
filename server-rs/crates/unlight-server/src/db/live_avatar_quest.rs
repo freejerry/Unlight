@@ -1130,11 +1130,14 @@ impl LiveAvatar {
         let cost = match self.quest_treasure_cost {
             Some(cost) => cost,
             None => {
-                let row = Self::refreshed_row(&self.pool, self.id()).await?;
+                // Before this object's first refresh `player.current_avatar` is
+                // this object (its cached column and deck list); after it, the
+                // newly loaded Player's own Avatar object.
+                let cur = if self.unrefreshed { self.row.current_deck } else { Self::refreshed_row(&self.pool, self.id()).await?.current_deck };
                 // `chara_card_decks[avatar.current_deck]`: a nil index raises.
-                let Some(cur) = row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
-                // `player.current_avatar` is another Avatar object: its own deck list.
-                let Some((deck, _)) = self.deck_at_fresh(cur).await? else {
+                let Some(cur) = cur else { anyhow::bail!("no implicit conversion from nil to integer") };
+                let at = if self.unrefreshed { self.deck_at(cur).await? } else { self.deck_at_fresh(cur).await? };
+                let Some((deck, _)) = at else {
                     anyhow::bail!("undefined method `current_cost' for nil:NilClass");
                 };
                 let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;

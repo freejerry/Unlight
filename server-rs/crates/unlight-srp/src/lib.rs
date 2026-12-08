@@ -88,6 +88,35 @@ pub fn hex2array(h: impl AsRef<[u8]>) -> Vec<u8> {
         .collect()
 }
 
+/// `SRP#hex2array` on a UTF-8 String: `length` and `[i, 2]` count characters
+/// (a byte that does not start a valid character is one character).
+pub fn hex2array_utf8(b: &[u8]) -> Vec<u8> {
+    let mut chars: Vec<&[u8]> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let want = match b[i] {
+            0x00..=0x7f => 1,
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf7 => 4,
+            _ => 1,
+        };
+        let n = if i + want <= b.len() && std::str::from_utf8(&b[i..i + want]).is_ok() { want } else { 1 };
+        chars.push(&b[i..i + n]);
+        i += n;
+    }
+    (0..chars.len())
+        .step_by(2)
+        .map(|k| {
+            let mut pair = chars[k].to_vec();
+            if let Some(c) = chars.get(k + 1) {
+                pair.extend_from_slice(c);
+            }
+            hex2array(&pair).first().copied().unwrap_or(0)
+        })
+        .collect()
+}
+
 /// `SRP#array2hex`.
 pub fn array2hex(a: &[u8]) -> String {
     hex::encode(a)
@@ -232,6 +261,24 @@ impl Srp {
         h.extend_from_slice(c_pub.as_ref());
         h.extend_from_slice((s_pub.to_string() + strong_key).as_bytes());
         sha1_hash_hex(h)
+    }
+
+    /// `get_matcher` with the stored salt's bytes (a UTF-8 String in Ruby):
+    /// a non-ASCII salt makes the string UTF-8, so `hex2array` counts
+    /// characters; with a non-ASCII (binary) client key as well, `+` raises.
+    pub fn matcher_salt(&self, c_pub: impl AsRef<[u8]>, s_pub: &str, username: &[u8], salt: &[u8], strong_key: &str) -> Result<String, String> {
+        let c = c_pub.as_ref();
+        if salt.is_ascii() {
+            return Ok(self.matcher(c, s_pub, username, std::str::from_utf8(salt).unwrap(), strong_key));
+        }
+        if !c.is_ascii() {
+            return Err("incompatible character encodings: UTF-8 and ASCII-8BIT".into());
+        }
+        let mut h = (array2hex(&self.m) + &sha1_hex(username)).into_bytes();
+        h.extend_from_slice(salt);
+        h.extend_from_slice(c);
+        h.extend_from_slice((s_pub.to_string() + strong_key).as_bytes());
+        Ok(hex::encode(Sha1::digest(hex2array_utf8(&h))))
     }
 
     /// `get_cert`.

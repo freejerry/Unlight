@@ -108,9 +108,10 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     {
         m.action_cards.insert(id, AcRow { id, u_type: n(ut), u_value: n(uv), b_type: n(bt), b_value: n(bv), event_no: n(ev) });
     }
+    // The filler pool is `EventCard.filter(:filler => true)`: SQL `filler = 1`, not the read conversion.
     type E = (i64, Option<i64>, Option<i64>, Option<bool>);
     for (id, ev, max, filler) in
-        sqlx::query_as::<_, E>(&format!("SELECT id, event_no, max_in_deck, {} FROM event_cards ORDER BY id", crate::db::sequel_bool("filler")))
+        sqlx::query_as::<_, E>("SELECT id, event_no, max_in_deck, (filler = 1) AS filler FROM event_cards ORDER BY id")
             .fetch_all(pool)
             .await?
     {
@@ -862,11 +863,14 @@ async fn cpu_deck_inventories(pool: &SqlitePool, deck: i64) -> anyhow::Result<Ve
 /// `cards` on a kept `@@CPU_DECK` object: its refresh clears the
 /// association cache and `cards` loads `card_inventories` again, so later
 /// `card_inventories.length` tests and boss names read these rows.
+/// Once a kept object's rows are empty, `get_cpu_deck` hands out a new object
+/// found by name, whose refresh leaves the kept (empty) one as it is.
 pub(crate) async fn cpu_deck_cards_reload(pool: &SqlitePool, deck: i64) -> anyhow::Result<()> {
-    let kept = CPU_DECK.lock().unwrap().values().any(|e| e.deck == deck);
+    let live = |e: &CpuDeckEntry| e.deck == deck && e.invs.as_ref().is_none_or(|v| !v.is_empty());
+    let kept = CPU_DECK.lock().unwrap().values().any(live);
     if kept {
         let v = cpu_deck_inventories(pool, deck).await?;
-        for e in CPU_DECK.lock().unwrap().values_mut().filter(|e| e.deck == deck) {
+        for e in CPU_DECK.lock().unwrap().values_mut().filter(|e| live(e)) {
             e.invs = Some(v.clone());
         }
     }

@@ -1263,8 +1263,16 @@ impl MatchServer {
             anyhow::bail!("undefined method `current_avatar' for nil:NilClass");
         }
         let rule = st.c(pid).unwrap().match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
-        // `RADDER_DUEL_AP[nil]`
-        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
+        // `RADDER_DUEL_AP[nil]` raises after the deck checks.
+        let Some(rule) = rule else {
+            let aid = self.conn_avatar(Self::me(st, pid)).await?;
+            if let Some(e) = self.deck_error(st, pid, aid).await? {
+                out.to(pid, send::sc_error_no(e));
+                Self::set_match(st, pid, None);
+                return Ok(false);
+            }
+            anyhow::bail!("no implicit conversion from nil to integer")
+        };
         if !self.join_checks(st, out, pid, ap_of(&RADDER_DUEL_AP, rule), rule).await? {
             return Ok(false);
         }

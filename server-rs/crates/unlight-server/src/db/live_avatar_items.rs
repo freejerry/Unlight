@@ -136,7 +136,11 @@ fn buy_article(
             ok = mul(3 + i)? <= coins[i].len() as i128;
         }
         if ok {
-            let c: [i64; 6] = std::array::from_fn(|i| a[3 + i].unwrap_or(0) * amount);
+            // A Bignum coin count: a negative one spends nothing (`n.times`), a positive one
+            // passed the count check, so it fits.
+            let c: [i64; 6] = std::array::from_fn(|i| {
+                (a[3 + i].unwrap_or(0) as i128 * amount as i128).clamp(i64::MIN as i128, i64::MAX as i128) as i64
+            });
             let left = gems as i128 - a[2].unwrap_or(0) as i128 * amount as i128;
             let left = i64::try_from(left).map_err(|_| anyhow::anyhow!("bignum too big to convert into `long long'"))?;
             ret = Some((left, c));

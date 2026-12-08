@@ -191,6 +191,9 @@ pub struct LiveAvatar {
     pub(crate) decks: Option<Vec<DeckRow>>,
     /// Deck cost of the associated Player's current avatar for quest treasures.
     pub(crate) quest_treasure_cost: Option<i64>,
+    /// No `refresh` since this object was loaded: `player.current_avatar`
+    /// (Sequel's reciprocal of the login's `@player.avatars[0]`) is this object.
+    pub(crate) unrefreshed: bool,
     /// `avatar_notice` (`Some(None)`: loaded, no row).
     pub(crate) notice: Option<Option<(i64, String)>>,
     /// `profound_inventories` (cached until `refresh`).
@@ -253,6 +256,7 @@ impl LiveAvatar {
             row,
             decks: None,
             quest_treasure_cost: None,
+            unrefreshed: true,
             notice: None,
             prf_invs: None,
             scenario_invs: None,
@@ -291,6 +295,7 @@ impl LiveAvatar {
         self.row = r;
         self.decks = None;
         self.quest_treasure_cost = None;
+        self.unrefreshed = false;
         self.notice = None;
         self.prf_invs = None;
         self.scenario_invs = None;
@@ -333,6 +338,7 @@ impl LiveAvatar {
                     self.row = *r;
                     self.decks = None;
                     self.quest_treasure_cost = None;
+                    self.unrefreshed = false;
                     self.notice = None;
                     self.prf_invs = None;
                     self.scenario_invs = None;

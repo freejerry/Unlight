@@ -1126,6 +1126,8 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             rec(w, "duel_det_battle_point_phase_handler", vec![J::Array(vec![ji(DUEL_MSGDLG_BTL_POINT), jn(p)]), tj]);
         }
         H::BattleResult => {
+            // The watch name's gsub runs first, whatever the result (it can raise).
+            let wn = watch_name(w, w.duel.initi[0]);
             let initi = w.duel.initi[0] == no;
             if at(&ret, 0).arr().is_empty() {
                 ctrl(w).message(DUEL_MSGDLG_BTL_RESULT, &[msg_name(initi)]);
@@ -1134,7 +1136,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let c_ = to_s(w, at(&ret, 1));
             ctrl(w).send("sc_duel_battle_result_phase", vec![b(initi), s(a.clone()), s(c_.clone())]);
             let aud = if at(&ret, 0).arr().is_empty() {
-                J::Array(vec![ji(DUEL_MSGDLG_BTL_RESULT), watch_name(w, w.duel.initi[0])])
+                J::Array(vec![ji(DUEL_MSGDLG_BTL_RESULT), wn])
             } else {
                 J::Null
             };
@@ -1379,10 +1381,10 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 TRAP_INSC => DUEL_MSGDLG_TRAP_INSC,
                 _ => DUEL_MSGDLG_TRAP,
             };
-            let c = ctrl(w);
-            c.message(m, &[msg_name(pl)]);
-            c.send("sc_entrant_trap_action_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
+            ctrl(w).message(m, &[msg_name(pl)]);
+            // The watch name's gsub runs before the event goes out (it can raise).
             let aud = J::Array(vec![ji(m), watch_name(w, side(pl))]);
+            ctrl(w).send("sc_entrant_trap_action_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
             let r = jv(w, &ret);
             rec(w, if pl { "plEntrant_trap_action_event_handler" } else { "foeEntrant_trap_action_event_handler" }, vec![aud, r]);
         }
