@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--after-say-wait", type=float, default=12, help="Seconds waited for the duel before --after-say")
     parser.add_argument("--solved", type=int, default=0, help="This many granted vortices are already defeated by the account")
     parser.add_argument("--notices", default="", help="TYPE:BODY|... notices written for the account, %%1 for the first granted vortex")
+    parser.add_argument("--defeat-at", default="", help="AFTER_FRAME:NAME:DAMAGE: before that after-frame another "
+                        "avatar lands the killing hit and the vortex is finished (Profound#finish)")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the clicks (NAME 0 repairs)")
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--close-in", type=int, help="The granted vortices close this many seconds after the grant")
@@ -107,6 +109,9 @@ def main():
             flash.keyboard.type(comment, delay=60)
             flash.keyboard.press("Enter")
         for index in range(args.after_frames):
+            if args.defeat_at and index == int(args.defeat_at.split(":", 1)[0]):
+                print("defeat", capture_raid.late_damage(server, name, args.defeat_at.split(":", 1)[1], defeat=True),
+                      flush=True)
             flash.wait_for_timeout(int(args.after_interval * 1000))
             flash.screenshot(path=str(args.out / f"after-{index:03d}.png"))
             print(round(time.monotonic(), 1), "after", index, flush=True)

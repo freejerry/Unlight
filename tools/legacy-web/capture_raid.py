@@ -40,12 +40,14 @@ def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", othe
     return result.stdout.strip().splitlines()[-1]
 
 
-def late_damage(server, name, hits):
-    """Other avatars hit every vortex of the logged-in account (raid-damage-fixture.rb)."""
+def late_damage(server, name, hits, defeat=False):
+    """Other avatars hit every vortex of the logged-in account (raid-damage-fixture.rb); `defeat` finishes the vortex
+    as a killing hit by another player does."""
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-damage-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, hits],
-        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
+        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC",
+                         **({"RAID_DEFEAT": "1"} if defeat else {})},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -119,6 +121,8 @@ def main():
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
     parser.add_argument("--duel-shots", type=int, default=0, help="After the steps, save this many stage frames")
+    parser.add_argument("--defeat-at", default="", help="DUEL_SHOT:NAME:DAMAGE: before that duel frame another avatar "
+                        "lands the killing hit and the vortex is finished (Profound#finish)")
     parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
     parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the steps")
     parser.add_argument("--duel-say", action="append", default=[], help="Comment typed into the boss duel's chat input before the duel frames")
@@ -269,6 +273,8 @@ def main():
             box.fill(comment)
             box.press("Enter")
         for index in range(args.duel_shots):
+            if args.defeat_at and index == int(args.defeat_at.split(":", 1)[0]):
+                print("defeat", late_damage(server, name, args.defeat_at.split(":", 1)[1], defeat=True), flush=True)
             page.wait_for_timeout(int(args.duel_interval * 1000))
             stage.screenshot(path=str(args.out / f"duel-{index:03d}.png"))
             battle = page.locator("#quest-map-battle")
