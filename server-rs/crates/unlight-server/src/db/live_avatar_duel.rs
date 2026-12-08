@@ -42,14 +42,15 @@ impl LiveAvatar {
         Box::pin(async move {
             // `self.exp >= LEVEL_EXP_TABLE[self.level]`: the argument is evaluated first.
             let Some(level) = self.row.level else { anyhow::bail!("no implicit conversion from nil to integer") };
-            let need = LEVEL_EXP_TABLE.get(level as usize).copied();
+            // A negative index counts from the end.
+            let need = crate::db::live_avatar::ruby_index(LEVEL_EXP_TABLE.len(), level).map(|i| LEVEL_EXP_TABLE[i]);
             let exp = nm(self.row.exp, ">=")?;
             let Some(need) = need else {
                 anyhow::bail!("comparison of Integer with nil failed (LEVEL_EXP_TABLE[{level}])")
             };
             if exp >= need {
-                let bonus = *LEVEL_ENG_BOUNUS
-                    .get(level as usize)
+                let bonus = crate::db::live_avatar::ruby_index(LEVEL_ENG_BOUNUS.len(), level)
+                    .map(|i| LEVEL_ENG_BOUNUS[i])
                     .ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer (LEVEL_ENG_BOUNUS[{level}])"))?;
                 let mut cols = Vec::new();
                 let em = nm(self.row.energy_max, "+")? + bonus;

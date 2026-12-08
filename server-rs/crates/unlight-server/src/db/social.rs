@@ -354,13 +354,13 @@ const MAX_BLOCK_NUM: i64 = 10;
 
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
 /// `b` nil (a nil field) filters `IS NULL` like Sequel.
-pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st: Option<i64>) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+pub(crate) async fn existing_links(pool: &SqlitePool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
     Ok(existing_links_dir(pool, a, b, st).await?.0)
 }
 
 /// `existing_links` and whether they were found the other way round
 /// (relating `b`, related `a`).
-async fn existing_links_dir(pool: &SqlitePool, a: i64, b: Option<i64>, st: Option<i64>) -> sqlx::Result<(Vec<(i64, Option<i64>)>, bool)> {
+async fn existing_links_dir(pool: &SqlitePool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> sqlx::Result<(Vec<(i64, Option<i64>)>, bool)> {
     let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type IS ? ORDER BY id";
     let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {
@@ -456,7 +456,7 @@ pub async fn create_friend_link(
     if o_num <= link_num(pool, other, st).await? {
         return Ok(ERROR_FRIEND_OTHER_MAX);
     }
-    if Some(me) == other || !existing_links(pool, me, other, st).await?.is_empty() {
+    if Some(me) == other || !existing_links(pool, Some(me), other, st).await?.is_empty() {
         return Ok(ERROR_FRIEND_APPLY);
     }
     insert_link(pool, me, other, None, st).await?;
@@ -469,7 +469,7 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>,
     if Some(me) == other {
         return Ok(false);
     }
-    let (links, reversed) = existing_links_dir(pool, me, other, st).await?;
+    let (links, reversed) = existing_links_dir(pool, Some(me), other, st).await?;
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
             sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
@@ -491,7 +491,7 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
     if Some(me) == other {
         return Ok(false);
     }
-    let links = existing_links(pool, me, other, st).await?;
+    let links = existing_links(pool, Some(me), other, st).await?;
     for (id, _) in &links {
         sqlx::query("DELETE FROM friend_links WHERE id = ?").bind(id).execute(pool).await?;
     }

@@ -1732,6 +1732,11 @@ impl Service for MatchServer {
             }
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
+                // A connection closed by its own read is unbound in the same
+                // reactor turn: `check_connection_sec` never reaches it.
+                if ctx.is_closing() {
+                    return Ok(());
+                }
                 // From a timer: EventMachine still writes what was sent before the close.
                 ctx.deliver_on_close();
                 ctx.send(send::sc_keep_alive());

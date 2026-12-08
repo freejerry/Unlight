@@ -423,12 +423,7 @@ impl LiveAvatar {
         };
         // boss_deck.card_inventories
         let boss_name: Vec<(Option<i64>,)> = match boss_deck {
-            Some(d) => {
-                sqlx::query_as("SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
-                .bind(d)
-                .fetch_all(&pool)
-                .await?
-            }
+            Some(d) => crate::db::duel_load::cpu_deck_card_inventories(&pool, d).await?.into_iter().map(|(_, c)| (c,)).collect(),
             None => Vec::new(),
         };
         let Some(boss_deck) = boss_deck.filter(|_| !boss_name.is_empty()) else {

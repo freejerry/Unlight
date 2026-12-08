@@ -54,11 +54,82 @@ impl Lit {
         })
     }
 
+    /// The class name in a coercion message (`nil`, `true` and `false` by value).
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Lit::Nil => "nil",
+            Lit::Bool(true) => "true",
+            Lit::Bool(false) => "false",
+            Lit::Int(_) => "Integer",
+            Lit::Str(_) => "String",
+            Lit::Sym(_) => "Symbol",
+            Lit::Arr(_) => "Array",
+        }
+    }
+
+    /// `inspect:Class` of a NoMethodError message.
+    pub fn inspect_class(&self) -> String {
+        let class = match self {
+            Lit::Nil => "NilClass",
+            Lit::Bool(true) => "TrueClass",
+            Lit::Bool(false) => "FalseClass",
+            other => other.type_name(),
+        };
+        format!("{}:{class}", self.inspect())
+    }
+
+    /// Sequel's typecast for an integer column: `Integer(v)`, or the raw
+    /// value when that fails (raise_on_typecast_failure is off); true is
+    /// written as 1.
+    pub fn typecast_int(&self) -> IntBind {
+        match self {
+            Lit::Nil => IntBind::Null,
+            Lit::Int(i) => IntBind::Int(*i),
+            Lit::Bool(b) => IntBind::Int(*b as i64),
+            Lit::Str(s) => crate::scripts::ruby_integer(s).map_or_else(|| IntBind::Text(s.clone()), IntBind::Int),
+            other => IntBind::Text(other.to_s()),
+        }
+    }
+
+    /// Sequel's SQL literal of a scalar (a String stays text for SQLite).
+    pub fn sql_literal(&self) -> IntBind {
+        match self {
+            Lit::Nil => IntBind::Null,
+            Lit::Int(i) => IntBind::Int(*i),
+            Lit::Bool(b) => IntBind::Int(*b as i64),
+            Lit::Str(s) | Lit::Sym(s) => IntBind::Text(s.clone()),
+            Lit::Arr(_) => IntBind::Text(self.to_s()),
+        }
+    }
+
     /// The pieces `Array#join` makes of this element (nested arrays are joined in).
     fn join_into(&self, out: &mut Vec<String>) {
         match self {
+            // An empty nested Array still makes an (empty) element: `[[],"a"].join(",")` is ",a".
+            Lit::Arr(a) if a.is_empty() => out.push(String::new()),
             Lit::Arr(a) => a.iter().for_each(|x| x.join_into(out)),
             other => out.push(other.to_s()),
+        }
+    }
+}
+
+/// A value bound in place of `?`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum IntBind {
+    Null,
+    Int(i64),
+    Text(String),
+}
+
+impl IntBind {
+    pub fn bind<'q>(
+        self,
+        q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+        match self {
+            IntBind::Null => q.bind(None::<i64>),
+            IntBind::Int(i) => q.bind(i),
+            IntBind::Text(t) => q.bind(t),
         }
     }
 }
@@ -182,8 +253,12 @@ impl Parser<'_> {
                 while self.s.get(self.i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
                     self.i += 1;
                 }
-                if st == self.i {
+                // `:1a` is a SyntaxError; `:a?` and `:a!` are Symbols.
+                if st == self.i || self.s[st].is_ascii_digit() {
                     return self.fail();
+                }
+                if matches!(self.s.get(self.i), Some(b'?' | b'!')) && self.s.get(self.i + 1) != Some(&b'=') {
+                    self.i += 1;
                 }
                 Ok(Lit::Sym(String::from_utf8_lossy(&self.s[st..self.i]).into_owned()))
             }
@@ -238,7 +313,7 @@ impl Parser<'_> {
                 // `1_`, `1__0`, `0x`, `09` and a float or rational are not integers here.
                 let next_alnum = self.s.get(self.i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
                 let float = self.s.get(self.i) == Some(&b'.') && self.s.get(self.i + 1).is_some_and(|c| c.is_ascii_digit());
-                if last_us || next_alnum || float || (digits == 0 && radix != 8) {
+                if last_us || next_alnum || float || (digits == 0 && skip != 1) {
                     return self.fail();
                 }
                 Ok(Lit::Int(if neg { -v } else { v }))
@@ -260,9 +335,18 @@ impl Parser<'_> {
 
 /// `eval(src)` of one literal.
 fn eval(src: &str) -> anyhow::Result<Lit> {
+    // An empty program (blanks, or only a comment) evaluates to nil.
+    let t = src.trim_start_matches([' ', '\t', '\x0b', '\x0c', '\r', '\n']);
+    if t.is_empty() || t.starts_with('#') {
+        return Ok(Lit::Nil);
+    }
     let mut p = Parser { s: src.as_bytes(), i: 0 };
     let v = p.value()?;
     p.ws();
+    // A trailing comment runs to the end of the (single-line) program.
+    if p.s.get(p.i) == Some(&b'#') {
+        p.i = p.s.len();
+    }
     if p.i != p.s.len() {
         return p.fail();
     }
@@ -493,14 +577,9 @@ impl LiveAvatar {
         if !(2..=4).contains(&args.len()) {
             anyhow::bail!("wrong number of arguments (given {}, expected 2..4)", args.len());
         }
-        let Lit::Int(genr) = args[0] else { return Ok(()) };
-        let int = |l: Option<&Lit>, default: i64| match l {
-            None => Ok(default),
-            Some(Lit::Int(v)) => Ok(*v),
-            Some(other) => Err(anyhow::anyhow!("scenario script: unsupported GiveItem argument {}", other.inspect())),
-        };
-        let (id, num, sct) = (int(args.get(1), 0)?, int(args.get(2), 1)?, int(args.get(3), 0)?);
-        self.ach_live().get_treasures(genr, id, Some(sct), num, true).await?;
+        let num = args.get(2).cloned().unwrap_or(Lit::Int(1));
+        let sct = args.get(3).cloned().unwrap_or(Lit::Int(0));
+        self.ach_live().get_treasures_lit(&args[0], &args[1], &sct, &num).await?;
         Ok(())
     }
 }
@@ -567,5 +646,26 @@ mod literal_tests {
         assert_eq!(set[2].index(0).unwrap(), Lit::Int(1));
         assert_eq!(set[2].index(1).unwrap(), Lit::Int(0));
         assert!(Lit::Nil.index(0).is_err());
+        // Empty programs are nil; `0o` and `:1a` are SyntaxErrors.
+        for blank in ["", "  ", "# note"] {
+            assert_eq!(eval(blank).unwrap(), Lit::Nil, "{blank:?}");
+        }
+        assert_eq!(eval("5 # five").unwrap(), Lit::Int(5));
+        for bad in ["0o", "0O", ":1a"] {
+            assert!(eval(bad).is_err(), "{bad}");
+        }
+        assert_eq!(eval(":a?").unwrap(), Lit::Sym("a?".into()));
+        // `[[],"a"].join(",")` is ",a"; `[1,[[],2]].join(",")` is "1,,2".
+        let join = |s: &str| {
+            let mut out = Vec::new();
+            eval(s).unwrap().join_into(&mut out);
+            out.join(",")
+        };
+        assert_eq!(join(r#"[[],"a"]"#), ",a");
+        assert_eq!(join("[1,[[],2]]"), "1,,2");
+        assert_eq!(join("[[],[]]"), ",");
+        assert_eq!(Lit::Str("05".into()).typecast_int(), super::IntBind::Int(5));
+        assert_eq!(Lit::Str("5x".into()).typecast_int(), super::IntBind::Text("5x".into()));
+        assert_eq!(Lit::Bool(true).typecast_int(), super::IntBind::Int(1));
     }
 }

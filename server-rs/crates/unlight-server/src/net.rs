@@ -180,7 +180,7 @@ pub fn reactor_crash(service: &str, msg: &str) {
 /// Ruby's `rescue => e` around a command or a timer: a panic (an exception
 /// the duel engine raised) becomes the error the caller logs, and the
 /// connection goes on.
-async fn rescued<T>(fut: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
+pub(crate) async fn rescued<T>(fut: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
     use std::task::Poll;
     let mut fut = std::pin::pin!(fut);
     std::future::poll_fn(|cx| {
@@ -251,14 +251,6 @@ impl<C> ConnCtx<C> {
         }
         for _ in 0..16 {
             let Some(f) = self.backlog.pop_front() else { break };
-            let _ = self.out.send(f);
-        }
-    }
-
-    /// Everything queued goes out (the connection is going away on the server's side).
-    fn flush_all(&mut self) {
-        self.flush();
-        for f in self.backlog.drain(..) {
             let _ = self.out.send(f);
         }
     }
@@ -619,9 +611,72 @@ async fn exit_logouts<S: Service>(
                 break;
             }
         }
-        ctx.flush_all();
+        // The trap ends in `exit` (or a ThreadError): `~EventMachine_t` frees
+        // the descriptors with their pages, and nothing more is written.
+        ctx.pending.clear();
+        ctx.backlog.clear();
     }
 }
+
+/// `receive_data` of one chunk: the chunk is parsed (and decrypted) as a
+/// whole, then `do_command` runs every command, also after a handler closed
+/// the connection. `true` when an exception left `EM.run`.
+async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>, data: &[u8], errors: &mut u32) -> bool {
+    for cmd in data2command(data, &ctx.crypt) {
+        let Some(cmd) = cmd else {
+            // `cmd[0] > @func_list.size` on a nil command number raises
+            // outside do_command's rescue: the exception leaves EM.run.
+            reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
+            ctx.flush();
+            return true;
+        };
+        let count = service.command_count();
+        trace_command(service.name(), cmd.cmd, cmd.body.len());
+        crate::rule::rng::kernel_reseed();
+        if cmd.cmd as usize > count {
+            tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
+            if *errors > COMMAND_ERROR_MAX {
+                tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
+                service.logout(conn, ctx).await;
+                if crashed() {
+                    ctx.flush();
+                    return true;
+                }
+            } else {
+                *errors += 1;
+            }
+        } else if cmd.cmd == 0 && cmd.body.len() < 4 && service.name() != "AuthServer" {
+            // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
+            // finds nobody and the connection is closed.
+            tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
+            service.negotiation_nil(conn);
+            ctx.close();
+        } else if let Err(e) = rescued(service.handle(conn, ctx, cmd)).await {
+            if let Some(u) = e.downcast_ref::<Uncaught>() {
+                // A ScriptError (not a StandardError) passes do_command's rescue.
+                reactor_crash(service.name(), &u.0);
+                ctx.flush();
+                return true;
+            }
+            tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
+        }
+        service.after(conn, ctx).await;
+    }
+    false
+}
+
+/// An exception that is not a StandardError (a SyntaxError from `eval`):
+/// `rescue => e` does not catch it, so it leaves `EM.run`.
+#[derive(Debug)]
+pub struct Uncaught(pub String);
+
+impl std::fmt::Display for Uncaught {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Uncaught {}
 
 async fn run_conn<S: Service>(
     service: Arc<S>,
@@ -682,6 +737,7 @@ async fn run_conn<S: Service>(
                 Some(Ok(0)) | Some(Err(_)) => {
                     ctx.write_pages();
                     ctx.backlog.clear();
+                    ctx.closing = true;
                     break;
                 }
                 Some(Ok(n)) => {
@@ -696,7 +752,8 @@ async fn run_conn<S: Service>(
             }
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else { tokio::select! {
-            n = rd.read(&mut buf) => match n { Ok(0) | Err(_) => break, Ok(n) => Ev::Read(n) },
+            // The end of the stream schedules the close; the unbind follows in the same turn.
+            n = rd.read(&mut buf) => match n { Ok(0) | Err(_) => { ctx.closing = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
@@ -716,39 +773,8 @@ async fn run_conn<S: Service>(
                     // `receive_data`: the chunk is parsed (and decrypted) as a whole,
                     // then `do_command` runs every command, also after a handler
                     // closed the connection.
-                    for cmd in data2command(&buf[..n], &ctx.crypt) {
-                        let Some(cmd) = cmd else {
-                            // `cmd[0] > @func_list.size` on a nil command number raises
-                            // outside do_command's rescue: the exception leaves EM.run.
-                            reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
-                            ctx.flush();
-                            break 'conn;
-                        };
-                        let count = service.command_count();
-                        trace_command(service.name(), cmd.cmd, cmd.body.len());
-                        crate::rule::rng::kernel_reseed();
-                        if cmd.cmd as usize > count {
-                            tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
-                            if errors > COMMAND_ERROR_MAX {
-                                tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
-                                service.logout(&mut conn, &mut ctx).await;
-                                if crashed() {
-                                    ctx.flush();
-                                    break 'conn;
-                                }
-                            } else {
-                                errors += 1;
-                            }
-                        } else if cmd.cmd == 0 && cmd.body.len() < 4 && service.name() != "AuthServer" {
-                            // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
-                            // finds nobody and the connection is closed.
-                            tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
-                            service.negotiation_nil(&mut conn);
-                            ctx.close();
-                        } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
-                            tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
-                        }
-                        service.after(&mut conn, &mut ctx).await;
+                    if dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await {
+                        break 'conn;
                     }
                     // EventMachine writes what the chunk's commands sent once
                     // `receive_data` returns; a `close_connection` during the chunk
@@ -794,7 +820,25 @@ async fn run_conn<S: Service>(
         // EventMachine's next poll writes what a timer callback sent before its
         // close_connection; the descriptor is cleaned up (unbind) after that.
         if ctx.write_before_close {
-            ctx.flush_all();
+            // The poll after the timer's close: a readable socket is read
+            // first (up to 10 chunks, each dispatched; what they send is
+            // dropped), then up to 16 pages are written.
+            ctx.flush();
+            for _ in 0..10 {
+                let polled = {
+                    let mut fut = std::pin::pin!(rd.read(&mut buf));
+                    std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
+                };
+                let n = match polled {
+                    std::task::Poll::Ready(Ok(n)) if n > 0 => n,
+                    _ => break,
+                };
+                if dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await {
+                    break;
+                }
+                ctx.flush();
+            }
+            ctx.write_pages();
         }
         service.unbind(&mut conn, &mut ctx).await;
         service.after(&mut conn, &mut ctx).await;

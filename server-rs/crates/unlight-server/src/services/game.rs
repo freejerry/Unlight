@@ -145,6 +145,9 @@ struct DuelObj {
     result_applied: bool,
     /// Both entrants exited: `exit_game` dropped `@alpha`, `@beta` and `@entrants`.
     exited: bool,
+    /// A Watch cache write raised inside a handler: the engine's event context
+    /// stays `:active` and is never resumed, so the duel no longer moves.
+    frozen: bool,
 }
 
 /// A `MatchLog` object and the `@before_bp_a` / `_b` `start_match` keeps.
@@ -382,6 +385,7 @@ impl GameServer {
                 ticks::Kind::Duel => "DUEL",
             };
             let r = match kind {
+                _ if d.frozen => Ok(()),
                 ticks::Kind::Ai if d.w.ai.as_ref().is_some_and(|a| a.serial == k.serial) => d.w.ai_update_rescued(),
                 ticks::Kind::Duel if !d.w.duel.finished => d.w.duel_update_rescued(),
                 _ => Ok(()),
@@ -390,7 +394,10 @@ impl GameServer {
                 tracing::error!("GameServer: [{which}:] fatal error {e}");
                 raised = true;
             }
-            if let Err(e) = self.pump(&mut st, id).await {
+            // `rescue => e` around the whole update: an exception (a panic of
+            // the engine code the sends run) is logged, and the next firing
+            // walks every duel again.
+            if let Err(e) = crate::net::rescued(self.pump(&mut st, id)).await {
                 tracing::error!("GameServer: [{which}:] fatal error {e:#}");
                 raised = true;
             }
@@ -434,6 +441,46 @@ impl GameServer {
             if queued.iter().all(Vec::is_empty) {
                 return Ok(());
             }
+            let text = |v: &unlight_protocol::wire::Value| match v {
+                unlight_protocol::wire::Value::String(b) => crate::db::player::text(b),
+                _ => String::new(),
+            };
+            // `set_cache_act_command` runs inside each handler of the recording
+            // side, right after its packet: the first write that raises stops
+            // the engine there, so nothing either side would have got after it
+            // was generated.
+            let mut watch_err = None;
+            for s in 0..2 {
+                let Some(c) = handlers[s] else { continue };
+                let mut cut = None;
+                for (i, (name, vals)) in queued[s].iter().enumerate() {
+                    if *name == MSG_FINISH {
+                        break;
+                    }
+                    if *name != MSG_WATCH {
+                        continue;
+                    }
+                    let Some(watch) = st.sides.get_mut(&c).and_then(|x| x.watch.as_mut()) else { continue };
+                    let r = match serde_json::from_str::<serde_json::Value>(&text(&vals[1])) {
+                        Ok(args) => watch.set_cache_act_command(&self.pool, &text(&vals[0]), args).await,
+                        Err(e) => Err(e.into()),
+                    };
+                    if let Err(e) = r {
+                        let other = match vals.get(2) {
+                            Some(unlight_protocol::wire::Value::Int(n)) => *n as usize,
+                            _ => 0,
+                        };
+                        cut = Some((i, other));
+                        watch_err = Some(e);
+                        break;
+                    }
+                }
+                if let Some((i, other)) = cut {
+                    queued[s].truncate(i);
+                    queued[1 - s].truncate(other);
+                    break;
+                }
+            }
             let mut rest: [Vec<duel_ctrl::Msg>; 2] = [Vec::new(), Vec::new()];
             let mut finish = [false; 2];
             for s in 0..2 {
@@ -451,17 +498,8 @@ impl GameServer {
                                 side.reward = None;
                             }
                         }
-                        // `set_cache_act_command` (only while `@watch_duel` is set).
-                        MSG_WATCH => {
-                            if let Some(watch) = handlers[s].and_then(|c| st.sides.get_mut(&c)).and_then(|s| s.watch.as_mut()) {
-                                let text = |v: &unlight_protocol::wire::Value| match v {
-                                    unlight_protocol::wire::Value::String(b) => crate::db::player::text(b),
-                                    _ => String::new(),
-                                };
-                                let args: serde_json::Value = serde_json::from_str(&text(&vals[1]))?;
-                                watch.set_cache_act_command(&self.pool, &text(&vals[0]), args).await?;
-                            }
-                        }
+                        // `set_cache_act_command`: written before the sends above.
+                        MSG_WATCH => {}
                         _ => match encode_named(SEND_TABLE, name, &vals) {
                             Some(b) => {
                                 if let Some(c) = handlers[s] {
@@ -492,6 +530,18 @@ impl GameServer {
                         }
                     }
                 }
+            }
+            if let Some(e) = watch_err {
+                if let Some(d) = st.duels.get_mut(&id) {
+                    d.frozen = true;
+                    // What the engine ran after the raise was never generated.
+                    for s in 0..2 {
+                        if let Some(c) = duel_ctrl::ctrl_at(&mut d.w, s) {
+                            c.out.clear();
+                        }
+                    }
+                }
+                return Err(e);
             }
         }
     }
@@ -842,6 +892,7 @@ impl GameServer {
                         alive: true,
                         result_applied: false,
                         exited: false,
+                        frozen: false,
                     },
                 );
                 st.sides.get_mut(&me).unwrap().duel = Some(id);
@@ -897,7 +948,7 @@ impl GameServer {
                 let id = st.new_id();
                 st.duels.insert(
                     id,
-                    DuelObj { w, handlers: [None, None], avatars: [None, Some(opp)], get_bp: Some(0), alive: true, result_applied: false, exited: false },
+                    DuelObj { w, handlers: [None, None], avatars: [None, Some(opp)], get_bp: Some(0), alive: true, result_applied: false, exited: false, frozen: false },
                 );
                 st.sides.get_mut(&me).unwrap().duel = Some(id);
                 st.sides.get_mut(&opp).unwrap().duel = Some(id);
@@ -1493,6 +1544,11 @@ impl Service for GameServer {
             }
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
+                // A connection closed by its own read is unbound in the same
+                // reactor turn: `check_connection_sec` never reaches it.
+                if ctx.is_closing() {
+                    return Ok(());
+                }
                 // From a timer: EventMachine still writes what was sent before the close.
                 ctx.deliver_on_close();
                 let stale = {

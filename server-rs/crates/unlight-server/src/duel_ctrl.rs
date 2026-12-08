@@ -235,10 +235,14 @@ fn jnot(v: &V) -> J {
 }
 
 /// `set_cache_act_command(*args)` from handler `func`.
+/// The marker also carries how many messages the other side had queued:
+/// when the cache write raises, Ruby has generated nothing after it.
 fn rec(w: &mut World, func: &'static str, args: Vec<J>) {
+    let cs = ctrls(w);
+    let other = cs.c[1 - cs.cur].as_ref().map_or(0, |o| o.out.len());
     let c = ctrl(w);
     if c.watch {
-        c.send(MSG_WATCH, vec![s(func), s(J::Array(args).to_string())]);
+        c.send(MSG_WATCH, vec![s(func), s(J::Array(args).to_string()), Value::Int(other as u32)]);
     }
 }
 

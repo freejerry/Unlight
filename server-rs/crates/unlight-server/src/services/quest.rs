@@ -307,10 +307,7 @@ impl QuestServer {
                         anyhow::bail!("undefined method `card_inventories' for nil:NilClass")
                     };
                     // `ai_chara_card_deck.card_inventories.length>0`: raw rows, unfiltered.
-                    let inv_n: i64 = sqlx::query_scalar("SELECT count(*) FROM card_inventories WHERE chara_card_deck_id = ?")
-                        .bind(cpu_deck)
-                        .fetch_one(pool)
-                        .await?;
+                    let inv_n = duel_load::cpu_deck_card_inventories(pool, cpu_deck).await?.len();
                     if inv_n > 0 {
                         return Ok(Some(DuelStart { inv, quest, enemy, cpu_deck, deck_index: di, next }));
                     }
@@ -1174,7 +1171,7 @@ impl Service for QuestServer {
                         tracing::error!("QuestServer: [QUEST:] fatal error {e}");
                         raised = true;
                     }
-                    if let Err(e) = self.pump(conn, ctx).await {
+                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await {
                         tracing::error!("QuestServer: [QUEST:] fatal error {e:#}");
                         raised = true;
                     }
@@ -1191,7 +1188,7 @@ impl Service for QuestServer {
                         tracing::error!("QuestServer: [AI:] fatal error {e}");
                         raised = true;
                     }
-                    if let Err(e) = self.pump(conn, ctx).await {
+                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await {
                         tracing::error!("QuestServer: [AI:] fatal error {e:#}");
                         raised = true;
                     }

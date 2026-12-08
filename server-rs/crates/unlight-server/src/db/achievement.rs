@@ -21,6 +21,7 @@ use chrono::NaiveDateTime;
 use serde_json::Value;
 use sqlx::{FromRow, SqlitePool};
 
+use crate::db::scenario::{IntBind, Lit};
 use crate::time;
 
 pub const ACHIEVEMENT_STATE_START: i64 = 0;
@@ -2021,7 +2022,7 @@ impl Achievements {
     }
 
     /// `get_own_card(lv, num)`: cards of the duel deck's first chara at level `lv`.
-    async fn get_own_card(&mut self, lv: i64, num: i64) -> anyhow::Result<()> {
+    pub async fn get_own_card(&mut self, lv: &Lit, num: &Lit) -> anyhow::Result<()> {
         const RENAME_CHARACTORS: [i64; 1] = [9];
         let vid = self.get_own_vanguard_card_id().await?;
         let Some(van) = crate::db::avatar::chara_card(&self.pool, vid).await? else { return Ok(()) };
@@ -2045,19 +2046,44 @@ impl Achievements {
         } else {
             name
         };
-        let own: Option<(i64,)> = sqlx::query_as(
-            "SELECT id FROM chara_cards WHERE name IS ? AND level = ? AND rarity >= 1 AND rarity <= 5 AND charactor_id IS ? \
-             ORDER BY id LIMIT 1",
-        )
-        .bind(cname)
-        .bind(lv)
-        .bind(cid)
-        .fetch_optional(&self.pool)
-        .await?;
-        if let Some((own,)) = own {
-            if num == NIL_NUM {
-                anyhow::bail!("undefined method `times' for nil:NilClass");
+        // `[:level, lv]`: `level = lv`, `level IS NULL` for nil, `level IN (...)` for an Array.
+        let mut binds: Vec<IntBind> = Vec::new();
+        let level = match lv {
+            Lit::Nil => "level IS NULL".to_string(),
+            Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
+            Lit::Arr(a) if a.is_empty() => "(1 = 0)".to_string(),
+            Lit::Arr(a) => {
+                for e in a {
+                    match e {
+                        Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
+                        Lit::Arr(_) => anyhow::bail!("SQLite3::SQLException: row value misused"),
+                        other => binds.push(other.sql_literal()),
+                    }
+                }
+                format!("level IN ({})", vec!["?"; a.len()].join(", "))
             }
+            other => {
+                binds.push(other.sql_literal());
+                "level = ?".to_string()
+            }
+        };
+        let sql = format!(
+            "SELECT id FROM chara_cards WHERE name IS ? AND {level} AND rarity >= 1 AND rarity <= 5 AND charactor_id IS ? ORDER BY id LIMIT 1"
+        );
+        let mut q = sqlx::query_as::<_, (i64,)>(&sql).bind(cname);
+        for b in binds {
+            q = match b {
+                IntBind::Int(i) => q.bind(i),
+                IntBind::Text(t) => q.bind(t),
+                IntBind::Null => q.bind(None::<i64>),
+            };
+        }
+        let own = q.bind(cid).fetch_optional(&self.pool).await?;
+        if let Some((own,)) = own {
+            let num = match num {
+                Lit::Int(n) => *n,
+                other => anyhow::bail!("undefined method `times' for {}", other.inspect_class()),
+            };
             for _ in 0..num {
                 self.get_chara_card(own).await?;
                 self.events.push(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)));
@@ -2105,7 +2131,7 @@ impl Achievements {
                 }
                 TG_GEM => self.set_gems(id).await?,
                 // `get_card_lv = id; get_own_card(get_card_lv, num)`
-                TG_OWN_CARD => self.get_own_card(id, num).await?,
+                TG_OWN_CARD => self.get_own_card(&Lit::Int(id), &if num == NIL_NUM { Lit::Nil } else { Lit::Int(num) }).await?,
                 _ => {}
             }
             Ok(ret)
@@ -2251,6 +2277,229 @@ impl Achievements {
         let inv = self.add_chara_card(card_id).await?;
         self.events.push(AchEvent::CharaCardGet(inv, card_id));
         Ok(Some(inv))
+    }
+
+    /// `Model[v]` for a scenario value: Sequel's fast primary-key SQL
+    /// `id = <literal v>`. nil looks nothing up, a String is compared by
+    /// SQLite (`'5'` finds row 5), true/false are 1/0, a one-element Array is
+    /// its parenthesized element, a Symbol is a column name.
+    async fn lit_pk(&self, table: &str, v: &Lit) -> anyhow::Result<Option<i64>> {
+        if matches!(v, Lit::Nil) {
+            return Ok(None);
+        }
+        let mut v = v;
+        while let Lit::Arr(a) = v {
+            match a.len() {
+                0 => anyhow::bail!("SQLite3::SQLException: near \")\": syntax error"),
+                1 => v = &a[0],
+                _ => anyhow::bail!("SQLite3::SQLException: row value misused"),
+            }
+        }
+        let id = match v {
+            Lit::Nil => return Ok(None),
+            Lit::Int(i) => *i,
+            Lit::Bool(b) => *b as i64,
+            Lit::Sym(s) => anyhow::bail!("SQLite3::SQLException: no such column: {s}"),
+            Lit::Str(s) => {
+                let r: Option<(i64,)> = sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ? LIMIT 1"))
+                    .bind(s.clone())
+                    .fetch_optional(&self.pool)
+                    .await?;
+                let Some((id,)) = r else { return Ok(None) };
+                id
+            }
+            Lit::Arr(_) => unreachable!(),
+        };
+        Ok(self.exists(table, id).await?.then_some(id))
+    }
+
+    /// `TypeError` of `[v].pack('N')` in the `sc_get_*` event for a non-Integer id.
+    fn pack_error(v: &Lit) -> anyhow::Error {
+        anyhow::anyhow!("no implicit conversion of {} into Integer", v.type_name())
+    }
+
+    /// `get_chara_card(card_id)` for a scenario value.
+    pub async fn get_chara_card_lit(&mut self, id: &Lit) -> anyhow::Result<()> {
+        if let Lit::Int(i) = id {
+            self.get_chara_card(*i).await?;
+            return Ok(());
+        }
+        let Some(real) = self.lit_pk("chara_cards", id).await? else { return Ok(()) };
+        let binder = self.binder_id().await?;
+        let (st_c, st_u) = crate::time::save_stamps();
+        id.typecast_int()
+            .bind(sqlx::query(
+                "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
+            )
+            .bind(binder))
+            .bind(&st_c)
+            .bind(&st_u)
+            .execute(&self.pool)
+            .await?;
+        // `card_ids.include?(v[0])` never holds for a non-Integer id.
+        self.achievement_check(Some(Vec::new()), Some(CardList { is_update: true, list: Vec::new() }), 0, true, false)
+            .await?;
+        self.get_card_level_record_check(&[Some(real)]).await?;
+        Err(Self::pack_error(id))
+    }
+
+    /// `get_slot_card(sct_type, card_id, check_record)` for scenario values.
+    pub async fn get_slot_card_lit(&mut self, kind: &Lit, id: &Lit, check_record: bool) -> anyhow::Result<()> {
+        // `case sct_type when SCT_WEAPON ...` matches Integers only.
+        let Lit::Int(kind) = *kind else { return Ok(()) };
+        if let Lit::Int(i) = id {
+            self.get_slot_card(Some(kind), *i, check_record).await?;
+            return Ok(());
+        }
+        let table = match kind {
+            SCT_WEAPON => "weapon_cards",
+            SCT_EQUIP => "equip_cards",
+            SCT_EVENT => "event_cards",
+            _ => return Ok(()),
+        };
+        if self.lit_pk(table, id).await?.is_none() {
+            return Ok(());
+        }
+        let binder = self.binder_id().await?;
+        id.typecast_int()
+            .bind(
+                sqlx::query(
+                    "INSERT INTO chara_card_slot_inventories (chara_card_deck_id, deck_position, card_position, kind, card_id, updated_at) \
+                     VALUES (?, 0, 0, ?, ?, ?)",
+                )
+                .bind(binder)
+                .bind(kind),
+            )
+            .bind(time::format(time::now()))
+            .execute(&self.pool)
+            .await?;
+        Err(Self::pack_error(id))
+    }
+
+    /// `get_item(item_id)` for a scenario value.
+    pub async fn get_item_lit(&mut self, id: &Lit) -> anyhow::Result<()> {
+        if let Lit::Int(i) = id {
+            return self.get_item(*i).await;
+        }
+        // Not found: CHARA_VOTE_EVENT is off and `include?` never holds.
+        let Some(real) = self.lit_pk("avatar_items", id).await? else { return Ok(()) };
+        let st = self.avatar().await?.server_type;
+        let (st_c, st_u) = crate::time::save_stamps();
+        sqlx::query(
+            "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.avatar_id)
+        .bind(real)
+        .bind(ITEM_STATE_NOT_USE)
+        .bind(st)
+        .bind(&st_c)
+        .bind(&st_u)
+        .execute(&self.pool)
+        .await?;
+        Err(Self::pack_error(id))
+    }
+
+    /// `parts_dupe_check(id)` for a scenario value: `avatar_part_id == id`
+    /// holds for an Integer only.
+    pub async fn parts_dupe_check_lit(&mut self, id: &Lit) -> anyhow::Result<bool> {
+        match id {
+            Lit::Int(i) => self.parts_dupe_check(*i).await,
+            Lit::Nil => {
+                // `pi.avatar_part_id == nil`.
+                self.refresh().await?;
+                let r: Option<(i64,)> =
+                    sqlx::query_as("SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id IS NULL LIMIT 1")
+                        .bind(self.avatar_id)
+                        .fetch_optional(&self.pool)
+                        .await?;
+                Ok(r.is_some())
+            }
+            _ => {
+                self.refresh().await?;
+                Ok(false)
+            }
+        }
+    }
+
+    /// `get_part(part_id, true)` for a scenario value.
+    pub async fn get_part_lit(&mut self, id: &Lit) -> anyhow::Result<()> {
+        if let Lit::Int(i) = id {
+            self.get_part(*i, true).await?;
+            return Ok(());
+        }
+        self.parts_dupe_check_lit(id).await?;
+        if self.lit_pk("avatar_parts", id).await?.is_none() {
+            return Ok(());
+        }
+        let (st_c, st_u) = crate::time::save_stamps();
+        id.typecast_int()
+            .bind(
+                sqlx::query("INSERT INTO part_inventories (avatar_id, avatar_part_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+                    .bind(self.avatar_id),
+            )
+            .bind(&st_c)
+            .bind(&st_u)
+            .execute(&self.pool)
+            .await?;
+        Err(Self::pack_error(id))
+    }
+
+    /// `set_gems(i)` for a scenario value: `gems += i` after the refresh.
+    pub async fn set_gems_lit(&mut self, id: &Lit) -> anyhow::Result<()> {
+        if let Lit::Int(i) = id {
+            return self.set_gems(*i).await;
+        }
+        self.refresh().await?;
+        anyhow::bail!("{} can't be coerced into Integer", id.type_name())
+    }
+
+    /// `get_treasures(genr, id, type, num)` with Ruby values (scenario
+    /// `GiveItem` arguments, apology fields that may be nil).
+    pub fn get_treasures_lit<'a>(&'a mut self, genr: &'a Lit, id: &'a Lit, sct: &'a Lit, num: &'a Lit) -> BoxFut<'a, i64> {
+        Box::pin(async move {
+            if let (Lit::Int(g), Lit::Int(i), Lit::Int(s), Lit::Int(n)) = (genr, id, sct, num) {
+                return self.get_treasures(*g, *i, Some(*s), *n, true).await;
+            }
+            let id = if *genr == Lit::Int(TG_GEM) && *id == Lit::Int(0) { num.clone() } else { id.clone() };
+            // `case genr when TG_...` matches Integers only.
+            let Lit::Int(g) = *genr else { return Ok(0) };
+            let times = |n: &Lit| match n {
+                Lit::Int(v) => Ok(*v),
+                o => Err(anyhow::anyhow!("undefined method `times' for {}", o.inspect_class())),
+            };
+            let mut ret = 0;
+            match g {
+                TG_CHARA_CARD => {
+                    for _ in 0..times(num)? {
+                        self.get_chara_card_lit(&id).await?;
+                    }
+                }
+                TG_SLOT_CARD => {
+                    for _ in 0..times(num)? {
+                        self.get_slot_card_lit(sct, &id, true).await?;
+                    }
+                }
+                TG_AVATAR_ITEM => {
+                    for _ in 0..times(num)? {
+                        self.get_item_lit(&id).await?;
+                    }
+                }
+                TG_AVATAR_PART => {
+                    if self.parts_dupe_check_lit(&id).await? {
+                        ret = ERROR_PARTS_DUPE;
+                    } else {
+                        for _ in 0..times(num)? {
+                            self.get_part_lit(&id).await?;
+                        }
+                    }
+                }
+                TG_GEM => self.set_gems_lit(&id).await?,
+                TG_OWN_CARD => self.get_own_card(&id, num).await?,
+                _ => {}
+            }
+            Ok(ret)
+        })
     }
 
     /// `Achievement[id].get_selectable_array`, or `None` for an unknown id.
@@ -2413,26 +2662,8 @@ impl Achievements {
             for i in items {
                 let g = |n: usize| i.get(n).copied();
                 // `get_treasures(i[0], i[1], i[3], i[2])` passes the missing fields as nil.
-                let (genr, mut gid, gnum) = (g(0), g(1), g(2));
-                if genr == Some(TG_GEM) && gid == Some(0) {
-                    gid = gnum;
-                }
-                if gnum.is_none() {
-                    match genr {
-                        Some(TG_CHARA_CARD | TG_SLOT_CARD | TG_AVATAR_ITEM) => anyhow::bail!("undefined method `times' for nil:NilClass"),
-                        Some(TG_AVATAR_PART) if !self.parts_dupe_check(gid.unwrap_or(0)).await? => {
-                            anyhow::bail!("undefined method `times' for nil:NilClass")
-                        }
-                        _ => {}
-                    }
-                }
-                if genr == Some(TG_GEM) && gid.is_none() {
-                    self.refresh().await?;
-                    anyhow::bail!("nil can't be coerced into Integer");
-                }
-                // TG_OWN_CARD carries a nil count to `num.times` (raises once a card is found).
-                let num = g(2).unwrap_or(if genr == Some(TG_OWN_CARD) { NIL_NUM } else { 0 });
-                let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), num, true).await?;
+                let l = |n: usize| g(n).map_or(Lit::Nil, Lit::Int);
+                let r = self.get_treasures_lit(&l(0), &l(1), &l(3), &l(2)).await?;
                 if r != ERROR_PARTS_DUPE {
                     notice.push(i.iter().map(i64::to_string).collect::<Vec<_>>().join("_"));
                 }

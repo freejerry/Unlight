@@ -215,23 +215,37 @@ fn flush_av(w: &mut World, av: &mut LiveAvatar) {
 }
 
 /// One listener body, with the controller state taken out of the World (so
-/// `f` must not fire duel events). After a listener raised, the rest of
-/// this run's listeners do nothing. Returns whether `f` ran through.
+/// `f` must not fire duel events). Returns whether `f` ran through.
+///
+/// An error is a Ruby exception inside the listener: it leaves the engine
+/// mid-event (the phase handler's `super` and everything after it never run,
+/// and the event chain stays active), so it unwinds the engine like the
+/// engine's own raises; `run` hands the error back.
 fn step(w: &mut World, f: impl FnOnce(&mut World, &mut RaidSt) -> anyhow::Result<()>) -> bool {
     let Some(mut st) = w.ext_data.take().and_then(|b| b.downcast::<RaidSt>().ok()) else { return false };
     let mut ok = false;
+    let mut raised = false;
     if st.err.is_none() {
         match f(w, &mut st) {
             Ok(()) => ok = true,
-            Err(e) => st.err = Some(e),
+            Err(e) => {
+                st.err = Some(e);
+                raised = true;
+            }
         }
         if let Some(av) = st.av.as_mut() {
             flush_av(w, av);
         }
     }
     w.ext_data = Some(st);
+    if raised {
+        std::panic::panic_any(ListenerRaised);
+    }
     ok
 }
+
+/// The unwind `step` starts for a listener's exception.
+struct ListenerRaised;
 
 /// `send_score`.
 fn send_score(w: &mut World, inv: &ProfoundInventory) -> anyhow::Result<()> {
@@ -619,6 +633,9 @@ fn run(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> anyhow::Result<()> {
     let err = st.err.take();
     conn.st = Some(st);
     if let Err(p) = r {
+        if let Some(e) = err.filter(|_| p.is::<ListenerRaised>()) {
+            return Err(e);
+        }
         std::panic::resume_unwind(p);
     }
     err.map_or(Ok(()), Err)
@@ -1341,7 +1358,7 @@ impl Service for RaidServer {
                         tracing::error!("RaidServer: [RAID:] fatal error {e}");
                         raised = true;
                     }
-                    if let Err(e) = self.pump(conn, ctx).await.and(r) {
+                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await.and(r) {
                         tracing::error!("RaidServer: [RAID:] fatal error {e:#}");
                         raised = true;
                     }
@@ -1362,7 +1379,7 @@ impl Service for RaidServer {
                         tracing::error!("RaidServer: [AI:] fatal error {e}");
                         raised = true;
                     }
-                    if let Err(e) = self.pump(conn, ctx).await.and(r) {
+                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await.and(r) {
                         tracing::error!("RaidServer: [AI:] fatal error {e:#}");
                         raised = true;
                     }

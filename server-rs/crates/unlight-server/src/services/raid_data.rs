@@ -10,7 +10,7 @@ use unlight_protocol::raid_data::{send, Request};
 use unlight_protocol::Inbound;
 
 use crate::db::achievement::{ruby_to_i, AchEvent};
-use crate::db::live_avatar::{n, pk, pk_str, LiveAvatar};
+use crate::db::live_avatar::{pk, pk_str, LiveAvatar};
 use crate::db::live_avatar_profound::{GetProfound, ERROR_PRF_CANT_HASH_COPY};
 use crate::db::profound::{AvatarBrief, Profound, ProfoundInventory, PRF_COPY_TYPE_ALL, PRF_COPY_TYPE_FRIENDS};
 use crate::db::social::{existing_links, TYPE_FRIEND};
@@ -231,7 +231,7 @@ impl RaidDataServer {
                     } else if prf.copy_type == Some(PRF_COPY_TYPE_FRIENDS) {
                         if let Some(owner) = AvatarBrief::get(pool, prf.found_avatar_id).await? {
                             let fl =
-                                existing_links(pool, n(owner.player_id), Some(n(av.row.player_id)), av.row.server_type).await?;
+                                existing_links(pool, owner.player_id, av.row.player_id, av.row.server_type).await?;
                             permission = fl.first().is_some_and(|l| l.1 == Some(TYPE_FRIEND));
                         }
                     }

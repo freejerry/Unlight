@@ -879,7 +879,7 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
 /// : Integer(value)`. `Kernel#Integer` allows surrounding whitespace, a sign and
 /// single underscores between digits; without a base, a `0x`/`0b`/`0o`/`0d` or
 /// bare `0` prefix picks the base (a leading zero is octal).
-fn ruby_integer(s: &str) -> Option<i64> {
+pub(crate) fn ruby_integer(s: &str) -> Option<i64> {
     let forced_dec = {
         let b = s.as_bytes();
         let z = b.iter().take_while(|&&c| c == b'0').count();

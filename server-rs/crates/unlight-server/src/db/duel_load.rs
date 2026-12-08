@@ -256,6 +256,11 @@ fn weapon_effect(no: i64, k: &str) -> i64 {
 /// the model cache), then the Entrant's `w.get_passive_id(ai)` of each weapon.
 pub async fn load_deck(pool: &SqlitePool, _m: &Master, deck_id: i64, ai: AiType) -> anyhow::Result<DeckIn> {
     use crate::db::model_cache as mc;
+    // `deck.cards` refreshes the deck first: a deleted deck raises.
+    let alive: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck_id).fetch_optional(pool).await?;
+    if alive.is_none() {
+        anyhow::bail!("Record not found");
+    }
     let mut cards = vec![];
     for c in deck_cards(pool, deck_id).await? {
         cards.push(cc_row(pool, &c).await?);
@@ -437,16 +442,25 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
         }
         alloc = if found > 0 { found } else { no };
     }
-    // `@@CPU_DECK[ccd_id]` set: no `get_cpu_player` lookup.
-    let cached = CPU_DECK.lock().unwrap().get(&alloc).copied();
-    if let Some(d) = cached {
-        // The kept deck object answers from its loaded inventories; once another
-        // process has recreated the deck, its first `cards` (`refresh`) raises.
-        let alive: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(d).fetch_optional(pool).await?;
-        if alive.is_none() {
-            anyhow::bail!("Record not found");
+    // `@@CPU_DECK[ccd_id] && @@CPU_DECK[ccd_id].card_inventories.length > 0`:
+    // the kept object loads its inventories once and answers from them after
+    // that, also when another process has deleted the deck (its `cards`
+    // refresh raises later, in `load_deck`).
+    let cached = CPU_DECK.lock().unwrap().get(&alloc).cloned();
+    if let Some(e) = cached {
+        let invs = match e.invs {
+            Some(v) => v,
+            None => {
+                let v = cpu_deck_inventories(pool, e.deck).await?;
+                if let Some(x) = CPU_DECK.lock().unwrap().get_mut(&alloc) {
+                    x.invs = Some(v.clone());
+                }
+                v
+            }
+        };
+        if !invs.is_empty() {
+            return Ok(Some(e.deck));
         }
-        return Ok(Some(d));
     }
     let Some(cpu) = cpu_avatar_id(pool).await? else { return Ok(None) };
     Ok(sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? AND name = ? ORDER BY id LIMIT 1")
@@ -579,6 +593,7 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             Ok(if cc.is_empty() { None } else { Some(ruby_split(&cc, '+').into_iter().map(crate::db::achievement::ruby_to_i).collect()) })
         };
         let mut keep = None;
+        let mut created = false;
         if let Some(&first) = decks.first() {
             let cards = chara_cards_id()?;
             let same = match &cards {
@@ -643,23 +658,45 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
                 }
             }
             keep = Some(deck);
+            created = true;
         }
-        // `@@CPU_DECK[ccd.id] = ret`: get_cpu_deck uses it while its card inventories (loaded once) are not empty.
+        // `@@CPU_DECK[ccd.id] = ret`. A kept deck loaded its inventories in
+        // `check_CPU_deck`; a created one loads them at its first `get_cpu_deck`.
         if let Some(d) = keep {
-            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM card_inventories WHERE chara_card_deck_id = ?").bind(d).fetch_one(pool).await?;
-            let mut m = CPU_DECK.lock().unwrap();
-            if n > 0 {
-                m.insert(id, d);
-            } else {
-                m.remove(&id);
-            }
+            let invs = if created { None } else { Some(cpu_deck_inventories(pool, d).await?) };
+            CPU_DECK.lock().unwrap().insert(id, CpuDeckEntry { deck: d, invs });
         }
     }
     Ok(())
 }
 
-/// `@@CPU_DECK`: CPU deck ids by CpuCardData id whose card inventories were not empty.
-static CPU_DECK: std::sync::Mutex<std::collections::BTreeMap<i64, i64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// An `@@CPU_DECK` object: the deck id and its `card_inventories` once loaded.
+#[derive(Clone)]
+struct CpuDeckEntry {
+    deck: i64,
+    invs: Option<Vec<(i64, Option<i64>)>>,
+}
+
+/// `@@CPU_DECK`: the CPU deck objects by CpuCardData id.
+static CPU_DECK: std::sync::Mutex<std::collections::BTreeMap<i64, CpuDeckEntry>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// `deck.card_inventories` loaded now: (id, chara_card_id) by id.
+async fn cpu_deck_inventories(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<(i64, Option<i64>)>> {
+    Ok(sqlx::query_as("SELECT id, chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
+        .bind(deck)
+        .fetch_all(pool)
+        .await?)
+}
+
+/// `get_cpu_deck(...).card_inventories` of a deck `cpu_deck_id` returned: the
+/// kept object's loaded rows, or the rows of a deck found by name now.
+pub async fn cpu_deck_card_inventories(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<(i64, Option<i64>)>> {
+    let kept = CPU_DECK.lock().unwrap().values().find(|e| e.deck == deck && e.invs.as_ref().is_some_and(|v| !v.is_empty())).cloned();
+    match kept {
+        Some(e) => Ok(e.invs.unwrap()),
+        None => cpu_deck_inventories(pool, deck).await,
+    }
+}
 
 /// `CpuCardData[id].treasure_items` (`None` without the CpuCardData):
 /// `MonsterTreasureInventory#get_treasure` of each inventory by step.

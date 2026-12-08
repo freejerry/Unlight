@@ -1325,7 +1325,8 @@ impl State {
             "reset_deck_num_handler" => sc!("sc_reset_deck_num_event", a(0)?),
             "set_initi_and_dist_handler" => sc!("sc_set_initi_and_dist_event", a(0)?, a(1)?),
             "set_message_str_data_handler" => Self::message(out, &a(0)?, &[a(1)?])?,
-            other => bail!("undefined method `{other}' for #<Protocol::WatchServer>"),
+            // `ULServer#method_missing` only warns; the batch goes on.
+            other => tracing::warn!("WatchServer:Command [{other}] is Undefined"),
         }
         Ok(())
     }
