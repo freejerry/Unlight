@@ -1823,8 +1823,10 @@ impl Service for WatchServer {
     }
 
     async fn logout(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) {
+        // From do_command's ErrorMAX branch (or the TERM trap) an exception in
+        // do_logout leaves EM.run.
         if let Err(e) = self.do_logout(conn, ctx).await {
-            tracing::error!("WatchServer: [logout] {e:#}");
+            crate::net::reactor_crash("WatchServer", &format!("{e:#}"));
         }
     }
 

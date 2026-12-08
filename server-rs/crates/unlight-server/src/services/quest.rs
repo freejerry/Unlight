@@ -1285,8 +1285,10 @@ impl Service for QuestServer {
     }
 
     async fn logout(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
+        // From do_command's ErrorMAX branch (or the TERM trap) an exception in
+        // do_logout leaves EM.run.
         if let Err(e) = self.leave(conn, ctx, false).await {
-            tracing::error!("QuestServer: [logout] {e:#}");
+            crate::net::reactor_crash("QuestServer", &format!("{e:#}"));
         }
     }
 

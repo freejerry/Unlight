@@ -165,6 +165,10 @@ struct State {
     duels: HashMap<u64, DuelObj>,
     logs: HashMap<u64, MlObj>,
     next_id: u64,
+    /// Sides whose duel ran in the current callback: after a raise each one's
+    /// avatar is the single Ruby object again (a finish handler of either side
+    /// may have dropped the links to it).
+    touched: Vec<u64>,
 }
 
 impl State {
@@ -432,6 +436,7 @@ impl GameServer {
         if raised {
             Self::sync_sides(&mut st, id, None).await;
         }
+        st.touched.clear();
         Self::gc(&mut st);
         self.sync_ticks(&st);
         if raised { ticks::Ran::Raised } else { ticks::Ran::Ok }
@@ -441,6 +446,7 @@ impl GameServer {
     /// opponent) take what the achievement engine refreshed or changed.
     async fn sync_sides(st: &mut State, duel: u64, conn: Option<u64>) {
         let mut ids: Vec<u64> = st.duels.get(&duel).map(|d| d.handlers.iter().flatten().copied().collect()).unwrap_or_default();
+        ids.append(&mut st.touched);
         if let Some(c) = conn {
             ids.push(c);
             if let Some(o) = st.sides.get(&c).and_then(|s| s.opponent) {
@@ -490,6 +496,7 @@ impl GameServer {
             if queued.iter().all(Vec::is_empty) {
                 return Ok(());
             }
+            st.touched.extend(handlers.iter().flatten().copied());
             let text = |v: &unlight_protocol::wire::Value| match v {
                 unlight_protocol::wire::Value::String(b) => crate::db::player::text(b),
                 _ => String::new(),
@@ -1690,7 +1697,8 @@ impl Service for GameServer {
     }
 
     async fn after(&self, _conn: &mut GameConn, _ctx: &mut ConnCtx<Control>) {
-        let st = self.st.lock().await;
+        let mut st = self.st.lock().await;
+        st.touched.clear();
         self.sync_ticks(&st);
     }
 

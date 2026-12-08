@@ -7,7 +7,7 @@
 
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -181,6 +181,10 @@ fn trace_command(service: &str, cmd: u16, len: usize) {
 /// (`~EventMachine_t` deleting each descriptor) unbinds every connection without
 /// writing anything queued, then the uncaught exception ends the process.
 static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The process is stopping (a trapped signal): the trap, then the
+/// reactor's teardown, run with no timer callback in between.
+static STOPPING: AtomicBool = AtomicBool::new(false);
 
 pub fn crashed() -> bool {
     CRASHED.load(Ordering::SeqCst)
@@ -436,6 +440,7 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
         }
     }
     let how = *stop.borrow();
+    STOPPING.store(true, Ordering::SeqCst);
     let mut logout = false;
     // The TERM trap runs between two callbacks, and its logouts before any other.
     let reactor = if how == Stop::Term { Some(REACTOR.lock().await) } else { None };
@@ -545,8 +550,8 @@ async fn settled() {
 /// Hold the reactor for one timer callback.
 pub async fn reactor() -> tokio::sync::MutexGuard<'static, ()> {
     let g = REACTOR.lock().await;
-    if crashed() {
-        // The reactor is gone: no timer fires any more.
+    if crashed() || STOPPING.load(Ordering::SeqCst) {
+        // The reactor is gone (or going): no timer fires any more.
         drop(g);
         return std::future::pending().await;
     }
@@ -699,7 +704,7 @@ async fn exit_logouts<S: Service>(
             }
             let raised = tokio::select! {
                 _ = async {
-                    service.logout(conn, ctx).await;
+                    logout_rescued(service, conn, ctx).await;
                     service.after(conn, ctx).await;
                 } => false,
                 _ = crate::db::trap_raised_wait() => true,
@@ -715,6 +720,18 @@ async fn exit_logouts<S: Service>(
         // the descriptors with their pages, and nothing more is written.
         ctx.pending.clear();
         ctx.backlog.clear();
+    }
+}
+
+/// `logout` where nothing rescues it: an exception (a panic too) leaves `EM.run`.
+async fn logout_rescued<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>) {
+    if let Err(e) = rescued(async {
+        service.logout(conn, ctx).await;
+        Ok(())
+    })
+    .await
+    {
+        reactor_crash(service.name(), &format!("{e:#}"));
     }
 }
 
@@ -745,7 +762,7 @@ async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx
             tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
             if *errors > COMMAND_ERROR_MAX {
                 tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
-                service.logout(conn, ctx).await;
+                logout_rescued(service, conn, ctx).await;
                 if crashed() {
                     ctx.flush();
                     return true;
