@@ -1,0 +1,5 @@
+# Round 9 recheck (read after BRIEF.md)
+/home/user/Unlight is checked out at local branch `rb` = rust-backend c0c9197. Rounds 6, 7 and 8 reviewed 1990ea3; our reports are in /tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/review/r6/*.md, r7/*.md, r8/*.md (summaries: /mnt/project-files/blind-review/ROUND6-SUMMARY.md, ROUND7-SUMMARY.md, ROUND8-SUMMARY.md). The rewriter pushed fixes: `git -C /home/user/Unlight diff 1990ea3 rb -- server-rs/crates/unlight-server/src` (~1100 lines, 24 files).
+For your area: (A) for every round-6/7/8 finding still open in your area, mark FIXED / STILL OPEN / CHANGED (over-corrections count as new findings); (B) review every changed hunk in your files against Ruby (app/server) line by line, including new files, and report new differences in BRIEF format. Ruby 2.7 FrozenError behaviour is pending a user decision: note it but do not count it.
+Blindness rules unchanged (no tests/, fixtures, tools/compare, tools/legacy, READMEs, commit messages, memory; ignore parity claims in comments).
+Write the report to the path given; final answer = short summary with counts.
