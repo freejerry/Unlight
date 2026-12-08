@@ -692,6 +692,42 @@ impl WaitingRead {
     }
 }
 
+/// Connections whose read closed them in the current turn and that wait
+/// for `_CleanupSockets` (they do not wait for each other).
+static CLOSING: std::sync::Mutex<std::collections::BTreeSet<u64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// A descriptor closed by a read in this turn (`Close()` on a read error,
+/// `ScheduleClose` at the end of the stream): it stays part of the turn
+/// until `_CleanupSockets` unbinds it, after every read of the turn's
+/// poll, and before the next turn's timers and reads.
+struct ClosingInTurn(WaitingRead);
+
+impl ClosingInTurn {
+    fn new(id: u64) -> Self {
+        let at = em_turn(|t| t.poll.unwrap_or(t.start));
+        CLOSING.lock().unwrap().insert(id);
+        let k = (at, id);
+        READS.lock().unwrap().insert(k);
+        Self(WaitingRead(k))
+    }
+
+    /// Other reads of this turn's poll still to run.
+    fn others_pending(&self) -> bool {
+        let me = self.0 .0;
+        em_turn(|t| {
+            let Some(p) = t.poll else { return false };
+            let closing = CLOSING.lock().unwrap();
+            READS.lock().unwrap().iter().any(|&(r, id)| id != me.1 && r <= p && !closing.contains(&id))
+        })
+    }
+}
+
+impl Drop for ClosingInTurn {
+    fn drop(&mut self) {
+        CLOSING.lock().unwrap().remove(&self.0 .0 .1);
+    }
+}
+
 impl Drop for WaitingRead {
     fn drop(&mut self) {
         READS.lock().unwrap().remove(&self.0);
@@ -1123,6 +1159,9 @@ async fn run_conn<S: Service>(
     let mut pk = [0u8; 1];
     // A read error in a turn closes at once and unbinds in that same turn.
     let mut closed_in_turn = None;
+    // The end of the stream (or a reset) was seen before the reactor reached
+    // this descriptor: its turn's `Read` finds it.
+    let mut eof_unread = false;
     // The write turn found the socket readable: its read runs in that turn.
     let mut carried: Option<tokio::sync::MutexGuard<'static, ()>> = None;
     let mut stopped = false;
@@ -1178,6 +1217,7 @@ async fn run_conn<S: Service>(
                     ctx.write_pages();
                     ctx.backlog.clear();
                     ctx.closing = true;
+                    closed_in_turn = Some(g);
                     break;
                 }
                 Some(Ok(n)) => {
@@ -1194,7 +1234,7 @@ async fn run_conn<S: Service>(
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else { tokio::select! {
             // The end of the stream schedules the close; the unbind follows in the same turn.
-            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; break } Ok(n) => Ev::Read(n) },
+            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
@@ -1241,8 +1281,10 @@ async fn run_conn<S: Service>(
                         break 'conn;
                     }
                     // the end of the stream with nothing read: the close is scheduled
+                    // and `_CleanupSockets` unbinds at the end of this turn
                     std::task::Poll::Ready(Ok(_)) => {
                         ctx.closing = true;
+                        closed_in_turn = Some(reactor_guard);
                         break 'conn;
                     }
                     std::task::Poll::Pending => continue 'conn,
@@ -1309,6 +1351,51 @@ async fn run_conn<S: Service>(
     // this connection's player out with the others, and the dying reactor
     // then unbinds it in accept order.
     let mut held = closed_in_turn.take();
+    if held.is_none() && eof_unread && !teardown && !crashed() {
+        // EventMachine's `Read` finds the end of the stream in a turn, like any read.
+        let waiting = WaitingRead::new(ctx.id);
+        loop {
+            let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else { break };
+            if crashed() || STOPPING.load(Ordering::SeqCst) || read_may_run(waiting.0) {
+                held = Some(g);
+                break;
+            }
+            drop(g);
+            wait_turn().await;
+        }
+        drop(waiting);
+        if held.is_none() && !crashed() {
+            exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+            stopped = true;
+            teardown = true;
+        } else {
+            wait_reactor().await;
+        }
+    }
+    // `_CleanupSockets` runs after every read of the turn's poll.
+    let mut in_turn = None;
+    if let Some(g) = held.take() {
+        let c = ClosingInTurn::new(ctx.id);
+        let mut g = Some(g);
+        while !crashed() && !STOPPING.load(Ordering::SeqCst) && c.others_pending() {
+            drop(g.take());
+            wait_turn().await;
+            match lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await {
+                Some(n) => {
+                    wait_reactor().await;
+                    g = Some(n);
+                }
+                None => break,
+            }
+        }
+        if g.is_none() && !crashed() {
+            exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+            stopped = true;
+            teardown = true;
+        }
+        held = g;
+        in_turn = Some(c);
+    }
     if held.is_none() && !teardown && !crashed() {
         match lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await {
             Some(g) => held = Some(g),
@@ -1379,6 +1466,7 @@ async fn run_conn<S: Service>(
         ctx.pending.clear();
         ctx.backlog.clear();
     }
+    drop(in_turn);
     drop(live);
     // The reactor stops (EM.stop) or crashes: nothing lingers past it.
     while !stopped && service.lingers(&conn, &ctx) && !crashed() {
