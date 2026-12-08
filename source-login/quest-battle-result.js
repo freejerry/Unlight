@@ -445,6 +445,13 @@ export function mountQuestDuelResult(battle, {
     awardsShown = true;
     const buttonLayers = await untilAbort(Promise.all(['up', 'over', 'down'].map(key => decode(resultArt, assets?.ok?.[key]))), visual);
     if (visual.aborted) return false;
+    if (!outcome.bonus && level == null && readRewardLevel) {
+      // A Raid duel and a Match without the bonus game settle at once: the result's EXP alone can raise the level.
+      const reached = await readRewardLevel({ totalExp: outcome.totalExp }).catch(() => null);
+      if (visual.aborted) return false;
+      level = reached?.level ?? null;
+      levelAP = reached?.apAdded === true;
+    }
     if (!outcome.bonus) await showLevel();
     if (visual.aborted) return false;
     const [up, over, down] = buttonLayers;
