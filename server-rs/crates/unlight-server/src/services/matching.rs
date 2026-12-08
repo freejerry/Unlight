@@ -1121,7 +1121,7 @@ impl MatchServer {
         let room = st.c(pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         let Some(Some(host)) = room.players.first() else { anyhow::bail!("undefined method `id' for nil:NilClass") };
         let stp = st.c(pid).and_then(|c| c.server_type);
-        let friend = crate::db::social::is_friend(&self.pool, Self::me(st, pid), host.id, stp).await?;
+        let friend = crate::db::social::is_friend(&self.pool, Self::me(st, pid), Some(host.id), stp).await?;
         Ok((if friend { DUEL_OPTION_FRIEND } else { DUEL_OPTION_FREE }, room.rule))
     }
 
@@ -1749,7 +1749,7 @@ impl MatchServer {
                                 let p: Option<Option<i64>> =
                                     sqlx::query_scalar("SELECT player_id FROM avatars WHERE id = ?").bind(aid).fetch_optional(&pool).await?;
                                 let Some(p) = p else { anyhow::bail!("undefined method `player_id' for nil:NilClass") };
-                                Ok(crate::db::social::is_friend(&pool, me, p.unwrap_or(0), stp).await?)
+                                Ok(crate::db::social::is_friend(&pool, me, p, stp).await?)
                             } else {
                                 Ok(false)
                             }

@@ -250,7 +250,7 @@ impl MatchLog {
             anyhow::bail!("undefined method `friend?' for nil:NilClass")
         };
         let _ = a_st;
-        if crate::db::social::is_friend(pool, a_pid, b.1.unwrap_or(0), a_pl_st).await? && self.match_option != Some(DUEL_OPTION_FRIEND) {
+        if crate::db::social::is_friend(pool, a_pid, Some(b.1.unwrap_or(0)), a_pl_st).await? && self.match_option != Some(DUEL_OPTION_FRIEND) {
             self.match_option = Some(DUEL_OPTION_FRIEND);
             cols.push(("match_option", Some(DUEL_OPTION_FRIEND.to_string())));
         }

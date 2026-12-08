@@ -141,7 +141,8 @@ pub async fn friend_list(
         let av_id = av.map_or(0, |(a,)| a);
         ids.push(other.to_string());
         let mut st = f.status(me);
-        if st == Some(FR_ST_FRIEND) && state.unwrap_or(0) & ST_LOGIN != 0 {
+        // `nil & ST_LOGIN` is false, and `false != 0` holds.
+        if st == Some(FR_ST_FRIEND) && state.map_or(true, |s| s & ST_LOGIN != 0) {
             st = Some(FR_ST_LOGIN);
         }
         sts.push(st.map_or(String::new(), |s| s.to_string()));
@@ -532,7 +533,7 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: Option<i64>, s
 }
 
 /// `Player#friend?(f_id)`: a friend link (not a block) between the players.
-pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<bool> {
+pub async fn is_friend(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
     get_link_cache(pool, Some(me)).await?;
     let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
@@ -546,6 +547,7 @@ pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) 
     .await?;
     Ok(links.iter().any(|(a, b, t)| {
         let other_id = if *a == Some(me) { *b } else { *a };
-        *t == Some(TYPE_FRIEND) && other_id == Some(other)
+        // `friend?(nil)` matches a link whose other side is NULL.
+        *t == Some(TYPE_FRIEND) && other_id == other
     }))
 }

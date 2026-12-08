@@ -431,7 +431,7 @@ impl QuestServer {
             names: [av.row.name.clone().unwrap_or_default(), "Unlight::AI".into()],
             decks: [pl, cpu],
             rule: RULE_3VS3,
-            is_get_bp: true,
+            is_get_bp: false, // quest_controller passes 0
             ai: AiType::QuestAi,
             stage,
             hp_sets: [dmg, foe_dmg],

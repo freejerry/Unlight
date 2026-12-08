@@ -658,6 +658,7 @@ impl LiveAvatar {
                 exp: Some(exp),
                 cards: None,
                 slots: None,
+                name_bin: false,
             });
         }
         let mut cards = Vec::new();

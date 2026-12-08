@@ -95,6 +95,10 @@ pub struct DeckRow {
     /// `chara_card_slot_inventories` of this deck object (cached).
     #[sqlx(skip)]
     pub(crate) slots: Option<Vec<crate::db::combine::SlotRow>>,
+    /// The cached name is a packet's ASCII-8BIT String (not the UTF-8 one
+    /// Sequel read): a non-ASCII name only equals one of the same encoding.
+    #[sqlx(skip)]
+    pub name_bin: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -406,8 +410,12 @@ impl LiveAvatar {
         let decks = self.decks().await?;
         if 0 < index && (index as usize) < decks.len() {
             let d = &mut self.decks.as_mut().unwrap()[index as usize];
-            if d.name.as_deref() != Some(name) {
+            // Sequel's `[]=` compares with Ruby `!=`: the packet's binary
+            // String differs from a UTF-8 one with the same non-ASCII bytes.
+            let same = d.name.as_deref() == Some(name) && (name.is_ascii() || d.name_bin);
+            if !same {
                 d.name = Some(name.to_string());
+                d.name_bin = true;
                 // Sequel writes the name as a literal: SQLite rejects a NUL in it.
                 crate::db::sql_literal_check(name)?;
                 crate::db::require_one(sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
@@ -439,9 +447,8 @@ impl LiveAvatar {
         Ok(ret)
     }
 
-    /// `decks_num` (refreshes first).
+    /// `decks_num`: the size of the cached `chara_card_decks`.
     pub async fn decks_num(&mut self) -> anyhow::Result<i64> {
-        self.refresh().await?;
         Ok(self.decks().await?.len() as i64)
     }
 
@@ -1064,6 +1071,11 @@ impl LiveAvatar {
         .bind(inv_id)
         .fetch_optional(&self.pool)
         .await?;
+        // `a && slot_inventories_list.include?(inv_id)`: a missing row
+        // short-circuits before the list's refresh and loads.
+        if a.is_none() {
+            anyhow::bail!("wrong card inventory id");
+        }
         // slot_inventories_list (refreshes)
         self.refresh().await?;
         let decks: Vec<i64> = self.decks().await?.iter().map(|d| d.id).collect();

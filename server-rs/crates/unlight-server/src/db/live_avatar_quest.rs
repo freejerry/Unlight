@@ -1436,7 +1436,7 @@ impl LiveAvatar {
                     .fetch_optional(&self.pool)
                     .await?;
                 let Some(st) = st else { anyhow::bail!("undefined method `friend?' for nil:NilClass") };
-                crate::db::social::is_friend(&self.pool, me, n(pid), st).await?
+                crate::db::social::is_friend(&self.pool, me, pid, st).await?
             }
             None => false,
         };
