@@ -115,9 +115,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 @keyframes login-destination-in { from { opacity: 0; } }
 
-#stage:not([data-screen="title"]) > :is(#stage-background-status, #login, #news),
+#stage:not([data-screen="title"]) > :is(#stage-background-status, #login, #news, #title-copyright),
 #stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
-#stage[data-login-transition="rose"] > :is(#stage-background-status, #login, #news) {
+#stage[data-login-transition="rose"] > :is(#stage-background-status, #login, #news, #title-copyright) {
   display: none;
 }
 
@@ -376,6 +376,27 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #news-title { letter-spacing: 4px; }
+
+/* TitleView._copyRight: a 490×30 Label at (260,645) in FeatInfoLabel (#C0C0C0 minchoB 15, centred), fading with the
+   background. The text is "ver" + Main.VERSION + "_d" of the build (Version.as "Community 1." + "." + "Test"), which
+   the Label truncates to fit (stage.js). */
+#title-copyright {
+  position: absolute;
+  inset-block-start: 645px;
+  inset-inline-start: 260px;
+  inline-size: 490px;
+  block-size: 30px;
+  margin: 0;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 15px/1 "Unlight Dialogue Mincho", var(--interface-font);
+  color: #c0c0c0;
+  text-align: center;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
 
 .news-body {
   display: flex;

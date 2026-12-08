@@ -87,7 +87,7 @@ python3 tools/legacy-web/check_source_lobby.py --port 4389 \
 | 登入失敗 | [TitleCtrl](../app/client/src/controller/TitleCtrl.as) 使用 Error 警示。780 × 680 舞台以 Flex 的 50% 淺色遮罩和 3px 模糊覆蓋。空白帳號或密碼由同一視窗處理，確認後焦點回到缺漏欄位。 |
 | BGM 與音效 | [TitleBGM](../app/client/src/sound/bgm/TitleBGM.as) 在背景入場時自曲首循環播放。載入時點擊或按鍵可先靜音準備播放，原音檔曲首約 0.29 秒的低音量保留。登入與註冊提交使用 [ClickSE](../app/client/src/sound/se/ClickSE.as)，[Alerter](../app/client/lib/Alerter.as) 開啟錯誤視窗時使用 [Click2SE](../app/client/src/sound/se/Click2SE.as)。 |
 
-Logo 向量直接按原版舞台中的尺寸與位置光柵化。WebGL 在開啟頁面時依裝置像素比配置繪製緩衝區，最高 2×，畫面維持 780 × 680 CSS 像素。已知差異包括 Logo 濾鏡的取樣捨入、裝置字型的渲染差異，以及署名列目前位於舞台外。
+Logo 向量直接按原版舞台中的尺寸與位置光柵化。WebGL 在開啟頁面時依裝置像素比配置繪製緩衝區，最高 2×，畫面維持 780 × 680 CSS 像素。已知差異包括 Logo 濾鏡的取樣捨入與裝置字型的渲染差異。原版舞台內 (260,645) 的 Copyright 署名列（`TitleView._copyRight`，FeatInfoLabel、依 Flex `truncateToFit` 截成 `verCommunity 1..Tes...`）已補上，與 Ruffle 並排的字框位移在 1px 內；舞台外的素材授權列另外保留。
 
 程式來源依本倉庫的 [MIT 授權](../LICENSE)。原版美術 © CPA。素材原檔來自上述素材鏡像，依 [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/) 使用。登入文字載入歷史 `nbr.ttf` 原檔，檔內標示 Bradley Gratis、Justin Callaghan 與公有領域授權。[歷史字型來源](https://github.com/UnlightCloud/shell/tree/4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc/res/data)
 

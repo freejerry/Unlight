@@ -352,6 +352,24 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
   };
 }
 
+// UITextField.truncateToFit: while the shown text and its 5 px padding are wider than the field, drop the last
+// character and append "..." (the Flex 3 "ballpark" slice is computed but discarded, so it starts from the full text).
+async function truncateFlexLabel(label, width) {
+  const text = label.textContent;
+  const style = getComputedStyle(label);
+  await document.fonts.load(style.font, text).catch(() => {});
+  const context = document.createElement("canvas").getContext("2d");
+  context.font = style.font;
+  const tooWide = value => context.measureText(value).width + 5 > width;
+  let kept = text;
+  let shown = text;
+  while (kept.length > 1 && tooWide(shown)) {
+    kept = kept.slice(0, -1);
+    shown = `${kept}...`;
+  }
+  label.textContent = shown;
+}
+
 function showTitle(renderer, background, title) {
   const butterfly = title?.butterfly ?? [];
   const motion = createTitleMotion(butterfly.length);
@@ -359,6 +377,8 @@ function showTitle(renderer, background, title) {
   const login = document.getElementById("login");
   const news = document.getElementById("news");
   const credits = document.querySelector(".attribution");
+  const copyright = document.getElementById("title-copyright");
+  truncateFlexLabel(copyright, 490);
   let pointer = null;
   let request = 0;
   let activeTransition;
@@ -384,6 +404,7 @@ function showTitle(renderer, background, title) {
       login.style.opacity = String(intro * faded);
       news.style.opacity = String(intro * faded * 0.8);
       credits.style.opacity = String(intro * faded);
+      copyright.style.opacity = String(intro * faded);
       if (intro === 1) stage.dataset.entry = "ready";
     }
     renderer.paint(drawLayer => {
@@ -422,6 +443,7 @@ function showTitle(renderer, background, title) {
       login.style.opacity = "1";
       news.style.opacity = "0.8";
       credits.style.opacity = "1";
+      copyright.style.opacity = "1";
       resume();
     }, signal);
     return activeTransition;
