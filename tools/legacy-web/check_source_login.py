@@ -331,7 +331,12 @@ def main():
         submit = page.get_by_role("button", name="Login", exact=True)
         submit_box = submit.bounding_box()
         login_box = page.locator("#login").bounding_box()
-        assert submit_box["x"] + submit_box["width"] / 2 == login_box["x"] + login_box["width"] / 2
+        # The Flex HBox puts the 80x22 button at panel (74, 119), 4 px right of centre, and the inputs 130x22 at x 68.
+        assert (submit_box["x"] - login_box["x"], submit_box["y"] - login_box["y"]) == (74, 119), submit_box
+        assert (submit_box["width"], submit_box["height"]) == (80, 22), submit_box
+        name_box = page.locator("#username").bounding_box()
+        assert (name_box["x"] - login_box["x"], name_box["y"] - login_box["y"], name_box["width"], name_box["height"]) == (
+            68, 55, 130, 22), name_box
         button_skin = submit.evaluate("node => getComputedStyle(node).backgroundImage")
         assert button_skin.startswith("linear-gradient(")
         assert toggle.bounding_box()["y"] >= submit_box["y"] + submit_box["height"]

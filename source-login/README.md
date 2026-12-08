@@ -80,7 +80,7 @@ python3 tools/legacy-web/check_source_lobby.py --port 4389 \
 | --- | --- |
 | 舞台 | 固定為 780 × 680，視窗較高時垂直置中，較矮時保留可捲動高度。兩個回放入口的舞台外底色依原版 HTML 設定為 `#080808`。 |
 | 背景、Logo、蝴蝶與過場 | 使用原始 SWF 的 JPEG、向量與時間軸。入場與追蹤讀取原版 [TitleView](../app/client/src/view/TitleView.as) 和 [Ageha](../app/client/src/view/image/title/Ageha.as) 的設定。 |
-| 登入框與標題 | [LoginPanel](../app/client/src/view/image/title/LoginPanel.as) 定位 (500, 20)，英文字樣與同行欄位依來源。面板標題使用與原版 Flex 標題欄相近的裝置字型，Name／Pass 使用歷史字型原檔。Login 與 OK 共用原版樣式的灰色按鈕，登入按鈕以面板置中。 |
+| 登入框與標題 | [LoginPanel](../app/client/src/view/image/title/LoginPanel.as) 定位 (500, 20)，英文字樣與同行欄位依來源。面板標題使用與原版 Flex 標題欄相近的裝置字型，Name／Pass 使用歷史字型原檔。欄位依原版 Flex 版面放置（2026-12-08 與原版逐像素量測）：輸入框 130×22 在面板 x 68，Login 的兩列在 y 55／87，Register 的四列在 y 55／92／123／158；80×22 按鈕在 (74,119)／(74,193)，比置中偏右 4px；Create New Account／Login Form 連結以裝置襯線字、字距 1，滑過時為 170×18 的 rgb(209,178,178) 底色。維護狀態的捲動量維持 25／4 px。 |
 | 面板九宮格 | 沿用 `panel_gene.png` 的 X42／78、Y60／64 切線和透明邊角。整數裝置像素比使用原圖 CSS，分數比例使用共用 Canvas2D 切片幾何。已比對 Login、Register、News 和 Alert 在 DPR 1、1.25、2 的像素。 |
 | News | [NewsPanel](../app/client/src/view/image/title/NewsPanel.as) 定位 (15, 480)，220 × 200。驗證同源三則 XML 公告，以及內容可捲閱。 |
 | 註冊與返回 | 表單底部的 Create New Account 依未修補的原版回放校正字形與位置，點擊後切換至 Register。原始 Auth 指令建立帳號，完成後回登入表單，重新輸入密碼即可登入。 |
