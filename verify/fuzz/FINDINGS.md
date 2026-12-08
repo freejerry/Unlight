@@ -746,6 +746,12 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 3. 同時多場任務對戰的 fz0003（`/tmp/fz/runs/qc18`、`qs3e`）：若要確認，需找出原版每次結果不同的來源（CPU 計時器或例外後的狀態），再決定 Rust 那幾次是不是差異。
 4. 沒有涵蓋的亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）仍只比格式；有了 `FZ_KERNEL_SRAND` 之後可改成逐筆比對。
 
+第二十八、二十九輪（38c8a2a1 → fec02d6a → 1990ea30）：NULL 欄位與亂數逐筆比對
+
+- NULL 掃描：players、avatars 與 9 張玩家資料表每個欄位，找到 D34–D37（見上）。D34、D35、D36 已修並重驗通過。
+- 亂數逐筆比對（`ksall.sh`，`FZ_KERNEL_SRAND=7`／`UNLIGHT_KERNEL_SRAND=7`，每個命令前重設 Kernel#rand；不排除抽獎與克朗普斯點擊，加上 Chat、GlobalChat、RaidChat、RaidRank，格式錯誤 10%）：3 × 20 人 × 50 步，步驟差異 0、nd 0、資料列差異 0。
+- 測試工具修正：`seedduel.rb` 的 `FZ_KERNEL_SRAND` 改寫 `do_command` 時，`SERVER_LOG`、`COMMAND_ERROR_MAX` 在 eval 字串裡找不到，原版一遇到被 rescue 的例外或錯誤命令號就整個程序結束。已改成完整常數名；第二十七輪 `ksq.sh` 的結果不受影響（那次沒有例外，0 差異）。
+
 ## 沒有涵蓋
 
 - 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。

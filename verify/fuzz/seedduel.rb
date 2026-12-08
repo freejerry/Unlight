@@ -44,9 +44,9 @@ if ENV['FZ_KERNEL_SRAND']
           while cmd = @command_list.shift
             srand(Integer(ENV['FZ_KERNEL_SRAND']))
             if cmd[0] > @func_list.size
-              SERVER_LOG.error("#{@@class_name}: [invalid comanndNo.] >> #{cmd[0]}")
-              if @error_count > COMMAND_ERROR_MAX
-                SERVER_LOG.error("#{@@class_name}: [ErrorMAX disconnect!] >> #{cmd[0]}")
+              Unlight::SERVER_LOG.error("#{@@class_name}: [invalid comanndNo.] >> #{cmd[0]}")
+              if @error_count > Unlight::Protocol::ULServer::COMMAND_ERROR_MAX
+                Unlight::SERVER_LOG.error("#{@@class_name}: [ErrorMAX disconnect!] >> #{cmd[0]}")
                 logout
               else
                 @error_count += 1
@@ -55,7 +55,7 @@ if ENV['FZ_KERNEL_SRAND']
               begin
                 @func_list[cmd[0]].call(cmd[1])
               rescue => e
-                SERVER_LOG.fatal("#{@@class_name}: [docommand:] fatal error #{e}:#{e.backtrace}")
+                Unlight::SERVER_LOG.fatal("#{@@class_name}: [docommand:] fatal error #{e}:#{e.backtrace}")
               end
             end
           end
