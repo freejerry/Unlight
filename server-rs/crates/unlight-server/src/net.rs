@@ -57,9 +57,15 @@ fn stop_channel() -> &'static watch::Sender<Stop> {
     STOP.get_or_init(|| watch::channel(Stop::Running).0)
 }
 
+/// Whether a stop signal arrived (the TERM trap runs between two Ruby steps, also during the start).
+pub fn stop_requested() -> bool {
+    *stop_channel().borrow() != Stop::Running
+}
+
 /// Tell every `serve` loop of the process to stop.
 pub fn request_stop(how: Stop) {
-    let _ = stop_channel().send(how);
+    // Kept also while no server listens yet (a signal during the start).
+    stop_channel().send_replace(how);
 }
 
 /// EventMachine 1.2.7 `EventMachine_t::SetRlimitNofile`: the soft RLIMIT_NOFILE becomes `n` (lowered too, when
@@ -373,7 +379,9 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     let mut conns = tokio::task::JoinSet::new();
     // Each connection holds a clone until it is past `exit_server`'s logouts.
     let (exit_tx, mut exit_rx) = mpsc::channel::<()>(1);
-    loop {
+    // A signal during the start (the CPU decks) was trapped already: it stops the server at once.
+    let stopped_early = *stop.borrow_and_update() != Stop::Running;
+    while !stopped_early {
         tokio::select! {
             accepted = listener.accept() => {
                 // EventMachine handles a failed accept itself and keeps serving.

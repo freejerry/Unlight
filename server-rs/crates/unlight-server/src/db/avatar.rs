@@ -852,6 +852,12 @@ impl AvatarState {
 
     /// `get_event_quest_flag_inventory(event_id)`, creating it when missing.
     pub(crate) async fn event_flag(pool: &SqlitePool, avatar_id: i64, event_id: i64) -> sqlx::Result<(i64, i64)> {
+        let (f, c) = Self::event_flag_opt(pool, avatar_id, event_id).await?;
+        Ok((f.unwrap_or(0), c.unwrap_or(0)))
+    }
+
+    /// `event_flag` with the columns as they are (nil included).
+    pub(crate) async fn event_flag_opt(pool: &SqlitePool, avatar_id: i64, event_id: i64) -> sqlx::Result<(Option<i64>, Option<i64>)> {
         let rows: Vec<(i64, Option<i64>, Option<i64>)> =
             sqlx::query_as("SELECT event_id, quest_flag, quest_clear_num FROM event_quest_flag_inventories WHERE avatar_id = ?")
                 .bind(avatar_id)
@@ -859,7 +865,7 @@ impl AvatarState {
                 .await?;
         // Ruby keeps the last match.
         if let Some(r) = rows.iter().rev().find(|r| r.0 == event_id) {
-            return Ok((r.1.unwrap_or(0), r.2.unwrap_or(0)));
+            return Ok((r.1, r.2));
         }
         let map_start = match event_id {
             QUEST_TUTORIAL_ID => QUEST_TUTORIAL_MAP_START,
@@ -877,7 +883,7 @@ impl AvatarState {
         .bind(&st_u)
         .execute(pool)
         .await?;
-        Ok((map_start, 0))
+        Ok((Some(map_start), Some(0)))
     }
 
     async fn deck_cost(pool: &SqlitePool, d: &DeckSet) -> anyhow::Result<i64> {

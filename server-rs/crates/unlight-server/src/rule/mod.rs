@@ -365,6 +365,7 @@ impl World {
             self.rng.float();
             return 0;
         }
-        self.rng.below(n as u64) as i64
+        // Kernel#rand(-n) is rand(n).
+        self.rng.below(n.unsigned_abs()) as i64
     }
 }

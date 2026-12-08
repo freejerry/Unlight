@@ -233,7 +233,10 @@ impl LiveAvatar {
     }
 
     /// `save_changes` of one integer column when its value changed.
-    async fn set_stat(&mut self, col: &'static str, v: i64) -> anyhow::Result<()> {
+    /// `raw` is the value before the clamp: Sequel marks the column changed at
+    /// `+=` when it differs, and `save_changes` then writes it even when the
+    /// clamp put the old value back.
+    async fn set_stat(&mut self, col: &'static str, raw: i64, v: i64) -> anyhow::Result<()> {
         let slot = match col {
             "recovery_interval" => &mut self.row.recovery_interval,
             "quest_inventory_max" => &mut self.row.quest_inventory_max,
@@ -241,7 +244,7 @@ impl LiveAvatar {
             "gem_pow" => &mut self.row.gem_pow,
             _ => &mut self.row.quest_find_pow,
         };
-        if *slot != Some(v) {
+        if *slot != Some(v) || *slot != Some(raw) {
             *slot = Some(v);
             self.save(&[(col, Val::I(Some(v)))]).await?;
         }
@@ -262,25 +265,29 @@ impl LiveAvatar {
         let nm = crate::db::live_avatar::nm;
         match kind {
             1 => {
-                let x = (nm(self.row.recovery_interval, "+")? - up * 60).clamp(60, AVATAR_RECOVERY_SEC);
-                self.set_stat("recovery_interval", x).await?;
+                let raw = nm(self.row.recovery_interval, "+")? - up * 60;
+                self.set_stat("recovery_interval", raw, raw.clamp(60, AVATAR_RECOVERY_SEC)).await?;
                 self.energy_recovery_check(true).await?;
                 self.push(AchEvent::PartStat("recovery_interval", n(self.row.recovery_interval)))?;
             }
             2 => {
-                self.set_stat("quest_inventory_max", nm(self.row.quest_inventory_max, "+")? + up).await?;
+                let v = nm(self.row.quest_inventory_max, "+")? + up;
+                self.set_stat("quest_inventory_max", v, v).await?;
                 self.push(AchEvent::PartStat("quest_inventory_max", n(self.row.quest_inventory_max)))?;
             }
             3 => {
-                self.set_stat("exp_pow", nm(self.row.exp_pow, "+")? + up).await?;
+                let v = nm(self.row.exp_pow, "+")? + up;
+                self.set_stat("exp_pow", v, v).await?;
                 self.push(AchEvent::PartStat("exp_pow", n(self.row.exp_pow)))?;
             }
             4 => {
-                self.set_stat("gem_pow", nm(self.row.gem_pow, "+")? + up).await?;
+                let v = nm(self.row.gem_pow, "+")? + up;
+                self.set_stat("gem_pow", v, v).await?;
                 self.push(AchEvent::PartStat("gem_pow", n(self.row.gem_pow)))?;
             }
             5 => {
-                self.set_stat("quest_find_pow", (nm(self.row.quest_find_pow, "+")? - up).min(100)).await?;
+                let raw = nm(self.row.quest_find_pow, "+")? - up;
+                self.set_stat("quest_find_pow", raw, raw.min(100)).await?;
                 self.push(AchEvent::PartStat("quest_find_pow", n(self.row.quest_find_pow)))?;
             }
             _ => {}
@@ -324,13 +331,13 @@ impl LiveAvatar {
         if i.cur.part_exists.is_none() {
             anyhow::bail!("undefined method `parts_type' for nil:NilClass");
         }
-        if n(i.cur.parts_type) == APT_B_BODY {
+        if i.cur.parts_type == Some(APT_B_BODY) {
             for p in list.iter_mut() {
                 p.cur.load_part(&self.pool).await?;
                 if p.cur.part_exists.is_none() {
                     anyhow::bail!("undefined method `parts_type' for nil:NilClass");
                 }
-                if n(p.cur.parts_type) == APT_B_BODY && p.equiped() {
+                if p.cur.parts_type == Some(APT_B_BODY) && p.equiped() {
                     p.unequip(self, true).await?;
                     ret.unequipped.push(p.cur.id);
                 }
@@ -341,7 +348,7 @@ impl LiveAvatar {
                 if p.equiped() {
                     p.cur.load_part(&self.pool).await?;
                 }
-                if p.equiped() && p.cur.part_exists.is_some() && n(p.cur.parts_type) != APT_B_BODY {
+                if p.equiped() && p.cur.part_exists.is_some() && p.cur.parts_type != Some(APT_B_BODY) {
                     let theirs = p.positions()?;
                     if mine.iter().any(|m| theirs.contains(m)) {
                         p.unequip(self, true).await?;

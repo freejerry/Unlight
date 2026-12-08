@@ -116,6 +116,11 @@ pub struct Rmi {
     pub extra_id: i64,
 }
 
+/// A NULL rm_item_type: no `when` matches it.
+const NIL_KIND: i64 = i64::MIN;
+/// A NULL num: `nil.times` raises.
+const NIL_NUM: i64 = i64::MIN;
+
 /// `RealMoneyItem[id]`.
 async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
@@ -126,7 +131,7 @@ async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rm
         &["rm_item_type", "item_id", "num", "extra_id"],
     )
     .await?;
-    Ok(r.map(|(k, i, num, e)| Rmi { kind: n(k), item_id: n(i), num: n(num), extra_id: n(e) }))
+    Ok(r.map(|(k, i, num, e)| Rmi { kind: k.unwrap_or(NIL_KIND), item_id: n(i), num: num.unwrap_or(NIL_NUM), extra_id: n(e) }))
 }
 
 /// `Model[id].name` of a cached master table.
@@ -179,7 +184,17 @@ async fn present_name(pool: &SqlitePool, item: &[i64; 4]) -> anyhow::Result<Opti
                 None => Some(String::new()),
             }
         }
-        TG_AVATAR_ITEM => Some(name_of(pool, "avatar_items", id).await? + &times),
+        TG_AVATAR_ITEM => {
+            // `AvatarItem[id].name + times`: a nil name raises at `+` (a nil name alone joins as "").
+            let m = crate::db::model_cache::by_table("avatar_items").unwrap();
+            let r: Option<Option<String>> = crate::db::model_cache::col(pool, m, id, "name").await?;
+            match r {
+                None => anyhow::bail!("undefined method `name' for nil:NilClass"),
+                Some(Some(name)) => Some(name + &times),
+                Some(None) if num > 1 => anyhow::bail!("undefined method `+' for nil:NilClass"),
+                Some(None) => Some(String::new()),
+            }
+        }
         TG_AVATAR_PART => Some(name_of(pool, "avatar_parts", id).await?),
         _ => None,
     })
@@ -222,7 +237,7 @@ impl EventSerial {
             .bind(id)
             .execute(pool)
             .await?;
-        Ok(Some(Self { rmi: Rmi { kind: n(k), item_id: n(i), num: n(num), extra_id: n(e) } }))
+        Ok(Some(Self { rmi: Rmi { kind: k.unwrap_or(NIL_KIND), item_id: n(i), num: num.unwrap_or(NIL_NUM), extra_id: n(e) } }))
     }
 
     /// `"#{es.name}"`, plus `"+#{rmi.name}"` of the set item.
@@ -300,7 +315,9 @@ const ES_SHUFFLE_SET: [usize; 64] = [
 
 /// `InfectionCollaboSerial::check_infection_serial(s)`.
 pub fn check_infection_serial(serial: &str) -> bool {
-    let mut s: Vec<char> = serial.replace('-', "").chars().collect();
+    // The socket's ASCII-8BIT string: `length` and `[]` count bytes.
+    let raw = unlight_protocol::rawstr::decode(serial.as_bytes()).into_owned();
+    let mut s: Vec<char> = raw.into_iter().filter(|b| *b != b'-').map(|b| b as char).collect();
     let mut ret = s.len() == 13;
     if ret {
         ret = ruby_hex(&s) != 0;
@@ -356,6 +373,10 @@ impl LiveAvatar {
     pub fn real_money_item_to_item(&mut self, rmi: Rmi) -> BoxFut<'_, ()> {
         Box::pin(async move {
             let id = rmi.item_id;
+            let typed = [RMI_TYPE_ITEM, RMI_TYPE_PARTS, RMI_TYPE_EVENT_CARD, RMI_TYPE_WEAPON_CARD, RMI_TYPE_CHARA_CARD, RMI_TYPE_DECK];
+            if rmi.num == NIL_NUM && typed.contains(&rmi.kind) {
+                anyhow::bail!("undefined method `times' for nil:NilClass");
+            }
             for _ in 0..rmi.num {
                 match rmi.kind {
                     RMI_TYPE_ITEM => self.ach_live().get_item(id).await?,

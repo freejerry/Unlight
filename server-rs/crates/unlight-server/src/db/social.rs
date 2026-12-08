@@ -126,9 +126,11 @@ pub async fn friend_list(
     let (mut ids, mut avs, mut sts, mut names) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for f in &links {
         let other = f.other_id(me);
-        let pl: Option<(Option<String>, Option<i64>)> =
+        // The name's bytes as stored (not necessarily UTF-8).
+        let pl: Option<(crate::db::RawText, Option<i64>)> =
             sqlx::query_as("SELECT name, state FROM players WHERE id = ?").bind(other).fetch_optional(pool).await?;
         let Some((name, state)) = pl else { continue };
+        let name = name.0;
         // ava_cache keeps the last avatar of each player.
         let av: Option<(i64,)> =
             sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id DESC LIMIT 1")

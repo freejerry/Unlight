@@ -1880,7 +1880,8 @@ impl Achievements {
         } else {
             QUEST_CHARA_VOTE_ID
         };
-        Ok(Some(AvatarState::event_flag(&self.pool, self.avatar_id, event).await?.0))
+        // `eqf_inv.quest_flag`, the raw column.
+        Ok(AvatarState::event_flag_opt(&self.pool, self.avatar_id, event).await?.0)
     }
 
     /// `player.confirmed_friend_num`.
@@ -1987,7 +1988,11 @@ impl Achievements {
         self.refresh().await?;
         let cur: Option<(Option<i64>,)> =
             sqlx::query_as("SELECT current_deck FROM avatars WHERE id = ?").bind(self.avatar_id).fetch_optional(&self.pool).await?;
-        let cur = cur.and_then(|c| c.0).unwrap_or(0);
+        // `chara_card_decks[current_deck]`: nil raises.
+        let cur = match cur {
+            Some((c,)) => c.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?,
+            None => 0,
+        };
         let decks: Vec<(i64,)> = sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
             .bind(self.avatar_id)
             .fetch_all(&self.pool)

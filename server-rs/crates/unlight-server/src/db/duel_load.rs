@@ -568,6 +568,10 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
     .fetch_all(pool)
     .await?;
     for (id, cc, wc, qc, ec) in ccds {
+        // `Signal.trap(:TERM){exit_server}` is set before this: a TERM ends the start here.
+        if crate::net::stop_requested() {
+            return Ok(());
+        }
         let s = |v: &Option<String>| -> anyhow::Result<String> {
             v.clone().ok_or_else(|| anyhow::anyhow!("undefined method `split' for nil:NilClass"))
         };

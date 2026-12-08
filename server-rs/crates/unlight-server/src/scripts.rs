@@ -122,7 +122,11 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
         // Player.get_cpu_player.current_avatar.id
         let cpus: Vec<(i64, String, Option<i64>)> =
             sqlx::query_as("SELECT id, name, server_type FROM players WHERE (role = 4)").fetch_all(pool).await?;
-        let avatar: Option<i64> = if cpus.is_empty() {
+        // `CACHE.get("cpu_player")` first: a cached player is used as it is.
+        let cached = crate::db::cache::get(pool, "cpu_player").await?.and_then(|v| v.as_i64());
+        let avatar: Option<i64> = if let Some(pid) = cached {
+            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
+        } else if cpus.is_empty() {
             let (st_c, st_u) = crate::time::save_stamps();
             let id = sqlx::query(
                 "INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', 4, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
@@ -142,7 +146,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             let pid = cpus[crate::rule::rng::kernel_below(cpus.len() as u64) as usize].0;
             // CACHE.set("cpu_player", ret): shared with the running servers.
             crate::db::cache::set(pool, "cpu_player", &serde_json::json!(pid), 0).await?;
-            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(pid).fetch_optional(pool).await?
+            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
         };
         // A player without an avatar gets an unsaved `Avatar.new`, whose id is nil.
         let decks: Vec<(i64,)> = match avatar {
