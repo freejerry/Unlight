@@ -1,0 +1,5 @@
+# Round 7 deep dive (read after BRIEF.md)
+Repo /home/user/Unlight; check out nothing — use `git -C /home/user/Unlight show rb:<path>` or the working tree only if `git -C /home/user/Unlight rev-parse --abbrev-ref HEAD` shows rb; otherwise read files via `git show rb:...` (rb = rust-backend 1990ea3). Ruby files are the same on every branch (app/server).
+Rounds 1-2 reports (our own, you may read): /tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/review/*.md and review/r2/*.md, r3/*.md, r4/*.md, r5/*.md, r6/*.md. This round targets parts those rounds covered only shallowly (generator-checked, skimmed, or "left to another area"). Go line by line; do not re-report already-known findings unless their status changed.
+Blindness rules from BRIEF.md still apply (no tests/, fixtures, tools/compare, tools/legacy, READMEs, commit messages, memory; ignore parity claims in comments).
+Report file: the path in your task. Sections: (A) what exactly you covered (list of Ruby defs/feats/scripts with Rust location), (B) new findings in BRIEF format, (C) residual gaps. Final answer: short summary with counts.
