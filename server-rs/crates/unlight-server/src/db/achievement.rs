@@ -187,6 +187,10 @@ pub fn ruby_to_inum(s: &str) -> i128 {
         }
         _ => false,
     };
+    // An optional `0d`/`0D` decimal prefix, when a digit follows it.
+    if b.get(k) == Some(&b'0') && matches!(b.get(k + 1), Some(b'd' | b'D')) && b.get(k + 2).is_some_and(|c| c.is_ascii_digit()) {
+        k += 2;
+    }
     let mut n: i128 = 0;
     let mut seen = false;
     while k < b.len() {
@@ -212,6 +216,74 @@ pub fn ruby_to_i(s: &str) -> i64 {
     ruby_to_inum(s).clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
+/// The hexadecimal float after a signed `0x` in `String#to_f`: hex digits (a
+/// single `_` between two), then a fraction only together with a `p` exponent;
+/// anything malformed gives +0.0.
+fn ruby_hex_float(b: &[u8], neg: bool) -> f64 {
+    let mut k = 0;
+    let hex = |k: &mut usize| -> Vec<u32> {
+        let mut d = Vec::new();
+        while *k < b.len() {
+            match (b[*k] as char).to_digit(16) {
+                Some(v) => {
+                    d.push(v);
+                    *k += 1;
+                }
+                None if b[*k] == b'_' && !d.is_empty() && b.get(*k + 1).is_some_and(|c| c.is_ascii_hexdigit()) => *k += 1,
+                None => break,
+            }
+        }
+        d
+    };
+    let int = hex(&mut k);
+    if int.is_empty() {
+        return 0.0;
+    }
+    let mut v = int.iter().fold(0.0f64, |a, &d| a * 16.0 + d as f64);
+    let mut frac = Vec::new();
+    if b.get(k) == Some(&b'.') {
+        k += 1;
+        frac = hex(&mut k);
+        if frac.is_empty() || !matches!(b.get(k), Some(b'p' | b'P')) {
+            return 0.0;
+        }
+    }
+    let mut scale = 1.0;
+    for d in &frac {
+        scale /= 16.0;
+        v += *d as f64 * scale;
+    }
+    if matches!(b.get(k), Some(b'p' | b'P')) {
+        k += 1;
+        let eneg = match b.get(k) {
+            Some(b'-') => {
+                k += 1;
+                true
+            }
+            Some(b'+') => {
+                k += 1;
+                false
+            }
+            _ => false,
+        };
+        let st = k;
+        let mut e: i32 = 0;
+        while k < b.len() && b[k].is_ascii_digit() {
+            e = e.saturating_mul(10).saturating_add((b[k] - b'0') as i32);
+            k += 1;
+        }
+        if k == st {
+            return 0.0;
+        }
+        v *= 2f64.powi(if eneg { -e } else { e });
+    }
+    if neg {
+        -v
+    } else {
+        v
+    }
+}
+
 /// Ruby `String#to_f`: ASCII whitespace, a sign, digits (single `_` between
 /// digits), an optional fraction (`.5` too) and exponent; else 0.0.
 pub fn ruby_to_f(s: &str) -> f64 {
@@ -224,6 +296,10 @@ pub fn ruby_to_f(s: &str) -> f64 {
     if let Some(&c @ (b'+' | b'-')) = b.get(k) {
         out.push(c as char);
         k += 1;
+    }
+    // A signed `0x` goes through ruby_strtod's hexadecimal path (an unsigned one is 0.0).
+    if !out.is_empty() && b.get(k) == Some(&b'0') && matches!(b.get(k + 1), Some(b'x' | b'X')) {
+        return ruby_hex_float(&b[k + 2..], out == "-");
     }
     let digits = |k: &mut usize, out: &mut String| -> bool {
         let mut seen = false;
@@ -2882,7 +2958,7 @@ mod ruby_num_tests {
     /// Expected values from Ruby 2.7.8 `String#to_f` / `to_i`.
     #[test]
     fn to_f_and_to_i_match_ruby() {
-        let cases: [(&str, f64, i64); 20] = [
+        let cases: [(&str, f64, i64); 33] = [
             ("  1.5x", 1.5, 1),
             (".5", 0.5, 0),
             ("-.5", -0.5, 0),
@@ -2903,9 +2979,23 @@ mod ruby_num_tests {
             (" \u{b}9", 9.0, 9),
             ("1.2.3", 1.2, 1),
             ("0x1A", 0.0, 0),
+            ("0d12", 0.0, 12),
+            ("-0d12", -0.0, -12),
+            ("0d_1", 0.0, 0),
+            ("0d1_2", 0.0, 12),
+            ("+0x1A", 26.0, 0),
+            ("-0x1A", -26.0, 0),
+            ("-0x1p3", -8.0, 0),
+            ("-0x", 0.0, 0),
+            ("-0x1.8", 0.0, 0),
+            ("-0x1.8p1", -3.0, 0),
+            ("-0x1__0", -1.0, 0),
+            ("-0x1p_2", 0.0, 0),
+            ("+0x10.4p2", 65.0, 0),
         ];
         for (s, f, i) in cases {
-            assert_eq!((ruby_to_f(s), ruby_to_i(s)), (f, i), "{s:?}");
+            let got = ruby_to_f(s);
+            assert_eq!((got, got.is_sign_negative(), ruby_to_i(s)), (f, f.is_sign_negative(), i), "{s:?}");
         }
     }
 }

@@ -710,7 +710,7 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
         println!("番号を指定指定して下さい。{}", if numbering { "数値以外の文字で区切って複数入力可。" } else { "" });
         let line = gets_chomp()?;
         if numbering {
-            let mut parts: Vec<&str> = regex::Regex::new(r"[^\d]+").unwrap().split(&line).collect();
+            let mut parts: Vec<&str> = regex::Regex::new(r"[^0-9]+").unwrap().split(&line).collect();
             while parts.last() == Some(&"") {
                 parts.pop();
             }

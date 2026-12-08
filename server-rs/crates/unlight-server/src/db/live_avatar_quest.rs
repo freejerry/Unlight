@@ -1105,7 +1105,7 @@ impl LiveAvatar {
             }
         };
         static COND: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new(r"([\d~]+):(\d+)").unwrap());
+            std::sync::LazyLock::new(|| regex::Regex::new(r"([0-9~]+):([0-9]+)").unwrap());
         for cond in crate::db::achievement::ruby_split(alloc_id, ",") {
             // s.scan(/([\d~]+):(\d+)/)[0]: nil when nothing matches, and `nil[0]` raises.
             let Some(m) = COND.captures(cond) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };

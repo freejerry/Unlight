@@ -133,7 +133,15 @@ fn param32_to_point(num: i64, f: F) -> i64 {
 
 /// `String#to_i` for the 64-bit `combine_param1_str`, as `NUM2ULL` reads it.
 fn param1_value(s: &str) -> u64 {
-    crate::db::achievement::ruby_to_inum(s) as u64
+    // `NUM2ULL(str.to_i)`: -2^63..2^64-1 convert (a negative one wraps), others raise RangeError.
+    let v = crate::db::achievement::ruby_to_inum(s);
+    if v > u64::MAX as i128 {
+        panic!("bignum too big to convert into `unsigned long long'");
+    }
+    if v < i64::MIN as i128 {
+        panic!("bignum out of range");
+    }
+    v as u64
 }
 
 /// `CharaCardSlotInventory#combine_cost` from the raw columns: the base

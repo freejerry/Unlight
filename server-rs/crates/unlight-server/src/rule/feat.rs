@@ -309,7 +309,7 @@ impl Cond {
     /// Parses generated check code back into terms.
     pub fn parse(code: &str) -> Cond {
         static CALL: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"^(!\()?owner\.(\w+)\(__FEAT__,(?:ActionCard::(\w+)|\x22(\w+)\x22)?,?([\d,]*)\)\)?$").unwrap()
+            Regex::new(r"^(!\()?owner\.([0-9A-Za-z_]+)\(__FEAT__,(?:ActionCard::([0-9A-Za-z_]+)|\x22([0-9A-Za-z_]+)\x22)?,?([0-9,]*)\)\)?$").unwrap()
         });
         let mut terms = vec![];
         if code.is_empty() {
@@ -363,7 +363,7 @@ fn ruby_split(s: &str, sep: char) -> Vec<&str> {
 /// no value is above 1. Ruby's NoMethodErrors are panics with its message.
 pub fn easing_condition_all_type(condition: &str, num: i64) -> String {
     static COND_PTN: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"([ASDMEW]|\[.*\])(\d?)([+=-]?)(?:\*(\d))?").unwrap());
+        LazyLock::new(|| Regex::new(r"([ASDMEW]|\[.*\])([0-9]?)([+=-]?)(?:\*([0-9]))?").unwrap());
     const REDUCTION_TYPE_PRIORITY: [&str; 6] = ["D", "M", "S", "A", "E", "W"];
     if condition.is_empty() {
         return String::new();

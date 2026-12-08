@@ -457,7 +457,8 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, player: Option<CostAvatar>)
     let mut alloc = no;
     if let (Some((Some(QUEST_ALLOC_TYPE_COST), ids)), Some(player)) = (&ccd, player) {
         static COND: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new(r"([\d~]+):(\d+)").unwrap());
+            // Ruby's `\d` is ASCII only.
+            std::sync::LazyLock::new(|| regex::Regex::new(r"([0-9~]+):([0-9]+)").unwrap());
         let Some(ids) = ids.as_deref() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
         // `split(",").map{ |s| s.scan(/([\d~]+):(\d+)/)[0] }`: every condition is scanned first.
         let conds: Vec<Option<(String, String)>> = crate::db::achievement::ruby_split(ids, ",")

@@ -621,7 +621,17 @@ fn regist_raid_event(w: &mut World) {
 /// Runs `f` on the duel with the controller state inside the World; the
 /// first exception a raid listener raised comes back as the error.
 fn run(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> anyhow::Result<()> {
-    let Some(w) = conn.world.as_mut() else { return Ok(()) };
+    let (r, p) = run_held(conn, f);
+    if let Some(p) = p {
+        std::panic::resume_unwind(p);
+    }
+    r
+}
+
+/// `run`, with an exception that is not a listener's handed back instead of
+/// rethrown, so the caller can first send the frames queued before it.
+fn run_held(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> (anyhow::Result<()>, Option<Box<dyn std::any::Any + Send>>) {
+    let Some(w) = conn.world.as_mut() else { return (Ok(()), None) };
     let mut st = conn.st.take().expect("raid state");
     st.av = conn.avatar.take();
     w.ext_data = Some(st);
@@ -634,11 +644,11 @@ fn run(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> anyhow::Result<()> {
     conn.st = Some(st);
     if let Err(p) = r {
         if let Some(e) = err.filter(|_| p.is::<ListenerRaised>()) {
-            return Err(e);
+            return (Err(e), None);
         }
-        std::panic::resume_unwind(p);
+        return (Ok(()), Some(p));
     }
-    err.map_or(Ok(()), Err)
+    (err.map_or(Ok(()), Err), None)
 }
 
 impl RaidServer {
@@ -981,7 +991,7 @@ impl RaidServer {
         // A missing int/char field is nil (`unpack` past the end); a nil card id
         // finds no card, as 0 does.
         let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
-        let r = run(conn, |w| match req {
+        let (r, raised) = run_held(conn, |w| match req {
             Request::CsStartOk => w.ents[0].start_ok = true,
             Request::CsSetDirection { dir } => {
                 w.ev(e, "set_direction_action", vec![n(0, *dir as i64)]);
@@ -1024,7 +1034,12 @@ impl RaidServer {
             }
             _ => unreachable!(),
         });
+        // A raise inside the engine leaves the frames already sent this turn
+        // in EventMachine's buffer: they still go out.
         self.pump(conn, ctx).await?;
+        if let Some(p) = raised {
+            std::panic::resume_unwind(p);
+        }
         r
     }
 
@@ -1321,8 +1336,11 @@ impl Service for RaidServer {
                     tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {}", duel_ctrl::debug_code_shown(code));
                     if conn.world.is_some() {
                         let mut res = Ok(());
-                        let r = run(conn, |w| res = duel_ctrl::debug_code(Some(w), 0, code));
+                        let (r, raised) = run_held(conn, |w| res = duel_ctrl::debug_code(Some(w), 0, code));
                         self.pump(conn, ctx).await?;
+                        if let Some(p) = raised {
+                            std::panic::resume_unwind(p);
+                        }
                         r?;
                         res?;
                     } else {

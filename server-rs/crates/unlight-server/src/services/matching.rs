@@ -1382,7 +1382,7 @@ impl MatchServer {
             // `Player[k]` is a new object: its current avatar and decks are read now.
             let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
             let cost = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
-            let re = regex::Regex::new(r"([\d~]+):([\d+]+)").unwrap();
+            let re = regex::Regex::new(r"([0-9~]+):([0-9+]+)").unwrap();
             for s in crate::db::live_avatar::ruby_split(&ch.cpu_matching_condition, ",") {
                 let Some(c) = re.captures(s) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
                 // split("~", 2) keeps a trailing empty field; a range without "~" has no upper bound (nil).
