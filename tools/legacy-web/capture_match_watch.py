@@ -92,6 +92,8 @@ def main():
                         help="Flash gateway port: an original Flash spectator joins at the same point and its stage is saved")
     parser.add_argument("--flash-console", action="store_true",
                         help="With --flash-port: save the Flash spectator's log.writeLog lines to flash-console.txt")
+    parser.add_argument("--drop-watch", type=int, default=0,
+                        help="Close the spectators' Watch connection (12080) at this watch shot, Flash's too")
     parser.add_argument("--host-trace", action="store_true",
                         help="Save the native spectator's wire and battle DOM changes to watch-dom-trace.json every 30 s")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -129,6 +131,8 @@ def main():
                 context.close()
                 continue
             pages[role] = page
+            if role == "watch" and args.drop_watch:
+                page.add_init_script(cf.KEEP_SOCKETS)
             if role == "watch" and args.host_trace:
                 page.add_init_script(cf.HOST_TRACE)
             cm.tap_wire(page, origin)
@@ -151,7 +155,8 @@ def main():
             if args.flash_console:
                 console_file = (args.out / "flash-console.txt").open("w", buffering=1)
                 sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
-            flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink)
+            flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink,
+                                  cf.KEEP_SOCKETS if args.drop_watch else None)
             cf.flash_login(flash, actors["flash"]["name"], actors["flash"]["password"])
             record = cf.Recorder(flash, args.out, every=1.0)
             record(force=True)
@@ -279,6 +284,9 @@ def main():
                 if chooser:
                     print(round(time.monotonic(), 1), "watch chooser", chooser, flush=True)
                 watcher.screenshot(path=str(args.out / f"watch-{shots:03d}.png"))
+                if shots == args.drop_watch:
+                    print(round(time.monotonic(), 1), "watch dropped", cf.drop_socket(watcher, 12080),
+                          cf.drop_socket(flash, 12080) if flash else "", flush=True)
             if watcher.locator("#lobby-match").is_visible():
                 break
         watcher.screenshot(path=str(args.out / "99-watch-returned.png"))

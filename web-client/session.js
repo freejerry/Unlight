@@ -4866,6 +4866,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The spectator view still shows the finish. */ }
   }
 
+  // Also the Watch connection itself going away: WatchCtrl#getServerDisconnectedHandler → abortGame, with no alert.
+  function abortWatch() {
+    if (!audience || phase === 'closed') return;
+    finishWatch({ end: false, winnerName: '', roomOut: false, aborted: true });
+    publishBattlePhase(true);
+  }
+
   function receiveSpectator(reply) {
     if (!audience || phase === 'closed') return;
     switch (reply.command) {
@@ -5291,8 +5298,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (audience && reply.command === QUEST_ERROR_REPLY) {
       // WatchServer#duel_abort_finish sends ERROR_GAME_ABORT; WatchCtrl#errorAbortGame leaves the duel.
       try { readQuestErrorReply(reply); } catch { /* Any error ends the replay. */ }
-      finishWatch({ end: false, winnerName: '', roomOut: false, aborted: true });
-      publishBattlePhase(true);
+      abortWatch();
       return;
     }
     if (reply.command === QUEST_MESSAGE_REPLY || reply.command === QUEST_MESSAGE_STR_DATA_REPLY) {
@@ -6013,6 +6019,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     get nextLands() { return nextLands(); },
     resume() { unsubscribe = socket.observe(replies, receiveReply); },
     abortGameDuel,
+    abortWatch,
     receiveSpectator,
     sceneSnapshot(operation) {
       const freezeRefill = ({ cards, opponentDrawCount }) => Object.freeze({ cards: freezeCards(cards), opponentDrawCount });
@@ -6335,6 +6342,7 @@ export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpe
   const stop = () => void battle.stop('closed');
   signal?.addEventListener('abort', stop, { once: true });
   void watchSocket.closed.then(() => battle.stop('network'));
+  void watchSocket.lost?.then(() => battle.abortWatch());
   return Object.freeze({
     encounterKey: opening.roomId,
     audience: true,
@@ -7697,16 +7705,16 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.assertOpen();
         socket.finishStartup();
       }
-      // MatchCtrl, DuelCtrl and WatchCtrl only mark a lost connection (no reconnect, no message) unless a watched
-      // duel is running on it; ChatCtrl keeps BaseCtrl's alert. A kept socket sends nothing and its requests
+      // MatchCtrl, DuelCtrl and WatchCtrl only mark a lost connection (no reconnect, no message) unless a duel or a
+      // replay is running on it; ChatCtrl keeps BaseCtrl's alert. A kept socket sends nothing and its requests
       // stay pending, as on Flash's closed socket.
       let resolveChatLost;
       entry.chatLost = new Promise((resolve) => { resolveChatLost = resolve; });
       for (const { service, socket } of entry.peers) {
         // A Game drop during a duel aborts it silently (DuelCtrl → abortGame) and the return to the room list then
-        // waits for good on Flash's LoadingPanel; a watched duel still ends as before.
-        const when = service === 'watch' ? () => !entry.watch : () => true;
-        socket.keepOnDrop(() => !entry.closing && when(), service === 'chat' ? () => resolveChatLost() : null);
+        // waits for good on Flash's LoadingPanel; a Watch drop during a replay ends it the same silent way
+        // (WatchCtrl → abortGame) and GameView goes back to the room list.
+        socket.keepOnDrop(() => !entry.closing, service === 'chat' ? () => resolveChatLost() : null);
       }
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
