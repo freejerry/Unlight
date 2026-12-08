@@ -258,7 +258,8 @@ def face_up(page, kind, every=False):
 
 
 def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
-                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False, change_turns=(), defense_face=None):
+                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False, change_turns=(), defense_face=None,
+                   idle_move_turns=()):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -346,6 +347,11 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                         drop_all(page, limit=3, keep=saved(role, page))
                     except Exception:
                         pass
+                if turn and int(turn) in idle_move_turns:
+                    # Cards stay on the table without OK: the server's Move timer closes the phase.
+                    page.screenshot(path=str(out / f"{role}-turn{turn}-idle-move.png"))
+                    print(round(time.monotonic(), 1), role, "move left to the timer", turn, flush=True)
+                    continue
                 try:
                     # A knockout as Move starts closes the phase under the pointer: nothing is left to commit.
                     done.click(timeout=3000)

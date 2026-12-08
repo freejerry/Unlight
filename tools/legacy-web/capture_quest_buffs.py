@@ -90,6 +90,8 @@ def main():
                         help="Rest the pointer on each Quest page help owner, save hover-*.png and stop")
     parser.add_argument("--change-turn", type=int, action="append", default=[],
                         help="Press the Move phase's change command on this battle turn (dataset turn, 1-based)")
+    parser.add_argument("--idle-move-turn", type=int, action="append", default=[],
+                        help="Battle turn whose Move cards stay on the table without OK, so the server's timer ends it")
     parser.add_argument("--move-face", type=int, default=0,
                         help="Drop one Move card of this face type (5 special, the E of E1+) every Move phase, for movement feats such as E1+")
     parser.add_argument("--defense-face", type=int, default=0,
@@ -392,7 +394,7 @@ def main():
         try:
             cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
                               attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
-                              change_turns=tuple(args.change_turn),
+                              change_turns=tuple(args.change_turn), idle_move_turns=tuple(args.idle_move_turn),
                               move_face={"host": args.move_face} if args.move_face else None,
                               defense_face={"host": args.defense_face} if args.defense_face else None)
         finally:
