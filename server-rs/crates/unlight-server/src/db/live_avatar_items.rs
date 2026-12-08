@@ -300,8 +300,9 @@ impl LiveAvatar {
     }
 
     /// `buy_part(shop_id, part_id)`: 0 or an error number.
-    pub async fn buy_part(&mut self, shop: i64, part_id: i64) -> anyhow::Result<u32> {
-        if self.ach_live().parts_dupe_check(part_id).await? {
+    pub async fn buy_part(&mut self, shop: i64, part_id: Option<i64>) -> anyhow::Result<u32> {
+        let lit = part_id.map_or(crate::db::scenario::Lit::Nil, crate::db::scenario::Lit::Int);
+        if self.ach_live().parts_dupe_check_lit(&lit).await? {
             self.sync().await?;
             return Ok(ERROR_PARTS_DUPE);
         }
@@ -309,11 +310,14 @@ impl LiveAvatar {
         let gems = self.row.gems;
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
-        let Some((left, uses)) = buy_article(&list, SHOP_PART, Some(part_id), gems, &coins, 1)? else {
+        let Some((left, uses)) = buy_article(&list, SHOP_PART, part_id, gems, &coins, 1)? else {
             return Ok(ERROR_GEM_DEFICIT);
         };
         self.refresh().await?;
-        self.ach_live().get_part(part_id, false).await?;
+        // `AvatarPart[nil]` is nil: nothing is added.
+        if let Some(part_id) = part_id {
+            self.ach_live().get_part(part_id, false).await?;
+        }
         self.sync().await?;
         self.pay(left, uses).await?;
         Ok(0)
@@ -357,9 +361,11 @@ impl LiveAvatar {
     }
 
     /// `copy_card(id)`: a rarity 5 or lower card the avatar owns, for a copy ticket.
-    pub async fn copy_card(&mut self, id: i64) -> anyhow::Result<bool> {
+    pub async fn copy_card(&mut self, id: Option<i64>) -> anyhow::Result<bool> {
         // cards_list (refreshes): every chara card id in every deck.
         self.refresh().await?;
+        // `CharaCard[nil]` is nil.
+        let Some(id) = id else { return Ok(false) };
         let owned: Option<(i64,)> = sqlx::query_as(
             "SELECT ci.id FROM card_inventories ci JOIN chara_card_decks d ON d.id = ci.chara_card_deck_id \
              WHERE d.avatar_id = ? AND ci.chara_card_id = ? LIMIT 1",
@@ -1037,7 +1043,7 @@ async fn exchange_requirements(
     pool: &SqlitePool,
     cc_id: i64,
     nums: &HashMap<i64, Vec<i64>>,
-    c_id: i64,
+    c_id: Option<i64>,
 ) -> anyhow::Result<(bool, Vec<(i64, i64)>)> {
     // `CharaCard[cc_id]`, `CharaCard[c_id]`
     let card = |id: i64| async move {
@@ -1050,7 +1056,12 @@ async fn exchange_requirements(
         .await
     };
     let cc = card(cc_id).await?;
-    let cc2 = card(c_id).await?;
+    // `CharaCard[nil]` is nil; as a Hash key nil is the NULL cards' key.
+    let cc2 = match c_id {
+        Some(c) => card(c).await?,
+        None => None,
+    };
+    let c_id = c_id.unwrap_or(NIL_CARD);
     let Some((kind, _, _)) = cc else { return Ok((false, Vec::new())) };
     let mut down: Vec<(i64, i64)> = Vec::new();
     let mut set = |k: i64, v: i64| match down.iter_mut().find(|(a, _)| *a == k) {
@@ -1102,7 +1113,7 @@ async fn exchange_requirements(
 
 impl LiveAvatar {
     /// `exchange(id, c_id)`: `(success, inventory id, lost inventory ids)`.
-    pub async fn exchange(&mut self, id: i64, c_id: i64) -> anyhow::Result<(bool, i64, Vec<i64>)> {
+    pub async fn exchange(&mut self, id: i64, c_id: Option<i64>) -> anyhow::Result<(bool, i64, Vec<i64>)> {
         self.refresh().await?;
         let mut nums: HashMap<i64, Vec<i64>> = HashMap::new();
         for (inv, c) in self.binder_cards().await? {

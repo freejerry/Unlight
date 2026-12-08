@@ -1031,7 +1031,7 @@ impl LobbyServer {
                 }
             }
             Request::CsAvatarBuyPart { shop_id, inv_id } => {
-                let ret = av.buy_part(shop_id as i64, inv_id as i64).await?;
+                let ret = av.buy_part(shop_id as i64, (!last_nil).then_some(inv_id as i64)).await?;
                 if ret != 0 {
                     Self::reply(ctx, av, send::sc_error_no(ret));
                 }
@@ -1054,8 +1054,9 @@ impl LobbyServer {
                 }
             }
             Request::CsCopyCard { id } => {
-                tracing::info!("<UID:{uid}>LobbyServer: [cs_copy_card] id:{id}");
-                if av.copy_card(id as i64).await? {
+                let idv = (!last_nil).then_some(id as i64);
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_copy_card] id:{}", idv.map_or(String::new(), |v| v.to_string()));
+                if av.copy_card(idv).await? {
                     Self::reply(ctx, av, send::sc_copy_card_success(id));
                 } else {
                     Self::reply(ctx, av, send::sc_error_no(ERROR_COPY_CARD));
@@ -1093,7 +1094,7 @@ impl LobbyServer {
             }
             Request::CsRequestExchange { id, c_id } => {
                 if card_exists(&self.pool, id as i64).await? {
-                    let (ok, inv, lost) = av.exchange(id as i64, c_id as i64).await?;
+                    let (ok, inv, lost) = av.exchange(id as i64, (!last_nil).then_some(c_id as i64)).await?;
                     let lost = lost.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
                     Self::reply(ctx, av, send::sc_exchange_result(ok, id, inv as u32, lost));
                 }

@@ -414,7 +414,9 @@ const QUEST_SEND_SAME_IP_LIMIT: i64 = 60 * 60 * 8;
 pub(crate) fn get_realty(time: i64) -> i64 {
     let r = crate::rule::rng::kernel_below(n(C["MAP_REALITY_NUM"].as_i64()) as u64) as i64;
     let mut ret = 1;
-    let table = usize::try_from(time).ok().and_then(|t| C["MAP_REALITY"].get(t)).map(ints);
+    // `MAP_REALITY[time]`: a negative index counts from the end.
+    let len = C["MAP_REALITY"].as_array().map_or(0, |a| a.len());
+    let table = crate::db::live_avatar::ruby_index(len, time).and_then(|t| C["MAP_REALITY"].get(t)).map(ints);
     if let Some(t) = table {
         for (i, v) in t.iter().enumerate() {
             if *v > r {

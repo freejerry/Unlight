@@ -226,7 +226,10 @@ impl ChannelRow {
         // `count / max`: a nil count raises before the division.
         let count = self.count.ok_or_else(|| anyhow::anyhow!("undefined method `/' for nil:NilClass"))?;
         anyhow::ensure!(self.max != 0, "divided by 0");
-        Ok(count.div_euclid(self.max) * 100)
+        // Ruby Integer#/ floors.
+        let (q, r) = (count / self.max, count % self.max);
+        let q = if r != 0 && ((r < 0) != (self.max < 0)) { q - 1 } else { q };
+        Ok(q * 100)
     }
 }
 
