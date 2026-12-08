@@ -1331,7 +1331,13 @@ impl LiveAvatar {
         if let Some(b) = base_id {
             crate::db::sql_literal_check(b)?;
         }
-        let base = match base_id.and_then(|s| s.trim().parse::<i64>().ok()) {
+        // `WHERE id = '<text>'`: SQLite's affinity turns any well-formed number
+        // ("12", " 12 ", "12.0", "1.2e1") into the integer key.
+        let base_id: Option<i64> = match base_id {
+            Some(b) => sqlx::query_scalar("SELECT id FROM chara_card_slot_inventories WHERE id = ?").bind(b).fetch_optional(&pool).await?,
+            None => None,
+        };
+        let base = match base_id {
             Some(id) => Slot::load(&pool, id).await?,
             None => None,
         };

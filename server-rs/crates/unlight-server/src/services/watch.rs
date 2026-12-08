@@ -1405,12 +1405,10 @@ impl WatchServer {
     pub fn spawn_timers(self: &Arc<Self>) {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(1));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(1);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -1421,12 +1419,10 @@ impl WatchServer {
         });
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(60);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -1514,8 +1510,16 @@ impl WatchServer {
         } else {
             // `AI.player`: the CPU player cached in `cpu_player`.
             let cpu_pid = duel_load::cpu_player_id(pool).await?;
-            let Some((c_av, c_name, c_cur)) = current_avatar(pool, cpu_pid).await? else {
-                bail!("undefined method `current_avatar' for nil:NilClass")
+            let (c_av, c_name, c_cur) = match current_avatar(pool, cpu_pid).await? {
+                Some(a) => a,
+                None => {
+                    // `current_avatar` without avatars: `Avatar.new(:name => self.name, ..)`,
+                    // unsaved, so no id and a nil current_deck.
+                    let name: Option<(crate::db::RawText,)> =
+                        sqlx::query_as("SELECT name FROM players WHERE id = ?").bind(cpu_pid).fetch_optional(pool).await?;
+                    let Some((name,)) = name else { bail!("undefined method `current_avatar' for nil:NilClass") };
+                    (0, name.0.unwrap_or_default(), None)
+                }
             };
             // AI.chara_card_deck(nil): `@@CPU_DECK[nil]`
             let Some(cpu) = cpu else { bail!("no implicit conversion from nil to integer") };

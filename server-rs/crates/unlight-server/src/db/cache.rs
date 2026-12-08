@@ -219,7 +219,14 @@ pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyho
         let mut extras = Vec::with_capacity(8);
         extras.extend_from_slice(&0u32.to_be_bytes());
         extras.extend_from_slice(&(ttl as u32).to_be_bytes());
-        let r = mc::call(addr, 0x01, &extras, &ns_key(key), value.to_string().as_bytes()).await?;
+        let body = value.to_string();
+        // Dalli's guard_max_value (value_max_bytes, 1 MB): logs a warning and
+        // returns false without contacting the server.
+        if body.len() > 1024 * 1024 {
+            tracing::warn!("Value for {key} over max size: {} <= {}", 1024 * 1024, body.len());
+            return Ok(());
+        }
+        let r = mc::call(addr, 0x01, &extras, &ns_key(key), body.as_bytes()).await?;
         if r.status != 0 {
             anyhow::bail!("memcached set {key}: status {}", r.status);
         }

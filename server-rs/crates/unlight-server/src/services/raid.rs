@@ -204,6 +204,9 @@ fn ach_frame(ev: AchEvent) -> Option<Vec<u8>> {
 
 /// Queues what the avatar's events send.
 fn flush_av(w: &mut World, av: &mut LiveAvatar) {
+    if av.events_off {
+        av.ach.events.clear();
+    }
     for ev in av.ach.events.drain(..) {
         if let Some(b) = ach_frame(ev) {
             raw(w, b);
@@ -640,12 +643,10 @@ impl RaidServer {
         self.start_duel_ticks();
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(60);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -663,6 +664,9 @@ impl RaidServer {
 
     /// Send the avatar events the Raid controller listens to.
     fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
+        if av.events_off {
+            av.ach.events.clear();
+        }
         for ev in av.ach.events.drain(..) {
             if let Some(b) = ach_frame(ev) {
                 ctx.send(b);
@@ -1088,6 +1092,11 @@ impl RaidServer {
     async fn do_logout(&self, conn: &mut RaidConn) -> anyhow::Result<()> {
         let pool = &self.pool;
         let RaidConn { avatar, st, .. } = conn;
+        // `@avatar.remove_all_event_listener` / `remove_all_hook` come first:
+        // if a later step raises, the avatar stays but sends nothing more.
+        if let Some(av) = avatar.as_mut() {
+            av.events_off = true;
+        }
         let Some(inv) = st.as_mut().and_then(|s| s.prf_inv.as_mut()) else { return Ok(()) };
         if inv.need_profound(pool, "is_defeat?").await?.is_defeat(pool, true).await? {
             let all_damage = ProfoundLog::get_all_damage(pool, n(inv.profound_id)).await?;

@@ -403,16 +403,20 @@ impl World {
                     if self.deck.deck_cards.is_empty() && self.ev(d, "deck_init_event", vec![]) == V::I(0) {
                         break;
                     }
-                    let cards: Vec<usize> = self.deck.deck_cards.iter().map(|c| c.expect("nil in deck")).collect();
                     let c = if border > 0 {
-                        let mut sh = cards;
+                        // `shuffle.select{..}`: shuffled first, then every card is
+                        // read, so a nil raises after the draw.
+                        let mut sh = self.deck.deck_cards.clone();
                         self.rng.shuffle(&mut sh);
+                        let sh: Vec<usize> = sh.into_iter().map(|c| c.expect("undefined method `event_no' for nil:NilClass")).collect();
                         sh.into_iter().find(|&c| {
                             let k = &self.cards[c];
                             k.event_no == 0 && k.u_value <= border && k.b_value <= border
                         })
                     } else {
                         // sort_by { [u_value, b_value] }.first (a stable sort)
+                        let cards: Vec<usize> =
+                            self.deck.deck_cards.iter().map(|c| c.expect("undefined method `u_value' for nil:NilClass")).collect();
                         cards.into_iter().min_by_key(|&c| (self.cards[c].u_value, self.cards[c].b_value))
                     };
                     let Some(c) = c else { break };
@@ -426,7 +430,13 @@ impl World {
                 let top = args.first().map(|v| v.truthy()).unwrap_or(false);
                 let mut jac = self.get_joker_card();
                 if jac.is_none() {
-                    if let Some(p) = self.deck.deck_cards.iter().position(|c| c.is_some_and(|c| self.cards[c].joker())) {
+                    // `@deck_cards.find{|c| c.joker?}`: a nil before the first joker raises.
+                    if let Some(p) = self
+                        .deck
+                        .deck_cards
+                        .iter()
+                        .position(|c| self.cards[c.expect("undefined method `joker?' for nil:NilClass")].joker())
+                    {
                         jac = self.deck.deck_cards.remove(p);
                     }
                 }

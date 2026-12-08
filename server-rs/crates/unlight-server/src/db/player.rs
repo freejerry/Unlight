@@ -192,7 +192,35 @@ impl Player {
         self.save_ints(pool, &[(col, v.split().0)]).await
     }
 
+    /// Player's `validates { uniqueness_of :name; length_of :salt, :minimum=>8 }`,
+    /// run by every `save`/`save_changes` that writes: a failure raises
+    /// Sequel::ValidationFailed and nothing is saved.
+    pub async fn validate(&self, pool: &SqlitePool) -> sqlx::Result<()> {
+        let mut errs = Vec::new();
+        if let Some(name) = &self.name {
+            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM players WHERE name = ? LIMIT 2").bind(name).fetch_all(pool).await?;
+            let ok = match ids.len() {
+                0 => true,
+                1 => ids[0] == self.id,
+                _ => false,
+            };
+            if !ok {
+                errs.push("name is already taken");
+            }
+        }
+        // `v && v.size >= 8`: a nil salt fails too.
+        if self.salt.as_ref().is_none_or(|v| v.chars().count() < 8) {
+            errs.push("salt is too short");
+        }
+        if errs.is_empty() {
+            Ok(())
+        } else {
+            Err(sqlx::Error::Protocol(errs.join(", ")))
+        }
+    }
+
     async fn save_ints(&mut self, pool: &SqlitePool, cols: &[(&str, Option<i64>)]) -> sqlx::Result<()> {
+        self.validate(pool).await?;
         let now = time::format(time::now());
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
         let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
@@ -319,6 +347,11 @@ impl Player {
                 cols.push(("email", email));
             }
             if !cols.is_empty() {
+                // validates: the name check reads the row; the new salt is the
+                // socket string, so `salt.length` counts bytes.
+                let mut v = pl.clone();
+                v.salt = Some("x".repeat(8));
+                v.validate(pool).await?;
                 if salt_len < 8 {
                     anyhow::bail!("salt is too short");
                 }
@@ -521,6 +554,7 @@ impl Player {
                         // comeback: its save_changes stores every pending column.
                         let p = self.penalty_rb().or(PN_COMEBACK);
                         self.set_penalty_rb(p);
+                        self.validate(pool).await?;
                         let now = time::format(time::now());
                         sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
                             .bind(&self.last_ip)
@@ -566,6 +600,7 @@ impl Player {
             if state_ch {
                 set.push("state = ?");
             }
+            self.validate(pool).await?;
             let now = time::format(time::now());
             let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
             let mut q = sqlx::query(&sql);
@@ -634,6 +669,7 @@ impl Player {
         if set.is_empty() {
             return Ok(true);
         }
+        self.validate(pool).await?;
         let now_s = time::format(time::now());
         let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
         let mut q = sqlx::query(&sql);

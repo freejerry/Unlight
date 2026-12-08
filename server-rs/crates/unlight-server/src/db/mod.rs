@@ -228,6 +228,25 @@ pub fn avatar_name_check(name: Option<&str>) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// `Avatar#save_changes` runs `validates { uniqueness_of :name }`: the UTF-8
+/// check of the quoted name, then `where(name:)`: no row, or only this row, passes.
+pub async fn avatar_validate(pool: &sqlx::SqlitePool, id: i64, name: Option<&str>) -> sqlx::Result<()> {
+    avatar_name_check(name)?;
+    let Some(name) = name else { return Ok(()) };
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM avatars WHERE name = CAST(? AS TEXT) LIMIT 2").bind(raw(name)).fetch_all(pool).await?;
+    let ok = match ids.len() {
+        0 => true,
+        1 => ids[0] == id,
+        _ => false,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(sqlx::Error::Protocol("name is already taken".into()))
+    }
+}
+
 /// Sequel writes strings into the SQL as literals; SQLite stops reading the
 /// statement at a NUL byte and raises `unrecognized token: "'"`. Call this
 /// where the original's first query carrying `s` runs.

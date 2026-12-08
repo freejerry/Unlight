@@ -150,6 +150,12 @@ pub fn feat(m: &Master, id: i64, method: &str) -> super::feat::Feat {
     }
 }
 
+/// `Feat#caption`: `@@condition_str_set[id]`, built once at boot from the
+/// rows of that time (nil for a feat added later, so `include?` raises).
+pub fn boot_caption(m: &Master, id: i64) -> String {
+    m.feats.get(&id).map(|f| f.caption().to_string()).unwrap_or_else(|| panic!("undefined method `include?' for nil:NilClass"))
+}
+
 /// `PassiveSkill[id].passive_skill_no`.
 pub fn passive_no(m: &Master, id: i64) -> i64 {
     match lookup(&mc::PASSIVE_SKILL, id) {

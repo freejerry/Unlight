@@ -87,12 +87,10 @@ impl AuthServer {
     pub fn spawn_timers(self: &Arc<Self>) {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = std::time::Duration::from_secs(60);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
                 match me.upgrade() {
@@ -140,7 +138,12 @@ impl AuthServer {
                 player.auth_off(&self.pool).await?;
             }
         } else {
-            player.auth_on(&self.pool).await?;
+            if let Err(e) = player.auth_on(&self.pool).await {
+                // ValidationFailed: @player (already ST_AUTH in memory) stays; @salt,
+                // @rnd and @pub keep their old values.
+                conn.player = Some(player);
+                return Err(e.into());
+            }
             let salt = player.salt.clone().unwrap_or_default();
             // UNLIGHT_SRP_RAND (comparison runs only): the server secret, in place of `rand_hex`,
             // so the replies can be compared with a Ruby server given the same value.

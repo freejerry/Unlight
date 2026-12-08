@@ -77,7 +77,7 @@ impl World {
             .into_iter()
             .filter_map(|id| {
                 let f = super::live::feat(&self.m, id, "caption");
-                f.caption().contains(&key).then_some(f.row.feat_no)
+                super::live::boot_caption(&self.m, id).contains(&key).then_some(f.row.feat_no)
             })
             .collect()
     }

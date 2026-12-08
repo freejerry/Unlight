@@ -933,7 +933,16 @@ impl Achievements {
             .fetch_optional(&self.pool)
             .await?;
             let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
-            self.set_progress(inv, p.unwrap_or(0)).await?;
+            // `self.progress = prev_ai.progress` copies a nil too.
+            let changed = {
+                let mut r = inv.lock().unwrap();
+                let changed = r.progress != p;
+                r.progress = p;
+                changed
+            };
+            if changed {
+                self.save_inv(inv, &["progress"]).await?;
+            }
         }
         Ok(())
     }
@@ -1358,7 +1367,11 @@ impl Achievements {
                 // card_list is nil here.
                 "chara_card_check" => anyhow::bail!("undefined method `[]' for nil:NilClass"),
                 // inv.progress += 0, then the inventory goes into the cache.
-                "event_point_check" => self.cache_check_inv(&inv).await?,
+                "event_point_check" => {
+                    // `nil + 0` raises before the cache write.
+                    inv.lock().unwrap().progress("+")?;
+                    self.cache_check_inv(&inv).await?
+                }
                 // The raw success_cond, zero included.
                 _ => {
                     self.run_check(&c.check, &c.args, &inv, ach.success_cond).await?;
@@ -1492,7 +1505,7 @@ impl Achievements {
             "item_calc_check" => {
                 let mut count = 0;
                 for i in ints(&v[0]) {
-                    count += self.item_count(i).await?;
+                    count += self.item_count_no_refresh(i).await?;
                 }
                 self.set_progress(inv, count).await?;
                 count >= vi(&v[1])
@@ -1520,13 +1533,23 @@ impl Achievements {
                         .await?;
                 let mut ret = false;
                 for (deck_id,) in decks.into_iter().skip(1) {
-                    let cards: Vec<(Option<i64>,)> = sqlx::query_as(
-                        "SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY position, id",
+                    // `cards_id`: `cards` sorts by position (a nil position with two or
+                    // more hits the `positon=` typo) and drops missing chara cards.
+                    let invs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+                        "SELECT chara_card_id, position FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY position, id",
                     )
                     .bind(deck_id)
                     .fetch_all(&self.pool)
                     .await?;
-                    let ids: Vec<i64> = cards.into_iter().map(|c| c.0.unwrap_or(0)).collect();
+                    if invs.len() > 1 && invs.iter().any(|r| r.1.is_none()) {
+                        anyhow::bail!("undefined method `positon=' for CardInventory");
+                    }
+                    let ids: Vec<i64> = crate::db::avatar::deck_cards_of(&self.pool, invs.into_iter().map(|r| r.0).collect())
+                        .await?
+                        .into_iter()
+                        .flatten()
+                        .map(|c| c.id)
+                        .collect();
                     ret = ids == want;
                     if ret {
                         break;
@@ -1740,6 +1763,11 @@ impl Achievements {
     /// `item_count(item_id)`: `refresh if r` first.
     async fn item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
         self.refresh().await?;
+        self.item_count_no_refresh(item_id).await
+    }
+
+    /// `item_count(id, false)`: no `refresh`.
+    async fn item_count_no_refresh(&mut self, item_id: i64) -> anyhow::Result<i64> {
         let (n,): (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND state = ? AND avatar_item_id = ?",
         )
@@ -1803,12 +1831,14 @@ impl Achievements {
     async fn confirmed_friend_num(&self, av: &AvatarCols) -> anyhow::Result<i64> {
         let pid = av.player_id.unwrap_or(0);
         let server_type: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(&self.pool).await?;
-        let st = server_type.and_then(|s| s.0).unwrap_or(0);
+            sqlx::query_as("SELECT server_type FROM players WHERE id IS ?").bind(av.player_id).fetch_optional(&self.pool).await?;
+        // `avatar.player` is nil: `nil.confirmed_friend_num` raises.
+        let Some((st,)) = server_type else { anyhow::bail!("undefined method `confirmed_friend_num' for nil:NilClass") };
         crate::db::social::get_link_cache(&self.pool, Some(pid)).await?;
+        // `filter(:server_type=>nil)` is `IS NULL`.
         let (n,): (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id = ? OR related_player_id = ?) \
-             AND friend_type = 1 AND server_type = ?",
+             AND friend_type = 1 AND server_type IS ?",
         )
         .bind(pid)
         .bind(pid)
@@ -2056,7 +2086,7 @@ impl Achievements {
         let Some(was) = row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
         let gems = was + n;
         if gems != was {
-            crate::db::avatar_name_check(row.name.as_deref())?;
+            crate::db::avatar_validate(&self.pool, self.avatar_id, row.name.as_deref()).await?;
             sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
                 .bind(gems)
                 .bind(time::format(time::now()))

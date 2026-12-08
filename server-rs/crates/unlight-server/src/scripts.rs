@@ -44,6 +44,12 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, mut each: i
         let new = old + Duration::seconds(60 * 60 * num);
         // save_changes: nothing is written when the value did not change.
         if new != old {
+            if table == "avatars" {
+                // Avatar validates `uniqueness_of :name` on save_changes.
+                let name: Option<crate::db::RawText> =
+                    sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+                crate::db::avatar_validate(pool, *id, name.and_then(|n| n.0).as_deref()).await?;
+            }
             sqlx::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
                 .bind(time::format(new))
                 .bind(time::format(time::now()))
@@ -134,6 +140,8 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             cpu_avatar_id(pool).await?
         } else {
             let pid = cpus[crate::rule::rng::kernel_below(cpus.len() as u64) as usize].0;
+            // CACHE.set("cpu_player", ret): shared with the running servers.
+            crate::db::cache::set(pool, "cpu_player", &serde_json::json!(pid), 0).await?;
             sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(pid).fetch_optional(pool).await?
         };
         // A player without an avatar gets an unsaved `Avatar.new`, whose id is nil.
@@ -151,26 +159,29 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             }
         };
         for (deck,) in decks {
+            // `d.destroy` runs before_destroy and the DELETE in one transaction.
+            let mut tx = pool.begin().await?;
             // before_destroy: the cards go to the avatar's first deck.
             let first: Option<i64> = match avatar {
-                Some(a) => sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE (avatar_id = ?) LIMIT 1").bind(a).fetch_optional(pool).await?,
+                Some(a) => sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE (avatar_id = ?) LIMIT 1").bind(a).fetch_optional(&mut *tx).await?,
                 None => None,
             };
             if let Some(first) = first {
                 let cards: Vec<(i64,)> =
-                    sqlx::query_as("SELECT id FROM card_inventories WHERE (chara_card_deck_id = ?)").bind(deck).fetch_all(pool).await?;
+                    sqlx::query_as("SELECT id FROM card_inventories WHERE (chara_card_deck_id = ?)").bind(deck).fetch_all(&mut *tx).await?;
                 for (c,) in cards {
                     if first != deck {
                         sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE (id = ?)")
                             .bind(first)
                             .bind(time::format(time::now()))
                             .bind(c)
-                            .execute(pool)
+                            .execute(&mut *tx)
                             .await?;
                     }
                 }
             }
-            sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(pool).await?;
+            sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?;
+            tx.commit().await?;
         }
     }
     Ok(())
@@ -397,8 +408,12 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
         let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
         for (id,) in &ret {
             println!("id:{id}");
-            // `WeaponCard[val]` with the raw String: SQLite matches the id only when the text is a number.
-            if let Ok(wid) = val.trim().parse::<i64>() {
+            // `WeaponCard[val]` with the raw String: SQLite's INTEGER affinity
+            // matches any well-formed numeric text ("5005.0", "5e3", " 5005 ").
+            let hit: Option<i64> = sqlx::query_scalar("SELECT id FROM weapon_cards WHERE id = ?").bind(&val).fetch_optional(pool).await?;
+            if hit.is_some() {
+                // `i.card_id = val` typecasts with Kernel#Integer, which rejects "5005.0" and "5e3".
+                let Some(wid) = ruby_integer(&val) else { anyhow::bail!("invalid value for Integer(): {val:?}") };
                 avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), wid, true).await?;
             }
         }
@@ -481,16 +496,27 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
 
     println!("全てのアバターのBPをリセットします(y/n)");
     if gets_chomp()? == "y" {
-        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point != 1500) AND (server_type = 0))").fetch_all(pool).await?;
-        for (id,) in ret {
+        // `filter{point != 1500}`: Sequel's virtual row has no `!=`, so the block is
+        // `true` and every row is read; save_changes skips the ones already at 1500.
+        let ret: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, point FROM avatars WHERE (1 AND (server_type = 0))").fetch_all(pool).await?;
+        for (id, point) in ret {
+            if point == Some(1500) {
+                continue;
+            }
+            let name: Option<crate::db::RawText> =
+                sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+            crate::db::avatar_validate(pool, id, name.and_then(|n| n.0).as_deref()).await?;
             sqlx::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?;
         }
     }
 
     println!("総合ランキングをリセットします(y/n)(!!! ヤバゲ・ニコはあとに回す方のみで実行 !!!)");
     if gets_chomp()? == "y" {
-        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM total_duel_rankings WHERE (point != 1500)").fetch_all(pool).await?;
-        for (id,) in ret {
+        let ret: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, point FROM total_duel_rankings WHERE 1").fetch_all(pool).await?;
+        for (id, point) in ret {
+            if point == Some(1500) {
+                continue;
+            }
             // `a.save`: `before_update` deletes the cached row.
             crate::db::model_cache::delete(pool, &crate::db::model_cache::TOTAL_DUEL_RANKING, id).await?;
             sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
@@ -727,11 +753,15 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
             println!("create {m}");
             backtick(&format!("cp {f} ./tmp.csv"))?;
             backtick("nkf -wLu --overwrite ./tmp.csv")?;
-            let label: Vec<String> = backtick("sed -n \"1p\" ./tmp.csv")?
+            let mut label: Vec<String> = backtick("sed -n \"1p\" ./tmp.csv")?
                 .replace(['"', '\n', '\r'], "")
                 .split(',')
                 .map(str::to_string)
                 .collect();
+            // Ruby's `split` drops trailing empty fields.
+            while label.last().is_some_and(|l| l.is_empty()) {
+                label.pop();
+            }
             backtick("sed -i -e \"1d\" ./tmp.csv")?;
             if table_exists(&mut conn, "import_temp").await {
                 sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
@@ -841,4 +871,20 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
         std::fs::write(&filename, tsv).map_err(|_| anyhow::anyhow!("No such file or directory @ rb_sysopen - {filename} (Errno::ENOENT)"))?;
     }
     Ok(())
+}
+
+/// `Kernel#Integer(str)` for decimal text: surrounding whitespace, a sign and
+/// single underscores between digits.
+fn ruby_integer(s: &str) -> Option<i64> {
+    let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'));
+    let (neg, d) = match t.as_bytes().first()? {
+        b'-' => (true, &t[1..]),
+        b'+' => (false, &t[1..]),
+        _ => (false, t),
+    };
+    if d.is_empty() || d.starts_with('_') || d.ends_with('_') || d.contains("__") || !d.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
+        return None;
+    }
+    let v: i64 = d.replace('_', "").parse().ok()?;
+    Some(if neg { -v } else { v })
 }

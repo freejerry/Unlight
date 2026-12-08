@@ -301,7 +301,7 @@ impl LiveAvatar {
         if cols.is_empty() {
             return Ok(());
         }
-        crate::db::avatar_name_check(self.row.name.as_deref())?;
+        crate::db::avatar_validate(&self.pool, self.row.id, self.row.name.as_deref()).await?;
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
         let sql = format!("UPDATE avatars SET {}, updated_at = ? WHERE id = ?", set.join(", "));
         let mut q = sqlx::query(&sql);

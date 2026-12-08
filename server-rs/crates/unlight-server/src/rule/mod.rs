@@ -240,10 +240,11 @@ impl Master {
     }
 
     /// `EventCard.filter(:filler => true).all` (+ EventCard[1] when none).
-    pub fn fillers(&self) -> Vec<EcRow> {
-        let mut f: Vec<EcRow> = self.event_cards.iter().filter(|e| e.filler).cloned().collect();
+    /// A missing EventCard 1 is a nil entry that fails only when drawn.
+    pub fn fillers(&self) -> Vec<Option<EcRow>> {
+        let mut f: Vec<Option<EcRow>> = self.event_cards.iter().filter(|e| e.filler).cloned().map(Some).collect();
         if f.is_empty() {
-            f.push(self.ec(1).clone());
+            f.push(self.event_cards.iter().find(|e| e.id == 1).cloned());
         }
         f
     }

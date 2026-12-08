@@ -264,7 +264,7 @@ impl World {
         let mut attack_phase_feats: Vec<i64> = Vec::new();
         for fid in self.get_feat_ids(foe, fc.idx()) {
             let f = super::live::feat(&self.m, fid, "caption");
-            if f.caption().contains("[攻撃:") {
+            if super::live::boot_caption(&self.m, fid).contains("[攻撃:") {
                 attack_phase_feats.push(f.row.feat_no);
             }
         }

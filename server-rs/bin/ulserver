@@ -22,7 +22,13 @@ one() {
       nohup "$bin" --service "$service" --db "$db" "$@" >> "$pids/ul_$name.output" 2>&1 &
       echo $! > "$pidfile"; echo "ul_$name: started ($!)" ;;
     stop)
-      if [ -f "$pidfile" ]; then kill "$(cat "$pidfile")" 2>/dev/null; rm -f "$pidfile"; echo "ul_$name: stopped"; else echo "ul_$name: no instances running"; fi ;;
+      # Like Daemons: TERM, wait up to 20 seconds, then KILL.
+      if [ -f "$pidfile" ]; then
+        pid="$(cat "$pidfile")"; kill "$pid" 2>/dev/null
+        i=0; while kill -0 "$pid" 2>/dev/null && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done
+        kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+        rm -f "$pidfile"; echo "ul_$name: stopped"
+      else echo "ul_$name: no instances running"; fi ;;
     restart) one "$name" stop; one "$name" start ;;
     status)
       if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then echo "ul_$name: running [pid $(cat "$pidfile")]"; else echo "ul_$name: no instances running"; fi ;;

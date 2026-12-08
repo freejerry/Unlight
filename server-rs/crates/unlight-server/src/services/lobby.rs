@@ -86,12 +86,10 @@ impl LobbyServer {
     pub fn spawn_timers(self: &Arc<Self>) {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(60);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -326,6 +324,10 @@ impl LobbyServer {
         let ret = login_at.ordinal() != now.ordinal() || login_at + chrono::Duration::days(1) < now;
         // `update_login_at`: `login_at = Time.now.utc`, then save_changes' before_save reads the clock again.
         let s = time::format(time::now());
+        // save_changes validates the Player first.
+        if let Some(p) = crate::db::player::Player::find(&self.pool, player_id).await? {
+            p.validate(&self.pool).await?;
+        }
         let u = time::format(time::now());
         sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
             .bind(&s)
@@ -347,6 +349,9 @@ impl LobbyServer {
         let Some(mut av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
         av.listen = crate::db::live_avatar::listen_lobby;
         let av = conn.avatar.insert(av);
+        // Until login_bonus_set's `refresh` drops the player's avatars, its
+        // `current_avatar` would be this very avatar object.
+        conn.friend_capacity_live = true;
         // TAG_COLLECT_EVENT_ON / XMAS_EVENT_ON are false in the shipped locale.
         let Some(login_at) = player.login_at.as_deref().and_then(time::parse) else {
             anyhow::bail!("do_login: login_at is nil");
@@ -367,6 +372,7 @@ impl LobbyServer {
             av.sync().await?;
             Self::flush(ctx, av);
         }
+        conn.friend_capacity_live = false;
         if self.login_bonus_set(player.id).await? {
             // TOWER_LOGIN_BONUS_FLAG / EVENT_LOGIN_BONUS_FLAG / PLUS_EVENT_LOGIN_BONUS_FLAG are false.
             let i = self.bonus_index.unwrap_or_else(|| crate::rule::rng::kernel_below(LOGIN_BONUS_ITEM.len() as u64) as usize);

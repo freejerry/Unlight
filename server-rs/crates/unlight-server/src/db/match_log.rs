@@ -271,7 +271,11 @@ impl MatchLog {
         }
         if self.get_bp.is_some() {
             let (ba, bb) = before.unwrap_or((None, None));
-            let point = |id: Option<i64>| async move { Ok::<_, anyhow::Error>(avatar_row(pool, id.unwrap_or(0)).await?.and_then(|r| r.2)) };
+            // `Avatar[id].point`: a missing avatar raises.
+            let point = |id: Option<i64>| async move {
+                let Some(r) = avatar_row(pool, id.unwrap_or(0)).await? else { anyhow::bail!("undefined method `point' for nil:NilClass") };
+                Ok::<_, anyhow::Error>(r.2)
+            };
             let (win, lose, bw, bl) = match res(0)?.result {
                 0 => (self.a_avatar_id, self.b_avatar_id, ba, bb),
                 1 => (self.b_avatar_id, self.a_avatar_id, bb, ba),

@@ -130,12 +130,10 @@ impl GlobalChatServer {
             // Both timers log under the name of the DB check, as the original does.
             let me = Arc::downgrade(self);
             tokio::spawn(async move {
-                let mut tick = tokio::time::interval(PRF_AUTO_CREATE_INTERVAL);
-                // EM::PeriodicTimer reschedules after each run and never bursts.
-                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-                tick.tick().await;
+                // EM::PeriodicTimer: the next run is `interval` after this one ends.
+                let period = PRF_AUTO_CREATE_INTERVAL;
                 loop {
-                    tick.tick().await;
+                    tokio::time::sleep(period).await;
                     let Some(s) = me.upgrade() else { break };
                     // A timer callback runs on the reactor like any other.
                     let _reactor = crate::net::reactor().await;
@@ -146,12 +144,10 @@ impl GlobalChatServer {
             });
             let me = Arc::downgrade(self);
             tokio::spawn(async move {
-                let mut tick = tokio::time::interval(PRF_AUTO_HELP_INTERVAL);
-                // EM::PeriodicTimer reschedules after each run and never bursts.
-                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-                tick.tick().await;
+                // EM::PeriodicTimer: the next run is `interval` after this one ends.
+                let period = PRF_AUTO_HELP_INTERVAL;
                 loop {
-                    tick.tick().await;
+                    tokio::time::sleep(period).await;
                     let Some(s) = me.upgrade() else { break };
                     // A timer callback runs on the reactor like any other.
                     let _reactor = crate::net::reactor().await;
@@ -163,12 +159,10 @@ impl GlobalChatServer {
         }
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(RAID_HELP_SEND_TIME);
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = RAID_HELP_SEND_TIME;
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -179,12 +173,10 @@ impl GlobalChatServer {
         });
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(60);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;

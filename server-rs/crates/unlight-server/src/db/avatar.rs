@@ -690,7 +690,7 @@ impl AvatarState {
         };
         if *slot != Some(val) {
             *slot = Some(val);
-            crate::db::avatar_name_check(self.row.name.as_deref())?;
+            crate::db::avatar_validate(pool, id, self.row.name.as_deref()).await?;
             sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
                 .bind(val)
                 .bind(time::format(time::now()))
@@ -802,7 +802,7 @@ impl AvatarState {
         r.gem_pow = Some(gem_pow);
         r.quest_find_pow = Some(find_pow);
         if changed {
-            crate::db::avatar_name_check(r.name.as_deref())?;
+            crate::db::avatar_validate(pool, r.id, r.name.as_deref()).await?;
             sqlx::query(
                 "UPDATE avatars SET recovery_interval = ?, quest_inventory_max = ?, exp_pow = ?, gem_pow = ?, quest_find_pow = ?, updated_at = ? WHERE id = ?",
             )
@@ -831,7 +831,7 @@ impl AvatarState {
             if last > t {
                 last = t;
                 r.last_recovery_at = Some(time::format(t));
-                crate::db::avatar_name_check(r.name.as_deref())?;
+                crate::db::avatar_validate(pool, r.id, r.name.as_deref()).await?;
                 Self::touch_avatar_last_recovery(pool, r.id, r.last_recovery_at.as_deref().unwrap()).await?;
             }
             let interval = r.recovery_interval.unwrap_or(0).max(1);

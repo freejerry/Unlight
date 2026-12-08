@@ -319,12 +319,10 @@ impl GameServer {
         });
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60 / GAME_CHECK_CONNECT_INTERVAL as u64));
-            // EM::PeriodicTimer reschedules after each run and never bursts.
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
+            // EM::PeriodicTimer: the next run is `interval` after this one ends.
+            let period = Duration::from_secs(60 / GAME_CHECK_CONNECT_INTERVAL as u64);
             loop {
-                tick.tick().await;
+                tokio::time::sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::reactor().await;
@@ -801,7 +799,10 @@ impl GameServer {
             st.logs.get_mut(&ml_id).unwrap().ml.warn_same_ip(pool).await?;
             tracing::info!("<UID:{suid}>GameServer: [warn] same IP");
         }
-        let rule = n(ml.match_rule);
+        // A nil rule equals neither rule (no duel); a nil stage fails in MultiDuel.new
+        // (`STAGE_DECK[nil]`) after its arguments were read.
+        let rule = ml.match_rule.unwrap_or(i64::MIN);
+        let stage_nil = ml.match_stage.is_none();
         let stage = n(ml.match_stage);
         let m = self.master().await?;
         let seed: Option<u64> = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok());
@@ -814,6 +815,9 @@ impl GameServer {
                 let (opp_deck, opp_name) = side_deck(pool, st, opp).await?;
                 let pl = duel_load::load_deck(pool, &m, my_deck, AiType::None).await?;
                 let foe = duel_load::load_deck(pool, &m, opp_deck, AiType::None).await?;
+                if stage_nil {
+                    anyhow::bail!("no implicit conversion from nil to integer");
+                }
                 let p = DuelParams {
                     names: [my_name.clone(), opp_name.clone()],
                     decks: [pl, foe],
@@ -864,7 +868,8 @@ impl GameServer {
                 started = Some(id);
             } else {
                 // A CPU match: the AI plays side 0.
-                let cpu = n(ml.cpu_card_data_id);
+                // `AI.chara_card_deck(nil)`: `@@CPU_DECK[nil]` raises.
+                let Some(cpu) = ml.cpu_card_data_id else { anyhow::bail!("no implicit conversion from nil to integer") };
                 let Some(cpu_deck) = duel_load::cpu_deck_id(pool, cpu, None).await? else {
                     anyhow::bail!("undefined method `cards' for nil:NilClass")
                 };
@@ -874,6 +879,9 @@ impl GameServer {
                 let opp_name = av.row.name.clone().unwrap_or_default();
                 let pl = duel_load::load_deck(pool, &m, cpu_deck, AiType::DuelAi).await?;
                 let foe = duel_load::load_deck(pool, &m, opp_deck, AiType::DuelAi).await?;
+                if stage_nil {
+                    anyhow::bail!("no implicit conversion from nil to integer");
+                }
                 let p = DuelParams {
                     names: ["Unlight::AI".into(), opp_name],
                     decks: [pl, foe],

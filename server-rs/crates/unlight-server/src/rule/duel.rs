@@ -140,7 +140,7 @@ impl World {
                 evs[s] = d.event_cards.first().cloned().unwrap_or_default();
                 while slots < SLOT_MAX_EVENT {
                     let i = w.rand(fillers.len() as i64) as usize;
-                    evs[s].push(fillers[i].clone());
+                    evs[s].push(fillers[i].clone().expect("undefined method `event_no' for nil:NilClass"));
                     slots += 1;
                 }
                 weapons[s] = vec![d.weapon_cards.first().cloned().flatten()];
@@ -149,7 +149,7 @@ impl World {
                 evs[s] = d.event_cards.iter().flatten().cloned().collect();
                 while evs[s].len() < SLOT_MAX_EVENT * d.cards.len() {
                     let i = w.rand(fillers.len() as i64) as usize;
-                    evs[s].push(fillers[i].clone());
+                    evs[s].push(fillers[i].clone().expect("undefined method `event_no' for nil:NilClass"));
                 }
                 weapons[s] = d.weapon_cards.clone();
             }

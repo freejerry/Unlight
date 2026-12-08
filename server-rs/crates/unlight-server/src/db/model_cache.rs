@@ -169,7 +169,9 @@ pub fn to_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> {
             match raw.type_info().name() {
                 "INTEGER" => Value::from(r.try_get_unchecked::<i64, _>(i)?),
                 "REAL" => serde_json::Number::from_f64(r.try_get_unchecked::<f64, _>(i)?).map_or(Value::Null, Value::Number),
-                _ => Value::from(r.try_get_unchecked::<String, _>(i)?),
+                // Ruby's adapter returns the stored bytes as they are; bytes that are
+                // not UTF-8 keep their raw form (`rawstr`).
+                _ => Value::from(r.try_get_unchecked::<crate::db::RawText, _>(i)?.0.unwrap_or_default()),
             }
         };
         map.insert(c.name().to_string(), v);
