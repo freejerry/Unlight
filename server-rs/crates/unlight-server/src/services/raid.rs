@@ -626,7 +626,18 @@ impl RaidServer {
         Arc::new(Self { pool, keys, online: OnlineList::default(), master: tokio::sync::OnceCell::new(), ticks: ticks::shared(), ticker: std::sync::Once::new() })
     }
 
+    /// The MultiDuel.update (0.3 s) and AI.update (1 s) timers, which raid.rb starts with the server.
+    fn start_duel_ticks(&self) {
+        self.ticker.call_once(|| {
+            ticks::spawn_conn(self.ticks.clone(), Duration::from_millis(300), Duration::from_secs(1), |kind, serial, ack| match kind {
+                ticks::Kind::Duel => Control::DuelTick(serial, ack),
+                ticks::Kind::Ai => Control::AiTick(serial, ack),
+            });
+        });
+    }
+
     pub fn spawn_timers(self: &Arc<Self>) {
+        self.start_duel_ticks();
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60));
@@ -795,13 +806,7 @@ impl RaidServer {
             multi,
         ));
         conn.world = Some(w);
-        // The MultiDuel.update (0.3 s) and AI.update (1 s) timers.
-        self.ticker.call_once(|| {
-            ticks::spawn_conn(self.ticks.clone(), Duration::from_millis(300), Duration::from_secs(1), |kind, serial, ack| match kind {
-                ticks::Kind::Duel => Control::DuelTick(serial, ack),
-                ticks::Kind::Ai => Control::AiTick(serial, ack),
-            });
-        });
+        self.start_duel_ticks();
         let r = run(conn, |w| {
             w.ev(Obj::Duel, "three_to_three_duel", vec![]);
         });
@@ -1145,6 +1150,10 @@ impl RaidServer {
 impl Service for RaidServer {
     type Conn = RaidConn;
     type Control = Control;
+
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
 
     /// An unbind whose do_logout raised leaves the duel (and `@avatar`,
     /// `@prf_inv`) in `MultiDuel.update`: it plays on and its finish handler runs.

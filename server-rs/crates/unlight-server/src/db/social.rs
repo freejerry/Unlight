@@ -465,11 +465,11 @@ pub async fn create_friend_link(
 }
 
 /// `Player#confirm_friend_link(o_id)`.
-pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<bool> {
-    if me == other {
+pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
+    if Some(me) == other {
         return Ok(false);
     }
-    let (links, reversed) = existing_links_dir(pool, me, Some(other), st).await?;
+    let (links, reversed) = existing_links_dir(pool, me, other, st).await?;
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
             sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
@@ -480,8 +480,8 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Opt
                 .await?;
         }
         // `change_type`: the link's own relating / related ids.
-        let (a, b) = if reversed { (other, me) } else { (me, other) };
-        delete_link_cache(pool, Some(a), Some(b)).await?;
+        let (a, b) = if reversed { (other, Some(me)) } else { (Some(me), other) };
+        delete_link_cache(pool, a, b).await?;
     }
     Ok(!links.is_empty())
 }

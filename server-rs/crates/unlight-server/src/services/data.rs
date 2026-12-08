@@ -182,6 +182,10 @@ impl Service for DataServer {
     type Conn = DataConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }
@@ -204,7 +208,7 @@ impl Service for DataServer {
         // handlers the way the original does; elsewhere it raises first.
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         let last_nil = nils != 0;
-        if last_nil && !matches!(req, Request::Negotiation { .. } | Request::CsRequestFriendList { .. } | Request::CsRequestRankInfo { .. }) {
+        if last_nil && !matches!(req, Request::Negotiation { .. } | Request::CsRequestFriendList { .. } | Request::CsRequestRankInfo { .. } | Request::CsRequestRankingList { .. }) {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
         }
         match req {
@@ -359,7 +363,9 @@ impl Service for DataServer {
             }
             Request::CsRequestRankingList { kind, offset, count, server_type } => {
                 tracing::info!("<UID:{uid}>DataServer: [cs_request_ranking_list],{kind},{offset},{server_type},{count}");
-                let (st, from, to) = (server_type as i64, offset as i64, offset as i64 + count as i64 - 1);
+                // A nil server_type (short packet) filters `server_type IS NULL`.
+                let st = if last_nil { ranking::st_of(None) } else { server_type as i64 };
+                let (st, from, to) = (st, offset as i64, offset as i64 + count as i64 - 1);
                 let k = kind as i64;
                 // RANK_TYPE_TV: only while `Time.now.utc < CHARA_VOTE_RANKING_HIDE_TIME` (Time.gm(2014, 4, 28)).
                 if k == ranking::RANK_TYPE_TV {
@@ -443,7 +449,10 @@ impl Service for DataServer {
             self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
             tracing::info!("undefined method `clear' for nil:NilClass");
         } else if conn.session.player.is_some() {
-            self.logout(conn, ctx).await;
+            // `begin logout rescue => e puts e.message end`: an exception here is swallowed.
+            if let Err(e) = self.leave(conn, ctx).await {
+                tracing::info!("{e:#}");
+            }
         }
         tracing::info!("DataServer: Connection unbind >> {}", ctx.ip);
     }

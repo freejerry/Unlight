@@ -65,9 +65,16 @@ impl Avatar {
     /// prefix, which also gives the order) and stops reading the SQL at a NUL.
     pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: Option<i64>) -> sqlx::Result<Vec<(i64, i64)>> {
         crate::db::sql_literal_check(prefix)?;
+        let pat = format!("{prefix}%");
+        let raw = crate::db::raw(&pat);
+        // A pattern that is not UTF-8 (client bytes) is written as those bytes.
+        let lit = if raw == pat.as_bytes() {
+            sql_literal(&pat)
+        } else {
+            format!("CAST(X'{}' AS TEXT)", raw.iter().map(|b| format!("{b:02X}")).collect::<String>())
+        };
         let sql = format!(
-            "SELECT player_id, id FROM avatars WHERE ((name LIKE {} ESCAPE '\\') AND (player_id > 0) AND (server_type IS ?))",
-            sql_literal(&format!("{prefix}%"))
+            "SELECT player_id, id FROM avatars WHERE ((name LIKE {lit} ESCAPE '\\') AND (player_id > 0) AND (server_type IS ?))"
         );
         sqlx::query_as(&sql).bind(server_type).fetch_all(pool).await
     }

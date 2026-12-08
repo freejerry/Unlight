@@ -94,6 +94,7 @@ impl QuestServer {
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
+        self.start_duel_ticks();
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60));
@@ -222,8 +223,16 @@ impl QuestServer {
         match req {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsGetQuest { .. } => unreachable!(),
+            Request::CsAvatarBuyItem { shop_id, .. } if last_nil => {
+                av.buy_item_nil(shop_id as i64).await?;
+            }
             Request::CsAvatarBuyItem { shop_id, inv_id } => {
                 av.buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, Some(1)).await?;
+            }
+            Request::CsGetQuestLogPageInfo { .. } if last_nil => {
+                tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_page_info] ");
+                // QuestLog::get_page: `page*QUEST_LOG_LIMIT`
+                anyhow::bail!("undefined method `*' for nil:NilClass");
             }
             Request::CsGetQuestLogPageInfo { page } => {
                 tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_page_info] {page}");
@@ -235,6 +244,8 @@ impl QuestServer {
                     av.update_quest_state_opt(&mut inv, q::QS_UNSOLVE, (!last_nil).then_some(deck_index as i64)).await?;
                 }
             }
+            // `AvatarQuestInventory[nil]` is nil: nothing happens.
+            Request::CsQuestCheckFind { .. } | Request::CsQuestDelete { .. } if last_nil => {}
             Request::CsQuestCheckFind { inv_id } => av.check_find_quest(inv_id as i64).await?,
             Request::CsQuestStart { inv_id, deck_index } => {
                 let ret = av.quest_start(inv_id as i64, (!last_nil).then_some(deck_index as i64)).await?;
@@ -294,7 +305,12 @@ impl QuestServer {
                     let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, cost).await? else {
                         anyhow::bail!("undefined method `card_inventories' for nil:NilClass")
                     };
-                    if !duel_load::deck_card_ids(pool, cpu_deck).await?.is_empty() {
+                    // `ai_chara_card_deck.card_inventories.length>0`: raw rows, unfiltered.
+                    let inv_n: i64 = sqlx::query_scalar("SELECT count(*) FROM card_inventories WHERE chara_card_deck_id = ?")
+                        .bind(cpu_deck)
+                        .fetch_one(pool)
+                        .await?;
+                    if inv_n > 0 {
                         return Ok(Some(DuelStart { inv, quest, enemy, cpu_deck, deck_index: di, next }));
                     }
                 } else {
@@ -480,7 +496,12 @@ impl QuestServer {
             conn.reward_world = old;
         }
         conn.duel_on = true;
-        // The MultiDuel.update (0.3 s) and AI.update (1 s) timers.
+        self.start_duel_ticks();
+        self.pump(conn, ctx).await
+    }
+
+    /// The MultiDuel.update (0.3 s) and AI.update (1 s) timers, which quest.rb starts with the server.
+    fn start_duel_ticks(&self) {
         self.ticker.call_once(|| {
             // UNLIGHT_QUEST_TICK_MS (a tenth of a second by default) shortens them for play searches (tools/compare/plans).
             let tick_ms: u64 = std::env::var("UNLIGHT_QUEST_TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
@@ -494,7 +515,6 @@ impl QuestServer {
                 },
             );
         });
-        self.pump(conn, ctx).await
     }
 
     /// Sends what the duel controller queued; runs `duel_finish_handler` and
@@ -889,6 +909,10 @@ impl Service for QuestServer {
     type Conn = QuestConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }
@@ -917,6 +941,12 @@ impl Service for QuestServer {
                     req,
                     Request::Negotiation { .. }
                         | Request::CsGetQuest { .. }
+                        | Request::CsGetQuestLogPageInfo { .. }
+                        | Request::CsGetQuestLogInfo { .. }
+                        | Request::CsRequestQuestMapInfo { .. }
+                        | Request::CsAvatarBuyItem { .. }
+                        | Request::CsQuestCheckFind { .. }
+                        | Request::CsQuestDelete { .. }
                         | Request::CsAvatarUseItem { .. }
                         | Request::CsSendQuest { .. }
                         | Request::CsQuestStart { .. }
@@ -985,6 +1015,23 @@ impl Service for QuestServer {
                     ctx.send(send::sc_keep_alive());
                     tracing::info!("<UID:{uid}> QuestServer : KeepAlive!");
                 }
+                Request::CsRequestQuestMapInfo { .. } if last_nil => {
+                    // get_quest_map_list(nil): `filter(region: nil)`, cached under "region:".
+                    let key = "region:";
+                    let list: Vec<i64> = match crate::db::cache::get(pool, key).await? {
+                        Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
+                        None => {
+                            let l: Vec<i64> =
+                                sqlx::query_scalar("SELECT id FROM quest_maps WHERE region IS NULL").fetch_all(pool).await?;
+                            crate::db::cache::set(pool, key, &serde_json::json!(l), 0).await?;
+                            l
+                        }
+                    };
+                    if !list.is_empty() {
+                        // sc_quest_map_info(nil, ..): packing nil raises.
+                        anyhow::bail!("no implicit conversion of nil into Integer");
+                    }
+                }
                 Request::CsRequestQuestMapInfo { region } => {
                     // QuestMap::get_quest_map_list: cached under "region:#{reg}" with no expiry.
                     let key = format!("region:{region}");
@@ -1002,6 +1049,11 @@ impl Service for QuestServer {
                         ctx.send(send::sc_quest_map_info(region, &s));
                         tracing::info!("<UID:{uid}>QuestServer: [sc_quest_map_info] {s}");
                     }
+                }
+                Request::CsGetQuestLogInfo { .. } if last_nil => {
+                    tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_info] ");
+                    // QuestLog[nil] is nil: sc_quest_log_info(nil, "") fails to pack.
+                    anyhow::bail!("no implicit conversion of nil into Integer");
                 }
                 Request::CsGetQuestLogInfo { id } => {
                     tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_info] {id}");

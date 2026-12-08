@@ -105,14 +105,14 @@ pub fn sale_list_str(list: &[SaleRow]) -> String {
 fn buy_article(
     list: &[SaleRow],
     kind: i64,
-    id: i64,
+    id: Option<i64>,
     gems: i64,
     coins: &[Vec<i64>; 6],
     amount: i64,
 ) -> anyhow::Result<Option<(i64, [i64; 6])>> {
     let mut ret = None;
     for a in list {
-        if a[0] != Some(kind) || a[1] != Some(id) {
+        if a[0] != Some(kind) || a[1] != id {
             continue;
         }
         // Shop::check_gems_coins_num, left to right with `&&`.
@@ -247,7 +247,7 @@ impl LiveAvatar {
             }
             return Ok(false);
         };
-        let Some((left, uses)) = buy_article(&list, kind, id, gems, &coins, amount)? else {
+        let Some((left, uses)) = buy_article(&list, kind, Some(id), gems, &coins, amount)? else {
             return Ok(false);
         };
         if what != SHOP_ITEM {
@@ -269,6 +269,21 @@ impl LiveAvatar {
         Ok(true)
     }
 
+    /// `buy_item(shop_id, nil)`: only a NULL `article_id` row matches, and
+    /// `get_item(nil)` adds nothing (`AvatarItem[nil]`) but the price is paid.
+    pub async fn buy_item_nil(&mut self, shop: i64) -> anyhow::Result<bool> {
+        self.refresh().await?;
+        let gems = n(self.row.gems);
+        let coins = self.coins().await?;
+        let list = sale_list(&self.pool, shop).await?;
+        let Some((left, uses)) = buy_article(&list, SHOP_ITEM, None, gems, &coins, 1)? else {
+            return Ok(false);
+        };
+        self.sync().await?;
+        self.pay(left, uses).await?;
+        Ok(true)
+    }
+
     /// `buy_part(shop_id, part_id)`: 0 or an error number.
     pub async fn buy_part(&mut self, shop: i64, part_id: i64) -> anyhow::Result<u32> {
         if self.ach.parts_dupe_check(part_id).await? {
@@ -279,7 +294,7 @@ impl LiveAvatar {
         let gems = n(self.row.gems);
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
-        let Some((left, uses)) = buy_article(&list, SHOP_PART, part_id, gems, &coins, 1)? else {
+        let Some((left, uses)) = buy_article(&list, SHOP_PART, Some(part_id), gems, &coins, 1)? else {
             return Ok(ERROR_GEM_DEFICIT);
         };
         self.refresh().await?;
@@ -873,6 +888,15 @@ pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyR
         };
         return Ok(Some(q.swap_remove(i)));
     }
+    // `q[rand(q.count)]` with an empty `q`: `rand(0)` draws a Float and `[][0.x]` is nil.
+    match fixed {
+        Some(f) => {
+            f.float();
+        }
+        None => {
+            crate::rule::rng::kernel_float();
+        }
+    }
     // RareCardLot[1], which may be nil.
     Ok(sqlx::query_as(&format!("{LOT_SELECT} WHERE id = 1")).fetch_optional(pool).await?)
 }
@@ -939,7 +963,8 @@ impl LiveAvatar {
         }
         let num = a.num.unwrap_or(1);
         let id = n(a.article_id);
-        match n(a.article_kind) {
+        // `case a_lot.article_kind`: nil matches no branch.
+        match a.article_kind.unwrap_or(i64::MIN) {
             SHOP_ITEM => {
                 for _ in 0..num {
                     self.ach.get_item(id).await?;

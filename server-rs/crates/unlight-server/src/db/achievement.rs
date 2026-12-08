@@ -598,6 +598,74 @@ struct AvatarCols {
     created_at: Option<String>,
 }
 
+/// `Achievement::get_new_list(clear_id)`.
+async fn get_new_list(pool: &SqlitePool, a_id: i64) -> anyhow::Result<Vec<crate::db::model_cache::Row>> {
+    // Achievement::get_new_list keeps the list in the cache with no
+    // expiry (until a server start flushes it), so an event that starts
+    // or ends later does not change it.
+    let key = format!("achi_new_list{a_id}");
+    // The cached list holds the Achievement objects as they were then.
+    let cached: Option<Vec<serde_json::Map<String, serde_json::Value>>> =
+        crate::db::cache::get(pool, &key).await?.map(serde_json::from_value).transpose()?;
+    Ok(match cached {
+        Some(l) => l.into_iter().map(crate::db::model_cache::Row).collect(),
+        None => {
+            let now = time::now();
+            let mut l = Vec::new();
+            // `Achievement.all`
+            for r in crate::db::model_cache::select_rows(pool, "SELECT * FROM achievements").await? {
+                let a = Achievement::from_row(&r)?;
+                if a.check_expiration(now) && (a.prerequisite == Some(0) || a.prerequisite == Some(a_id)) {
+                    l.push(r);
+                }
+            }
+            let v: Vec<serde_json::Value> = l.iter().map(|r| serde_json::Value::Object(r.0.clone())).collect();
+            crate::db::cache::set(pool, &key, &serde_json::Value::Array(v), 0).await?;
+            l
+        }
+    })
+}
+
+/// `achievement_check` on an unsaved `Avatar.new` (a player without avatars): `check_new_achievement`
+/// saves the first new record with a nil avatar_id, then `refresh` of the unsaved avatar raises.
+pub async fn unsaved_avatar_achievement_check(pool: &SqlitePool) -> anyhow::Result<()> {
+    let Some(r) = get_new_list(pool, 0).await?.into_iter().next() else { return Ok(()) };
+    let a = Achievement::from_row(&r)?;
+    if EVENT_DUEL_05.contains(&a.id) {
+        // `self.level` is nil: Sequel 4 sets no column defaults on `new`.
+        anyhow::bail!("undefined method `>' for nil:NilClass");
+    }
+    let mut cols = vec!["avatar_id", "achievement_id", "state"];
+    let end_at = a.get_end_at(time::now());
+    if end_at.is_some() {
+        cols.push("end_at");
+    }
+    cols.extend(["created_at", "updated_at"]);
+    let sql = format!("INSERT INTO achievement_inventories ({}) VALUES (NULL, {})", cols.join(", "), vec!["?"; cols.len() - 1].join(", "));
+    let mut q = sqlx::query(&sql).bind(a.id).bind(ACHIEVEMENT_STATE_START);
+    if let Some(e) = end_at {
+        q = q.bind(time::format(e));
+    }
+    let (st_c, st_u) = time::save_stamps();
+    let id = q.bind(&st_c).bind(&st_u).execute(pool).await?.last_insert_rowid();
+    if a.get_inheriting_progress() != 0 {
+        let prev: Option<(Option<i64>,)> = sqlx::query_as(
+            "SELECT progress FROM achievement_inventories WHERE avatar_id IS NULL AND achievement_id = ? ORDER BY id LIMIT 1",
+        )
+        .bind(a.get_inheriting_progress())
+        .fetch_optional(pool)
+        .await?;
+        let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
+        sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
+            .bind(p)
+            .bind(time::format(time::now()))
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    anyhow::bail!("Record not found")
+}
+
 impl Achievements {
     pub async fn new(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Self> {
         Ok(Self {
@@ -1065,30 +1133,7 @@ impl Achievements {
     pub fn check_new_achievement(&mut self, a_id: i64, card_list: Option<CardList>) -> BoxFut<'_, ()> {
         Box::pin(async move {
             let mut lists = InfoLists::default();
-            // Achievement::get_new_list keeps the list in the cache with no
-            // expiry (until a server start flushes it), so an event that starts
-            // or ends later does not change it.
-            let key = format!("achi_new_list{a_id}");
-            // The cached list holds the Achievement objects as they were then.
-            let cached: Option<Vec<serde_json::Map<String, serde_json::Value>>> =
-                crate::db::cache::get(&self.pool, &key).await?.map(serde_json::from_value).transpose()?;
-            let new_list: Vec<crate::db::model_cache::Row> = match cached {
-                Some(l) => l.into_iter().map(crate::db::model_cache::Row).collect(),
-                None => {
-                    let now = time::now();
-                    let mut l = Vec::new();
-                    // `Achievement.all`
-                    for r in crate::db::model_cache::select_rows(&self.pool, "SELECT * FROM achievements").await? {
-                        let a = Achievement::from_row(&r)?;
-                        if a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id)) {
-                            l.push(r);
-                        }
-                    }
-                    let v: Vec<serde_json::Value> = l.iter().map(|r| serde_json::Value::Object(r.0.clone())).collect();
-                    crate::db::cache::set(&self.pool, &key, &serde_json::Value::Array(v), 0).await?;
-                    l
-                }
-            };
+            let new_list = get_new_list(&self.pool, a_id).await?;
             for r in new_list {
                 let a = Achievement::from_row(&r)?;
                 if self.inventories().await?.iter().any(|ai| ai.lock().unwrap().ach_id() == a.id) {
@@ -1865,12 +1910,17 @@ impl Achievements {
         let Some(deck) = usize::try_from(idx).ok().and_then(|i| decks.get(i)) else {
             anyhow::bail!("undefined method `cards' for nil:NilClass")
         };
-        let invs: Vec<(Option<i64>,)> = sqlx::query_as(
-            "SELECT i.chara_card_id FROM card_inventories i WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
+        let invs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT i.chara_card_id, i.position FROM card_inventories i WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
         )
         .bind(deck.0)
         .fetch_all(&self.pool)
         .await?;
+        // `CharaCardDeck#cards`: the sort compares only with two or more, and a nil position hits the `positon=` typo.
+        if invs.len() > 1 && invs.iter().any(|r| r.1.is_none()) {
+            anyhow::bail!("undefined method `positon=' for CardInventory");
+        }
+        let invs: Vec<(Option<i64>,)> = invs.into_iter().map(|r| (r.0,)).collect();
         // `duel_deck.cards`: `CharaCard[...]` of each inventory.
         let cards: Vec<(i64, Option<i64>)> = crate::db::avatar::deck_cards_of(&self.pool, invs.into_iter().map(|r| r.0).collect())
             .await?
@@ -1907,7 +1957,8 @@ impl Achievements {
         let cid = match kind {
             Some(0) => charactor_id,
             Some(crate::db::avatar::CC_KIND_REBORN_CHARA) => {
-                let c = charactor_id.unwrap_or(0);
+                // `unlight_charactor_id`: `nil > offset` raises.
+                let Some(c) = charactor_id else { anyhow::bail!("undefined method `>' for nil:NilClass") };
                 let off = crate::db::avatar::CHARACTOR_ID_OFFSET_REBORN;
                 Some(if c > off { c - off } else { c })
             }
@@ -2284,6 +2335,24 @@ impl Achievements {
             let mut notice = vec![date];
             for i in items {
                 let g = |n: usize| i.get(n).copied();
+                // `get_treasures(i[0], i[1], i[3], i[2])` passes the missing fields as nil.
+                let (genr, mut gid, gnum) = (g(0), g(1), g(2));
+                if genr == Some(TG_GEM) && gid == Some(0) {
+                    gid = gnum;
+                }
+                if gnum.is_none() {
+                    match genr {
+                        Some(TG_CHARA_CARD | TG_SLOT_CARD | TG_AVATAR_ITEM) => anyhow::bail!("undefined method `times' for nil:NilClass"),
+                        Some(TG_AVATAR_PART) if !self.parts_dupe_check(gid.unwrap_or(0)).await? => {
+                            anyhow::bail!("undefined method `times' for nil:NilClass")
+                        }
+                        _ => {}
+                    }
+                }
+                if genr == Some(TG_GEM) && gid.is_none() {
+                    self.refresh().await?;
+                    anyhow::bail!("nil can't be coerced into Integer");
+                }
                 let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), true).await?;
                 if r != ERROR_PARTS_DUPE {
                     notice.push(i.iter().map(i64::to_string).collect::<Vec<_>>().join("_"));

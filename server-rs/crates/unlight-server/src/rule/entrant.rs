@@ -152,6 +152,32 @@ pub struct Ent {
     pub damage_pow: i64,
 }
 
+/// `ary[i]` with Ruby's index rules on the array's own length (nil past either end).
+fn rget<T: Clone>(v: &[Option<T>], i: i64) -> Option<T> {
+    rref(v, i).cloned()
+}
+
+fn rref<T>(v: &[Option<T>], i: i64) -> Option<&T> {
+    crate::db::live_avatar::ruby_index(v.len(), i).and_then(|k| v[k].as_ref())
+}
+
+/// `ary[i] = x`: a non-negative index past the end pads with nils, a negative one
+/// counts from the end and raises IndexError before the start.
+fn rset<T: Clone>(v: &mut Vec<Option<T>>, i: i64, x: Option<T>) {
+    let k = if i < 0 {
+        match crate::db::live_avatar::ruby_index(v.len(), i) {
+            Some(k) => k,
+            None => panic!("index {i} too small for array; minimum: -{}", v.len()),
+        }
+    } else {
+        i as usize
+    };
+    if v.len() <= k {
+        v.resize(k + 1, None);
+    }
+    v[k] = x;
+}
+
 impl Ent {
     pub fn current_hit_point(&self) -> Num {
         self.hit_points[self.current_chara_card_no.idx()]
@@ -195,8 +221,8 @@ impl Ent {
         self.hit_points.iter().map(|h| if *h < 1 { Num::I(0) } else { *h }).collect()
     }
 
-    fn weapon_passives_str(&self, i: usize) -> String {
-        match self.weapon_passives.get(i).and_then(|p| p.as_ref()) {
+    fn weapon_passives_str(&self, i: i64) -> String {
+        match rref(&self.weapon_passives, i) {
             Some(p) => p.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("|"),
             None => String::new(),
         }
@@ -204,13 +230,20 @@ impl Ent {
 
     /// `weapon_bonus(i)`: `[[8 values..., passives]]`.
     pub fn weapon_bonus(&self, i: usize) -> V {
+        self.weapon_bonus_at(i as i64)
+    }
+
+    /// `weapon_bonus(i)` for a Ruby index: each array is read with its own length
+    /// (`@weapon_cards` has the deck's slots, the bonus arrays end at the last chara with
+    /// a weapon array, `@weapon_passives` at the last one with a weapon).
+    pub fn weapon_bonus_at(&self, i: i64) -> V {
         // A weapon slot past the deck's charas has no bonus row (Ruby nils).
-        let mut a: Vec<V> = match self.weapon_cards.get(i) {
-            Some(Some(_)) => match self.wb.get(i).copied().flatten() {
+        let mut a: Vec<V> = match rref(&self.weapon_cards, i) {
+            Some(_) => match rget(&self.wb, i) {
                 Some(b) => b.iter().map(|&v| V::I(v)).collect(),
                 None => vec![V::Nil; 8],
             },
-            _ => vec![V::I(0); 8],
+            None => vec![V::I(0); 8],
         };
         a.push(V::S(self.weapon_passives_str(i)));
         V::A(vec![V::A(a)])
@@ -230,16 +263,17 @@ impl Ent {
 
     /// `has_weapon`.
     pub fn has_weapon(&self) -> bool {
-        matches!(self.weapon_cards.get(self.current_chara_card_no.idx()), Some(Some(w)) if !w.is_empty())
+        matches!(rref(&self.weapon_cards, self.current_chara_card_no.raw()), Some(w) if !w.is_empty())
     }
 
     /// `has_weapon_status`.
     pub fn has_weapon_status(&self) -> bool {
         self.has_weapon() && {
-            let Some(b) = self.wb.get(self.current_chara_card_no.idx()).copied().flatten() else {
-                panic!("undefined method `!=' on a weapon status that is nil")
-            };
-            b[0] != 0 || b[2] != 0 || b[4] != 0 || b[6] != 0
+            // `nil != 0` holds.
+            match rget(&self.wb, self.current_chara_card_no.raw()) {
+                None => true,
+                Some(b) => b[0] != 0 || b[2] != 0 || b[4] != 0 || b[6] != 0,
+            }
         }
     }
 
@@ -247,51 +281,50 @@ impl Ent {
     pub fn set_dummy_weapon(&mut self) {
         let cur = self.current_chara_card_no;
         if !self.has_weapon() {
-            if self.weapon_cards.len() <= cur.idx() {
-                self.weapon_cards.resize(cur.idx() + 1, None);
-            }
-            self.weapon_cards[cur.idx()] = Some(vec![Weapon::default()]);
+            rset(&mut self.weapon_cards, cur.raw(), Some(vec![Weapon::default()]));
         }
     }
 
     /// The eight values of `current_weapon_bonus[0]`.
     pub fn current_weapon_bonus8(&self) -> [i64; 8] {
         let cur = self.current_chara_card_no;
-        match self.weapon_cards.get(cur.idx()) {
-            Some(Some(_)) => self.wb.get(cur.idx()).copied().flatten().unwrap_or_else(|| panic!("weapon status is nil")),
-            _ => [0; 8],
+        match rref(&self.weapon_cards, cur.raw()) {
+            Some(_) => rget(&self.wb, cur.raw()).unwrap_or_else(|| panic!("nil can't be coerced into Integer")),
+            None => [0; 8],
         }
     }
 
     /// `reset_current_weapon_bonus`.
     pub fn reset_current_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        if self.wb.len() <= cur.idx() {
-            self.wb.resize(cur.idx() + 1, None);
-        }
-        self.wb[cur.idx()] = Some([0; 8]);
-        if self.weapon_cards.len() <= cur.idx() {
-            self.weapon_cards.resize(cur.idx() + 1, None);
-        }
-        self.weapon_cards[cur.idx()] = None;
+        rset(&mut self.wb, cur.raw(), Some([0; 8]));
+        rset(&mut self.weapon_cards, cur.raw(), None);
     }
 
     /// `reset_current_default_weapon_bonus`.
     pub fn reset_current_default_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        self.default_weapon_bonus[cur.idx()] = [0; 8];
+        let Some(d) = self.default_weapon_bonus_mut(cur.raw()) else { panic!("undefined method `[]' for nil:NilClass") };
+        *d = [0; 8];
+    }
+
+    /// `@default_weapon_bonus[i]`: a Hash keyed by chara index, so a negative index finds nothing.
+    fn default_weapon_bonus_mut(&mut self, i: i64) -> Option<&mut [i64; 8]> {
+        usize::try_from(i).ok().and_then(|k| self.default_weapon_bonus.get_mut(k))
     }
 
     /// `set_current_default_weapon_bonus`.
     pub fn set_current_default_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        self.wb[cur.idx()] = Some(self.default_weapon_bonus[cur.idx()]);
+        let Some(d) = self.default_weapon_bonus_mut(cur.raw()).copied() else { panic!("undefined method `[]' for nil:NilClass") };
+        rset(&mut self.wb, cur.raw(), Some(d));
     }
 
     /// `add_current_weapon_bonus([b])`, each value kept within -9..9.
     pub fn add_current_weapon_bonus(&mut self, b: [i64; 8]) {
         let cur = self.current_chara_card_no;
-        let Some(w) = self.wb.get_mut(cur.idx()).and_then(|w| w.as_mut()) else { panic!("undefined method `+' for nil:NilClass") };
+        let k = crate::db::live_avatar::ruby_index(self.wb.len(), cur.raw());
+        let Some(w) = k.and_then(|k| self.wb[k].as_mut()) else { panic!("undefined method `+' for nil:NilClass") };
         for k in 0..8 {
             let pt = w[k] + b[k];
             w[k] += if pt > 9 {
@@ -304,8 +337,16 @@ impl Ent {
         }
     }
 
+    pub(crate) fn weapon_cards_at(&self, i: i64) -> Option<&Vec<Weapon>> {
+        rref(&self.weapon_cards, i)
+    }
+
+    pub(crate) fn wb_at(&self, i: i64) -> Option<[i64; 8]> {
+        rget(&self.wb, i)
+    }
+
     pub(crate) fn wbv(&self, k: usize) -> Option<i64> {
-        self.wb.get(self.current_chara_card_no.idx()).copied().flatten().map(|w| w[k])
+        rget(&self.wb, self.current_chara_card_no.raw()).map(|w| w[k])
     }
 
     pub fn current_on_card_value(&self) -> i64 {
@@ -390,8 +431,10 @@ impl World {
         };
         ent.weapon_cards = weapon_cards;
         let n = self.charas[e].len();
-        ent.wb = vec![None; n];
-        ent.weapon_passives = vec![None; n];
+        // Ruby fills `@sword_ap[s]` etc. only for a chara with a weapon array and
+        // `@weapon_passives[s]` only for one with a weapon: their lengths end there.
+        ent.wb = Vec::new();
+        ent.weapon_passives = Vec::new();
         for s in 0..n {
             let c = &mut self.charas[e][s];
             c.row.hp += ups[0];
@@ -411,14 +454,14 @@ impl World {
                     b[6] += w.arrow_dp;
                     b[7] += w.arrow_deffence_dice_bonus;
                 }
-                ent.wb[s] = Some(b);
+                rset(&mut ent.wb, s as i64, Some(b));
                 for w in ws {
-                    ent.weapon_passives[s] = w.passive.clone();
+                    rset(&mut ent.weapon_passives, s as i64, w.passive.clone());
                 }
-                c.weapon_passive = ent.weapon_passives[s].clone();
+                c.weapon_passive = rget(&ent.weapon_passives, s as i64);
             }
             let dwb = match ent.weapon_cards.get(s) {
-                Some(Some(_)) => ent.wb[s].unwrap(),
+                Some(Some(_)) => rget(&ent.wb, s as i64).unwrap(),
                 _ => [0; 8],
             };
             ent.default_weapon_bonus.push(dwb);
@@ -943,7 +986,7 @@ impl World {
                 en.table_cards_lock = false;
                 en.monitoring = false;
                 let cur = en.current_chara_card_no;
-                V::A(vec![V::I(cur.raw()), V::I(self.charas[e][cur.idx()].row.id), self.ents[e].weapon_bonus(cur.idx())])
+                V::A(vec![V::I(cur.raw()), V::I(self.charas[e][cur.idx()].row.id), self.ents[e].weapon_bonus_at(cur.raw())])
             }
             "init_done" => {
                 self.ents[e].init_done = true;

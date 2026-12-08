@@ -420,13 +420,18 @@ impl LiveAvatar {
     pub async fn get_all_deck_num_include_payment_log(&mut self) -> anyhow::Result<i64> {
         let now = self.decks_num().await?;
         let rm = RM_ITEM_DECK_ID.map(|i| i.to_string()).join(",");
-        let (paid,): (Option<i64>,) = sqlx::query_as(&format!(
-            "SELECT SUM(num) FROM payment_logs WHERE player_id = ? AND result = ? AND real_money_item_id IN ({rm})"
+        let nums: Vec<Option<i64>> = sqlx::query_scalar(&format!(
+            "SELECT num FROM payment_logs WHERE player_id = ? AND result = ? AND real_money_item_id IN ({rm})"
         ))
         .bind(self.row.player_id)
         .bind(PAYMENT_LOG_STATE_PAYED)
-        .fetch_one(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
+        // `add_num += plog.num` raises on a nil num.
+        if nums.iter().any(|n| n.is_none()) {
+            anyhow::bail!("nil can't be coerced into Integer");
+        }
+        let paid: Option<i64> = (!nums.is_empty()).then(|| nums.iter().flatten().sum());
         let di = DECK_ITEM_ID.map(|i| i.to_string()).join(",");
         let (items,): (i64,) = sqlx::query_as(&format!(
             "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id IN ({di}) AND state = ?"
@@ -997,7 +1002,7 @@ impl LiveAvatar {
         index: i64,
         kind: i64,
         deck_position: i64,
-        card_position: i64,
+        card_position: Option<i64>,
     ) -> anyhow::Result<Option<(u32, SlotFail)>> {
         self.refresh().await?;
         let len = self.decks().await?.len();
@@ -1031,14 +1036,15 @@ impl LiveAvatar {
         let target = if ret == 0 { di } else { 0 };
         if ret == 0 {
             // save_changes writes only the changed columns, and nothing when none changed.
-            let mut cols: Vec<(&str, i64)> = Vec::new();
+            let mut cols: Vec<(&str, Option<i64>)> = Vec::new();
             if a.1 != Some(decks[di]) {
-                cols.push(("chara_card_deck_id", decks[di]));
+                cols.push(("chara_card_deck_id", Some(decks[di])));
             }
             if a.2 != Some(deck_position) {
-                cols.push(("deck_position", deck_position));
+                cols.push(("deck_position", Some(deck_position)));
             }
-            if a.3 != Some(card_position) {
+            // A nil card_position (a short packet) is saved as NULL.
+            if a.3 != card_position {
                 cols.push(("card_position", card_position));
             }
             if !cols.is_empty() {
@@ -1083,7 +1089,7 @@ impl LiveAvatar {
         if let Some(d) = self.decks.as_mut().and_then(|d| d.get_mut(di)) {
             d.cards = Some(invs.clone());
         }
-        if invs.iter().any(|c| c.position.is_none()) {
+        if invs.len() > 1 && invs.iter().any(|c| c.position.is_none()) {
             anyhow::bail!("undefined method `positon='");
         }
         invs.sort_by_key(|c| c.position);

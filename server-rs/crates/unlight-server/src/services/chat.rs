@@ -218,6 +218,10 @@ impl Service for ChatServer {
     type Conn = ChatConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }
@@ -249,16 +253,15 @@ impl Service for ChatServer {
             Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
                 LoginStep::Accepted { previous } => {
                     let id = conn.session.player.as_ref().unwrap().id;
-                    if let Some((old_conn, is_self)) = previous {
+                    if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{id}>ChatServer: [login push out] pushed out");
                         // pushout: online_list[@player.id].logout
                         if is_self {
                             self.logout(conn, ctx).await;
                             return Ok(());
                         }
+                        // The old connection's `logout` acts on its own @player.
                         if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
-                            self.drop_player(old_conn, id);
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
                             done.await;
@@ -440,14 +443,7 @@ impl Service for ChatServer {
 
     async fn control(&self, conn: &mut ChatConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => {
-                // The new connection already took this one off the lists.
-                self.online.delete(ctx, None);
-                if let Some(p) = conn.session.player.take() {
-                    tracing::info!("<UID:{}>ChatServer: [LogOut] {}", p.id, ctx.ip);
-                }
-                ctx.close();
-            }
+            Control::PushOut(_ack) => self.logout(conn, ctx).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             Control::Send(payload) => ctx.send(payload),
         }

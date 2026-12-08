@@ -69,9 +69,9 @@ impl World {
     pub(crate) fn cur_weapon_bonus_at(&self, e: usize, k: usize) -> i64 {
         let en = &self.ents[e];
         let cur = en.current_chara_card_no;
-        match en.weapon_cards.get(cur.idx()) {
-            Some(Some(_)) => en.wb[cur.idx()].unwrap_or_default()[k],
-            _ => 0,
+        match en.weapon_cards_at(cur.raw()) {
+            Some(_) => en.wb_at(cur.raw()).unwrap_or_default()[k],
+            None => 0,
         }
     }
 

@@ -1655,6 +1655,10 @@ impl Service for WatchServer {
     type Conn = WatchConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }

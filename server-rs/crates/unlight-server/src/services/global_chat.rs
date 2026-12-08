@@ -458,6 +458,10 @@ impl Service for GlobalChatServer {
     type Conn = GlobalChatConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }
@@ -495,13 +499,13 @@ impl Service for GlobalChatServer {
                             self.logout(conn, ctx).await;
                             return Ok(());
                         }
+                        // The old connection's `logout` acts on its own @player.
                         if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
-                            self.state.lock().unwrap().delete_recipient(id);
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
                             done.await;
                         }
+                        self.state.lock().unwrap().delete_recipient(id);
                     }
                     self.online.regist(ctx, id);
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
@@ -532,12 +536,7 @@ impl Service for GlobalChatServer {
 
     async fn control(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => {
-                // The new connection already removed this one from the lists.
-                self.online.delete(ctx, None);
-                conn.session.player = None;
-                ctx.close();
-            }
+            Control::PushOut(_ack) => self.logout(conn, ctx).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             Control::SendHelp { key, name, help } => ctx.send(send::sc_send_help(key, name, help)),
         }

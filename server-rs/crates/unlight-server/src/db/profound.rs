@@ -1995,6 +1995,11 @@ fn comments_from(v: &Value) -> Vec<Comment> {
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
 pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
+    // Sequel writes the values into the INSERT as literals: SQLite stops at a NUL.
+    crate::db::sql_literal_check(comment)?;
+    if let Some(n) = a_name {
+        crate::db::sql_literal_check(n)?;
+    }
     let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
         "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",

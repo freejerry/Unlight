@@ -803,7 +803,7 @@ fn cur_id(w: &World, e: usize) -> i64 {
 }
 
 fn wb_str(w: &World, e: usize) -> String {
-    let v = w.ents[e].weapon_bonus(w.ents[e].current_chara_card_no.idx());
+    let v = w.ents[e].weapon_bonus_at(w.ents[e].current_chara_card_no.raw());
     to_s(w, &v)
 }
 

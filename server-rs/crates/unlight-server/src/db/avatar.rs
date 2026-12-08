@@ -417,16 +417,20 @@ impl AvatarState {
                 ok = matches!(cs[0].kind.unwrap_or(0), CC_KIND_CHARA | CC_KIND_REBORN_CHARA | CC_KIND_RENTAL | CC_KIND_EPISODE);
             }
             if ok {
+                // `chara_card_check(cci)`: `cic.same_person?(c)` for every other
+                // inventory; a missing card on either side is nil and raises.
                 for cci in &d.cards {
-                    let Some(c) = chara_card_opt(pool, cci.chara_card_id).await? else { continue };
+                    let c = chara_card_opt(pool, cci.chara_card_id).await?;
                     for ci in &d.cards {
                         if ci.id == cci.id {
                             continue;
                         }
-                        if let Some(cic) = chara_card_opt(pool, ci.chara_card_id).await? {
-                            if cic.same_person(pool, &c).await? {
-                                ok = false;
-                            }
+                        let Some(cic) = chara_card_opt(pool, ci.chara_card_id).await? else {
+                            anyhow::bail!("undefined method `same_person?' for nil:NilClass")
+                        };
+                        let Some(c) = c.as_ref() else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
+                        if cic.same_person(pool, c).await? {
+                            ok = false;
                         }
                     }
                 }
@@ -591,9 +595,13 @@ impl AvatarState {
             None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
         };
         // `aqi.quest.quest_map_id`
-        let map: Option<(Option<i64>,)> =
-            crate::db::model_cache::cols(pool, &crate::db::model_cache::QUEST, q.quest_id.unwrap_or(0), &["quest_map_id"]).await?;
-        let qp = if map.and_then(|m| m.0) == Some(QM_EV_INFINITE_TOWER) { self.row.floor_count.unwrap_or(0) } else { 0 };
+        let map: Option<(Option<i64>,)> = match q.quest_id {
+            Some(id) => crate::db::model_cache::cols(pool, &crate::db::model_cache::QUEST, id, &["quest_map_id"]).await?,
+            None => None,
+        };
+        // A missing Quest raises; a nil floor_count is written as NULL.
+        let Some((map,)) = map else { anyhow::bail!("undefined method `quest_map_id' for nil:NilClass") };
+        let qp = if map == Some(QM_EV_INFINITE_TOWER) { self.row.floor_count } else { Some(0) };
         let now = time::format(time::now());
         sqlx::query(
             "INSERT INTO quest_clear_logs (avatar_id, quest_inventory_id, finish_point, chara_card_id_0, chara_card_id_1, \
@@ -983,16 +991,20 @@ impl AvatarState {
         let mut quest_ids = Vec::new();
         for q in self.quests.iter_mut() {
             if q.status == Some(QS_PENDING) {
-                let found = q.find_at.as_deref().and_then(time::parse).is_some_and(|f| time::now() > f);
+                // `Time.now.utc > find_at`: a nil find_at raises.
+                let Some(f) = q.find_at.as_deref().and_then(time::parse) else {
+                    anyhow::bail!("comparison of Time with nil failed")
+                };
+                let found = time::now() > f;
                 if found {
                     q.status = Some(QS_NEW);
                     Self::touch(pool, "avatar_quest_inventories", q.id, "status = ?", vec![Some(QS_NEW)]).await?;
-                    quest_ids.push(q.quest_id.unwrap_or(0));
+                    quest_ids.push(q.quest_id);
                 } else {
-                    quest_ids.push(0);
+                    quest_ids.push(Some(0));
                 }
             } else {
-                quest_ids.push(q.quest_id.unwrap_or(0));
+                quest_ids.push(q.quest_id);
             }
         }
         let qnow = time::now();
@@ -1091,7 +1103,7 @@ impl AvatarState {
             quest_max: r.quest_inventory_max.unwrap_or(0),
             quest_num: self.quests.len() as i64,
             quest_inv_id: join(self.quests.iter().map(|q| q.id)),
-            quest_array: join(quest_ids),
+            quest_array: join_opt(quest_ids),
             quest_status: join(self.quests.iter().map(|q| q.status.map_or(String::new(), |v| v.to_string()))),
             quest_find_time: join(find_times),
             quest_ba_name: ba_names.join(","),

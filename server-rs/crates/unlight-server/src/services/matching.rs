@@ -605,7 +605,7 @@ impl MatchServer {
                         let a = match current_avatar_id(&self.pool, p.id).await? {
                             Some(a) => avatar_snap(&self.pool, a).await?,
                             // `current_avatar` of a player without avatars: an unsaved
-                            // Avatar.new with the player's name and the column defaults.
+                            // Avatar.new with the player's name; Sequel 4 sets no column defaults, so the rest is nil.
                             None => {
                                 let name: Option<Option<String>> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?")
                                     .bind(p.id)
@@ -614,11 +614,11 @@ impl MatchServer {
                                 name.map(|name| AvatarSnap {
                                     id: None,
                                     name,
-                                    level: Some(1),
-                                    point: Some(1500),
-                                    win: Some(0),
-                                    lose: Some(0),
-                                    draw: Some(0),
+                                    level: None,
+                                    point: None,
+                                    win: None,
+                                    lose: None,
+                                    draw: None,
                                 })
                             }
                         };
@@ -1388,6 +1388,11 @@ impl MatchServer {
                     None => false,
                 };
                 if ok {
+                    if ids.is_empty() {
+                        // `rand(0)` draws a Float; `[][0.x]` is nil and `CpuRoomData[nil]` too.
+                        crate::rule::rng::kernel_float();
+                        return pick(None);
+                    }
                     let pick_id = ids[crate::rule::rng::kernel_below(ids.len() as u64) as usize];
                     return pick(by_id(pick_id).await?);
                 }
@@ -1401,6 +1406,8 @@ impl MatchServer {
             let r = rs[crate::rule::rng::kernel_below(rs.len() as u64) as usize].clone();
             return pick(Some(r));
         }
+        // `rs.all[rand(0)]`: a Float draw, then `[][0.x]` is nil.
+        crate::rule::rng::kernel_float();
         pick(by_id(1).await?)
     }
 
@@ -1615,6 +1622,10 @@ impl Service for MatchServer {
     type Conn = MatchConn;
     type Control = Control;
 
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
     }
@@ -1778,6 +1789,10 @@ impl MatchServer {
                         st.conns.get_mut(&player.id).unwrap().opponent = None;
                     }
                     self.room_exit(&mut st, &mut out, player.id).await?;
+                } else if st.channel.is_some() && Self::exit_room(&mut st, player.id)? {
+                    // Another connection holds this player (this one only negotiated): `cs_room_exit` still
+                    // takes the player out of every room, and a room it empties leaves `@match` nil here.
+                    anyhow::bail!("undefined method `id' for nil:NilClass");
                 }
                 if st.channel.is_some() {
                     st.player_list.retain(|p| *p != player.id);

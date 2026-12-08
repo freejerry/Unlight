@@ -211,6 +211,8 @@ pub struct Slot {
     orig: SlotRow,
     /// `modified!` from a memoised field setter.
     modified: bool,
+    /// Sequel's `changed_columns` keeps card_id once a setter changed it, also when a later one sets it back.
+    card_id_changed: bool,
     memo: [Option<i64>; 17],
 }
 
@@ -227,7 +229,7 @@ impl Slot {
     }
 
     pub async fn from_row(_pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
-        Ok(Self { orig: row.clone(), row, modified: false, memo: [None; 17] })
+        Ok(Self { orig: row.clone(), row, modified: false, card_id_changed: false, memo: [None; 17] })
     }
 
     /// `card`: `WeaponCard[card_id]` / `EquipCard[card_id]` / `EventCard[card_id]`,
@@ -452,7 +454,7 @@ impl Slot {
     /// then `before_save` folds the memos in and only the changed columns
     /// (plus `updated_at`) are written.
     pub async fn save(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
-        if !self.modified && self.row == self.orig {
+        if !self.modified && !self.card_id_changed && self.row == self.orig {
             return Ok(());
         }
         for (i, f) in FIELDS.iter().enumerate() {
@@ -491,7 +493,10 @@ impl Slot {
             };
         }
         col!(chara_card_deck_id, Val::I(r.chara_card_deck_id));
-        col!(card_id, Val::I(r.card_id));
+        if r.card_id != o.card_id || self.card_id_changed {
+            sets.push("card_id = ?");
+            vals.push(Val::I(r.card_id));
+        }
         col!(combine_param1_str, Val::S(r.combine_param1_str.clone()));
         col!(combine_param2, Val::I(r.combine_param2));
         col!(combine_param3, Val::I(r.combine_param3));
@@ -511,6 +516,7 @@ impl Slot {
         q.bind(r.id).execute(pool).await?;
         self.orig = self.row.clone();
         self.modified = false;
+        self.card_id_changed = false;
         Ok(())
     }
 
@@ -568,7 +574,7 @@ impl Slot {
                     self.set(cnt_max, COMB_PASSIVE_SET[i][2]);
                 }
                 ("new_weapon_id", None) => {
-                    self.row.card_id = Some(*v);
+                    self.set_card_id(Some(*v));
                 }
                 _ => {}
             }
@@ -650,8 +656,16 @@ impl Slot {
             (Some(F::BaseAdp), None) => Some(9003),
             _ => None,
         };
-        self.row.card_id = id;
+        self.set_card_id(id);
         Ok(())
+    }
+
+    /// `card_id = v`: a different value marks the column changed.
+    fn set_card_id(&mut self, v: Option<i64>) {
+        if self.row.card_id != v {
+            self.card_id_changed = true;
+        }
+        self.row.card_id = v;
     }
 
     /// `change_restriction_act`.

@@ -67,6 +67,9 @@ pub struct LobbyConn {
     avatar: Option<LiveAvatar>,
     /// The requester uses Ruby's memoized Player#current_avatar, separate from Lobby's mutable avatar.
     friend_apply_capacity: Option<i64>,
+    /// After `cs_create_avatar`, `@player.refresh; @avatar = @player.avatars[0]` loads the association
+    /// first, so `current_avatar` is the live `@avatar` itself.
+    friend_capacity_live: bool,
 }
 
 impl LobbyServer {
@@ -384,7 +387,16 @@ impl LobbyServer {
         }
         av.update_check(false).await?;
         Self::flush(ctx, av);
-        tracing::info!("<UID:{}>LobbyServer: [sc_avatar_info] #{}", player.id, av.row.name.clone().unwrap_or_default());
+        // The log line reads `get_next_recovery_time(false)`, which can repair and save last_recovery_at.
+        let energy = av.row.energy;
+        let next = av.get_next_recovery_time(false).await?;
+        Self::flush(ctx, av);
+        tracing::info!(
+            "<UID:{}>LobbyServer: [sc_avatar_info] #{} ap:{}, {next}",
+            player.id,
+            av.row.name.clone().unwrap_or_default(),
+            energy.map_or(String::new(), |e| e.to_string())
+        );
         Ok(())
     }
 
@@ -395,13 +407,16 @@ impl LobbyServer {
             return Ok(NAME_CANT_USE);
         }
         crate::db::sql_literal_check(name)?;
-        let (n,): (i64,) =
-            sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(&self.pool).await?;
+        // The uniqueness validation compares the socket's bytes.
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)")
+            .bind(crate::db::raw(name))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(if n == 0 { NAME_INPUT_SUCCESS } else { NAME_ALREADY_USED })
     }
 
     /// `set_result_image(id, image_no)`.
-    async fn set_result_image(&self, av: &mut LiveAvatar, id: u32, image_no: u32) -> anyhow::Result<()> {
+    async fn set_result_image(&self, av: &mut LiveAvatar, id: u32, image_no: Option<u32>) -> anyhow::Result<()> {
         av.refresh().await?;
         let item: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatar_items WHERE cond = ? LIMIT 1")
             .bind(id.to_string())
@@ -415,6 +430,7 @@ impl LobbyServer {
             .bind(ITEM_STATE_USING)
             .execute(&self.pool)
             .await?;
+        let Some(image_no) = image_no else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         if image_no > 0 {
             sqlx::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ?")
                 .bind(ITEM_STATE_USING)
@@ -447,6 +463,10 @@ fn check_pairs(args: &[u8]) -> anyhow::Result<()> {
 impl Service for LobbyServer {
     type Conn = LobbyConn;
     type Control = Control;
+
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
 
     fn exit_logouts(&self, conn_id: u64) -> usize {
         self.online.entries_of(conn_id)
@@ -490,6 +510,13 @@ impl Service for LobbyServer {
                         | Request::CsProfoundNoticeClear { .. }
                         | Request::CsChangeFavoriteCharaId { .. }
                         | Request::CsBlockApply { .. }
+                        | Request::CsUpdateSlotCardInventoryInfo { .. }
+                        | Request::CsAvatarUseItem { .. }
+                        | Request::CsRealMoneyItemResultCheck { .. }
+                        | Request::CsFriendConfirm { .. }
+                        | Request::CsAchievementClearCheck { .. }
+                        | Request::CsChangeResultImage { .. }
+                        | Request::CsLobbyCharaSelectPanel { .. }
                 )
             {
                 return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
@@ -509,6 +536,9 @@ impl Service for LobbyServer {
             }
             match req {
                 Request::Negotiation { uid } => {
+                    // `@player = Player[id]` is a new object: its `current_avatar` is loaded afresh.
+                    conn.friend_apply_capacity = None;
+                    conn.friend_capacity_live = false;
                     if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                         ctx.send(send::nego_cert(sign, "are you ok"));
                     }
@@ -530,6 +560,7 @@ impl Service for LobbyServer {
                         }
                         let id = conn.session.player.as_ref().unwrap().id;
                         conn.friend_apply_capacity = None;
+                        conn.friend_capacity_live = false;
                         self.online.regist(ctx, id);
                         ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                         let r = self.do_login(conn, ctx).await;
@@ -562,7 +593,8 @@ impl Service for LobbyServer {
                     let mut ret = social::ERROR_FRIEND_APPLY;
                     let o_id = (!last_nil).then_some(id as i64);
                     if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
-                        let capacity = match conn.friend_apply_capacity {
+                        let live = conn.friend_capacity_live.then(|| conn.avatar.as_ref().and_then(|a| a.row.friend_max).unwrap_or(10));
+                        let capacity = match live.or(conn.friend_apply_capacity) {
                             Some(capacity) => capacity,
                             None => {
                                 let capacity = social::friend_capacity(pool, p.id).await?;
@@ -594,7 +626,11 @@ impl Service for LobbyServer {
                     tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_confirm] {id}");
                     let mut ok = false;
                     if let Some(p) = &conn.session.player {
-                        ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type).await?;
+                        ok = social::confirm_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type).await?;
+                    }
+                    if ok && last_nil {
+                        // `sc_friend_confirm_success(nil)` packs nil.
+                        anyhow::bail!("no implicit conversion of nil into Integer");
                     }
                     ctx.send(if ok { send::sc_friend_confirm_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_CONFIRM) });
                 }
@@ -636,7 +672,7 @@ impl Service for LobbyServer {
                             index as i64,
                             kind as i64,
                             deck_position as i64,
-                            card_position as i64,
+                            (!last_nil).then_some(card_position as i64),
                         )
                         .await?;
                     if let Some((e, f)) = ret {
@@ -796,6 +832,7 @@ impl LobbyServer {
             anyhow::bail!("create_avatar: no avatar")
         };
         let av = conn.avatar.insert(av);
+        conn.friend_capacity_live = true;
         let r = regist::rookie_present(av, &cards).await;
         // The presents went to an avatar whose events were not registered yet. When they raise
         // (an invalid UTF-8 name fails the first save), regist_avatar_event never runs and the
@@ -906,7 +943,7 @@ impl LobbyServer {
             }
             Request::CsChangeResultImage { id, image_no } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_change_result_image] set id:{id}, image_no{image_no}");
-                self.set_result_image(av, id, image_no).await?;
+                self.set_result_image(av, id, (!last_nil).then_some(image_no)).await?;
             }
             Request::CsProfoundNoticeClear { num } => {
                 av.profound_notice_clear((!last_nil).then_some(num as i64)).await?
@@ -966,6 +1003,10 @@ impl LobbyServer {
                     Self::reply(ctx, av, send::sc_error_no(ret));
                 }
             }
+            Request::CsAvatarUseItem { .. } if last_nil => {
+                // `use_item(nil)`: the refresh runs, `ItemInventory[nil]` finds nothing.
+                av.refresh().await?;
+            }
             Request::CsAvatarUseItem { inv_id } => {
                 let e = av.use_item(inv_id as i64).await?;
                 crate::db::live_avatar_items::check_use_item_false(e)?;
@@ -993,10 +1034,19 @@ impl LobbyServer {
                     // The log line reads `ret[1].id` and `ret[2].id`.
                     let (Some(b), Some(c)) = (b, c) else { anyhow::bail!("undefined method `id' for nil:NilClass") };
                     tracing::info!(
-                        "<UID:{uid}>LobbyServer: [draw_lot_result] lot_kind:{kind} got_item_kind:{:?} got_item_id:{:?} ,blank:RCL_ID:{},RCL_ID:{}",
-                        a.article_kind, a.article_id, b.id, c.id
+                        "<UID:{uid}>LobbyServer: [draw_lot_result] lot_kind:{kind} got_item_kind:{} got_item_id:{} ,blank:RCL_ID:{},RCL_ID:{}",
+                        a.article_kind.map_or(String::new(), |v| v.to_string()),
+                        a.article_id.map_or(String::new(), |v| v.to_string()),
+                        b.id,
+                        c.id
                     );
                     create_lot_log(&self.pool, uid, kind as i64, &a).await?;
+                    // `sc_draw_rare_card_success` packs every value: a nil one raises.
+                    for l in [&a, &b, &c] {
+                        if l.article_kind.is_none() || l.article_id.is_none() || l.num.is_none() {
+                            anyhow::bail!("no implicit conversion of nil into Integer");
+                        }
+                    }
                     let f = |l: &Lot| (n(l.article_kind) as i8, n(l.article_id) as u32, n(l.num) as i8);
                     let ((ak, ai, an), (bk, bi, bn), (ck, ci, cn)) = (f(&a), f(&b), f(&c));
                     Self::reply(ctx, av, send::sc_draw_rare_card_success(ak, ai, an, bk, bi, bn, ck, ci, cn));
@@ -1107,6 +1157,9 @@ impl LobbyServer {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_select_panel] set i:{index}");
                 if let Cmd::Stop(labels) = av.run_lobby_chara_script()? {
                     let Some(labels) = labels else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+                    if last_nil {
+                        anyhow::bail!("no implicit conversion from nil to integer");
+                    }
                     // c[1][i]
                     let at = if index < 0 { index as i64 + labels.len() as i64 } else { index as i64 };
                     let jump = usize::try_from(at).ok().and_then(|a| labels.get(a)).map_or(String::new(), |l| l.to_s());

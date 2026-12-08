@@ -420,6 +420,10 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
         }
         alloc = if found > 0 { found } else { no };
     }
+    // `@@CPU_DECK[ccd_id]` set: no `get_cpu_player` lookup.
+    if let Some(d) = CPU_DECK.lock().unwrap().get(&alloc).copied() {
+        return Ok(Some(d));
+    }
     let Some(cpu) = cpu_avatar_id(pool).await? else { return Ok(None) };
     Ok(sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? AND name = ? ORDER BY id LIMIT 1")
         .bind(cpu)
@@ -460,12 +464,11 @@ async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>>
     .bind(deck)
     .fetch_all(pool)
     .await?;
-    let mut set = Vec::new();
-    for (pos, cc) in rows {
-        // A nil position hits the `positon` typo in `cards`.
-        let Some(pos) = pos else { anyhow::bail!("undefined method `positon=' for CardInventory") };
-        set.push((pos, cc));
+    // A nil position hits the `positon` typo in `cards`' sort, which compares only with two or more.
+    if rows.len() > 1 && rows.iter().any(|r| r.0.is_none()) {
+        anyhow::bail!("undefined method `positon=' for CardInventory");
     }
+    let mut set: Vec<(Option<i64>, Option<i64>)> = rows;
     set.sort_by_key(|r| r.0);
     let mut ret = Vec::new();
     for (_, cc) in set {
@@ -621,10 +624,24 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
                     }
                 }
             }
+            keep = Some(deck);
+        }
+        // `@@CPU_DECK[ccd.id] = ret`: get_cpu_deck uses it while its card inventories (loaded once) are not empty.
+        if let Some(d) = keep {
+            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM card_inventories WHERE chara_card_deck_id = ?").bind(d).fetch_one(pool).await?;
+            let mut m = CPU_DECK.lock().unwrap();
+            if n > 0 {
+                m.insert(id, d);
+            } else {
+                m.remove(&id);
+            }
         }
     }
     Ok(())
 }
+
+/// `@@CPU_DECK`: CPU deck ids by CpuCardData id whose card inventories were not empty.
+static CPU_DECK: std::sync::Mutex<std::collections::BTreeMap<i64, i64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// `CpuCardData[id].treasure_items` (`None` without the CpuCardData):
 /// `MonsterTreasureInventory#get_treasure` of each inventory by step.

@@ -152,6 +152,13 @@ async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> 
                 }
                 anyhow::bail!("Record not found");
             }
+            counter += 1;
+            sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+                .bind(time::format(time::now()))
+                .bind(log_id)
+                .execute(pool)
+                .await?;
+            crate::db::achievement::unsaved_avatar_achievement_check(pool).await?;
             continue;
         };
         let mut ach = Achievements::new(pool, avatar_id).await?;

@@ -156,9 +156,21 @@ fn trace_command(service: &str, cmd: u16, len: usize) {
     }
 }
 
-pub fn reactor_crash(service: &str, msg: &str) -> ! {
+/// Set once an exception left `EM.run`: no callback runs any more, the teardown
+/// (`~EventMachine_t` deleting each descriptor) unbinds every connection without
+/// writing anything queued, then the uncaught exception ends the process.
+static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn crashed() -> bool {
+    CRASHED.load(Ordering::SeqCst)
+}
+
+/// The callback that raised stops where it is (the caller checks `crashed()`),
+/// and `serve` tears the reactor down.
+pub fn reactor_crash(service: &str, msg: &str) {
     tracing::error!("{service}: uncaught exception, server process ends: {msg}");
-    std::process::exit(1)
+    CRASHED.store(true, Ordering::SeqCst);
+    request_stop(Stop::Interrupt);
 }
 
 /// Ruby's `rescue => e` around a command or a timer: a panic (an exception
@@ -206,6 +218,11 @@ impl<C> ConnCtx<C> {
     }
 
     fn flush(&mut self) {
+        if crashed() {
+            self.pending.clear();
+            self.backlog.clear();
+            return;
+        }
         if crate::db::trap_raised() {
             // The reactor is being torn down: queued data never reaches the socket.
             self.pending.clear();
@@ -297,6 +314,9 @@ pub trait Service: Send + Sync + 'static {
         ctx: &mut ConnCtx<Self::Control>,
         msg: Self::Control,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// `negotiation(nil)` of a short body: `@player = Player[nil]` is nil before the connection closes.
+    fn negotiation_nil(&self, _conn: &mut Self::Conn) {}
 
     /// `ULServer#logout`, used when a client sends too many invalid commands.
     fn logout(&self, conn: &mut Self::Conn, ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send;
@@ -390,6 +410,10 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     crate::db::set_in_trap(false);
     drop(reactor);
     while conns.join_next().await.is_some() {}
+    if crashed() {
+        // The exception that left `EM.run` ends the process.
+        std::process::exit(1);
+    }
     Ok(())
 }
 
@@ -471,6 +495,11 @@ async fn settled() {
 /// Hold the reactor for one timer callback.
 pub async fn reactor() -> tokio::sync::MutexGuard<'static, ()> {
     let g = REACTOR.lock().await;
+    if crashed() {
+        // The reactor is gone: no timer fires any more.
+        drop(g);
+        return std::future::pending().await;
+    }
     settled().await;
     g
 }
@@ -491,7 +520,13 @@ async fn lock_reactor<S: Service>(
         loop {
             tokio::select! {
                 biased;
-                g = &mut lock => break g,
+                g = &mut lock => {
+                    // After an exception left `EM.run` no further callback runs.
+                    if stop.is_some() && crashed() {
+                        return None;
+                    }
+                    break g;
+                }
                 Some(msg) = control_rx.recv() => run_control(service, conn, ctx, control_rx, msg).await,
                 _ = async { match stop.as_mut() { Some(s) => { let _ = s.changed().await; } None => std::future::pending().await } } => return None,
             }
@@ -549,7 +584,7 @@ async fn exit_logouts<S: Service>(
         let _one = EXITING.lock().await;
         for _ in 0..service.exit_logouts(ctx.id) {
             // A logout that raised in the trap ended `exit_server`'s `each_value`.
-            if crate::db::trap_raised() {
+            if crate::db::trap_raised() || crashed() {
                 break;
             }
             let raised = tokio::select! {
@@ -651,6 +686,8 @@ async fn run_conn<S: Service>(
                         // `cmd[0] > @func_list.size` on a nil command number raises
                         // outside do_command's rescue: the exception leaves EM.run.
                         reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
+                        ctx.flush();
+                        break 'conn;
                     };
                     let count = service.command_count();
                     trace_command(service.name(), cmd.cmd, cmd.body.len());
@@ -660,6 +697,10 @@ async fn run_conn<S: Service>(
                         if errors > COMMAND_ERROR_MAX {
                             tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
                             service.logout(&mut conn, &mut ctx).await;
+                            if crashed() {
+                                ctx.flush();
+                                break 'conn;
+                            }
                         } else {
                             errors += 1;
                         }
@@ -667,6 +708,7 @@ async fn run_conn<S: Service>(
                         // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
                         // finds nobody and the connection is closed.
                         tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
+                        service.negotiation_nil(&mut conn);
                         ctx.close();
                     } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
@@ -695,7 +737,10 @@ async fn run_conn<S: Service>(
         let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
         service.unbind(&mut conn, &mut ctx).await;
         service.after(&mut conn, &mut ctx).await;
-        ctx.flush_all();
+        // The descriptor is gone: EventMachine deletes it with its unwritten
+        // pages, and what unbind sends to it is never written.
+        ctx.pending.clear();
+        ctx.backlog.clear();
     }
     while service.lingers(&conn, &ctx) {
         tokio::select! {

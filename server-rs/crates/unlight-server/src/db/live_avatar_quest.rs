@@ -654,19 +654,30 @@ impl LiveAvatar {
     async fn update_quest_clear_num(&mut self, i: i64, map_id: i64) -> anyhow::Result<()> {
         match Self::event_id_of(map_id) {
             None => {
-                self.row.quest_clear_num = Some(n(self.row.quest_clear_num) + i);
+                let Some(c) = self.row.quest_clear_num else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+                self.row.quest_clear_num = Some(c + i);
                 self.qpush(QuestEvent::ClearNumUpdate(n(self.row.quest_clear_num)));
             }
             Some((ev, ty)) => {
                 let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
-                sqlx::query(
-                    "UPDATE event_quest_flag_inventories SET quest_clear_num = quest_clear_num + ?, updated_at = ? WHERE id = ?",
-                )
-                .bind(i)
-                .bind(time::format(time::now()))
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+                // `inc_quest_clear_num(i)`: `nil + i` raises; save_changes writes only a changed value.
+                let cur: Option<i64> = sqlx::query_scalar("SELECT quest_clear_num FROM event_quest_flag_inventories WHERE id = ?")
+                    .bind(id)
+                    .fetch_one(&self.pool)
+                    .await?;
+                if cur.is_none() {
+                    anyhow::bail!("undefined method `+' for nil:NilClass");
+                }
+                if i != 0 {
+                    sqlx::query(
+                        "UPDATE event_quest_flag_inventories SET quest_clear_num = quest_clear_num + ?, updated_at = ? WHERE id = ?",
+                    )
+                    .bind(i)
+                    .bind(time::format(time::now()))
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+                }
                 let c: Option<i64> = sqlx::query_scalar("SELECT quest_clear_num FROM event_quest_flag_inventories WHERE id = ?")
                     .bind(id)
                     .fetch_one(&self.pool)
@@ -736,6 +747,10 @@ impl LiveAvatar {
                     }
                 }
             };
+            // The Quest handler's `sc_get_quest` packs quest_id and status: a nil one raises there.
+            if self.quest_listener && (aqi.quest_id.is_none() || aqi.status.is_none()) {
+                anyhow::bail!("no implicit conversion of nil into Integer");
+            }
             self.qpush(QuestEvent::Get(aqi.id, n(aqi.quest_id), 0, 100, n(aqi.status), ba_name));
         }
         Ok(())
@@ -839,7 +854,16 @@ impl LiveAvatar {
             self.refresh().await?;
             // get_quest_find_pow: `nil < 1` raises.
             let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
-            let Some(timer) = timer else { anyhow::bail!("no implicit conversion from nil to integer") };
+            let Some(timer) = timer else {
+                // `QuestMap[id].get_quest_id(clear_num, nil, ..)`: logs, draws
+                // `rand(MAP_REALITY_NUM)`, then `MAP_REALITY[nil]` raises.
+                if quest_map(&self.pool, map_id).await?.is_none() {
+                    anyhow::bail!("undefined method `get_quest_id' for nil:NilClass")
+                }
+                tracing::info!("<UID:>QuestServer: [get_quest_id] clear_num:{clear_num},time:,cleard:{cleared}");
+                let _ = crate::rule::rng::kernel_below(n(C["MAP_REALITY_NUM"].as_i64()) as u64);
+                anyhow::bail!("no implicit conversion from nil to integer")
+            };
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
             let inv = self.insert_pending_quest_inv(qid, timer, f_pow).await?;
             self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));

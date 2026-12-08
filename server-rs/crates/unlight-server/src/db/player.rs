@@ -163,8 +163,9 @@ impl Player {
     /// `Player[:name => name]`.
     pub async fn find_by_name(pool: &SqlitePool, name: &str) -> sqlx::Result<Option<Player>> {
         crate::db::sql_literal_check(name)?;
-        sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = ? LIMIT 1"))
-            .bind(name)
+        // Ruby compares the client's bytes (`raw`), also when they are not UTF-8.
+        sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = CAST(? AS TEXT) LIMIT 1"))
+            .bind(crate::db::raw(name))
             .fetch_optional(pool)
             .await
     }
