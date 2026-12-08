@@ -1,0 +1,16 @@
+{
+  "questId": 1,
+  "cardId": 21,
+  "skillId": 25,
+  "skillName": "猛擊",
+  "direction": -1,
+  "range": 1,
+  "openingActions": [36, 5, 46, 37, 17],
+  "movementCards": [[36, false], [37, false]],
+  "attacks": [[46, true], [17, true]],
+  "qualifiesAfter": 2,
+  "recheckAvailability": true,
+  "removedPoints": 6,
+  "attackDice": 12,
+  "wins": false
+}

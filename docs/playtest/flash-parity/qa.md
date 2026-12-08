@@ -260,7 +260,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case presentation \
   --screens "$proof_dir/q4-battle-regressions"
 ```
 
-`skill` 使用另一位同角色的測試帳號、魔女山谷的任務 1、舞台 11、對手 `[1004]`，沒有初始傷害。將該場 `MultiDuel` 的隨機種子設為 16，保留原版計時、發牌及技能規則。`--plan` 使用 UTF-8 JSON，包含 `questId: 1`、`cardId: 21`、`skillId: 25`、`skillName: "猛擊"`、`direction: -1`、`range: 1`、`openingActions: [36,5,46,37,17]`、`movementCards: [[36,false],[37,false]]`、`attacks: [[46,true],[17,true]]`、`qualifiesAfter: 2`、`recheckAvailability: true`、`removedPoints: 6`、`attackDice: 12`、`wins: false`。
+`skill` 使用另一位同角色的測試帳號、魔女山谷的任務 1、舞台 11、對手 `[1004]`，沒有初始傷害。將該場 `MultiDuel` 的隨機種子設為 16，保留原版計時、發牌及技能規則。`--plan` 使用 UTF-8 JSON，包含 `questId: 1`、`cardId: 21`、`skillId: 25`、`skillName: "猛擊"`、`direction: -1`、`range: 1`、`openingActions: [36,5,46,37,17]`、`movementCards: [[36,false],[37,false]]`、`attacks: [[46,true],[17,true]]`、`qualifiesAfter: 2`、`recheckAvailability: true`、`removedPoints: 6`、`attackDice: 12`、`wins: false`。這份計畫已存成 [`fixtures/q1-stock-smash.json`](../../../tools/legacy-web/fixtures/q1-stock-smash.json)，2026-12-08 在原版 Ruby（種子 16）與 Rust 49999b8 之前的 f5aaee4 上都通過。
 
 ```bash
 python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
