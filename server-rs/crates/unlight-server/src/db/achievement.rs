@@ -814,12 +814,12 @@ pub async fn unsaved_avatar_achievement_check(pool: &SqlitePool) -> anyhow::Resu
         // save_changes writes only a changed value (the new row holds the column default).
         let cur: Option<i64> = sqlx::query_scalar("SELECT progress FROM achievement_inventories WHERE id = ?").bind(id).fetch_one(pool).await?;
         if cur != p {
-            sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
                 .bind(p)
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
     }
     anyhow::bail!("Record not found")
@@ -960,7 +960,7 @@ impl Achievements {
                 other => unreachable!("column {other}"),
             };
         }
-        q.bind(time::format(time::now())).bind(r.id).execute(&self.pool).await?;
+        crate::db::require_one(q.bind(time::format(time::now())).bind(r.id).execute(&self.pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 
@@ -1202,12 +1202,12 @@ impl Achievements {
         };
         // An instance `save_changes`: `before_update` deletes the cached row.
         crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::CLEAR_CODE, id).await?;
-        sqlx::query("UPDATE clear_codes SET state = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one(sqlx::query("UPDATE clear_codes SET state = ?, updated_at = ? WHERE id = ?")
             .bind(CLEAR_CODE_STATE_USED)
             .bind(time::format(time::now()))
             .bind(id)
             .execute(&self.pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         Ok(code)
     }
 
@@ -2082,12 +2082,12 @@ impl Achievements {
                 self.notice_seen = Some(Some((id, new.clone())));
                 // An instance `save_changes`: `before_update` deletes the cached row.
                 crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
-                sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
+                crate::db::require_one(sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                     .bind(new)
                     .bind(&now)
                     .bind(id)
                     .execute(&self.pool)
-                    .await?;
+                    .await?.rows_affected(), "update")?;
             }
             None => {
                 self.notice_seen = Some(None);
@@ -2329,12 +2329,12 @@ impl Achievements {
         let gems = was + n;
         if gems != was {
             crate::db::avatar_validate(&self.pool, self.avatar_id, row.name.as_deref()).await?;
-            sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
                 .bind(gems)
                 .bind(time::format(time::now()))
                 .bind(self.avatar_id)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
             row.gems = Some(gems);
         }
         self.fire(AchEvent::Gems(gems))?;
@@ -2874,14 +2874,21 @@ impl Achievements {
             // `before_update` deletes the cached row) only when the body changes.
             let cur: Option<(Option<String>,)> =
                 sqlx::query_as("SELECT body FROM avatar_apologies WHERE id = ?").bind(apology_id).fetch_optional(&self.pool).await?;
-            if cur.is_some_and(|c| c.0.as_deref() != Some("")) {
+            // `refresh` of a vanished row raises like Sequel.
+            let Some((body,)) = cur else { anyhow::bail!("Record not found") };
+            // A nil body changes to "" too.
+            if body.as_deref() != Some("") {
                 crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_APOLOGY, apology_id).await?;
+                crate::db::require_one(
+                    sqlx::query("UPDATE avatar_apologies SET body = '', updated_at = ? WHERE id = ?")
+                        .bind(time::format(time::now()))
+                        .bind(apology_id)
+                        .execute(&self.pool)
+                        .await?
+                        .rows_affected(),
+                    "update",
+                )?;
             }
-            sqlx::query("UPDATE avatar_apologies SET body = '', updated_at = ? WHERE id = ? AND body != ''")
-                .bind(time::format(time::now()))
-                .bind(apology_id)
-                .execute(&self.pool)
-                .await?;
         }
         Ok(added)
     }

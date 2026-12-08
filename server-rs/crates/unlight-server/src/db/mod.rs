@@ -139,6 +139,20 @@ pub async fn transaction_end<T>(pool: &SqlitePool, began: bool, r: anyhow::Resul
     r
 }
 
+/// `require_modification` on a statement already run: `n` rows changed.
+/// `require_one` for paths that return `sqlx::Result`.
+pub fn require_one_sqlx(n: u64, what: &str) -> sqlx::Result<()> {
+    require_one(n, what).map_err(|e| sqlx::Error::Protocol(e.to_string()))
+}
+
+pub fn require_one(n: u64, what: &str) -> anyhow::Result<()> {
+    if n != 1 {
+        let verb = if what == "delete" { "Deleted" } else { "Updated" };
+        anyhow::bail!("Attempt to {what} object did not result in a single row modification (Rows {verb}: {n})");
+    }
+    Ok(())
+}
+
 /// Sequel's `require_modification` (true on SQLite): a model `save` / `destroy` whose UPDATE
 /// or DELETE changed no row raises `Sequel::NoExistingObject`.
 pub async fn exec_one<'q>(pool: &SqlitePool, q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>, what: &str) -> anyhow::Result<()> {

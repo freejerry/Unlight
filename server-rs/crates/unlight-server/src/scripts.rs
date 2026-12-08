@@ -50,12 +50,16 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, mut each: i
                     sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
                 crate::db::avatar_validate(pool, *id, name.and_then(|n| n.0).as_deref()).await?;
             }
-            sqlx::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
-                .bind(time::format(new))
-                .bind(time::format(time::now()))
-                .bind(id)
-                .execute(pool)
-                .await?;
+            crate::db::require_one(
+                sqlx::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
+                    .bind(time::format(new))
+                    .bind(time::format(time::now()))
+                    .bind(id)
+                    .execute(pool)
+                    .await?
+                    .rows_affected(),
+                "update",
+            )?;
         }
     }
     Ok(rows.len())
@@ -138,7 +142,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             .last_insert_rowid();
             let st: Option<i64> = sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(id).fetch_one(pool).await?;
             crate::db::regist::regist(pool, "CPU", id, "CPU", &[], &[], st).await?;
-            sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?;
+            crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
             sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(id).fetch_optional(pool).await?
         } else if cpus.len() == 1 {
             cpu_avatar_id(pool).await?
@@ -175,16 +179,16 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
                     sqlx::query_as("SELECT id FROM card_inventories WHERE (chara_card_deck_id = ?)").bind(deck).fetch_all(&mut *tx).await?;
                 for (c,) in cards {
                     if first != deck {
-                        sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE (id = ?)")
+                        crate::db::require_one(sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE (id = ?)")
                             .bind(first)
                             .bind(time::format(time::now()))
                             .bind(c)
                             .execute(&mut *tx)
-                            .await?;
+                            .await?.rows_affected(), "update")?;
                     }
                 }
             }
-            sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?;
+            crate::db::require_one(sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?.rows_affected(), "delete")?;
             tx.commit().await?;
         }
     }
@@ -512,7 +516,7 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             let name: Option<crate::db::RawText> =
                 sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
             crate::db::avatar_validate(pool, id, name.and_then(|n| n.0).as_deref()).await?;
-            sqlx::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?;
+            crate::db::require_one(sqlx::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
         }
     }
 
@@ -525,11 +529,11 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             }
             // `a.save`: `before_update` deletes the cached row.
             crate::db::model_cache::delete(pool, &crate::db::model_cache::TOTAL_DUEL_RANKING, id).await?;
-            sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
+            crate::db::require_one(sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
     }
     Ok(())

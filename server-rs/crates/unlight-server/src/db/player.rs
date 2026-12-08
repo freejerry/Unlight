@@ -231,7 +231,7 @@ impl Player {
         for (_, v) in cols {
             q = q.bind(*v);
         }
-        q.bind(&now).bind(self.id).execute(pool).await?;
+        crate::db::require_one_sqlx(q.bind(&now).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         self.updated_at = Some(now);
         Ok(())
     }
@@ -319,7 +319,7 @@ impl Player {
         // Avatar.regist("prf_owner", ret.id, [1], [1], ret.server_type)
         crate::db::regist::regist(pool, "prf_owner", ret.id, "prf_owner", &[1], &[1], ret.server_type).await?;
         // ret.save
-        sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?;
+        crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
         let ret = Self::find(pool, id).await?.unwrap_or(ret);
         crate::db::cache::set(pool, "prf_owner", &serde_json::json!(ret.id), 0).await?;
         Ok(ret)
@@ -369,7 +369,7 @@ impl Player {
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }
-                q.bind(&now).bind(pl.id).execute(pool).await?;
+                crate::db::require_one(q.bind(&now).bind(pl.id).execute(pool).await?.rows_affected(), "update")?;
             }
             tracing::info!("Player: reregisted.:{name}");
         }
@@ -560,7 +560,7 @@ impl Player {
                         self.set_penalty_rb(p);
                         self.validate(pool).await?;
                         let now = time::format(time::now());
-                        sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
+                        crate::db::require_one(sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
                             .bind(&self.last_ip)
                             .bind(&self.session_key)
                             .bind(self.state)
@@ -568,7 +568,7 @@ impl Player {
                             .bind(&now)
                             .bind(self.id)
                             .execute(pool)
-                            .await?;
+                            .await?.rows_affected(), "update")?;
                         self.updated_at = Some(now);
                     }
                     if RANDOM_SALE_FLAG {
@@ -617,7 +617,7 @@ impl Player {
             if state_ch {
                 q = q.bind(self.state);
             }
-            q.bind(&now).bind(self.id).execute(pool).await?;
+            crate::db::require_one(q.bind(&now).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
             self.updated_at = Some(now);
         }
         Ok(true)
@@ -689,7 +689,7 @@ impl Player {
         if self.state_rb() != state_was {
             q = q.bind(self.state);
         }
-        q.bind(&now_s).bind(self.id).execute(pool).await?;
+        crate::db::require_one_sqlx(q.bind(&now_s).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         self.updated_at = Some(now_s);
         Ok(true)
     }

@@ -331,12 +331,12 @@ impl LobbyServer {
             p.validate(&self.pool).await?;
         }
         let u = time::format(time::now());
-        sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one(sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
             .bind(&s)
             .bind(&u)
             .bind(player_id)
             .execute(&self.pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         Ok(ret)
     }
 

@@ -208,7 +208,7 @@ struct ChannelRow {
     id: i64,
     rule: Option<i64>,
     max: i64,
-    state: i64,
+    state: Option<i64>,
     count: Option<i64>,
     order: i64,
     watch_mode: Option<i64>,
@@ -462,21 +462,30 @@ impl MatchServer {
     async fn server_channel(&self, st: &mut State) -> anyhow::Result<()> {
         if st.channel.is_none() {
             let host = std::env::var("UNLIGHT_SV_IP").unwrap_or_else(|_| "0.0.0.0".into());
-            let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM channels WHERE host = ? AND port = ? ORDER BY id LIMIT 1")
-                .bind(host)
-                .bind(self.port as i64)
-                .fetch_optional(&self.pool)
-                .await?;
-            if let Some((id,)) = r {
-                // boot: count = 0, state = DSS_OK.
-                let now = time::format(time::now());
-                sqlx::query("UPDATE channels SET count = 0, state = ?, updated_at = ? WHERE id = ? AND (count IS NOT 0 OR state IS NOT ?)")
-                    .bind(DSS_OK)
-                    .bind(&now)
-                    .bind(id)
-                    .bind(DSS_OK)
-                    .execute(&self.pool)
+            let r: Option<(i64, Option<i64>, Option<i64>)> =
+                sqlx::query_as("SELECT id, count, state FROM channels WHERE host = ? AND port = ? ORDER BY id LIMIT 1")
+                    .bind(host)
+                    .bind(self.port as i64)
+                    .fetch_optional(&self.pool)
                     .await?;
+            if let Some((id, count, state)) = r {
+                // boot: count = 0, state = DSS_OK; save_changes writes the changed
+                // columns of the loaded row, and a write must hit the row.
+                let mut set = Vec::new();
+                if count != Some(0) {
+                    set.push("count = 0");
+                }
+                if state != Some(DSS_OK) {
+                    set.push("state = 0");
+                }
+                if !set.is_empty() {
+                    let now = time::format(time::now());
+                    let sql = format!("UPDATE channels SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+                    crate::db::require_one(
+                        sqlx::query(&sql).bind(&now).bind(id).execute(&self.pool).await?.rows_affected(),
+                        "update",
+                    )?;
+                }
                 st.channel = self.load_channel(id).await?;
             }
             st.channel_looked_up = true;
@@ -498,7 +507,7 @@ impl MatchServer {
             id,
             rule,
             max: max.unwrap_or(0),
-            state: state.unwrap_or(0),
+            state,
             count,
             order: order.unwrap_or(0),
             watch_mode,
@@ -508,16 +517,23 @@ impl MatchServer {
         }))
     }
 
-    async fn save_channel(&self, id: i64, col: &str, v: i64) -> anyhow::Result<()> {
+    /// `self.<col> = v; save_changes` on the channel object holding `was`: no write
+    /// when unchanged, else a write that must hit the row.
+    async fn save_channel(&self, id: i64, col: &str, was: Option<i64>, v: i64) -> anyhow::Result<()> {
+        if was == Some(v) {
+            return Ok(());
+        }
         let now = time::format(time::now());
-        sqlx::query(&format!("UPDATE channels SET {col} = ?, updated_at = ? WHERE id = ? AND {col} IS NOT ?"))
-            .bind(v)
-            .bind(now)
-            .bind(id)
-            .bind(v)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        crate::db::require_one(
+            sqlx::query(&format!("UPDATE channels SET {col} = ?, updated_at = ? WHERE id = ?"))
+                .bind(v)
+                .bind(now)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected(),
+            "update",
+        )
     }
 
     /// The 60 s timer: `check_boot` then `update_login_count`.
@@ -544,13 +560,13 @@ impl MatchServer {
             if let Some(b) = b {
                 if ch.rule != Some(0) {
                     let Some(b) = self.load_channel(b).await? else { anyhow::bail!("Record not found") };
-                    if ch.state == DSS_DOWN {
+                    if ch.state == Some(DSS_DOWN) {
                         if b.congestion_rate()? > 90 {
                             // boot(false)
-                            self.save_channel(ch.id, "state", DSS_OK).await?;
+                            self.save_channel(ch.id, "state", ch.state, DSS_OK).await?;
                         }
                     } else if b.congestion_rate()? < 70 && ch.congestion_rate()? < RADDER_MATCH_USER_MIN {
-                        self.save_channel(ch.id, "state", DSS_DOWN).await?;
+                        self.save_channel(ch.id, "state", ch.state, DSS_DOWN).await?;
                     }
                     st.channel = self.load_channel(ch.id).await?;
                 }
@@ -559,9 +575,9 @@ impl MatchServer {
         // update_login_count: `@@server_channel.update_count`.
         let n = st.player_list.len() as i64;
         let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `update_count' for nil:NilClass") };
-        ch.count = Some(n);
+        let was = ch.count.replace(n);
         let (id, c) = (ch.id, n);
-        self.save_channel(id, "count", c).await?;
+        self.save_channel(id, "count", was, c).await?;
         Ok(())
     }
 
@@ -1652,9 +1668,9 @@ impl Service for MatchServer {
         let mut st = self.st.lock().await;
         self.server_channel(&mut st).await?;
         let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `shut_down' for nil:NilClass") };
-        ch.state = DSS_DOWN;
+        let was = ch.state.replace(DSS_DOWN);
         let id = ch.id;
-        self.save_channel(id, "state", DSS_DOWN).await
+        self.save_channel(id, "state", was, DSS_DOWN).await
     }
 
     fn command_count(&self) -> usize {

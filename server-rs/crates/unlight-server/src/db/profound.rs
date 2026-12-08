@@ -426,7 +426,7 @@ impl Profound {
                 v => q.bind(v.as_i64()),
             };
         }
-        q.bind(time::format(time::now())).bind(self.id).execute(pool).await?;
+        crate::db::require_one_sqlx(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 
@@ -1026,7 +1026,7 @@ impl ProfoundInventory {
                 q = q.bind(*v);
             }
         }
-        q.bind(time::format(time::now())).bind(self.id).execute(pool).await?;
+        crate::db::require_one_sqlx(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         self.saved = now;
         Ok(())
     }

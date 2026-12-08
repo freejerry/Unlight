@@ -142,7 +142,7 @@ impl LiveAvatar {
             let (deck_id, status) = deck.ok_or_else(|| nil("status"))?;
             deck_status = status;
             if prf.state == Some(PRF_ST_FINISH) && deck_status != CDS_NONE {
-                self.set_deck_status(deck_id, CDS_NONE).await?;
+                self.set_deck_status(deck_id, deck_status, CDS_NONE).await?;
                 deck_status = CDS_NONE;
             }
         }

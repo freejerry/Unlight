@@ -121,7 +121,7 @@ impl LiveAvatar {
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }
-                q.bind(time::format(time::now())).bind(id).execute(&pool).await?;
+                crate::db::require_one(q.bind(time::format(time::now())).bind(id).execute(&pool).await?.rows_affected(), "update")?;
                 Ok(())
             }
         };

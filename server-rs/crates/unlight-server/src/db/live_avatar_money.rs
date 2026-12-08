@@ -231,12 +231,12 @@ impl EventSerial {
         }
         // An instance `save_changes`: `before_update` deletes the cached row.
         crate::db::model_cache::delete(pool, &crate::db::model_cache::EVENT_SERIAL, id).await?;
-        sqlx::query("UPDATE event_serials SET state = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one(sqlx::query("UPDATE event_serials SET state = ?, updated_at = ? WHERE id = ?")
             .bind(EVENT_SERIAL_STATE_DONE)
             .bind(time::format(time::now()))
             .bind(id)
             .execute(pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         Ok(Some(Self { rmi: Rmi { kind: k.unwrap_or(NIL_KIND), item_id: n(i), num: num.unwrap_or(NIL_NUM), extra_id: n(e) } }))
     }
 
@@ -488,12 +488,12 @@ impl LiveAvatar {
                 return Ok(false);
             }
             let Some(num) = num else { anyhow::bail!("undefined method `times' for nil:NilClass") };
-            sqlx::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
                 .bind(PAYMENT_STATE_END)
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
             // `p_log.real_money_item`: loaded once on the refreshed log.
             let mut item: Option<Option<Rmi>> = None;
             for _ in 0..num {

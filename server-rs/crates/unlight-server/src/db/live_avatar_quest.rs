@@ -173,7 +173,7 @@ impl QuestInv {
         for (_, v) in cols {
             q = q.bind(*v);
         }
-        q.bind(time::format(time::now())).bind(self.id).execute(pool).await?;
+        crate::db::require_one(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 
@@ -663,18 +663,34 @@ impl LiveAvatar {
                 self.qpush(QuestEvent::FlagUpdate(map_id))?;
             }
             Some((ev, ty)) => {
-                let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
-                // save_changes: nothing is written when both values are already set.
-                sqlx::query(
-                    "UPDATE event_quest_flag_inventories SET quest_flag = ?, quest_clear_num = 0, updated_at = ? \
-                     WHERE id = ? AND (quest_flag IS NOT ? OR quest_clear_num IS NOT 0)",
+                AvatarState::event_flag(&self.pool, self.id(), ev).await?;
+                let rows: Vec<(i64, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+                    "SELECT id, event_id, quest_flag, quest_clear_num FROM event_quest_flag_inventories WHERE avatar_id = ?",
                 )
-                    .bind(map_id)
-                    .bind(time::format(time::now()))
-                    .bind(id)
-                    .bind(map_id)
-                    .execute(&self.pool)
-                    .await?;
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+                let Some((id, _, flag, num)) = rows.into_iter().rev().find(|r| r.1 == Some(ev)) else { return Ok(()) };
+                // save_changes on the loaded row: only the changed columns, none when both
+                // are already set; a write must hit the row.
+                let mut set = Vec::new();
+                if flag != Some(map_id) {
+                    set.push("quest_flag = ?");
+                }
+                if num != Some(0) {
+                    set.push("quest_clear_num = ?");
+                }
+                if !set.is_empty() {
+                    let sql = format!("UPDATE event_quest_flag_inventories SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+                    let mut q = sqlx::query(&sql);
+                    if flag != Some(map_id) {
+                        q = q.bind(map_id);
+                    }
+                    if num != Some(0) {
+                        q = q.bind(0i64);
+                    }
+                    crate::db::require_one(q.bind(time::format(time::now())).bind(id).execute(&self.pool).await?.rows_affected(), "update")?;
+                }
                 self.qpush(QuestEvent::EventClearNumUpdate(ty, 0))?;
                 self.qpush(QuestEvent::EventFlagUpdate(ty, map_id))?;
             }
@@ -702,12 +718,12 @@ impl LiveAvatar {
                 // plus i is written and sent (read then write, as the original does).
                 let c = cur + i;
                 if i != 0 {
-                    sqlx::query("UPDATE event_quest_flag_inventories SET quest_clear_num = ?, updated_at = ? WHERE id = ?")
+                    crate::db::require_one(sqlx::query("UPDATE event_quest_flag_inventories SET quest_clear_num = ?, updated_at = ? WHERE id = ?")
                         .bind(c)
                         .bind(time::format(time::now()))
                         .bind(id)
                         .execute(&self.pool)
-                        .await?;
+                        .await?.rows_affected(), "update")?;
                 }
                 self.qpush(QuestEvent::EventClearNumUpdate(ty, c))?;
             }
@@ -728,15 +744,22 @@ impl LiveAvatar {
         Ok((0..len).contains(&i).then(|| (decks[i as usize].0, decks[i as usize].1.unwrap_or(i64::MIN))))
     }
 
-    pub(crate) async fn set_deck_status(&self, deck_id: i64, status: i64) -> anyhow::Result<()> {
-        sqlx::query("UPDATE chara_card_decks SET status = ?, updated_at = ? WHERE id = ? AND status IS NOT ?")
-            .bind(status)
-            .bind(time::format(time::now()))
-            .bind(deck_id)
-            .bind(status)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    /// `deck.status = status; deck.save_changes` on the deck loaded with status `was`
+    /// (`deck_at`): no write when unchanged, else a write that must hit the row.
+    pub(crate) async fn set_deck_status(&self, deck_id: i64, was: i64, status: i64) -> anyhow::Result<()> {
+        if was == status {
+            return Ok(());
+        }
+        crate::db::require_one(
+            sqlx::query("UPDATE chara_card_decks SET status = ?, updated_at = ? WHERE id = ?")
+                .bind(status)
+                .bind(time::format(time::now()))
+                .bind(deck_id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected(),
+            "update",
+        )
     }
 
     /// The chara card ids of a deck in position order (`cards_id`).
@@ -832,7 +855,7 @@ impl LiveAvatar {
         .bind(id)
         .execute(&self.pool)
         .await?;
-        anyhow::ensure!(result.rows_affected() == 1, "Record not found");
+        crate::db::require_one(result.rows_affected(), "update")?;
         Ok(id)
     }
 
@@ -967,7 +990,7 @@ impl LiveAvatar {
         tracing::info!("<UID:{}>Avatar: quest start:id{}, inv quest:id,{}", n(self.row.player_id), inv.id, quest.id);
         self.energy_use(n(quest.ap)).await?;
         self.update_quest_state(&mut inv, QS_INPROGRESS, deck_index).await?;
-        self.set_deck_status(deck_id, CDS_QUEST).await?;
+        self.set_deck_status(deck_id, status, CDS_QUEST).await?;
         Ok(0)
     }
 
@@ -1010,7 +1033,7 @@ impl LiveAvatar {
             return Ok(ERROR_NEXT_QUEST_LAMD_WRONG);
         }
         self.update_quest_state(inv, QS_INPROGRESS, deck_index).await?;
-        self.set_deck_status(deck_id, CDS_QUEST).await?;
+        self.set_deck_status(deck_id, status, CDS_QUEST).await?;
         Ok(0)
     }
 
@@ -1139,7 +1162,7 @@ impl LiveAvatar {
         let Some(di) = deck_index else { return Ok(()) };
         let deck = if di != 0 { self.deck_at(di).await? } else { None };
         if let Some((id, CDS_QUEST)) = deck {
-            self.set_deck_status(id, CDS_NONE).await?;
+            self.set_deck_status(id, CDS_QUEST, CDS_NONE).await?;
         }
         Ok(())
     }
@@ -1636,12 +1659,12 @@ impl LiveAvatar {
                         .and_then(time::parse)
                         .ok_or_else(|| anyhow::anyhow!("undefined method `-' for nil:NilClass"))?;
                     let find_at = find_at - chrono::Duration::seconds(v * 60);
-                    sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
+                    crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
                         .bind(time::format(find_at))
                         .bind(time::format(time::now()))
                         .bind(aqi.id)
                         .execute(&self.pool)
-                        .await?;
+                        .await?.rows_affected(), "update")?;
                     let t = (find_at - time::now()).num_microseconds().unwrap_or(0) / 1_000_000;
                     self.qpush(QuestEvent::FindAtUpdate(aqi.id, t))?;
                     ret = 0;

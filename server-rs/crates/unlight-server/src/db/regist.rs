@@ -155,11 +155,11 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
                 anyhow::bail!("Record not found");
             }
             counter += 1;
-            sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
                 .bind(time::format(time::now()))
                 .bind(log_id)
                 .execute(pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
             crate::db::achievement::unsaved_avatar_achievement_check(pool).await?;
             continue;
         };
@@ -180,11 +180,11 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
             ach.write_notice(int("NOTICE_TYPE_INVITE_SUCC"), &notice).await?;
         }
         counter += 1;
-        sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+        crate::db::require_one(sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
             .bind(time::format(time::now()))
             .bind(log_id)
             .execute(pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         ach.achievement_check(Some(ints("INVITE_RECORD_IDS")), None, 0, true, false).await?;
     }
     Ok(())

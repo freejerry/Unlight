@@ -78,7 +78,7 @@ impl WeeklyRow {
     /// deletes the cached row first.
     async fn save(&self, pool: &SqlitePool, now: &str) -> anyhow::Result<()> {
         crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, self.id).await?;
-        sqlx::query(
+        crate::db::require_one(sqlx::query(
             "UPDATE weekly_duel_rankings SET avatar_id = ?, name = ?, point = ?, arrow = ?, server_type = ?, created_at = ?, updated_at = ? WHERE id = ?",
         )
         .bind(self.avatar_id)
@@ -90,7 +90,7 @@ impl WeeklyRow {
         .bind(now)
         .bind(self.id)
         .execute(pool)
-        .await?;
+        .await?.rows_affected(), "update")?;
         Ok(())
     }
 }
@@ -378,7 +378,7 @@ pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -
                 // Integer columns get integers; user_num is a double.
                 q = if c.starts_with("user_num") { q.bind(*v) } else { q.bind(*v as i64) };
             }
-            q.bind(time::format(time::now())).bind(id).execute(pool).await?;
+            crate::db::require_one(q.bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
         }
     }
     Ok(())

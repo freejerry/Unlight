@@ -390,8 +390,7 @@ impl AvatarState {
         for b in binds {
             q = q.bind(b);
         }
-        q.bind(time::format(time::now())).bind(id).execute(pool).await?;
-        Ok(())
+        crate::db::require_one_sqlx(q.bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")
     }
 
     /// `deck.cards(false)`: chara cards of a deck ordered by position.
@@ -569,12 +568,12 @@ impl AvatarState {
             let st = q.status.unwrap_or(-1);
             if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
                 // clear_all(false)
-                sqlx::query("UPDATE avatar_quest_inventories SET status = ?, before_avatar_id = avatar_id, avatar_id = 0, updated_at = ? WHERE id = ?")
+                crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET status = ?, before_avatar_id = avatar_id, avatar_id = 0, updated_at = ? WHERE id = ?")
                     .bind(QS_FAILED)
                     .bind(time::format(time::now()))
                     .bind(q.id)
                     .execute(pool)
-                    .await?;
+                    .await?.rows_affected(), "update")?;
                 tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
                 self.quests.remove(i - 1);
                 self.quest_clear_log(pool, &q).await?;
@@ -666,13 +665,13 @@ impl AvatarState {
         }
         let before = p.avatar_id;
         p.avatar_id = Some(0);
-        sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
+        crate::db::require_one(sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
             .bind(p.used)
             .bind(before)
             .bind(time::format(time::now()))
             .bind(p.id)
             .execute(pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         Ok(true)
     }
 
@@ -700,12 +699,12 @@ impl AvatarState {
         if *slot != Some(val) {
             *slot = Some(val);
             crate::db::avatar_validate(pool, id, self.row.name.as_deref()).await?;
-            sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
+            crate::db::require_one(sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
                 .bind(val)
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
         if power_type == PE_SHORTEN_RECOVERY_TIME {
             // energy_recovery_check(true): refresh, recover, save. The refresh drops
@@ -812,7 +811,7 @@ impl AvatarState {
         r.quest_find_pow = Some(find_pow);
         if changed {
             crate::db::avatar_validate(pool, r.id, r.name.as_deref()).await?;
-            sqlx::query(
+            crate::db::require_one(sqlx::query(
                 "UPDATE avatars SET recovery_interval = ?, quest_inventory_max = ?, exp_pow = ?, gem_pow = ?, quest_find_pow = ?, updated_at = ? WHERE id = ?",
             )
             .bind(recovery)
@@ -823,7 +822,7 @@ impl AvatarState {
             .bind(time::format(time::now()))
             .bind(r.id)
             .execute(pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         }
         Ok(())
     }
@@ -850,12 +849,12 @@ impl AvatarState {
     }
 
     async fn touch_avatar_last_recovery(pool: &SqlitePool, id: i64, at: &str) -> sqlx::Result<()> {
-        sqlx::query("UPDATE avatars SET last_recovery_at = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one_sqlx(sqlx::query("UPDATE avatars SET last_recovery_at = ?, updated_at = ? WHERE id = ?")
             .bind(at)
             .bind(time::format(time::now()))
             .bind(id)
             .execute(pool)
-            .await?;
+            .await?.rows_affected(), "update")?;
         Ok(())
     }
 

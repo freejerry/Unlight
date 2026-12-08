@@ -509,7 +509,7 @@ impl Slot {
                 Val::S(s) => q.bind(s),
             };
         }
-        q.bind(r.id).execute(pool).await?;
+        crate::db::require_one(q.bind(r.id).execute(pool).await?.rows_affected(), "update")?;
         self.orig = self.row.clone();
         self.modified = false;
         self.card_id_changed = false;

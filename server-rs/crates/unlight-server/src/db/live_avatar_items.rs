@@ -207,13 +207,13 @@ impl LiveAvatar {
                 };
                 ret.push(inv);
                 // CardInventory#delete_from_deck
-                sqlx::query(
+                crate::db::require_one(sqlx::query(
                     "UPDATE card_inventories SET before_deck_id = chara_card_deck_id, chara_card_deck_id = 0, updated_at = ? WHERE id = ?",
                 )
                 .bind(time::format(time::now()))
                 .bind(inv)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
             }
         }
         self.push(AchEvent::CoinUse(ret))?;
@@ -410,7 +410,7 @@ impl LiveAvatar {
         } else {
             ITEM_STATE_USED
         };
-        sqlx::query(
+        crate::db::require_one(sqlx::query(
             "UPDATE item_inventories SET state = ?, use_at = ?, updated_at = ? WHERE id = ?",
         )
         .bind(st)
@@ -418,7 +418,7 @@ impl LiveAvatar {
         .bind(time::format(time::now()))
         .bind(inv_id)
         .execute(&self.pool)
-        .await?;
+        .await?.rows_affected(), "update")?;
         Ok(item_no)
     }
 
@@ -482,12 +482,12 @@ impl LiveAvatar {
             }),
         };
         if ret != Some(0) {
-            sqlx::query("UPDATE item_inventories SET state = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE item_inventories SET state = ?, updated_at = ? WHERE id = ?")
                 .bind(ITEM_STATE_NOT_USE)
                 .bind(time::format(time::now()))
                 .bind(inv_id)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
         // An item_no without an entry in ITEM_EFFECTS: AvatarItem#use returns
         // false and the controller's `e > 0` raises after its reward update.
@@ -676,7 +676,7 @@ impl LiveAvatar {
                     .bind(chara_pos)
                 }
             };
-            q.bind(now).bind(inv).execute(&self.pool).await?;
+            crate::db::require_one(q.bind(now).bind(inv).execute(&self.pool).await?.rows_affected(), "update")?;
             cards.push(format!("{t},{inv}"));
         }
         let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;
@@ -748,7 +748,7 @@ impl TotalRow {
     /// `before_update` deletes the cached row first.
     async fn save(&self, pool: &SqlitePool, table: &str, now: &str) -> anyhow::Result<()> {
         crate::db::model_cache::delete_table(pool, table, self.id).await?;
-        sqlx::query(&format!(
+        let r = sqlx::query(&format!(
             "UPDATE {table} SET avatar_id = ?, name = ?, point = ?, server_type = ?, created_at = ?, updated_at = ? WHERE id = ?"
         ))
         .bind(self.avatar_id)
@@ -760,7 +760,7 @@ impl TotalRow {
         .bind(self.id)
         .execute(pool)
         .await?;
-        Ok(())
+        crate::db::require_one(r.rows_affected(), "update")
     }
 }
 
@@ -1110,13 +1110,13 @@ impl LiveAvatar {
                         anyhow::bail!("undefined method `id' for nil:NilClass")
                     };
                     lost.push(inv);
-                    sqlx::query(
+                    crate::db::require_one(sqlx::query(
                         "UPDATE card_inventories SET before_deck_id = chara_card_deck_id, chara_card_deck_id = 0, updated_at = ? WHERE id = ?",
                     )
                     .bind(time::format(time::now()))
                     .bind(inv)
                     .execute(&self.pool)
-                    .await?;
+                    .await?.rows_affected(), "update")?;
                 }
                 tracing::info!(
                     "<UID:{}>Avatar: [exchange succ] CCID:{k} Remain Num:{}",

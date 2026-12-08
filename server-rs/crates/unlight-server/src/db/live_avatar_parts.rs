@@ -154,7 +154,7 @@ impl Inv {
                 Val::S(s) => q.bind(s.clone()),
             };
         }
-        q.bind(time::format(time::now())).bind(c.id).execute(&av.pool).await?;
+        crate::db::require_one(q.bind(time::format(time::now())).bind(c.id).execute(&av.pool).await?.rows_affected(), "update")?;
         self.orig = self.cur.clone();
         Ok(())
     }

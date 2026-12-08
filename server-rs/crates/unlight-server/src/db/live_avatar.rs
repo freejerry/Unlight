@@ -322,7 +322,7 @@ impl LiveAvatar {
                 Val::S(s) => q.bind(s.clone()),
             };
         }
-        q.bind(time::format(time::now())).bind(self.row.id).execute(&self.pool).await?;
+        crate::db::require_one(q.bind(time::format(time::now())).bind(self.row.id).execute(&self.pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 
@@ -399,12 +399,12 @@ impl LiveAvatar {
             let d = &mut self.decks.as_mut().unwrap()[index as usize];
             if d.name.as_deref() != Some(name) {
                 d.name = Some(name.to_string());
-                sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
+                crate::db::require_one(sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
                     .bind(crate::db::raw(name))
                     .bind(time::format(time::now()))
                     .bind(d.id)
                     .execute(&self.pool)
-                    .await?;
+                    .await?.rows_affected(), "update")?;
             }
             Ok(())
         } else {
@@ -702,12 +702,12 @@ impl LiveAvatar {
         if old != body {
             // An instance `save_changes`: `before_update` deletes the cached row.
             crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
-            sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                 .bind(&body)
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
         self.notice = Some(Some((id, body)));
         Ok(())
@@ -1000,13 +1000,13 @@ impl LiveAvatar {
                 }
             }
             if old_deck != Some(target) || a.position != position {
-                sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
+                crate::db::require_one(sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
                     .bind(target)
                     .bind(position)
                     .bind(time::format(time::now()))
                     .bind(a.id)
                     .execute(&self.pool)
-                    .await?;
+                    .await?.rows_affected(), "update")?;
             }
             if old_deck != Some(target) && old_deck != Some(binder) {
                 // removed_deck_remain_card_update(old_deck)
@@ -1091,15 +1091,15 @@ impl LiveAvatar {
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }
-                q.bind(&now).bind(a.0).execute(&self.pool).await?;
+                crate::db::require_one(q.bind(&now).bind(a.0).execute(&self.pool).await?.rows_affected(), "update")?;
             }
         } else if a.1 != Some(decks[0]) {
-            sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
                 .bind(decks[0])
                 .bind(&now)
                 .bind(a.0)
                 .execute(&self.pool)
-                .await?;
+                .await?.rows_affected(), "update")?;
         }
         // `a.chara_card_deck = deck` adds `a` to that deck object's loaded
         // chara_card_slot_inventories unless an equal object is there.

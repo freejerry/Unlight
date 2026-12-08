@@ -198,7 +198,7 @@ impl MatchLog {
         for (_, v) in cols {
             q = q.bind(v.clone());
         }
-        q.bind(time::format(time::now())).bind(self.id).execute(pool).await?;
+        crate::db::require_one(q.bind(time::format(time::now())).bind(self.id).execute(pool).await?.rows_affected(), "update")?;
         Ok(())
     }
 
