@@ -56,8 +56,9 @@ pub fn ac_of(r: &Row) -> AcRow {
 pub fn ec_of(r: &Row) -> EcRow {
     let filler = match r.value("filler") {
         serde_json::Value::Bool(b) => *b,
-        serde_json::Value::Number(n) => n.as_i64() == Some(1),
-        serde_json::Value::String(s) => s == "t" || s == "true" || s == "1",
+        // Sequel's sqlite `boolean`: false only for 0 and `0 false f no n`.
+        serde_json::Value::Number(n) => n.as_f64() != Some(0.0),
+        serde_json::Value::String(s) => !["0", "false", "f", "no", "n"].contains(&s.to_lowercase().as_str()),
         _ => false,
     };
     EcRow { id: i(r, "id"), event_no: i(r, "event_no"), max_in_deck: i(r, "max_in_deck"), filler }

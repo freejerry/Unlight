@@ -335,7 +335,10 @@ pub struct Profound {
     data: Option<Option<ProfoundData>>,
 }
 
-const COLS: &str = "id, data_id, profound_hash, close_at, state, map_id, pos_idx, copy_type, set_defeat_reward, \
+/// `set_defeat_reward` is a Boolean column (`crate::db::sequel_bool`).
+const COLS: &str = "id, data_id, profound_hash, close_at, state, map_id, pos_idx, copy_type, \
+     (CASE WHEN set_defeat_reward IS NULL THEN NULL WHEN typeof(set_defeat_reward) IN ('integer', 'real') THEN (set_defeat_reward <> 0) \
+     WHEN lower(CAST(set_defeat_reward AS TEXT)) IN ('0', 'false', 'f', 'no', 'n') THEN 0 ELSE 1 END) AS set_defeat_reward, \
      found_avatar_id, defeat_avatar_id, finish_at, server_type, created_at";
 
 /// One boss buff of the `prf_#{id}_buffs` cache entry.
@@ -861,8 +864,14 @@ pub struct ProfoundInventory {
     keys: bool,
 }
 
+/// `found` and `defeat` are Boolean columns (`crate::db::sequel_bool`).
 const INV_COLS: &str = "id, avatar_id, profound_id, deck_idx, chara_card_dmg_1, chara_card_dmg_2, chara_card_dmg_3, \
-     damage_count, score, state, found, defeat, reward_state, btl_count";
+     damage_count, score, state, \
+     (CASE WHEN found IS NULL THEN NULL WHEN typeof(found) IN ('integer', 'real') THEN (found <> 0) \
+     WHEN lower(CAST(found AS TEXT)) IN ('0', 'false', 'f', 'no', 'n') THEN 0 ELSE 1 END) AS found, \
+     (CASE WHEN defeat IS NULL THEN NULL WHEN typeof(defeat) IN ('integer', 'real') THEN (defeat <> 0) \
+     WHEN lower(CAST(defeat AS TEXT)) IN ('0', 'false', 'f', 'no', 'n') THEN 0 ELSE 1 END) AS defeat, \
+     reward_state, btl_count";
 
 type InvRow = (
     i64,
@@ -1942,6 +1951,10 @@ impl ProfoundLog {
         let key = format!("prf_log_chara_ranking_{prf_id}");
         if let Some(v) = cache::get(pool, &key).await? {
             return Ok(v.as_array().map(|a| a.iter().map(Value::as_i64).collect()).unwrap_or_default());
+        }
+        // Sequel's `limit(n)` raises for n < 1.
+        if rank_limit < 1 {
+            anyhow::bail!("Limits must be greater than or equal to 1");
         }
         let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
             "SELECT atk_charactor, sum(damage) AS sum_damage FROM profound_logs WHERE profound_id = ? AND avatar_id > 0 \

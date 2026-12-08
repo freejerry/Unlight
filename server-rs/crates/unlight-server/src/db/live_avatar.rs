@@ -82,6 +82,19 @@ const COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, r
      win, lose, draw, point, quest_point, quest_flag, quest_clear_num, floor_count, free_duel_count, friend_max, part_inventory_max, sale_type, sale_limit_at, favorite_chara_id, \
      server_type, last_recovery_at, created_at";
 
+/// A refreshed deck row applied to the cached deck object with its id.
+pub(crate) fn apply_deck_reload(decks: Option<&mut Vec<DeckRow>>, r: DeckRow) {
+    if let Some(d) = decks.and_then(|v| v.iter_mut().find(|d| d.id == r.id)) {
+        d.name = r.name;
+        d.name_bin = false;
+        d.level = r.level;
+        d.exp = r.exp;
+        d.status = r.status;
+        d.cards = None;
+        d.slots = None;
+    }
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct DeckRow {
     pub id: i64,
@@ -298,6 +311,21 @@ impl LiveAvatar {
     /// what it loaded again since stays. Only this side's caches, which
     /// nothing read in between, are dropped here.
     pub async fn sync(&mut self) -> anyhow::Result<()> {
+        self.sync_row().await?;
+        // The engine works on this same object: a deck list it loaded is
+        // this object's list, and deck objects it refreshed are these.
+        if let Some(s) = self.ach.decks_snap.take() {
+            if self.decks.is_none() {
+                self.decks = Some(s);
+            }
+        }
+        for r in std::mem::take(&mut self.ach.deck_reloads) {
+            apply_deck_reload(self.decks.as_mut(), r);
+        }
+        Ok(())
+    }
+
+    async fn sync_row(&mut self) -> anyhow::Result<()> {
         if self.ach.refreshed {
             self.ach.refreshed = false;
             match self.ach.pending_row.take() {
@@ -453,6 +481,19 @@ impl LiveAvatar {
         };
         self.refresh().await?;
         Ok(ret)
+    }
+
+    /// `refresh` of the deck object `id` in the cached list (what
+    /// `CharaCardDeck#cards` does first): its columns are read again and its
+    /// associations dropped; a deleted row raises.
+    pub async fn refresh_deck(&mut self, id: i64) -> anyhow::Result<()> {
+        let r: Option<DeckRow> = sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(r) = r else { anyhow::bail!("Record not found") };
+        apply_deck_reload(self.decks.as_mut(), r);
+        Ok(())
     }
 
     /// `decks_num`: the size of the cached `chara_card_decks`.

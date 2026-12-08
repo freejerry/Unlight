@@ -223,6 +223,16 @@ pub fn raw(s: &str) -> Vec<u8> {
     unlight_protocol::rawstr::decode(s.as_bytes()).into_owned()
 }
 
+/// A Sequel `Boolean` column read the way the sqlite adapter converts it:
+/// false for `0` (also `0.0`) and the strings `0 false f no n` (any case),
+/// NULL stays NULL, anything else is true. Use as a select expression.
+pub fn sequel_bool(col: &str) -> String {
+    format!(
+        "(CASE WHEN {col} IS NULL THEN NULL WHEN typeof({col}) IN ('integer', 'real') THEN ({col} <> 0) \
+         WHEN lower(CAST({col} AS TEXT)) IN ('0', 'false', 'f', 'no', 'n') THEN 0 ELSE 1 END) AS {col}"
+    )
+}
+
 /// A text column that may hold invalid UTF-8 (stored from a client string), read into a `String`
 /// with `unlight_protocol::rawstr`. Use as `#[sqlx(try_from = "RawText")]` on an `Option<String>`.
 pub struct RawText(pub Option<String>);

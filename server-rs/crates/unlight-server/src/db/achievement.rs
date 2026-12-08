@@ -521,19 +521,20 @@ impl Achievement {
     }
 
     /// `get_end_at`.
-    fn get_end_at(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
-        let t = self.set_end_type.as_deref().unwrap_or("0");
+    fn get_end_at(&self, now: NaiveDateTime) -> anyhow::Result<Option<NaiveDateTime>> {
+        // `set_end_type.split(":")`: nil raises.
+        let Some(t) = self.set_end_type.as_deref() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
         let mut parts = t.splitn(2, ':');
         let kind = ruby_to_i(parts.next().unwrap_or(""));
         let val = ruby_to_i(parts.next().unwrap_or(""));
-        match kind {
+        Ok(match kind {
             END_AT_TYPE_DAY => {
                 let d = now.date() + chrono::Duration::days(val);
                 Some(d.and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME))
             }
             END_AT_TYPE_HOUR => Some(now + chrono::Duration::seconds(val * 60)),
             _ => None,
-        }
+        })
     }
 
     /// `check_expiration`.
@@ -807,6 +808,11 @@ pub struct Achievements {
     invs: Option<Vec<Inv>>,
     /// `avatar.part_inventories` (cached until `refresh`): avatar_part_id, used.
     pub parts: Option<Vec<(Option<i64>, Option<i64>)>>,
+    /// `avatar.chara_card_decks` as the engine loaded it (the owning
+    /// LiveAvatar adopts it when it has none).
+    pub decks_snap: Option<Vec<crate::db::live_avatar::DeckRow>>,
+    /// Deck objects refreshed by `cards` here, for the owning LiveAvatar.
+    pub deck_reloads: Vec<crate::db::live_avatar::DeckRow>,
     get_weapon_record_check: bool,
     pub events: Vec<AchEvent>,
     /// Set whenever the avatar was refreshed, so a caller holding its own
@@ -879,7 +885,7 @@ pub async fn unsaved_avatar_achievement_check(pool: &SqlitePool) -> anyhow::Resu
         anyhow::bail!("undefined method `>' for nil:NilClass");
     }
     let mut cols = vec!["avatar_id", "achievement_id", "state"];
-    let end_at = a.get_end_at(time::now());
+    let end_at = a.get_end_at(time::now())?;
     if end_at.is_some() {
         cols.push("end_at");
     }
@@ -920,6 +926,8 @@ impl Achievements {
             avatar_id,
             invs: None,
             parts: None,
+            decks_snap: None,
+            deck_reloads: Vec::new(),
             get_weapon_record_check: false,
             events: Vec::new(),
             refreshed: false,
@@ -991,7 +999,35 @@ impl Achievements {
     pub fn reset(&mut self) {
         self.invs = None;
         self.parts = None;
+        self.decks_snap = None;
+        self.deck_reloads.clear();
         self.notice_seen = None;
+    }
+
+    /// The ids of `avatar.chara_card_decks` (loaded here when not yet).
+    async fn deck_ids(&mut self) -> anyhow::Result<Vec<i64>> {
+        if self.decks_snap.is_none() {
+            let d: Vec<crate::db::live_avatar::DeckRow> =
+                sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+                    .bind(self.avatar_id)
+                    .fetch_all(&self.pool)
+                    .await?;
+            self.decks_snap = Some(d);
+        }
+        Ok(self.decks_snap.as_ref().unwrap().iter().map(|d| d.id).collect())
+    }
+
+    /// `cards` on the deck object `id`: its refresh (a deleted row raises).
+    async fn reload_deck(&mut self, id: i64) -> anyhow::Result<()> {
+        let r: Option<crate::db::live_avatar::DeckRow> =
+            sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some(r) = r else { anyhow::bail!("Record not found") };
+        crate::db::live_avatar::apply_deck_reload(self.decks_snap.as_mut(), r.clone());
+        self.deck_reloads.push(r);
+        Ok(())
     }
 
     /// `avatar.part_inventories`, loaded once until the next `refresh`.
@@ -1457,7 +1493,7 @@ impl Achievements {
                         state = ACHIEVEMENT_STATE_FAILED;
                     }
                 }
-                let new_ai = self.create_inv(a.id, Some(state), a.get_end_at(time::now())).await?;
+                let new_ai = self.create_inv(a.id, Some(state), a.get_end_at(time::now())?).await?;
                 self.progress_inheriting(&new_ai).await?;
                 if state == ACHIEVEMENT_STATE_START {
                     self.fire(AchEvent::AddNew(a.id))?;
@@ -1829,13 +1865,11 @@ impl Achievements {
             }
             "chara_card_deck_check" => {
                 let want = ints(v);
-                let decks: Vec<(i64,)> =
-                    sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
-                        .bind(self.avatar_id)
-                        .fetch_all(&self.pool)
-                        .await?;
+                // `avatar.chara_card_decks` (cached), each deck's `cards_id` refreshing it.
+                let decks: Vec<(i64,)> = self.deck_ids().await?.into_iter().map(|d| (d,)).collect();
                 let mut ret = false;
                 for (deck_id,) in decks.into_iter().skip(1) {
+                    self.reload_deck(deck_id).await?;
                     // `cards_id`: `cards` sorts by position (a nil position with two or
                     // more hits the `positon=` typo) and drops missing chara cards.
                     let invs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
@@ -2216,15 +2250,11 @@ impl Achievements {
     }
 
     /// `binder.id` (first deck).
-    async fn binder_id(&self) -> anyhow::Result<i64> {
-        let r: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id LIMIT 1")
-                .bind(self.avatar_id)
-                .fetch_optional(&self.pool)
-                .await?;
-        // `chara_card_decks[0]` is nil for an avatar without decks: `nil.id` raises.
-        match r {
-            Some(r) => Ok(r.0),
+    async fn binder_id(&mut self) -> anyhow::Result<i64> {
+        // `chara_card_decks[0]` (the list stays loaded); nil for an avatar
+        // without decks: `nil.id` raises.
+        match self.deck_ids().await?.first() {
+            Some(&r) => Ok(r),
             None => anyhow::bail!("undefined method `id' for nil:NilClass"),
         }
     }
@@ -2247,14 +2277,13 @@ impl Achievements {
             Some((c,)) => c.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?,
             None => 0,
         };
-        let decks: Vec<(i64,)> = sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
-            .bind(self.avatar_id)
-            .fetch_all(&self.pool)
-            .await?;
+        let decks: Vec<(i64,)> = self.deck_ids().await?.into_iter().map(|d| (d,)).collect();
         let idx = if cur < 0 { cur + decks.len() as i64 } else { cur };
         let Some(deck) = usize::try_from(idx).ok().and_then(|i| decks.get(i)) else {
             anyhow::bail!("undefined method `cards' for nil:NilClass")
         };
+        // `duel_deck.cards` refreshes the deck object.
+        self.reload_deck(deck.0).await?;
         let invs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
             "SELECT i.chara_card_id, i.position FROM card_inventories i WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
         )

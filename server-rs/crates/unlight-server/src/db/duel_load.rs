@@ -110,7 +110,9 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     }
     type E = (i64, Option<i64>, Option<i64>, Option<bool>);
     for (id, ev, max, filler) in
-        sqlx::query_as::<_, E>("SELECT id, event_no, max_in_deck, filler FROM event_cards ORDER BY id").fetch_all(pool).await?
+        sqlx::query_as::<_, E>(&format!("SELECT id, event_no, max_in_deck, {} FROM event_cards ORDER BY id", crate::db::sequel_bool("filler")))
+            .fetch_all(pool)
+            .await?
     {
         m.event_cards.push(EcRow { id, event_no: n(ev), max_in_deck: n(max), filler: filler.unwrap_or(false) });
     }

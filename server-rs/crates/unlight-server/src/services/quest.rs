@@ -420,6 +420,8 @@ impl QuestServer {
             }
         }
         let bonus = quest.position_bonus_level(pool, next).await?;
+        // MultiDuel's `deck.cards` refreshes the cached deck object.
+        av.refresh_deck(pl_deck).await?;
         let pl = duel_load::load_deck(pool, &m, pl_deck, AiType::QuestAi).await?;
         let cpu = duel_load::load_deck(pool, &m, cpu_deck, AiType::QuestAi).await?;
         let pl_ids = duel_load::deck_card_ids(pool, pl_deck).await?;
@@ -648,6 +650,7 @@ impl QuestServer {
                     let Some((deck, _)) = av.deck_at(di).await? else {
                         anyhow::bail!("undefined method `cards' for nil:NilClass")
                     };
+                    av.refresh_deck(deck).await?;
                     let cards = duel_load::deck_cards(pool, deck).await?;
                     let Some(first) = cards.first() else { anyhow::bail!("undefined method `parent_id' for nil:NilClass") };
                     let parent = first.parent(pool).await?;

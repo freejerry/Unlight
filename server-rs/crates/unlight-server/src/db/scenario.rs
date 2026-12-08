@@ -540,10 +540,8 @@ impl LiveAvatar {
                         Some(r) => (Some(r.i64("id")?), r.get("chara_id")?, r.get("script")?, r.get("priority")?),
                         None => (None, None, None, None),
                     };
-                    // A nil `scenario` is looked up again next time.
-                    if r.0.is_some() {
-                        self.scenario_invs.as_mut().unwrap()[k].1 = Some(r.clone());
-                    }
+                    // Sequel caches a nil `scenario` too.
+                    self.scenario_invs.as_mut().unwrap()[k].1 = Some(r.clone());
                     r
                 }
             };

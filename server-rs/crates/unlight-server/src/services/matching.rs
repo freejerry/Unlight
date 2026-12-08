@@ -120,11 +120,13 @@ struct Room {
     name: Vec<u8>,
     /// nil when `cs_create_room` came without it.
     stage: Option<i64>,
-    rule: i64,
+    /// nil only from a CpuRoomData row with a NULL rule.
+    rule: Option<i64>,
     option: i64,
     level: i64,
     players: Vec<Option<PlayerRef>>,
-    cpu_card_data_id: i64,
+    /// nil only from a CpuRoomData row with a NULL cpu_card_data_no.
+    cpu_card_data_id: Option<i64>,
     dirty: bool,
     info_str: Vec<u8>,
     avatar_ids: Vec<Option<i64>>,
@@ -132,7 +134,8 @@ struct Room {
 
 impl Room {
     fn is_cpu(&self) -> bool {
-        self.cpu_card_data_id != 0
+        // `@cpu_card_data_id != 0`: nil too.
+        self.cpu_card_data_id != Some(0)
     }
 
     fn include_player(&self, pl_id: i64) -> anyhow::Result<bool> {
@@ -407,7 +410,9 @@ async fn current_cards_ids(pool: &SqlitePool, aid: i64) -> anyhow::Result<String
 }
 
 /// `CpuCardData#current_cards_ids`.
-async fn cpu_current_cards_ids(pool: &SqlitePool, id: i64) -> anyhow::Result<String> {
+async fn cpu_current_cards_ids(pool: &SqlitePool, id: Option<i64>) -> anyhow::Result<String> {
+    // `CpuCardData[nil]` is nil.
+    let Some(id) = id else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
     // `CpuCardData[cpu_card_data_id]`
     let cc: Option<Option<String>> = crate::db::model_cache::col(pool, &crate::db::model_cache::CPU_CARD_DATA, id, "chara_card_id").await?;
     let Some(cc) = cc else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
@@ -656,7 +661,7 @@ impl MatchServer {
     async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<Vec<u8>> {
         if room.dirty {
             let mut ret: Vec<Vec<u8>> =
-                vec![room.id.clone().into_bytes(), unlight_protocol::rawstr::encode(&room.name).into_bytes(), room.stage.map_or(Vec::new(), |v| v.to_string().into_bytes()), room.rule.to_string().into_bytes()];
+                vec![room.id.clone().into_bytes(), unlight_protocol::rawstr::encode(&room.name).into_bytes(), room.stage.map_or(Vec::new(), |v| v.to_string().into_bytes()), room.rule.map_or(Vec::new(), |v| v.to_string().into_bytes())];
             room.avatar_ids.clear();
             let full = room.players.len() == ROOM_CAP;
             let n_players = room.players.len();
@@ -738,10 +743,10 @@ impl MatchServer {
         player_id: i64,
         name: &[u8],
         stage: Option<i64>,
-        rule: i64,
+        rule: Option<i64>,
         option: i64,
         level: i64,
-        cpu_card_data_id: i64,
+        cpu_card_data_id: Option<i64>,
     ) -> anyhow::Result<String> {
         let seed = time::now().and_utc().timestamp() + crate::rule::rng::kernel_below(1024) as i64;
         let id = format!("{:x}", md5::compute(seed.to_string().as_bytes()))[..11].to_string();
@@ -1086,7 +1091,7 @@ impl MatchServer {
         }
         if Self::match_id(st, pid).is_none() {
             // Match#option is never read.
-            let id = self.create_room(st, Self::me(st, pid), name, stage, rule, option.unwrap_or(0), level, PLAYER_MATCH).await?;
+            let id = self.create_room(st, Self::me(st, pid), name, stage, Some(rule), option.unwrap_or(0), level, Some(PLAYER_MATCH)).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
             let info = self.broadcast_info(st, out, &id).await?;
@@ -1118,7 +1123,7 @@ impl MatchServer {
         Ok(true)
     }
 
-    async fn join_option(&self, st: &State, pid: i64) -> anyhow::Result<(i64, i64)> {
+    async fn join_option(&self, st: &State, pid: i64) -> anyhow::Result<(i64, Option<i64>)> {
         let room = st.c(pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         let Some(Some(host)) = room.players.first() else { anyhow::bail!("undefined method `id' for nil:NilClass") };
         let stp = st.c(pid).and_then(|c| c.server_type);
@@ -1163,6 +1168,8 @@ impl MatchServer {
             return Ok(());
         }
         let (option, rule) = self.join_option(st, pid).await?;
+        // `DUEL_AP[nil]`
+        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
         let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
         if !self.join_checks(st, out, pid, need_ap, rule).await? {
             return Ok(());
@@ -1185,14 +1192,15 @@ impl MatchServer {
                         self.create_match_log(st, pid, 0).await?;
                         let room = st.c(pid).unwrap().match_room.clone().unwrap();
                         out.to(host, send::sc_match_join_ok(&room.id));
-                        if room.rule == RULE_3VS3 {
+                        if room.rule == Some(RULE_3VS3) {
                             for a in room.avatar_ids.iter().take(2) {
                                 self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
                             }
                         }
                         if option == DUEL_OPTION_FRIEND {
                             for a in room.avatar_ids.iter().take(2) {
-                                self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_FRIEND_ACHIEVEMENT_ID + room.rule]).await?;
+                                let Some(rule) = room.rule else { anyhow::bail!("nil can't be coerced into Integer") };
+                                self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_FRIEND_ACHIEVEMENT_ID + rule]).await?;
                             }
                         }
                     } else {
@@ -1224,6 +1232,8 @@ impl MatchServer {
             return Ok(());
         }
         let (option, rule) = self.join_option(st, pid).await?;
+        // `DUEL_AP[nil]`
+        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
         let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
         if !self.join_checks(st, out, pid, need_ap, rule).await? {
             return Ok(());
@@ -1253,6 +1263,8 @@ impl MatchServer {
             anyhow::bail!("undefined method `current_avatar' for nil:NilClass");
         }
         let rule = st.c(pid).unwrap().match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        // `RADDER_DUEL_AP[nil]`
+        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
         if !self.join_checks(st, out, pid, ap_of(&RADDER_DUEL_AP, rule), rule).await? {
             return Ok(false);
         }
@@ -1277,7 +1289,7 @@ impl MatchServer {
                 anyhow::bail!("undefined method `id' for nil:NilClass");
             }
             let stage = crate::rule::rng::kernel_below(STAGE_GATE as u64) as i64;
-            let id = self.create_room(st, Self::me(st, pid), b"QuickMatch", Some(stage), rule, 0, 0, PLAYER_MATCH).await?;
+            let id = self.create_room(st, Self::me(st, pid), b"QuickMatch", Some(stage), Some(rule), 0, 0, Some(PLAYER_MATCH)).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
             self.own_room_info(st, pid).await?;
@@ -1507,11 +1519,12 @@ impl MatchServer {
     }
 
     /// `get_cpu_room(0, 99, Player[k])`: (level, name, rule, cpu_card_data_id).
-    async fn get_cpu_room(&self, ch: &ChannelRow, pid: i64) -> anyhow::Result<(Option<i64>, String, i64, i64)> {
+    async fn get_cpu_room(&self, ch: &ChannelRow, pid: i64) -> anyhow::Result<(Option<i64>, String, Option<i64>, Option<i64>)> {
         type Row = (Option<i64>, Option<String>, Option<i64>, Option<i64>);
-        let pick = |r: Option<Row>| -> anyhow::Result<(Option<i64>, String, i64, i64)> {
+        let pick = |r: Option<Row>| -> anyhow::Result<(Option<i64>, String, Option<i64>, Option<i64>)> {
             let Some((level, name, rule, cpu)) = r else { anyhow::bail!("undefined method `level' for nil:NilClass") };
-            Ok((level, name.unwrap_or_default(), rule.unwrap_or(0), cpu.unwrap_or(0)))
+            // `cpu_card_data_no != ""` is always true for an Integer: a nil one is used as is.
+            Ok((level, name.unwrap_or_default(), rule, cpu))
         };
         // `CpuRoomData[id]`
         let by_id = |id: i64| {

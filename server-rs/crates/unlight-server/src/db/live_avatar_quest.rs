@@ -741,6 +741,16 @@ impl LiveAvatar {
         Ok(crate::db::live_avatar::ruby_index(decks.len(), index).map(|i| (decks[i].id, decks[i].status.unwrap_or(i64::MIN))))
     }
 
+    /// `chara_card_decks[index]` of a newly loaded Avatar object.
+    pub async fn deck_at_fresh(&self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
+        let decks: Vec<(i64, Option<i64>)> =
+            sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(crate::db::live_avatar::ruby_index(decks.len(), index).map(|i| (decks[i].0, decks[i].1.unwrap_or(i64::MIN))))
+    }
+
     /// `deck.status = status; deck.save_changes` on the deck loaded with status `was`
     /// (`deck_at`): no write when unchanged, else a write that must hit the row.
     pub(crate) async fn set_deck_status(&mut self, deck_id: i64, was: i64, status: i64) -> anyhow::Result<()> {
@@ -1043,11 +1053,9 @@ impl LiveAvatar {
     /// card (`None` when there is no such deck).
     pub async fn deck_has_chara(&mut self, deck_index: i64) -> anyhow::Result<Option<bool>> {
         let Some((id, _)) = self.deck_at(deck_index).await? else { return Ok(None) };
-        // `cards` refreshes the cached deck object: a deleted row raises.
-        let alive: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
-        if alive.is_none() {
-            anyhow::bail!("Record not found");
-        }
+        // `cards` refreshes the cached deck object (its status too): a
+        // deleted row raises.
+        self.refresh_deck(id).await?;
         // `cards.size < 1 || cards[0] == nil`
         let cards = self.deck_card_ids(id).await?;
         Ok(Some(!cards.is_empty()))
@@ -1125,7 +1133,8 @@ impl LiveAvatar {
                 let row = Self::refreshed_row(&self.pool, self.id()).await?;
                 // `chara_card_decks[avatar.current_deck]`: a nil index raises.
                 let Some(cur) = row.current_deck else { anyhow::bail!("no implicit conversion from nil to integer") };
-                let Some((deck, _)) = self.deck_at(cur).await? else {
+                // `player.current_avatar` is another Avatar object: its own deck list.
+                let Some((deck, _)) = self.deck_at_fresh(cur).await? else {
                     anyhow::bail!("undefined method `current_cost' for nil:NilClass");
                 };
                 let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;
@@ -1325,7 +1334,8 @@ impl LiveAvatar {
         let Some(aqi) = QuestInv::load(&self.pool, inv_id).await? else { return Ok(0) };
         // `chara_card_decks[d_i]`: a nil index raises.
         let Some(di) = aqi.deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
-        let deck = self.deck_at(di).await?;
+        // `i.avatar`: a newly loaded Avatar with its own deck list.
+        let deck = self.deck_at_fresh(di).await?;
         let ids = match deck {
             Some((id, _)) => self.deck_card_ids(id).await?,
             None => Vec::new(),
