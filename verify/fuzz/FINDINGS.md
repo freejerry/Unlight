@@ -503,8 +503,10 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 | item_inventories.state | RaidData `cs_avatar_use_item(1)`、`(4)`（fz0000 第 2、23 步） | `sc_error_no(72)` | 無回覆 |
 | avatar_quest_inventories.status | Quest `cs_get_quest(3004, 11)`（fz0006 第 17 步） | `sc_error_no(30)` | 無回覆 |
 | chara_card_decks.avatar_id | fz0007 登入 Lobby | 只有 `nego_cert`、`login_cert` | 照常送 `sc_get_item`、`sc_login_bonus`、`sc_free_duel_count_info`、成就 |
+| card_inventories.chara_card_id | Lobby `cs_avatar_buy_chara_card(3, -1, 10)`（fz0009 第 3 步） | 無回覆 | `sc_error_no(20)` |
+| friend_links.relating_player_id／related_player_id | RaidData 登入，以及 `cs_request_update_inventory`（任何參數，fz0000、fz0001、fz0008） | 登入只有 `nego_cert`、`login_cert`；`cs_request_update_inventory` 無回覆 | 登入多送 `sc_resend_profound_inventory_finish`；每次 `cs_request_update_inventory` 都回 `sc_resend_profound_inventory_finish` |
 
-掃描範圍（fec02d6a，`nsA.sh`、`nsB.sh`，結果 `nullsweep_tables_*_fec02d6a.txt`）：item_inventories、part_inventories、chara_card_decks、avatar_quest_inventories、achievement_inventories、card_inventories、chara_card_slot_inventories、avatar_notices、friend_links 的每個欄位（created_at／updated_at 除外；NOT NULL 欄位設不了）。其他欄位只有 `inv_id` 對調（同時拿道具）與登入獎勵亂數。`card_inventories.chara_card_id`、`friend_links` 兩個玩家欄在 fec02d6a 也有差異（`cs_avatar_buy_chara_card` 原版不回、Rust 回 `sc_error_no`；RaidData 登入與 `cs_request_update_inventory` 原版不回、Rust 回 `sc_resend_profound_inventory_finish`），在 1990ea30 重跑中。D36 在 1990ea30 重驗通過（7 個欄位的命令三套相同）。
+掃描範圍（fec02d6a，`nsA.sh`、`nsB.sh`，結果 `nullsweep_tables_*_fec02d6a.txt`）：item_inventories、part_inventories、chara_card_decks、avatar_quest_inventories、achievement_inventories、card_inventories、chara_card_slot_inventories、avatar_notices、friend_links 的每個欄位（created_at／updated_at 除外；NOT NULL 欄位設不了）。其他欄位只有 `inv_id` 對調（同時拿道具）與登入獎勵亂數。`card_inventories.chara_card_id`、`friend_links` 兩個玩家欄在 fec02d6a 也有差異（`cs_avatar_buy_chara_card` 原版不回、Rust 回 `sc_error_no`；RaidData 登入與 `cs_request_update_inventory` 原版不回、Rust 回 `sc_resend_profound_inventory_finish`），在 1990ea30 重跑後仍不同，已併入上表（`recheckB.sh`）。D36 在 1990ea30 重驗通過（7 個欄位的命令三套相同）。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
