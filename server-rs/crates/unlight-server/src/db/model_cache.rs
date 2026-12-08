@@ -163,6 +163,15 @@ pub fn to_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> {
     let mut map = Map::new();
     for (i, c) in r.columns().iter().enumerate() {
         let raw = r.try_get_raw(i)?;
+        // the adapter converts a declared datetime column (and fails the load
+        // on one it cannot read); an Integer or Float becomes the time's text
+        if !raw.is_null() && c.type_info().name() == "DATETIME" {
+            let t = r.try_get::<crate::db::DbTime, _>(i)?;
+            if raw.type_info().name() != "TEXT" {
+                map.insert(c.name().to_string(), Value::from(t.0));
+                continue;
+            }
+        }
         let v = if raw.is_null() {
             Value::Null
         } else {

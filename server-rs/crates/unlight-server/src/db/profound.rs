@@ -379,21 +379,29 @@ fn buffs_to(b: &[BossBuff]) -> Value {
 impl Profound {
     /// `Profound[id]`.
     pub async fn get(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE id = ?")).bind(id).fetch_optional(pool).await
+        let r: Option<Self> = sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+        if let Some(r) = &r {
+            crate::db::times_ok(pool, "profounds", &[r.id]).await?;
+        }
+        Ok(r)
     }
 
     /// `Profound::get_profound_for_hash(hash)`.
     pub async fn find_by_hash(pool: &SqlitePool, hash: &str) -> sqlx::Result<Option<Self>> {
         crate::db::sql_literal_check(hash)?;
-        sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
+        let r: Option<Self> = sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
             .bind(hash)
             .fetch_optional(pool)
-            .await
+            .await?;
+        if let Some(r) = &r {
+            crate::db::times_ok(pool, "profounds", &[r.id]).await?;
+        }
+        Ok(r)
     }
 
     /// `Profound::get_playing_prf(server_type)`.
     pub async fn get_playing_prf(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<Vec<Self>> {
-        sqlx::query_as(&format!(
+        let r: Vec<Self> = sqlx::query_as(&format!(
             "SELECT {COLS} FROM profounds WHERE state IN (?, ?) AND server_type IS ? AND close_at > ?"
         ))
         .bind(PRF_ST_UNKNOWN)
@@ -401,7 +409,9 @@ impl Profound {
         .bind(server_type)
         .bind(time::format(time::now()))
         .fetch_all(pool)
-        .await
+        .await?;
+        crate::db::times_ok(pool, "profounds", &r.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
+        Ok(r)
     }
 
     /// `refresh` (the `p_data` association is read again).
@@ -987,7 +997,9 @@ impl ProfoundInventory {
         for b in binds {
             q = q.bind(b);
         }
-        Ok(q.fetch_all(pool).await?.into_iter().map(Self::from_row).collect())
+        let rows: Vec<Self> = q.fetch_all(pool).await?.into_iter().map(Self::from_row).collect();
+        crate::db::times_ok(pool, "profound_inventories", &rows.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
+        Ok(rows)
     }
 
     /// `ProfoundInventory[id]`.
@@ -1507,8 +1519,9 @@ impl ProfoundInventory {
 
     /// `get_score_filter(prf_id).all` as `[avatar_id, score]`.
     async fn score_list(&self, pool: &SqlitePool) -> sqlx::Result<Vec<ScorePair>> {
-        let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
-            "SELECT avatar_id, score FROM profound_inventories \
+        // `get_score_filter(...).all`: whole rows
+        let rows: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT id, avatar_id, score FROM profound_inventories \
              WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
         )
         .bind(self.profound_id)
@@ -1516,7 +1529,8 @@ impl ProfoundInventory {
         .bind(PRF_INV_ST_GIVE_UP)
         .fetch_all(pool)
         .await?;
-        Ok(rows.into_iter().map(|(a, s)| (n(a), s)).collect())
+        crate::db::times_ok(pool, "profound_inventories", &rows.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
+        Ok(rows.into_iter().map(|(_, a, s)| (n(a), s)).collect())
     }
 
     /// `get_dmg_ranking(st_i, end_i, cache)`; `None` is the original's `nil` slice.

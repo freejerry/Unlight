@@ -322,6 +322,10 @@ impl LobbyServer {
     async fn login_bonus_set(&self, player_id: i64) -> anyhow::Result<bool> {
         let r: Option<(crate::db::DbTime,)> =
             sqlx::query_as("SELECT login_at FROM players WHERE id = ?").bind(player_id).fetch_optional(&self.pool).await?;
+        // `refresh` converts every datetime column of the row
+        if r.is_some() {
+            crate::db::times_ok(&self.pool, "players", &[player_id]).await?;
+        }
         let login_at = r.and_then(|r| r.0 .0).as_deref().and_then(time::parse);
         let now = time::now();
         let Some(login_at) = login_at else { anyhow::bail!("login_bonus_set: login_at is nil") };
@@ -346,10 +350,13 @@ impl LobbyServer {
     /// `do_login`.
     async fn do_login(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else { return Ok(()) };
-        let first: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        // `@player.avatars`: every avatar row of the player is loaded
+        let all: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id")
             .bind(player.id)
-            .fetch_optional(&self.pool)
+            .fetch_all(&self.pool)
             .await?;
+        crate::db::times_ok(&self.pool, "avatars", &all.iter().map(|a| a.0).collect::<Vec<_>>()).await?;
+        let first = all.first().copied();
         let Some((avatar_id,)) = first else { return Ok(()) };
         let Some(mut av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
         av.listen = crate::db::live_avatar::listen_lobby;

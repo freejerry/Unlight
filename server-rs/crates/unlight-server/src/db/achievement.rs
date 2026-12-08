@@ -1056,6 +1056,7 @@ impl Achievements {
             .bind(self.avatar_id)
             .fetch_all(&self.pool)
             .await?;
+            crate::db::times_ok(&self.pool, "achievement_inventories", &rows.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
             self.invs = Some(rows.into_iter().map(|r| Arc::new(Mutex::new(r))).collect());
         }
         Ok(self.invs.clone().unwrap())
@@ -1074,12 +1075,14 @@ impl Achievements {
                 created_at: r.created_at.clone(),
             });
         }
-        Ok(sqlx::query_as(
+        let r = sqlx::query_as(
             "SELECT level, win, quest_flag, quest_point, server_type, player_id, created_at FROM avatars WHERE id = ?",
         )
         .bind(self.avatar_id)
         .fetch_one(&self.pool)
-        .await?)
+        .await?;
+        crate::db::times_ok(&self.pool, "avatars", &[self.avatar_id]).await?;
+        Ok(r)
     }
 
     // ---- AchievementInventory -------------------------------------------
@@ -1174,6 +1177,7 @@ impl Achievements {
                 .await?;
         // `refresh` raises when the row is gone.
         let Some(row) = row else { anyhow::bail!("Record not found") };
+        crate::db::times_ok(&self.pool, "achievement_inventories", &[row.id]).await?;
         *inv.lock().unwrap() = row;
         Ok(())
     }
@@ -1318,6 +1322,7 @@ impl Achievements {
             .bind(id)
             .fetch_one(&self.pool)
             .await?;
+        crate::db::times_ok(&self.pool, "achievement_inventories", &[row.id]).await?;
         Ok(Arc::new(Mutex::new(row)))
     }
 
@@ -1932,26 +1937,22 @@ impl Achievements {
                 kinds.len() as i64 >= s_cond.unwrap_or(vi(&v[1]))
             }
             "raid_all_damage_check" => {
-                // ProfoundLog.filter(avatar_id).select_append{sum(damage)}.filter{created_at > inv.created_at}
+                // ProfoundLog.filter(avatar_id).select_append{sum(damage)}.filter{created_at > inv.created_at}.all.first:
+                // the filter is SQL against the literal of the loaded Time, and only the
+                // one aggregate row (its bare datetime columns) is converted.
                 let (since, progress) = {
                     let r = inv.lock().unwrap();
-                    (r.created_at.as_deref().and_then(time::parse), r.progress)
+                    (crate::db::time_literal(&r.created_at), r.progress)
                 };
-                let rows: Vec<(Option<i64>, crate::db::DbTime)> =
-                    sqlx::query_as("SELECT damage, created_at FROM profound_logs WHERE avatar_id = ?")
-                        .bind(self.avatar_id)
-                        .fetch_all(&self.pool)
-                        .await?;
-                let later: Vec<i64> = rows
-                    .into_iter()
-                    .filter(|(_, at)| match (at.0.as_deref().and_then(time::parse), since) {
-                        (Some(t), Some(s)) => t > s,
-                        _ => false,
-                    })
-                    .filter_map(|(d, _)| d)
-                    .collect();
+                let (sum, _, _): (Option<i64>, crate::db::DbTime, crate::db::DbTime) = sqlx::query_as(
+                    "SELECT sum(damage) AS sum_damage, created_at, updated_at FROM profound_logs WHERE avatar_id = ? AND created_at > ?",
+                )
+                .bind(self.avatar_id)
+                .bind(since)
+                .fetch_one(&self.pool)
+                .await?;
                 // sum() of no rows (or only NULLs) is NULL: the progress stays.
-                let set = if later.is_empty() { progress } else { Some(later.iter().sum()) };
+                let set = sum.or(progress);
                 let Some(set) = set else { anyhow::bail!("undefined method `>=' for nil:NilClass") };
                 self.set_progress(inv, set).await?;
                 set >= s_cond.unwrap_or(vi(v))
@@ -2128,33 +2129,42 @@ impl Achievements {
     /// `full_item_count(item_id)`: `refresh if r` first.
     async fn full_item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
         self.refresh().await?;
-        let (n,): (i64,) =
-            sqlx::query_as("SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id = ?")
-                .bind(self.avatar_id)
-                .bind(item_id)
-                .fetch_one(&self.pool)
-                .await?;
-        Ok(n)
+        // `ItemInventory.filter(:avatar_id).all`: every row is loaded (and converted)
+        let rows: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, avatar_item_id FROM item_inventories WHERE avatar_id = ?")
+            .bind(self.avatar_id)
+            .fetch_all(&self.pool)
+            .await?;
+        crate::db::times_ok(&self.pool, "item_inventories", &rows.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
+        Ok(rows.iter().filter(|r| r.1 == Some(item_id)).count() as i64)
     }
 
     /// `(set_)item_count_later`: `refresh if r` first.
     async fn item_count_later(&mut self, ids: &[i64], since: Option<&str>) -> anyhow::Result<i64> {
         self.refresh().await?;
-        let Some(since) = since.and_then(time::parse) else {
-            return Ok(0);
-        };
-        let rows: Vec<(Option<i64>, crate::db::DbTime)> =
-            sqlx::query_as("SELECT avatar_item_id, created_at FROM item_inventories WHERE avatar_id = ? AND state = ?")
+        let since = since.and_then(time::parse);
+        // `ItemInventory.filter(:avatar_id).and(:state).all`
+        let rows: Vec<(i64, Option<i64>, crate::db::DbTime)> =
+            sqlx::query_as("SELECT id, avatar_item_id, created_at FROM item_inventories WHERE avatar_id = ? AND state = ?")
                 .bind(self.avatar_id)
                 .bind(ITEM_STATE_NOT_USE)
                 .fetch_all(&self.pool)
                 .await?;
-        Ok(rows
-            .into_iter()
-            .filter(|(id, at)| {
-                ids.contains(&id.unwrap_or(0)) && at.0.as_deref().and_then(time::parse).is_some_and(|t| t > since)
-            })
-            .count() as i64)
+        crate::db::times_ok(&self.pool, "item_inventories", &rows.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
+        let mut n = 0;
+        for (_, id, at) in rows {
+            // `list.include?(i.avatar_item_id) && i.created_at > check_at`
+            if !id.is_some_and(|id| ids.contains(&id)) {
+                continue;
+            }
+            let Some(at) = at.0.as_deref().and_then(time::parse) else {
+                anyhow::bail!("undefined method `>' for nil:NilClass")
+            };
+            let Some(since) = since else { anyhow::bail!("comparison of Time with nil failed") };
+            if at > since {
+                n += 1;
+            }
+        }
+        Ok(n)
     }
 
     /// `get_quest_flag(quest_map_id)`.
@@ -2181,6 +2191,8 @@ impl Achievements {
             sqlx::query_as("SELECT server_type FROM players WHERE id IS ?").bind(av.player_id).fetch_optional(&self.pool).await?;
         // `avatar.player` is nil: `nil.confirmed_friend_num` raises.
         let Some((st,)) = server_type else { anyhow::bail!("undefined method `confirmed_friend_num' for nil:NilClass") };
+        // `avatar.player` loads the whole row
+        crate::db::times_ok(&self.pool, "players", &[pid]).await?;
         crate::db::social::get_link_cache(&self.pool, Some(pid)).await?;
         // `filter(:server_type=>nil)` is `IS NULL`.
         let (n,): (i64,) = sqlx::query_as(

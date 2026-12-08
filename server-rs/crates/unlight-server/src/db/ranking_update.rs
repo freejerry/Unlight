@@ -119,14 +119,15 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     let today = time::local_today();
     let sunday = today - Duration::days(today.weekday().num_days_from_sunday() as i64);
     let st = time::format(sunday.and_hms_opt(0, 0, 0).unwrap());
-    let logs: Vec<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT winner_avatar_id, get_bp FROM match_logs WHERE server_type = ? AND finish_at > ?")
+    let logs: Vec<(i64, Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT id, winner_avatar_id, get_bp FROM match_logs WHERE server_type = ? AND finish_at > ?")
             .bind(server_type)
             .bind(&st)
             .fetch_all(pool)
             .await?;
+    crate::db::times_ok(pool, "match_logs", &logs.iter().map(|l| l.0).collect::<Vec<_>>()).await?;
     let mut avatars: Vec<(i64, i64)> = Vec::new();
-    for (winner, bp) in logs {
+    for (_, winner, bp) in logs {
         let Some(w) = winner else { continue };
         let bp = bp.ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer"))?;
         match avatars.iter_mut().find(|e| e.0 == w) {
@@ -145,9 +146,14 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     .bind(server_type)
     .fetch_all(pool)
     .await?;
+    crate::db::times_ok(pool, "weekly_duel_rankings", &weekly.iter().map(|w| w.id).collect::<Vec<_>>()).await?;
     let avatar_name = |id: i64| async move {
-        // `Avatar[id].name if Avatar[id]`
-        sqlx::query_as::<_, (crate::db::RawText,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await.map(|r| r.map(|r| (r.0 .0,)))
+        // `Avatar[id].name if Avatar[id]` (a whole-row load)
+        let r = sqlx::query_as::<_, (crate::db::RawText,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        if r.is_some() {
+            crate::db::times_ok(pool, "avatars", &[id]).await?;
+        }
+        Ok::<_, sqlx::Error>(r.map(|r| (r.0 .0,)))
     };
     for i in 0..100usize {
         let now = time::format(time::now());

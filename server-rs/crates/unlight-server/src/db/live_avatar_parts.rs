@@ -235,6 +235,7 @@ impl LiveAvatar {
             .bind(self.id())
             .fetch_all(&self.pool)
             .await?;
+        crate::db::times_ok(&self.pool, "part_inventories", &rows.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
         Ok(rows.into_iter().map(Inv::new).collect())
     }
 
@@ -376,6 +377,9 @@ impl LiveAvatar {
             .bind(inv_id)
             .fetch_optional(&self.pool)
             .await?;
+        if let Some(p) = &r {
+            crate::db::times_ok(&self.pool, "part_inventories", &[p.id]).await?;
+        }
         Ok(r.filter(|p| p.avatar_id == Some(self.id())).map(|p| (Inv::new(p.clone()).equiped(), p)))
     }
 

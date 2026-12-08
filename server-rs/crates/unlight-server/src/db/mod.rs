@@ -331,6 +331,45 @@ pub fn time_literal(s: &Option<String>) -> Option<String> {
 }
 
 
+/// The `datetime`/`timestamp` columns of a table, as Sequel's sqlite adapter
+/// finds them from the declared column types.
+async fn time_cols(pool: &sqlx::SqlitePool, table: &str) -> sqlx::Result<Vec<String>> {
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, Vec<String>>>> = std::sync::Mutex::new(None);
+    if let Some(c) = CACHE.lock().unwrap().as_ref().and_then(|m| m.get(table).cloned()) {
+        return Ok(c);
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(&format!("SELECT name, type FROM pragma_table_info('{table}')")).fetch_all(pool).await?;
+    let cols: Vec<String> = rows
+        .into_iter()
+        .filter(|(_, t)| matches!(t.to_ascii_lowercase().as_str(), "datetime" | "timestamp"))
+        .map(|(n, _)| n)
+        .collect();
+    CACHE.lock().unwrap().get_or_insert_with(Default::default).insert(table.to_string(), cols.clone());
+    Ok(cols)
+}
+
+/// A Ruby whole-row load (`Model[...]`, `.all`, `refresh`, an association)
+/// converts every datetime column of every row it returns, and one it cannot
+/// read fails the load. For a Rust load that selects only some columns: read
+/// the table's datetime columns of the loaded rows (by id).
+pub async fn times_ok(pool: &sqlx::SqlitePool, table: &str, ids: &[i64]) -> sqlx::Result<()> {
+    let cols = time_cols(pool, table).await?;
+    if cols.is_empty() {
+        return Ok(());
+    }
+    use sqlx::Row;
+    for chunk in ids.chunks(500) {
+        let list = chunk.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let sql = format!("SELECT {} FROM {table} WHERE id IN ({list})", cols.join(", "));
+        for r in sqlx::query(&sql).fetch_all(pool).await? {
+            for i in 0..cols.len() {
+                r.try_get::<DbTime, _>(i)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl From<DbTime> for Option<String> {
     fn from(r: DbTime) -> Self {
         r.0
@@ -494,6 +533,22 @@ mod db_time_tests {
         assert!(get(5).await.is_err());
         // the whole fetch fails, as `Model.all` raises
         assert!(sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t ORDER BY id").fetch_all(&pool).await.is_err());
+    }
+
+    /// Whole-row loads (cached models, `times_ok`) check every datetime column.
+    #[tokio::test]
+    async fn whole_row_loads_check_every_datetime_column() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE t (id integer, name text, at datetime, updated_at timestamp)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES (1, 'garbage', '2026-01-02 03:04:05', 0), (2, 'x', 'ok', NULL)").execute(&pool).await.unwrap();
+        let one = crate::db::model_cache::select_rows(&pool, "SELECT * FROM t WHERE id = 1").await.unwrap();
+        assert_eq!(one[0].value("name"), "garbage");
+        assert_eq!(one[0].value("at"), "2026-01-02 03:04:05");
+        assert_eq!(crate::time::parse(one[0].value("updated_at").as_str().unwrap()).unwrap().to_string(), "1970-01-01 00:00:00");
+        assert!(crate::db::model_cache::select_rows(&pool, "SELECT * FROM t").await.is_err());
+        assert!(super::times_ok(&pool, "t", &[1]).await.is_ok());
+        assert!(super::times_ok(&pool, "t", &[1, 2]).await.is_err());
+        assert!(super::times_ok(&pool, "t", &[3]).await.is_ok());
     }
 
     /// Integers and floats stored in a `datetime` column, read by Ruby 2.7.8 +

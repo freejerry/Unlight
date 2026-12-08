@@ -819,6 +819,13 @@ async fn update_total_ranking_rows(
             .bind(a_id)
             .fetch_optional(pool)
             .await?;
+    // `.filter(server_type).filter(avatar_id).all.first`: every matching row is loaded
+    let all: Vec<(i64,)> = sqlx::query_as(&format!("SELECT id FROM {table} WHERE server_type IS ? AND avatar_id = ?"))
+        .bind(crate::db::ranking::st_sql(st))
+        .bind(a_id)
+        .fetch_all(pool)
+        .await?;
+    crate::db::times_ok(pool, table, &all.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
     let now = time::format(time::now());
     let target = if lr < point {
         match r {
@@ -832,6 +839,7 @@ async fn update_total_ranking_rows(
                 .bind(crate::db::ranking::st_sql(st))
                 .fetch_all(pool)
                 .await?;
+                crate::db::times_ok(pool, table, &rows.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
                 rows.into_iter().last()
             }
         }

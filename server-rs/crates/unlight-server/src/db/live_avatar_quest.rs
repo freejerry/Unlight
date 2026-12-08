@@ -158,10 +158,14 @@ const INV_COLS: &str =
 impl QuestInv {
     /// `AvatarQuestInventory[id]`.
     pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
-        Ok(sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE id = ?"))
+        let r: Option<Self> = sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE id = ?"))
             .bind(id)
             .fetch_optional(pool)
-            .await?)
+            .await?;
+        if let Some(r) = &r {
+            crate::db::times_ok(pool, "avatar_quest_inventories", &[r.id]).await?;
+        }
+        Ok(r)
     }
 
     /// `save_changes` of the given columns (with `updated_at`).
@@ -818,6 +822,7 @@ impl LiveAvatar {
                 .bind(self.id())
                 .fetch_all(&self.pool)
                 .await?;
+        crate::db::times_ok(&self.pool, "avatar_quest_inventories", &invs.iter().map(|q| q.id).collect::<Vec<_>>()).await?;
         for aqi in invs {
             if aqi.status == Some(QS_PENDING) {
                 continue;
@@ -1613,10 +1618,12 @@ impl LiveAvatar {
 
     /// `avatar_quest_inventories`, read again (`use_item` refreshed the avatar).
     async fn quest_invs(&self) -> anyhow::Result<Vec<QuestInv>> {
-        Ok(sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id"))
+        let invs: Vec<QuestInv> = sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id"))
             .bind(self.id())
             .fetch_all(&self.pool)
-            .await?)
+            .await?;
+        crate::db::times_ok(&self.pool, "avatar_quest_inventories", &invs.iter().map(|q| q.id).collect::<Vec<_>>()).await?;
+        Ok(invs)
     }
 
     /// `quest_inventory_capacity?`.

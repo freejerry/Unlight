@@ -377,13 +377,15 @@ impl AvatarState {
         else {
             return Ok(None);
         };
+        crate::db::times_ok(pool, "avatars", &[row.id]).await?;
         let decks = load_decks(pool, avatar_id).await?;
-        let quests = sqlx::query_as(
+        let quests: Vec<QuestInv> = sqlx::query_as(
             "SELECT id, avatar_id, quest_id, status, deck_index, before_avatar_id, find_at FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id",
         )
         .bind(avatar_id)
         .fetch_all(pool)
         .await?;
+        crate::db::times_ok(pool, "avatar_quest_inventories", &quests.iter().map(|q| q.id).collect::<Vec<_>>()).await?;
         Ok(Some(Self { row, decks, parts: None, parts_refreshed: false, quests }))
     }
 
@@ -656,12 +658,13 @@ impl AvatarState {
 
     async fn parts(&mut self, pool: &SqlitePool) -> sqlx::Result<&mut Vec<PartInv>> {
         if self.parts.is_none() {
-            self.parts = Some(
+            let parts: Vec<PartInv> =
                 sqlx::query_as("SELECT id, avatar_id, avatar_part_id, used, end_at, before_avatar_id FROM part_inventories WHERE avatar_id = ? ORDER BY id")
                     .bind(self.id())
                     .fetch_all(pool)
-                    .await?,
-            );
+                    .await?;
+            crate::db::times_ok(pool, "part_inventories", &parts.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
+            self.parts = Some(parts);
         }
         Ok(self.parts.as_mut().unwrap())
     }
@@ -773,6 +776,7 @@ impl AvatarState {
                 .fetch_optional(pool)
                 .await?
             {
+                crate::db::times_ok(pool, "avatars", &[row.id]).await?;
                 self.row = row;
             }
             self.parts = None;

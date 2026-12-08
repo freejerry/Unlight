@@ -347,13 +347,10 @@ fn column_value(row: &SqliteRow, i: usize, decl: &str) -> MVal {
         };
     }
     if decl.starts_with("datetime") || decl.starts_with("timestamp") {
-        let t = String::from_utf8_lossy(&text_v()).to_string();
-        let frac = t.split_once('.').map(|(_, f)| f.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).unwrap_or_default();
-        let mut ns = frac.chars().take(9).collect::<String>();
-        while ns.len() < 9 {
-            ns.push('0');
-        }
-        return MVal::Time { nsec: ns.parse().unwrap_or(0) };
+        // the adapter's conversion (a value it cannot read was refused by `load_rows`)
+        let t = row.try_get::<crate::db::DbTime, _>(i).ok().and_then(|t| t.0).and_then(|t| crate::time::parse(&t));
+        use chrono::Timelike;
+        return MVal::Time { nsec: t.map_or(0, |t| t.nanosecond()) };
     }
     match storage.as_str() {
         "INTEGER" => MVal::Int(int_v().unwrap_or(0) as i128),
@@ -377,6 +374,16 @@ pub async fn load_rows(pool: &SqlitePool, table: &str, sql: &str, binds: &[Optio
         q = q.bind(*b);
     }
     let rows = q.fetch_all(pool).await?;
+    // Sequel converts every datetime column as the rows are fetched: one it
+    // cannot read fails the whole load.
+    for r in &rows {
+        for (i, c) in r.columns().iter().enumerate() {
+            let decl = types.get(c.name()).map(|d| d.to_ascii_lowercase()).unwrap_or_default();
+            if decl.starts_with("datetime") || decl.starts_with("timestamp") {
+                r.try_get::<crate::db::DbTime, _>(i)?;
+            }
+        }
+    }
     Ok(rows
         .iter()
         .map(|r| {

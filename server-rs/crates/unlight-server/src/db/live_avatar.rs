@@ -282,7 +282,11 @@ impl LiveAvatar {
     }
 
     async fn fetch(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Row>> {
-        sqlx::query_as(&format!("SELECT {COLS} FROM avatars WHERE id = ?")).bind(id).fetch_optional(pool).await
+        let r: Option<Row> = sqlx::query_as(&format!("SELECT {COLS} FROM avatars WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+        if let Some(r) = &r {
+            crate::db::times_ok(pool, "avatars", &[r.id]).await?;
+        }
+        Ok(r)
     }
 
     pub fn id(&self) -> i64 {
