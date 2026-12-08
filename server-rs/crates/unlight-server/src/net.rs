@@ -417,8 +417,11 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
                 let service = service.clone();
                 let stop = conn_stop.subscribe();
                 let exit = exit_tx.clone();
+                // EventMachine adds the descriptor to its list at the accept.
+                let id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
+                let live = LiveGuard::new(id);
                 conns.spawn(async move {
-                    if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit).await {
+                    if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit, id, live).await {
                         tracing::warn!("{}: connection error {e}", service.name());
                     }
                 });
@@ -777,6 +780,8 @@ async fn run_conn<S: Service>(
     addr: SocketAddr,
     mut stop: watch::Receiver<(Stop, bool)>,
     exit: mpsc::Sender<()>,
+    id: u64,
+    live: LiveGuard,
 ) -> anyhow::Result<()> {
     let _ = stream.set_nodelay(true);
     let ip = addr.ip().to_string();
@@ -795,7 +800,7 @@ async fn run_conn<S: Service>(
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
     let control_tx = ControlTx(control_tx);
     let mut ctx = ConnCtx {
-        id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed),
+        id,
         ip,
         crypt: Crypt::none(),
         out: out_tx,
@@ -807,7 +812,6 @@ async fn run_conn<S: Service>(
         write_before_close: false,
         write_after_read: false,
     };
-    let live = LiveGuard::new(ctx.id);
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
@@ -915,8 +919,25 @@ async fn run_conn<S: Service>(
         }
     }
 
+    // A close (the end of the stream, or a handler's close_connection)
+    // unbinds in a later reactor turn. A TERM trapped before that turn logs
+    // this connection's player out with the others, and the dying reactor
+    // then unbinds it in accept order.
+    let mut held = None;
+    if !teardown && !crashed() {
+        match lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await {
+            Some(g) => held = Some(g),
+            None if crashed() => {}
+            None => {
+                exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                stopped = true;
+                teardown = true;
+            }
+        }
+    }
     drop(exit);
     if teardown || crashed() {
+        held = None;
         loop {
             let turn = TURN.notified();
             let mut turn = std::pin::pin!(turn);
@@ -931,7 +952,10 @@ async fn run_conn<S: Service>(
         }
     }
     {
-        let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
+        let _reactor = match held {
+            Some(g) => Some(g),
+            None => lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await,
+        };
         // EventMachine's next poll writes what a timer callback sent before its
         // close_connection; the descriptor is cleaned up (unbind) after that.
         if ctx.write_before_close {
