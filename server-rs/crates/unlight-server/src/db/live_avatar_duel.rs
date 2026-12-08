@@ -134,8 +134,9 @@ impl LiveAvatar {
         let mut max_cost = max_cost.unwrap_or(45);
         let mut level = level.unwrap_or(1);
         loop {
-            let need = *DECK_LEVEL_EXP_TABLE
-                .get(level as usize)
+            // `DECK_LEVEL_EXP_TABLE[self.level]`: a negative level counts from the end.
+            let need = crate::db::live_avatar::ruby_index(DECK_LEVEL_EXP_TABLE.len(), level)
+                .map(|i| DECK_LEVEL_EXP_TABLE[i])
                 .ok_or_else(|| anyhow::anyhow!("comparison of Integer with nil failed (DECK_LEVEL_EXP_TABLE)"))?;
             if exp_v < need {
                 break;

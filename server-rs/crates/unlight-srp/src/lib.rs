@@ -28,7 +28,7 @@ impl Default for Srp {
 /// Ruby `String#hex`: optional sign, optional `0x`, then hex digits and
 /// underscores up to the first other character. No digits gives 0.
 pub fn ruby_hex(s: &str) -> BigInt {
-    let mut b = s.trim_start().as_bytes();
+    let mut b = s.trim_start_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']).as_bytes();
     let mut neg = false;
     if let Some((&c, rest)) = b.split_first() {
         if c == b'-' || c == b'+' {

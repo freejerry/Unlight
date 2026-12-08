@@ -380,8 +380,11 @@ impl World {
                 a(0)
             }
             "on_buff" => {
-                let (player, index, id, value, turn) = (a(0).truthy(), a(1).i() as usize, a(2).i() as usize, a(3).i(), a(4).i());
+                let (player, raw, id, value, turn) = (a(0).truthy(), a(1).i(), a(2).i() as usize, a(3).i(), a(4).i());
                 let target = if player { owner } else { foe };
+                // `target.chara_cards[index]`: a negative index counts from the end.
+                let index = crate::db::live_avatar::ruby_index(self.charas[target].len(), raw)
+                    .unwrap_or_else(|| panic!("undefined method `status' for nil:NilClass"));
                 // check_exclusive_state
                 let excl = match id {
                     STATE_POISON => Some(STATE_POISON2),
@@ -392,7 +395,7 @@ impl World {
                     if self.charas[target][index].status[x][1] > 0 {
                         self.charas[target][index].status[x][1] = 0;
                         let v = self.charas[target][index].status[x][0];
-                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(player), V::I(index as i64), V::I(x as i64), V::I(v)]);
+                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(player), V::I(raw), V::I(x as i64), V::I(v)]);
                     }
                 }
                 // state_adjust
