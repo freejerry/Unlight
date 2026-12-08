@@ -222,8 +222,8 @@ impl Service for ChatServer {
         conn.session.player = None;
     }
 
-    fn exit_logouts(&self, conn_id: u64) -> usize {
-        self.online.entries_of(conn_id)
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn name(&self) -> &'static str {

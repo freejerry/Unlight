@@ -33,6 +33,9 @@ impl ClientKeys {
 struct Registered<C> {
     conn_id: u64,
     tx: crate::net::ControlTx<C>,
+    /// The key's position in the Ruby Hash: kept when the key is assigned
+    /// again, new when it was deleted first.
+    seq: u64,
 }
 
 /// `@@online_list` and `@@check_list` of one service.
@@ -78,6 +81,15 @@ impl<C> OnlineList<C> {
         self.online.lock().unwrap().values().filter(|r| r.conn_id == conn_id).count()
     }
 
+    /// `@@online_list.clone.each_value`: the connection of each entry, in the
+    /// Hash's key order.
+    pub fn exit_order(&self) -> Vec<u64> {
+        let o = self.online.lock().unwrap();
+        let mut v: Vec<(u64, u64)> = o.values().map(|r| (r.seq, r.conn_id)).collect();
+        v.sort();
+        v.into_iter().map(|(_, c)| c).collect()
+    }
+
     /// Connection currently registered for `player_id`.
     pub fn get(&self, player_id: i64) -> Option<(u64, crate::net::ControlTx<C>)> {
         self.online.lock().unwrap().get(&player_id).map(|r| (r.conn_id, r.tx.clone()))
@@ -90,7 +102,12 @@ impl<C> OnlineList<C> {
             c.min.insert(ctx.id, minute);
             c.entries.push((minute, ctx.id, ctx.control_sender()));
         }
-        self.online.lock().unwrap().insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender() });
+        let mut o = self.online.lock().unwrap();
+        let seq = match o.get(&player_id) {
+            Some(r) => r.seq,
+            None => o.values().map(|r| r.seq + 1).max().unwrap_or(0),
+        };
+        o.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender(), seq });
     }
 
     pub fn delete(&self, ctx: &ConnCtx<C>, player_id: Option<i64>) {

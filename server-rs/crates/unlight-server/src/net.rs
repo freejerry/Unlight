@@ -366,10 +366,10 @@ pub trait Service: Send + Sync + 'static {
         true
     }
 
-    /// How often `exit_server`'s `@@online_list.clone.each_value{|o| o.logout}`
-    /// reaches this connection: once per player id it is registered under.
-    fn exit_logouts(&self, _conn_id: u64) -> usize {
-        1
+    /// The connections `exit_server`'s `@@online_list.clone.each_value{|o| o.logout}`
+    /// logs out, in that order: one per player id a connection is registered under.
+    fn exit_order(&self) -> Vec<u64> {
+        Vec::new()
     }
 
     /// After `unbind`: true while something the connection object owns keeps
@@ -441,6 +441,9 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
             // The ThreadError leaves `exit_server` where it is.
             _ = crate::db::trap_raised_wait() => {}
         }
+    }
+    if logout {
+        *EXIT_ORDER.lock().unwrap() = service.exit_order().into();
     }
     let _ = conn_stop.send((how, logout));
     drop(exit_tx);
@@ -613,9 +616,40 @@ async fn run_control<S: Service>(
     drop(msg);
 }
 
-/// `exit_server` logs the online players out (one connection after the
-/// other, as its `each_value` does); the dying reactor then unbinds.
-static EXITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// The connections whose task has not finished its unbind yet, by accept
+/// order (`EventMachine`'s descriptor list keeps it).
+static LIVE: std::sync::Mutex<std::collections::BTreeSet<u64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+/// `exit_server`'s `each_value` order: what is left of it.
+static EXIT_ORDER: std::sync::Mutex<std::collections::VecDeque<u64>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+/// Woken when `LIVE` or `EXIT_ORDER` changes.
+static TURN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Takes a connection out of `LIVE` when its task is done with the unbind
+/// (or ends early).
+struct LiveGuard(u64);
+
+impl LiveGuard {
+    fn new(id: u64) -> Self {
+        LIVE.lock().unwrap().insert(id);
+        Self(id)
+    }
+}
+
+impl Drop for LiveGuard {
+    fn drop(&mut self) {
+        LIVE.lock().unwrap().remove(&self.0);
+        TURN.notify_waiters();
+    }
+}
+
+/// Drop this connection's places in `EXIT_ORDER` (its `each_value` ended).
+fn exit_order_leave(id: u64) {
+    EXIT_ORDER.lock().unwrap().retain(|c| *c != id);
+    TURN.notify_waiters();
+}
+
+/// `exit_server` logs the online players out one entry after the other, in
+/// `@@online_list` order; the dying reactor then unbinds.
 
 async fn exit_logouts<S: Service>(
     service: &S,
@@ -625,10 +659,34 @@ async fn exit_logouts<S: Service>(
 ) {
     if stop.borrow().1 {
         // `serve` holds the reactor for the whole `exit_server`.
-        let _one = EXITING.lock().await;
-        for _ in 0..service.exit_logouts(ctx.id) {
+        loop {
+            let turn = TURN.notified();
+            let mut turn = std::pin::pin!(turn);
+            turn.as_mut().enable();
+            let mine = {
+                let mut q = EXIT_ORDER.lock().unwrap();
+                // An entry whose connection is gone has nothing to log out here.
+                let live = LIVE.lock().unwrap();
+                while q.front().is_some_and(|h| !live.contains(h)) {
+                    q.pop_front();
+                }
+                match q.front() {
+                    Some(h) if *h == ctx.id => Some(true),
+                    _ if q.contains(&ctx.id) => Some(false),
+                    _ => None,
+                }
+            };
+            match mine {
+                None => break,
+                Some(false) => {
+                    turn.await;
+                    continue;
+                }
+                Some(true) => {}
+            }
             // A logout that raised in the trap ended `exit_server`'s `each_value`.
             if crate::db::trap_raised() || crashed() {
+                exit_order_leave(ctx.id);
                 break;
             }
             let raised = tokio::select! {
@@ -638,7 +696,10 @@ async fn exit_logouts<S: Service>(
                 } => false,
                 _ = crate::db::trap_raised_wait() => true,
             };
+            EXIT_ORDER.lock().unwrap().pop_front();
+            TURN.notify_waiters();
             if raised {
+                exit_order_leave(ctx.id);
                 break;
             }
         }
@@ -746,12 +807,15 @@ async fn run_conn<S: Service>(
         write_before_close: false,
         write_after_read: false,
     };
+    let live = LiveGuard::new(ctx.id);
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
     // Data the reactor turn's read found while pages were still queued.
     let mut early: Option<usize> = None;
     let mut stopped = false;
+    // The reactor is going away: `~EventMachine_t` unbinds the descriptors in accept order.
+    let mut teardown = false;
     'conn: while !ctx.closing {
         if early.is_none() && !ctx.backlog.is_empty() {
             // A reactor turn with EPOLLOUT armed (every server calls `EM.epoll`): the socket
@@ -793,6 +857,7 @@ async fn run_conn<S: Service>(
             Ev::Read(n) => {
                 let Some(_reactor) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else {
                     exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                    teardown = true;
                     break;
                 };
                 wait_reactor().await;
@@ -844,12 +909,27 @@ async fn run_conn<S: Service>(
             Ev::Stop => {
                 exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
                 stopped = true;
+                teardown = true;
                 break;
             }
         }
     }
 
     drop(exit);
+    if teardown || crashed() {
+        loop {
+            let turn = TURN.notified();
+            let mut turn = std::pin::pin!(turn);
+            turn.as_mut().enable();
+            if LIVE.lock().unwrap().first() == Some(&ctx.id) {
+                break;
+            }
+            tokio::select! {
+                _ = turn => {}
+                Some(msg) = control_rx.recv() => run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await,
+            }
+        }
+    }
     {
         let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
         // EventMachine's next poll writes what a timer callback sent before its
@@ -890,6 +970,7 @@ async fn run_conn<S: Service>(
         ctx.pending.clear();
         ctx.backlog.clear();
     }
+    drop(live);
     // The reactor stops (EM.stop) or crashes: nothing lingers past it.
     while !stopped && service.lingers(&conn, &ctx) && !crashed() {
         tokio::select! {
