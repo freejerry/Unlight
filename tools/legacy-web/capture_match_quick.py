@@ -5,7 +5,9 @@ The Ruby stack needs a quick match channel: run.py --match-channel --match-chann
 --match-channel-cpu 2 for the CPU fallback (a player left waiting 60 to 120 s meets a CPU room).
 
 Scenarios: cancel (press, wait, Cancel), onecard (a one-card deck is refused), pvp (two accounts are
-paired after about 15 s; new client only) and cpu (one account waits for the CPU room).
+paired after about 15 s; new client only), cpu (one account waits for the CPU room) and mixed (a new-client
+account and a Flash account press quick match together, play the paired duel to its result and save both screens;
+end it early with the stack's --duel-events, e.g. '1:damage=0/99;2:damage=0/99;3:damage=0/99').
 """
 import argparse
 import time
@@ -99,16 +101,66 @@ def run_flash(browser, args, server, roster):
             shot(f"04-wait-{frame:02d}")
 
 
+def run_mixed(browser, args, server, roster):
+    origin = f"http://127.0.0.1:{args.port}"
+    page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+    page.on("pageerror", lambda error: print("pageerror", str(error)[:300]))
+    name, password = account(page, origin, server, roster)
+    flash_name, flash_password = account(page, origin, server, roster)
+    stage = cm.login(page, origin, name, password)
+    expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
+    cm.close_news(page)
+    page.locator("#lobby-match-open").click()
+    page.locator(".match-channel").first.click(timeout=cm.TIMEOUT)
+    expect(page.locator("#lobby-match")).to_have_attribute("data-phase", "rooms", timeout=cm.TIMEOUT)
+    flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+    cf.flash_login(flash, flash_name, flash_password)
+    cf.at(flash, 380, 540, 3000)   # news OK
+    cf.at(flash, 272, 250, 20000)  # Duel
+    cf.at(flash, 95, 78, 15000)    # first channel
+    clip = {"x": cf.STAGE_X, "y": cf.STAGE_Y, "width": 760, "height": 680}
+    frames = [0]
+
+    def flash_shot(label=None):
+        frames[0] += 1
+        flash.screenshot(clip=clip, path=str(args.out / f"{label or f'flash-{frames[0]:03d}'}.png"))
+        page.locator("#stage").screenshot(path=str(args.out / f"{f'new-{label}' if label else f'new-{frames[0]:03d}'}.png"))
+        print(round(time.monotonic(), 1), "frame", frames[0], flush=True)
+    page.locator("#lobby-match-quick").click()
+    cf.at(flash, *QUICK, 3000)
+    flash_shot("02-wait")
+    start = time.time()
+    while page.locator("#stage").get_attribute("data-screen") != "match-duel":
+        if time.time() - start > args.wait:
+            flash_shot("no-duel")
+            raise SystemExit("No duel started.")
+        page.wait_for_timeout(2000)
+    last = [time.monotonic()]
+
+    def tick():
+        if time.monotonic() - last[0] >= 5:
+            last[0] = time.monotonic()
+            flash_shot()
+    finished = cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=tick)
+    print("finished", finished, flush=True)
+    for frame in range(8):
+        page.wait_for_timeout(3000)
+        flash_shot(f"result-{frame:02d}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=4392, help="New-client gateway (also registers the Flash account)")
     parser.add_argument("--flash-port", type=int, help="Run the scenario in the Flash client on this gateway")
     parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--scenario", choices=("cancel", "onecard", "pvp", "cpu"), default="cancel")
+    parser.add_argument("--scenario", choices=("cancel", "onecard", "pvp", "cpu", "mixed"), default="cancel")
     parser.add_argument("--wait", type=int, default=150, help="Seconds to wait for a duel (pvp, cpu)")
+    parser.add_argument("--seconds", type=int, default=900, help="mixed: how long the new client plays the duel")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
+    if args.scenario == "mixed" and not args.flash_port:
+        parser.error("mixed needs --flash-port")
     if args.flash_port and args.scenario == "pvp":
         parser.error("pvp runs two new clients")
     server = (args.server / "app/server").resolve()
@@ -120,7 +172,7 @@ def main():
                 executable_path=args.chromium,
                 args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
                 ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
-            run_flash(browser, args, server, roster)
+            (run_mixed if args.scenario == "mixed" else run_flash)(browser, args, server, roster)
         else:
             browser = playwright.chromium.launch(executable_path=args.chromium)
             run_new(browser, args, server, roster)
