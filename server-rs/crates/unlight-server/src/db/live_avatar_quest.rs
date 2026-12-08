@@ -1345,6 +1345,7 @@ impl LiveAvatar {
             for (quests, ids) in records {
                 if quests.contains(&qid) {
                     self.ach_live().achievement_check(Some(ids), None, 0, true, false).await?;
+                    self.sync().await?;
                 }
             }
             let times = match qid {
@@ -1355,6 +1356,7 @@ impl LiveAvatar {
             };
             for _ in 0..times {
                 self.ach_live().achievement_check(Some(vec![348, 349, 350, 351, 352, 353]), None, 0, true, false).await?;
+                self.sync().await?;
             }
             // TOTAL_EVENT_RANKING_TYPE_ACHIEVEMENT is false in the shipped locale.
             if ints(&C["EVENT_CHARA_VOTE_QUEST_IDS"]).contains(&qid) {

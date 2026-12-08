@@ -291,10 +291,12 @@ pub async fn rookie_present(av: &mut LiveAvatar, cards: &[i64]) -> anyhow::Resul
         let mut set_id = String::from("0");
         if t == gem {
             av.ach_live().set_gems(num).await?;
+            av.sync().await?;
         } else if t == item {
             let id = pre["id"].as_i64().unwrap_or(0);
             for _ in 0..num {
                 av.ach_live().get_item(id).await?;
+                av.sync().await?;
             }
             set_id = id.to_string();
         } else if t == chara {
@@ -302,6 +304,7 @@ pub async fn rookie_present(av: &mut LiveAvatar, cards: &[i64]) -> anyhow::Resul
             for _ in 0..num {
                 if let Some(id) = id {
                     av.ach_live().get_chara_card(id).await?;
+                    av.sync().await?;
                 }
             }
             set_id = id.map(|i| i.to_string()).unwrap_or_default();

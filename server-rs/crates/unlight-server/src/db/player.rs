@@ -478,6 +478,7 @@ impl Player {
                 Some(mut av) => {
                     for pre in COMEBACK_SEND_PRESENTS {
                         av.ach_live().get_item(pre).await?;
+                        av.sync().await?;
                         ret = true;
                     }
                     notice_str += &pre_no_set.join(",");
@@ -543,14 +544,20 @@ impl Player {
                             let mut is_set_pre = true;
                             for _ in 0..num {
                                 match ty {
-                                    TG_AVATAR_ITEM => av.ach_live().get_item(id).await?,
+                                    TG_AVATAR_ITEM => {
+                                        av.ach_live().get_item(id).await?;
+                                        av.sync().await?;
+                                    }
                                     TG_AVATAR_PART => {
-                                        if av.ach_live().get_part(id, true).await? == ERROR_PARTS_DUPE {
+                                        let r = av.ach_live().get_part(id, true).await?;
+                                        av.sync().await?;
+                                        if r == ERROR_PARTS_DUPE {
                                             is_set_pre = false;
                                         }
                                     }
                                     TG_SLOT_CARD => {
                                         av.ach_live().get_slot_card(Some(sct), id, true).await?;
+                                        av.sync().await?;
                                     }
                                     _ => {}
                                 }

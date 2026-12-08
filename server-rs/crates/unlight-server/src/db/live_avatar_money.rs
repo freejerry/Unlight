@@ -374,18 +374,25 @@ impl LiveAvatar {
             }
             for _ in 0..rmi.num {
                 match rmi.kind {
-                    RMI_TYPE_ITEM => self.ach_live().get_item(id).await?,
+                    RMI_TYPE_ITEM => {
+                        self.ach_live().get_item(id).await?;
+                        self.sync().await?;
+                    }
                     RMI_TYPE_PARTS => {
                         self.ach_live().get_part(id, true).await?;
+                        self.sync().await?;
                     }
                     RMI_TYPE_EVENT_CARD => {
                         self.ach_live().get_slot_card(Some(SCT_EVENT), id, true).await?;
+                        self.sync().await?;
                     }
                     RMI_TYPE_WEAPON_CARD => {
                         self.ach_live().get_slot_card(Some(SCT_WEAPON), id, true).await?;
+                        self.sync().await?;
                     }
                     RMI_TYPE_CHARA_CARD => {
                         self.ach_live().get_chara_card(id).await?;
+                        self.sync().await?;
                     }
                     _ => break,
                 }
@@ -428,6 +435,7 @@ impl LiveAvatar {
                     RMI_TYPE_CHARA_CARD => self.ach_live().get_chara_card(rmi.item_id).await?,
                     _ => break,
                 };
+                self.sync().await?;
                 list.push((rmi.kind, inv));
             }
             if rmi.extra_id != 0 {
@@ -580,7 +588,9 @@ impl LiveAvatar {
             let a_id = ruby_to_i(last);
             // Hash[]: a repeated key keeps its last value.
             let select_index = arg_set.iter().rev().find(|(k, _)| *k == last).map_or(255, |(_, v)| ruby_to_i(v));
-            let Some(item_set) = self.ach_live().selectable_array(a_id).await? else {
+            let item_set = self.ach_live().selectable_array(a_id).await?;
+            self.sync().await?;
+            let Some(item_set) = item_set else {
                 anyhow::bail!("undefined method `get_selectable_array' for nil:NilClass")
             };
             let len = item_set.len() as i64;

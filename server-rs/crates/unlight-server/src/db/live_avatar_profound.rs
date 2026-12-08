@@ -117,6 +117,7 @@ impl LiveAvatar {
     pub async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
         self.refresh().await?;
         self.ach_live().write_notice(kind, body).await?;
+        self.sync().await?;
         Ok(())
     }
 

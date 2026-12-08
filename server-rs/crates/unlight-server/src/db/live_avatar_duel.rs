@@ -236,8 +236,10 @@ impl LiveAvatar {
         // EVENT_DUEL_01 = [[0,1,2],[1205]]
         if [0, 1, 2].contains(&result) {
             self.ach_live().achievement_check(Some(vec![1205]), None, 0, true, false).await?;
+            self.sync().await?;
         }
         self.ach_live().achievement_check(Some(vec![356, 361]), None, 0, true, false).await?;
+        self.sync().await?;
         let r = &self.row;
         let ev = AchEvent::Result([n(r.point), n(r.win), n(r.lose), n(r.draw)]);
         self.push(ev)?;
@@ -264,6 +266,7 @@ impl LiveAvatar {
     pub async fn set_special_result(&mut self, result: i64) -> anyhow::Result<()> {
         if result == 0 {
             self.ach_live().achievement_check(Some(vec![232, 233, 234]), None, 0, true, false).await?;
+            self.sync().await?;
         }
         Ok(())
     }
@@ -272,10 +275,12 @@ impl LiveAvatar {
     pub async fn week_record_clear_check(&mut self, list: &[i64]) -> anyhow::Result<()> {
         if !list.is_empty() {
             self.ach_live().achievement_check(Some(list.to_vec()), None, 0, true, false).await?;
+            self.sync().await?;
             if self.is_daily_record_clear().await? {
                 // DAILY_ACHIEVEMENT_CLEAR_IDS
                 let daily = vec![925];
                 self.ach_live().achievement_check(Some(daily), None, 0, true, false).await?;
+                self.sync().await?;
             }
         }
         Ok(())
@@ -283,7 +288,8 @@ impl LiveAvatar {
 
     /// `failed_achievement(a_set)`.
     pub async fn failed_achievement(&mut self, set: &[i64]) -> anyhow::Result<()> {
-        self.ach_live().failed_achievement(set).await
+        self.ach_live().failed_achievement(set).await?;
+        self.sync().await
     }
 
     /// Applies what a Reward queued for its avatar; returns the new
@@ -299,16 +305,20 @@ impl LiveAvatar {
                 RewardEffect::Item(id) => {
                     if let Some(id) = id {
                         self.ach_live().get_item(id).await?;
+                        self.sync().await?;
                     }
                 }
                 RewardEffect::SlotCard(kind, id) => {
                     if let Some(id) = id {
                         self.ach_live().get_slot_card(Some(kind), id, true).await?;
+                        self.sync().await?;
                     }
                 }
                 RewardEffect::CharaCards(cards) => {
                     for &c in &cards {
-                        inv_ids.push(self.ach_live().insert_card_inventory_opt(c).await?);
+                        let id = self.ach_live().insert_card_inventory_opt(c).await?;
+                        self.sync().await?;
+                        inv_ids.push(id);
                     }
                     if !cards.is_empty() {
                         // A nil id matches no card condition.

@@ -830,6 +830,7 @@ impl GameServer {
             let deck = av.duel_deck().await?;
             let cost = crate::db::avatar::deck_current_chara_cost(pool, av.id(), deck.id).await?;
             av.ach_live().achievement_check(Some(EVENT_CHARA_VOTE_RECORD_IDS.to_vec()), None, cost, true, false).await?;
+            av.sync().await?;
         }
         // set_reward(@reward, duel.is_get_bp, @match_log.channel_set_rule)
         let Some(ml) = ml else { anyhow::bail!("undefined method `channel_set_rule' for nil:NilClass") };
@@ -847,11 +848,13 @@ impl GameServer {
         let nil_le = || anyhow::anyhow!("undefined method `<=' for nil:NilClass");
         if cpu == Some(PLAYER_MATCH) && opp_level.map(|l| l.ok_or_else(nil_le)).transpose()?.is_some_and(|l| l <= LOW_AVATAR_DUEL_RECORD_LV) {
             av.ach_live().achievement_check(Some(EVENT_DUEL_04.to_vec()), None, 0, true, false).await?;
+            av.sync().await?;
         }
         let level = n(av.row.level);
         if prev_level.ok_or_else(nil_le)? <= LOW_AVATAR_DUEL_RECORD_LV {
             if cpu == Some(PLAYER_MATCH) {
                 av.ach_live().achievement_check(Some(EVENT_DUEL_05.to_vec()), None, 0, true, level > LOW_AVATAR_DUEL_RECORD_LV).await?;
+                av.sync().await?;
             } else if level > LOW_AVATAR_DUEL_RECORD_LV {
                 av.failed_achievement(&EVENT_DUEL_05).await?;
             }
@@ -866,8 +869,10 @@ impl GameServer {
         };
         if !list.is_empty() && cpu == Some(PLAYER_MATCH) {
             av.ach_live().achievement_check(Some(list), None, 0, true, false).await?;
+            av.sync().await?;
         }
         av.ach_live().achievement_check(Some(RECORD_OTHER_AVATAR_DUEL_IDS.to_vec()), None, 0, true, false).await?;
+        av.sync().await?;
         w.reward_send_result(no, tmp_gems, tmp_exp);
         side.slot_listeners += 1;
         Ok(())

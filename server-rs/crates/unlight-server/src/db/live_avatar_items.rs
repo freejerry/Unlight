@@ -1001,9 +1001,12 @@ impl LiveAvatar {
         let mut a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         let b = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         let c = draw_one_lot(&self.pool, kind, &mut fixed).await?;
-        while n(a.as_ref().ok_or_else(nil)?.article_kind) == SHOP_PART
-            && self.ach_live().parts_dupe_check(n(a.as_ref().ok_or_else(nil)?.article_id)).await?
-        {
+        while n(a.as_ref().ok_or_else(nil)?.article_kind) == SHOP_PART {
+            let dupe = self.ach_live().parts_dupe_check(n(a.as_ref().ok_or_else(nil)?.article_id)).await?;
+            self.sync().await?;
+            if !dupe {
+                break;
+            }
             a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         }
         let a = a.ok_or_else(nil)?;
@@ -1017,14 +1020,17 @@ impl LiveAvatar {
             SHOP_ITEM => {
                 for _ in 0..num {
                     self.ach_live().get_item(id).await?;
+                    self.sync().await?;
                 }
             }
             SHOP_PART => {
                 self.ach_live().get_part(id, false).await?;
+                self.sync().await?;
             }
             SHOP_EVENT_CARD => {
                 for _ in 0..num {
                     self.ach_live().get_slot_card(Some(SCT_EVENT), id, true).await?;
+                    self.sync().await?;
                 }
             }
             SHOP_WEAPON_CARD => {

@@ -644,6 +644,7 @@ impl LiveAvatar {
         let num = args.get(2).cloned().unwrap_or(Lit::Int(1));
         let sct = args.get(3).cloned().unwrap_or(Lit::Int(0));
         self.ach_live().get_treasures_lit(&args[0], &args[1], &sct, &num).await?;
+        self.sync().await?;
         Ok(())
     }
 }
