@@ -572,6 +572,7 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 - 收信方的 `RaidHelpView.isUpdate` 關閉時直接丟棄、不排隊：任務地圖與任務戰鬥、對戰與襲擊戰鬥中、商店購買確認、牌組合成與成長面板、暗房抽卡演出、對戰建房與觀戰面板、圖書館閱讀故事（`StoryClip`），以及大廳教學「遊戲說明」的後三章（`TutorialView.gotoRegist*`，回主題目錄才恢復）。後兩者是 2026-12-03 盤點補上的：新版原本在讀故事時仍會跳出求援橫幅。`capture_raid_help.py --scene story` 讓收信方持有艾伯李斯特 R1 並打開「泥濘」，修正前第 12 格出現橫幅，修正後 40 格都沒有。
 - 同一位玩家同時只能排一則，送出後約 20 秒內再按不會加入。
 - 發送者封鎖的玩家、`server_type` 不同的玩家不送；渦已結束或消失時不送。
+- 收信後進同一個渦一起打（2026-12-08）：`capture_raid_help.py --flash --flash-port 4391 --accept --co-duel 240 --profounds 1,1,1,1:0`。原版 Flash 收信方按下橫幅、開始、確定後進入南瓜王的頭目戰（HP 50000/50000、第 1 回合移動階段），新版送信方同時在同一個渦打自己的對戰，兩邊並行到時間結束都沒有斷線或錯誤。這次送信方的短對戰沒打出傷害（無傷害探針時常見），共用 HP 的同步另由 `capture_raid_shared.py` 驗證。Ruffle 打字在負載下會掉鍵，Flash 登入改用 `insert_text`。
 
 
 ### 對手斷線由 AI 接手（2026-12-02）

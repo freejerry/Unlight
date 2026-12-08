@@ -48,6 +48,9 @@ def main():
     parser.add_argument("--interval", type=float, default=0.5)
     parser.add_argument("--accept", action="store_true", help="Press the banner once it is fully shown")
     parser.add_argument("--after", type=int, default=8, help="Frames saved after the banner was pressed, 2 s apart")
+    parser.add_argument("--co-duel", type=int, default=0,
+                        help="With --accept: the receiver starts the boss duel of the accepted vortex and waits in it while "
+                             "the sender plays its own duel on the same vortex for this many seconds; both stages are saved")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
@@ -76,10 +79,11 @@ def main():
         if args.flash:
             receiver.close()
             receiver = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+            # Inserted whole: at Ruffle's few frames a second under load, typed keys can be dropped.
             cf.at(receiver, 632, 88)
-            receiver.keyboard.type(name, delay=60)
+            receiver.keyboard.insert_text(name)
             cf.at(receiver, 632, 121)
-            receiver.keyboard.type(password, delay=60)
+            receiver.keyboard.insert_text(password)
             cf.at(receiver, 614, 154, 35000)
             cf.at(receiver, 380, 540, 3000)  # news OK
             if args.scene:
@@ -161,6 +165,40 @@ def main():
             if banner is not None:
                 print("after", index, stage.get_attribute("data-screen"), receiver.locator("#lobby-raid-count").inner_text()
                       if receiver.locator("#lobby-raid-count").count() else "", flush=True)
+        if args.co_duel and pressed:
+            # The receiver joins the same boss and only watches; the sender deals the damage.
+            if args.flash:
+                cf.at(receiver, 30, 51, 4000)  # start
+                cf.at(receiver, 406, 374, 25000)  # start OK
+            else:
+                for selector in ("#lobby-raid-start", "#lobby-raid-start-ok"):
+                    receiver.locator(selector).click()
+                    receiver.wait_for_timeout(3000)
+                receiver.wait_for_timeout(19000)
+            shoot(args.out / "co-receiver-start.png")
+            for selector in ("#lobby-raid-copy-close", "#lobby-raid-start", "#lobby-raid-start-ok"):
+                button = sender.locator(selector)
+                if button.count() and button.is_visible():
+                    button.click()
+                    sender.wait_for_timeout(3000)
+            expect(sender.locator("#quest-map-battle")).to_be_visible(timeout=60000)
+            frame = [0]
+
+            def tick():
+                if time.monotonic() - tick.last < 4:
+                    return
+                tick.last = time.monotonic()
+                frame[0] += 1
+                shoot(args.out / f"co-receiver-{frame[0]:03d}.png")
+                sender_stage.screenshot(path=str(args.out / f"co-sender-{frame[0]:03d}.png"))
+                hp = sender.evaluate("document.querySelector('#quest-battle-opponent-hp')?.textContent ?? ''")
+                print(round(time.monotonic() - sent, 1), "co", frame[0], "sender boss", hp, flush=True)
+            tick.last = 0.0
+            cm.play_to_finish({"host": sender}, args.out, seconds=args.co_duel, aggressive=True, on_tick=tick)
+            for _ in range(8):
+                sender.wait_for_timeout(4000)
+                tick.last = 0.0
+                tick()
         browser.close()
 
 
