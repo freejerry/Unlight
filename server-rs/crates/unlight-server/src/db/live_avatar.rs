@@ -821,18 +821,31 @@ impl LiveAvatar {
 
 /// `CharaCardDeck#destroy`: `before_destroy` moves the deck's chara cards to
 /// the binder; its slot cards keep pointing at the deleted deck, as in the original.
+/// `destroy` runs `before_destroy` and the DELETE in one transaction: a card
+/// or the deck gone meanwhile raises and rolls the moves back.
 async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64, cards: &[i64]) -> anyhow::Result<()> {
-    let now = time::format(time::now());
-    for c in cards {
-        sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
-            .bind(binder_id)
-            .bind(&now)
-            .bind(c)
-            .execute(pool)
-            .await?;
+    let began = crate::db::transaction_begin(pool).await?;
+    let r = async {
+        let now = time::format(time::now());
+        for c in cards {
+            if deck_id == binder_id {
+                continue;
+            }
+            let q = sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+                .bind(binder_id)
+                .bind(&now)
+                .bind(c);
+            crate::db::exec_one(pool, q, "update").await?;
+        }
+        // `refresh`
+        let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck_id).fetch_optional(pool).await?;
+        if here.is_none() {
+            anyhow::bail!("Record not found");
+        }
+        crate::db::exec_one(pool, sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id), "delete").await
     }
-    sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id).execute(pool).await?;
-    Ok(())
+    .await;
+    crate::db::transaction_end(pool, began, r).await
 }
 
 pub(crate) type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;

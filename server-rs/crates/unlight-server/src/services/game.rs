@@ -356,6 +356,11 @@ impl GameServer {
         tracing::info!("GameServer: [Login Num] {}", self.online.len());
     }
 
+    /// The master tables read when the models load, before `setup`.
+    pub fn set_master(&self, m: Arc<Master>) {
+        let _ = self.master.set(m);
+    }
+
     async fn master(&self) -> anyhow::Result<Arc<Master>> {
         Ok(self.master.get_or_try_init(|| async { duel_load::load_master(&self.pool).await.map(Arc::new) }).await?.clone())
     }

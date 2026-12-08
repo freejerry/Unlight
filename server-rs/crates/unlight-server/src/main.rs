@@ -87,6 +87,14 @@ async fn main() -> anyhow::Result<()> {
     db::ranking::initialize(&pool).await?;
     // The duel engine reads cached models while it runs.
     unlight_server::rule::live::set_pool(pool.clone());
+    // Loading feat.rb, passive_skill.rb, charactor.rb and event_card.rb builds the feat
+    // checkers, pows, attributes and fillers once, from the rows of that moment.
+    let master = match args.service {
+        ServiceKind::Game | ServiceKind::Quest | ServiceKind::Raid | ServiceKind::Watch => {
+            Some(std::sync::Arc::new(db::duel_load::load_master(&pool).await?))
+        }
+        _ => None,
+    };
     // `XServer.setup` runs from here: its first step traps TERM.
     unlight_server::net::install_term_trap();
     match args.service {
@@ -119,6 +127,9 @@ async fn main() -> anyhow::Result<()> {
             let port = args.port.unwrap_or(ports::QUEST);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = QuestServer::new(pool.clone(), ClientKeys::from_env());
+            if let Some(m) = master.clone() {
+                service.set_master(m);
+            }
             service.spawn_timers();
             serve(service, listener).await?;
             tracing::info!("QuestServer: [ShutDown!]");
@@ -130,6 +141,9 @@ async fn main() -> anyhow::Result<()> {
             let port = args.port.unwrap_or(ports::GAME);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = GameServer::new(pool.clone(), ClientKeys::from_env()).await?;
+            if let Some(m) = master.clone() {
+                service.set_master(m);
+            }
             service.spawn_timers();
             tracing::info!("GameServer Start: ip[0.0.0.0] port[{port}]");
             serve(service, listener).await?;
@@ -158,6 +172,9 @@ async fn main() -> anyhow::Result<()> {
             let port = args.port.unwrap_or(ports::RAID);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = RaidServer::new(pool.clone(), ClientKeys::from_env());
+            if let Some(m) = master.clone() {
+                service.set_master(m);
+            }
             service.spawn_timers();
             tracing::info!("RaidServer Start: port[{port}]");
             serve(service, listener).await?;
@@ -202,6 +219,9 @@ async fn main() -> anyhow::Result<()> {
             let port = args.port.unwrap_or(ports::WATCH);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = WatchServer::new(pool.clone(), ClientKeys::from_env());
+            if let Some(m) = master.clone() {
+                service.set_master(m);
+            }
             service.spawn_timers();
             tracing::info!("WatchServer Start: ip[0.0.0.0] port[{port}]");
             serve(service, listener).await?;

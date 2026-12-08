@@ -583,10 +583,35 @@ async fn deck_slot_ids(pool: &SqlitePool, deck: i64, kind: i64) -> anyhow::Resul
 
 /// `CharaCardDeck#complete_destroy`: drops the deck and its chara card
 /// inventories (its slot inventories stay behind).
+/// Each `destroy` raises when its row is already gone (another server
+/// rebuilding the same decks), and so does the `refresh`.
 async fn complete_destroy(pool: &SqlitePool, deck: i64) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM card_inventories WHERE chara_card_deck_id = ?").bind(deck).execute(pool).await?;
-    sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck).execute(pool).await?;
-    Ok(())
+    let cards: Vec<i64> = sqlx::query_scalar("SELECT id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
+        .bind(deck)
+        .fetch_all(pool)
+        .await?;
+    for c in cards {
+        crate::db::exec_one(pool, sqlx::query("DELETE FROM card_inventories WHERE id = ?").bind(c), "delete").await?;
+    }
+    let refresh = |pool: &SqlitePool| {
+        let pool = pool.clone();
+        async move {
+            let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck).fetch_optional(&pool).await?;
+            if here.is_none() {
+                anyhow::bail!("Record not found");
+            }
+            anyhow::Ok(())
+        }
+    };
+    refresh(pool).await?;
+    // `self.destroy`: before_destroy (no cards left; `refresh`) and the DELETE in one transaction.
+    let began = crate::db::transaction_begin(pool).await?;
+    let r = async {
+        refresh(pool).await?;
+        crate::db::exec_one(pool, sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck), "delete").await
+    }
+    .await;
+    crate::db::transaction_end(pool, began, r).await
 }
 
 /// `CharaCardDeck.initialize_CPU_deck`, run when the Game, Quest, Raid and

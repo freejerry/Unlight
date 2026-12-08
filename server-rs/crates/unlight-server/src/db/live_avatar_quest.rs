@@ -697,24 +697,19 @@ impl LiveAvatar {
                     .bind(id)
                     .fetch_one(&self.pool)
                     .await?;
-                if cur.is_none() {
-                    anyhow::bail!("undefined method `+' for nil:NilClass");
-                }
+                let Some(cur) = cur else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+                // `self.quest_clear_num = self.quest_clear_num + i; save_changes`: the value read
+                // plus i is written and sent (read then write, as the original does).
+                let c = cur + i;
                 if i != 0 {
-                    sqlx::query(
-                        "UPDATE event_quest_flag_inventories SET quest_clear_num = quest_clear_num + ?, updated_at = ? WHERE id = ?",
-                    )
-                    .bind(i)
-                    .bind(time::format(time::now()))
-                    .bind(id)
-                    .execute(&self.pool)
-                    .await?;
+                    sqlx::query("UPDATE event_quest_flag_inventories SET quest_clear_num = ?, updated_at = ? WHERE id = ?")
+                        .bind(c)
+                        .bind(time::format(time::now()))
+                        .bind(id)
+                        .execute(&self.pool)
+                        .await?;
                 }
-                let c: Option<i64> = sqlx::query_scalar("SELECT quest_clear_num FROM event_quest_flag_inventories WHERE id = ?")
-                    .bind(id)
-                    .fetch_one(&self.pool)
-                    .await?;
-                self.qpush(QuestEvent::EventClearNumUpdate(ty, n(c)))?;
+                self.qpush(QuestEvent::EventClearNumUpdate(ty, c))?;
             }
         }
         Ok(())

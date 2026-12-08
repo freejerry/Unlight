@@ -363,12 +363,17 @@ impl LiveAvatar {
             }
             let other = if Some(pid) == a { b } else { a };
             let Some(other) = other else { continue };
-            if let Some(av) = AvatarBrief::current_of(&pool, other).await? {
-                let key = format!("get_friend_prf:{}", av.id);
-                let mut list = cache::get(&pool, &key).await?.and_then(|v| v.as_array().cloned()).unwrap_or_default();
-                list.push(json!(profound.id));
-                cache::set(&pool, &key, &json!(list), 60 * 60 * 24).await?;
+            // `Player[other_id]`: no player row, no entry. A player without avatars gives an
+            // unsaved `Avatar.new`, whose nil id makes the key `get_friend_prf:`.
+            let player: Option<i64> = sqlx::query_scalar("SELECT id FROM players WHERE id = ?").bind(other).fetch_optional(&pool).await?;
+            if player.is_none() {
+                continue;
             }
+            let av_id = AvatarBrief::current_of(&pool, other).await?.map_or(String::new(), |av| av.id.to_string());
+            let key = format!("get_friend_prf:{av_id}");
+            let mut list = cache::get(&pool, &key).await?.and_then(|v| v.as_array().cloned()).unwrap_or_default();
+            list.push(json!(profound.id));
+            cache::set(&pool, &key, &json!(list), 60 * 60 * 24).await?;
         }
         Ok(())
     }

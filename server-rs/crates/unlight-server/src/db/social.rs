@@ -474,12 +474,12 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>,
     let (links, reversed) = existing_links_dir(pool, Some(me), other, st).await?;
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
-            sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
+            // `change_type`: save_changes raises when the link is gone.
+            let q = sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
                 .bind(TYPE_FRIEND)
                 .bind(time::format(time::now()))
-                .bind(id)
-                .execute(pool)
-                .await?;
+                .bind(id);
+            crate::db::exec_one(pool, q, "update").await?;
         }
         // `change_type`: the link's own relating / related ids.
         let (a, b) = if reversed { (other, Some(me)) } else { (Some(me), other) };
@@ -495,7 +495,8 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
     }
     let links = existing_links(pool, Some(me), other, st).await?;
     for (id, _) in &links {
-        sqlx::query("DELETE FROM friend_links WHERE id = ?").bind(id).execute(pool).await?;
+        // `li.destroy` raises when the link is already gone.
+        crate::db::exec_one(pool, sqlx::query("DELETE FROM friend_links WHERE id = ?").bind(id), "delete").await?;
     }
     if !links.is_empty() {
         delete_link_cache(pool, Some(me), other).await?;

@@ -1819,7 +1819,10 @@ impl Achievements {
                 let Some(created) = av.created_at.as_deref().and_then(time::parse) else {
                     anyhow::bail!("can't convert nil into an exact number")
                 };
-                let days = (time::now() - created).num_seconds().div_euclid(24 * 60 * 60);
+                // `(now - created_at).divmod(86400).first`: Float divmod floors (-0.5 s is day -1).
+                let d = time::now() - created;
+                let micros = d.num_microseconds().unwrap_or(d.num_milliseconds().saturating_mul(1000));
+                let days = micros.div_euclid(24 * 60 * 60 * 1_000_000);
                 self.set_progress(inv, days).await?;
                 days >= s_cond.unwrap_or(vi(v))
             }

@@ -51,6 +51,10 @@ async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
         .pragma("case_sensitive_like", "1");
     Ok(SqlitePoolOptions::new()
         .max_connections(max)
+        // Sequel keeps its connection for the life of the process: none is closed for its age
+        // (which would end an open transaction) or for being idle.
+        .max_lifetime(None)
+        .idle_timeout(None)
         .before_acquire(|_, _| Box::pin(async {
             trap_check().await;
             Ok(true)
@@ -122,9 +126,28 @@ pub async fn transaction_begin(pool: &SqlitePool) -> anyhow::Result<bool> {
 
 pub async fn transaction_end<T>(pool: &SqlitePool, began: bool, r: anyhow::Result<T>) -> anyhow::Result<T> {
     if began {
-        sqlx::query(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).execute(pool).await?;
+        if r.is_ok() {
+            // A failed COMMIT: Sequel rolls the transaction back, then raises.
+            if let Err(e) = sqlx::query("COMMIT").execute(pool).await {
+                let _ = sqlx::query("ROLLBACK").execute(pool).await;
+                return Err(e.into());
+            }
+        } else {
+            sqlx::query("ROLLBACK").execute(pool).await?;
+        }
     }
     r
+}
+
+/// Sequel's `require_modification` (true on SQLite): a model `save` / `destroy` whose UPDATE
+/// or DELETE changed no row raises `Sequel::NoExistingObject`.
+pub async fn exec_one<'q>(pool: &SqlitePool, q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>, what: &str) -> anyhow::Result<()> {
+    let n = q.execute(pool).await?.rows_affected();
+    if n != 1 {
+        let verb = if what == "delete" { "Deleted" } else { "Updated" };
+        anyhow::bail!("Attempt to {what} object did not result in a single row modification (Rows {verb}: {n})");
+    }
+    Ok(())
 }
 
 /// Create the original schema (as dumped from a database the Ruby models
@@ -148,13 +171,9 @@ pub async fn ensure_models(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut conn = pool.acquire().await?;
     for m in MODEL_MIGRATIONS.as_array().unwrap() {
         if m["loaded"] == true {
-            // `create_table unless table_exists?`: the check and the create run back to back in each Ruby
-            // process, one model file after another; here they are one write transaction, so that servers
-            // started together on a new database do not both create a table between check and create.
-            sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
-            let r = ensure_model(&mut conn, m).await;
-            sqlx::query(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).execute(&mut *conn).await?;
-            r?;
+            // `create_table unless table_exists?` and the `alter_table` adds, each statement on its
+            // own (no transaction), one model file after another, as each Ruby process runs them.
+            ensure_model(&mut conn, m).await?;
         }
     }
     Ok(())
