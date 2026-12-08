@@ -242,6 +242,9 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
   async function playPassive(event) {
     const clip = await prepare(event.passiveId, 'passives');
     if (!clip || !live()) return false;
+    // PassiveSkillClip's ShowThread takes the same seven steps as FeatClip's.
+    await waitStageFrames(FEAT_SHOW_FRAMES, signal);
+    if (!live()) return false;
     mount({ featId: event.passiveId, sequence: event.presentationOrder, player: event.player }, clip, 'passives');
     return true;
   }
