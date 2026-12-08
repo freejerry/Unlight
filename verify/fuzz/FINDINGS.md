@@ -44,6 +44,8 @@
 | D31 | 啟動 | 資料庫檔不存在，或是空檔（新安裝）時啟動服務（b62644b4；cafee856 已修） | 檔案不存在時 SQLite 自己建檔，各 model 的 `create_table unless table_exists?` 建好全部資料表，13 個服務都啟動。`initialize_CPU_deck` 只對每筆 `CpuCardData` 查 CPU 玩家，資料表是空的就什麼都不做，所以 Quest、Game、Watch、Raid 也會啟動，`players` 維持空的 | 檔案不存在時 13 個服務都結束（`unable to open database file`，`create_if_missing(false)`）。空檔時會建表，但 Quest、Game、Watch、Raid 啟動時一定先找 CPU 角色，找不到就插入一筆 CPU 玩家後結束（`undefined method charactor_id ... (no CPU avatar)`）。13 個同時啟動時，Chat、Game、Match 還會因為搶著建表而結束（`table ... already exists`） |
 | D32 | 時間戳記 | 用 `before_create`／`before_save` 設時間的 model 新增一列時（cafee856；f46ea273 已修）：friend_links、invite_logs、comeback_logs、profound_comments、profounds 等 | Sequel 先跑 `before_save`（`updated_at = Time.now.utc`），再跑 `before_create`（`created_at = Time.now.utc`），兩次分別取時間，所以 `updated_at` 比 `created_at` 早約 20–50 µs。`Profound` 的 `close_at = Time.now.utc + ttl` 在 `Profound.new` 區塊裡取時間，比兩者更早（約 0.15 ms） | 同一列的 `created_at`、`updated_at`（以及 `profounds.close_at − ttl`）用同一個時間，三者相等 |
 | D33 | 閒置連線 | Match、Game 的閒置連線檢查（`check_connection_sec`），伺服器時鐘被調整時（NTP 校時跳動、手動改時間）（f46ea273；a7c86706 已修） | `last_connect = Time.now`，檢查時比 `last_connect < Time.now − 180`，用的是牆上時鐘。時鐘往前跳 10 分鐘，下一輪檢查（約 20 秒內）就切斷；往後跳 10 分鐘，要再等 13 分鐘才切 | `last_connect` 用 `Instant`（單調時鐘），一律在最後一次 keep-alive 後約 180 秒切斷，不受時鐘調整影響 |
+| D34 | 資料驗證 | Auth `auth_start`（以及任何 `Player` 存檔），玩家的 `salt` 是 NULL 或少於 8 個字元時（38c8a2a1） | `Player` 有 `validates { length_of :salt, :minimum=>8; uniqueness_of :name }`，`auth_on` 的 `save_changes` 驗證失敗丟 `ValidationFailed`（紀錄 `fatal error salt is too short`），`state` 不寫入、不回 `auth_return`；接著的 `auth_get_matcher` 因 `@rnd` 是 nil 再丟例外，什麼都不回、`penalty` 不變 | 沒有驗證：回 `auth_return`，`state` 存成 2；送 matcher 後回 `sc_request_reregist` 並把 `penalty` 存成 2（PN_PASS_FAIL） |
+| D35 | NULL 語意 | 成就「好友數」（37–42 `friend_num_check`）等以 `FriendLink::get_link(id, server_type)` 查好友的地方，`players.server_type` 是 NULL 時（38c8a2a1） | `filter(:server_type=>nil)` 產生 `server_type IS NULL`，好友連結（server_type 0）一筆都找不到，成就不達成 | `db/achievement.rs` `confirmed_friend_num` 把 NULL 當 0，找到好友，成就 37 達成並送 `sc_get_item`、`sc_achievement_clear`、新成就 38 |
 
 ## 每一項的細節與重現
 
@@ -460,6 +462,21 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 | −600 秒 | 260 秒內都沒切 | Match 209、Game 209 | 260 秒內都沒切 |
 
 原版紀錄：`GameServer: [unbind] last_connect:2026-12-05 13:28:53 +0000`（跳動後的時鐘為 13:39）。Lobby 沒有這個檢查，三套都不切。持續送 keep-alive 時（每 10 秒）三套都不切，這部分相同。
+
+### D34 Player 的驗證（38c8a2a1）
+
+重現（`saltprobe.sh`；`SALTSQL` 換成 `substr(salt,1,7)` 也一樣）：快照把 fz0000–fz0009 的 `salt` 設成 NULL，fz0000 送 `auth_start` 後再送一個假的 `auth_get_matcher`。
+
+| | 原版（兩套） | Rust |
+| --- | --- | --- |
+| auth_start 後 | 沒有回覆；state 0、penalty 0 | `auth_return`；state 2 |
+| auth_get_matcher 後 | 沒有回覆；state 0、penalty 0 | `sc_request_reregist`；state 2、penalty 2 |
+
+`uniqueness_of :name` 也一樣：兩個同名玩家時原版每次存 `Player` 都會驗證失敗（這部分還沒實跑）。
+
+### D35 players.server_type 是 NULL 時的好友查詢（38c8a2a1）
+
+重現：`nullsweep.sh players` 的 `nl_players_server_type`（fz0000–fz0009 的 `server_type` 設 NULL，seed 841），fz0009 在 Lobby 第 14 步送 `cs_achievement_clear_check(0)`：原版兩套只回成就列表（37 的 state 0），Rust 先回 `sc_get_item(5823, 3)`、`sc_achievement_clear(37, 3, 3, 1, 0)`、`sc_add_new_achievement(38)`，資料庫多一筆 item_inventories 與 achievement_inventories。其他用 `server_type` 過濾的查詢（`get_link`、`get_all_link`、`get_link_offset` 等）在 NULL 時都該是 `IS NULL`。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
