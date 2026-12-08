@@ -132,11 +132,12 @@ impl GlobalChatServer {
             tokio::spawn(async move {
                 // EM::PeriodicTimer: the next run is `interval` after this one ends.
                 let period = PRF_AUTO_CREATE_INTERVAL;
+                let timer = crate::net::Timer::new();
                 loop {
-                    tokio::time::sleep(period).await;
+                    timer.sleep(period).await;
                     let Some(s) = me.upgrade() else { break };
                     // A timer callback runs on the reactor like any other.
-                    let _reactor = crate::net::reactor().await;
+                    let _reactor = crate::net::timer_reactor(&timer).await;
                     if let Err(e) = s.auto_create_prf().await {
                         tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
                     }
@@ -146,11 +147,12 @@ impl GlobalChatServer {
             tokio::spawn(async move {
                 // EM::PeriodicTimer: the next run is `interval` after this one ends.
                 let period = PRF_AUTO_HELP_INTERVAL;
+                let timer = crate::net::Timer::new();
                 loop {
-                    tokio::time::sleep(period).await;
+                    timer.sleep(period).await;
                     let Some(s) = me.upgrade() else { break };
                     // A timer callback runs on the reactor like any other.
-                    let _reactor = crate::net::reactor().await;
+                    let _reactor = crate::net::timer_reactor(&timer).await;
                     if let Err(e) = s.auto_prf_send_help().await {
                         tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
                     }
@@ -161,11 +163,12 @@ impl GlobalChatServer {
         tokio::spawn(async move {
             // EM::PeriodicTimer: the next run is `interval` after this one ends.
             let period = RAID_HELP_SEND_TIME;
+            let timer = crate::net::Timer::new();
             loop {
-                tokio::time::sleep(period).await;
+                timer.sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
-                let _reactor = crate::net::reactor().await;
+                let _reactor = crate::net::timer_reactor(&timer).await;
                 if let Err(e) = s.sending_help_list().await {
                     tracing::error!("GlobalChatServer: [sending_help_list:] fatal error {e}");
                 }
@@ -175,11 +178,12 @@ impl GlobalChatServer {
         tokio::spawn(async move {
             // EM::PeriodicTimer: the next run is `interval` after this one ends.
             let period = Duration::from_secs(60);
+            let timer = crate::net::Timer::new();
             loop {
-                tokio::time::sleep(period).await;
+                timer.sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
-                let _reactor = crate::net::reactor().await;
+                let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }

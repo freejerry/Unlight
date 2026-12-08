@@ -672,11 +672,12 @@ impl RaidServer {
         tokio::spawn(async move {
             // EM::PeriodicTimer: the next run is `interval` after this one ends.
             let period = Duration::from_secs(60);
+            let timer = crate::net::Timer::new();
             loop {
-                tokio::time::sleep(period).await;
+                timer.sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
-                let _reactor = crate::net::reactor().await;
+                let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }
@@ -973,6 +974,8 @@ impl RaidServer {
             } else if let Some(fid) = finder_id {
                 // The finder's record, whoever defeated the boss.
                 if let Some(mut finder) = LiveAvatar::load(pool, fid).await? {
+                    // `Avatar[finder_id]` has no `@event`: its rewards go into notices.
+                    finder.ach.no_event = true;
                     finder.check(&PRF_SELF_PRF_CLEAR_CHECK_ID).await?;
                 }
             }

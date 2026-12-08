@@ -1426,11 +1426,12 @@ impl WatchServer {
         tokio::spawn(async move {
             // EM::PeriodicTimer: the next run is `interval` after this one ends.
             let period = Duration::from_secs(1);
+            let timer = crate::net::Timer::new();
             loop {
-                tokio::time::sleep(period).await;
+                timer.sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
-                let _reactor = crate::net::reactor().await;
+                let _reactor = crate::net::timer_reactor(&timer).await;
                 if let Err(e) = s.all_duel_update().await {
                     tracing::error!("WatchServer: [DUEL:] fatal error {e}");
                 }
@@ -1440,11 +1441,12 @@ impl WatchServer {
         tokio::spawn(async move {
             // EM::PeriodicTimer: the next run is `interval` after this one ends.
             let period = Duration::from_secs(60);
+            let timer = crate::net::Timer::new();
             loop {
-                tokio::time::sleep(period).await;
+                timer.sleep(period).await;
                 let Some(s) = me.upgrade() else { break };
                 // A timer callback runs on the reactor like any other.
-                let _reactor = crate::net::reactor().await;
+                let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }

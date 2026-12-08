@@ -552,6 +552,100 @@ async fn settled() {
     }
 }
 
+/// The deadlines of the timers that are scheduled (`EventMachine`'s
+/// `Timers` multimap): (deadline, timer id).
+static DUE: std::sync::Mutex<std::collections::BTreeSet<(tokio::time::Instant, u64)>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+static NEXT_TIMER: AtomicU64 = AtomicU64::new(1);
+/// Woken when a timer leaves `DUE` (its callback starts, or it is dropped).
+static TIMER_RAN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// One periodic timer. Each turn of `EM.run` runs every timer that is due
+/// (earliest deadline first) before it reads the sockets.
+pub struct Timer {
+    id: u64,
+    at: std::sync::Mutex<Option<tokio::time::Instant>>,
+}
+
+impl Timer {
+    pub fn new() -> Self {
+        Self { id: NEXT_TIMER.fetch_add(1, Ordering::Relaxed), at: std::sync::Mutex::new(None) }
+    }
+
+    fn leave(&self) {
+        if let Some(t) = self.at.lock().unwrap().take() {
+            DUE.lock().unwrap().remove(&(t, self.id));
+            TIMER_RAN.notify_waiters();
+        }
+    }
+
+    /// Schedules the timer at `t` and waits for it.
+    pub async fn sleep_until(&self, t: tokio::time::Instant) {
+        self.leave();
+        *self.at.lock().unwrap() = Some(t);
+        DUE.lock().unwrap().insert((t, self.id));
+        tokio::time::sleep_until(t).await;
+    }
+
+    pub async fn sleep(&self, d: std::time::Duration) {
+        self.sleep_until(tokio::time::Instant::now() + d).await;
+    }
+}
+
+impl Default for Timer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        self.leave();
+    }
+}
+
+/// The earliest scheduled timer, if it is due.
+fn due_timer() -> Option<(tokio::time::Instant, u64)> {
+    let first = DUE.lock().unwrap().first().copied()?;
+    (first.0 <= tokio::time::Instant::now()).then_some(first)
+}
+
+/// Waits while a timer other than `me` is due (it runs first).
+async fn wait_due_timers(me: Option<u64>) {
+    loop {
+        let ran = TIMER_RAN.notified();
+        let mut ran = std::pin::pin!(ran);
+        ran.as_mut().enable();
+        match due_timer() {
+            Some((_, id)) if Some(id) != me && !crashed() && !STOPPING.load(Ordering::SeqCst) => {
+                // Its sleep has ended or is about to: its task takes the reactor next.
+                tokio::select! {
+                    _ = ran => {}
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(5)) => {}
+                }
+            }
+            _ => return,
+        }
+    }
+}
+
+/// Hold the reactor for the callback of `timer`: the timers due before it run first.
+pub async fn timer_reactor(timer: &Timer) -> tokio::sync::MutexGuard<'static, ()> {
+    loop {
+        let g = reactor().await;
+        match due_timer() {
+            Some((t, id)) if id != timer.id && timer.at.lock().unwrap().is_some_and(|mine| (t, id) < (mine, timer.id)) => {
+                drop(g);
+                wait_due_timers(Some(timer.id)).await;
+            }
+            _ => {
+                timer.leave();
+                return g;
+            }
+        }
+    }
+}
+
 /// Hold the reactor for one timer callback.
 pub async fn reactor() -> tokio::sync::MutexGuard<'static, ()> {
     let g = REACTOR.lock().await;
@@ -894,7 +988,18 @@ async fn run_conn<S: Service>(
         } };
         match ev {
             Ev::Read(n) => {
-                let Some(_reactor) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else {
+                // The turn's due timers run before its reads.
+                let mut got = None;
+                loop {
+                    let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else { break };
+                    if due_timer().is_none() || crashed() {
+                        got = Some(g);
+                        break;
+                    }
+                    drop(g);
+                    wait_due_timers(None).await;
+                }
+                let Some(_reactor) = got else {
                     exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
                     teardown = true;
                     break;
