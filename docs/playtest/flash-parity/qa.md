@@ -783,6 +783,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 ### 重跑狀態效果圖示
 
+整套單元測試：`node --experimental-vm-modules --test $(ls tools/legacy-web/*.mjs | grep -v quest_battle_fixture)`，目前 473 項全過。少了 `--experimental-vm-modules` 時，用到 `vm.SourceTextModule` 的教學與商店檢查會在載入時失敗。`quest_battle_fixture.mjs` 是 `check_battle_fixture.py` 送進瀏覽器的頁面腳本，不是 node 測試。
+
 `node --experimental-vm-modules --test tools/legacy-web/check_quest_buffs.mjs tools/legacy-web/check_game_duel.mjs tools/legacy-web/check_watch_duel.mjs`：第一份驗四個狀態命令的欄位順序、清單規則（同 ID 改寫、依 ID 與數值移除、倒數上限 9、歸零移除、解除保留控制）、桌面排序、演出時機與圖集內容；後兩份以 `fixtures/match-buff-duel.json` 的原版封包重播房主的 Game 連線與觀眾的 Watch 連線，確認「一閃」的 `SC73` 與回合末 `SC75` 都排進所屬攻防的演出佇列，以及第 6 回合進場時 `SC93` 重送的狀態。
 
 實跑沿用觀戰腳本：`python3 -B tools/legacy-web/capture_match_watch.py --server <Ruby 工作目錄> --out <輸出> --host-roster 131 --guest-roster 42 --host-attack-face 4` 讓房主每次攻擊前把一張牌轉成移動面以發動「一閃」；`--host-roster 42 --guest-roster 1 --host-attack-face 5 --passive-guest` 讓利恩以特殊牌發動「劫影攻擊」，訪客不防禦以確保命中；加 `--join-turn 6` 讓觀眾在已有狀態時進場。三端的狀態清單一有變化，腳本就存 `buff-NNN-<角色>.png`，並把房主的原始封包存為 `host-wire.json`。只放怪物卡的牌組無法建房。
