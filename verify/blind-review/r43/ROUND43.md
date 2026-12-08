@@ -1,0 +1,6 @@
+# Round 43: language-semantics sweeps, whole codebase (read after BRIEF.md)
+Repo /home/user/Unlight at local branch `rb` = rust-backend a5e332a (do NOT checkout or modify; other agents read the tree; use `git show a5e332a:path` if needed). Ruby is app/server. Previous reports in /tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/review/*.md and r2..r42/*.md; do not re-report known findings unless status changed.
+
+This round sweeps ONE Ruby-language semantic across every server, rather than one feature. Your theme is in your task. Enumerate every site where the theme applies (grep both sides), decide for each whether Rust reproduces Ruby, and confirm library/language behaviour by running Ruby 2.7.8 (and the unpacked gems in /tmp/claude-0/-home-user/8c5e7848-317d-5c93-b665-529c227b7bc5/scratchpad/review/gems with gemhome) rather than from memory. Show a concrete input and the observable result (packet bytes, DB write, raise) for every finding. Prefer client-reachable inputs; note operator-data-only ones separately. Before claiming a NULL can occur, check the Ruby set_schema `:null => false` / `:default` (r16/defaults.txt).
+
+Report: (A) every site with verdict, (B) findings in BRIEF format, client-reachable first, (C) residual gaps. Final answer: a short summary with counts.
