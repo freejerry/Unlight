@@ -462,8 +462,8 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
             return Ok(Some(e.deck));
         }
     }
-    let Some(cpu) = cpu_avatar_id(pool).await? else { return Ok(None) };
-    Ok(sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? AND name = ? ORDER BY id LIMIT 1")
+    let cpu = cpu_avatar_id(pool).await?;
+    Ok(sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id IS ? AND name = ? ORDER BY id LIMIT 1")
         .bind(cpu)
         .bind(format!("Monster: {alloc}"))
         .fetch_optional(pool)
@@ -521,6 +521,11 @@ async fn deck_slot_ids(pool: &SqlitePool, deck: i64, kind: i64) -> anyhow::Resul
     .bind(deck)
     .fetch_all(pool)
     .await?;
+    // `sort{ |a,b| a.card_position <=> b.card_position }`: nil against an Integer raises.
+    let some = rows.iter().filter(|r| r.0.is_some()).count();
+    if some != 0 && some != rows.len() {
+        anyhow::bail!("comparison of Unlight::CharaCardSlotInventory with Unlight::CharaCardSlotInventory failed");
+    }
     rows.sort_by_key(|r| r.0);
     let mut ret = vec![Vec::new(), Vec::new(), Vec::new()];
     for (_, dp, k, card) in rows {
@@ -553,24 +558,10 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
     if n_ccd == 0 {
         return Ok(());
     }
-    let cpu = match cpu_avatar_id(pool).await? {
-        Some(a) => a,
-        None => {
-            let pid: Option<i64> =
-                sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id LIMIT 1").bind(ROLE_CPU).fetch_optional(pool).await?;
-            if pid.is_none() {
-                // Player.create then Avatar.regist("CPU", pid, [], []), which fails on the empty card list.
-                let (st_c, st_u) = crate::time::save_stamps();
-                sqlx::query("INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)")
-                    .bind(ROLE_CPU)
-                    .bind(&st_c)
-                    .bind(&st_u)
-                    .execute(pool)
-                    .await?;
-            }
-            anyhow::bail!("undefined method `charactor_id' for nil:NilClass (no CPU avatar)");
-        }
-    };
+    // `get_cpu_player.current_avatar.id`: creating the CPU player raises (Avatar.regist with no
+    // cards); a CPU player without an avatar gives an unsaved Avatar.new, whose id is nil
+    // (`avatar_id IS NULL`).
+    let cpu = cpu_avatar_id(pool).await?;
     let ccds: Vec<(i64, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT id, chara_card_id, weapon_card_id, equip_card_id, event_card_id FROM cpu_card_datas ORDER BY id",
     )
@@ -581,7 +572,7 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             v.clone().ok_or_else(|| anyhow::anyhow!("undefined method `split' for nil:NilClass"))
         };
         let name = format!("Monster: {id}");
-        let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? AND name = ? ORDER BY id")
+        let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id IS ? AND name = ? ORDER BY id")
             .bind(cpu)
             .bind(&name)
             .fetch_all(pool)

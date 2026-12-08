@@ -300,7 +300,9 @@ impl QuestServer {
                 duel_load::ai_init(pool).await?;
                 let Some(enemy) = enemy else { anyhow::bail!("no implicit conversion from nil to integer") };
                 if enemy != 0 {
-                    let cost = match av.deck_at(n(av.row.current_deck)).await? {
+                    // `chara_card_decks[nil]` raises.
+                    let cd = av.row.current_deck.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?;
+                    let cost = match av.deck_at(cd).await? {
                         Some((d, _)) => Some(crate::db::avatar::deck_current_cost(pool, av.id(), d).await?),
                         None => None,
                     };

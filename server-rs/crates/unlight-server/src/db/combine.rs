@@ -999,6 +999,11 @@ impl Case {
     /// `get_result_combined_param`.
     fn result(&self, random: &mut CombineRandom) -> anyhow::Result<Vec<(String, i64)>> {
         let mut ret: Vec<(String, i64)> = Vec::new();
+        // `if self.mod_type > 0`: nil raises, a negative type changes nothing.
+        let Some(mod_type) = self.mod_type else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        if mod_type > 0 && self.mod_args.is_none() {
+            anyhow::bail!("undefined method `split' for nil:NilClass");
+        }
         let a = self.mod_args();
         let bad = || anyhow::anyhow!("combine case {}: wrong mod_args", self.id);
         let sym = |i: usize| match a.get(i) {
@@ -1023,8 +1028,8 @@ impl Case {
             }
             Ok(r)
         };
-        match n(self.mod_type) {
-            0 => {}
+        match mod_type {
+            ..=0 => {}
             1 => ret.push((sym(0)?, int(1)?)),
             2 => {
                 let (t, min, max) = (sym(0)?, int(1)?, int(2)?);
@@ -1056,7 +1061,8 @@ impl Case {
             }
             m => anyhow::bail!("undefined mod type {m}"),
         }
-        if n(self.combined_w_id) > 0 {
+        let Some(cw) = self.combined_w_id else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        if cw > 0 {
             set_key(&mut ret, "new_weapon_id", n(self.combined_w_id));
         }
         Ok(ret)

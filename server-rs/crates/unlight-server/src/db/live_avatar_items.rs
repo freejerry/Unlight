@@ -1050,7 +1050,7 @@ async fn exchange_requirements(
         None => down.push((k, v)),
     };
     let nil = || anyhow::anyhow!("undefined method for nil:NilClass");
-    if n(kind) == CC_KIND_COIN {
+    if kind == Some(CC_KIND_COIN) {
         match cc_id {
             COIN_IRON_ID..=COIN_SILVER_ID => set(c_id, EX_COIN_RATE),
             COIN_GOLD_ID => set(c_id, EX_COIN_GOLD_RATE),
@@ -1068,7 +1068,8 @@ async fn exchange_requirements(
         }
     } else if cc_id == EX_TIPS_CARD_ID && {
         let c = cc2.ok_or_else(nil)?;
-        n(c.0) == CC_KIND_CHARA && n(c.1) > 5
+        // `cc2.kind == CC_KIND_CHARA && cc2.rarity > 5` (a nil rarity raises).
+        c.0 == Some(CC_KIND_CHARA) && c.1.ok_or_else(|| anyhow::anyhow!("undefined method `>' for nil:NilClass"))? > 5
     } {
         set(c_id, EX_TIPS_RATE);
     } else {

@@ -268,7 +268,9 @@ async fn duel_deck_id(pool: &SqlitePool, av: &mut LiveAvatar) -> anyhow::Result<
     av.refresh().await?;
     let decks: Vec<i64> =
         sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(av.id()).fetch_all(pool).await?;
-    Ok(ruby_index(decks.len(), n(av.row.current_deck)).map(|i| decks[i]))
+    // `chara_card_decks[nil]` raises.
+    let cd = av.row.current_deck.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?;
+    Ok(ruby_index(decks.len(), cd).map(|i| decks[i]))
 }
 
 /// `mask_cards_id`: the first card's id, then zeros.
@@ -573,14 +575,22 @@ impl GameServer {
         let avatars = d.avatars;
         let get_bp = d.get_bp;
         let point = |st: &State, i: usize| {
-            avatars[i].and_then(|c| st.sides.get(&c)).and_then(|s| s.avatar.as_ref()).map_or(0, |a| n(a.row.point))
+            avatars[i].and_then(|c| st.sides.get(&c)).and_then(|s| s.avatar.as_ref()).map_or(Some(0), |a| a.row.point)
         };
         let (wp, lp) = if t0 == t1 {
-            (0, 0)
+            (Some(0), Some(0))
         } else if t0 > t1 {
             (point(st, 0), point(st, 1))
         } else {
             (point(st, 1), point(st, 0))
+        };
+        // `set_result` starts with `win_bp > 0 && lose_bp > 0`: a nil point raises there.
+        let nil_gt = || anyhow::anyhow!("undefined method `>' for nil:NilClass");
+        let wp = wp.ok_or_else(nil_gt)?;
+        let lp = match lp {
+            Some(l) => l,
+            None if wp > 0 => return Err(nil_gt()),
+            None => 0,
         };
         for (i, a) in avatars.iter().enumerate() {
             let Some(c) = *a else { continue };
@@ -637,7 +647,7 @@ impl GameServer {
                 .and_then(|o| st.sides.get(&o))
                 .filter(|o| o.player.is_some())
                 .and_then(|o| o.avatar.as_ref())
-                .map(|a| n(a.row.level));
+                .map(|a| a.row.level);
             let r = self.finish_reward(st, id, c, &res, base_exp, exp_bonus, rule, get_bp, ml.as_ref(), opp_level).await;
             flush(st, c);
             r?;
@@ -719,7 +729,7 @@ impl GameServer {
         rule: i64,
         get_bp: Option<i64>,
         ml: Option<&MatchLog>,
-        opp_level: Option<i64>,
+        opp_level: Option<Option<i64>>,
     ) -> anyhow::Result<()> {
         let pool = &self.pool;
         let State { sides, duels, .. } = st;
@@ -771,16 +781,17 @@ impl GameServer {
         if cpu != Some(0) {
             av.set_special_result(res.result).await?;
         }
-        let prev_level = n(av.row.level);
+        let prev_level = av.row.level;
         av.set_exp(tmp_exp).await?;
         let Some(bp) = get_bp else { anyhow::bail!("nil can't be coerced into Float") };
         av.set_duel_deck_exp(tmp_exp, bp).await?;
         av.set_gems_f(tmp_gems).await?;
-        if cpu == Some(PLAYER_MATCH) && opp_level.is_some_and(|l| l <= LOW_AVATAR_DUEL_RECORD_LV) {
+        let nil_le = || anyhow::anyhow!("undefined method `<=' for nil:NilClass");
+        if cpu == Some(PLAYER_MATCH) && opp_level.map(|l| l.ok_or_else(nil_le)).transpose()?.is_some_and(|l| l <= LOW_AVATAR_DUEL_RECORD_LV) {
             av.ach_live().achievement_check(Some(EVENT_DUEL_04.to_vec()), None, 0, true, false).await?;
         }
         let level = n(av.row.level);
-        if prev_level <= LOW_AVATAR_DUEL_RECORD_LV {
+        if prev_level.ok_or_else(nil_le)? <= LOW_AVATAR_DUEL_RECORD_LV {
             if cpu == Some(PLAYER_MATCH) {
                 av.ach_live().achievement_check(Some(EVENT_DUEL_05.to_vec()), None, 0, true, level > LOW_AVATAR_DUEL_RECORD_LV).await?;
             } else if level > LOW_AVATAR_DUEL_RECORD_LV {

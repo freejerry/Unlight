@@ -206,25 +206,27 @@ impl OrderHash {
 #[derive(Debug, Clone)]
 struct ChannelRow {
     id: i64,
-    rule: i64,
+    rule: Option<i64>,
     max: i64,
     state: i64,
-    count: i64,
+    count: Option<i64>,
     order: i64,
-    watch_mode: i64,
-    cpu_matching_type: i64,
+    watch_mode: Option<i64>,
+    cpu_matching_type: Option<i64>,
     cpu_matching_condition: String,
     server_type: Option<i64>,
 }
 
 impl ChannelRow {
     fn is_radder(&self) -> bool {
-        matches!(self.rule, CRULE_HIGH | CRULE_RADDER | CRULE_COST_A | CRULE_COST_B)
+        matches!(self.rule, Some(CRULE_HIGH | CRULE_RADDER | CRULE_COST_A | CRULE_COST_B))
     }
 
     fn congestion_rate(&self) -> anyhow::Result<i64> {
+        // `count / max`: a nil count raises before the division.
+        let count = self.count.ok_or_else(|| anyhow::anyhow!("undefined method `/' for nil:NilClass"))?;
         anyhow::ensure!(self.max != 0, "divided by 0");
-        Ok(self.count.div_euclid(self.max) * 100)
+        Ok(count.div_euclid(self.max) * 100)
     }
 }
 
@@ -322,7 +324,11 @@ async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<Avata
 /// `chara_card_decks[current_deck]` of a freshly read avatar.
 async fn duel_deck_id(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<i64>> {
     let cd: Option<Option<i64>> = sqlx::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
-    let cd = cd.flatten().unwrap_or(0);
+    // `chara_card_decks[nil]` raises.
+    let cd = match cd {
+        Some(c) => c.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?,
+        None => 0,
+    };
     let decks: Vec<i64> =
         sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(aid).fetch_all(pool).await?;
     Ok(ruby_index(decks.len(), cd).map(|i| decks[i]))
@@ -490,13 +496,13 @@ impl MatchServer {
             .await?;
         Ok(r.map(|(id, rule, max, state, count, order, watch_mode, cmt, cmc, st)| ChannelRow {
             id,
-            rule: rule.unwrap_or(0),
+            rule,
             max: max.unwrap_or(0),
             state: state.unwrap_or(0),
-            count: count.unwrap_or(0),
+            count,
             order: order.unwrap_or(0),
-            watch_mode: watch_mode.unwrap_or(0),
-            cpu_matching_type: cmt.unwrap_or(0),
+            watch_mode,
+            cpu_matching_type: cmt,
             cpu_matching_condition: cmc.unwrap_or_default(),
             server_type: st,
         }))
@@ -524,7 +530,7 @@ impl MatchServer {
             st.channel = Some(ch.clone());
             // before_channel
             let cs: Vec<(i64,)> =
-                sqlx::query_as("SELECT id FROM channels WHERE rule = ? AND server_type IS ? ORDER BY \"order\"")
+                sqlx::query_as("SELECT id FROM channels WHERE rule IS ? AND server_type IS ? ORDER BY \"order\"")
                     .bind(ch.rule)
                     .bind(ch.server_type)
                     .fetch_all(&self.pool)
@@ -536,7 +542,7 @@ impl MatchServer {
                 }
             }
             if let Some(b) = b {
-                if ch.rule != 0 {
+                if ch.rule != Some(0) {
                     let Some(b) = self.load_channel(b).await? else { anyhow::bail!("Record not found") };
                     if ch.state == DSS_DOWN {
                         if b.congestion_rate()? > 90 {
@@ -553,8 +559,8 @@ impl MatchServer {
         // update_login_count: `@@server_channel.update_count`.
         let n = st.player_list.len() as i64;
         let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `update_count' for nil:NilClass") };
-        ch.count = n;
-        let (id, c) = (ch.id, ch.count);
+        ch.count = Some(n);
+        let (id, c) = (ch.id, n);
         self.save_channel(id, "count", c).await?;
         Ok(())
     }
@@ -1212,7 +1218,7 @@ impl MatchServer {
 
     async fn radder_match_update_in(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
         let ch = Self::channel(st)?;
-        if ch.cpu_matching_type == 0 {
+        if ch.cpu_matching_type == Some(0) {
             if st.waiting.len() < 2 {
                 return Ok(());
             }
@@ -1264,7 +1270,7 @@ impl MatchServer {
                         }
                     }
                 }
-                if ch.is_radder() && ch.cpu_matching_type != 0 && tmp[i].1.time_limit < time::now() {
+                if ch.is_radder() && ch.cpu_matching_type != Some(0) && tmp[i].1.time_limit < time::now() {
                     if let Some(w) = Self::waiting_mut(st, k) {
                         if w.started == Started::No {
                             w.started = Started::With(AI_PLAYER_ID);
@@ -1324,7 +1330,7 @@ impl MatchServer {
             if v.started == Started::With(AI_PLAYER_ID) {
                 let room = self.get_cpu_room(&ch, k).await?;
                 let (level, name, rule, cpu) = room;
-                let id = self.create_room(st, AI_PLAYER_ID, format!("R{level} {name}").as_bytes(), Some(0), rule, 0, 0, cpu).await?;
+                let id = self.create_room(st, AI_PLAYER_ID, format!("R{} {name}", level.map_or(String::new(), |l| l.to_string())).as_bytes(), Some(0), rule, 0, 0, cpu).await?;
                 st.cpu_match = Some(id.clone());
                 if st.conns.contains_key(&k) {
                     success = self.cpu_quickmatch_join(st, out, k, &id).await?;
@@ -1356,11 +1362,11 @@ impl MatchServer {
     }
 
     /// `get_cpu_room(0, 99, Player[k])`: (level, name, rule, cpu_card_data_id).
-    async fn get_cpu_room(&self, ch: &ChannelRow, pid: i64) -> anyhow::Result<(i64, String, i64, i64)> {
+    async fn get_cpu_room(&self, ch: &ChannelRow, pid: i64) -> anyhow::Result<(Option<i64>, String, i64, i64)> {
         type Row = (Option<i64>, Option<String>, Option<i64>, Option<i64>);
-        let pick = |r: Option<Row>| -> anyhow::Result<(i64, String, i64, i64)> {
+        let pick = |r: Option<Row>| -> anyhow::Result<(Option<i64>, String, i64, i64)> {
             let Some((level, name, rule, cpu)) = r else { anyhow::bail!("undefined method `level' for nil:NilClass") };
-            Ok((level.unwrap_or(0), name.unwrap_or_default(), rule.unwrap_or(0), cpu.unwrap_or(0)))
+            Ok((level, name.unwrap_or_default(), rule.unwrap_or(0), cpu.unwrap_or(0)))
         };
         // `CpuRoomData[id]`
         let by_id = |id: i64| {
@@ -1371,7 +1377,7 @@ impl MatchServer {
                 &["level", "name", "rule", "cpu_card_data_no"],
             )
         };
-        if ch.cpu_matching_type == CPU_MATCHING_TYPE_COST {
+        if ch.cpu_matching_type == Some(CPU_MATCHING_TYPE_COST) {
             let aid = self.conn_avatar(pid).await?;
             // `Player[k]` is a new object: its current avatar and decks are read now.
             let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
@@ -1436,7 +1442,7 @@ impl MatchServer {
                 av_refresh: None,
             },
         );
-        if ch.rule == CRULE_EVENT && player.role != Some(ROLE_ADMIN) {
+        if ch.rule == Some(CRULE_EVENT) && player.role != Some(ROLE_ADMIN) {
             drop(st);
             Box::pin(self.leave(conn, ctx)).await?;
             return Ok(());

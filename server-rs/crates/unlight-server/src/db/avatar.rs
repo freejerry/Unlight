@@ -1026,7 +1026,8 @@ impl AvatarState {
                 Some(id) => {
                     let r: Option<(crate::db::RawText,)> =
                         sqlx::query_as("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
-                    r.and_then(|r| r.0 .0)
+                    // `defined?(Avatar[id].name)` holds for a row: a nil name joins as "".
+                    r.map(|r| r.0 .0.unwrap_or_default())
                 }
             };
             ba_names.push(name.unwrap_or_else(|| QUEST_PRESENT_AVATAR_NAME_NIL.to_string()));
@@ -1089,12 +1090,13 @@ impl AvatarState {
             slot_combine_data: join(slots.iter().filter(|(_, s)| s.combined()).map(|(_, s)| {
                 format!(
                     "{}|{}|{}|{}|{}|{}",
-                    s.level.unwrap_or(0),
-                    s.exp.unwrap_or(0),
+                    // `set.join("|")`: nil is "".
+                    s.level.map_or(String::new(), |v| v.to_string()),
+                    s.exp.map_or(String::new(), |v| v.to_string()),
                     s.combine_param1_upper(),
                     s.combine_param1_lower(),
-                    s.combine_param2.unwrap_or(0),
-                    s.combine_param3.unwrap_or(0)
+                    s.combine_param2.map_or(String::new(), |v| v.to_string()),
+                    s.combine_param3.map_or(String::new(), |v| v.to_string())
                 )
             })),
             slot_deck_index: join(slots.iter().map(|(i, _)| *i)),

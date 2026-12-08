@@ -93,9 +93,9 @@ impl MatchLog {
         uid: &str,
         cpu_card_data_id: i64,
         server_type: Option<i64>,
-        watch_mode: i64,
+        watch_mode: Option<i64>,
         get_bp: i64,
-        channel_rule: i64,
+        channel_rule: Option<i64>,
     ) -> anyhow::Result<i64> {
         let (st_c, st_u) = crate::time::save_stamps();
         let id = sqlx::query(

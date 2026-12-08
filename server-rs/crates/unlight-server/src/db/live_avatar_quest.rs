@@ -249,6 +249,8 @@ pub struct Quest {
     /// `land_set` as the columns hold it (nil included).
     pub land_ids: [Option<i64>; 15],
     pub nexts: [i64; 15],
+    /// `next_set` as the columns hold it (nil included).
+    pub next_ids: [Option<i64>; 15],
     pub story_no: i64,
 }
 
@@ -264,10 +266,12 @@ impl Quest {
         let mut lands = [0; 15];
         let mut land_ids = [None; 15];
         let mut nexts = [0; 15];
+        let mut next_ids = [None; 15];
         for (i, c) in CELLS.iter().enumerate() {
             land_ids[i] = g(&format!("quest_land_id_{c}"))?;
             lands[i] = n(land_ids[i]);
-            nexts[i] = n(g(&format!("next_{c}"))?);
+            next_ids[i] = g(&format!("next_{c}"))?;
+            nexts[i] = n(next_ids[i]);
         }
         Ok(Some(Self {
             id,
@@ -279,6 +283,7 @@ impl Quest {
             lands,
             land_ids,
             nexts,
+            next_ids,
             story_no: n(g("story_no")?),
         }))
     }
@@ -338,7 +343,7 @@ impl Quest {
 
     /// `get_end_position_set`.
     fn end_positions(&self) -> Vec<i64> {
-        (0..15).filter(|&i| self.lands[i] != 0 && self.nexts[i] == 0).map(|i| i as i64).collect()
+        (0..15).filter(|&i| self.land_ids[i] != Some(0) && self.next_ids[i] == Some(0)).map(|i| i as i64).collect()
     }
 
     /// `check_road_exist?(dept, dest)`.
