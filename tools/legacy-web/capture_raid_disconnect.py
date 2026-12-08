@@ -35,9 +35,10 @@ def main():
     parser.add_argument("--profounds", default="1,1,1,1:0")
     parser.add_argument("--port-to-drop", type=int, default=12100)
     parser.add_argument("--watch", type=float, default=20)
-    parser.add_argument("--scene", choices=("raid", "lobby"), default="raid",
+    parser.add_argument("--scene", choices=("raid", "lobby", "match"), default="raid",
                         help="lobby: drop the connection on the Lobby instead (12001 Auth, 12002 Lobby, 12003 Data, "
-                             "12004 Chat, 12020 GlobalChat)")
+                             "12020 GlobalChat); match: in the room list of channel 1 (12016 Match, 12004 Game, "
+                             "12010 Chat, 12080 Watch)")
     parser.add_argument("--then-click", action="append", default=[],
                         help="X,Y stage clicks after the watch (Flash), or a CSS selector (new client)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -76,6 +77,9 @@ def main():
             cf.at(page, 380, 540, 3000)  # news OK
             if args.scene == "raid":
                 cf.at(page, 400, 395, 12000)  # Raid
+            elif args.scene == "match":
+                cf.at(page, 272, 250, 20000)  # DUEL
+                cf.at(page, 95, 78, 15000)  # first channel
             shoot = lambda path: page.screenshot(path=path, clip={"x": cf.STAGE_X, "y": cf.STAGE_Y, "width": 780, "height": 680})
         else:
             page.add_init_script(KEEP_SOCKETS)
@@ -86,6 +90,8 @@ def main():
             if args.scene == "raid":
                 capture_raid.open_raid_entry(page)
                 expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+            elif args.scene == "match":
+                cm.open_match({"drop": page}, args.out)
             page.wait_for_timeout(3000)
             shoot = lambda path: stage.screenshot(path=path)
         shoot(str(args.out / "00-ready.png"))

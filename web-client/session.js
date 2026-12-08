@@ -600,7 +600,8 @@ class SessionSocket {
   #cleanPeerClose = false;
   #expireCommand = null;
   #expireReason = null;
-  #dropOnClose = false;
+  #dropOnClose = null;
+  #onDrop = null;
   #dropped = false;
   #onStartupFailure;
   #onPushedReply;
@@ -620,7 +621,7 @@ class SessionSocket {
     this.closed = new Promise((resolve) => { this.#resolveClose = resolve; });
     this.#socket.onopen = () => this.#resolveOpen(true);
     this.#socket.onmessage = ({ data }) => this.#receive(data);
-    this.#socket.onerror = () => { if (!this.#dropOnClose) this.#fail(new SessionError('network')); };
+    this.#socket.onerror = () => { if (!this.#dropOnClose?.()) this.#fail(new SessionError('network')); };
     this.#socket.onclose = (event) => this.#finishClose(event);
   }
 
@@ -647,8 +648,9 @@ class SessionSocket {
    * unanswered. A socket marked here does the same once its peer goes: it never reports `closed`, sends nothing
    * and leaves every later request pending until the session closes it.
    */
-  keepOnDrop() {
-    this.#dropOnClose = true;
+  keepOnDrop(when = () => true, onDrop = null) {
+    this.#dropOnClose = when;
+    this.#onDrop = onDrop;
   }
 
   get dropped() {
@@ -788,8 +790,9 @@ class SessionSocket {
   }
 
   #finishClose(event) {
-    if (this.#dropOnClose && !this.#reason) {
+    if (this.#dropOnClose?.() && !this.#reason) {
       this.#dropped = true;
+      queueMicrotask(() => this.#onDrop?.());
       this.#socket.onopen = this.#socket.onmessage = this.#socket.onerror = this.#socket.onclose = null;
       this.#key?.fill(0);
       this.#key = null;
@@ -7673,9 +7676,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.assertOpen();
         socket.finishStartup();
       }
+      // MatchCtrl, DuelCtrl and WatchCtrl only mark a lost connection (no reconnect, no message) unless a duel or a
+      // watched duel is running on it; ChatCtrl keeps BaseCtrl's alert. A kept socket sends nothing and its requests
+      // stay pending, as on Flash's closed socket.
+      let resolveChatLost;
+      entry.chatLost = new Promise((resolve) => { resolveChatLost = resolve; });
+      for (const { service, socket } of entry.peers) {
+        const when = service === 'game' ? () => !entry.matchDuel
+          : service === 'watch' ? () => !entry.watch : () => true;
+        socket.keepOnDrop(() => !entry.closing && when(), service === 'chat' ? () => resolveChatLost() : null);
+      }
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
-      return Object.freeze({ channel, rooms, chat, closed,
+      return Object.freeze({ channel, rooms, chat, closed, chatLost: entry.chatLost,
         get duel() { return entry.round.duel; },
         get gameOpening() { return entry.round.gameOpening; },
         readRooms: () => entry.rooms,

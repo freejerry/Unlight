@@ -572,6 +572,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
           void leave({ focus: button, message: '頻道連線已中斷。' });
         }
       });
+      // ChatCtrl has no disconnect handler of its own: BaseCtrl shows serverName + _TRANS_MSG_CUTSV under "Error".
+      void opened.chatLost?.then(() => {
+        if (receipt === opened && !lifetime.aborted) warn('Error', '聊天：無法跟服務器通信。');
+      });
       watchDuel(opened, connectionSignal, button);
     } catch {
       if (!connectionSignal.aborted) void leave({ focus: button, message: '無法進入頻道。' });
