@@ -168,10 +168,12 @@ impl ChatServer {
     }
 
     /// `"#{@avatar_name}:#{msg}"`.
+    /// The client's msg bytes go out unchanged (`Writer::string` decodes the
+    /// sent text, so they are encoded here first).
     fn line(name: &[u8], msg: &[u8]) -> Vec<u8> {
         let mut s = name.to_vec();
         s.push(b':');
-        s.extend_from_slice(msg);
+        s.extend_from_slice(unlight_protocol::rawstr::encode(msg).as_bytes());
         s
     }
 

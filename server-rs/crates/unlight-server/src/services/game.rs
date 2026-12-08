@@ -697,7 +697,7 @@ impl GameServer {
         if is_free {
             let deck = av.duel_deck().await?;
             let cost = crate::db::avatar::deck_current_chara_cost(pool, av.id(), deck.id).await?;
-            av.ach.achievement_check(Some(EVENT_CHARA_VOTE_RECORD_IDS.to_vec()), None, cost, true, false).await?;
+            av.ach_live().achievement_check(Some(EVENT_CHARA_VOTE_RECORD_IDS.to_vec()), None, cost, true, false).await?;
         }
         // set_reward(@reward, duel.is_get_bp, @match_log.channel_set_rule)
         let Some(ml) = ml else { anyhow::bail!("undefined method `channel_set_rule' for nil:NilClass") };
@@ -713,12 +713,12 @@ impl GameServer {
         av.set_duel_deck_exp(tmp_exp, bp).await?;
         av.set_gems_f(tmp_gems).await?;
         if cpu == Some(PLAYER_MATCH) && opp_level.is_some_and(|l| l <= LOW_AVATAR_DUEL_RECORD_LV) {
-            av.ach.achievement_check(Some(EVENT_DUEL_04.to_vec()), None, 0, true, false).await?;
+            av.ach_live().achievement_check(Some(EVENT_DUEL_04.to_vec()), None, 0, true, false).await?;
         }
         let level = n(av.row.level);
         if prev_level <= LOW_AVATAR_DUEL_RECORD_LV {
             if cpu == Some(PLAYER_MATCH) {
-                av.ach.achievement_check(Some(EVENT_DUEL_05.to_vec()), None, 0, true, level > LOW_AVATAR_DUEL_RECORD_LV).await?;
+                av.ach_live().achievement_check(Some(EVENT_DUEL_05.to_vec()), None, 0, true, level > LOW_AVATAR_DUEL_RECORD_LV).await?;
             } else if level > LOW_AVATAR_DUEL_RECORD_LV {
                 av.failed_achievement(&EVENT_DUEL_05).await?;
             }
@@ -732,9 +732,9 @@ impl GameServer {
             anyhow::bail!("undefined method `size' for nil:NilClass")
         };
         if !list.is_empty() && cpu == Some(PLAYER_MATCH) {
-            av.ach.achievement_check(Some(list), None, 0, true, false).await?;
+            av.ach_live().achievement_check(Some(list), None, 0, true, false).await?;
         }
-        av.ach.achievement_check(Some(RECORD_OTHER_AVATAR_DUEL_IDS.to_vec()), None, 0, true, false).await?;
+        av.ach_live().achievement_check(Some(RECORD_OTHER_AVATAR_DUEL_IDS.to_vec()), None, 0, true, false).await?;
         w.reward_send_result(no, tmp_gems, tmp_exp);
         side.slot_listeners += 1;
         Ok(())
@@ -799,8 +799,7 @@ impl GameServer {
             st.logs.get_mut(&ml_id).unwrap().ml.warn_same_ip(pool).await?;
             tracing::info!("<UID:{suid}>GameServer: [warn] same IP");
         }
-        // A nil rule equals neither rule (no duel); a nil stage fails in MultiDuel.new
-        // (`STAGE_DECK[nil]`) after its arguments were read.
+        // A nil rule equals neither rule (no duel).
         let rule = ml.match_rule.unwrap_or(i64::MIN);
         let stage_nil = ml.match_stage.is_none();
         let stage = n(ml.match_stage);
@@ -815,16 +814,14 @@ impl GameServer {
                 let (opp_deck, opp_name) = side_deck(pool, st, opp).await?;
                 let pl = duel_load::load_deck(pool, &m, my_deck, AiType::None).await?;
                 let foe = duel_load::load_deck(pool, &m, opp_deck, AiType::None).await?;
-                if stage_nil {
-                    anyhow::bail!("no implicit conversion from nil to integer");
-                }
                 let p = DuelParams {
                     names: [my_name.clone(), opp_name.clone()],
                     decks: [pl, foe],
                     rule,
                     is_get_bp: ml.get_bp == Some(1),
                     ai: AiType::None,
-                    stage: stage as usize,
+                    // A nil stage: the fillers and entrants are made, then `STAGE_DECK[nil]` raises.
+                    stage: if stage_nil { usize::MAX } else { stage as usize },
                     hp_sets: [[0; 3], [0; 3]],
                     bonus_level: 0,
                     wild_items_id: 0,
@@ -869,6 +866,7 @@ impl GameServer {
             } else {
                 // A CPU match: the AI plays side 0.
                 // `AI.chara_card_deck(nil)`: `@@CPU_DECK[nil]` raises.
+                duel_load::ai_init(pool).await?;
                 let Some(cpu) = ml.cpu_card_data_id else { anyhow::bail!("no implicit conversion from nil to integer") };
                 let Some(cpu_deck) = duel_load::cpu_deck_id(pool, cpu, None).await? else {
                     anyhow::bail!("undefined method `cards' for nil:NilClass")
@@ -879,16 +877,14 @@ impl GameServer {
                 let opp_name = av.row.name.clone().unwrap_or_default();
                 let pl = duel_load::load_deck(pool, &m, cpu_deck, AiType::DuelAi).await?;
                 let foe = duel_load::load_deck(pool, &m, opp_deck, AiType::DuelAi).await?;
-                if stage_nil {
-                    anyhow::bail!("no implicit conversion from nil to integer");
-                }
                 let p = DuelParams {
                     names: ["Unlight::AI".into(), opp_name],
                     decks: [pl, foe],
                     rule,
                     is_get_bp: false,
                     ai: AiType::DuelAi,
-                    stage: stage as usize,
+                    // A nil stage: the fillers and entrants are made, then `STAGE_DECK[nil]` raises.
+                    stage: if stage_nil { usize::MAX } else { stage as usize },
                     hp_sets: [[0; 3], [0; 3]],
                     bonus_level: 0,
                     wild_items_id: cpu,
@@ -979,6 +975,7 @@ impl GameServer {
     ) -> anyhow::Result<()> {
         let w = &mut st.duels.get_mut(&duel).unwrap().w;
         let (did, content) = crate::db::dialogue::duel_start_dialogue(&self.pool, w, pl, foe).await?;
+        let content = content.ok_or_else(|| anyhow::anyhow!("undefined method `force_encoding' for nil:NilClass"))?;
         send_to(st, c, send::sc_determine_session(id, name, pl, foe, content, did as u32));
         send_to(st, c, send::sc_message_str_data(format!("{DUEL_MSGDLG_START}:{name}")));
         Ok(())

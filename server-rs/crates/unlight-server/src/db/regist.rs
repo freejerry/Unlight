@@ -288,31 +288,31 @@ pub async fn rookie_present(av: &mut LiveAvatar, cards: &[i64]) -> anyhow::Resul
         let num = pre["num"].as_i64().unwrap_or(0);
         let mut set_id = String::from("0");
         if t == gem {
-            av.ach.set_gems(num).await?;
+            av.ach_live().set_gems(num).await?;
         } else if t == item {
             let id = pre["id"].as_i64().unwrap_or(0);
             for _ in 0..num {
-                av.ach.get_item(id).await?;
+                av.ach_live().get_item(id).await?;
             }
             set_id = id.to_string();
         } else if t == chara {
             let id = pre["id"][first.to_string()].as_i64();
             for _ in 0..num {
                 if let Some(id) = id {
-                    av.ach.get_chara_card(id).await?;
+                    av.ach_live().get_chara_card(id).await?;
                 }
             }
             set_id = id.map(|i| i.to_string()).unwrap_or_default();
         } else if t == part {
             let id = pre["id"].as_i64().unwrap_or(0);
             for _ in 0..num {
-                av.ach.get_part(id, false).await?;
+                av.ach_live().get_part(id, false).await?;
             }
             set_id = id.to_string();
         }
         set.push(format!("{t}_{set_id}_{num}"));
     }
-    av.ach.write_notice(int("NOTICE_TYPE_ROOKIE_START"), &set.join(",")).await?;
+    av.ach_live().write_notice(int("NOTICE_TYPE_ROOKIE_START"), &set.join(",")).await?;
     av.ach.no_event = false;
     av.sync().await?;
     Ok(())

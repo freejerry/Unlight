@@ -129,6 +129,11 @@ pub(crate) fn n(v: Option<i64>) -> i64 {
     v.unwrap_or(0)
 }
 
+/// A column the original calls `m` on (`nil.m` raises NoMethodError).
+pub(crate) fn nm(v: Option<i64>, m: &str) -> anyhow::Result<i64> {
+    v.ok_or_else(|| anyhow::anyhow!("undefined method `{m}' for nil:NilClass"))
+}
+
 /// A nil column reaching `pack('N')` in a send method raises.
 pub(crate) fn pk(v: Option<i64>) -> anyhow::Result<i64> {
     v.ok_or_else(|| anyhow::anyhow!("no implicit conversion of nil into Integer"))
@@ -265,9 +270,15 @@ impl LiveAvatar {
         self.quest_treasure_cost = None;
         self.notice = None;
         self.prf_invs = None;
-        self.ach.reset();
+        self.ach_live().reset();
         self.ach.refreshed = false;
         self.ach.pending_row = None;
+    }
+
+    /// The achievement engine, reading this avatar object's current columns.
+    pub fn ach_live(&mut self) -> &mut Achievements {
+        self.ach.mem_row = Some(Box::new(self.row.clone()));
+        &mut self.ach
     }
 
     /// Pick up a refresh the achievement engine did on the shared avatar.
@@ -768,7 +779,7 @@ impl LiveAvatar {
                     self.set_sale_limit(t, kind).await?;
                 }
                 NOTICE_TYPE_INVITE_SUCC => {
-                    let lists = self.ach.info_set().await?;
+                    let lists = self.ach_live().info_set().await?;
                     self.sync().await?;
                     self.push(AchEvent::Update(crate::db::achievement::InfoLists::from_strings(lists)));
                 }
@@ -1077,7 +1088,9 @@ impl LiveAvatar {
         if ret == 0 {
             Ok(None)
         } else {
-            Ok(Some((ret, SlotFail { inv_id: a.0, deck_index: 0, deck_position: n(a.2), card_position: n(a.3) })))
+            // The controller packs both positions into the failure ('c'): nil raises there.
+            let (Some(dp), Some(cp)) = (a.2, a.3) else { anyhow::bail!("no implicit conversion of nil into Integer") };
+            Ok(Some((ret, SlotFail { inv_id: a.0, deck_index: 0, deck_position: dp, card_position: cp })))
         }
     }
 

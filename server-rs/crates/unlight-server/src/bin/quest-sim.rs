@@ -217,6 +217,7 @@ impl Sim {
                         Value::Int(i) => J::from(*i as i32 as i64),
                         Value::Char(i) => J::from(*i as i64),
                         Value::Boolean(b) => J::from(*b),
+                        Value::Nil => J::Null,
                     })
                     .collect();
                 // `"keep": [names]` limits the replies in the result (searches only need a few).

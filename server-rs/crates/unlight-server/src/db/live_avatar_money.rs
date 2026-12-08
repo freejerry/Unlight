@@ -358,18 +358,18 @@ impl LiveAvatar {
             let id = rmi.item_id;
             for _ in 0..rmi.num {
                 match rmi.kind {
-                    RMI_TYPE_ITEM => self.ach.get_item(id).await?,
+                    RMI_TYPE_ITEM => self.ach_live().get_item(id).await?,
                     RMI_TYPE_PARTS => {
-                        self.ach.get_part(id, true).await?;
+                        self.ach_live().get_part(id, true).await?;
                     }
                     RMI_TYPE_EVENT_CARD => {
-                        self.ach.get_slot_card(Some(SCT_EVENT), id, true).await?;
+                        self.ach_live().get_slot_card(Some(SCT_EVENT), id, true).await?;
                     }
                     RMI_TYPE_WEAPON_CARD => {
-                        self.ach.get_slot_card(Some(SCT_WEAPON), id, true).await?;
+                        self.ach_live().get_slot_card(Some(SCT_WEAPON), id, true).await?;
                     }
                     RMI_TYPE_CHARA_CARD => {
-                        self.ach.get_chara_card(id).await?;
+                        self.ach_live().get_chara_card(id).await?;
                     }
                     _ => break,
                 }
@@ -400,9 +400,9 @@ impl LiveAvatar {
         Box::pin(async move {
             for _ in 0..rmi.num {
                 let inv = match rmi.kind {
-                    RMI_TYPE_EVENT_CARD => self.ach.get_slot_card(Some(SCT_EVENT), rmi.item_id, true).await?,
-                    RMI_TYPE_WEAPON_CARD => self.ach.get_slot_card(Some(SCT_WEAPON), rmi.item_id, true).await?,
-                    RMI_TYPE_CHARA_CARD => self.ach.get_chara_card(rmi.item_id).await?,
+                    RMI_TYPE_EVENT_CARD => self.ach_live().get_slot_card(Some(SCT_EVENT), rmi.item_id, true).await?,
+                    RMI_TYPE_WEAPON_CARD => self.ach_live().get_slot_card(Some(SCT_WEAPON), rmi.item_id, true).await?,
+                    RMI_TYPE_CHARA_CARD => self.ach_live().get_chara_card(rmi.item_id).await?,
                     _ => break,
                 };
                 list.push((rmi.kind, inv));
@@ -518,7 +518,7 @@ impl LiveAvatar {
         for item in &CLAMPS_CLICK_PRESENT {
             names.extend(present_name(&self.pool, item).await?);
             let [t, id, num, sct] = *item;
-            self.ach.get_treasures(t, id, Some(sct), num, true).await?;
+            self.ach_live().get_treasures(t, id, Some(sct), num, true).await?;
             self.present_has_received = true;
         }
         self.sync().await?;
@@ -528,7 +528,7 @@ impl LiveAvatar {
     /// The presents of `cs_infection_collabo_serial_code`.
     pub async fn infection_collabo_presents(&mut self) -> anyhow::Result<()> {
         for [t, id, num, sct] in INFECTION_COLLABO_PRESENTS {
-            self.ach.get_treasures(t, id, Some(sct), num, true).await?;
+            self.ach_live().get_treasures(t, id, Some(sct), num, true).await?;
         }
         self.sync().await
     }
@@ -557,7 +557,7 @@ impl LiveAvatar {
             let a_id = ruby_to_i(last);
             // Hash[]: a repeated key keeps its last value.
             let select_index = arg_set.iter().rev().find(|(k, _)| *k == last).map_or(255, |(_, v)| ruby_to_i(v));
-            let Some(item_set) = self.ach.selectable_array(a_id).await? else {
+            let Some(item_set) = self.ach_live().selectable_array(a_id).await? else {
                 anyhow::bail!("undefined method `get_selectable_array' for nil:NilClass")
             };
             let len = item_set.len() as i64;
@@ -567,7 +567,7 @@ impl LiveAvatar {
                     anyhow::bail!("undefined method `[]' for nil:NilClass")
                 };
                 let g = |i: usize| item.get(i).copied();
-                self.ach.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
+                self.ach_live().get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
             }
         }
         self.sync().await

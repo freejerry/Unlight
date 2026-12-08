@@ -360,7 +360,8 @@ impl Service for DataServer {
                 }
             }
             Request::CsRequestRankingList { kind, offset, count, server_type } => {
-                tracing::info!("<UID:{uid}>DataServer: [cs_request_ranking_list],{kind},{offset},{server_type},{count}");
+                let st_s = if last_nil { String::new() } else { server_type.to_string() };
+                tracing::info!("<UID:{uid}>DataServer: [cs_request_ranking_list],{kind},{offset},{st_s},{count}");
                 // A nil server_type (short packet) filters `server_type IS NULL`.
                 let st = if last_nil { ranking::st_of(None) } else { server_type as i64 };
                 let (st, from, to) = (st, offset as i64, offset as i64 + count as i64 - 1);

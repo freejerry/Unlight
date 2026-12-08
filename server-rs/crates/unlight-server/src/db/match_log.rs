@@ -50,6 +50,7 @@ fn key(uid: &str) -> String {
 pub struct MatchLog {
     pub id: i64,
     pub channel_id: Option<i64>,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub match_name: Option<String>,
     pub match_rule: Option<i64>,
     pub match_stage: Option<i64>,

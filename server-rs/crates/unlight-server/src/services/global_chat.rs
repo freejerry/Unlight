@@ -452,6 +452,8 @@ impl Service for GlobalChatServer {
 
     fn negotiation_nil(&self, conn: &mut Self::Conn) {
         conn.session.player = None;
+        // The recipient list holds this connection: its `player` is nil now too.
+        *conn.player.lock().unwrap() = None;
     }
 
     fn exit_logouts(&self, conn_id: u64) -> usize {

@@ -5,7 +5,7 @@
 use std::sync::LazyLock;
 
 use crate::db::achievement::{card_check_achievement_ids, AchEvent, CardList};
-use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::db::live_avatar::{n, nm, LiveAvatar, Val};
 use crate::rule::reward::RewardEffect;
 use crate::time;
 
@@ -26,7 +26,7 @@ impl LiveAvatar {
     /// `set_exp(i)` (refreshes first). `i` may be a Float.
     pub async fn set_exp(&mut self, i: f64) -> anyhow::Result<()> {
         self.refresh().await?;
-        let old = n(self.row.exp);
+        let old = nm(self.row.exp, "+")?;
         let exp = trunc(old as f64 + i);
         if self.row.exp != Some(exp) {
             self.row.exp = Some(exp);
@@ -40,21 +40,24 @@ impl LiveAvatar {
     /// `check_level_up`.
     fn check_level_up(&mut self) -> crate::db::live_avatar::BoxFut<'_, ()> {
         Box::pin(async move {
-            let level = n(self.row.level);
-            let need = *LEVEL_EXP_TABLE.get(level as usize).ok_or_else(|| {
-                anyhow::anyhow!("comparison of Integer with nil failed (LEVEL_EXP_TABLE[{level}])")
-            })?;
-            if n(self.row.exp) >= need {
+            // `self.exp >= LEVEL_EXP_TABLE[self.level]`: the argument is evaluated first.
+            let Some(level) = self.row.level else { anyhow::bail!("no implicit conversion from nil to integer") };
+            let need = LEVEL_EXP_TABLE.get(level as usize).copied();
+            let exp = nm(self.row.exp, ">=")?;
+            let Some(need) = need else {
+                anyhow::bail!("comparison of Integer with nil failed (LEVEL_EXP_TABLE[{level}])")
+            };
+            if exp >= need {
                 let bonus = *LEVEL_ENG_BOUNUS
                     .get(level as usize)
                     .ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer (LEVEL_ENG_BOUNUS[{level}])"))?;
                 let mut cols = Vec::new();
-                let em = n(self.row.energy_max) + bonus;
+                let em = nm(self.row.energy_max, "+")? + bonus;
                 if self.row.energy_max != Some(em) {
                     self.row.energy_max = Some(em);
                     cols.push(("energy_max", Val::I(Some(em))));
                 }
-                if n(self.row.energy) < em {
+                if nm(self.row.energy, "<")? < em {
                     self.row.energy = Some(em);
                     cols.push(("energy", Val::I(Some(em))));
                 }
@@ -72,7 +75,7 @@ impl LiveAvatar {
     /// `set_gems(i)` (refreshes first). `i` may be a Float.
     pub async fn set_gems_f(&mut self, i: f64) -> anyhow::Result<()> {
         self.refresh().await?;
-        let gems = trunc(n(self.row.gems) as f64 + i);
+        let gems = trunc(nm(self.row.gems, "+")? as f64 + i);
         if self.row.gems != Some(gems) {
             self.row.gems = Some(gems);
             self.save(&[("gems", Val::I(Some(gems)))]).await?;
@@ -153,19 +156,22 @@ impl LiveAvatar {
         let mut cols = Vec::new();
         match result {
             0 => {
-                self.row.win = Some(n(self.row.win) + 1);
+                self.row.win = Some(nm(self.row.win, "+")? + 1);
                 cols.push(("win", Val::I(self.row.win)));
-                if get && point_calc != 0 {
-                    self.row.point = Some(n(self.row.point) + point_calc);
-                    cols.push(("point", Val::I(self.row.point)));
+                if get {
+                    let p = nm(self.row.point, "+")?;
+                    if point_calc != 0 {
+                        self.row.point = Some(p + point_calc);
+                        cols.push(("point", Val::I(self.row.point)));
+                    }
                 }
             }
             1 => {
-                self.row.lose = Some(n(self.row.lose) + 1);
+                self.row.lose = Some(nm(self.row.lose, "+")? + 1);
                 cols.push(("lose", Val::I(self.row.lose)));
                 if get {
                     let old = self.row.point;
-                    let mut p = n(self.row.point) - point_calc;
+                    let mut p = nm(self.row.point, "-")? - point_calc;
                     if p < 0 {
                         p = 0;
                     }
@@ -176,7 +182,7 @@ impl LiveAvatar {
                 }
             }
             2 => {
-                self.row.draw = Some(n(self.row.draw) + 1);
+                self.row.draw = Some(nm(self.row.draw, "+")? + 1);
                 cols.push(("draw", Val::I(self.row.draw)));
             }
             _ => {}
@@ -189,9 +195,9 @@ impl LiveAvatar {
         crate::db::live_avatar_items::update_total_duel_ranking(&self.pool, self.id(), &name, n(self.row.point), st).await?;
         // EVENT_DUEL_01 = [[0,1,2],[1205]]
         if [0, 1, 2].contains(&result) {
-            self.ach.achievement_check(Some(vec![1205]), None, 0, true, false).await?;
+            self.ach_live().achievement_check(Some(vec![1205]), None, 0, true, false).await?;
         }
-        self.ach.achievement_check(Some(vec![356, 361]), None, 0, true, false).await?;
+        self.ach_live().achievement_check(Some(vec![356, 361]), None, 0, true, false).await?;
         let r = &self.row;
         let ev = AchEvent::Result([n(r.point), n(r.win), n(r.lose), n(r.draw)]);
         self.push(ev);
@@ -202,8 +208,8 @@ impl LiveAvatar {
     /// True when a free duel was used.
     pub async fn duel_energy_use(&mut self, use_ap: i64) -> anyhow::Result<bool> {
         self.refresh().await?;
-        if n(self.row.free_duel_count) > 0 {
-            let f = n(self.row.free_duel_count) - 1;
+        if nm(self.row.free_duel_count, ">")? > 0 {
+            let f = nm(self.row.free_duel_count, "-")? - 1;
             self.row.free_duel_count = Some(f);
             self.save(&[("free_duel_count", Val::I(Some(f)))]).await?;
             self.use_free_duel_count_event(false).await?;
@@ -217,7 +223,7 @@ impl LiveAvatar {
     /// `set_special_result(result)` (`EVENT_CPU_DUEL_01`).
     pub async fn set_special_result(&mut self, result: i64) -> anyhow::Result<()> {
         if result == 0 {
-            self.ach.achievement_check(Some(vec![232, 233, 234]), None, 0, true, false).await?;
+            self.ach_live().achievement_check(Some(vec![232, 233, 234]), None, 0, true, false).await?;
         }
         Ok(())
     }
@@ -225,11 +231,11 @@ impl LiveAvatar {
     /// `week_record_clear_check(check_list)`.
     pub async fn week_record_clear_check(&mut self, list: &[i64]) -> anyhow::Result<()> {
         if !list.is_empty() {
-            self.ach.achievement_check(Some(list.to_vec()), None, 0, true, false).await?;
+            self.ach_live().achievement_check(Some(list.to_vec()), None, 0, true, false).await?;
             if self.is_daily_record_clear().await? {
                 // DAILY_ACHIEVEMENT_CLEAR_IDS
                 let daily = vec![925];
-                self.ach.achievement_check(Some(daily), None, 0, true, false).await?;
+                self.ach_live().achievement_check(Some(daily), None, 0, true, false).await?;
             }
         }
         Ok(())
@@ -237,7 +243,7 @@ impl LiveAvatar {
 
     /// `failed_achievement(a_set)`.
     pub async fn failed_achievement(&mut self, set: &[i64]) -> anyhow::Result<()> {
-        self.ach.failed_achievement(set).await
+        self.ach_live().failed_achievement(set).await
     }
 
     /// Applies what a Reward queued for its avatar; returns the new
@@ -252,26 +258,26 @@ impl LiveAvatar {
                 // `AvatarItem[nil]` / `EventCard[nil]` are nil: nothing is added.
                 RewardEffect::Item(id) => {
                     if let Some(id) = id {
-                        self.ach.get_item(id).await?;
+                        self.ach_live().get_item(id).await?;
                     }
                 }
                 RewardEffect::SlotCard(kind, id) => {
                     if let Some(id) = id {
-                        self.ach.get_slot_card(Some(kind), id, true).await?;
+                        self.ach_live().get_slot_card(Some(kind), id, true).await?;
                     }
                 }
                 RewardEffect::CharaCards(cards) => {
                     for &c in &cards {
-                        inv_ids.push(self.ach.insert_card_inventory_opt(c).await?);
+                        inv_ids.push(self.ach_live().insert_card_inventory_opt(c).await?);
                     }
                     if !cards.is_empty() {
                         // A nil id matches no card condition.
                         let known: Vec<i64> = cards.iter().flatten().copied().collect();
                         let ids = card_check_achievement_ids(Some(&known));
-                        self.ach
+                        self.ach_live()
                             .achievement_check(Some(ids), Some(CardList { is_update: true, list: known }), 0, true, false)
                             .await?;
-                        self.ach.get_card_level_record_check(&cards).await?;
+                        self.ach_live().get_card_level_record_check(&cards).await?;
                     }
                 }
             }

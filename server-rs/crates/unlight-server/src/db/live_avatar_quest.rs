@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 
 use crate::db::achievement::{AchEvent, TG_OWN_CARD};
 use crate::db::avatar::AvatarState;
-use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::db::live_avatar::{n, nm, LiveAvatar, Val};
 use crate::time;
 
 /// Constants dumped by `tools/dump_quest_constants.rb`.
@@ -422,13 +422,18 @@ pub(crate) fn get_realty(time: i64) -> i64 {
 }
 
 /// `QuestMap#get_quest_id(clear_num, time, cleared_map)`.
-async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: i64, time: i64, cleared: bool) -> anyhow::Result<i64> {
-    tracing::info!("<UID:>QuestServer: [get_quest_id] clear_num:{clear_num},time:{time},cleard:{cleared}");
+async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: Option<i64>, time: i64, cleared: bool) -> anyhow::Result<i64> {
+    tracing::info!(
+        "<UID:>QuestServer: [get_quest_id] clear_num:{},time:{time},cleard:{cleared}",
+        clear_num.map_or(String::new(), |c| c.to_string())
+    );
     // `QuestMap[map_id].get_quest_id`: a missing map raises.
     let Some((_, difficulty)) = quest_map(pool, map_id).await? else {
         anyhow::bail!("undefined method `get_quest_id' for nil:NilClass")
     };
     let mut r = get_realty(time);
+    // `clear_num >= difficulty`: a nil clear_num raises.
+    let Some(clear_num) = clear_num else { anyhow::bail!("undefined method `>=' for nil:NilClass") };
     let boss = clear_num >= difficulty || cleared;
     let max_kind = if boss { QT_BOSS } else { QT_TREASURE };
     let mut q: Vec<i64>;
@@ -531,13 +536,13 @@ impl LiveAvatar {
     pub(crate) async fn check_energy(&mut self, ap: Option<i64>) -> anyhow::Result<bool> {
         let Some(ap) = ap else { return Ok(false) };
         self.refresh().await?;
-        Ok(n(self.row.energy) >= ap)
+        Ok(nm(self.row.energy, ">=")? >= ap)
     }
 
     /// `energy_use(x)`.
     pub async fn energy_use(&mut self, x: i64) -> anyhow::Result<()> {
         self.refresh().await?;
-        if n(self.row.energy) >= x {
+        if nm(self.row.energy, ">=")? >= x {
             let mut cols = Vec::new();
             if self.row.energy == self.row.energy_max {
                 self.row.last_recovery_at = Some(time::format(time::now()));
@@ -574,16 +579,20 @@ impl LiveAvatar {
     }
 
     /// `[get_quest_flag, get_quest_clear_num]` of the map's quest type.
-    async fn quest_progress(&mut self, map_id: i64) -> anyhow::Result<(i64, i64)> {
+    async fn quest_progress(&mut self, map_id: i64) -> anyhow::Result<(Option<i64>, Option<i64>)> {
         match Self::event_id_of(map_id) {
-            None => Ok((n(self.row.quest_flag), n(self.row.quest_clear_num))),
-            Some((ev, _)) => Ok(AvatarState::event_flag(&self.pool, self.id(), ev).await?),
+            None => Ok((self.row.quest_flag, self.row.quest_clear_num)),
+            Some((ev, _)) => {
+                let (f, c) = AvatarState::event_flag(&self.pool, self.id(), ev).await?;
+                Ok((Some(f), Some(c)))
+            }
         }
     }
 
     /// `quest_clear_capaciry?(map_id)`.
     async fn quest_clear_capacity(&mut self, map_id: i64) -> anyhow::Result<bool> {
         let (flag, clear_num) = self.quest_progress(map_id).await?;
+        let flag = nm(flag, "+")?;
         // `QuestMap[flag+1] && QuestMap[flag+1].get_clear_capacity(clear_num)`: two lookups.
         if quest_map(&self.pool, flag + 1).await?.is_none() {
             return Ok(false);
@@ -591,7 +600,10 @@ impl LiveAvatar {
         let d: Option<Option<i64>> =
             crate::db::model_cache::col(&self.pool, &crate::db::model_cache::QUEST_MAP, flag + 1, "difficulty").await?;
         match d {
-            Some(Some(d)) => Ok(d <= clear_num),
+            Some(Some(d)) => match clear_num {
+                Some(c) => Ok(d <= c),
+                None => anyhow::bail!("comparison of Integer with nil failed"),
+            },
             Some(None) => anyhow::bail!("undefined method `<=' for nil:NilClass"),
             None => anyhow::bail!("undefined method `get_clear_capacity' for nil:NilClass"),
         }
@@ -608,7 +620,7 @@ impl LiveAvatar {
         } else {
             CHARA_VOTE_QUEST_CAP
         };
-        Ok(self.quest_progress(map_id).await?.0 <= cap)
+        Ok(nm(self.quest_progress(map_id).await?.0, "<=")? <= cap)
     }
 
     async fn event_flag_row(&self, ev: i64) -> anyhow::Result<Option<i64>> {
@@ -713,14 +725,9 @@ impl LiveAvatar {
     }
 
     /// The chara card ids of a deck in position order (`cards_id`).
+    /// `cards_id`: the deck's chara cards through the model cache.
     async fn deck_card_ids(&self, deck_id: i64) -> anyhow::Result<Vec<i64>> {
-        let c: Vec<Option<i64>> = sqlx::query_scalar(
-            "SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY position, id",
-        )
-        .bind(deck_id)
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(c.into_iter().map(n).collect())
+        crate::db::duel_load::deck_cards_id(&self.pool, deck_id).await
     }
 
     /// `resend_quest_inventory`.
@@ -835,11 +842,12 @@ impl LiveAvatar {
             return Ok(ERROR_AP_LACK);
         }
         self.refresh().await?;
-        if n(self.row.quest_inventory_max) <= Self::quests_num(&self.pool, self.id()).await? {
+        if nm(self.row.quest_inventory_max, "<=")? <= Self::quests_num(&self.pool, self.id()).await? {
             self.resend_quest_inventory().await?;
             return Ok(ERROR_MAX_QUEST);
         }
         let (flag, clear_num) = self.quest_progress(map_id).await?;
+        let flag = nm(flag, "+")?;
         if flag + 1 < map_id {
             return Ok(ERROR_NOT_ENOUGH_LEVEL);
         }
@@ -860,7 +868,10 @@ impl LiveAvatar {
                 if quest_map(&self.pool, map_id).await?.is_none() {
                     anyhow::bail!("undefined method `get_quest_id' for nil:NilClass")
                 }
-                tracing::info!("<UID:>QuestServer: [get_quest_id] clear_num:{clear_num},time:,cleard:{cleared}");
+                tracing::info!(
+                    "<UID:>QuestServer: [get_quest_id] clear_num:{},time:,cleard:{cleared}",
+                    clear_num.map_or(String::new(), |c| c.to_string())
+                );
                 let _ = crate::rule::rng::kernel_below(n(C["MAP_REALITY_NUM"].as_i64()) as u64);
                 anyhow::bail!("no implicit conversion from nil to integer")
             };
@@ -992,18 +1003,9 @@ impl LiveAvatar {
     /// card (`None` when there is no such deck).
     pub async fn deck_has_chara(&self, deck_index: i64) -> anyhow::Result<Option<bool>> {
         let Some((id, _)) = self.deck_at(deck_index).await? else { return Ok(None) };
-        let cards: Vec<i64> = sqlx::query_scalar(
-            "SELECT c.id FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
-             WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
-        )
-        .bind(id)
-        .fetch_all(&self.pool)
-        .await?;
-        let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM card_inventories WHERE chara_card_deck_id = ?")
-            .bind(id)
-            .fetch_one(&self.pool)
-            .await?;
-        Ok(Some(total > 0 && !cards.is_empty()))
+        // `cards.size < 1 || cards[0] == nil`
+        let cards = self.deck_card_ids(id).await?;
+        Ok(Some(!cards.is_empty()))
     }
 
     /// `land_clear(inv, land_no)`.
@@ -1040,7 +1042,7 @@ impl LiveAvatar {
         let Some((tt, slot, value)) = trs else {
             anyhow::bail!("land_clear: no treasure allocation matched the deck cost")
         };
-        self.ach.get_treasures(tt, value, Some(slot), 1, true).await?;
+        self.ach_live().get_treasures(tt, value, Some(slot), 1, true).await?;
         self.sync().await?;
         if tt != TG_OWN_CARD {
             self.qpush(QuestEvent::Treasure(tt, slot, value));
@@ -1133,7 +1135,7 @@ impl LiveAvatar {
                 // save_changes below writes only the columns this path changed.
                 let orig = (self.row.quest_flag, self.row.quest_clear_num);
                 let mut record_check = false;
-                if map == self.quest_progress(map).await?.0 + 1 {
+                if map == nm(self.quest_progress(map).await?.0, "+")? + 1 {
                     if self.quest_clear_capacity(map).await? && quest.kind == QT_BOSS {
                         self.quest_map_clear(map).await?;
                     } else {
@@ -1148,10 +1150,10 @@ impl LiveAvatar {
                 if record_check {
                     let ids = ints(&C["WEEK_QUEST_ACHIEVEMENT_IDS"]);
                     if !ids.is_empty() {
-                        self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+                        self.ach_live().achievement_check(Some(ids), None, 0, true, false).await?;
                         if self.is_daily_record_clear().await? {
                             let daily = ints(&C["DAILY_ACHIEVEMENT_CLEAR_IDS"]);
-                            self.ach.achievement_check(Some(daily), None, 0, true, false).await?;
+                            self.ach_live().achievement_check(Some(daily), None, 0, true, false).await?;
                         }
                     }
                 }
@@ -1223,7 +1225,7 @@ impl LiveAvatar {
             let records = CLEAR_RECORDS.clone();
             for (quests, ids) in records {
                 if quests.contains(&qid) {
-                    self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+                    self.ach_live().achievement_check(Some(ids), None, 0, true, false).await?;
                 }
             }
             let times = match qid {
@@ -1233,7 +1235,7 @@ impl LiveAvatar {
                 _ => 0,
             };
             for _ in 0..times {
-                self.ach.achievement_check(Some(vec![348, 349, 350, 351, 352, 353]), None, 0, true, false).await?;
+                self.ach_live().achievement_check(Some(vec![348, 349, 350, 351, 352, 353]), None, 0, true, false).await?;
             }
             // TOTAL_EVENT_RANKING_TYPE_ACHIEVEMENT is false in the shipped locale.
             if ints(&C["EVENT_CHARA_VOTE_QUEST_IDS"]).contains(&qid) {
@@ -1243,7 +1245,7 @@ impl LiveAvatar {
                     anyhow::bail!("undefined method `current_chara_cost' for nil:NilClass")
                 };
                 let cost = crate::db::avatar::deck_current_chara_cost(&self.pool, self.id(), deck_id).await?;
-                self.ach.achievement_check(Some(ints(&C["EVENT_CHARA_VOTE_RECORD_IDS"])), None, cost, true, false).await?;
+                self.ach_live().achievement_check(Some(ints(&C["EVENT_CHARA_VOTE_RECORD_IDS"])), None, cost, true, false).await?;
             }
         }
         self.sync().await
@@ -1260,25 +1262,20 @@ impl LiveAvatar {
             None => Vec::new(),
         };
         let Some((deck_id, _)) = deck else { anyhow::bail!("undefined method `cards' for nil:NilClass") };
-        // `cards.size`: the many_to_many leaves out inventories whose chara card is gone.
-        let (num,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM card_inventories ci JOIN chara_cards c ON c.id = ci.chara_card_id WHERE ci.chara_card_deck_id = ?",
-        )
-        .bind(deck_id)
-        .fetch_one(&self.pool)
-        .await?;
-        let num = num as usize;
+        // `cards.size`: inventories whose chara card is gone are left out.
+        let num = self.deck_card_ids(deck_id).await?.len();
         let Some(quest) = Quest::load(&self.pool, n(aqi.quest_id)).await? else {
             anyhow::bail!("undefined method `difficulty' for nil:NilClass")
         };
-        let mut qp = 0;
+        let mut qp = Some(0);
         let mut point = 0;
         if (r == RESULT_WIN || r == RESULT_DEAD_END) && num < CLEAR_LOG_VALUE.len() {
             point = (quest.difficulty as f64 * CLEAR_LOG_VALUE[num]) as i64;
-            qp = point;
+            qp = Some(point);
         }
-        if qp == 0 && quest.quest_map_id == QM_EV_INFINITE_TOWER {
-            qp = n(self.row.floor_count);
+        if qp == Some(0) && quest.quest_map_id == QM_EV_INFINITE_TOWER {
+            // A NULL floor_count is stored as NULL.
+            qp = self.row.floor_count;
         }
         let now = time::format(time::now());
         sqlx::query(
@@ -1305,7 +1302,7 @@ impl LiveAvatar {
     /// `set_quest_point(i)`.
     async fn set_quest_point(&mut self, i: i64) -> anyhow::Result<()> {
         self.refresh().await?;
-        self.row.quest_point = Some(n(self.row.quest_point) + i);
+        self.row.quest_point = Some(nm(self.row.quest_point, "+")? + i);
         if i != 0 {
             self.save(&[("quest_point", Val::I(self.row.quest_point))]).await?;
         }
@@ -1355,8 +1352,10 @@ impl LiveAvatar {
         let Some(quest) = Quest::load(&self.pool, n(ai.quest_id)).await? else {
             anyhow::bail!("undefined method `ap' for nil:NilClass")
         };
+        // `self.energy >= ai.quest.ap`
+        let energy = nm(self.row.energy, ">=")?;
         let Some(ap) = quest.ap else { anyhow::bail!("comparison of Integer with nil failed") };
-        if n(self.row.energy) < ap {
+        if energy < ap {
             return Ok(ERROR_AP_LACK);
         }
         type A = (i64, Option<i64>, Option<i64>);
@@ -1409,7 +1408,7 @@ impl LiveAvatar {
         let mut qid = qid;
         let mut rarity = Some(quest.rarity);
         if xmas.is_some() && quest.rarity >= QEV_RARITY {
-            qid = get_quest_id(&self.pool, QM_EV_XMAS2014_LAND, 0, 0, false).await?;
+            qid = get_quest_id(&self.pool, QM_EV_XMAS2014_LAND, Some(0), 0, false).await?;
             ai.quest_id = Some(qid);
             ai.save(&self.pool, &[("quest_id", ai.quest_id)]).await?;
             // Changing quest_id drops the cached `ai.quest`: later reads see the new quest.
@@ -1421,13 +1420,13 @@ impl LiveAvatar {
         let first_send = matches!(ai.before_avatar_id, None | Some(0));
         if ints(&C["EVENT_QUEST_PRESENT_2014_RECORD"][0]).contains(&qid) && ai.before_avatar_id == Some(0) {
             let ids = ints(&C["EVENT_QUEST_PRESENT_2014_RECORD"][1]);
-            self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+            self.ach_live().achievement_check(Some(ids), None, 0, true, false).await?;
         }
         for key in ["EVENT_201412_RECORD_IDS", "EVENT_201701_RECORD_IDS"] {
             let Some(rarity) = rarity else { anyhow::bail!("undefined method `rarity' for nil:NilClass") };
             let ids = ints(&C[key][rarity.to_string().as_str()]);
             if !ids.is_empty() && first_send {
-                self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+                self.ach_live().achievement_check(Some(ids), None, 0, true, false).await?;
             }
         }
         self.sync().await?;
@@ -1470,13 +1469,14 @@ impl LiveAvatar {
     }
 
     /// `floor_count_check`.
-    pub fn floor_count_check(&self) -> i64 {
-        n(self.row.floor_count)
+    pub fn floor_count_check(&self) -> anyhow::Result<i64> {
+        // `floor_count_check - 1`
+        nm(self.row.floor_count, "-")
     }
 
     /// `floor_count_up`.
     pub async fn floor_count_up(&mut self) -> anyhow::Result<()> {
-        let f = n(self.row.floor_count) + 1;
+        let f = nm(self.row.floor_count, "+")? + 1;
         self.row.floor_count = Some(f);
         self.save(&[("floor_count", Val::I(Some(f)))]).await?;
         self.qpush(QuestEvent::FloorCount(f));
@@ -1494,7 +1494,7 @@ impl LiveAvatar {
     /// `quest_inventory_capacity?`.
     async fn quest_inventory_capacity(&mut self) -> anyhow::Result<bool> {
         self.refresh().await?;
-        Ok(n(self.row.quest_inventory_max) <= Self::quests_num(&self.pool, self.id()).await?)
+        Ok(nm(self.row.quest_inventory_max, "<=")? <= Self::quests_num(&self.pool, self.id()).await?)
     }
 
     /// `get_ex_quest(quest_map_id, timer)`.
@@ -1528,6 +1528,7 @@ impl LiveAvatar {
         };
         let area = lists.iter().find(|l| l.contains(&map_no));
         let (flag, _) = self.quest_progress(map_no).await?;
+        let flag = nm(flag, ">")?;
         let mut ret = 0;
         let mut get_boss_map = 0;
         if flag > map_no {
@@ -1657,7 +1658,7 @@ impl LiveAvatar {
             "quest_skip" => {
                 if !self.quest_clear_capacity(0).await? && self.quest_flag_capacity(0).await? {
                     // inc_quest_clear_num(v)
-                    let c = n(self.row.quest_clear_num) + v;
+                    let c = nm(self.row.quest_clear_num, "+")? + v;
                     self.row.quest_clear_num = Some(c);
                     self.qpush(QuestEvent::ClearNumUpdate(c));
                     if v != 0 {
@@ -1673,7 +1674,7 @@ impl LiveAvatar {
                     ERROR_ITEM_UNABLE_MAP
                 } else if self.quest_flag_capacity(0).await? {
                     // inc_quest_map_clear_num(1)
-                    let map_id = n(self.row.quest_flag) + 1;
+                    let map_id = nm(self.row.quest_flag, "+")? + 1;
                     let mut cols = vec![("quest_flag", Val::I(Some(map_id)))];
                     if self.row.quest_clear_num != Some(0) {
                         cols.push(("quest_clear_num", Val::I(Some(0))));

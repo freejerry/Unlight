@@ -151,6 +151,24 @@ mod mc {
     }
 
     /// `Client#perform`: one request and its reply.
+    /// `Server#request` called directly (as `Client#flush` does): no retry,
+    /// a socket failure raises to the caller.
+    pub async fn call_once(addr: &str, op: u8, extras: &[u8], key: &[u8], value: &[u8]) -> anyhow::Result<Reply> {
+        let req = packet(op, extras, key, value);
+        let mut sv = SERVER.lock().await;
+        if !sv.alive(addr).await {
+            anyhow::bail!("{addr} is down (Dalli::NetworkError)");
+        }
+        let s = sv.sock.as_mut().unwrap();
+        match exchange(s, &req).await {
+            Ok(r) => Ok(r),
+            Err(e) => {
+                sv.failure().await;
+                anyhow::bail!("Socket operation failed (Dalli::NetworkError): {e}")
+            }
+        }
+    }
+
     pub async fn call(addr: &str, op: u8, extras: &[u8], key: &[u8], value: &[u8]) -> anyhow::Result<Reply> {
         let req = packet(op, extras, key, value);
         let mut sv = SERVER.lock().await;
@@ -167,8 +185,22 @@ mod mc {
     }
 }
 
+/// The namespaced key as raw bytes (client text is stored `rawstr`-encoded).
 fn ns_key(key: &str) -> Vec<u8> {
-    format!("{NAMESPACE}:{key}").into_bytes()
+    let mut k = format!("{NAMESPACE}:").into_bytes();
+    k.extend_from_slice(&crate::db::raw(key));
+    k
+}
+
+/// `validate_key`: Dalli raises for a namespaced key over 250 characters, and
+/// memcached refuses one over 250 bytes (a raised response error); keys built
+/// from client bytes are binary, so both count bytes.
+fn check_key(key: &str) -> anyhow::Result<()> {
+    let k = ns_key(key);
+    if k.len() > 250 {
+        anyhow::bail!("key too long {:?} (ArgumentError)", String::from_utf8_lossy(&k));
+    }
+    Ok(())
 }
 
 /// Create the cache table when it is missing (only for the SQLite fallback).
@@ -186,7 +218,7 @@ pub async fn ensure(pool: &SqlitePool) -> anyhow::Result<()> {
 /// ("キャッシュを念のため全削除"), so every server start and every script run does.
 pub async fn flush_all(pool: &SqlitePool) -> anyhow::Result<()> {
     if let Some(addr) = server() {
-        mc::call(addr, 0x08, &[], &[], &[]).await?;
+        mc::call_once(addr, 0x08, &[], &[], &[]).await?;
         return Ok(());
     }
     sqlx::query("DELETE FROM rs_cache").execute(pool).await?;
@@ -195,10 +227,14 @@ pub async fn flush_all(pool: &SqlitePool) -> anyhow::Result<()> {
 
 /// `CACHE.get(key)`.
 pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> {
+    check_key(key)?;
     if let Some(addr) = server() {
         let r = mc::call(addr, 0x00, &[], &ns_key(key), &[]).await?;
-        if r.status != 0 {
-            return Ok(None);
+        // `generic_response`: 1 is nil, 2 and 5 are false, any other error raises.
+        match r.status {
+            0 => {}
+            1 | 2 | 5 => return Ok(None),
+            st => anyhow::bail!("Response error {st} (Dalli::DalliError)"),
         }
         return Ok(serde_json::from_slice(&r.value).ok().filter(|v: &Value| !v.is_null()));
     }
@@ -215,20 +251,25 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
 
 /// `CACHE.set(key, value, ttl)`; a `ttl` of 0 never expires.
 pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
+    check_key(key)?;
+    let body = value.to_string();
+    // Dalli 2.0's guard_max_value (value_max_bytes, 1 MB) raises before the
+    // server is contacted.
+    if body.len() > 1024 * 1024 {
+        anyhow::bail!(
+            "Value too large, memcached can only store {} bytes per key [key: unlight:{key}, size: {}]",
+            1024 * 1024,
+            body.len()
+        );
+    }
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
         extras.extend_from_slice(&0u32.to_be_bytes());
         extras.extend_from_slice(&(ttl as u32).to_be_bytes());
-        let body = value.to_string();
-        // Dalli's guard_max_value (value_max_bytes, 1 MB): logs a warning and
-        // returns false without contacting the server.
-        if body.len() > 1024 * 1024 {
-            tracing::warn!("Value for {key} over max size: {} <= {}", 1024 * 1024, body.len());
-            return Ok(());
-        }
         let r = mc::call(addr, 0x01, &extras, &ns_key(key), body.as_bytes()).await?;
-        if r.status != 0 {
-            anyhow::bail!("memcached set {key}: status {}", r.status);
+        // `generic_response`: 2 and 5 return false (not stored), 1 nil; other errors raise.
+        if !matches!(r.status, 0 | 1 | 2 | 5) {
+            anyhow::bail!("Response error {} (Dalli::DalliError)", r.status);
         }
         return Ok(());
     }
@@ -246,8 +287,12 @@ pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyho
 
 /// `CACHE.delete(key)`.
 pub async fn delete(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
+    check_key(key)?;
     if let Some(addr) = server() {
-        mc::call(addr, 0x04, &[], &ns_key(key), &[]).await?;
+        let r = mc::call(addr, 0x04, &[], &ns_key(key), &[]).await?;
+        if !matches!(r.status, 0 | 1 | 2 | 5) {
+            anyhow::bail!("Response error {} (Dalli::DalliError)", r.status);
+        }
         return Ok(());
     }
     sqlx::query("DELETE FROM rs_cache WHERE key = ?").bind(key).execute(pool).await?;

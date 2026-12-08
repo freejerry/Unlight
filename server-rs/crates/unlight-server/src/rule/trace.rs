@@ -377,6 +377,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
                     unlight_protocol::wire::Value::Char(c) => json!(c),
                     unlight_protocol::wire::Value::Boolean(b) => json!(b),
                     unlight_protocol::wire::Value::String(s) => json!(String::from_utf8_lossy(&s)),
+                    unlight_protocol::wire::Value::Nil => Value::Null,
                 })
                 .collect();
             log.push(json!([tick, name, vs]));

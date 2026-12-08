@@ -58,7 +58,12 @@ type SaleRow = [Option<i64>; 9];
 /// Kept in the shared cache `shop_type:#{shop}` with no expiry (it only
 /// goes at a process start's flush).
 pub async fn sale_list(pool: &SqlitePool, shop: i64) -> anyhow::Result<Vec<SaleRow>> {
-    let key = format!("shop_type:{shop}");
+    sale_list_opt(pool, Some(shop)).await
+}
+
+/// `get_sale_list(nil)`: key "shop_type:" and `shop_type IS NULL`.
+pub async fn sale_list_opt(pool: &SqlitePool, shop: Option<i64>) -> anyhow::Result<Vec<SaleRow>> {
+    let key = format!("shop_type:{}", shop.map(|s| s.to_string()).unwrap_or_default());
     if let Some(v) = crate::db::cache::get(pool, &key).await? {
         return Ok(serde_json::from_value(v)?);
     }
@@ -67,7 +72,7 @@ pub async fn sale_list(pool: &SqlitePool, shop: i64) -> anyhow::Result<Vec<SaleR
     Ok(rows)
 }
 
-async fn sale_list_db(pool: &SqlitePool, shop: i64) -> sqlx::Result<Vec<SaleRow>> {
+async fn sale_list_db(pool: &SqlitePool, shop: Option<i64>) -> sqlx::Result<Vec<SaleRow>> {
     type R = (
         Option<i64>,
         Option<i64>,
@@ -80,7 +85,7 @@ async fn sale_list_db(pool: &SqlitePool, shop: i64) -> sqlx::Result<Vec<SaleRow>
         Option<i64>,
     );
     let rows: Vec<R> = sqlx::query_as(
-        "SELECT article_kind, article_id, price, coin_0, coin_1, coin_2, coin_3, coin_4, coin_ex FROM shops WHERE shop_type = ? ORDER BY id",
+        "SELECT article_kind, article_id, price, coin_0, coin_1, coin_2, coin_3, coin_4, coin_ex FROM shops WHERE shop_type IS ? ORDER BY id",
     )
     .bind(shop)
     .fetch_all(pool)
@@ -106,7 +111,7 @@ fn buy_article(
     list: &[SaleRow],
     kind: i64,
     id: Option<i64>,
-    gems: i64,
+    gems: Option<i64>,
     coins: &[Vec<i64>; 6],
     amount: i64,
 ) -> anyhow::Result<Option<(i64, [i64; 6])>> {
@@ -117,7 +122,10 @@ fn buy_article(
         }
         // Shop::check_gems_coins_num, left to right with `&&`.
         let mul = |i: usize| a[i].map(|v| v * amount).ok_or_else(|| anyhow::anyhow!("undefined method `*' for nil:NilClass"));
-        let mut ok = mul(2)? <= gems;
+        let price = mul(2)?;
+        // `price <= gems` with a nil gems.
+        let Some(gems) = gems else { anyhow::bail!("comparison of Integer with nil failed") };
+        let mut ok = price <= gems;
         for i in 0..6 {
             if !ok {
                 break;
@@ -237,7 +245,7 @@ impl LiveAvatar {
                 _ => return Ok(false),
             },
         };
-        let gems = n(self.row.gems);
+        let gems = self.row.gems;
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
         let Some(amount) = amount else {
@@ -255,12 +263,12 @@ impl LiveAvatar {
         }
         for _ in 0..amount {
             match what {
-                SHOP_ITEM => self.ach.get_item(id).await?,
+                SHOP_ITEM => self.ach_live().get_item(id).await?,
                 SHOP_CHARA_CARD => {
-                    self.ach.get_chara_card(id).await?;
+                    self.ach_live().get_chara_card(id).await?;
                 }
                 _ => {
-                    self.ach.get_slot_card(Some(sct_type - 1), id, true).await?;
+                    self.ach_live().get_slot_card(Some(sct_type - 1), id, true).await?;
                 }
             }
             self.sync().await?;
@@ -271,11 +279,11 @@ impl LiveAvatar {
 
     /// `buy_item(shop_id, nil)`: only a NULL `article_id` row matches, and
     /// `get_item(nil)` adds nothing (`AvatarItem[nil]`) but the price is paid.
-    pub async fn buy_item_nil(&mut self, shop: i64) -> anyhow::Result<bool> {
+    pub async fn buy_item_nil(&mut self, shop: Option<i64>) -> anyhow::Result<bool> {
         self.refresh().await?;
-        let gems = n(self.row.gems);
+        let gems = self.row.gems;
         let coins = self.coins().await?;
-        let list = sale_list(&self.pool, shop).await?;
+        let list = sale_list_opt(&self.pool, shop).await?;
         let Some((left, uses)) = buy_article(&list, SHOP_ITEM, None, gems, &coins, 1)? else {
             return Ok(false);
         };
@@ -286,19 +294,19 @@ impl LiveAvatar {
 
     /// `buy_part(shop_id, part_id)`: 0 or an error number.
     pub async fn buy_part(&mut self, shop: i64, part_id: i64) -> anyhow::Result<u32> {
-        if self.ach.parts_dupe_check(part_id).await? {
+        if self.ach_live().parts_dupe_check(part_id).await? {
             self.sync().await?;
             return Ok(ERROR_PARTS_DUPE);
         }
         self.sync().await?;
-        let gems = n(self.row.gems);
+        let gems = self.row.gems;
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
         let Some((left, uses)) = buy_article(&list, SHOP_PART, Some(part_id), gems, &coins, 1)? else {
             return Ok(ERROR_GEM_DEFICIT);
         };
         self.refresh().await?;
-        self.ach.get_part(part_id, false).await?;
+        self.ach_live().get_part(part_id, false).await?;
         self.sync().await?;
         self.pay(left, uses).await?;
         Ok(0)
@@ -363,7 +371,7 @@ impl LiveAvatar {
             _ => false,
         };
         if owned.is_some() && low && self.use_copy_tickets().await? {
-            self.ach.get_chara_card(id).await?;
+            self.ach_live().get_chara_card(id).await?;
             self.sync().await?;
             return Ok(true);
         }
@@ -479,7 +487,7 @@ impl LiveAvatar {
         if ret == 0 {
             self.push(AchEvent::ItemUse(inv_id));
             if EVENT_USE_ITEM_RECORD_ID.0.contains(&n(item_id)) {
-                self.ach
+                self.ach_live()
                     .achievement_check(
                         Some(EVENT_USE_ITEM_RECORD_ID.1.to_vec()),
                         None,
@@ -506,7 +514,7 @@ impl LiveAvatar {
             }
             "heal_ap_force" => {
                 self.refresh().await?;
-                let e = n(self.row.energy) + v;
+                let e = crate::db::live_avatar::nm(self.row.energy, "+")? + v;
                 self.row.energy = Some(e);
                 self.save(&[("energy", Val::I(Some(e)))]).await?;
                 self.use_energy_event(false).await?;
@@ -570,7 +578,7 @@ impl LiveAvatar {
             }
             "get_gems" => {
                 self.refresh().await?;
-                let g = n(self.row.gems) + v;
+                let g = crate::db::live_avatar::nm(self.row.gems, "+")? + v;
                 self.row.gems = Some(g);
                 self.save(&[("gems", Val::I(Some(g)))]).await?;
                 self.push(AchEvent::Gems(g));
@@ -953,7 +961,7 @@ impl LiveAvatar {
         let b = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         let c = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         while n(a.as_ref().ok_or_else(nil)?.article_kind) == SHOP_PART
-            && self.ach.parts_dupe_check(n(a.as_ref().ok_or_else(nil)?.article_id)).await?
+            && self.ach_live().parts_dupe_check(n(a.as_ref().ok_or_else(nil)?.article_id)).await?
         {
             a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         }
@@ -967,25 +975,25 @@ impl LiveAvatar {
         match a.article_kind.unwrap_or(i64::MIN) {
             SHOP_ITEM => {
                 for _ in 0..num {
-                    self.ach.get_item(id).await?;
+                    self.ach_live().get_item(id).await?;
                 }
             }
             SHOP_PART => {
-                self.ach.get_part(id, false).await?;
+                self.ach_live().get_part(id, false).await?;
             }
             SHOP_EVENT_CARD => {
                 for _ in 0..num {
-                    self.ach.get_slot_card(Some(SCT_EVENT), id, true).await?;
+                    self.ach_live().get_slot_card(Some(SCT_EVENT), id, true).await?;
                 }
             }
             SHOP_WEAPON_CARD => {
                 for _ in 0..num {
-                    self.ach.get_slot_card(Some(SCT_WEAPON), id, true).await?;
+                    self.ach_live().get_slot_card(Some(SCT_WEAPON), id, true).await?;
                 }
             }
             SHOP_CHARA_CARD => {
                 for _ in 0..num {
-                    self.ach.get_chara_card(id).await?;
+                    self.ach_live().get_chara_card(id).await?;
                 }
             }
             _ => {}
@@ -1102,7 +1110,7 @@ impl LiveAvatar {
                     nums.get(&k).map_or(0, |l| l.len())
                 );
             }
-            inv_id = self.ach.add_chara_card(id).await?;
+            inv_id = self.ach_live().add_chara_card(id).await?;
             self.sync().await?;
         }
         Ok((ok, inv_id, lost))

@@ -9,6 +9,8 @@
 //! association, and objects of a stale array keep the state they were loaded
 //! with. The engine keeps the same cache (`invs`, cleared by `refresh`) and
 //! shares inventory objects between a cached array and its loops.
+/// A nil treasure count, carried to `num.times`.
+const NIL_NUM: i64 = i64::MIN;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -577,6 +579,10 @@ pub struct Achievements {
     pub refreshed: bool,
     /// The avatar row the last `refresh` read.
     pub pending_row: Option<Box<crate::db::live_avatar::Row>>,
+    /// The in-memory avatar of the connection that owns this engine, as it
+    /// stood when the check was called (`ach_live`): the checks read the
+    /// object's columns, which may be older than the table.
+    pub mem_row: Option<Box<crate::db::live_avatar::Row>>,
     /// `avatar_notice` as `write_notice` left it cached on the avatar: the
     /// row it found after its refresh, with the body it wrote (`None` inside:
     /// there was no row yet, and the avatar keeps seeing none until its next
@@ -656,12 +662,16 @@ pub async fn unsaved_avatar_achievement_check(pool: &SqlitePool) -> anyhow::Resu
         .fetch_optional(pool)
         .await?;
         let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
-        sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
-            .bind(p)
-            .bind(time::format(time::now()))
-            .bind(id)
-            .execute(pool)
-            .await?;
+        // save_changes writes only a changed value (the new row holds the column default).
+        let cur: Option<i64> = sqlx::query_scalar("SELECT progress FROM achievement_inventories WHERE id = ?").bind(id).fetch_one(pool).await?;
+        if cur != p {
+            sqlx::query("UPDATE achievement_inventories SET progress = ?, updated_at = ? WHERE id = ?")
+                .bind(p)
+                .bind(time::format(time::now()))
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
     }
     anyhow::bail!("Record not found")
 }
@@ -676,6 +686,7 @@ impl Achievements {
             events: Vec::new(),
             refreshed: false,
             pending_row: None,
+            mem_row: None,
             notice_seen: None,
             no_event: false,
         })
@@ -750,6 +761,18 @@ impl Achievements {
     }
 
     async fn avatar(&self) -> anyhow::Result<AvatarCols> {
+        // The avatar object: as its last refresh read it, else as its owner holds it.
+        if let Some(r) = self.pending_row.as_deref().filter(|_| self.refreshed).or(self.mem_row.as_deref()) {
+            return Ok(AvatarCols {
+                level: r.level,
+                win: r.win,
+                quest_flag: r.quest_flag,
+                quest_point: r.quest_point,
+                server_type: r.server_type,
+                player_id: r.player_id,
+                created_at: r.created_at.clone(),
+            });
+        }
         Ok(sqlx::query_as(
             "SELECT level, win, quest_flag, quest_point, server_type, player_id, created_at FROM avatars WHERE id = ?",
         )
@@ -798,7 +821,8 @@ impl Achievements {
     }
 
     /// `CACHE.set("achi_check_inv:#{avatar.id}_#{inv.achievement_id}", inv)`,
-    /// kept as the progress `event_point_cnt_check` reads from it.
+    /// kept as the progress `event_point_cnt_check` reads from it. Only after a
+    /// save that wrote: Sequel's update clears `@this`, so Marshal succeeds.
     async fn cache_check_inv(&self, inv: &Inv) -> anyhow::Result<()> {
         let (ach, progress) = {
             let r = inv.lock().unwrap();
@@ -806,6 +830,24 @@ impl Achievements {
         };
         let key = format!("achi_check_inv:{}_{ach}", self.avatar_id);
         crate::db::cache::set(&self.pool, &key, &serde_json::json!(progress), 0).await
+    }
+
+    /// `inv.progress = v; inv.save_changes`, then the caller compares the
+    /// value: a nil one raises there.
+    async fn set_progress_opt(&self, inv: &Inv, v: Option<i64>) -> anyhow::Result<i64> {
+        match v {
+            Some(v) => {
+                self.set_progress(inv, v).await?;
+                Ok(v)
+            }
+            None => {
+                let changed = inv.lock().unwrap().progress.take().is_some();
+                if changed {
+                    self.save_inv(inv, &["progress"]).await?;
+                }
+                anyhow::bail!("undefined method `>=' for nil:NilClass")
+            }
+        }
     }
 
     async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<i64> {
@@ -1149,9 +1191,11 @@ impl Achievements {
                     continue;
                 }
                 let mut state = ACHIEVEMENT_STATE_START;
-                if EVENT_DUEL_05.contains(&a.id) && self.avatar().await?.level.unwrap_or(0) > LOW_AVATAR_DUEL_RECORD_LV
-                {
-                    state = ACHIEVEMENT_STATE_FAILED;
+                if EVENT_DUEL_05.contains(&a.id) {
+                    let Some(level) = self.avatar().await?.level else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+                    if level > LOW_AVATAR_DUEL_RECORD_LV {
+                        state = ACHIEVEMENT_STATE_FAILED;
+                    }
                 }
                 let new_ai = self.create_inv(a.id, Some(state), a.get_end_at(time::now())).await?;
                 self.progress_inheriting(&new_ai).await?;
@@ -1366,11 +1410,12 @@ impl Achievements {
             match c.check.as_str() {
                 // card_list is nil here.
                 "chara_card_check" => anyhow::bail!("undefined method `[]' for nil:NilClass"),
-                // inv.progress += 0, then the inventory goes into the cache.
+                // inv.progress += 0. save_changes writes nothing, so the inventory
+                // still holds the dataset `ai.refresh` memoised, Marshal fails and
+                // Dalli logs it and stores nothing: the cache entry is left as is.
                 "event_point_check" => {
-                    // `nil + 0` raises before the cache write.
+                    // `nil + 0` raises first.
                     inv.lock().unwrap().progress("+")?;
-                    self.cache_check_inv(&inv).await?
                 }
                 // The raw success_cond, zero included.
                 _ => {
@@ -1424,18 +1469,16 @@ impl Achievements {
         let ach_id = inv.lock().unwrap().ach_id();
         Ok(match check {
             "level_check" => {
-                let l = av.level.unwrap_or(0);
-                self.set_progress(inv, l).await?;
+                let l = self.set_progress_opt(inv, av.level).await?;
                 l >= vi(v)
             }
             "duel_win_check" => {
-                let w = av.win.unwrap_or(0);
-                self.set_progress(inv, w).await?;
+                let w = self.set_progress_opt(inv, av.win).await?;
                 w >= vi(v)
             }
             "quest_clear_check" => {
                 let f = self.get_quest_flag(vi(v), &av).await?;
-                self.set_progress(inv, f).await?;
+                let f = self.set_progress_opt(inv, f).await?;
                 f >= vi(v)
             }
             "friend_num_check" => {
@@ -1558,8 +1601,7 @@ impl Achievements {
                 ret
             }
             "quest_point_check" => {
-                let p = av.quest_point.unwrap_or(0);
-                self.set_progress(inv, p).await?;
+                let p = self.set_progress_opt(inv, av.quest_point).await?;
                 p >= s_cond.unwrap_or(vi(v))
             }
             "weapon_multi_num_check" => {
@@ -1616,7 +1658,9 @@ impl Achievements {
                 set >= s_cond.unwrap_or(vi(v))
             }
             "created_days_check" => {
-                let created = av.created_at.as_deref().and_then(time::parse).unwrap_or_else(time::now);
+                let Some(created) = av.created_at.as_deref().and_then(time::parse) else {
+                    anyhow::bail!("can't convert nil into an exact number")
+                };
                 let days = (time::now() - created).num_seconds().div_euclid(24 * 60 * 60);
                 self.set_progress(inv, days).await?;
                 days >= s_cond.unwrap_or(vi(v))
@@ -1812,11 +1856,11 @@ impl Achievements {
     }
 
     /// `get_quest_flag(quest_map_id)`.
-    async fn get_quest_flag(&self, map_id: i64, av: &AvatarCols) -> anyhow::Result<i64> {
+    async fn get_quest_flag(&self, map_id: i64, av: &AvatarCols) -> anyhow::Result<Option<i64>> {
         use crate::db::avatar::{AvatarState, QUEST_CHARA_VOTE_ID, QUEST_EVENT_ID, QUEST_TUTORIAL_ID};
         const QUEST_CHARA_VOTE_MAP_START: i64 = 5000;
         let event = if map_id < crate::db::avatar::QUEST_TUTORIAL_MAP_START {
-            return Ok(av.quest_flag.unwrap_or(0));
+            return Ok(av.quest_flag);
         } else if map_id < crate::db::avatar::QUEST_EVENT_MAP_START {
             QUEST_TUTORIAL_ID
         } else if map_id < QUEST_CHARA_VOTE_MAP_START {
@@ -1824,7 +1868,7 @@ impl Achievements {
         } else {
             QUEST_CHARA_VOTE_ID
         };
-        Ok(AvatarState::event_flag(&self.pool, self.avatar_id, event).await?.0)
+        Ok(Some(AvatarState::event_flag(&self.pool, self.avatar_id, event).await?.0))
     }
 
     /// `player.confirmed_friend_num`.
@@ -2011,6 +2055,9 @@ impl Achievements {
         .fetch_optional(&self.pool)
         .await?;
         if let Some((own,)) = own {
+            if num == NIL_NUM {
+                anyhow::bail!("undefined method `times' for nil:NilClass");
+            }
             for _ in 0..num {
                 self.get_chara_card(own).await?;
                 self.events.push(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)));
@@ -2383,7 +2430,9 @@ impl Achievements {
                     self.refresh().await?;
                     anyhow::bail!("nil can't be coerced into Integer");
                 }
-                let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), true).await?;
+                // TG_OWN_CARD carries a nil count to `num.times` (raises once a card is found).
+                let num = g(2).unwrap_or(if genr == Some(TG_OWN_CARD) { NIL_NUM } else { 0 });
+                let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), num, true).await?;
                 if r != ERROR_PARTS_DUPE {
                     notice.push(i.iter().map(i64::to_string).collect::<Vec<_>>().join("_"));
                 }

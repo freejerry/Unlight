@@ -210,10 +210,14 @@ impl Writer {
     }
 
     pub fn boolean(&mut self, size: u32, v: bool) {
+        self.byte(size, v as u8);
+    }
+
+    pub fn byte(&mut self, size: u32, v: u8) {
         if size == 0 {
             self.prefix(1);
         }
-        self.body.push(v as u8);
+        self.body.push(v);
     }
 
     pub fn finish(mut self) -> Vec<u8> {
@@ -243,6 +247,8 @@ pub enum Value {
     Int(u32),
     Char(i8),
     Boolean(bool),
+    /// A Ruby nil passed to a send method (only a Boolean field takes it: `nil.to_i`).
+    Nil,
 }
 
 /// Encodes the server command `name` of `table` (a service's `SEND_TABLE`)
@@ -260,6 +266,9 @@ pub fn encode_named(table: &[CommandDef], name: &str, vals: &[Value]) -> Option<
             (FieldType::Char, Value::Char(i)) => w.char(f.size, *i),
             (FieldType::Char, Value::Int(i)) => w.char(f.size, *i as i8),
             (FieldType::Boolean, Value::Boolean(b)) => w.boolean(f.size, *b),
+            // `[v.to_i].pack('C')`: the low byte of an Integer, nil is 0.
+            (FieldType::Boolean, Value::Int(i)) => w.byte(f.size, *i as u8),
+            (FieldType::Boolean, Value::Nil) => w.boolean(f.size, false),
             (t, v) => panic!("{name}.{}: {t:?} from {v:?}", f.name),
         }
     }

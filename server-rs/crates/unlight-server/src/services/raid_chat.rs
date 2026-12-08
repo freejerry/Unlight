@@ -215,8 +215,9 @@ impl Service for RaidChatServer {
                 if let Some(av) = &conn.avatar {
                     // comment.force_encoding("UTF-8") then pc.save: the sqlite3 adapter's quote (gsub) raises
                     // ArgumentError on an invalid UTF-8 string, so nothing is stored and nothing is sent.
-                    let comment = std::str::from_utf8(&comment).map_err(|_| anyhow::anyhow!("invalid byte sequence in UTF-8"))?;
-                    profound::set_comment(pool, prf_id.map(i64::from), av.id, av.name.as_deref(), comment).await?;
+                    std::str::from_utf8(&comment).map_err(|_| anyhow::anyhow!("invalid byte sequence in UTF-8"))?;
+                    let comment = unlight_protocol::rawstr::encode(&comment);
+                    profound::set_comment(pool, prf_id.map(i64::from), av.id, av.name.as_deref(), &comment).await?;
                     self.send_comments(ctx, prf_id, last_id).await?;
                 }
             }

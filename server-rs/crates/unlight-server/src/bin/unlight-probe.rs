@@ -639,6 +639,7 @@ fn fmt_values(def: &CommandDef, values: Vec<Value>, body: &[u8]) -> String {
             Value::Int(i) => i.to_string(),
             Value::Char(i) => i.to_string(),
             Value::Boolean(b) => b.to_string(),
+            Value::Nil => "nil".to_string(),
         };
         out.push_str(&format!("  {} = {}\n", fd.name, s));
     }
@@ -1067,6 +1068,7 @@ async fn main() -> anyhow::Result<()> {
                     Value::Int(i) => serde_json::Value::from(*i as i64),
                     Value::Char(i) => serde_json::Value::from(*i as i64),
                     Value::Boolean(b) => serde_json::Value::from(*b),
+                    Value::Nil => serde_json::Value::Null,
                 })
                 .collect();
             if args.exit_turn > 0 && def.name == "sc_duel_move_card_drop_phase_start" && auto.turn >= args.exit_turn {
@@ -1087,6 +1089,7 @@ async fn main() -> anyhow::Result<()> {
                 Value::Int(i) => i.to_string(),
                 Value::Char(i) => i.to_string(),
                 Value::Boolean(b) => b.to_string(),
+                Value::Nil => "nil".to_string(),
             };
             println!("  {} = {}", fd.name, s);
         }

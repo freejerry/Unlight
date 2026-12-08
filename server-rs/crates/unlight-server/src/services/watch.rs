@@ -346,8 +346,11 @@ impl Party {
     fn weapon_bonus(&self) -> anyhow::Result<String> {
         let k = Self::at(self.weapons.len(), &self.card_idx)?;
         let mut v = [0i64; 8];
+        // A weapon whose WEAPON_EFFECTS entry is nil gives nil, joined as "".
+        let mut nil = false;
         if let Some(Some(ws)) = k.map(|k| &self.weapons[k]) {
             for w in ws {
+                nil = w.nil_effect;
                 v = [
                     w.sword_ap,
                     w.sword_dice_bonus,
@@ -359,6 +362,9 @@ impl Party {
                     w.arrow_deffence_dice_bonus,
                 ];
             }
+        }
+        if nil {
+            return Ok(",".repeat(7));
         }
         Ok(v.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
     }
@@ -1522,6 +1528,7 @@ impl WatchServer {
                 }
             };
             // AI.chara_card_deck(nil): `@@CPU_DECK[nil]`
+            duel_load::ai_init(pool).await?;
             let Some(cpu) = cpu else { bail!("no implicit conversion from nil to integer") };
             let Some(d) = duel_load::cpu_deck_id(pool, cpu, None).await? else { bail!("undefined method `cards' for nil:NilClass") };
             let din = duel_load::load_deck(pool, &m, d, AiType::None).await?;
@@ -1569,6 +1576,7 @@ impl WatchServer {
                 (a, b)
             };
             let (did, content) = crate::db::dialogue::duel_start_dialogue(pool, &mut w, &pl_str, &foe_str).await?;
+            let content = content.ok_or_else(|| anyhow::anyhow!("undefined method `force_encoding' for nil:NilClass"))?;
             let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
             out.push(send::sc_determine_session(
                 b_pid as u32,

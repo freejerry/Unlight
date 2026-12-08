@@ -14,6 +14,7 @@ use sqlx::{FromRow, SqlitePool};
 #[derive(Debug, Clone, FromRow, PartialEq)]
 pub struct Player {
     pub id: i64,
+    #[sqlx(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub email: Option<String>,
     pub salt: Option<String>,
@@ -197,8 +198,10 @@ impl Player {
     /// Sequel::ValidationFailed and nothing is saved.
     pub async fn validate(&self, pool: &SqlitePool) -> sqlx::Result<()> {
         let mut errs = Vec::new();
+        // The quoted name (tagged UTF-8) raises on invalid bytes.
+        crate::db::avatar_name_check(self.name.as_deref())?;
         if let Some(name) = &self.name {
-            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM players WHERE name = ? LIMIT 2").bind(name).fetch_all(pool).await?;
+            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 2").bind(crate::db::raw(name)).fetch_all(pool).await?;
             let ok = match ids.len() {
                 0 => true,
                 1 => ids[0] == self.id,
@@ -268,9 +271,10 @@ impl Player {
         let (st_c, st_u) = crate::time::save_stamps();
         sqlx::query(
             "INSERT INTO players (name, email, salt, verifier, server_type, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+             VALUES (CAST(? AS TEXT), ?, ?, ?, ?, ?, ?)",
         )
-        .bind(name)
+        // The client's bytes as they came (Ruby stores the raw String).
+        .bind(crate::db::raw(name))
         .bind(email)
         .bind(salt)
         .bind(verifier)
@@ -467,7 +471,7 @@ impl Player {
             match pl.current_avatar(pool).await? {
                 Some(mut av) => {
                     for pre in COMEBACK_SEND_PRESENTS {
-                        av.ach.get_item(pre).await?;
+                        av.ach_live().get_item(pre).await?;
                         ret = true;
                     }
                     notice_str += &pre_no_set.join(",");
@@ -533,14 +537,14 @@ impl Player {
                             let mut is_set_pre = true;
                             for _ in 0..num {
                                 match ty {
-                                    TG_AVATAR_ITEM => av.ach.get_item(id).await?,
+                                    TG_AVATAR_ITEM => av.ach_live().get_item(id).await?,
                                     TG_AVATAR_PART => {
-                                        if av.ach.get_part(id, true).await? == ERROR_PARTS_DUPE {
+                                        if av.ach_live().get_part(id, true).await? == ERROR_PARTS_DUPE {
                                             is_set_pre = false;
                                         }
                                     }
                                     TG_SLOT_CARD => {
-                                        av.ach.get_slot_card(Some(sct), id, true).await?;
+                                        av.ach_live().get_slot_card(Some(sct), id, true).await?;
                                     }
                                     _ => {}
                                 }

@@ -44,6 +44,8 @@ pub struct Weapon {
     pub arrow_dp: i64,
     pub arrow_deffence_dice_bonus: i64,
     pub passive: Option<Vec<i64>>,
+    /// `WEAPON_EFFECTS[weapon_no]` is nil: every bonus reader returns nil.
+    pub nil_effect: bool,
 }
 
 /// `@current_chara_card_no`. `chara_change` keeps a negative index as it
@@ -445,6 +447,10 @@ impl World {
             if let Some(Some(ws)) = ent.weapon_cards.get(s) {
                 let mut b = [0i64; 8];
                 for w in ws {
+                    // `@sword_ap[s] += w.sword_ap(ai)` with nil.
+                    if w.nil_effect {
+                        panic!("nil can't be coerced into Integer");
+                    }
                     b[0] += w.sword_ap;
                     b[1] += w.sword_dice_bonus;
                     b[2] += w.sword_dp;

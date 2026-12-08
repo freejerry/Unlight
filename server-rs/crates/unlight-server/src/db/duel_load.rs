@@ -245,8 +245,10 @@ pub async fn deck_cards(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<c
     Ok(cards.into_iter().flatten().collect())
 }
 
+/// `(WEAPON_EFFECTS[no][k] || 0) if WEAPON_EFFECTS[no]`; a missing entry is
+/// marked `nil_effect` and only raises where the entrant adds it up.
 fn weapon_effect(no: i64, k: &str) -> i64 {
-    WEAPON_EFFECTS.get(&no).map(|e| e.get(k).copied().unwrap_or(0)).unwrap_or_else(|| panic!("WEAPON_EFFECTS[{no}] is nil"))
+    WEAPON_EFFECTS.get(&no).map_or(0, |e| e.get(k).copied().unwrap_or(0))
 }
 
 /// The deck `MultiDuel.new` gets: `deck.cards`, `deck.event_cards`,
@@ -350,6 +352,7 @@ pub async fn load_deck(pool: &SqlitePool, _m: &Master, deck_id: i64, ai: AiType)
                         arrow_dp: weapon_effect(no, "arrow_dp"),
                         arrow_deffence_dice_bonus: weapon_effect(no, "arrow_deffence_dice_bonus"),
                         passive: Some(crate::db::card_cache::weapon_passive_id(pool, &r).await?),
+                        nil_effect: !WEAPON_EFFECTS.contains_key(&no),
                     }
                 }
             };
@@ -397,6 +400,20 @@ pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
 
 /// `CharaCardDeck.get_cpu_deck(no, player)`: the deck id of `Monster: <id>`.
 /// `deck_cost` is the player's current deck cost (for cost allocation).
+/// `AI.init`: the process's first `AI.chara_card_deck` looks decks 0 to 3 up
+/// first (deck 0 never is in `@@CPU_DECK`, so it reads the CPU player).
+pub async fn ai_init(pool: &SqlitePool) -> anyhow::Result<()> {
+    static INIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if INIT.load(std::sync::atomic::Ordering::SeqCst) {
+        return Ok(());
+    }
+    for n in 0..4 {
+        cpu_deck_id(pool, n, None).await?;
+    }
+    INIT.store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
 pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> anyhow::Result<Option<i64>> {
     // `CpuCardData[no]`
     let ccd: Option<(Option<i64>, Option<String>)> =
@@ -421,7 +438,14 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
         alloc = if found > 0 { found } else { no };
     }
     // `@@CPU_DECK[ccd_id]` set: no `get_cpu_player` lookup.
-    if let Some(d) = CPU_DECK.lock().unwrap().get(&alloc).copied() {
+    let cached = CPU_DECK.lock().unwrap().get(&alloc).copied();
+    if let Some(d) = cached {
+        // The kept deck object answers from its loaded inventories; once another
+        // process has recreated the deck, its first `cards` (`refresh`) raises.
+        let alive: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(d).fetch_optional(pool).await?;
+        if alive.is_none() {
+            anyhow::bail!("Record not found");
+        }
         return Ok(Some(d));
     }
     let Some(cpu) = cpu_avatar_id(pool).await? else { return Ok(None) };
@@ -456,8 +480,9 @@ fn cpu_slot_ids(s: &str) -> anyhow::Result<Vec<Vec<i64>>> {
     Ok(ret)
 }
 
-/// A deck's `cards_id`: the deck's existing chara cards by `position`.
-async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>> {
+/// A deck's `cards_id`: the deck's existing chara cards by `position`
+/// (`CharaCard[...]` through the model cache).
+pub(crate) async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>> {
     let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ? ORDER BY ci.id",
     )
@@ -470,15 +495,8 @@ async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>>
     }
     let mut set: Vec<(Option<i64>, Option<i64>)> = rows;
     set.sort_by_key(|r| r.0);
-    let mut ret = Vec::new();
-    for (_, cc) in set {
-        let Some(cc) = cc else { continue };
-        let ok: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_cards WHERE id = ?").bind(cc).fetch_optional(pool).await?;
-        if ok.is_some() {
-            ret.push(cc);
-        }
-    }
-    Ok(ret)
+    let cards = crate::db::avatar::deck_cards_of(pool, set.into_iter().map(|r| r.1).collect()).await?;
+    Ok(cards.into_iter().flatten().map(|c| c.id).collect())
 }
 
 /// A deck's `weapon_cards_id` / `equip_cards_id` / `event_cards_id` (slot `kind`).

@@ -109,14 +109,14 @@ impl LiveAvatar {
 
     /// `achievement_check(ids)`.
     pub(crate) async fn check(&mut self, ids: &[i64]) -> anyhow::Result<()> {
-        self.ach.achievement_check(Some(ids.to_vec()), None, 0, true, false).await?;
+        self.ach_live().achievement_check(Some(ids.to_vec()), None, 0, true, false).await?;
         self.sync().await
     }
 
     /// `write_notice(type, body)` (refreshes the avatar first).
     pub async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
         self.refresh().await?;
-        self.ach.write_notice(kind, body).await?;
+        self.ach_live().write_notice(kind, body).await?;
         Ok(())
     }
 
@@ -150,7 +150,7 @@ impl LiveAvatar {
             Some(f) => (f.id, f.name()?.to_string()),
             None => (0, String::new()),
         };
-        if deck_status == i64::MIN {
+        if deck_status == i64::MIN && !self.events_off {
             // A NULL deck status reaches the packet writer as nil.
             anyhow::bail!("no implicit conversion of nil into Integer");
         }
@@ -412,6 +412,7 @@ impl LiveAvatar {
             return Ok(Err(ERROR_PRF_DATA_NOT_EXIST));
         };
         // AI.chara_card_deck(core_monster_id): a random first deck for monster 0.
+        crate::db::duel_load::ai_init(&pool).await?;
         let boss_deck = match data.core_monster_id {
             Some(0) => {
                 let no = crate::rule::rng::kernel_below(4) as i64;
@@ -437,7 +438,12 @@ impl LiveAvatar {
             return Ok(Err(ERROR_AP_LACK));
         }
         let avatar_deck = self.duel_deck().await?.id;
-        if crate::db::duel_load::deck_card_ids(&pool, avatar_deck).await?.is_empty() {
+        // `duel_deck.card_inventories.size > 0`: the inventory rows, whatever they point to.
+        let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM card_inventories WHERE chara_card_deck_id = ?")
+            .bind(avatar_deck)
+            .fetch_one(&pool)
+            .await?;
+        if rows == 0 {
             return Ok(Err(ERROR_NOT_EXIST_CHARA));
         }
         let mut names = Vec::new();
@@ -649,7 +655,7 @@ impl LiveAvatar {
         let s = |v: Option<i64>| v.map_or(String::new(), |x| x.to_string());
         let mut ret = Vec::new();
         for t in list {
-            self.ach.get_treasures(n(t.kind), n(t.id), t.sct_type, n(t.num), true).await?;
+            self.ach_live().get_treasures(n(t.kind), n(t.id), t.sct_type, n(t.num), true).await?;
             self.sync().await?;
             ret.push(format!("{}_{}_{}_{}", s(t.kind), s(t.id), s(t.num), t.sct_type.unwrap_or(0)));
         }

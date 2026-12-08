@@ -411,9 +411,11 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             // `WeaponCard[val]` with the raw String: SQLite's INTEGER affinity
             // matches any well-formed numeric text ("5005.0", "5e3", " 5005 ").
             let hit: Option<i64> = sqlx::query_scalar("SELECT id FROM weapon_cards WHERE id = ?").bind(&val).fetch_optional(pool).await?;
-            if hit.is_some() {
-                // `i.card_id = val` typecasts with Kernel#Integer, which rejects "5005.0" and "5e3".
-                let Some(wid) = ruby_integer(&val) else { anyhow::bail!("invalid value for Integer(): {val:?}") };
+            if let Some(hit) = hit {
+                // `i.card_id = val` typecasts with Kernel#Integer. When that fails
+                // ("5005.0", "5e3") Sequel keeps the String (raise_on_typecast_failure
+                // is false) and the INTEGER column stores it as the number it matched.
+                let wid = ruby_integer(&val).unwrap_or(hit);
                 avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), wid, true).await?;
             }
         }
@@ -873,18 +875,43 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
     Ok(())
 }
 
-/// `Kernel#Integer(str)` for decimal text: surrounding whitespace, a sign and
-/// single underscores between digits.
+/// Sequel's integer typecast of a String: `value =~ /\A0+(\d)/ ? Integer(value, 10)
+/// : Integer(value)`. `Kernel#Integer` allows surrounding whitespace, a sign and
+/// single underscores between digits; without a base, a `0x`/`0b`/`0o`/`0d` or
+/// bare `0` prefix picks the base (a leading zero is octal).
 fn ruby_integer(s: &str) -> Option<i64> {
+    let forced_dec = {
+        let b = s.as_bytes();
+        let z = b.iter().take_while(|&&c| c == b'0').count();
+        z > 0 && b.get(z).is_some_and(|c| c.is_ascii_digit())
+    };
     let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'));
     let (neg, d) = match t.as_bytes().first()? {
         b'-' => (true, &t[1..]),
         b'+' => (false, &t[1..]),
         _ => (false, t),
     };
-    if d.is_empty() || d.starts_with('_') || d.ends_with('_') || d.contains("__") || !d.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
+    let (radix, d) = if forced_dec {
+        (10, d)
+    } else {
+        let l = d.to_ascii_lowercase();
+        if l.starts_with("0x") {
+            (16, &d[2..])
+        } else if l.starts_with("0b") {
+            (2, &d[2..])
+        } else if l.starts_with("0o") {
+            (8, &d[2..])
+        } else if l.starts_with("0d") {
+            (10, &d[2..])
+        } else if d.len() > 1 && d.starts_with('0') {
+            (8, &d[1..])
+        } else {
+            (10, d)
+        }
+    };
+    if d.is_empty() || d.starts_with('_') || d.ends_with('_') || d.contains("__") || !d.bytes().all(|b| (b as char).is_digit(radix) || b == b'_') {
         return None;
     }
-    let v: i64 = d.replace('_', "").parse().ok()?;
+    let v = i64::from_str_radix(&d.replace('_', ""), radix).ok()?;
     Some(if neg { -v } else { v })
 }

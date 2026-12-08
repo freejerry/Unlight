@@ -43,6 +43,17 @@ impl Lit {
         }
     }
 
+    /// `self[i]`: an Array element, a String or Symbol character, an Integer bit.
+    fn index(&self, i: usize) -> anyhow::Result<Lit> {
+        Ok(match self {
+            Lit::Arr(a) => a.get(i).cloned().unwrap_or(Lit::Nil),
+            Lit::Str(t) | Lit::Sym(t) => t.chars().nth(i).map_or(Lit::Nil, |c| Lit::Str(c.to_string())),
+            Lit::Int(v) => Lit::Int(if i >= 63 { (*v < 0) as i64 } else { (v >> i) & 1 }),
+            Lit::Nil => anyhow::bail!("undefined method `[]' for nil:NilClass"),
+            Lit::Bool(b) => anyhow::bail!("undefined method `[]' for {b}:{}Class", if *b { "True" } else { "False" }),
+        })
+    }
+
     /// The pieces `Array#join` makes of this element (nested arrays are joined in).
     fn join_into(&self, out: &mut Vec<String>) {
         match self {
@@ -114,18 +125,52 @@ impl Parser<'_> {
                         out.push(e);
                         continue;
                     }
+                    // `\nnn` (octal, up to 3 digits) and `\xh` / `\xhh`.
+                    if (b'0'..=b'7').contains(&e) {
+                        let mut v = (e - b'0') as u32;
+                        for _ in 0..2 {
+                            match self.s.get(self.i) {
+                                Some(&d @ b'0'..=b'7') => {
+                                    v = v * 8 + (d - b'0') as u32;
+                                    self.i += 1;
+                                }
+                                _ => break,
+                            }
+                        }
+                        out.push(v as u8);
+                        continue;
+                    }
+                    if e == b'x' {
+                        let mut v = 0u32;
+                        let mut k = 0;
+                        while k < 2 {
+                            match self.s.get(self.i).and_then(|d| (*d as char).to_digit(16)) {
+                                Some(d) => {
+                                    v = v * 16 + d;
+                                    self.i += 1;
+                                    k += 1;
+                                }
+                                None => break,
+                            }
+                        }
+                        if k == 0 {
+                            // "invalid hex escape" is a SyntaxError.
+                            return self.fail();
+                        }
+                        out.push(v as u8);
+                        continue;
+                    }
                     out.push(match e {
                         b'n' => b'\n',
                         b't' => b'\t',
                         b'r' => b'\r',
                         b's' => b' ',
-                        b'0' => 0,
                         b'e' => 0x1b,
                         b'a' => 7,
                         b'b' => 8,
                         b'v' => 0x0b,
                         b'f' => 0x0c,
-                        b'u' | b'x' | b'c' | b'C' | b'M' | b'1'..=b'7' => return self.fail(),
+                        b'u' | b'c' | b'C' | b'M' => return self.fail(),
                         other => other,
                     });
                 }
@@ -143,16 +188,60 @@ impl Parser<'_> {
                 Ok(Lit::Sym(String::from_utf8_lossy(&self.s[st..self.i]).into_owned()))
             }
             Some(c) if c.is_ascii_digit() || c == b'-' || c == b'+' => {
-                let st = self.i;
-                self.i += 1;
-                while self.s.get(self.i).is_some_and(|c| c.is_ascii_digit() || *c == b'_') {
+                // Ruby integer literals: 0x / 0b / 0o / 0d prefixes, a leading 0 is
+                // octal, and a single `_` only between digits.
+                let neg = c == b'-';
+                if c == b'-' || c == b'+' {
+                    self.i += 1;
+                    if !self.s.get(self.i).is_some_and(|c| c.is_ascii_digit()) {
+                        return self.fail();
+                    }
+                }
+                let lower = |k: usize| self.s.get(k).map(|c| c.to_ascii_lowercase());
+                let (radix, skip) = if self.s.get(self.i) == Some(&b'0') {
+                    match lower(self.i + 1) {
+                        Some(b'x') => (16, 2),
+                        Some(b'b') => (2, 2),
+                        Some(b'o') => (8, 2),
+                        Some(b'd') => (10, 2),
+                        Some(b'_' | b'0'..=b'9') => (8, 1),
+                        _ => (10, 0),
+                    }
+                } else {
+                    (10, 0)
+                };
+                self.i += skip;
+                let mut v: i64 = 0;
+                let mut digits = 0;
+                let mut last_us = skip == 1 && self.s.get(self.i) == Some(&b'_');
+                if last_us {
                     self.i += 1;
                 }
-                let t: String = String::from_utf8_lossy(&self.s[st..self.i]).replace('_', "");
-                match t.parse::<i64>() {
-                    Ok(v) if !matches!(self.s.get(self.i), Some(b'.' | b'e' | b'x' | b'r' | b'i')) => Ok(Lit::Int(v)),
-                    _ => self.fail(),
+                loop {
+                    match self.s.get(self.i).copied() {
+                        Some(b'_') if !last_us && digits > 0 => {
+                            last_us = true;
+                        }
+                        Some(d) if d.is_ascii_alphanumeric() => {
+                            let Some(x) = (d as char).to_digit(radix) else { break };
+                            v = match v.checked_mul(radix as i64).and_then(|v| v.checked_add(x as i64)) {
+                                Some(v) => v,
+                                None => return self.fail(),
+                            };
+                            digits += 1;
+                            last_us = false;
+                        }
+                        _ => break,
+                    }
+                    self.i += 1;
                 }
+                // `1_`, `1__0`, `0x`, `09` and a float or rational are not integers here.
+                let next_alnum = self.s.get(self.i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
+                let float = self.s.get(self.i) == Some(&b'.') && self.s.get(self.i + 1).is_some_and(|c| c.is_ascii_digit());
+                if last_us || next_alnum || float || (digits == 0 && radix != 8) {
+                    return self.fail();
+                }
+                Ok(Lit::Int(if neg { -v } else { v }))
             }
             _ => {
                 for (word, lit) in [("nil", Lit::Nil), ("true", Lit::Bool(true)), ("false", Lit::Bool(false))] {
@@ -216,6 +305,25 @@ fn dialogue(s: &str) -> Option<&str> {
     (rest[end + 1..].chars().all(ws) && !rest[..end].contains('\n')).then(|| &rest[..end])
 }
 
+/// `@@script_set`: the command lists this process evaluated, by scenario id.
+static SCRIPT_SET: std::sync::LazyLock<std::sync::Mutex<HashMap<Option<i64>, ScriptSet>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// `Scenario#get_script_set`. `@@script_str_set` is never written (its `==`
+/// typo), so a script is evaluated every time; a nil script compares equal to
+/// the nil entry and gets whatever this process evaluated last for the id.
+fn get_script_set(id: Option<i64>, script: Option<&str>) -> anyhow::Result<ScriptSet> {
+    match script {
+        Some(script) => {
+            let set = eval_script(script)?;
+            SCRIPT_SET.lock().unwrap().insert(id, set.clone());
+            Ok(set)
+        }
+        // `scr.first` on nil.
+        None => SCRIPT_SET.lock().unwrap().get(&id).cloned().ok_or_else(|| anyhow::anyhow!("undefined method `first' for nil:NilClass")),
+    }
+}
+
 /// `Scenario#eval_script`: the command list and the jump labels.
 pub fn eval_script(script: &str) -> anyhow::Result<ScriptSet> {
     let mut cmds = Vec::new();
@@ -228,12 +336,12 @@ pub fn eval_script(script: &str) -> anyhow::Result<ScriptSet> {
             let Lit::Arr(set) = eval(&format!("[{t}]"))? else { unreachable!() };
             let mut texts = Vec::new();
             let mut labels = Vec::new();
+            // `panel_to_proc` (`s[1]`), then `stop_to_proc` (`s[0]`).
             for e in &set {
-                let Lit::Arr(e) = e else {
-                    anyhow::bail!("scenario script: unsupported Panel entry {}", e.inspect())
-                };
-                e.get(1).unwrap_or(&Lit::Nil).join_into(&mut texts);
-                labels.push(e.first().cloned().unwrap_or(Lit::Nil));
+                e.index(1)?.join_into(&mut texts);
+            }
+            for e in &set {
+                labels.push(e.index(0)?);
             }
             cmds.push(Cmd::Panel(texts.join(",")));
             cmds.push(Cmd::Stop(Some(labels)));
@@ -271,8 +379,8 @@ pub struct LobbyScript {
 }
 
 impl LiveAvatar {
-    /// `get_lobby_chara_scenario`: the script of the scenario to play.
-    async fn get_lobby_chara_scenario(&self) -> anyhow::Result<Option<String>> {
+    /// `get_lobby_chara_scenario`: the scenario to play (its id and script).
+    async fn get_lobby_chara_scenario(&self) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
         let fav = self.row.favorite_chara_id;
         tracing::info!("<UID:{}>: [get_lobby_chara_scenario]fav_id:{}", self.id(), fav.map_or(String::new(), |f| f.to_string()));
         type Row = (Option<i64>, Option<i64>, Option<String>, Option<i64>);
@@ -282,8 +390,8 @@ impl LiveAvatar {
                 .fetch_all(&self.pool)
                 .await?;
         // `s.scenario` (`Scenario[scenario_id]`), loaded once per inventory.
-        // (priority, script)
-        let mut ret: Vec<(Option<i64>, Option<String>)> = Vec::new();
+        // (priority, id, script)
+        let mut ret: Vec<(Option<i64>, Option<i64>, Option<String>)> = Vec::new();
         for (sid,) in sids {
             let (id, chara_id, script, priority): Row =
                 match crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::SCENARIO, sid).await? {
@@ -294,21 +402,21 @@ impl LiveAvatar {
                 anyhow::bail!("undefined method `chara_id' for nil:NilClass");
             }
             if fav == chara_id {
-                ret.push((priority, script));
+                ret.push((priority, id, script));
             }
         }
         if ret.is_empty() {
             // Scenario.get_scenarios(favorite_chara_id)
-            type Full = (Option<String>, Option<i64>, Option<i64>, Option<String>, Option<String>);
+            type Full = (Option<i64>, Option<String>, Option<i64>, Option<i64>, Option<String>, Option<String>);
             let all: Vec<Full> = sqlx::query_as(
-                "SELECT script, count, priority, CAST(event_start_at AS varchar(255)), CAST(event_end_at AS varchar(255)) \
+                "SELECT id, script, count, priority, CAST(event_start_at AS varchar(255)), CAST(event_end_at AS varchar(255)) \
                  FROM scenarios WHERE chara_id IS ?",
             )
             .bind(fav)
             .fetch_all(&self.pool)
             .await?;
             let t = time::now();
-            for (script, count, priority, start, end) in all {
+            for (id, script, count, priority, start, end) in all {
                 let open = match start.as_deref().and_then(time::parse) {
                     None => true,
                     Some(st) => {
@@ -323,7 +431,7 @@ impl LiveAvatar {
                 if open {
                     let Some(count) = count else { anyhow::bail!("undefined method `>' for nil:NilClass") };
                     if count > 0 {
-                        ret.push((priority, script));
+                        ret.push((priority, id, script));
                     }
                 }
             }
@@ -333,11 +441,7 @@ impl LiveAvatar {
             anyhow::bail!("comparison of Unlight::Scenario with Unlight::Scenario failed");
         }
         ret.sort_by(|a, b| b.0.cmp(&a.0));
-        match ret.into_iter().next() {
-            Some((_, Some(script))) => Ok(Some(script)),
-            Some((_, None)) => anyhow::bail!("undefined method `each_line' for nil:NilClass"),
-            None => Ok(None),
-        }
+        Ok(ret.into_iter().next().map(|(_, id, script)| (id, script)))
     }
 
     /// `start_lobby_chara_script`; `None` without a scenario.
@@ -347,8 +451,8 @@ impl LiveAvatar {
             Some(l) => Some(l.len() as i64) == self.lobby_script.i,
         };
         if reload {
-            let Some(script) = self.get_lobby_chara_scenario().await? else { return Ok(None) };
-            let (list, jump) = eval_script(&script)?;
+            let Some((id, script)) = self.get_lobby_chara_scenario().await? else { return Ok(None) };
+            let (list, jump) = get_script_set(id, script.as_deref())?;
             self.lobby_script = LobbyScript { list: Some(list), jump: Some(jump), i: Some(0) };
         }
         self.run_lobby_chara_script().map(Some)
@@ -396,7 +500,7 @@ impl LiveAvatar {
             Some(other) => Err(anyhow::anyhow!("scenario script: unsupported GiveItem argument {}", other.inspect())),
         };
         let (id, num, sct) = (int(args.get(1), 0)?, int(args.get(2), 1)?, int(args.get(3), 0)?);
-        self.ach.get_treasures(genr, id, Some(sct), num, true).await?;
+        self.ach_live().get_treasures(genr, id, Some(sct), num, true).await?;
         Ok(())
     }
 }
@@ -434,5 +538,34 @@ mod tests {
         assert!(cmds.is_empty() && jumps.is_empty());
         let (cmds, _) = eval_script("=").unwrap();
         assert_eq!(*cmds, vec![Cmd::Finish]);
+    }
+}
+
+#[cfg(test)]
+mod literal_tests {
+    use super::{eval, Lit};
+
+    #[test]
+    fn ruby_literals() {
+        let int = |s: &str| match eval(s).unwrap() {
+            Lit::Int(v) => v,
+            o => panic!("{o:?}"),
+        };
+        assert_eq!(int("010"), 8);
+        assert_eq!(int("0_7"), 7);
+        assert_eq!(int("0x1F"), 31);
+        assert_eq!(int("-0b101"), -5);
+        assert_eq!(int("1_000"), 1000);
+        assert_eq!(int("0"), 0);
+        for bad in ["09", "1__0", "1_", "0x", "1.5", "2r"] {
+            assert!(eval(bad).is_err(), "{bad}");
+        }
+        assert_eq!(eval(r#""\012a\x41\0""#).unwrap(), Lit::Str("\na A\0".replace(' ', "")));
+        let Lit::Arr(set) = eval(r#"["ab", :cd, 5]"#).unwrap() else { panic!() };
+        assert_eq!(set[0].index(1).unwrap(), Lit::Str("b".into()));
+        assert_eq!(set[1].index(0).unwrap(), Lit::Str("c".into()));
+        assert_eq!(set[2].index(0).unwrap(), Lit::Int(1));
+        assert_eq!(set[2].index(1).unwrap(), Lit::Int(0));
+        assert!(Lit::Nil.index(0).is_err());
     }
 }

@@ -17,14 +17,15 @@ pub async fn chara_card_parent_id(pool: &SqlitePool, id: i64) -> anyhow::Result<
     Ok(n(c.parent(pool).await?))
 }
 
-async fn content(pool: &SqlitePool, dialogue_id: Option<i64>) -> anyhow::Result<String> {
+/// `None` is a NULL content: the nil raises where a send method packs it.
+async fn content(pool: &SqlitePool, dialogue_id: Option<i64>) -> anyhow::Result<Option<String>> {
     // `Dialogue[id].content`
     let c: Option<Option<String>> = match dialogue_id {
         Some(id) => crate::db::model_cache::col(pool, &crate::db::model_cache::DIALOGUE, id, "content").await?,
         None => None,
     };
     match c {
-        Some(c) => Ok(c.unwrap_or_default()),
+        Some(c) => Ok(c),
         None => anyhow::bail!("undefined method `content' for nil:NilClass"),
     }
 }
@@ -36,7 +37,7 @@ pub async fn quest_start_dialogue(
     other_id: i64,
     map_id: i64,
     land_id: Option<i64>,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<Option<String>> {
     let q = "SELECT dialogue_id FROM dialogue_weights WHERE dialogue_type = ? AND chara_id = ? AND other_chara_id = ? \
              AND weight = ? AND level IS ? LIMIT 1";
     let mut dw: Option<Option<i64>> = sqlx::query_scalar(q)
@@ -59,12 +60,12 @@ pub async fn quest_start_dialogue(
     }
     match dw {
         Some(d) => content(pool, d).await,
-        None => Ok(String::new()),
+        None => Ok(Some(String::new())),
     }
 }
 
 /// `DialogueWeight::quest_clear_dialogue(chara_id, map_no)`: `[content, id, type]`.
-pub async fn quest_clear_dialogue(pool: &SqlitePool, chara_id: i64, map_no: i64) -> anyhow::Result<Vec<(String, i64, i64)>> {
+pub async fn quest_clear_dialogue(pool: &SqlitePool, chara_id: i64, map_no: i64) -> anyhow::Result<Vec<(Option<String>, i64, i64)>> {
     let rows: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT id, dialogue_id, dialogue_type FROM dialogue_weights WHERE chara_id = ? AND level = ? \
          AND dialogue_type BETWEEN ? AND ? ORDER BY weight",
@@ -173,7 +174,7 @@ pub async fn duel_start_dialogue(
     w: &mut crate::rule::World,
     chara_id_str: &str,
     other_id_str: &str,
-) -> anyhow::Result<(i64, String)> {
+) -> anyhow::Result<(i64, Option<String>)> {
     // `CharaCard[str.split(",")[0]]`: the pk is the String itself.
     async fn card(pool: &SqlitePool, s: &str) -> anyhow::Result<(crate::db::avatar::CharaCardRow, i64, Option<i64>, Option<i64>)> {
         let first = crate::db::achievement::ruby_split(s, ",").first().map(|x| x.to_string());
@@ -233,7 +234,7 @@ pub async fn duel_start_dialogue(
         None => None,
     };
     Ok(match row {
-        Some((id, c)) => (id, c.unwrap_or_default()),
-        None => (0, String::new()),
+        Some((id, c)) => (id, c),
+        None => (0, Some(String::new())),
     })
 }

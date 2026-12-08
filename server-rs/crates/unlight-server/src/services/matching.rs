@@ -590,7 +590,7 @@ impl MatchServer {
     async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<Vec<u8>> {
         if room.dirty {
             let mut ret: Vec<Vec<u8>> =
-                vec![room.id.clone().into_bytes(), room.name.clone(), room.stage.map_or(Vec::new(), |v| v.to_string().into_bytes()), room.rule.to_string().into_bytes()];
+                vec![room.id.clone().into_bytes(), unlight_protocol::rawstr::encode(&room.name).into_bytes(), room.stage.map_or(Vec::new(), |v| v.to_string().into_bytes()), room.rule.to_string().into_bytes()];
             room.avatar_ids.clear();
             let full = room.players.len() == ROOM_CAP;
             let n_players = room.players.len();
@@ -1706,7 +1706,7 @@ impl Service for MatchServer {
             Request::CsAchievementClearCheck => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_achievement_clear_check]");
                 if let Some(av) = conn.avatar.as_mut() {
-                    let r = av.ach.achievement_check(None, None, 0, true, false).await;
+                    let r = av.ach_live().achievement_check(None, None, 0, true, false).await;
                     Self::flush(ctx, av);
                     r?;
                     // A refresh inside the check reloads `@avatar` (and its notice).

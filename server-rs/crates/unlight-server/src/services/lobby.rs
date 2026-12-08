@@ -70,6 +70,8 @@ pub struct LobbyConn {
     /// After `cs_create_avatar`, `@player.refresh; @avatar = @player.avatars[0]` loads the association
     /// first, so `current_avatar` is the live `@avatar` itself.
     friend_capacity_live: bool,
+    /// `@current_avatar` was memoised while it was the live `@avatar`.
+    friend_memo_live: bool,
 }
 
 impl LobbyServer {
@@ -358,7 +360,7 @@ impl LobbyServer {
         };
         // `Time.local(2012, 12, 20, 15, 00)`.
         if login_at < time::local_to_utc(2012, 12, 20, 15, 0) {
-            av.ach.cleared_achievement_progress_update().await?;
+            av.ach_live().cleared_achievement_progress_update().await?;
         }
         // create_event_quest_flag
         for ev in [QUEST_TUTORIAL_ID, QUEST_EVENT_ID, QUEST_CHARA_VOTE_ID] {
@@ -368,7 +370,7 @@ impl LobbyServer {
         // (PLUS_EVENT_LOGIN_BONUS_FLAG is false).
         if login_at < time::local_to_utc(2006, 9, 14, 13, 15) {
             tracing::info!("<UID:{}>LobbyServer: [event_start_item_send] item_id:356", player.id);
-            av.ach.get_item(EVENT_START_ITEM_SEND_ID).await?;
+            av.ach_live().get_item(EVENT_START_ITEM_SEND_ID).await?;
             av.sync().await?;
             Self::flush(ctx, av);
         }
@@ -377,7 +379,7 @@ impl LobbyServer {
             // TOWER_LOGIN_BONUS_FLAG / EVENT_LOGIN_BONUS_FLAG / PLUS_EVENT_LOGIN_BONUS_FLAG are false.
             let i = self.bonus_index.unwrap_or_else(|| crate::rule::rng::kernel_below(LOGIN_BONUS_ITEM.len() as u64) as usize);
             let [kind, slot, id, num] = LOGIN_BONUS_ITEM[i % LOGIN_BONUS_ITEM.len()];
-            av.ach.get_treasures(kind, id, Some(slot), num, true).await?;
+            av.ach_live().get_treasures(kind, id, Some(slot), num, true).await?;
             av.sync().await?;
             Self::flush(ctx, av);
             ctx.send(send::sc_login_bonus(kind as u32, slot as u32, id as u32, num as u32));
@@ -386,9 +388,9 @@ impl LobbyServer {
                 player.id
             );
             av.reset_free_duel_count().await?;
-            av.ach.check_set_end_at_records().await?;
+            av.ach_live().check_set_end_at_records().await?;
             av.sync().await?;
-            av.ach.all_week_record_check().await?;
+            av.ach_live().all_week_record_check().await?;
             av.sync().await?;
         }
         av.update_check(false).await?;
@@ -545,6 +547,7 @@ impl Service for LobbyServer {
                     // `@player = Player[id]` is a new object: its `current_avatar` is loaded afresh.
                     conn.friend_apply_capacity = None;
                     conn.friend_capacity_live = false;
+                    conn.friend_memo_live = false;
                     if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                         ctx.send(send::nego_cert(sign, "are you ok"));
                     }
@@ -567,6 +570,7 @@ impl Service for LobbyServer {
                         let id = conn.session.player.as_ref().unwrap().id;
                         conn.friend_apply_capacity = None;
                         conn.friend_capacity_live = false;
+                        conn.friend_memo_live = false;
                         self.online.regist(ctx, id);
                         ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                         let r = self.do_login(conn, ctx).await;
@@ -600,6 +604,9 @@ impl Service for LobbyServer {
                     let o_id = (!last_nil).then_some(id as i64);
                     if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
                         let live = conn.friend_capacity_live.then(|| conn.avatar.as_ref().and_then(|a| a.row.friend_max).unwrap_or(10));
+                        if live.is_some() {
+                            conn.friend_memo_live = true;
+                        }
                         let capacity = match live.or(conn.friend_apply_capacity) {
                             Some(capacity) => capacity,
                             None => {
@@ -837,8 +844,16 @@ impl LobbyServer {
         }) else {
             anyhow::bail!("create_avatar: no avatar")
         };
+        // `@current_avatar` stays what it was memoised as: a live memo freezes on the
+        // old avatar object (which is no longer updated), a snapshot stays as is.
+        // Without a memo, current_avatar is the new `@avatar` itself.
+        if conn.friend_capacity_live && conn.friend_memo_live {
+            conn.friend_apply_capacity = Some(conn.avatar.as_ref().and_then(|a| a.row.friend_max).unwrap_or(10));
+            conn.friend_capacity_live = false;
+        } else if conn.friend_apply_capacity.is_none() {
+            conn.friend_capacity_live = true;
+        }
         let av = conn.avatar.insert(av);
-        conn.friend_capacity_live = true;
         let r = regist::rookie_present(av, &cards).await;
         // The presents went to an avatar whose events were not registered yet. When they raise
         // (an invalid UTF-8 name fails the first save), regist_avatar_event never runs and the
@@ -855,11 +870,11 @@ impl LobbyServer {
             let info = st.info_set(pool).await?;
             let list = st.decks.iter().flat_map(|d| d.cards.iter().map(|c| c.chara_card_id.unwrap_or(0))).collect();
             let ids = achievement::card_check_achievement_ids(None);
-            av.ach.achievement_check(Some(ids), Some(CardList { is_update: false, list }), 0, true, false).await?;
+            av.ach_live().achievement_check(Some(ids), Some(CardList { is_update: false, list }), 0, true, false).await?;
             av.sync().await?;
             Self::reply(ctx, av, info.encode_lobby()?);
         }
-        av.ach.all_week_record_check().await?;
+        av.ach_live().all_week_record_check().await?;
         av.sync().await?;
         Self::reply(ctx, av, send::sc_activity_feed(ACTV_START));
         Ok(())
@@ -899,11 +914,12 @@ impl LobbyServer {
             }
             Request::CsUpdateCurrentDeckIndex { index } => {
                 av.update_current_deck_index(index as i64).await?;
-                let m = send::sc_update_current_deck_index(av.row.current_deck.unwrap_or(0) as u32);
+                let Some(cd) = av.row.current_deck else { anyhow::bail!("no implicit conversion of nil into Integer") };
+                let m = send::sc_update_current_deck_index(cd as u32);
                 Self::reply(ctx, av, m);
             }
             Request::CsAchievementClearCheck { notice_check } => {
-                av.ach.achievement_check(None, None, 0, true, false).await?;
+                av.ach_live().achievement_check(None, None, 0, true, false).await?;
                 av.sync().await?;
                 if notice_check {
                     let n = av.get_notice().await?;
@@ -916,9 +932,9 @@ impl LobbyServer {
                 // `achievement_check(nil)`: `no == false` fails and `no && ..` is nil,
                 // so no record is checked; the zero check and the info updates still run.
                 let r = if last_nil {
-                    av.ach.achievement_check(Some(Vec::new()), None, 0, true, false).await
+                    av.ach_live().achievement_check(Some(Vec::new()), None, 0, true, false).await
                 } else {
-                    av.ach.achievement_check_integer().await
+                    av.ach_live().achievement_check_integer().await
                 };
                 av.sync().await?;
                 r?;
@@ -929,12 +945,14 @@ impl LobbyServer {
             }
             Request::CsRequestSaleLimitInfo => {
                 let rest = av.get_sale_limit_rest_time(true).await?;
-                let m = send::sc_update_sale_rest_time(av.row.sale_type.unwrap_or(0) as i8, rest as u32);
+                // `[nil].pack('c')` raises.
+                let Some(st) = av.row.sale_type else { anyhow::bail!("no implicit conversion of nil into Integer") };
+                let m = send::sc_update_sale_rest_time(st as i8, rest as u32);
                 Self::reply(ctx, av, m);
             }
             Request::CsRequestAchievementInfo => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_request_achievement_info]");
-                let [a, b, c, d, e] = av.ach.info_set().await?;
+                let [a, b, c, d, e] = av.ach_live().info_set().await?;
                 av.sync().await?;
                 Self::reply(ctx, av, send::sc_update_achievement_info(a, b, c, d, e));
             }

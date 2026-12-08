@@ -213,8 +213,9 @@ impl QuestServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
-        last_nil: bool,
+        nils: u32,
     ) -> anyhow::Result<Option<DuelStart>> {
+        let last_nil = nils != 0;
         let pool = &self.pool;
         let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, .. } = conn;
         let Some(av) = avatar.as_mut() else { unreachable!() };
@@ -222,7 +223,8 @@ impl QuestServer {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsGetQuest { .. } => unreachable!(),
             Request::CsAvatarBuyItem { shop_id, .. } if last_nil => {
-                av.buy_item_nil(shop_id as i64).await?;
+                // Both fields short: `buy_item(nil, nil)` reads shop type nil.
+                av.buy_item_nil((nils & 1 == 0).then_some(shop_id as i64)).await?;
             }
             Request::CsAvatarBuyItem { shop_id, inv_id } => {
                 av.buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, Some(1)).await?;
@@ -294,6 +296,7 @@ impl QuestServer {
                 *current_inv_id = id;
                 *current_deck_index = Some(di);
                 // AI.chara_card_deck(nil): `@@CPU_DECK[nil]`
+                duel_load::ai_init(pool).await?;
                 let Some(enemy) = enemy else { anyhow::bail!("no implicit conversion from nil to integer") };
                 if enemy != 0 {
                     let cost = match av.deck_at(n(av.row.current_deck)).await? {
@@ -394,7 +397,7 @@ impl QuestServer {
         let ai_rank = ai_rank.flatten().unwrap_or(crate::rule::ai::CPU_AI_OLD);
         let mut ups = [0i64; 3];
         if quest.quest_map_id == QM_EV_INFINITE_TOWER {
-            let f = av.floor_count_check();
+            let f = av.floor_count_check()?;
             ups = [(f - 1) - 10, f.div_euclid(5) - 2, f.div_euclid(5) - 2];
         }
         let decks: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
@@ -462,6 +465,7 @@ impl QuestServer {
         let foe_id = crate::db::dialogue::chara_card_parent_id(pool, *cpu_ids.last().ok_or_else(nil)?).await?;
         let pl_dlg = crate::db::dialogue::quest_start_dialogue(pool, pl_id, foe_id, map_id, land_id).await?;
         let foe_dlg = crate::db::dialogue::quest_start_dialogue(pool, foe_id, pl_id, map_id, land_id).await?;
+        let (Some(pl_dlg), Some(foe_dlg)) = (pl_dlg, foe_dlg) else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
         let c = |v: i64| v as i8;
         ctx.send(send::sc_determine_session(
             u32::MAX,
@@ -619,7 +623,8 @@ impl QuestServer {
                     let Some(first) = cards.first() else { anyhow::bail!("undefined method `parent_id' for nil:NilClass") };
                     let parent = crate::db::live_avatar::n(first.parent(pool).await?);
                     for (d, id, t) in crate::db::dialogue::quest_clear_dialogue(pool, parent, story).await? {
-                        tracing::info!("<UID:{uid}>QuestServer: [sc_dialogue_info_update] {d}");
+                        tracing::info!("<UID:{uid}>QuestServer: [sc_dialogue_info_update] {}", d.as_deref().unwrap_or(""));
+                        let Some(d) = d else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
                         Self::reply(ctx, av, send::sc_dialogue_info_update(d, id as u32, t as i8));
                     }
                 }
@@ -1127,7 +1132,7 @@ impl Service for QuestServer {
                         return Ok(());
                     }
                     let name = other.name();
-                    let r = self.avatar_command(conn, ctx, uid, other, last_nil).await;
+                    let r = self.avatar_command(conn, ctx, uid, other, nils).await;
                     if let Some(av) = conn.avatar.as_mut() {
                         Self::flush(ctx, av);
                     }

@@ -124,6 +124,8 @@ fn val(v: &V) -> Value {
         V::I(x) => i(*x),
         V::F(x) => i(*x as i64),
         V::S(x) => s(x.clone()),
+        // Packed with `to_i` into a Boolean field; any other field raises.
+        V::Nil => Value::Nil,
         other => panic!("cannot send {other:?}"),
     }
 }
@@ -258,6 +260,7 @@ fn jvals(vals: &[Value]) -> J {
                 Value::Int(x) => ji(*x as i64),
                 Value::Char(x) => ji(*x as i64),
                 Value::String(b) => js(String::from_utf8_lossy(b).into_owned()),
+                Value::Nil => J::Null,
             })
             .collect(),
     )

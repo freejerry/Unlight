@@ -2002,12 +2002,12 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
     }
     let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
-        "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, CAST(? AS TEXT), CAST(? AS TEXT), ?, ?)",
     )
     .bind(prf_id)
     .bind(a_id)
-    .bind(a_name)
-    .bind(comment)
+    .bind(a_name.map(crate::db::raw))
+    .bind(crate::db::raw(comment))
     .bind(&st_c)
     .bind(&st_u)
     .execute(pool)
@@ -2032,7 +2032,7 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
         Some(v) => comments_from(&v),
         None => {
             let st = time::format(time::now() - chrono::Duration::seconds(60 * 5));
-            let rows: Vec<(i64, Option<i64>, Option<String>, Option<String>)> = sqlx::query_as(
+            let rows: Vec<(i64, Option<i64>, crate::db::RawText, crate::db::RawText)> = sqlx::query_as(
                 "SELECT id, avatar_id, comment, name FROM profound_comments WHERE profound_id IS ? AND created_at > ? \
                  ORDER BY id LIMIT 100",
             )
@@ -2040,7 +2040,7 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
             .bind(st)
             .fetch_all(pool)
             .await?;
-            rows.into_iter().map(|(id, a_id, comment, a_name)| Comment { id, a_id, comment, a_name }).collect()
+            rows.into_iter().map(|(id, a_id, comment, a_name)| Comment { id, a_id, comment: comment.0, a_name: a_name.0 }).collect()
         }
     };
     let mut ret = Vec::new();

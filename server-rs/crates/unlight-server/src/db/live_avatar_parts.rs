@@ -250,31 +250,37 @@ impl LiveAvatar {
 
     /// `AvatarPart#attach` / `#detach`: the `PART_EFFECTS` of the part.
     async fn part_effect(&mut self, p: &PartInv, attached: bool) -> anyhow::Result<()> {
-        let v = n(p.power);
-        let up = if attached { v } else { -v };
         // PART_EFFECTS[power_type]: a negative type counts from the end, nil raises.
         let Some(pt) = p.power_type else { anyhow::bail!("no implicit conversion from nil to integer") };
-        match crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) {
+        let kind = crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0);
+        if kind == 0 {
+            return Ok(());
+        }
+        // `-1*v` / `x += v` with a nil power.
+        let Some(v) = p.power else { anyhow::bail!("nil can't be coerced into Integer") };
+        let up = if attached { v } else { -v };
+        let nm = crate::db::live_avatar::nm;
+        match kind {
             1 => {
-                let x = (n(self.row.recovery_interval) - up * 60).clamp(60, AVATAR_RECOVERY_SEC);
+                let x = (nm(self.row.recovery_interval, "+")? - up * 60).clamp(60, AVATAR_RECOVERY_SEC);
                 self.set_stat("recovery_interval", x).await?;
                 self.energy_recovery_check(true).await?;
                 self.push(AchEvent::PartStat("recovery_interval", n(self.row.recovery_interval)));
             }
             2 => {
-                self.set_stat("quest_inventory_max", n(self.row.quest_inventory_max) + up).await?;
+                self.set_stat("quest_inventory_max", nm(self.row.quest_inventory_max, "+")? + up).await?;
                 self.push(AchEvent::PartStat("quest_inventory_max", n(self.row.quest_inventory_max)));
             }
             3 => {
-                self.set_stat("exp_pow", n(self.row.exp_pow) + up).await?;
+                self.set_stat("exp_pow", nm(self.row.exp_pow, "+")? + up).await?;
                 self.push(AchEvent::PartStat("exp_pow", n(self.row.exp_pow)));
             }
             4 => {
-                self.set_stat("gem_pow", n(self.row.gem_pow) + up).await?;
+                self.set_stat("gem_pow", nm(self.row.gem_pow, "+")? + up).await?;
                 self.push(AchEvent::PartStat("gem_pow", n(self.row.gem_pow)));
             }
             5 => {
-                self.set_stat("quest_find_pow", (n(self.row.quest_find_pow) - up).min(100)).await?;
+                self.set_stat("quest_find_pow", (nm(self.row.quest_find_pow, "+")? - up).min(100)).await?;
                 self.push(AchEvent::PartStat("quest_find_pow", n(self.row.quest_find_pow)));
             }
             _ => {}

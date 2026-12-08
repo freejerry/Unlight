@@ -298,7 +298,7 @@ impl Service for AuthServer {
                 let name = player.name.clone().unwrap_or_default();
                 let sess = self.srp.session_key(&c_pub, &s_pub, &verifier, &rnd);
                 let strong = self.srp.strong_key(&sess);
-                let m = self.srp.matcher(&c_pub, &s_pub, name.as_bytes(), &salt, &strong);
+                let m = self.srp.matcher(&c_pub, &s_pub, &crate::db::raw(&name), &salt, &strong);
                 conn.strong_key = Some(strong);
                 if matcher == m {
                     if player.is_auth() {

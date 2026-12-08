@@ -165,11 +165,15 @@ pub fn crashed() -> bool {
     CRASHED.load(Ordering::SeqCst)
 }
 
+/// Wakes connections that wait after their unbind (lingering duels).
+static CRASH_NOTIFY: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// The callback that raised stops where it is (the caller checks `crashed()`),
 /// and `serve` tears the reactor down.
 pub fn reactor_crash(service: &str, msg: &str) {
     tracing::error!("{service}: uncaught exception, server process ends: {msg}");
     CRASHED.store(true, Ordering::SeqCst);
+    CRASH_NOTIFY.notify_waiters();
     request_stop(Stop::Interrupt);
 }
 
@@ -201,6 +205,12 @@ pub struct ConnCtx<C> {
     control_tx: ControlTx<C>,
     closing: bool,
     keep_pending: bool,
+    /// Closed from a timer callback: its frames are written before the socket goes.
+    write_before_close: bool,
+    /// This read came with EPOLLOUT armed (pages were queued at the start of the
+    /// turn): epoll runs `Read()` and then `Write()`, so what was queued before
+    /// a `close_connection` is still written (up to 16 pages).
+    write_after_read: bool,
 }
 
 impl<C> ConnCtx<C> {
@@ -234,6 +244,11 @@ impl<C> ConnCtx<C> {
     /// One reactor turn's write: `ConnectionDescriptor::_WriteOutboundData` hands at most 16 outbound
     /// pages (one per `send_data`) to `writev`.
     fn write_pages(&mut self) {
+        // After the crash `~EventMachine_t` deletes the descriptors with their pages.
+        if crashed() {
+            self.backlog.clear();
+            return;
+        }
         for _ in 0..16 {
             let Some(f) = self.backlog.pop_front() else { break };
             let _ = self.out.send(f);
@@ -262,6 +277,9 @@ impl<C> ConnCtx<C> {
     /// (Unless `deliver_on_close` was called first.)
     pub fn close(&mut self) {
         self.closing = true;
+        if self.write_after_read && !self.keep_pending {
+            self.flush();
+        }
         if !self.keep_pending {
             self.pending.clear();
         }
@@ -565,6 +583,9 @@ async fn run_control<S: Service>(
     }
     service.after(conn, ctx).await;
     ctx.flush();
+    if ctx.closing && ctx.keep_pending {
+        ctx.write_before_close = true;
+    }
     ctx.keep_pending = false;
     drop(msg);
 }
@@ -635,17 +656,20 @@ async fn run_conn<S: Service>(
         control_tx,
         closing: false,
         keep_pending: false,
+        write_before_close: false,
+        write_after_read: false,
     };
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
     // Data the reactor turn's read found while pages were still queued.
     let mut early: Option<usize> = None;
+    let mut stopped = false;
     'conn: while !ctx.closing {
         if early.is_none() && !ctx.backlog.is_empty() {
-            // A reactor turn: up to 16 pages are written, then the socket is read if it is readable.
-            // A read that finds the end of the stream unbinds and closes; the rest of the queue is lost.
-            ctx.write_pages();
+            // A reactor turn with EPOLLOUT armed (every server calls `EM.epoll`): the socket
+            // is read first if it is readable, then up to 16 pages are written.
+            // A read that finds the end of the stream closes; the rest of the queue is lost.
             let polled = {
                 let mut fut = std::pin::pin!(rd.read(&mut buf));
                 std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
@@ -656,11 +680,16 @@ async fn run_conn<S: Service>(
             };
             match polled {
                 Some(Ok(0)) | Some(Err(_)) => {
+                    ctx.write_pages();
                     ctx.backlog.clear();
                     break;
                 }
-                Some(Ok(n)) => early = Some(n),
+                Some(Ok(n)) => {
+                    early = Some(n);
+                    ctx.write_after_read = true;
+                }
                 None => {
+                    ctx.write_pages();
                     tokio::task::yield_now().await;
                     continue;
                 }
@@ -678,47 +707,73 @@ async fn run_conn<S: Service>(
                     break;
                 };
                 wait_reactor().await;
-                // `receive_data`: the chunk is parsed (and decrypted) as a whole,
-                // then `do_command` runs every command, also after a handler
-                // closed the connection.
-                for cmd in data2command(&buf[..n], &ctx.crypt) {
-                    let Some(cmd) = cmd else {
-                        // `cmd[0] > @func_list.size` on a nil command number raises
-                        // outside do_command's rescue: the exception leaves EM.run.
-                        reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
-                        ctx.flush();
-                        break 'conn;
-                    };
-                    let count = service.command_count();
-                    trace_command(service.name(), cmd.cmd, cmd.body.len());
-                    crate::rule::rng::kernel_reseed();
-                    if cmd.cmd as usize > count {
-                        tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
-                        if errors > COMMAND_ERROR_MAX {
-                            tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
-                            service.logout(&mut conn, &mut ctx).await;
-                            if crashed() {
-                                ctx.flush();
-                                break 'conn;
+                // `ConnectionDescriptor::Read` reads the socket up to 10 times in
+                // one turn and dispatches each chunk, also after a handler called
+                // close_connection (what is sent then is dropped).
+                let mut n = n;
+                let mut reads = 1;
+                loop {
+                    // `receive_data`: the chunk is parsed (and decrypted) as a whole,
+                    // then `do_command` runs every command, also after a handler
+                    // closed the connection.
+                    for cmd in data2command(&buf[..n], &ctx.crypt) {
+                        let Some(cmd) = cmd else {
+                            // `cmd[0] > @func_list.size` on a nil command number raises
+                            // outside do_command's rescue: the exception leaves EM.run.
+                            reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
+                            ctx.flush();
+                            break 'conn;
+                        };
+                        let count = service.command_count();
+                        trace_command(service.name(), cmd.cmd, cmd.body.len());
+                        crate::rule::rng::kernel_reseed();
+                        if cmd.cmd as usize > count {
+                            tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
+                            if errors > COMMAND_ERROR_MAX {
+                                tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
+                                service.logout(&mut conn, &mut ctx).await;
+                                if crashed() {
+                                    ctx.flush();
+                                    break 'conn;
+                                }
+                            } else {
+                                errors += 1;
                             }
-                        } else {
-                            errors += 1;
+                        } else if cmd.cmd == 0 && cmd.body.len() < 4 && service.name() != "AuthServer" {
+                            // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
+                            // finds nobody and the connection is closed.
+                            tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
+                            service.negotiation_nil(&mut conn);
+                            ctx.close();
+                        } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
+                            tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                         }
-                    } else if cmd.cmd == 0 && cmd.body.len() < 4 && service.name() != "AuthServer" {
-                        // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
-                        // finds nobody and the connection is closed.
-                        tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
-                        service.negotiation_nil(&mut conn);
-                        ctx.close();
-                    } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
-                        tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
+                        service.after(&mut conn, &mut ctx).await;
                     }
-                    service.after(&mut conn, &mut ctx).await;
+                    // EventMachine writes what the chunk's commands sent once
+                    // `receive_data` returns; a `close_connection` during the chunk
+                    // discarded all of it (`close` cleared the queue).
+                    ctx.flush();
+                    if reads >= 10 {
+                        break;
+                    }
+                    let polled = {
+                        let mut fut = std::pin::pin!(rd.read(&mut buf));
+                        std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
+                    };
+                    match polled {
+                        // The end of the stream is found again by the next turn's read.
+                        std::task::Poll::Ready(Ok(m)) if m > 0 => {
+                            n = m;
+                            reads += 1;
+                        }
+                        _ => break,
+                    }
                 }
-                // EventMachine writes what the chunk's commands sent once
-                // `receive_data` returns; a `close_connection` during the chunk
-                // discarded all of it (`close` cleared the queue).
-                ctx.flush();
+                if ctx.write_after_read {
+                    ctx.write_after_read = false;
+                    ctx.write_pages();
+                }
                 if ctx.closing {
                     break 'conn;
                 }
@@ -727,6 +782,7 @@ async fn run_conn<S: Service>(
             Ev::Control(msg) => run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await,
             Ev::Stop => {
                 exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                stopped = true;
                 break;
             }
         }
@@ -735,6 +791,11 @@ async fn run_conn<S: Service>(
     drop(exit);
     {
         let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
+        // EventMachine's next poll writes what a timer callback sent before its
+        // close_connection; the descriptor is cleaned up (unbind) after that.
+        if ctx.write_before_close {
+            ctx.flush_all();
+        }
         service.unbind(&mut conn, &mut ctx).await;
         service.after(&mut conn, &mut ctx).await;
         // The descriptor is gone: EventMachine deletes it with its unwritten
@@ -742,8 +803,10 @@ async fn run_conn<S: Service>(
         ctx.pending.clear();
         ctx.backlog.clear();
     }
-    while service.lingers(&conn, &ctx) {
+    // The reactor stops (EM.stop) or crashes: nothing lingers past it.
+    while !stopped && service.lingers(&conn, &ctx) && !crashed() {
         tokio::select! {
+            _ = CRASH_NOTIFY.notified() => break,
             msg = control_rx.recv() => {
                 let Some(msg) = msg else { break };
                 run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await;
