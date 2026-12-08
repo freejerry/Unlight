@@ -70,6 +70,11 @@ impl Service for Toy {
                     ctx.send(vec![7u8; 256 * 1024]);
                 }
             }
+            // A long callback: the reactor is busy.
+            5 => {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                ctx.send(vec![0, 5]);
+            }
             // What the other connections' part left.
             3 => ctx.send(vec![0, 3, self.marks.load(Ordering::SeqCst) as u8]),
             _ => {}
@@ -168,4 +173,24 @@ async fn a_peer_that_stops_reading_does_not_hold_the_reactor() {
     let r = tokio::time::timeout(Duration::from_secs(5), reply(&mut b)).await;
     assert_eq!(r.expect("B's reply while A is unread"), vec![0, 1]);
     drop(a);
+}
+
+/// EventMachine reads a socket only when the reactor reaches it: a command
+/// that arrives in two pieces while another callback runs is read, and
+/// parsed, as one chunk.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_command_split_while_the_reactor_is_busy_arrives_whole() {
+    let (_toy, addr) = start().await;
+    let mut a = TcpStream::connect(&addr).await.unwrap();
+    let mut b = TcpStream::connect(&addr).await.unwrap();
+    b.set_nodelay(true).unwrap();
+    a.write_all(&frame(5)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let f = frame(1);
+    b.write_all(&f[..3]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    b.write_all(&f[3..]).await.unwrap();
+    assert_eq!(reply(&mut a).await, vec![0, 5]);
+    let r = tokio::time::timeout(Duration::from_secs(3), reply(&mut b)).await;
+    assert_eq!(r.expect("B's command read whole"), vec![0, 1]);
 }

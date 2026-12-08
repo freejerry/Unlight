@@ -1081,8 +1081,14 @@ async fn run_conn<S: Service>(
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
-    // Data the reactor turn's read found while pages were still queued.
+    // The reactor turn found the socket readable while pages were still queued.
     let mut early: Option<usize> = None;
+    // Readiness is checked without reading: EventMachine reads only when the
+    // reactor reaches the descriptor, so what arrives meanwhile comes in the
+    // same chunk.
+    let mut pk = [0u8; 1];
+    // A read error in a turn closes at once and unbinds in that same turn.
+    let mut closed_in_turn = None;
     let mut stopped = false;
     // The reactor is going away: `~EventMachine_t` unbinds the descriptors in accept order.
     let mut teardown = false;
@@ -1092,7 +1098,7 @@ async fn run_conn<S: Service>(
             // is read first if it is readable, then up to 16 pages are written.
             // A read that finds the end of the stream closes; the rest of the queue is lost.
             let polled = {
-                let mut fut = std::pin::pin!(rd.read(&mut buf));
+                let mut fut = std::pin::pin!(rd.peek(&mut pk));
                 std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
             };
             let polled = match polled {
@@ -1119,12 +1125,12 @@ async fn run_conn<S: Service>(
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else { tokio::select! {
             // The end of the stream schedules the close; the unbind follows in the same turn.
-            n = rd.read(&mut buf) => match n { Ok(0) | Err(_) => { ctx.closing = true; break } Ok(n) => Ev::Read(n) },
+            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
         match ev {
-            Ev::Read(n) => {
+            Ev::Read(_) => {
                 // The turn's due timers run before its reads.
                 let waiting = WaitingRead::new(ctx.id);
                 let mut got = None;
@@ -1138,7 +1144,7 @@ async fn run_conn<S: Service>(
                     wait_turn().await;
                 }
                 drop(waiting);
-                let Some(_reactor) = got else {
+                let Some(reactor_guard) = got else {
                     exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
                     teardown = true;
                     break;
@@ -1147,7 +1153,25 @@ async fn run_conn<S: Service>(
                 // `ConnectionDescriptor::Read` reads the socket up to 10 times in
                 // one turn and dispatches each chunk, also after a handler called
                 // close_connection (what is sent then is dropped).
-                let mut n = n;
+                let first = {
+                    let mut fut = std::pin::pin!(rd.read(&mut buf));
+                    std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
+                };
+                let mut n = match first {
+                    std::task::Poll::Ready(Ok(m)) if m > 0 => m,
+                    // `r < 0`: `Close()` at once; the descriptor is unbound at the end of this turn.
+                    std::task::Poll::Ready(Err(_)) => {
+                        ctx.closing = true;
+                        closed_in_turn = Some(reactor_guard);
+                        break 'conn;
+                    }
+                    // the end of the stream with nothing read: the close is scheduled
+                    std::task::Poll::Ready(Ok(_)) => {
+                        ctx.closing = true;
+                        break 'conn;
+                    }
+                    std::task::Poll::Pending => continue 'conn,
+                };
                 let mut reads = 1;
                 loop {
                     // `receive_data`: the chunk is parsed (and decrypted) as a whole,
@@ -1172,6 +1196,13 @@ async fn run_conn<S: Service>(
                         std::task::Poll::Ready(Ok(m)) if m > 0 => {
                             n = m;
                             reads += 1;
+                        }
+                        // `r < 0` (a reset after the data): `Close()` now, and
+                        // `_CleanupSockets` unbinds at the end of this same turn.
+                        std::task::Poll::Ready(Err(_)) => {
+                            ctx.closing = true;
+                            closed_in_turn = Some(reactor_guard);
+                            break 'conn;
                         }
                         _ => break,
                     }
@@ -1202,8 +1233,8 @@ async fn run_conn<S: Service>(
     // unbinds in a later reactor turn. A TERM trapped before that turn logs
     // this connection's player out with the others, and the dying reactor
     // then unbinds it in accept order.
-    let mut held = None;
-    if !teardown && !crashed() {
+    let mut held = closed_in_turn.take();
+    if held.is_none() && !teardown && !crashed() {
         match lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await {
             Some(g) => held = Some(g),
             None if crashed() => {}
