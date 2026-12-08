@@ -177,7 +177,7 @@ impl AuthServer {
         let c_pub = conn.c_pub.clone().unwrap_or_default();
         let Some(player) = conn.player.as_mut() else { return Ok(()) };
         tracing::info!("AuthServer: [auth_cert] {}", player.name.as_deref().unwrap_or(""));
-        ctx.send(send::auth_cert(self.srp.cert(&c_pub, m, &strong), player.id as u32));
+        ctx.send(send::auth_cert(self.srp.cert(crate::db::raw(&c_pub), m, &strong), player.id as u32));
         player.login(&self.pool, &ctx.ip, &strong).await?;
         let id = player.id;
         let previous = {
@@ -297,9 +297,9 @@ impl Service for AuthServer {
                 };
                 let Some(verifier) = player.verifier.clone() else { anyhow::bail!("undefined method `hex' for nil:NilClass") };
                 let name = player.name.clone().unwrap_or_default();
-                let sess = self.srp.session_key(&c_pub, &s_pub, &verifier, &rnd);
+                let sess = self.srp.session_key(crate::db::raw(&c_pub), &s_pub, &verifier, &rnd);
                 let strong = self.srp.strong_key(&sess);
-                let m = self.srp.matcher(&c_pub, &s_pub, &crate::db::raw(&name), &salt, &strong);
+                let m = self.srp.matcher(crate::db::raw(&c_pub), &s_pub, &crate::db::raw(&name), &salt, &strong);
                 conn.strong_key = Some(strong);
                 if matcher == m {
                     if player.is_auth() {

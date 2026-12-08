@@ -146,11 +146,7 @@ fn eq(a: &J, b: &J) -> bool {
 }
 
 fn float_s(f: f64) -> String {
-    if f.is_finite() && f.fract() == 0.0 {
-        format!("{f:.1}")
-    } else {
-        f.to_string()
-    }
+    crate::rule::num::ruby_float_to_s(f)
 }
 
 /// `to_s` as `Array#join` applies it (arrays are joined recursively).
@@ -193,7 +189,16 @@ fn interp(v: &J) -> String {
 /// `[v].pack('N')` / `pack('c')`.
 fn pack_int(v: &J) -> anyhow::Result<i64> {
     match v {
-        J::Number(n) => Ok(n.as_i64().unwrap_or_else(|| n.as_f64().unwrap_or(0.0) as i64)),
+        J::Number(n) => match n.as_i64() {
+            Some(i) => Ok(i),
+            None => {
+                let f = n.as_f64().unwrap_or(0.0);
+                if !f.is_finite() {
+                    bail!("FloatDomainError: {}", crate::rule::num::ruby_float_to_s(f));
+                }
+                Ok(crate::rule::num::float_to_i(f))
+            }
+        },
         other => bail!("no implicit conversion of {} into Integer", class_of(other)),
     }
 }
@@ -1218,7 +1223,7 @@ impl State {
                 if eq(&id, &J::from(DUEL_MSGDLG_AVOID_DAMAGE)) {
                     let k = if pl { v.no } else { v.foe };
                     let name = &duel()?.avatar_names[k];
-                    Self::message(out, &id, &[a(1)?, J::String(DUEL_NAME_WATCH.replace("__NAME__", name))])?;
+                    Self::message(out, &id, &[a(1)?, J::String(crate::rule::num::ruby_gsub_str(DUEL_NAME_WATCH, "__NAME__", name).map_err(|e| anyhow::anyhow!(e))?)])?;
                 } else {
                     Self::message(out, &id, &[])?;
                 }

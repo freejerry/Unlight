@@ -68,8 +68,8 @@ pub fn to_hex(v: &BigInt) -> String {
 }
 
 /// `SRP#hex2array`: pairs of characters through `String#hex`.
-pub fn hex2array(h: &str) -> Vec<u8> {
-    let b = h.as_bytes();
+pub fn hex2array(h: impl AsRef<[u8]>) -> Vec<u8> {
+    let b = h.as_ref();
     (0..b.len())
         .step_by(2)
         .map(|i| {
@@ -94,7 +94,7 @@ pub fn array2hex(a: &[u8]) -> String {
 }
 
 /// `SRP#sha1_hash_hex`.
-pub fn sha1_hash_hex(h: &str) -> String {
+pub fn sha1_hash_hex(h: impl AsRef<[u8]>) -> String {
     hex::encode(Sha1::digest(hex2array(h)))
 }
 
@@ -186,9 +186,13 @@ impl Srp {
     }
 
     /// `srp_compute_u` for SRP-6a; returns hex.
-    pub fn compute_u(&self, ahex: &str, bhex: &str) -> String {
+    /// The client key is the packet's bytes (a binary String in Ruby).
+    pub fn compute_u(&self, ahex: impl AsRef<[u8]>, bhex: &str) -> String {
+        let ahex = ahex.as_ref();
         let nlen = 2 * ((self.n.bits() as isize + 7) >> 3);
-        let hashin = nzero(nlen - ahex.len() as isize) + ahex + &nzero(nlen - bhex.len() as isize) + bhex;
+        let mut hashin = nzero(nlen - ahex.len() as isize).into_bytes();
+        hashin.extend_from_slice(ahex);
+        hashin.extend_from_slice((nzero(nlen - bhex.len() as isize) + bhex).as_bytes());
         let u = sha1_hash_hex(&hashin);
         if ruby_hex(&u) < self.n {
             u
@@ -199,10 +203,12 @@ impl Srp {
     }
 
     /// `get_session_key`: `S = (A * v^u)^b mod N`.
-    pub fn session_key(&self, c_pub: &str, s_pub: &str, verifier: &str, rnd: &str) -> String {
+    pub fn session_key(&self, c_pub: impl AsRef<[u8]>, s_pub: &str, verifier: &str, rnd: &str) -> String {
+        let c_pub = c_pub.as_ref();
         let u = ruby_hex(&self.compute_u(c_pub, s_pub));
         let x = modpow(&ruby_hex(verifier), &u, &self.n);
-        let y = (x * ruby_hex(c_pub)).mod_floor(&self.n);
+        // `String#hex` stops at the first byte that is not a hex digit.
+        let y = (x * ruby_hex(&String::from_utf8_lossy(c_pub))).mod_floor(&self.n);
         to_hex(&modpow(&y, &ruby_hex(rnd), &self.n))
     }
 
@@ -221,13 +227,18 @@ impl Srp {
     }
 
     /// `get_matcher`.
-    pub fn matcher(&self, c_pub: &str, s_pub: &str, username: &[u8], salt: &str, strong_key: &str) -> String {
-        sha1_hash_hex(&(array2hex(&self.m) + &sha1_hex(username) + salt + c_pub + s_pub + strong_key))
+    pub fn matcher(&self, c_pub: impl AsRef<[u8]>, s_pub: &str, username: &[u8], salt: &str, strong_key: &str) -> String {
+        let mut h = (array2hex(&self.m) + &sha1_hex(username) + salt).into_bytes();
+        h.extend_from_slice(c_pub.as_ref());
+        h.extend_from_slice((s_pub.to_string() + strong_key).as_bytes());
+        sha1_hash_hex(h)
     }
 
     /// `get_cert`.
-    pub fn cert(&self, c_pub: &str, matcher: &str, strong_key: &str) -> String {
-        sha1_hash_hex(&(c_pub.to_string() + matcher + strong_key))
+    pub fn cert(&self, c_pub: impl AsRef<[u8]>, matcher: &str, strong_key: &str) -> String {
+        let mut h = c_pub.as_ref().to_vec();
+        h.extend_from_slice((matcher.to_string() + strong_key).as_bytes());
+        sha1_hash_hex(h)
     }
 }
 

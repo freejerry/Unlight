@@ -1030,8 +1030,9 @@ impl Case {
             1 => ret.push((sym(0)?, int(1)?)),
             2 => {
                 let (t, min, max) = (sym(0)?, int(1)?, int(2)?);
-                anyhow::ensure!(max > 0, "rand(0) gives a Float");
-                ret.push((t, random.rand(max, false)? + min));
+                // `Kernel#rand(max)` draws with `max.abs`; `rand(0)` gives a Float.
+                anyhow::ensure!(max != 0, "rand(0) gives a Float");
+                ret.push((t, random.rand(max.abs(), false)? + min));
             }
             3 => ret = shift(&base_list, sym(0)?, int(1)?, random)?,
             4 => ret = shift(&add_list, sym(0)?, int(1)?, random)?,

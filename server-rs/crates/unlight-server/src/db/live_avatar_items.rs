@@ -123,20 +123,23 @@ fn buy_article(
             continue;
         }
         // Shop::check_gems_coins_num, left to right with `&&`.
-        let mul = |i: usize| a[i].map(|v| v * amount).ok_or_else(|| anyhow::anyhow!("undefined method `*' for nil:NilClass"));
+        // Ruby multiplies into a Bignum: no wrap-around.
+        let mul = |i: usize| a[i].map(|v| v as i128 * amount as i128).ok_or_else(|| anyhow::anyhow!("undefined method `*' for nil:NilClass"));
         let price = mul(2)?;
         // `price <= gems` with a nil gems.
         let Some(gems) = gems else { anyhow::bail!("comparison of Integer with nil failed") };
-        let mut ok = price <= gems;
+        let mut ok = price <= gems as i128;
         for i in 0..6 {
             if !ok {
                 break;
             }
-            ok = mul(3 + i)? <= coins[i].len() as i64;
+            ok = mul(3 + i)? <= coins[i].len() as i128;
         }
         if ok {
             let c: [i64; 6] = std::array::from_fn(|i| a[3 + i].unwrap_or(0) * amount);
-            ret = Some((gems - a[2].unwrap_or(0) * amount, c));
+            let left = gems as i128 - a[2].unwrap_or(0) as i128 * amount as i128;
+            let left = i64::try_from(left).map_err(|_| anyhow::anyhow!("bignum too big to convert into `long long'"))?;
+            ret = Some((left, c));
         }
     }
     Ok(ret)

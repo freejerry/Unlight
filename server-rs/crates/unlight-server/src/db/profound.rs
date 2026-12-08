@@ -1807,6 +1807,10 @@ impl ProfoundLog {
         atk_chara: Option<i64>,
     ) -> anyhow::Result<i64> {
         let (st_c, st_u) = crate::time::save_stamps();
+        // The names' literals raise when they are not valid UTF-8.
+        for n in [a_name, b_name].into_iter().flatten() {
+            crate::db::utf8_literal_check(n)?;
+        }
         let id = sqlx::query(
             "INSERT INTO profound_logs (profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor, \
              created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

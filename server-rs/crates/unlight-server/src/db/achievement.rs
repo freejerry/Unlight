@@ -2184,6 +2184,8 @@ impl Achievements {
                 self.notice_seen = Some(Some((id, new.clone())));
                 // An instance `save_changes`: `before_update` deletes the cached row.
                 crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
+                // The body's literal raises for a name that is not valid UTF-8.
+                crate::db::utf8_literal_check(&new)?;
                 crate::db::require_one(sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                     .bind(new)
                     .bind(&now)
@@ -2194,6 +2196,7 @@ impl Achievements {
             None => {
                 self.notice_seen = Some(None);
                 let (st_c, st_u) = crate::time::save_stamps();
+                crate::db::utf8_literal_check(&b)?;
                 sqlx::query("INSERT INTO avatar_notices (avatar_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(self.avatar_id)
                     .bind(b)

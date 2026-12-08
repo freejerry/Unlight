@@ -30,18 +30,9 @@ const PRF_INV_ENDED: [i64; 3] = [3, 5, 7];
 
 type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;
 
-/// Ruby `Float#to_s` for the values a price can hold.
+/// Ruby `Float#to_s`.
 pub fn ruby_float(f: f64) -> String {
-    if f.is_finite() && f.abs() < 1e16 && (f == 0.0 || f.abs() >= 1e-4) {
-        format!("{f:?}")
-    } else {
-        // Ruby writes "1.0e+16"; Rust writes "1e16".
-        let s = format!("{f:e}");
-        let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
-        let m = if m.contains('.') { m.to_string() } else { format!("{m}.0") };
-        let e: i32 = e.parse().unwrap_or(0);
-        format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
-    }
+    crate::rule::num::ruby_float_to_s(f)
 }
 
 #[derive(FromRow)]
@@ -226,7 +217,10 @@ impl EventSerial {
         .fetch_optional(pool)
         .await?;
         let Some((id, k, i, num, e, state, p)) = r else { return Ok(None) };
-        if state != Some(EVENT_SERIAL_STATE_OK) || !(p.as_deref() == Some(pass) || p.as_deref() == Some("pass")) {
+        // `es.pass == pass`: the stored UTF-8 String and the packet's
+        // ASCII-8BIT one are equal only when the bytes match and are ASCII.
+        let same = p.as_deref() == Some(pass) && pass.is_ascii();
+        if state != Some(EVENT_SERIAL_STATE_OK) || !(same || p.as_deref() == Some("pass")) {
             return Ok(None);
         }
         // An instance `save_changes`: `before_update` deletes the cached row.

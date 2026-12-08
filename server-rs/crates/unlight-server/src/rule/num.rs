@@ -134,8 +134,7 @@ impl std::fmt::Display for Num {
     fn fmt(&self, w: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Num::I(i) => write!(w, "{i}"),
-            Num::F(f) if f.fract() == 0.0 && f.abs() < 1e16 => write!(w, "{f:.1}"),
-            Num::F(f) => write!(w, "{f}"),
+            Num::F(f) => w.write_str(&ruby_float_to_s(*f)),
         }
     }
 }
@@ -346,4 +345,145 @@ pub fn float_to_i(f: f64) -> i64 {
     let v = if exp >= 64 { 0 } else { m.wrapping_shl(exp as u32) };
     let v = if f < 0.0 { v.wrapping_neg() } else { v };
     v as i64
+}
+
+/// `str.gsub(pat, repl)` with a String pattern: every occurrence of `pat`
+/// is replaced by `repl` read the way `rb_reg_regsub` reads it
+/// (`\0` `\&` the match, `` \` `` the prematch, `\'` the postmatch, `\\` one
+/// backslash, `\1`..`\9` an absent group, `\k<name>` an unknown name).
+/// `Err` holds the exception Ruby raises.
+pub fn ruby_gsub_str(s: &str, pat: &str, repl: &str) -> Result<String, String> {
+    if pat.is_empty() {
+        return Ok(s.to_string());
+    }
+    let mut out = String::new();
+    let mut last = 0;
+    for (beg, m) in s.match_indices(pat) {
+        out.push_str(&s[last..beg]);
+        let end = beg + m.len();
+        let r = repl.as_bytes();
+        let mut i = 0;
+        let mut lit = 0;
+        while i < r.len() {
+            if r[i] != b'\\' || i + 1 >= r.len() {
+                i += 1;
+                continue;
+            }
+            let c = r[i + 1];
+            let piece: Option<&str> = match c {
+                b'0' | b'&' => Some(m),
+                b'`' => Some(&s[..beg]),
+                b'\'' => Some(&s[end..]),
+                b'\\' => Some("\\"),
+                b'1'..=b'9' => Some(""),
+                b'k' if r.get(i + 2) == Some(&b'<') => {
+                    let name_start = i + 3;
+                    match r[name_start..].iter().position(|&b| b == b'>') {
+                        Some(p) => {
+                            let name = String::from_utf8_lossy(&r[name_start..name_start + p]);
+                            return Err(format!("undefined group name reference: {name}"));
+                        }
+                        None => return Err("invalid group name reference format".into()),
+                    }
+                }
+                _ => None,
+            };
+            match piece {
+                Some(p) => {
+                    out.push_str(&repl[lit..i]);
+                    out.push_str(p);
+                    i += 2;
+                    lit = i;
+                }
+                // Kept as written, backslash included.
+                None => i += 2,
+            }
+        }
+        out.push_str(&repl[lit..]);
+        last = end;
+    }
+    out.push_str(&s[last..]);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod gsub_tests {
+    use super::ruby_gsub_str as g;
+
+    #[test]
+    fn gsub_replacement_escapes() {
+        assert_eq!(g("__NAME__さん", "__NAME__", "a\\0").unwrap(), "a__NAME__さん");
+        assert_eq!(g("__NAME__さん", "__NAME__", "a\\&b").unwrap(), "a__NAME__bさん");
+        assert_eq!(g("x__NAME__y", "__NAME__", "[\\`|\\']").unwrap(), "x[x|y]y");
+        assert_eq!(g("__NAME__", "__NAME__", "a\\\\b\\1c\\qd\\").unwrap(), "a\\bc\\qd\\");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k").unwrap(), "\\k");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k<>").unwrap_err(), "undefined group name reference: ");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k<ab").unwrap_err(), "invalid group name reference format");
+        assert_eq!(g("ab", "__NAME__", "\\k<>").unwrap(), "ab");
+    }
+}
+
+/// Ruby `Float#to_s`: the shortest digits, fixed notation while the decimal
+/// exponent is in -3..=15 (`0.0001` .. `999999999999999.9`), else
+/// `d.ddde±XX`; `Infinity`, `-Infinity`, `NaN`.
+pub fn ruby_float_to_s(f: f64) -> String {
+    if f.is_nan() {
+        return "NaN".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+    }
+    let sign = if f.is_sign_negative() { "-" } else { "" };
+    if f == 0.0 {
+        return format!("{sign}0.0");
+    }
+    let e = format!("{:e}", f.abs());
+    let (m, x) = e.split_once('e').unwrap();
+    let digits: String = m.chars().filter(|c| *c != '.').collect();
+    // value = 0.d1d2.. * 10^decpt
+    let decpt = x.parse::<i32>().unwrap() + 1;
+    if decpt > 0 && decpt <= 15 {
+        let d = decpt as usize;
+        if digits.len() <= d {
+            format!("{sign}{digits}{}.0", "0".repeat(d - digits.len()))
+        } else {
+            format!("{sign}{}.{}", &digits[..d], &digits[d..])
+        }
+    } else if decpt <= 0 && decpt > -4 {
+        format!("{sign}0.{}{digits}", "0".repeat((-decpt) as usize))
+    } else {
+        let rest = if digits.len() > 1 { &digits[1..] } else { "0" };
+        let ex = decpt - 1;
+        format!("{sign}{}.{rest}e{}{:02}", &digits[..1], if ex < 0 { '-' } else { '+' }, ex.abs())
+    }
+}
+
+#[cfg(test)]
+mod float_s_tests {
+    use super::ruby_float_to_s as f;
+
+    #[test]
+    fn ruby_float_to_s_matches() {
+        for (v, s) in [
+            (1e15, "1.0e+15"),
+            (1.5e15, "1.5e+15"),
+            (1e14, "100000000000000.0"),
+            (999999999999999.9, "999999999999999.9"),
+            (1e-5, "1.0e-05"),
+            (1e-4, "0.0001"),
+            (0.00012, "0.00012"),
+            (5.5, "5.5"),
+            (7.0, "7.0"),
+            (-2.0, "-2.0"),
+            (-0.0, "-0.0"),
+            (0.1, "0.1"),
+            (1e100, "1.0e+100"),
+            (123.456, "123.456"),
+            (f64::INFINITY, "Infinity"),
+            (f64::NEG_INFINITY, "-Infinity"),
+            (f64::NAN, "NaN"),
+        ] {
+            assert_eq!(f(v), s, "{v:?}");
+        }
+    }
 }

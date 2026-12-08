@@ -337,6 +337,7 @@ pub async fn load_deck(pool: &SqlitePool, _m: &Master, deck_id: i64, ai: AiType)
     if alive.is_none() {
         anyhow::bail!("Record not found");
     }
+    cpu_deck_cards_reload(pool, deck_id).await?;
     let mut cards = vec![];
     for c in deck_cards(pool, deck_id).await? {
         cards.push(cc_row(pool, &c).await?);
@@ -610,6 +611,7 @@ fn cpu_slot_ids(s: &str) -> anyhow::Result<Vec<Vec<i64>>> {
 /// A deck's `cards_id`: the deck's existing chara cards by `position`
 /// (`CharaCard[...]` through the model cache).
 pub(crate) async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>> {
+    cpu_deck_cards_reload(pool, deck).await?;
     let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ? ORDER BY ci.id",
     )
@@ -853,6 +855,20 @@ async fn cpu_deck_inventories(pool: &SqlitePool, deck: i64) -> anyhow::Result<Ve
         .bind(deck)
         .fetch_all(pool)
         .await?)
+}
+
+/// `cards` on a kept `@@CPU_DECK` object: its refresh clears the
+/// association cache and `cards` loads `card_inventories` again, so later
+/// `card_inventories.length` tests and boss names read these rows.
+pub(crate) async fn cpu_deck_cards_reload(pool: &SqlitePool, deck: i64) -> anyhow::Result<()> {
+    let kept = CPU_DECK.lock().unwrap().values().any(|e| e.deck == deck);
+    if kept {
+        let v = cpu_deck_inventories(pool, deck).await?;
+        for e in CPU_DECK.lock().unwrap().values_mut().filter(|e| e.deck == deck) {
+            e.invs = Some(v.clone());
+        }
+    }
+    Ok(())
 }
 
 /// `get_cpu_deck(...).card_inventories` of a deck `cpu_deck_id` returned: the
