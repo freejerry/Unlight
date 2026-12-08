@@ -236,6 +236,11 @@ pub struct ConnCtx<C> {
     /// turn): epoll runs `Read()` and then `Write()`, so what was queued before
     /// a `close_connection` is still written (up to 16 pages).
     write_after_read: bool,
+    /// The turn that queued the pages in `backlog`: EventMachine arms EPOLLOUT
+    /// for the following turn, so they are written in a later one.
+    pages_turn: u64,
+    /// The turn in which the connection was closed.
+    close_turn: Option<u64>,
 }
 
 impl<C> ConnCtx<C> {
@@ -283,6 +288,9 @@ impl<C> ConnCtx<C> {
             self.pending.clear();
             return;
         }
+        if !self.pending.is_empty() {
+            self.pages_turn = turn_seq();
+        }
         self.backlog.extend(self.pending.drain(..));
     }
 
@@ -318,6 +326,9 @@ impl<C> ConnCtx<C> {
     /// current handler queued, so those frames never reach the client.
     /// (Unless `deliver_on_close` was called first.)
     pub fn close(&mut self) {
+        if !self.closing {
+            self.close_turn = Some(turn_seq());
+        }
         self.closing = true;
         if self.write_after_read && !self.keep_pending {
             self.flush();
@@ -638,6 +649,13 @@ impl Drop for Timer {
 struct EmTurn {
     start: tokio::time::Instant,
     poll: Option<tokio::time::Instant>,
+    /// Counts the turns.
+    seq: u64,
+}
+
+/// The turn in progress (its number).
+fn turn_seq() -> u64 {
+    em_turn(|t| t.seq)
 }
 static EM_TURN: std::sync::Mutex<Option<EmTurn>> = std::sync::Mutex::new(None);
 /// Reads waiting for the reactor: (when the data was found, connection id).
@@ -649,7 +667,7 @@ static TURN_MOVED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 fn em_turn<R>(f: impl FnOnce(&mut EmTurn) -> R) -> R {
     let mut t = EM_TURN.lock().unwrap();
     let now = tokio::time::Instant::now();
-    f(t.get_or_insert(EmTurn { start: now, poll: None }))
+    f(t.get_or_insert(EmTurn { start: now, poll: None, seq: 0 }))
 }
 
 /// A read waiting for the reactor (removed when dropped).
@@ -684,6 +702,7 @@ fn read_may_run(me: (tokio::time::Instant, u64)) -> bool {
                 return false;
             }
             t.start = now;
+            t.seq += 1;
             t.poll = None;
             TURN_MOVED.notify_waiters();
         }
@@ -707,6 +726,7 @@ fn timer_may_run(timer: &Timer) -> bool {
                 return false;
             }
             t.start = now;
+            t.seq += 1;
             t.poll = None;
             TURN_MOVED.notify_waiters();
         }
@@ -724,6 +744,7 @@ fn timer_may_run(timer: &Timer) -> bool {
                 return false;
             }
             t.start = now;
+            t.seq += 1;
         }
         !earlier(t.start)
     })
@@ -1077,6 +1098,8 @@ async fn run_conn<S: Service>(
         keep_pending: false,
         write_before_close: false,
         write_after_read: false,
+        pages_turn: 0,
+        close_turn: None,
     };
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
@@ -1089,6 +1112,8 @@ async fn run_conn<S: Service>(
     let mut pk = [0u8; 1];
     // A read error in a turn closes at once and unbinds in that same turn.
     let mut closed_in_turn = None;
+    // The write turn found the socket readable: its read runs in that turn.
+    let mut carried: Option<tokio::sync::MutexGuard<'static, ()>> = None;
     let mut stopped = false;
     // The reactor is going away: `~EventMachine_t` unbinds the descriptors in accept order.
     let mut teardown = false;
@@ -1097,6 +1122,38 @@ async fn run_conn<S: Service>(
             // A reactor turn with EPOLLOUT armed (every server calls `EM.epoll`): the socket
             // is read first if it is readable, then up to 16 pages are written.
             // A read that finds the end of the stream closes; the rest of the queue is lost.
+            // EPOLLOUT is armed for the turn after the one that queued the pages
+            // (`_ModifyDescriptors`), so that turn comes first, its due timers before it.
+            let waiting = WaitingRead::new(ctx.id);
+            let mut got = None;
+            loop {
+                let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else { break };
+                if crashed() || STOPPING.load(Ordering::SeqCst) || read_may_run(waiting.0) {
+                    got = Some(g);
+                    break;
+                }
+                drop(g);
+                wait_turn().await;
+            }
+            drop(waiting);
+            let Some(g) = got else {
+                exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                teardown = true;
+                break;
+            };
+            wait_reactor().await;
+            if ctx.closing {
+                // Another callback closed it meanwhile (a pushout): a close in the
+                // turn that queued the pages drops them with the descriptor at
+                // that turn's end; a later one comes after this write.
+                if ctx.close_turn == Some(ctx.pages_turn) {
+                    ctx.backlog.clear();
+                } else {
+                    ctx.write_pages();
+                }
+                drop(g);
+                break;
+            }
             let polled = {
                 let mut fut = std::pin::pin!(rd.peek(&mut pk));
                 std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
@@ -1115,10 +1172,11 @@ async fn run_conn<S: Service>(
                 Some(Ok(n)) => {
                     early = Some(n);
                     ctx.write_after_read = true;
+                    carried = Some(g);
                 }
                 None => {
                     ctx.write_pages();
-                    tokio::task::yield_now().await;
+                    drop(g);
                     continue;
                 }
             }
@@ -1131,25 +1189,31 @@ async fn run_conn<S: Service>(
         } };
         match ev {
             Ev::Read(_) => {
-                // The turn's due timers run before its reads.
-                let waiting = WaitingRead::new(ctx.id);
-                let mut got = None;
-                loop {
-                    let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else { break };
-                    if crashed() || STOPPING.load(Ordering::SeqCst) || read_may_run(waiting.0) {
-                        got = Some(g);
-                        break;
+                let reactor_guard = match carried.take() {
+                    Some(g) => g,
+                    None => {
+                        // The turn's due timers run before its reads.
+                        let waiting = WaitingRead::new(ctx.id);
+                        let mut got = None;
+                        loop {
+                            let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else { break };
+                            if crashed() || STOPPING.load(Ordering::SeqCst) || read_may_run(waiting.0) {
+                                got = Some(g);
+                                break;
+                            }
+                            drop(g);
+                            wait_turn().await;
+                        }
+                        drop(waiting);
+                        let Some(g) = got else {
+                            exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                            teardown = true;
+                            break;
+                        };
+                        wait_reactor().await;
+                        g
                     }
-                    drop(g);
-                    wait_turn().await;
-                }
-                drop(waiting);
-                let Some(reactor_guard) = got else {
-                    exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
-                    teardown = true;
-                    break;
                 };
-                wait_reactor().await;
                 // `ConnectionDescriptor::Read` reads the socket up to 10 times in
                 // one turn and dispatches each chunk, also after a handler called
                 // close_connection (what is sent then is dropped).
