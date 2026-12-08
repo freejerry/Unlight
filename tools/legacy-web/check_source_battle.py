@@ -2516,7 +2516,8 @@ def check_first_dwarf_hit(page, stage, battle, directory):
     assert any(sample['dice'] for sample in before_damage) and any(sample['comparison'] for sample in before_damage), timeline
     assert all(sample['hp'] == 6 for sample in before_damage) and not attacked['comparison'], timeline
     assert attacked['exchangeIndex'] == '1' and ready['hp'] == 3 and ready['caption'] == '3', timeline
-    assert ready['at'] - attacked['at'] >= 900, timeline
+    # HP.as holds the view queue with SleepThread(1000) at battle speed 1.7 after the gauge: 588 ms.
+    assert ready['at'] - attacked['at'] >= 588, timeline
     return {'receipt': first_hit, 'timeline': timeline, 'comparison': dice_comparison, 'nextAttack': resumed}
 
 
