@@ -73,10 +73,11 @@ export function stageFrameMs(time, drops) {
 
 export { stageFrameTimes };
 
-// Two uses in a row show their clips 9 stage frames apart. FeatScene queues FeatClip's ShowThread on the view sequence,
-// QuestView#eventWait runs one command per pass through a SerialExecutor, and a libspark Thread steps once a stage
-// frame plus one frame to finalize. A clip is added 7 frames after its command; the ShowThread and the executor
-// finalize over the next 2 frames, then the next command starts and its clip follows 7 frames later.
+// FeatClip's ShowThread puts the clip on 7 stage frames after Duel.featUseEvent ran (the voice line): run, init,
+// FeatImage's run and close, its finalize, waiting, close, one libspark step per stage frame. QuestView#eventWait
+// takes one command per pass through a SerialExecutor; the ShowThread's and the executor's finalize take 2 more
+// frames before the next command, so two uses in a row show their clips 9 frames apart.
+export const FEAT_SHOW_FRAMES = 7;
 export const FEAT_SHOW_GAP_FRAMES = 9;
 
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
@@ -226,8 +227,11 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
       const prepared = prepare(event.featId, 'feats');
       insertion = insertion.then(async () => {
         const clip = await prepared;
-        if (clip && lastMount !== null) await waitStageFrames(FEAT_SHOW_GAP_FRAMES, signal, lastMount);
+        if (clip && lastMount !== null) {
+          await waitStageFrames(FEAT_SHOW_GAP_FRAMES - FEAT_SHOW_FRAMES, signal, lastMount);
+        }
         if (live()) onFeat?.(event);
+        if (clip) await waitStageFrames(FEAT_SHOW_FRAMES, signal);
         mount(event, clip);
         if (clip && live()) lastMount = performance.now();
       }).catch(() => undefined);
