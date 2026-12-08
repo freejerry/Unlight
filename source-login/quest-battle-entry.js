@@ -1815,7 +1815,7 @@ function renderChatTabs(battle, chat, decoration, gameLog) {
 }
 
 // ChatArea's Game/All TextArea (GameChatArea: white 10px, leading 2, textIndent 1) shows DuelMessage lines.
-function renderGameLog(battle, chat) {
+function renderGameLog(battle, chat, pacer) {
   const area = chat?.log;
   if (!area) return null;
   const root = layer(battle, 'quest-battle-game-log', 17, 'quest-battle-game-log');
@@ -1851,11 +1851,19 @@ function renderGameLog(battle, chat) {
     clearTimeout(entry.timer);
     write(entry.message);
   };
+  // Each server line is its own command, so lines released together still come one command slot apart.
+  let drainTimer = null;
   const drainDialog = () => {
     while (dialogQueue[0]?.ready) {
+      const delay = pacer?.delay() ?? 0;
+      if (delay > 0) {
+        drainTimer ??= setTimeout(() => { drainTimer = null; if (root.isConnected) drainDialog(); }, delay);
+        return;
+      }
       const entry = dialogQueue.shift();
       clearTimeout(entry.timer);
       write(entry.message);
+      pacer?.mark();
     }
   };
   const append = (kind, text) => {
@@ -1913,8 +1921,11 @@ function renderGameLog(battle, chat) {
     /** The battle view leaves: nothing stays held. */
     flush() {
       while (held.length) release(0);
-      for (const line of dialogQueue) line.ready = true;
-      drainDialog();
+      while (dialogQueue.length) {
+        const entry = dialogQueue.shift();
+        clearTimeout(entry.timer);
+        write(entry.message);
+      }
     },
     // MessageLog.setMessageNormal wraps MATCH_LOG lines in yellow for both the Chat and All logs.
     appendChat(text) {
@@ -2716,7 +2727,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     { signal, definitions });
   const skillPresentation = createSkillPresentation(skills);
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
-  const gameLog = renderGameLog(battle, hud.chat);
+  const commandPacer = createCommandPacer();
+  const gameLog = renderGameLog(battle, hud.chat, commandPacer);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
   const chatInput = raidBoss?.chat ? renderRaidChatInput(battle, raidBoss.chat, gameLog, signal)
@@ -2787,7 +2799,6 @@ async function renderBattleHud(battle, sourceAvatar, {
   let phaseHpTail = null;
   let phaseDamageStarted = 0;
   let phaseDamageFinished = 0;
-  const commandPacer = createCommandPacer();
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest,
     pacer: commandPacer,
     onApply: releaseStateLines,
