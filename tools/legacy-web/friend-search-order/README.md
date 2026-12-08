@@ -1,14 +1,22 @@
 # FriendLink search order
 
-Pinned Ruffle v0.8.0 (cd4cb8f45f144d5a9209f496ee09b60ad136b5b3) stores dynamic keys in the hashbrown 0.17.1 table. The WASM32 target uses 8-byte control groups. The module uses the same crate's table operations, a 32-bit dynamic-key discriminant and FNV-1a. It supports canonical decimal avatar keys on both sides of Ruffle's 28-bit integer-key cutoff.
+`FriendLink.__linkSet` is a plain AS3 `Object` keyed by avatar ID, and `FriendListContainer` lists search results
+with `for (key in __linkSet)`. The order is Adobe Flash Player's AVM2 table order, not a numeric sort.
+`web-client/friend-search-order.js` (`createAvmObjectTable`) follows the open-source avmplus core that the player
+shares (https://github.com/adobe/avmplus, `core/avmplusHashtable.cpp`, `core/ScriptObject.cpp`):
 
-Rebuild using Rust 1.91.1 with its wasm32-unknown-unknown standard library.
+- A canonical decimal property name becomes an int atom (`String::getIntAtom`) for IDs under 2^28.
+- The table is created lazily with 2 pairs. A key starts at `((0x7FFFFFF8 & atom) >> 2) & bitmask`, which for an
+  int ID is pair `ID mod pairs`, and probes quadratically (`n = 14`, `i += (n += 2)`).
+- `put` never reuses a deleted slot, and the size counts deleted pairs until a rehash. After a new key the table
+  grows when `5 * (size + 1) >= 2 * capacity`: it doubles, or rehashes at the same capacity when it holds deleted
+  pairs, re-inserting the old slots in order.
+- `for..in` lists the int keys in slot order, then the other keys. An ID of 2^28 or more is a string key hashed by
+  its pointer, so its place cannot be reproduced; such IDs follow the int keys in insertion order.
+
+An earlier version reproduced Ruffle v0.8.0's hashbrown order with a WASM module. The user decided that the real
+Flash Player is the reference (2026-12-08), so that module was removed.
 
 ```sh
-bash tools/legacy-web/friend-search-order/build.sh
-node --test tools/legacy-web/check_friend_search_order.mjs
+node tools/legacy-web/check_friend_search_order.mjs
 ```
-
-The output at `web-client/friend-search-order.wasm` is 23,457 bytes. It loads only on the first friend operation that needs the index and each authenticated session instantiates its own table. The module uses the existing static asset origin. Failure to load leaves the existing numeric display order available. Search authorization and raw reply count remain under the existing session rules.
-
-The WASM includes hashbrown 0.17.1 under MIT or Apache-2.0. Its notices are in `web-client/licenses`. The binary also includes Rust 1.91.1 standard library components under the Rust MIT or Apache-2.0 terms. Its MIT notice is included in the same directory. Keep these notices when distributing the binary.

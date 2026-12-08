@@ -1146,8 +1146,6 @@ def create_app(
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
 
-        app.router.add_get("/friend-search-order.wasm",
-                           serve_file(NATIVE_ROOT / "friend-search-order.wasm", {"Content-Type": "application/wasm"}))
 
         asset_urls = dict.fromkeys(NATIVE_ASSETS)
         diagnostic_assets = NATIVE_ASSETS if source_login_wasm is None else {"image": NATIVE_ASSETS["image"]}

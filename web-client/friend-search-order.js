@@ -1,15 +1,107 @@
-// FriendLink's dynamic object stays alive for the authenticated session.
+// FriendLink's dynamic object stays alive for the authenticated session; its for..in order is the search order.
 // Only the display order comes from it. Authorization still uses the session's current rows.
 const SEARCH = 7;
 const VIEW_REFRESH_MS = 5 * 60 * 1000;
 const PAGE_TYPE = [0, 0, 1, 2, -1, -1, 1];
 
-async function loadBuckets(signal) {
-  const response = await fetch(new URL('./friend-search-order.wasm', import.meta.url), {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-  });
-  if (!response.ok) throw new Error('Friend search order unavailable.');
-  return (await WebAssembly.instantiate(await response.arrayBuffer())).instance.exports;
+// FriendLink.__linkSet is a plain `new Object()` keyed by avatar ID strings. Adobe Flash Player's AVM2 (avmplus
+// core/avmplusHashtable.cpp, core/ScriptObject.cpp) stores it in an InlineHashtable:
+// - setAtomProperty turns a canonical decimal name into an int atom (String::getIntAtom), (id << 3) | kIntptrType,
+//   for IDs under 2^28; larger IDs stay string atoms whose hash is a pointer, so their slot cannot be known here.
+// - The table starts lazily at 2 pairs. find() starts at ((0x7FFFFFF8 & atom) >> 2) & bitmask, so an int key ID
+//   starts at pair (ID mod pairs), and probes quadratically with n = 14, adding n += 2 each step.
+// - put() never reuses a DELETED slot and m_size counts deleted pairs until a rehash. After a new key the table
+//   grows when 5 * (size + 1) >= 2 * capacity: to the next power of two, or to the same capacity when it holds
+//   deleted pairs, re-inserting the old slots in order.
+// - for..in (InlineHashtable::next) lists the int keys in slot order, then the other keys.
+const EMPTY = undefined;
+const DELETED = Symbol('deleted');
+const INT_ATOM_LIMIT = 2 ** 28;
+
+export function createAvmObjectTable() {
+  let capacity = 0;
+  let keys = [];
+  let values = [];
+  let size = 0;
+  let hasDeleted = false;
+  const strings = new Map();
+  function find(id, table, cap) {
+    const bitmask = (cap - 1) & ~1;
+    let i = (((id << 3) & 0x7ffffff8) >>> 2) & bitmask;
+    let n = 14;
+    while (table[i] !== EMPTY && table[i] !== id) i = (i + (n += 2)) & bitmask;
+    return i;
+  }
+  function grow() {
+    const next = hasDeleted ? capacity : capacity * 2;
+    const newKeys = [];
+    const newValues = [];
+    size = 0;
+    for (let i = 0; i < capacity; i += 2) {
+      const key = keys[i];
+      if (key === EMPTY || key === DELETED) continue;
+      const j = find(key, newKeys, next);
+      newKeys[j] = key;
+      newValues[j] = values[i];
+      size += 1;
+    }
+    [capacity, keys, values, hasDeleted] = [next, newKeys, newValues, false];
+  }
+  function slot(id) {
+    if (!capacity) return -1;
+    const i = find(id, keys, capacity);
+    return keys[i] === id ? i : -1;
+  }
+  const entries = () => {
+    const list = [];
+    for (let i = 0; i < capacity; i += 2) if (keys[i] !== EMPTY && keys[i] !== DELETED) list.push([keys[i], values[i]]);
+    return [...list, ...strings];
+  };
+  return {
+    reset() {
+      [capacity, keys, values, size, hasDeleted] = [0, [], [], 0, false];
+      strings.clear();
+    },
+    set(id, status, overwrite) {
+      if (id >= INT_ATOM_LIMIT) {
+        if (!strings.has(id) || overwrite) strings.set(id, status);
+        return;
+      }
+      if (!capacity) capacity = 4;
+      const i = find(id, keys, capacity);
+      if (keys[i] === id) {
+        if (overwrite) values[i] = status;
+        return;
+      }
+      keys[i] = id;
+      values[i] = status;
+      size += 1;
+      if (5 * (size + 1) >= 2 * capacity) grow();
+    },
+    update_status(id, status) {
+      if (strings.has(id)) strings.set(id, status);
+      const i = slot(id);
+      if (i >= 0) values[i] = status;
+    },
+    remove(id) {
+      strings.delete(id);
+      const i = slot(id);
+      if (i < 0) return;
+      keys[i] = values[i] = DELETED;
+      hasDeleted = true;
+    },
+    clear_search() {
+      for (const [id, status] of entries()) if (status === SEARCH) this.remove(id);
+    },
+    buckets: () => entries().length,
+    id_at: index => entries()[index]?.[0] ?? 0,
+    status_at: index => entries()[index]?.[1] ?? -1,
+    capacity: () => capacity,
+  };
+}
+
+async function loadBuckets() {
+  return createAvmObjectTable();
 }
 
 function createIndex(table, viewedOffsets) {
