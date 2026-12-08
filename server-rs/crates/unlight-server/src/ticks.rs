@@ -107,12 +107,17 @@ where
     tokio::spawn(async move {
         let start = tokio::time::Instant::now();
         let (mut next_duel, mut next_ai) = (start + duel, start + ai);
-        let timer = crate::net::Timer::new();
+        // Two timers, both scheduled at all times: a walk that ends with the
+        // other one due lets it run before the turn's reads.
+        let (duel_timer, ai_timer) = (crate::net::Timer::new(), crate::net::Timer::new());
+        duel_timer.arm(next_duel);
+        ai_timer.arm(next_ai);
         loop {
             let kind = if next_duel <= next_ai { Kind::Duel } else { Kind::Ai };
-            timer.sleep_until(if kind == Kind::Duel { next_duel } else { next_ai }).await;
+            let timer = if kind == Kind::Duel { &duel_timer } else { &ai_timer };
+            tokio::time::sleep_until(if kind == Kind::Duel { next_duel } else { next_ai }).await;
             // The whole walk is one timer callback on the reactor.
-            let _reactor = crate::net::timer_reactor(&timer).await;
+            let _reactor = crate::net::timer_reactor(timer).await;
             let mut i = 0;
             loop {
                 let Some(k) = lists.lock().unwrap().list(kind).get(i).cloned() else { break };
@@ -123,6 +128,7 @@ where
                 }
             }
             let next = tokio::time::Instant::now() + if kind == Kind::Duel { duel } else { ai };
+            timer.arm(next);
             match kind {
                 Kind::Duel => next_duel = next,
                 Kind::Ai => next_ai = next,

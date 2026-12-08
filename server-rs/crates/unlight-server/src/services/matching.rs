@@ -839,6 +839,13 @@ impl MatchServer {
         st.c(pid).and_then(|c| c.player).unwrap_or(pid)
     }
 
+    /// `@player` of the socket keyed `pid`: a stale key whose socket
+    /// lost its player (failed negotiation, or re-login then logout)
+    /// has none.
+    fn player_of(st: &State, pid: i64) -> Option<i64> {
+        st.c(pid).and_then(|c| c.player)
+    }
+
     /// This socket's own key, with `player`, `uid` and `server_type`
     /// brought up to its current `@player`.
     fn own_key(st: &mut State, conn: &MatchConn, ctx: &ConnCtx<Control>) -> Option<i64> {
@@ -1233,10 +1240,16 @@ impl MatchServer {
 
     /// `cpu_quickmatch_join`: true on success.
     async fn cpu_quickmatch_join(&self, st: &mut State, out: &mut Out, pid: i64, room_id: &str) -> anyhow::Result<bool> {
-        Self::set_match(st, pid, Some(room_id));
+        let has_player = Self::player_of(st, pid).is_some();
+        if has_player {
+            Self::set_match(st, pid, Some(room_id));
+        }
         let uid = st.c(pid).map(|c| c.uid).unwrap_or(pid);
         if penalty(&self.pool, uid).await? {
             out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
+        }
+        if !has_player {
+            anyhow::bail!("undefined method `current_avatar' for nil:NilClass");
         }
         let rule = st.c(pid).unwrap().match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         if !self.join_checks(st, out, pid, ap_of(&RADDER_DUEL_AP, rule), rule).await? {
@@ -1259,6 +1272,9 @@ impl MatchServer {
     async fn create_quickmatch_room(&self, st: &mut State, out: &mut Out, pid: i64, rule: i64) -> anyhow::Result<Option<String>> {
         let ch = Self::channel(st)?;
         if Self::match_id(st, pid).is_none() && ch.is_radder() {
+            if Self::player_of(st, pid).is_none() {
+                anyhow::bail!("undefined method `id' for nil:NilClass");
+            }
             let stage = crate::rule::rng::kernel_below(STAGE_GATE as u64) as i64;
             let id = self.create_room(st, Self::me(st, pid), b"QuickMatch", Some(stage), rule, 0, 0, PLAYER_MATCH).await?;
             Self::set_match(st, pid, Some(&id));
@@ -1271,12 +1287,20 @@ impl MatchServer {
 
     /// `join_quickmatch_room(room_id)`.
     async fn join_quickmatch_room(&self, st: &mut State, out: &mut Out, pid: i64, room_id: &str) -> anyhow::Result<bool> {
-        Self::set_match(st, pid, Some(room_id));
+        let has_player = Self::player_of(st, pid).is_some();
+        if has_player {
+            Self::set_match(st, pid, Some(room_id));
+        }
         if Self::match_id(st, pid).is_none() {
+            Self::set_match(st, pid, None);
             return Ok(false);
         }
         let mut ret = false;
-        match self.room_join(st, room_id, Self::me(st, pid)).await? {
+        let joined = match has_player {
+            true => self.room_join(st, room_id, Self::me(st, pid)).await?,
+            false => None,
+        };
+        match joined {
             Some(ok) => {
                 let o = ok.first().and_then(|o| st.sock_key(*o));
                 st.c_mut(pid).unwrap().opponent = o;
@@ -1605,7 +1629,37 @@ impl MatchServer {
             // Ruby dispatches every command without a login check: the ones
             // that never touch `@player` still answer.
             match req {
-                Request::CsRoomJoin { .. } => ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM)),
+                // `@match` / `@opponent_player` stay on the socket after
+                // its `@player` went nil (failed renegotiation, or re-login
+                // then logout): these still clear them.
+                Request::CsRoomJoin { .. } => {
+                    ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
+                    let mut st = self.st.lock().await;
+                    if let Some(pid) = Self::own_key(&mut st, conn, ctx) {
+                        Self::set_match(&mut st, pid, None);
+                    }
+                }
+                Request::CsRoomExit | Request::CsMatchFinish => {
+                    let mut st = self.st.lock().await;
+                    let Some(pid) = Self::own_key(&mut st, conn, ctx) else { return Ok(()) };
+                    let mut out = Out::default();
+                    let r = async {
+                        if matches!(req, Request::CsMatchFinish) {
+                            if let Some(o) = st.c(pid).and_then(|c| c.opponent) {
+                                self.server_channel(&mut st).await?;
+                                if let Some(oc) = st.c_mut(o) {
+                                    oc.opponent = None;
+                                }
+                                self.room_exit(&mut st, &mut out, o).await?;
+                                st.c_mut(pid).unwrap().opponent = None;
+                            }
+                        }
+                        self.room_exit(&mut st, &mut out, pid).await
+                    }
+                    .await;
+                    self.deliver(&st, out, Some((pid, ctx)));
+                    r?;
+                }
                 Request::CsRequestMatchListInfo => {
                     let mut st = self.st.lock().await;
                     if let Some(info) = self.match_list_info(&mut st).await? {
@@ -1746,12 +1800,14 @@ impl Service for MatchServer {
 
     fn negotiation_nil(&self, conn: &mut Self::Conn) {
         conn.session.player = None;
-        // Other sockets see `@player` nil at once (the state is free here:
-        // this runs inside the connection's own callback).
-        if let Ok(mut st) = self.st.try_lock() {
-            if let Some(c) = conn.sock.and_then(|id| st.socks.get_mut(&id)) {
-                c.player = None;
-            }
+    }
+
+    /// Other sockets see this socket's `@player` nil at once.
+    async fn negotiation_nil_shared(&self, conn: &mut Self::Conn) {
+        let Some(id) = conn.sock else { return };
+        let mut st = self.st.lock().await;
+        if let Some(c) = st.socks.get_mut(&id) {
+            c.player = None;
         }
     }
 
