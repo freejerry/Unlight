@@ -969,6 +969,9 @@ struct Viewer {
     watch: Option<Reader>,
     no: usize,
     foe: usize,
+    /// `set_duel_handler` ran once: before that `@no` is nil and
+    /// `@duel.entrants[@no]` raises.
+    no_set: bool,
 }
 
 #[derive(Default)]
@@ -993,6 +996,10 @@ impl State {
         let Some(pid) = v.player_id else { bail!("undefined method `id' for nil:NilClass") };
         self.audience.retain(|(p, _)| *p != pid);
         v.watch = None;
+        // `@duel.entrants[@no]` with a nil @no (no duel handler yet) raises before `@duel = nil`.
+        if v.duel.is_some() && !v.no_set {
+            bail!("no implicit conversion from nil to integer");
+        }
         v.duel = None;
         Ok(())
     }
@@ -1485,8 +1492,11 @@ impl WatchServer {
         };
         let (Some(player_a), Some(ml)) = (player_a, match_log) else { return Ok(()) };
         let mut st = self.st.lock().await;
-        // A duel left from the last watch is cleared.
+        // A duel left from the last watch is cleared (`entrants[@no]` raises while @no is nil).
         if let Some(v) = st.viewers.get_mut(&cid) {
+            if v.duel.is_some() && !v.no_set {
+                bail!("no implicit conversion from nil to integer");
+            }
             v.duel = None;
         }
         let player_b = match foe_id {
@@ -1603,6 +1613,7 @@ impl WatchServer {
             // set_duel_handler(0, rule)
             v.no = 0;
             v.foe = 1;
+            v.no_set = true;
             let ds = w.deck.deck_cards.len() as i8;
             let (e0, e1) = (w.edecks[0].deck_cards.len() as i8, w.edecks[1].deck_cards.len() as i8);
             out.push(enc(
@@ -1650,18 +1661,18 @@ impl WatchServer {
             watch: None,
             no: 0,
             foe: 1,
+            no_set: false,
         })
     }
 
-    /// `logout` of this connection (`delete_connection`, `do_logout`).
-    async fn do_logout(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) {
+    /// `logout` of this connection (`delete_connection`, `do_logout`). A raise in
+    /// `release_object` skips the rest: the player stays and the socket stays open.
+    async fn do_logout(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         if let Some(p) = &conn.session.player {
             let id = p.id;
             self.online.delete(ctx, Some(id));
             let mut st = self.st.lock().await;
-            if let Err(e) = st.release_object(ctx.id) {
-                tracing::error!("WatchServer: [logout] {e}");
-            }
+            st.release_object(ctx.id)?;
             if let Some(v) = st.viewers.get_mut(&ctx.id) {
                 v.player_id = None;
             }
@@ -1669,6 +1680,7 @@ impl WatchServer {
             conn.session.player = None;
         }
         ctx.close();
+        Ok(())
     }
 }
 
@@ -1720,7 +1732,7 @@ impl Service for WatchServer {
                         tracing::info!("<UID:{id}>WatchServer: [login push out] pushed out");
                         // pushout: online_list[id].logout
                         if is_self {
-                            self.do_logout(conn, ctx).await;
+                            self.do_logout(conn, ctx).await?;
                             return Ok(());
                         }
                         // The old connection's `logout` acts on its own @player.
@@ -1741,7 +1753,7 @@ impl Service for WatchServer {
                 }
                 LoginStep::Ignored => {}
             },
-            Request::Logout => self.do_logout(conn, ctx).await,
+            Request::Logout => self.do_logout(conn, ctx).await?,
             Request::CsKeepAlive => {
                 ctx.send(send::sc_keep_alive());
                 tracing::info!("<UID:{uid}> WatchServer : KeepAlive!");
@@ -1811,12 +1823,17 @@ impl Service for WatchServer {
     }
 
     async fn logout(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) {
-        self.do_logout(conn, ctx).await;
+        if let Err(e) = self.do_logout(conn, ctx).await {
+            tracing::error!("WatchServer: [logout] {e:#}");
+        }
     }
 
     async fn unbind(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
-            self.do_logout(conn, ctx).await;
+            // `rescue => e; puts e.message`
+            if let Err(e) = self.do_logout(conn, ctx).await {
+                println!("{e}");
+            }
         }
         self.st.lock().await.viewers.remove(&ctx.id);
         tracing::info!("WatchServer: Connection unbind >> {}", ctx.ip);

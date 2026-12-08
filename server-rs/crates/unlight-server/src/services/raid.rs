@@ -1408,6 +1408,12 @@ impl Service for RaidServer {
                         raised = true;
                     }
                 }
+                // The timer's rescue: the single @avatar keeps what was granted before the raise.
+                if raised {
+                    if let Some(av) = conn.avatar.as_mut() {
+                        av.sync_after_raise().await;
+                    }
+                }
                 self.after(conn, ctx).await;
                 let _ = ack.send(raised);
             }
@@ -1427,6 +1433,12 @@ impl Service for RaidServer {
                     if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await.and(r) {
                         tracing::error!("RaidServer: [AI:] fatal error {e:#}");
                         raised = true;
+                    }
+                }
+                // The timer's rescue: the single @avatar keeps what was granted before the raise.
+                if raised {
+                    if let Some(av) = conn.avatar.as_mut() {
+                        av.sync_after_raise().await;
                     }
                 }
                 self.after(conn, ctx).await;

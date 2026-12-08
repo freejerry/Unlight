@@ -65,6 +65,9 @@ pub struct QuestConn {
     /// The MultiDuel and its Rewards; `duel_on` is `@duel`, `reward_on` is `@reward`.
     world: Option<Box<World>>,
     duel_on: bool,
+    /// `set_duel_handler` ran once on this connection: before that `@no` is nil
+    /// and `@duel.entrants[@no]` raises.
+    no_set: bool,
     reward_on: bool,
     /// `@avatar.get_reward` is the Reward of `world`.
     avatar_reward: bool,
@@ -491,6 +494,7 @@ impl QuestServer {
             c(foe_dmg[1]),
             c(foe_dmg[2]),
         ));
+        conn.no_set = true;
         let w = conn.world.as_mut().unwrap();
         duel_ctrl::set_duel_handler(w, 0, RULE_3VS3);
         let multi = !(pl_one && cpu_ids.is_empty());
@@ -739,6 +743,9 @@ impl QuestServer {
         if !conn.duel_on {
             return Ok(());
         }
+        if !conn.no_set {
+            anyhow::bail!("no implicit conversion from nil to integer");
+        }
         let w = conn.world.as_mut().unwrap();
         w.now = crate::time::now_micros();
         let e = Obj::Ent(0);
@@ -914,7 +921,7 @@ impl QuestServer {
 
     /// `logout` of this connection; `pushed`: the connection that pushed it
     /// out already took it off the online list.
-    async fn leave(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, pushed: bool) {
+    async fn leave(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, pushed: bool) -> anyhow::Result<()> {
         if conn.session.player.is_some() {
             // do_logout
             conn.avatar = None;
@@ -924,6 +931,11 @@ impl QuestServer {
             self.online.delete(ctx, id);
             if conn.duel_on {
                 tracing::info!("<UID:{}>QuestServer: [Duel.destruct]", conn.session.uid);
+                // `@duel.entrants[@no]` with a nil @no raises: the duel, the player and
+                // the socket stay.
+                if !conn.no_set {
+                    anyhow::bail!("no implicit conversion from nil to integer");
+                }
                 Self::stop_duel(conn);
                 conn.world = None;
                 ctx.send(send::sc_error_no(ERROR_GAME_QUIT));
@@ -932,6 +944,7 @@ impl QuestServer {
             conn.session.player = None;
         }
         ctx.close();
+        Ok(())
     }
 }
 
@@ -1028,7 +1041,7 @@ impl Service for QuestServer {
                             // both on the old connection's own @player.
                             if is_self {
                                 conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
-                                self.logout(conn, ctx).await;
+                                self.leave(conn, ctx, false).await?;
                                 return Ok(());
                             }
                             if let Some((_, tx)) = self.online.get(id) {
@@ -1056,7 +1069,7 @@ impl Service for QuestServer {
                     }
                     LoginStep::Ignored => {}
                 },
-                Request::Logout => self.logout(conn, ctx).await,
+                Request::Logout => self.leave(conn, ctx, false).await?,
                 Request::CsKeepAlive => {
                     ctx.send(send::sc_keep_alive());
                     tracing::info!("<UID:{uid}> QuestServer : KeepAlive!");
@@ -1213,7 +1226,11 @@ impl Service for QuestServer {
                     None => Err(anyhow::anyhow!("undefined method `logout' for nil:NilClass")),
                 };
                 match r {
-                    Ok(()) => self.leave(conn, ctx, false).await,
+                    Ok(()) => {
+                        if let Err(e) = self.leave(conn, ctx, false).await {
+                            ack.raise(format!("{e:#}"));
+                        }
+                    }
                     Err(e) => ack.raise(format!("{e:#}")),
                 }
             }
@@ -1229,6 +1246,12 @@ impl Service for QuestServer {
                     if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await {
                         tracing::error!("QuestServer: [QUEST:] fatal error {e:#}");
                         raised = true;
+                    }
+                }
+                // The timer's rescue: the single @avatar keeps what was granted before the raise.
+                if raised {
+                    if let Some(av) = conn.avatar.as_mut() {
+                        av.sync_after_raise().await;
                     }
                 }
                 self.after(conn, ctx).await;
@@ -1248,6 +1271,12 @@ impl Service for QuestServer {
                         raised = true;
                     }
                 }
+                // The timer's rescue: the single @avatar keeps what was granted before the raise.
+                if raised {
+                    if let Some(av) = conn.avatar.as_mut() {
+                        av.sync_after_raise().await;
+                    }
+                }
                 self.after(conn, ctx).await;
                 let _ = ack.send(raised);
             }
@@ -1256,7 +1285,9 @@ impl Service for QuestServer {
     }
 
     async fn logout(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
-        self.leave(conn, ctx, false).await;
+        if let Err(e) = self.leave(conn, ctx, false).await {
+            tracing::error!("QuestServer: [logout] {e:#}");
+        }
     }
 
     async fn after(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
@@ -1271,7 +1302,10 @@ impl Service for QuestServer {
 
     async fn unbind(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
-            self.logout(conn, ctx).await;
+            // `rescue => e; puts e.message`
+            if let Err(e) = self.leave(conn, ctx, false).await {
+                println!("{e}");
+            }
         }
         tracing::info!("QuestServer: Connection unbind >> {}", ctx.ip);
     }

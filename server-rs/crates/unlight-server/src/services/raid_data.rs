@@ -271,6 +271,12 @@ impl RaidDataServer {
 }
 
 impl Service for RaidDataServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
     type Conn = RaidDataConn;
     type Control = Control;
 

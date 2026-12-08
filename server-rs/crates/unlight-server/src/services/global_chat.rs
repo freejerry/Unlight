@@ -433,13 +433,12 @@ impl GlobalChatServer {
         let keys: Vec<i64> = st.recipients.iter().map(|r| r.player_id).collect();
         // recipient_keys.index(last) + 1: nil + 1 raises when the last
         // recipient logged out meanwhile; the index then stays as it was.
-        if let Some(i) = st.sending_keys.last().and_then(|l| keys.iter().position(|k| k == l)) {
-            st.sending_idx = i + 1;
-            if st.sending_idx >= keys.len() {
-                st.sending_idx = 0;
-            }
-        } else if st.sending_keys.is_empty() {
-            anyhow::bail!("sending key list is empty");
+        let Some(i) = st.sending_keys.last().and_then(|l| keys.iter().position(|k| k == l)) else {
+            anyhow::bail!("undefined method `+' for nil:NilClass");
+        };
+        st.sending_idx = i + 1;
+        if st.sending_idx >= keys.len() {
+            st.sending_idx = 0;
         }
         Ok(())
     }

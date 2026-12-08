@@ -114,8 +114,9 @@ struct Side {
     player: Option<Player>,
     /// `@player.current_avatar`, the object the duel and `@avatar` share.
     avatar: Option<LiveAvatar>,
-    /// `regist_avatar_event` ran and `remove_avatar_event` did not.
-    listening: bool,
+    /// How many times `regist_avatar_event` added its listeners since
+    /// `remove_avatar_event` (a second login on the socket adds them again).
+    listeners: usize,
     /// `add_finish_listener_slot_card_get_event` calls.
     slot_listeners: usize,
     duel: Option<u64>,
@@ -212,12 +213,15 @@ pub struct GameConn {
 fn event_msgs(side: &mut Side) -> Vec<Vec<u8>> {
     let Some(av) = side.avatar.as_mut() else { return Vec::new() };
     let evs: Vec<AchEvent> = av.ach.events.drain(..).collect();
-    if !side.listening {
+    if side.listeners == 0 {
         return Vec::new();
     }
     let u = |v: i64| v as u32;
     let mut out = Vec::new();
     for ev in evs {
+        // Every copy of a listener sends its packet.
+        let start = out.len();
+        let mut once = true;
         match ev {
             AchEvent::Clear([id, t, i, n, s]) => out.push(send::sc_achievement_clear(u(id), u(t), u(i), u(n), u(s))),
             AchEvent::AddNew(id) => out.push(send::sc_add_new_achievement(u(id))),
@@ -230,11 +234,18 @@ fn event_msgs(side: &mut Side) -> Vec<Vec<u8>> {
             AchEvent::ItemUse(id) => out.push(send::sc_use_item(u(id))),
             AchEvent::ItemGet(inv, id) => out.push(send::sc_get_item(u(inv), u(id))),
             AchEvent::SlotCardGet(inv, k, id) => {
+                once = false;
                 for _ in 0..side.slot_listeners {
                     out.push(send::sc_get_slot_card(u(inv), u(k), u(id)));
                 }
             }
             _ => {}
+        }
+        if once && out.len() > start {
+            let p = out[start..].to_vec();
+            for _ in 1..side.listeners {
+                out.extend(p.iter().cloned());
+            }
         }
     }
     out
@@ -416,9 +427,33 @@ impl GameServer {
                 raised = true;
             }
         }
+        // The timer's rescue: each side's single @avatar keeps what the finish
+        // granted before the raise.
+        if raised {
+            Self::sync_sides(&mut st, id, None).await;
+        }
         Self::gc(&mut st);
         self.sync_ticks(&st);
         if raised { ticks::Ran::Raised } else { ticks::Ran::Ok }
+    }
+
+    /// After a raise: the avatars of a duel's sides (and of `conn` and its
+    /// opponent) take what the achievement engine refreshed or changed.
+    async fn sync_sides(st: &mut State, duel: u64, conn: Option<u64>) {
+        let mut ids: Vec<u64> = st.duels.get(&duel).map(|d| d.handlers.iter().flatten().copied().collect()).unwrap_or_default();
+        if let Some(c) = conn {
+            ids.push(c);
+            if let Some(o) = st.sides.get(&c).and_then(|s| s.opponent) {
+                ids.push(o);
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        for c in ids {
+            if let Some(av) = st.sides.get_mut(&c).and_then(|s| s.avatar.as_mut()) {
+                av.sync_after_raise().await;
+            }
+        }
     }
 
     /// The update lists take on the duels and AIs created or ended since.
@@ -1125,7 +1160,7 @@ impl GameServer {
         // remove_avatar_event, skipped when the duel part raised.
         r?;
         if let Some(s) = st.sides.get_mut(&me) {
-            s.listening = false;
+            s.listeners = 0;
         }
         Ok(())
     }
@@ -1289,7 +1324,7 @@ impl GameServer {
                 Request::CsRetryReward => self.reward_command(st, me, "retry_reward_event").await?,
                 Request::CsAvatarUseItem { inv_id } => {
                     let s = st.sides.get_mut(&me).unwrap();
-                    if s.listening {
+                    if s.listeners > 0 {
                         let State { sides, duels, .. } = &mut *st;
                         let s = sides.get_mut(&me).unwrap();
                         let av = s.avatar.as_mut().unwrap();
@@ -1476,9 +1511,8 @@ fn s_duel(st: &State, me: u64) -> Option<u64> {
 impl Service for GameServer {
     async fn after_error(&self, _conn: &mut Self::Conn, ctx: &mut ConnCtx<Control>) {
         let mut st = self.st.lock().await;
-        if let Some(av) = st.sides.get_mut(&ctx.id).and_then(|s| s.avatar.as_mut()) {
-            av.sync_after_raise().await;
-        }
+        let duel = st.sides.get(&ctx.id).and_then(|s| s.duel).unwrap_or(u64::MAX);
+        Self::sync_sides(&mut st, duel, Some(ctx.id)).await;
     }
 
     type Conn = GameConn;
@@ -1511,7 +1545,12 @@ impl Service for GameServer {
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         match req {
             Request::Negotiation { uid } => {
-                if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
+                let r = conn.session.negotiation(&self.pool, ctx, uid).await;
+                // `@player` is the controller's: a live side reads the new one at once.
+                if let Some(s) = self.st.lock().await.sides.get_mut(&ctx.id) {
+                    s.player = conn.session.player.clone();
+                }
+                if let Some(sign) = r? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
                 }
             }
@@ -1534,7 +1573,18 @@ impl Service for GameServer {
                     let player = conn.session.player.clone().unwrap();
                     self.online.regist(ctx, player.id);
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
-                    // do_login: regist_avatar_event
+                    // do_login: regist_avatar_event (`@avatar = @player.current_avatar unless @avatar`).
+                    // A second login on a socket whose avatar was not released keeps the
+                    // connection's @avatar, duel and the rest, and adds the listeners once more.
+                    {
+                        let mut st = self.st.lock().await;
+                        if let Some(s) = st.sides.get_mut(&ctx.id).filter(|s| s.listeners > 0 && s.avatar.is_some()) {
+                            s.player = Some(player);
+                            s.listeners += 1;
+                            s.last_connect = Some(chrono::Utc::now());
+                            return Ok(());
+                        }
+                    }
                     let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                         .bind(player.id)
                         .fetch_optional(&self.pool)
@@ -1554,7 +1604,7 @@ impl Service for GameServer {
                             uid: conn.session.uid,
                             player: Some(player),
                             avatar,
-                            listening: true,
+                            listeners: 1,
                             slot_listeners: 0,
                             duel: None,
                             no: None,
