@@ -914,17 +914,20 @@ pub(crate) fn nil_num(v: Option<i64>, op: &str) -> sqlx::Result<i64> {
 }
 
 /// `{:a_id, :score}` lists by rank, in rank order.
-pub type TreasureRank = Vec<(i64, Vec<(i64, i64)>)>;
+pub type TreasureRank = Vec<(i64, Vec<ScorePair>)>;
+
+/// `[avatar_id, score]`; a NULL score stays nil.
+pub type ScorePair = (i64, Option<i64>);
 
 fn int_list(v: &Value) -> Vec<i64> {
     v.as_array().map(|a| a.iter().map(|x| n(x.as_i64())).collect()).unwrap_or_default()
 }
 
-fn pair_list(v: &Value) -> Vec<(i64, i64)> {
-    v.as_array().map(|a| a.iter().map(|x| (n(x[0].as_i64()), n(x[1].as_i64()))).collect()).unwrap_or_default()
+fn pair_list(v: &Value) -> Vec<ScorePair> {
+    v.as_array().map(|a| a.iter().map(|x| (n(x[0].as_i64()), x[1].as_i64())).collect()).unwrap_or_default()
 }
 
-fn pairs_json(l: &[(i64, i64)]) -> Value {
+fn pairs_json(l: &[ScorePair]) -> Value {
     Value::Array(l.iter().map(|(a, b)| json!([a, b])).collect())
 }
 
@@ -1387,7 +1390,7 @@ impl ProfoundInventory {
             let my = self.get_avatar_treasure_rank(pool, true).await?;
             let my = my.into_iter().find(|(a, _, _)| Some(*a) == self.avatar_id).ok_or_else(|| nil("[]"))?;
             let self_ava = self_ava.ok_or_else(|| nil("name"))?;
-            self_rank = format!("{}&{}&{}", my.1, self_ava.name()?, my.2);
+            self_rank = format!("{}&{}&{}", my.1, self_ava.name()?, my.2.map_or(String::new(), |v| v.to_string()));
         }
         Ok((list_out, self_rank))
     }
@@ -1504,7 +1507,7 @@ impl ProfoundInventory {
     }
 
     /// `get_score_filter(prf_id).all` as `[avatar_id, score]`.
-    async fn score_list(&self, pool: &SqlitePool) -> sqlx::Result<Vec<(i64, i64)>> {
+    async fn score_list(&self, pool: &SqlitePool) -> sqlx::Result<Vec<ScorePair>> {
         let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
             "SELECT avatar_id, score FROM profound_inventories \
              WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
@@ -1514,7 +1517,7 @@ impl ProfoundInventory {
         .bind(PRF_INV_ST_GIVE_UP)
         .fetch_all(pool)
         .await?;
-        Ok(rows.into_iter().map(|(a, s)| (n(a), n(s))).collect())
+        Ok(rows.into_iter().map(|(a, s)| (n(a), s)).collect())
     }
 
     /// `get_dmg_ranking(st_i, end_i, cache)`; `None` is the original's `nil` slice.
@@ -1524,7 +1527,7 @@ impl ProfoundInventory {
         st_i: i64,
         end_i: i64,
         cache: bool,
-    ) -> anyhow::Result<Option<Vec<(i64, i64)>>> {
+    ) -> anyhow::Result<Option<Vec<ScorePair>>> {
         let mut ret = None;
         if cache {
             ret = self.rank_cache_get(pool, &self.rkey("all")).await?.map(|v| pair_list(&v));
@@ -1650,7 +1653,8 @@ impl ProfoundInventory {
                 let arrows = arrow_set.as_ref().ok_or_else(|| nil("[]"))?;
                 let idx = crate::db::live_avatar::ruby_index(arrows.len(), i as i64 + st_i);
                 ret.push(idx.map_or(String::new(), |x| arrows[x].to_string()));
-                ret.push(score.to_string());
+                // `ret << set[i].score`: nil joins as an empty field.
+                ret.push(score.map_or(String::new(), |v| v.to_string()));
             }
         }
         let ret = ret.join(",");
@@ -1671,7 +1675,11 @@ impl ProfoundInventory {
         if all_set.len() < RANKING_COUNT_NUM {
             Ok(0)
         } else {
-            Ok(all_set.iter().map(|x| x.1).min().unwrap_or(0))
+            // `sort { a[:score] <=> b[:score] }` raises once a nil score meets a number.
+            if all_set.iter().any(|x| x.1.is_none()) && all_set.iter().any(|x| x.1.is_some()) {
+                anyhow::bail!("comparison of ProfoundInventory with ProfoundInventory failed");
+            }
+            Ok(all_set.iter().filter_map(|x| x.1).min().unwrap_or(0))
         }
     }
 
@@ -1716,20 +1724,20 @@ impl ProfoundInventory {
     }
 
     /// `get_avatar_treasure_rank(cache)`: `[avatar_id, rank, damage]` in hash order.
-    pub async fn get_avatar_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<Vec<(i64, i64, i64)>> {
+    pub async fn get_avatar_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<Vec<(i64, i64, Option<i64>)>> {
         let key = format!("profound_get_treasure_rank_{}_avatar_id", n(self.profound_id));
         if cache_on {
             if let Some(v) = cache::get(pool, &key).await? {
                 return Ok(v
                     .as_array()
-                    .map(|a| a.iter().map(|e| (n(e[0].as_i64()), n(e[1].as_i64()), n(e[2].as_i64()))).collect())
+                    .map(|a| a.iter().map(|e| (n(e[0].as_i64()), n(e[1].as_i64()), e[2].as_i64())).collect())
                     .unwrap_or_default());
             }
         }
         self.init_ranking(pool, false).await?;
         self.all_cache_delete(pool, false).await?;
         let list = self.score_list(pool).await?;
-        let mut ret: Vec<(i64, i64, i64)> = Vec::new();
+        let mut ret: Vec<(i64, i64, Option<i64>)> = Vec::new();
         let mut rank = 1;
         for (_, data) in group_by_score(&list) {
             let count = data.len() as i64;
@@ -1749,8 +1757,8 @@ impl ProfoundInventory {
 }
 
 /// `data_list[l.score] << {...}`: inventories grouped by score, in first-seen order.
-fn group_by_score(list: &[(i64, i64)]) -> Vec<(i64, Vec<(i64, i64)>)> {
-    let mut out: Vec<(i64, Vec<(i64, i64)>)> = Vec::new();
+fn group_by_score(list: &[ScorePair]) -> Vec<(Option<i64>, Vec<ScorePair>)> {
+    let mut out: Vec<(Option<i64>, Vec<ScorePair>)> = Vec::new();
     for (a_id, score) in list {
         match out.iter_mut().find(|(s, _)| s == score) {
             Some((_, l)) => l.push((*a_id, *score)),
