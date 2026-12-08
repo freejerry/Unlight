@@ -108,6 +108,7 @@ impl DataServer {
                     st.quest_all_out(&self.pool).await?;
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
                     let mut ach = Achievements::new(&self.pool, avatar_id).await?;
+                    ach.chain.server = crate::db::ev_chain::EvServer::Data;
                     if ach.get_apology_items().await? {
                         // write_notice refreshed the avatar: its associations are read again.
                         st = AvatarState::load(&self.pool, avatar_id).await?.unwrap_or(st);
@@ -415,6 +416,7 @@ impl Service for DataServer {
                 if let Some(a) = &conn.avatar {
                     // `@avatar` with the four events this controller listens to.
                     let Some(mut av) = LiveAvatar::load(&self.pool, a.id).await? else { return Ok(()) };
+                    av.ach.chain.server = crate::db::ev_chain::EvServer::Data;
                     let r = Self::get_profound(&mut av, ctx, uid, &hash).await;
                     Self::send_achievement_events(ctx, &mut av.ach);
                     r?;

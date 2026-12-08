@@ -150,11 +150,16 @@ impl LiveAvatar {
             Some(f) => (f.id, f.name()?.to_string()),
             None => (0, String::new()),
         };
-        if deck_status == i64::MIN && !self.events_off {
-            // A NULL deck status reaches the packet writer as nil.
-            anyhow::bail!("no implicit conversion of nil into Integer");
-        }
-        self.push(AchEvent::ProfoundInfo(Box::new(PrfInfo {
+        // The Raid/RaidData handler `sc_resend_profound_inventory(*ret)` packs every value but
+        // set_defeat_reward: a nil one raises there, inside the event.
+        let raises = self.ach.chain.server.listens("send_profound_info_event")
+            && (deck_status == i64::MIN
+                || prf.profound_hash.is_none()
+                || [prf.data_id, prf.state, prf.map_id, prf.pos_idx, prf.copy_type, inv.profound_id, inv.deck_idx]
+                    .iter()
+                    .chain([inv.chara_card_dmg_1, inv.chara_card_dmg_2, inv.chara_card_dmg_3, inv.damage_count, inv.state].iter())
+                    .any(|v| v.is_none()));
+        self.push_raising(AchEvent::ProfoundInfo(Box::new(PrfInfo {
             data_id: n(prf.data_id),
             hash: prf.profound_hash.clone().unwrap_or_default(),
             close_at,
@@ -174,7 +179,7 @@ impl LiveAvatar {
             damage_count: n(inv.damage_count),
             inv_state: n(inv.state),
             deck_status,
-        })))?;
+        })), raises)?;
         Ok(())
     }
 

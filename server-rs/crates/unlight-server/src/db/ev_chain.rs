@@ -24,7 +24,11 @@ pub enum EvServer {
     RaidData,
     Raid,
     Game,
+    /// Game after `duel_finish_handler` added the `slot_card_get_event` listener.
+    GameReward,
     Match,
+    /// DataServer's `regist_avatar_event`: the four achievement events.
+    Data,
 }
 
 const ACH: [&str; 4] = ["achievement_clear_event", "add_new_achievement_event", "delete_achievement_event", "update_achievement_info_event"];
@@ -106,10 +110,12 @@ impl EvServer {
                     || matches!(name, "send_profound_info_event" | "resend_profound_inventory_event" | "resend_profound_inventory_finish_event" | "item_use_event")
                     || (self == EvServer::Raid && name == "update_combine_weapon_data_event")
             }
-            EvServer::Game => {
-                ACH.contains(&name) || matches!(name, "slot_card_get_event" | "drop_achievement_event" | "item_use_event" | "item_get_event")
+            EvServer::Game | EvServer::GameReward => {
+                ACH.contains(&name)
+                    || matches!(name, "drop_achievement_event" | "item_use_event" | "item_get_event")
+                    || (self == EvServer::GameReward && name == "slot_card_get_event")
             }
-            EvServer::Match => ACH.contains(&name),
+            EvServer::Match | EvServer::Data => ACH.contains(&name),
         }
     }
 }

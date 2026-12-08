@@ -66,7 +66,17 @@ impl LiveAvatar {
                 cols.push(("level", Val::I(Some(level + 1))));
                 self.save(&cols).await?;
                 self.push(AchEvent::LevelUp(level + 1))?;
-                // INVITE_SUCC_LEVEL is 0 in the shipped locale: never reached here.
+                // `Player[self.player_id].invite_succeed(self.name)` when INVITE_SUCC_LEVEL == level
+                // (0 in the shipped locale: reached from level -1 only).
+                if crate::db::regist::int("INVITE_SUCC_LEVEL") == level + 1 {
+                    let pl: Option<(Option<String>,)> = sqlx::query_as("SELECT name FROM players WHERE id = ?")
+                        .bind(self.row.player_id)
+                        .fetch_optional(&self.pool)
+                        .await?;
+                    let Some((pl_name,)) = pl else { anyhow::bail!("undefined method `invite_succeed' for nil:NilClass") };
+                    let name = self.row.name.clone().unwrap_or_default();
+                    crate::db::regist::invite_succeed(&self.pool, &pl_name.unwrap_or_default(), &name).await?;
+                }
                 self.check_level_up().await?;
             }
             Ok(())

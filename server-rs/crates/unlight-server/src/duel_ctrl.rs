@@ -69,6 +69,8 @@ pub struct DuelCtrl {
     pub finished: bool,
     /// The connection records for Watch (`@watch_duel` is set).
     pub watch: bool,
+    /// The connection's `@watch_duel`: `set_cache_act_command` writes it at once.
+    pub watch_slot: Option<crate::db::watch_duel::WatchSlot>,
 }
 
 /// The controllers of the connections on one duel, by side (`@no`), and the
@@ -237,7 +239,28 @@ fn jnot(v: &V) -> J {
 /// `set_cache_act_command(*args)` from handler `func`.
 /// The marker also carries how many messages the other side had queued:
 /// when the cache write raises, Ruby has generated nothing after it.
+///
+/// With the server's pool the write runs here, inside the handler: a failure
+/// raises inside the engine, which stops right there like Ruby's handler (the
+/// rest of the event and every later phase never run).
 fn rec(w: &mut World, func: &'static str, args: Vec<J>) {
+    let c = ctrl(w);
+    if let Some(slot) = c.watch_slot.clone().filter(|_| c.watch) {
+        let args = J::Array(args.clone());
+        let r = crate::rule::live::run(move |pool| async move {
+            let taken = slot.lock().unwrap().take();
+            let Some(mut wd) = taken else { return Ok(()) };
+            let r = wd.set_cache_act_command(&pool, func, args).await;
+            *slot.lock().unwrap() = Some(wd);
+            r
+        });
+        match r {
+            Some(Ok(())) => return,
+            Some(Err(e)) => panic!("{e}"),
+            // Offline: the controller writes it before sending (the marker).
+            None => {}
+        }
+    }
     let cs = ctrls(w);
     let other = cs.c[1 - cs.cur].as_ref().map_or(0, |o| o.out.len());
     let c = ctrl(w);

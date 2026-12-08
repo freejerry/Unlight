@@ -796,8 +796,11 @@ async fn run_conn<S: Service>(
                         _ => break,
                     }
                 }
-                if ctx.write_after_read {
+                // A timer that closed the connection while this read waited for the
+                // reactor ran in the same turn: its pages go out in this turn's write.
+                if ctx.write_after_read || ctx.write_before_close {
                     ctx.write_after_read = false;
+                    ctx.write_before_close = false;
                     ctx.write_pages();
                 }
                 if ctx.closing {

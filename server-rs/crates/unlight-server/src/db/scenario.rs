@@ -152,7 +152,15 @@ struct Parser<'a> {
 
 impl Parser<'_> {
     fn ws(&mut self) {
-        while self.s.get(self.i).is_some_and(|c| c.is_ascii_whitespace()) {
+        // Ruby's blanks include `\v`.
+        while self.s.get(self.i).is_some_and(|c| c.is_ascii_whitespace() || *c == 0x0b) {
+            self.i += 1;
+        }
+    }
+
+    /// Blanks that do not end a statement (not newlines).
+    fn ws_inline(&mut self) {
+        while self.s.get(self.i).is_some_and(|c| matches!(c, b' ' | b'\t' | 0x0b | 0x0c | b'\r')) {
             self.i += 1;
         }
     }
@@ -270,6 +278,9 @@ impl Parser<'_> {
                 }
                 if matches!(self.s.get(self.i), Some(b'?' | b'!')) && self.s.get(self.i + 1) != Some(&b'=') {
                     self.i += 1;
+                } else if self.s.get(self.i) == Some(&b'=') && !matches!(self.s.get(self.i + 1), Some(b'=' | b'~' | b'>')) {
+                    // `:a=` (a setter name).
+                    self.i += 1;
                 }
                 Ok(Lit::Sym(String::from_utf8_lossy(&self.s[st..self.i]).into_owned()))
             }
@@ -346,20 +357,47 @@ impl Parser<'_> {
 
 /// `eval(src)` of one literal.
 fn eval(src: &str) -> anyhow::Result<Lit> {
-    // An empty program (blanks, or only a comment) evaluates to nil.
-    let t = src.trim_start_matches([' ', '\t', '\x0b', '\x0c', '\r', '\n']);
-    if t.is_empty() || t.starts_with('#') {
-        return Ok(Lit::Nil);
-    }
     let mut p = Parser { s: src.as_bytes(), i: 0 };
-    let v = p.value()?;
-    p.ws();
-    // A trailing comment runs to the end of the (single-line) program.
-    if p.s.get(p.i) == Some(&b'#') {
-        p.i = p.s.len();
-    }
-    if p.i != p.s.len() {
-        return p.fail();
+    // Statements split by `;` or newlines; the program's value is the last one's (nil for none).
+    let mut v = Lit::Nil;
+    loop {
+        p.ws_inline();
+        // `__END__` alone on its line ends the program.
+        let line_start = p.i == 0 || p.s[p.i - 1] == b'\n';
+        let rest = &p.s[p.i..];
+        if line_start && rest.starts_with(b"__END__") && matches!(rest.get(7), None | Some(b'\n') | Some(b'\r')) {
+            if rest.get(7) != Some(&b'\r') || matches!(rest.get(8), None | Some(b'\n')) {
+                break;
+            }
+        }
+        match p.s.get(p.i) {
+            None => break,
+            // A comment runs to the end of its line.
+            Some(b'#') => {
+                while p.s.get(p.i).is_some_and(|c| *c != b'\n') {
+                    p.i += 1;
+                }
+            }
+            Some(b';' | b'\n') => p.i += 1,
+            Some(_) => {
+                let a = p.value()?;
+                p.ws_inline();
+                // `a == b` / `a != b` of two literals.
+                let op = (p.s.get(p.i).copied(), p.s.get(p.i + 1).copied());
+                v = match op {
+                    (Some(c @ (b'=' | b'!')), Some(b'=')) if p.s.get(p.i + 2) != Some(&b'=') => {
+                        p.i += 2;
+                        let b = p.value()?;
+                        p.ws_inline();
+                        Lit::Bool((a == b) == (c == b'='))
+                    }
+                    _ => a,
+                };
+                if !matches!(p.s.get(p.i), None | Some(b';' | b'\n' | b'#')) {
+                    return p.fail();
+                }
+            }
+        }
     }
     Ok(v)
 }
@@ -634,6 +672,31 @@ mod tests {
 #[cfg(test)]
 mod literal_tests {
     use super::{eval, Lit};
+
+    #[test]
+    fn ruby_statements_and_blanks() {
+        let cases: [(&str, Lit); 16] = [
+            ("\x0b5", Lit::Int(5)),
+            ("5\x0b", Lit::Int(5)),
+            ("[\x0b1]", Lit::Arr(vec![Lit::Int(1)])),
+            (";", Lit::Nil),
+            ("5;", Lit::Int(5)),
+            ("__END__", Lit::Nil),
+            (":a=", Lit::Sym("a=".into())),
+            (":a!=1", Lit::Bool(true)),
+            ("# c\n5", Lit::Int(5)),
+            ("5 # c", Lit::Int(5)),
+            ("1;2", Lit::Int(2)),
+            ("[1,\n2]", Lit::Arr(vec![Lit::Int(1), Lit::Int(2)])),
+            ("\n", Lit::Nil),
+            ("5\n__END__\nxx", Lit::Int(5)),
+            ("5==5", Lit::Bool(true)),
+            ("[1]!=[1]", Lit::Bool(false)),
+        ];
+        for (src, want) in cases {
+            assert_eq!(eval(src).unwrap(), want, "{src:?}");
+        }
+    }
 
     #[test]
     fn ruby_literals() {

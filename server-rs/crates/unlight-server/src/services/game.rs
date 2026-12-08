@@ -123,7 +123,8 @@ struct Side {
     foe: Option<usize>,
     opponent: Option<u64>,
     match_log: Option<u64>,
-    watch: Option<WatchDuel>,
+    /// `@watch_duel`, shared with the recording side's duel controller.
+    watch: crate::db::watch_duel::WatchSlot,
     /// `@reward` (duel, side).
     reward: Option<(u64, usize)>,
     /// `@avatar.get_reward`.
@@ -466,11 +467,14 @@ impl GameServer {
                     if *name != MSG_WATCH {
                         continue;
                     }
-                    let Some(watch) = st.sides.get_mut(&c).and_then(|x| x.watch.as_mut()) else { continue };
+                    let Some(slot) = st.sides.get(&c).map(|x| x.watch.clone()) else { continue };
+                    let taken = slot.lock().unwrap().take();
+                    let Some(mut watch) = taken else { continue };
                     let r = match serde_json::from_str::<serde_json::Value>(&text(&vals[1])) {
                         Ok(args) => watch.set_cache_act_command(&self.pool, &text(&vals[0]), args).await,
                         Err(e) => Err(e.into()),
                     };
+                    *slot.lock().unwrap() = Some(watch);
                     if let Err(e) = r {
                         let other = match vals.get(2) {
                             Some(unlight_protocol::wire::Value::Int(n)) => *n as usize,
@@ -637,6 +641,10 @@ impl GameServer {
             let r = self.finish_reward(st, id, c, &res, base_exp, exp_bonus, rule, get_bp, ml.as_ref(), opp_level).await;
             flush(st, c);
             r?;
+            // `@avatar.add_finish_listener_slot_card_get_event`
+            if let Some(a) = st.sides.get_mut(&c).and_then(|s| s.avatar.as_mut()) {
+                a.ach.chain.server = crate::db::ev_chain::EvServer::GameReward;
+            }
             let d = st.duels.get_mut(&id).unwrap();
             duel_ctrl::set_reward_handler(&mut d.w, no);
             d.w.ev(Obj::Reward(no as u8), "reward_event", vec![]);
@@ -650,7 +658,7 @@ impl GameServer {
             m.ml.set_finish(pool, &result, turn, state, before).await?;
         }
         // The winner in the watch data (0: player a, 1: player b, 2: draw).
-        if let Some(mut watch) = st.sides.get_mut(&c).and_then(|s| s.watch.take()) {
+        if let Some(mut watch) = st.sides.get_mut(&c).and_then(|s| s.watch.lock().unwrap().take()) {
             let ids = watch.get_cache_duel_data(pool).await?;
             let mut winner = String::new();
             let name_of = |pid: Option<i64>| async move {
@@ -837,7 +845,8 @@ impl GameServer {
             let o = st.sides.get_mut(&opp).unwrap();
             o.opponent = Some(me);
             o.match_log = Some(ml_id);
-            if let Some(w) = o.watch.take() {
+            let taken = o.watch.lock().unwrap().take();
+            if let Some(w) = taken {
                 w.clear_duel_data(pool).await?;
                 w.all_clear_add_command(pool).await?;
             }
@@ -994,11 +1003,13 @@ impl GameServer {
             let foe = st.sides.get(&opp).and_then(|s| s.player.as_ref()).map_or(0, |p| p.id);
             let w = WatchDuel::new_record(pool, uid, pl, foe).await?;
             let side = st.sides.get_mut(&me).unwrap();
-            side.watch = Some(w);
+            *side.watch.lock().unwrap() = Some(w);
+            let slot = side.watch.clone();
             // This connection's handlers now record for Watch.
             if let (Some(d), Some(no)) = (side.duel.and_then(|d| st.duels.get_mut(&d)), side.no) {
                 if let Some(c) = duel_ctrl::ctrl_at(&mut d.w, no) {
                     c.watch = true;
+                    c.watch_slot = Some(slot);
                 }
             }
         }
@@ -1064,7 +1075,8 @@ impl GameServer {
         let s = st.sides.get_mut(&c).unwrap();
         s.duel = None;
         s.match_log = None;
-        if let Some(mut w) = s.watch.take() {
+        let taken = s.watch.lock().unwrap().take();
+        if let Some(mut w) = taken {
             w.set_cache_abort_command(&self.pool).await?;
             w.clear_duel_data(&self.pool).await?;
         }
@@ -1147,7 +1159,8 @@ impl GameServer {
                 s.opponent = None;
                 s.duel = None;
                 s.match_log = None;
-                if let Some(mut w) = s.watch.take() {
+                let taken = s.watch.lock().unwrap().take();
+                if let Some(mut w) = taken {
                     w.set_cache_abort_command(pool).await?;
                     w.clear_duel_data(pool).await?;
                 }
@@ -1209,7 +1222,8 @@ impl GameServer {
                     s.duel = None;
                     s.opponent = None;
                     s.match_log = None;
-                    if let Some(mut w) = s.watch.take() {
+                    let taken = s.watch.lock().unwrap().take();
+                    if let Some(mut w) = taken {
                         w.set_cache_abort_command(pool).await?;
                         w.clear_duel_data(pool).await?;
                     }
@@ -1508,7 +1522,7 @@ impl Service for GameServer {
                             foe: None,
                             opponent: None,
                             match_log: None,
-                            watch: None,
+                            watch: Default::default(),
                             reward: None,
                             avatar_reward: None,
                             last_connect: Some(chrono::Utc::now()),

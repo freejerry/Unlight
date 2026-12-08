@@ -18,6 +18,10 @@ pub const COMMAND_CACHE_TIME: i64 = 60 * 60 * 2;
 pub const DUEL_FINISH_FUNC_STR: &str = "duel_finish_handler";
 pub const DUEL_ABORT_FUNC_STR: &str = "duel_abort_finish";
 
+/// `@watch_duel` of a Game connection, shared with its duel controller (which
+/// writes the commands from inside the engine, as the handlers do).
+pub type WatchSlot = std::sync::Arc<std::sync::Mutex<Option<WatchDuel>>>;
+
 #[derive(Debug, Clone)]
 pub struct WatchDuel {
     key: String,

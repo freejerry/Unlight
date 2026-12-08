@@ -578,7 +578,14 @@ impl QuestServer {
         let res = w.duel.result[0].clone();
         let (base_exp, exp_bonus) = (w.ents[0].base_exp, w.ents[0].exp_bonus);
         let av = conn.avatar.as_mut().unwrap();
-        let bonus_on = av.land_bonus_on(&inv, no_).await?;
+        // `@duel` stays on the connection whatever raises below.
+        let bonus_on = match av.land_bonus_on(&inv, no_).await {
+            Ok(b) => b,
+            Err(e) => {
+                conn.world = Some(w);
+                return Err(e);
+            }
+        };
         let r = Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await;
         // `@reward = duel.result[@no][:reward]` only on the bonus path.
         if bonus_on {
@@ -589,11 +596,18 @@ impl QuestServer {
             conn.avatar_reward = true;
             conn.reward_world = None;
         }
-        if r.is_ok() && bonus_on {
+        let started = if r.is_ok() && bonus_on {
             duel_ctrl::set_reward_handler(&mut w, 0);
-            w.ev(Obj::Reward(0), "reward_event", vec![]);
-        }
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                w.ev(Obj::Reward(0), "reward_event", vec![]);
+            }))
+        } else {
+            Ok(())
+        };
         conn.world = Some(w);
+        if let Err(p) = started {
+            std::panic::resume_unwind(p);
+        }
         r?;
         // The reward game's first phases.
         self.pump(conn, ctx).await?;

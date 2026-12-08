@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::db::achievement::AchEvent;
-use crate::db::live_avatar::{n, DeckRow, LiveAvatar, Val};
+use crate::db::live_avatar::{n, DeckRow, Ev, LiveAvatar, Val};
 use crate::time;
 
 /// `binder_cards` stand-in for a NULL `chara_card_id` (Ruby keys those rows by nil).
@@ -562,9 +562,9 @@ impl LiveAvatar {
                         cols.push((c, Val::I(Some(0))));
                     }
                 }
-                let r = &self.row;
-                let ev = AchEvent::Result([n(r.point), 0, 0, 0]);
-                self.push(ev)?;
+                // `update_result_event`: the Lobby handler packs the four values (a nil one raises).
+                let p = self.row.point;
+                self.push_vals(Ev::Result, &[p, Some(0), Some(0), Some(0)], |v| AchEvent::Result([v[0], v[1], v[2], v[3]]))?;
                 self.save(&cols).await?;
                 0
             }
@@ -576,8 +576,8 @@ impl LiveAvatar {
                 update_total_duel_ranking(&self.pool, self.id(), &name, DEFAULT_RATING_POINT, st)
                     .await?;
                 let r = &self.row;
-                let ev = AchEvent::Result([DEFAULT_RATING_POINT, n(r.win), n(r.lose), n(r.draw)]);
-                self.push(ev)?;
+                let vals = [Some(DEFAULT_RATING_POINT), r.win, r.lose, r.draw];
+                self.push_vals(Ev::Result, &vals, |v| AchEvent::Result([v[0], v[1], v[2], v[3]]))?;
                 if changed {
                     self.save(&[("point", Val::I(Some(DEFAULT_RATING_POINT)))])
                         .await?;
@@ -1078,9 +1078,14 @@ async fn exchange_requirements(
         .bind(cc_id)
         .fetch_all(pool)
         .await?;
+        // A NULL require_chara_card_id keys the binder's NULL cards (`list[nil]`).
         for (k, v) in reqs {
-            set(n(k), n(v));
+            set(k.unwrap_or(NIL_CARD), v.unwrap_or(i64::MIN));
         }
+    }
+    // `list[k].size >= v` (the Hash's default block makes every `list[k]` truthy).
+    if down.iter().any(|(_, v)| *v == i64::MIN) {
+        anyhow::bail!("comparison of Integer with nil failed");
     }
     let ok = !down.is_empty() && down.iter().all(|(k, v)| nums.get(k).map_or(0, |l| l.len()) as i64 >= *v);
     Ok((ok, down))

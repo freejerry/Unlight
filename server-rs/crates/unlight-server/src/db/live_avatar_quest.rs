@@ -10,6 +10,7 @@ use sqlx::SqlitePool;
 use crate::db::achievement::{AchEvent, TG_OWN_CARD};
 use crate::db::avatar::AvatarState;
 use crate::db::live_avatar::{n, nm, LiveAvatar, Val};
+use crate::db::scenario::Lit;
 use crate::time;
 
 /// Constants dumped by `tools/dump_quest_constants.rb`.
@@ -328,11 +329,11 @@ impl Quest {
         let Some((_, t, _)) = self.land(pool, pos).await? else { return Ok(0) };
         // treasure_genre / treasure_bonus_level each read `TreasureData[treasure_no]`,
         // and fall back to treasure_no.
-        let genre = if t > 0 { treasure(pool, t).await?.map_or(t, |d| d.treasure_type) } else { t };
-        if genre != TG_BONUS_GAME {
+        let genre = if t > 0 { treasure(pool, t).await?.map_or(Some(t), |d| d.treasure_type) } else { Some(t) };
+        if genre != Some(TG_BONUS_GAME) {
             return Ok(0);
         }
-        Ok(if t > 0 { treasure(pool, t).await?.map_or(t, |d| d.value) } else { t })
+        Ok(if t > 0 { treasure(pool, t).await?.map_or(t, |d| n(d.value)) } else { t })
     }
 
     /// `get_end_position_set`.
@@ -358,9 +359,9 @@ impl Quest {
 /// A `treasure_datas` row.
 #[derive(Debug, Clone, Copy)]
 struct Treasure {
-    treasure_type: i64,
-    slot_type: i64,
-    value: i64,
+    treasure_type: Option<i64>,
+    slot_type: Option<i64>,
+    value: Option<i64>,
 }
 
 async fn treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Treasure>> {
@@ -378,7 +379,7 @@ async fn full_treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Tre
     )
     .await?;
     Ok(r.map(|(t, s, v, at, ai)| {
-        (Treasure { treasure_type: n(t), slot_type: n(s), value: n(v) }, n(at), ai.unwrap_or_default())
+        (Treasure { treasure_type: t, slot_type: s, value: v }, n(at), ai.unwrap_or_default())
     }))
 }
 
@@ -524,7 +525,12 @@ impl LiveAvatar {
     /// `qpush` of an event whose Quest handler raises in its `pack` (`raises`): the event stays
     /// in the avatar's context chain.
     fn qpush_raising(&mut self, e: QuestEvent, raises: bool) -> anyhow::Result<()> {
-        let e = AchEvent::Quest(e);
+        self.push_raising(AchEvent::Quest(e), raises)
+    }
+
+    /// `push` of an event whose handler raises on its value (`raises`): the event stays in the
+    /// avatar's context chain.
+    pub(crate) fn push_raising(&mut self, e: AchEvent, raises: bool) -> anyhow::Result<()> {
         if self.events_off {
             self.ach.events.push(e);
         } else if (self.ach.chain.idle() && !raises) || self.ach.chain.fire(crate::db::ev_chain::ev_name(&e), raises)? {
@@ -1039,26 +1045,42 @@ impl LiveAvatar {
         let tower = [71, 61, 51, 41, 31, 21, 11];
         let trs = if quest.quest_map_id == QM_EV_INFINITE_TOWER && tower.contains(&floor) {
             let v = ints(&C[format!("TOWER_FLOOR_{floor}_REWARD").as_str()]);
-            Some((v[0], v[1], v[2]))
+            Some((Some(v[0]), Some(v[1]), Some(v[2])))
         } else if alloc == TREASURE_ALLOC_TYPE_COST {
             self.allocated_treasure(&alloc_id).await?
         } else {
             Some((td.treasure_type, td.slot_type, td.value))
         };
-        // get_treasure returns the cost conditions list when none matches.
+        // get_treasure returns the cost conditions list when none matches:
+        // `get_treasures(Array or nil, ...)` does nothing, and
+        // `get_quest_treasure_event(*cost_conditions)` raises inside the event (ArgumentError
+        // unless there are 3; with 3 the Quest handler packs Arrays), so the event stays in
+        // the avatar's context chain.
         let Some((tt, slot, value)) = trs else {
-            anyhow::bail!("land_clear: no treasure allocation matched the deck cost")
+            let count = crate::db::achievement::ruby_split(&alloc_id, ",").len();
+            let raises = count != 3 || self.quest_listener;
+            if self.events_off {
+                if raises {
+                    anyhow::bail!("wrong number of arguments (given {count}, expected 3)");
+                }
+            } else {
+                self.ach.chain.fire("get_quest_treasure_event", raises)?;
+            }
+            return Ok(());
         };
-        self.ach_live().get_treasures(tt, value, Some(slot), 1, true).await?;
+        let lit = |v: Option<i64>| v.map_or(Lit::Nil, Lit::Int);
+        self.ach_live().get_treasures_lit(&lit(tt), &lit(value), &lit(slot), &Lit::Int(1)).await?;
         self.sync().await?;
-        if tt != TG_OWN_CARD {
-            self.qpush(QuestEvent::Treasure(tt, slot, value))?;
+        if tt != Some(TG_OWN_CARD) {
+            // `sc_get_quest_treasure` packs the three values: a nil one raises there.
+            let raises = self.quest_listener && (tt.is_none() || slot.is_none() || value.is_none());
+            self.qpush_raising(QuestEvent::Treasure(n(tt), n(slot), n(value)), raises)?;
         }
         Ok(())
     }
 
     /// `TreasureData#get_treasure` for `TREASURE_ALLOC_TYPE_COST`.
-    async fn allocated_treasure(&mut self, alloc_id: &str) -> anyhow::Result<Option<(i64, i64, i64)>> {
+    async fn allocated_treasure(&mut self, alloc_id: &str) -> anyhow::Result<Option<(Option<i64>, Option<i64>, Option<i64>)>> {
         // Ruby loads player.current_avatar on the first lookup and reuses
         // its deck data until the Quest avatar refreshes its associations.
         let cost = match self.quest_treasure_cost {
@@ -1465,7 +1487,7 @@ impl LiveAvatar {
         if treasure(&self.pool, tr).await?.is_none() {
             return Ok(false);
         }
-        Ok(treasure(&self.pool, tr).await?.is_some_and(|t| t.treasure_type == TG_BONUS_GAME))
+        Ok(treasure(&self.pool, tr).await?.is_some_and(|t| t.treasure_type == Some(TG_BONUS_GAME)))
     }
 
     /// `set_damage_set(inv, damage_set)`.

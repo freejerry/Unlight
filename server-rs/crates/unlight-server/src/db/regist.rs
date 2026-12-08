@@ -19,7 +19,7 @@ fn ints(name: &str) -> Vec<i64> {
     C[name].as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default()
 }
 
-fn int(name: &str) -> i64 {
+pub(crate) fn int(name: &str) -> i64 {
     C[name].as_i64().unwrap_or(0)
 }
 
@@ -117,7 +117,7 @@ async fn first_avatar(pool: &SqlitePool, player_id: i64) -> anyhow::Result<Optio
 
 /// `Player#invite_succeed(my_name)` for the new player `player_name`:
 /// presents to the current avatar of each inviter (no events reach anyone).
-async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> anyhow::Result<()> {
+pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> anyhow::Result<()> {
     let presents = ints("INVITE_PRESENTS");
     let mut counter = 0;
     for (log_id, inviter) in invited(pool, player_name).await? {
