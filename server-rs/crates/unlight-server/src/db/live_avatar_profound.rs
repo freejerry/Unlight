@@ -520,10 +520,11 @@ impl LiveAvatar {
             }
         };
         let pid = n(self.row.player_id);
-        let mut friend_pl_ids = Vec::new();
+        // `other_id(self.player_id)`: nil when the other column is NULL; `join(',')` writes nil as "".
+        let mut friend_pl_ids: Vec<Option<i64>> = Vec::new();
         for (a, b, t) in friend_links(&pool, pid, self.row.server_type).await? {
             if t == Some(TYPE_FRIEND) {
-                friend_pl_ids.push(n(if Some(pid) == a { b } else { a }));
+                friend_pl_ids.push(if self.row.player_id == a { b } else { a });
             }
         }
         let max_ttl = ProfoundData::get_max_ttl(&pool).await?;
@@ -534,7 +535,7 @@ impl LiveAvatar {
         let sql = format!(
             "SELECT avatars.id,avatars.name FROM avatars INNER JOIN players ON avatars.player_id=players.id \
              WHERE avatars.player_id IN ({}) AND players.login_at > '{}'",
-            friend_pl_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
+            friend_pl_ids.iter().map(|v| v.map_or(String::new(), |v| v.to_string())).collect::<Vec<_>>().join(","),
             border.format("%Y-%m-%d %H:%M:%S")
         );
         let avatars: Vec<(i64, Option<String>)> =

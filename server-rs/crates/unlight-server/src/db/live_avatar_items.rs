@@ -12,6 +12,8 @@ use crate::db::achievement::AchEvent;
 use crate::db::live_avatar::{n, DeckRow, LiveAvatar, Val};
 use crate::time;
 
+/// `binder_cards` stand-in for a NULL `chara_card_id` (Ruby keys those rows by nil).
+const NIL_CARD: i64 = i64::MIN;
 pub const SHOP_ITEM: i64 = 0;
 pub const SHOP_PART: i64 = 1;
 pub const SHOP_EVENT_CARD: i64 = 2;
@@ -152,6 +154,7 @@ pub fn check_use_item_false(e: i64) -> anyhow::Result<()> {
 }
 
 impl LiveAvatar {
+    /// A NULL `chara_card_id` comes back as `NIL_CARD`: a Hash key no real card id equals.
     async fn binder_cards(&mut self) -> anyhow::Result<Vec<(i64, i64)>> {
         let binder = self
             .decks()
@@ -164,7 +167,7 @@ impl LiveAvatar {
                 .bind(binder)
                 .fetch_all(&self.pool)
                 .await?;
-        Ok(rows.into_iter().map(|(i, c)| (i, n(c))).collect())
+        Ok(rows.into_iter().map(|(i, c)| (i, c.unwrap_or(NIL_CARD))).collect())
     }
 
     /// `coins` (refreshes): binder coin card inventories by coin type.
@@ -172,6 +175,10 @@ impl LiveAvatar {
         self.refresh().await?;
         let mut ret: [Vec<i64>; 6] = Default::default();
         for (inv, c) in self.binder_cards().await? {
+            if c == NIL_CARD {
+                // `COIN_CARD_ID <= nil`
+                anyhow::bail!("comparison of Integer with nil failed");
+            }
             if (COIN_CARD_ID..TIPS_CARD_ID).contains(&c) {
                 ret[(c - COIN_CARD_ID) as usize].push(inv);
             } else if c == EX_COIN_CARD_ID {
@@ -389,7 +396,7 @@ impl LiveAvatar {
         let Some((state, item_id)) = r else {
             return Ok(None);
         };
-        if n(state) != ITEM_STATE_NOT_USE {
+        if state != Some(ITEM_STATE_NOT_USE) {
             return Ok(None);
         }
         // `self.avatar_item.duration > 0` raises before the state changes.
@@ -437,7 +444,8 @@ impl LiveAvatar {
         let Some((state, avatar_id, item_id)) = r else {
             return Ok(ERROR_ITEM_NOT_EXIST);
         };
-        if n(state) != ITEM_STATE_NOT_USE || avatar_id != Some(self.id()) {
+        // `it.state == ITEM_STATE_NOT_USE`: a nil state is not equal.
+        if state != Some(ITEM_STATE_NOT_USE) || avatar_id != Some(self.id()) {
             return Ok(ERROR_ITEM_NOT_EXIST);
         }
         // ITEM_EFFECTS[nil] is nil: no effect, the use is reverted.

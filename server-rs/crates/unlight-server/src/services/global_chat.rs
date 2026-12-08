@@ -380,35 +380,55 @@ impl GlobalChatServer {
             None => player_name,
         };
         let Some(name) = name else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
-        // FriendLink::is_blocked(owner, recipient): the owner's block links.
-        let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
-            "SELECT relating_player_id, related_player_id FROM friend_links \
-             WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type IS ?",
-        )
-        .bind(owner_id)
-        .bind(owner_id)
-        .bind(TYPE_BLOCK)
-        .bind(owner_st)
-        .fetch_all(&self.pool)
-        .await?;
-        let mut st = self.state.lock().unwrap();
+        // The recipients in `@@sending_key_list` order, read before the loop's queries.
+        enum Step {
+            Nil,
+            Send(i64, Option<i64>, crate::net::ControlTx<Control>),
+        }
+        let steps: Vec<Step> = {
+            let st = self.state.lock().unwrap();
+            let mut v = Vec::new();
+            for k in st.sending_keys.clone() {
+                let Some(r) = st.recipients.iter().find(|r| r.player_id == k) else { continue };
+                // A connection that re-negotiated to a missing uid has a nil @player.
+                match *r.player.lock().unwrap() {
+                    None => {
+                        v.push(Step::Nil);
+                        break;
+                    }
+                    Some((pid, server_type)) => v.push(Step::Send(pid, server_type, r.tx.clone())),
+                }
+            }
+            v
+        };
         let mut cnt = 0;
         tracing::info!("GlobalChatController: [sending_help_list] help sending!! key:{key} help:{help}");
-        for k in st.sending_keys.clone() {
-            let Some(r) = st.recipients.iter().find(|r| r.player_id == k) else { continue };
-            // A connection that re-negotiated to a missing uid has a nil @player.
-            let Some((pid, server_type)) = *r.player.lock().unwrap() else {
-                anyhow::bail!("undefined method `server_type' for nil:NilClass");
+        for step in steps {
+            let (pid, server_type, tx) = match step {
+                Step::Nil => anyhow::bail!("undefined method `server_type' for nil:NilClass"),
+                Step::Send(p, s, t) => (p, s, t),
             };
             if server_type != owner_st {
                 continue;
             }
+            // FriendLink::is_blocked(owner, recipient): one query per recipient.
+            let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+                "SELECT relating_player_id, related_player_id FROM friend_links \
+                 WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type IS ?",
+            )
+            .bind(owner_id)
+            .bind(owner_id)
+            .bind(TYPE_BLOCK)
+            .bind(owner_st)
+            .fetch_all(&self.pool)
+            .await?;
             let is_blocked = blocked.iter().any(|(a, b)| *a == Some(pid) || *b == Some(pid));
             if !is_blocked && pid != owner_id {
-                let _ = r.tx.send(Control::SendHelp { key: key.clone(), name: name.clone(), help: help.clone() });
+                let _ = tx.send(Control::SendHelp { key: key.clone(), name: name.clone(), help: help.clone() });
             }
             cnt += 1;
         }
+        let mut st = self.state.lock().unwrap();
         tracing::info!("GlobalChatController: [sending_help_list] help sending!! had sent num:{cnt}");
         let keys: Vec<i64> = st.recipients.iter().map(|r| r.player_id).collect();
         // recipient_keys.index(last) + 1: nil + 1 raises when the last
