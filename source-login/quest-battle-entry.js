@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, SPEED, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -2787,7 +2787,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   let phaseHpTail = null;
   let phaseDamageStarted = 0;
   let phaseDamageFinished = 0;
+  const commandPacer = createCommandPacer();
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest,
+    pacer: commandPacer,
     onApply: releaseStateLines,
     canPresent({ phaseDamageSequence, afterPhaseDamageSequence }) {
       if (signal.aborted || !isCurrent()) return false;
@@ -2872,7 +2874,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   raidBoss?.subscribeRage?.(characters => raidRage?.on(characters), signal);
   // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
   let bonusTail = Promise.resolve();
-  const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
+  const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))), commandPacer);
   // HP changes outside an exchange play one after another, as HP.as queues them in the view sequence.
   let phaseHpResume = null;
   let showPhaseDamage;
@@ -2930,7 +2932,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const held = fieldTail ? fieldTail.then(() => runField(entry)) : runField(entry);
     if (!held) return;
     const tail = fieldTail = Promise.resolve(held).catch(() => {}).then(() => { if (fieldTail === tail) fieldTail = null; });
-  });
+  }, commandPacer);
   const reachStage = (turn, stage, { field = true } = {}) => {
     phaseHp.reach(turn, stage);
     buffs.reach(turn, stage);

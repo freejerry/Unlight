@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { applyBuffEvent, buffEventDue, tableBuffOrder } from '../../source-login/quest-battle-buff.js';
+import { applyBuffEvent, buffEventDue, createStagedEvents, tableBuffOrder } from '../../source-login/quest-battle-buff.js';
 import { QUEST_BUFF_REPLIES, readQuestBuffReply } from '../../web-client/quest-data.js';
 import { readReply } from '../../web-client/wire.js';
 
@@ -104,4 +104,19 @@ test('the exported status atlas covers every server buff ID with its value frame
   const png = readFileSync(new URL('../../source-login/quest-buff-art/buffs.png', import.meta.url));
   assert.equal(png.readUInt32BE(16), manifest.columns * 44);
   assert.equal(png.readUInt32BE(20), Math.ceil(cells / manifest.columns) * 24);
+});
+
+test('staged commands released together still take one command slot each', async () => {
+  // QuestView#eventWait takes one command per pass, two stage frames when the command queues nothing.
+  let free = 0;
+  const pacer = { delay: () => Math.max(0, free - Date.now()), mark: () => { free = Date.now() + 30; } };
+  const applied = [];
+  const staged = createStagedEvents(event => applied.push([event.sequence, Date.now()]), pacer);
+  staged.sync([1, 2, 3].map(sequence => ({ sequence, turn: 1, stage: 2 })));
+  assert.deepEqual(applied, []);
+  staged.reach(1, 2);
+  assert.deepEqual(applied.map(([sequence]) => sequence), [1]);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.deepEqual(applied.map(([sequence]) => sequence), [1, 2, 3]);
+  assert.ok(applied[1][1] - applied[0][1] >= 25 && applied[2][1] - applied[1][1] >= 25, applied);
 });

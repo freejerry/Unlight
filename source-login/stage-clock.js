@@ -128,6 +128,23 @@ export function stageFrameTimes(start, count, list) {
   return times;
 }
 
+// Server.commandShift hands QuestView/GameView/RaidView#eventWait one command per pass. A command whose handler
+// queues nothing still costs two stage frames (the empty SerialExecutor runs, then finalizes), so changes that
+// several commands make directly (statuses, traps, bonuses) never land on the same frame.
+export const COMMAND_FRAMES = 2;
+
+/** One battle's command slots: `delay()` is how long until the next directly applied command may show. */
+export function createCommandPacer() {
+  let last = -Infinity;
+  return {
+    delay(time = now()) {
+      const remaining = COMMAND_FRAMES - stageFramesBetween(last, time);
+      return remaining <= 1e-6 ? 0 : remaining * 1000 / stageFpsAt(time);
+    },
+    mark(time = now()) { last = time; },
+  };
+}
+
 /** Resolve `frames` stage frames (a Thread's count) after `start`, or when the signal aborts. */
 export function waitStageFrames(frames, signal, start = now()) {
   return new Promise(resolve => {

@@ -79,11 +79,22 @@ export function buffEventDue(event, progress) {
 }
 
 /** Presentation events staged like status changes: `apply` runs once the scene has presented their arrival point. */
-export function createStagedEvents(apply) {
+export function createStagedEvents(apply, pacer) {
   const pending = [];
   const progress = { turn: 0, stage: 0 };
   let received = 0;
-  const flush = () => { while (pending.length && buffEventDue(pending[0], progress)) apply(pending.shift()); };
+  let timer = null;
+  const flush = () => {
+    while (pending.length && buffEventDue(pending[0], progress)) {
+      const delay = pacer?.delay() ?? 0;
+      if (delay > 0) {
+        timer ??= setTimeout(() => { timer = null; flush(); }, delay);
+        return;
+      }
+      apply(pending.shift());
+      pacer?.mark();
+    }
+  };
   return {
     sync(events) {
       for (const event of events ?? []) {
@@ -101,7 +112,10 @@ export function createStagedEvents(apply) {
     },
     /** The exchange's own queue reached this event. */
     present(sequence) {
-      while (pending.length && pending[0].sequence <= sequence) apply(pending.shift());
+      while (pending.length && pending[0].sequence <= sequence) {
+        apply(pending.shift());
+        pacer?.mark();
+      }
     },
   };
 }
@@ -122,7 +136,7 @@ export function applyBossBuffLimit(list, { buffId, value, turn, limitTime }, now
   return list;
 }
 
-export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String, onApply, canPresent = () => true }) {
+export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String, onApply, canPresent = () => true, pacer }) {
   const root = layer(battle, 'quest-battle-buffs', 26, 'quest-battle-buffs');
   const lists = new Map();
   const tables = new Map();
@@ -350,8 +364,17 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
     onApply?.(event.sequence);
   }
 
+  let flushTimer = null;
   function flush() {
-    while (pending.length && buffEventDue(pending[0], progress) && canPresent(pending[0])) apply(pending.shift());
+    while (pending.length && buffEventDue(pending[0], progress) && canPresent(pending[0])) {
+      const delay = pacer?.delay() ?? 0;
+      if (delay > 0) {
+        flushTimer ??= setTimeout(() => { flushTimer = null; if (!signal.aborted) flush(); }, delay);
+        return;
+      }
+      apply(pending.shift());
+      pacer?.mark();
+    }
   }
 
   // Each table runs its fades in the order the original view sequence queued them.
@@ -424,7 +447,10 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
     },
     /** The exchange's own queue reached this status change. */
     present(sequence) {
-      while (pending.length && pending[0].sequence <= sequence) apply(pending.shift());
+      while (pending.length && pending[0].sequence <= sequence) {
+        apply(pending.shift());
+        pacer?.mark();
+      }
     },
     /**
      * sc_add_buff_limit (DuelCharaCards#bossBuffHandler): the whole boss list goes onto the current boss card again;
