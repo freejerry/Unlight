@@ -12,7 +12,7 @@ use sqlx::FromRow;
 
 use crate::db::achievement::AchEvent;
 use crate::db::avatar::AVATAR_RECOVERY_SEC;
-use crate::db::live_avatar::{n, secs, LiveAvatar, Val};
+use crate::db::live_avatar::{n, LiveAvatar, Val};
 use crate::time;
 
 pub const ERROR_CANT_EQUIP: u32 = 21;
@@ -106,13 +106,14 @@ impl Inv {
         n(self.cur.avatar_id) != 0 && self.used() & APS_ACTIVATED == APS_ACTIVATED
     }
 
-    fn end_at(&self) -> Option<NaiveDateTime> {
+    fn end_at(&self) -> Option<crate::rtime::RTime> {
         self.cur.end_at.as_deref().and_then(time::parse)
     }
 
     /// `get_end_at(now)`.
     fn get_end_at(&self, now: NaiveDateTime) -> i64 {
-        self.end_at().map_or(0, |e| secs(e - now) as i64)
+        // `(end_at - now).to_i`, packed as 32 bits
+        self.end_at().map_or(0, |e| crate::rtime::float_to_i64_wrapped(e.minus(&now.into())))
     }
 
     /// Part position names of the image (`e[e.rindex("_p")+2..-1]`).

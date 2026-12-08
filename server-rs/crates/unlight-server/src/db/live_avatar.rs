@@ -170,10 +170,6 @@ pub(crate) fn pk_str(v: Option<&str>) -> anyhow::Result<&str> {
     v.ok_or_else(|| anyhow::anyhow!("undefined method `bytesize' for nil:NilClass"))
 }
 
-/// Seconds between two times, as Ruby's `Time - Time` (a Float).
-pub(crate) fn secs(d: chrono::Duration) -> f64 {
-    d.num_microseconds().unwrap_or(0) as f64 / 1e6
-}
 
 /// Ruby `String#split` (trailing empty fields dropped).
 pub(crate) fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
@@ -575,11 +571,14 @@ impl LiveAvatar {
             let t = time::now();
             let mut last = last;
             if last > t {
-                last = t;
+                last = t.into();
                 self.row.last_recovery_at = Some(time::format(t));
                 self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
             }
-            ret = self.recovery_interval()? - secs(t - last) as i64;
+            // `interval - (t - last).to_i` (any Integer), then `ret > 0 ? ret : 0`
+            let d = crate::rtime::float_to_i(crate::rtime::RTime::from(t).minus(&last)).unwrap_or_default();
+            let r = num_bigint::BigInt::from(self.recovery_interval()?) - d;
+            ret = if r > 0.into() { num_traits::ToPrimitive::to_i64(&r).unwrap_or(0) } else { 0 };
         }
         Ok(ret.max(0))
     }
@@ -633,7 +632,7 @@ impl LiveAvatar {
         }
         let now = time::now();
         let t = match self.row.last_recovery_at.as_deref().and_then(time::parse) {
-            Some(last) => secs(now - last),
+            Some(last) => crate::rtime::RTime::from(now).minus(&last),
             None => {
                 self.row.last_recovery_at = Some(time::format(now));
                 self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
@@ -644,7 +643,8 @@ impl LiveAvatar {
         let i = self.recovery_interval()? as f64;
         let (q, m) = time::float_divmod(t, i);
         if q > 0.0 {
-            self.recovery_energy(q as i64, false).await?;
+            // `[energy + q, max].min`: any q past the cap gives the cap.
+            self.recovery_energy(q.min(1e15) as i64, false).await?;
             let last = time::sub_float_secs(time::now(), m);
             self.row.last_recovery_at = Some(time::format(last));
             self.save(&[("last_recovery_at", Val::S(self.row.last_recovery_at.clone()))]).await?;
@@ -714,7 +714,8 @@ impl LiveAvatar {
             Some(limit) => {
                 let now = time::now();
                 if now <= limit {
-                    secs(limit - now) as i64
+                    // `(limit - now).to_i`, packed as 32 bits
+                    crate::rtime::float_to_i64_wrapped(limit.minus(&now.into()))
                 } else {
                     0
                 }

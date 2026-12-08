@@ -534,9 +534,9 @@ mod db_time_tests {
         };
         assert_eq!(get(1).await.unwrap().as_deref(), Some("2026-01-02 03:04:05"));
         let two = get(2).await.unwrap().unwrap();
-        assert_eq!(crate::time::parse(&two).unwrap().to_string(), "2023-11-14 22:13:20");
+        assert_eq!(crate::time::parse(&two).unwrap().to_naive().unwrap().to_string(), "2023-11-14 22:13:20");
         let three = get(3).await.unwrap().unwrap();
-        assert_eq!(crate::time::parse(&three).unwrap().to_string(), "1970-01-01 12:00:00");
+        assert_eq!(crate::time::parse(&three).unwrap().to_naive().unwrap().to_string(), "1970-01-01 12:00:00");
         assert_eq!(get(4).await.unwrap(), None);
         assert!(get(5).await.is_err());
         // the whole fetch fails, as `Model.all` raises
@@ -552,7 +552,7 @@ mod db_time_tests {
         let one = crate::db::model_cache::select_rows(&pool, "SELECT * FROM t WHERE id = 1").await.unwrap();
         assert_eq!(one[0].value("name"), "garbage");
         assert_eq!(one[0].value("at"), "2026-01-02 03:04:05");
-        assert_eq!(crate::time::parse(one[0].value("updated_at").as_str().unwrap()).unwrap().to_string(), "1970-01-01 00:00:00");
+        assert_eq!(crate::time::parse(one[0].value("updated_at").as_str().unwrap()).unwrap().to_naive().unwrap().to_string(), "1970-01-01 00:00:00");
         assert!(crate::db::model_cache::select_rows(&pool, "SELECT * FROM t").await.is_err());
         assert!(super::times_ok(&pool, "t", &[1]).await.is_ok());
         assert!(super::times_ok(&pool, "t", &[1, 2]).await.is_err());

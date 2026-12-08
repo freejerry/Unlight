@@ -3,7 +3,7 @@
 //! The scripts talk to the operator on the terminal (`puts` / `gets.chomp`); the prompts and
 //! the order of the questions are kept.
 
-use chrono::{Duration, NaiveDateTime};
+use chrono::Duration;
 use sqlx::SqlitePool;
 
 use crate::db::achievement::ruby_to_i;
@@ -40,8 +40,8 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, mut each: i
         sqlx::query_as(&format!("SELECT id, {col} FROM {table} WHERE ({col} > ?)")).bind(&st).fetch_all(pool).await?;
     for (id, at) in &rows {
         each(*id);
-        let old: NaiveDateTime = time::parse(at).ok_or_else(|| anyhow::anyhow!("invalid date ({at})"))?;
-        let new = old + Duration::seconds(60 * 60 * num);
+        let old = time::parse(at).ok_or_else(|| anyhow::anyhow!("invalid date ({at})"))?;
+        let new = old.clone() + Duration::seconds(60 * 60 * num);
         // save_changes: nothing is written when the value did not change.
         if new != old {
             if table == "avatars" {
@@ -52,7 +52,7 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, mut each: i
             }
             crate::db::require_one(
                 sqlx::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
-                    .bind(time::format(new))
+                    .bind(time::format_wide(&new))
                     .bind(time::format(time::now()))
                     .bind(id)
                     .execute(pool)
@@ -868,7 +868,7 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
                         v.parse::<f64>().map(crate::db::live_avatar_money::ruby_float).unwrap_or(v)
                     }
                     Some(v) if ty == "datetime" || ty == "timestamp" => {
-                        time::parse(&v).map(|t| t.format("%Y-%m-%d %H:%M:%S UTC").to_string()).unwrap_or(v)
+                        time::parse(&v).map(|t| t.strftime("%Y-%m-%d %H:%M:%S UTC")).unwrap_or(v)
                     }
                     Some(v) if ty == "boolean" => match v.as_str() {
                         "t" | "1" => "true".to_string(),

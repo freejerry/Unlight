@@ -153,8 +153,8 @@ impl PartInv {
         self.avatar_id.unwrap_or(0) != 0 && self.used.unwrap_or(0) & APS_USED == APS_USED
     }
     /// `get_end_at(now)`.
-    pub fn end_at_secs(&self, now: chrono::NaiveDateTime) -> i64 {
-        self.end_at.as_deref().and_then(time::parse).map_or(0, |e| secs_trunc(e - now))
+    pub fn end_at_secs(&self, now: chrono::NaiveDateTime) -> num_bigint::BigInt {
+        self.end_at.as_deref().and_then(time::parse).map_or(0.into(), |e| secs_trunc(&e, &now.into()))
     }
 }
 
@@ -243,10 +243,9 @@ impl CharaCardRow {
     }
 }
 
-/// Ruby `(t1 - t2).to_i` truncates toward zero.
-fn secs_trunc(d: chrono::Duration) -> i64 {
-    let us = d.num_microseconds().unwrap_or(0);
-    us / 1_000_000
+/// Ruby `(t1 - t2).to_i`: the Float difference truncated toward zero.
+fn secs_trunc(a: &crate::rtime::RTime, b: &crate::rtime::RTime) -> num_bigint::BigInt {
+    crate::rtime::float_to_i(a.minus(b)).unwrap_or_default()
 }
 
 fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
@@ -900,13 +899,15 @@ impl AvatarState {
             let t = time::now();
             let mut last = last;
             if last > t {
-                last = t;
+                last = t.into();
                 r.last_recovery_at = Some(time::format(t));
                 crate::db::avatar_validate(pool, r.id, r.name.as_deref()).await?;
                 Self::touch_avatar_last_recovery(pool, r.id, r.last_recovery_at.as_deref().unwrap()).await?;
             }
             let interval = r.recovery_interval.unwrap_or(0).max(1);
-            ret = interval - secs_trunc(t - last);
+            // `interval - (t - last).to_i`, then `ret > 0 ? ret : 0`
+            let r = num_bigint::BigInt::from(interval) - secs_trunc(&t.into(), &last);
+            ret = if r > 0.into() { num_traits::ToPrimitive::to_i64(&r).unwrap_or(0) } else { 0 };
         }
         Ok(ret.max(0))
     }
@@ -1086,14 +1087,14 @@ impl AvatarState {
             }
         }
         let qnow = time::now();
-        let find_times: Vec<i64> = self
+        let find_times: Vec<num_bigint::BigInt> = self
             .quests
             .iter()
             .map(|q| {
                 if q.status == Some(QS_PENDING) {
-                    q.find_at.as_deref().and_then(time::parse).map_or(0, |f| secs_trunc(f - qnow))
+                    q.find_at.as_deref().and_then(time::parse).map_or(0.into(), |f| secs_trunc(&f, &qnow.into()))
                 } else {
-                    0
+                    0.into()
                 }
             })
             .collect();
@@ -1116,7 +1117,7 @@ impl AvatarState {
             .sale_limit_at
             .as_deref()
             .and_then(time::parse)
-            .map_or(0, |l| if now <= l { secs_trunc(l - now) } else { 0 });
+            .map_or(0, |l| if now <= l { crate::rtime::wrap_i64(&secs_trunc(&l, &now.into())) } else { 0 });
         let (ev_flag, ev_clear) = Self::event_flag(pool, self.id(), QUEST_EVENT_ID).await?;
         let (tu_flag, tu_clear) = Self::event_flag(pool, self.id(), QUEST_TUTORIAL_ID).await?;
         let (cv_flag, cv_clear) = Self::event_flag(pool, self.id(), QUEST_CHARA_VOTE_ID).await?;

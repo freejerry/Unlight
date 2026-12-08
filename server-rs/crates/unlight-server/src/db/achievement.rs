@@ -441,7 +441,7 @@ pub(crate) fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
 
 /// `Time#strftime("%a %b %d %H:%M:%S %Z %Y")` of a UTC time.
 fn end_at_str(end_at: Option<&str>) -> String {
-    end_at.and_then(time::parse).map_or(String::new(), |t| t.format("%a %b %d %H:%M:%S UTC %Y").to_string())
+    end_at.and_then(time::parse).map_or(String::new(), |t| t.strftime("%a %b %d %H:%M:%S UTC %Y"))
 }
 
 /// A row of `achievements`.
@@ -1647,7 +1647,9 @@ impl Achievements {
                     let Some(last_end) = last.end_at.as_deref().and_then(time::parse) else {
                         anyhow::bail!("week_record_check: finished record without end_at");
                     };
-                    let check_end_at = day(last_end) + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME + 1);
+                    let check_end_at = crate::rtime::next_day_utc_italy(&last_end)
+                        .ok_or_else(|| anyhow::anyhow!("invalid date"))?
+                        + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME + 1);
                     if check_end_at > next_end_at {
                         let next_idx =
                             check_list.iter().rposition(|id| *id == last.ach_id()).map_or(0, |i| i + 1);
@@ -1962,9 +1964,12 @@ impl Achievements {
                     anyhow::bail!("can't convert nil into an exact number")
                 };
                 // `(now - created_at).divmod(86400).first`: Float divmod floors (-0.5 s is day -1).
-                let d = time::now() - created;
-                let micros = d.num_microseconds().unwrap_or(d.num_milliseconds().saturating_mul(1000));
-                let days = micros.div_euclid(24 * 60 * 60 * 1_000_000);
+                let d = crate::rtime::RTime::from(time::now()).minus(&created);
+                let q = crate::rtime::float_to_i(time::float_divmod(d, 86400.0).0).unwrap_or_default();
+                // a progress past 64 bits cannot be stored (sqlite3 raises RangeError)
+                let Some(days) = num_traits::ToPrimitive::to_i64(&q) else {
+                    anyhow::bail!("bignum too big to convert into `long long'")
+                };
                 self.set_progress(inv, days).await?;
                 days >= s_cond.unwrap_or(vi(v))
             }
@@ -2016,7 +2021,7 @@ impl Achievements {
                 // the next three decks since the record's event started
                 // (compared as text; no start: nothing matches).
                 let binder = self.binder_id().await?;
-                let start = self.ach(inv).await?.and_then(|a| a.event_start_at).as_deref().and_then(time::parse).map(time::format);
+                let start = self.ach(inv).await?.and_then(|a| a.event_start_at).as_deref().and_then(time::parse).map(|t| time::format_wide(&t));
                 let c: i64 = sqlx::query_scalar(
                     "SELECT COUNT(*) FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
                      WHERE i.chara_card_deck_id >= ? AND i.chara_card_deck_id <= ? AND CAST(i.created_at AS varchar(255)) >= ? \
@@ -2159,8 +2164,8 @@ impl Achievements {
             let Some(at) = at.0.as_deref().and_then(time::parse) else {
                 anyhow::bail!("undefined method `>' for nil:NilClass")
             };
-            let Some(since) = since else { anyhow::bail!("comparison of Time with nil failed") };
-            if at > since {
+            let Some(since) = since.as_ref() else { anyhow::bail!("comparison of Time with nil failed") };
+            if at > *since {
                 n += 1;
             }
         }

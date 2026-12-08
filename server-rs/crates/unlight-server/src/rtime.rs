@@ -6,7 +6,7 @@
 
 use num_bigint::BigInt;
 use num_integer::Integer;
-use num_traits::{Signed, ToPrimitive};
+use num_traits::{Signed, ToPrimitive, Zero};
 
 /// A Time instant: whole seconds since the epoch and the exact sub-second
 /// fraction as decimal digits without trailing zeros (so the derived `Ord`
@@ -673,4 +673,387 @@ pub fn time_utc(vtm: &Vtm) -> RTime {
 /// `Time.local(...)` of checked parts. `None`: "localtimew error".
 pub fn time_local(vtm: &Vtm) -> Option<RTime> {
     Some(RTime { secs: timelocalw(vtm)?, frac: vtm.frac.clone() })
+}
+
+impl From<chrono::NaiveDateTime> for RTime {
+    fn from(t: chrono::NaiveDateTime) -> RTime {
+        RTime::from_naive(t)
+    }
+}
+
+impl PartialEq<chrono::NaiveDateTime> for RTime {
+    fn eq(&self, o: &chrono::NaiveDateTime) -> bool {
+        *self == RTime::from_naive(*o)
+    }
+}
+
+impl PartialOrd<chrono::NaiveDateTime> for RTime {
+    fn partial_cmp(&self, o: &chrono::NaiveDateTime) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(&RTime::from_naive(*o)))
+    }
+}
+
+impl PartialEq<RTime> for chrono::NaiveDateTime {
+    fn eq(&self, o: &RTime) -> bool {
+        RTime::from_naive(*self) == *o
+    }
+}
+
+impl PartialOrd<RTime> for chrono::NaiveDateTime {
+    fn partial_cmp(&self, o: &RTime) -> Option<std::cmp::Ordering> {
+        Some(RTime::from_naive(*self).cmp(o))
+    }
+}
+
+impl std::ops::Add<chrono::Duration> for RTime {
+    type Output = RTime;
+    fn add(self, d: chrono::Duration) -> RTime {
+        self.add_nanos(d.num_seconds() as i128 * 1_000_000_000 + d.subsec_nanos() as i128)
+    }
+}
+
+impl std::ops::Sub<chrono::Duration> for RTime {
+    type Output = RTime;
+    fn sub(self, d: chrono::Duration) -> RTime {
+        self.add_nanos(-(d.num_seconds() as i128 * 1_000_000_000 + d.subsec_nanos() as i128))
+    }
+}
+
+/// `Float#to_i` (truncation toward zero), any size. `None`: FloatDomainError.
+pub fn float_to_i(f: f64) -> Option<BigInt> {
+    <BigInt as num_traits::FromPrimitive>::from_f64(f.trunc())
+}
+
+/// The low 64 bits (two's complement) of an Integer: what `pack` keeps of it.
+pub fn wrap_i64(v: &BigInt) -> i64 {
+    let m = v.mod_floor(&(BigInt::from(1) << 64u32));
+    m.to_u64().unwrap_or(0) as i64
+}
+
+/// `Float#to_i` of a finite Float, wrapped to 64 bits.
+pub fn float_to_i64_wrapped(f: f64) -> i64 {
+    float_to_i(f).map_or(0, |v| wrap_i64(&v))
+}
+
+/// `ldexp(d, e)`.
+fn ldexp(d: f64, e: i64) -> f64 {
+    let mut d = d;
+    let mut e = e;
+    while e > 0 {
+        let s = e.min(1000);
+        d *= 2f64.powi(s as i32);
+        e -= s;
+    }
+    while e < 0 {
+        let s = (-e).min(1000);
+        d /= 2f64.powi(s as i32);
+        e += s;
+    }
+    d
+}
+
+/// bignum.c `big2dbl` (32-bit digits): the top 54 bits summed as doubles,
+/// the 55th rounded up only when a lower bit is set, then scaled.
+pub fn big2dbl(x: &BigInt) -> f64 {
+    let ds = x.magnitude().to_u32_digits();
+    let mut i = ds.len() as i64;
+    let mut d = 0.0f64;
+    if i > 0 {
+        let mut bits = i * 32 - ds[(i - 1) as usize].leading_zeros() as i64;
+        let mut lo = 0i64;
+        if bits > 53 + 1024 {
+            d = f64::INFINITY;
+        } else {
+            if bits > 53 + 1 {
+                bits -= 53 + 1;
+                lo = bits / 32;
+            } else {
+                bits = 0;
+            }
+            i -= 1;
+            while i > lo {
+                d = ds[i as usize] as f64 + 4294967296.0 * d;
+                i -= 1;
+            }
+            let mut dl = ds[i as usize];
+            if bits != 0 {
+                let b = (bits % 32) as u32;
+                if dl & (1u32 << b) != 0 {
+                    let mut carry = (dl & !(u32::MAX << b)) != 0;
+                    if !carry {
+                        let mut j = i;
+                        while j > 0 {
+                            j -= 1;
+                            if ds[j as usize] != 0 {
+                                carry = true;
+                                break;
+                            }
+                        }
+                    }
+                    if carry {
+                        let mask = u32::MAX << b;
+                        let bit = 1u32 << b;
+                        dl &= mask;
+                        dl = dl.wrapping_add(bit);
+                        if dl == 0 {
+                            d += 1.0;
+                        }
+                    }
+                }
+            }
+            d = dl as f64 + 4294967296.0 * d;
+            if lo != 0 {
+                d = ldexp(d, lo * 32);
+            }
+        }
+    }
+    if x.is_negative() {
+        -d
+    } else {
+        d
+    }
+}
+
+/// `big_shift(x, n)`: n > 0 shifts right (floor), n < 0 left.
+fn big_shift(x: &BigInt, n: i64) -> BigInt {
+    if n < 0 {
+        x << ((-n) as u64)
+    } else if n > 0 {
+        x.div_floor(&(BigInt::from(1) << (n as u64)))
+    } else {
+        x.clone()
+    }
+}
+
+/// bignum.c `big_fdiv_int(x, y)` (y > 0).
+fn big_fdiv_int(x: &BigInt, y: &BigInt) -> f64 {
+    let ey = y.bits() as i64 - 64;
+    let y = big_shift(y, ey);
+    big_fdiv(x, &y, ey)
+}
+
+/// bignum.c `big_fdiv_float(x, y)` for a finite positive Float y.
+fn big_fdiv_float(x: &BigInt, y: f64) -> f64 {
+    // frexp: y = m * 2**i, 0.5 <= m < 1; y' = m * 2**53 exactly
+    let bits = y.to_bits();
+    let e = ((bits >> 52) & 0x7ff) as i64;
+    let i = e - 1022;
+    let mant = (bits & ((1u64 << 52) - 1)) | (1u64 << 52);
+    big_fdiv(x, &BigInt::from(mant), i - 53)
+}
+
+/// bignum.c `big_fdiv(x, y, ey)`.
+fn big_fdiv(x: &BigInt, y: &BigInt, ey: i64) -> f64 {
+    let mut ex = x.bits() as i64 - 128;
+    if ex > 32 {
+        ex -= 32;
+    } else if ex > 0 {
+        ex = 0;
+    }
+    let x = big_shift(x, ex);
+    let z = &x / y;
+    ldexp(big2dbl(&z), ex - ey)
+}
+
+/// A 64-bit value Ruby keeps as a Fixnum ([-2**62, 2**62)).
+pub fn fixnum_i64(v: i64) -> bool {
+    (-(1i64 << 62)..(1i64 << 62)).contains(&v)
+}
+
+fn fixnum_p(v: &BigInt) -> bool {
+    let lim = BigInt::from(1) << 62u32;
+    *v >= -lim.clone() && *v < lim
+}
+
+/// `Rational(num, den).to_f` (reduced, den > 0): `rb_int_fdiv_double`.
+fn rat_to_f(num: &BigInt, den: &BigInt) -> f64 {
+    if fixnum_p(num) {
+        if fixnum_p(den) {
+            num.to_i64().unwrap() as f64 / den.to_i64().unwrap() as f64
+        } else {
+            big_fdiv_int(num, den)
+        }
+    } else {
+        let dx = big2dbl(num);
+        if fixnum_p(den) {
+            if dx.is_infinite() {
+                big_fdiv_int(num, den)
+            } else {
+                dx / den.to_i64().unwrap() as f64
+            }
+        } else {
+            big_fdiv_int(num, den)
+        }
+    }
+}
+
+impl RTime {
+    /// The fraction as (whole nanoseconds, the digits below them).
+    fn frac_ns(&self) -> (i128, &str) {
+        let ns = self.nsec() as i128;
+        (ns, self.frac.get(9..).unwrap_or(""))
+    }
+
+    pub fn add_nanos(&self, d: i128) -> RTime {
+        let (ns, rest) = self.frac_ns();
+        let total = ns + d;
+        let secs = &self.secs + BigInt::from(total.div_euclid(1_000_000_000));
+        let ns = total.rem_euclid(1_000_000_000);
+        RTime::new(secs, &format!("{ns:09}{rest}"))
+    }
+
+    pub fn add_secs_big(&self, s: &BigInt) -> RTime {
+        RTime { secs: &self.secs + s, frac: self.frac.clone() }
+    }
+
+    /// `Time#-`: the difference of the nanosecond `timew`s to a Float
+    /// (`rb_time_unmagnify_to_float`): an Integer is `fdiv(1e9)`, a Rational
+    /// (a part below the nanosecond) is `(v / 10**9).to_f`.
+    pub fn minus(&self, o: &RTime) -> f64 {
+        let k = self.frac.len().max(o.frac.len()).max(9);
+        let pad = |f: &str| -> BigInt {
+            let mut d = f.to_string();
+            while d.len() < k {
+                d.push('0');
+            }
+            d.parse().unwrap_or_default()
+        };
+        // nanoseconds as num / 10**(k-9)
+        let den = BigInt::from(10).pow((k - 9) as u32);
+        let num = (&self.secs - &o.secs) * BigInt::from(10).pow(k as u32) + pad(&self.frac) - pad(&o.frac);
+        let g = num.gcd(&den);
+        let (num, den) = if g.is_zero() { (num, den) } else { (&num / &g, &den / &g) };
+        if den == BigInt::from(1) {
+            if fixnum_p(&num) {
+                // FIXWV: an exact multiple is `(double)c`, else Float / Float
+                let a = num.to_i64().unwrap();
+                let c = a / 1_000_000_000;
+                if c * 1_000_000_000 == a {
+                    return c as f64;
+                }
+                return a as f64 / 1e9;
+            }
+            // a Bignum: Integer#fdiv(1e9) (`rb_big_fdiv_double`)
+            let dx = big2dbl(&num);
+            if dx.is_infinite() {
+                return big_fdiv_float(&num, 1e9);
+            }
+            return dx / 1e9;
+        }
+        let den = den * 1_000_000_000i64;
+        let g = num.gcd(&den);
+        rat_to_f(&(&num / &g), &(&den / &g))
+    }
+
+    /// `Time#to_i`.
+    pub fn to_i(&self) -> BigInt {
+        self.secs.clone()
+    }
+
+    /// The UTC parts (`Time#utc` then `year`, `yday`, ...).
+    pub fn utc(&self) -> Vtm {
+        gmtimew(&self.secs, &self.frac)
+    }
+
+    /// `Time#yday` of a UTC Time.
+    pub fn yday(&self) -> i32 {
+        self.utc().yday
+    }
+
+    /// `Time#strftime` of a UTC Time for `%a %b %d %e %H %M %S %Y %m %j %Z %%`.
+    pub fn strftime(&self, fmt: &str) -> String {
+        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const MONS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        let v = self.utc();
+        let mut out = String::new();
+        let mut it = fmt.chars();
+        while let Some(c) = it.next() {
+            if c != '%' {
+                out.push(c);
+                continue;
+            }
+            match it.next() {
+                Some('a') => out += DAYS[v.wday as usize],
+                Some('b') => out += MONS[(v.mon - 1) as usize],
+                Some('d') => out += &format!("{:02}", v.mday),
+                Some('e') => out += &format!("{:2}", v.mday),
+                Some('H') => out += &format!("{:02}", v.hour),
+                Some('M') => out += &format!("{:02}", v.min),
+                Some('S') => out += &format!("{:02}", v.sec),
+                Some('m') => out += &format!("{:02}", v.mon),
+                Some('j') => out += &format!("{:03}", v.yday),
+                Some('Y') => out += &ruby_year(&v.year),
+                Some('Z') => out += "UTC",
+                Some('%') => out.push('%'),
+                Some(o) => {
+                    out.push('%');
+                    out.push(o);
+                }
+                None => out.push('%'),
+            }
+        }
+        out
+    }
+}
+
+/// `Time.gm(*(DateTime.new(t.year, t.month, t.day) + 1).values_at(:year, :month, :day))`
+/// of a UTC Time: the next calendar day by the ITALY reform (Julian before
+/// 1582-10-15, the ten skipped days invalid), read back as a proleptic
+/// Gregorian UTC midnight. `None`: Date::Error.
+pub fn next_day_utc_italy(t: &RTime) -> Option<RTime> {
+    let v = t.utc();
+    let (y, m, d) = (v.year, v.mon, v.mday);
+    let y1582 = y == BigInt::from(1582);
+    if y1582 && m == 10 && (5..=14).contains(&d) {
+        return None;
+    }
+    let (ny, nm, nd) = if y1582 && m == 10 && d == 4 {
+        (y, 10, 15)
+    } else {
+        let julian = y < BigInt::from(1582) || (y1582 && (m < 10 || (m == 10 && d < 15)));
+        let leap = if julian { y.mod_floor(&BigInt::from(4)).is_zero() } else { leap_year_v_p(&y) };
+        let dim = if leap { LEAP_DAYS_IN_MONTH } else { COMMON_DAYS_IN_MONTH }[(m - 1) as usize];
+        if d < dim {
+            (y, m, d + 1)
+        } else if m < 12 {
+            (y, m + 1, 1)
+        } else {
+            (y + 1, 1, 1)
+        }
+    };
+    Some(time_utc(&time_arg(ny, nm as i64, nd as i64, 0, 0, 0, "")?))
+}
+
+#[cfg(test)]
+mod ruby_cmp {
+    /// `Time#-` (bits), `.to_i`, the ITALY next day, `yday` and `strftime`
+    /// of Sequel-loaded times against Ruby 2.7.8 (tests/fixtures/dst/
+    /// minus-<zone>.tsv, run with `TZ=<zone>`; `MINUS_FILE` for another list).
+    #[test]
+    fn ruby_time_ops() {
+        let f = match (std::env::var("MINUS_FILE"), std::env::var("TZ")) {
+            (Ok(f), _) => f,
+            (_, Ok(tz)) => format!("{}/tests/fixtures/dst/minus-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_")),
+            _ => return,
+        };
+        let Ok(text) = std::fs::read_to_string(&f) else { return };
+        let mut bad = Vec::new();
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            let (a, b) = (crate::time::parse(c[0]).unwrap(), crate::time::parse(c[1]).unwrap());
+            let d = a.minus(&b);
+            let nd = super::next_day_utc_italy(&a).map_or("RAISE".to_string(), |t| (t + chrono::Duration::seconds(1)).strftime("%Y-%m-%d %H:%M:%S"));
+            let got = [
+                format!("{:016x}", d.to_bits()),
+                super::float_to_i(d).unwrap().to_string(),
+                nd,
+                a.yday().to_string(),
+                a.strftime("%a %b %d %H:%M:%S %Z %Y"),
+            ];
+            if got[..] != c[2..] {
+                bad.push(format!("{line}\n  got {got:?}"));
+            }
+        }
+        assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad[..bad.len().min(5)].join("\n"));
+    }
 }

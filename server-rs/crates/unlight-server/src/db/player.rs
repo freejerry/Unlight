@@ -582,7 +582,7 @@ impl Player {
                         // is_sale_time
                         let sale = av.row.sale_limit_at.as_deref().and_then(time::parse).is_some_and(|limit| now <= limit);
                         let login_at = self.login_at.as_deref().and_then(time::parse);
-                        if !sale && login_at.is_none_or(|t| t.ordinal() != now.ordinal()) {
+                        if !sale && login_at.is_none_or(|t| t.yday() != now.ordinal() as i32) {
                             let r = crate::rule::rng::kernel_below(RANDOM_SALE_PROBABILITY as u64) as i64;
                             if r == 0 {
                                 av.write_notice(NOTICE_TYPE_SALE_START, &format!("{SALE_TYPE_TEN},{RANDOM_SALE_TIME}")).await?;
@@ -649,7 +649,8 @@ impl Player {
             // `Time - nil` raises TypeError; nothing is saved.
             return Err(sqlx::Error::Protocol("nil can't be coerced into Time".into()));
         };
-        let secs = (now - login_at).num_microseconds().unwrap_or(0) as f64 / 1e6;
+        // `logout_at - login_at`: a Float
+        let secs = crate::rtime::RTime::from(now).minus(&login_at);
         // `nil + x` raises for a NULL total_time.
         let Some(total) = self.total_time else {
             return Err(sqlx::Error::Protocol("undefined method `+' for nil:NilClass".into()));

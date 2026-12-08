@@ -388,9 +388,9 @@ pub fn parse_wide(s: &str) -> Option<RTime> {
     Some(if d.has_offset { t } else { t.add_secs(off) })
 }
 
-/// `parse_wide` of a time chrono can hold.
-pub fn parse(s: &str) -> Option<NaiveDateTime> {
-    parse_wide(s)?.to_naive()
+/// `parse_wide` (the Time Sequel loads).
+pub fn parse(s: &str) -> Option<RTime> {
+    parse_wide(s)
 }
 
 #[cfg(test)]
@@ -481,7 +481,7 @@ mod parse_tests {
 
     #[test]
     fn sequel_like_formats() {
-        let f = |s: &str| parse(s).map(|t| t.format("%Y-%m-%d %H:%M:%S%.f").to_string());
+        let f = |s: &str| parse(s).and_then(|t| t.to_naive()).map(|t| t.format("%Y-%m-%d %H:%M:%S%.f").to_string());
         assert_eq!(f("2026-12-05 00:00").as_deref(), Some("2026-12-05 00:00:00"));
         assert_eq!(f("2026/12/05 00:00:00").as_deref(), Some("2026-12-05 00:00:00"));
         assert_eq!(f("2026-12-05 09:00:00+09:00").as_deref(), Some("2026-12-05 00:00:00"));

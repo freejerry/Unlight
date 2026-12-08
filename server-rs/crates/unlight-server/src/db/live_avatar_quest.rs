@@ -185,7 +185,7 @@ impl QuestInv {
 
     /// `save`: every column of the loaded row (Time columns in Sequel's literal form).
     async fn save_full(&self, pool: &SqlitePool) -> anyhow::Result<()> {
-        let t = |v: &Option<String>| v.as_deref().and_then(time::parse).map(time::format);
+        let t = |v: &Option<String>| v.as_deref().and_then(time::parse).map(|t| time::format_wide(&t));
         crate::db::require_one(
             sqlx::query(
                 "UPDATE avatar_quest_inventories SET avatar_id = ?, quest_id = ?, status = ?, progress = ?, deck_index = ?, \
@@ -548,9 +548,9 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
     let s = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
     // `created_at.to_i.to_s`: nil.to_i is 0.
     let created = match created.as_deref() {
-        None => 0,
+        None => 0.into(),
         Some(c) => match time::parse(c) {
-            Some(t) => t.and_utc().timestamp(),
+            Some(t) => t.to_i(),
             None => anyhow::bail!("invalid created_at {c:?}"),
         },
     };
@@ -1739,13 +1739,14 @@ impl LiveAvatar {
                     // save_changes: an unchanged time (0 minutes) writes nothing.
                     if v != 0 {
                         crate::db::require_one(sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
-                            .bind(time::format(find_at))
+                            .bind(time::format_wide(&find_at))
                             .bind(time::format(time::now()))
                             .bind(aqi.id)
                             .execute(&self.pool)
                             .await?.rows_affected(), "update")?;
                     }
-                    let t = (find_at - time::now()).num_microseconds().unwrap_or(0) / 1_000_000;
+                    // `(find_at - Time.now.utc).to_i`, packed as 32 bits
+                    let t = crate::rtime::float_to_i64_wrapped(find_at.minus(&time::now().into()));
                     self.qpush(QuestEvent::FindAtUpdate(aqi.id, t))?;
                     ret = 0;
                 }
@@ -1904,7 +1905,7 @@ mod tests {
         assert_eq!((updated.0.as_str(), updated.1), ("update", Some(QS_PENDING)));
         assert_eq!(inserted.2, updated.2);
         assert!(updated.3 >= inserted.3);
-        let find_at = time::parse(&updated.2).expect("parseable find_at");
+        let find_at = time::parse(&updated.2).expect("parseable find_at").to_naive().unwrap();
         let delay = chrono::Duration::seconds(144); // a three-minute search at 80%
         assert!((start + delay - chrono::Duration::microseconds(1)..=end + delay).contains(&find_at));
 

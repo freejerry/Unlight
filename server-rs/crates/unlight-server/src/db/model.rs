@@ -12,7 +12,7 @@ pub const MODEL_CACHE_INT: i64 = 10_000_000;
 pub fn version_of(updated_at: Option<&str>) -> u32 {
     updated_at
         .and_then(time::parse)
-        .map(|t| t.and_utc().timestamp().rem_euclid(MODEL_CACHE_INT) as u32)
+        .map(|t| num_traits::ToPrimitive::to_u32(&num_integer::Integer::mod_floor(&t.to_i(), &MODEL_CACHE_INT.into())).unwrap_or(0))
         .unwrap_or(0)
 }
 

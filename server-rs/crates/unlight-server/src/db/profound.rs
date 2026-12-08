@@ -2127,11 +2127,11 @@ mod tests {
 
     #[test]
     fn raid_discovery_counts_ttl_from_clock_read_after_hash() {
-        let hash_at = time::parse("2023-11-14 22:13:20").unwrap();
-        let deadline_base = time::parse("2023-11-14 22:13:21").unwrap();
+        let hash_at = time::parse("2023-11-14 22:13:20").unwrap().to_naive().unwrap();
+        let deadline_base = time::parse("2023-11-14 22:13:21").unwrap().to_naive().unwrap();
         let mut clock = [hash_at, deadline_base].into_iter();
         let (_, close_at) = Profound::hash_and_deadline(6.0 * 60.0 * 60.0, || clock.next().unwrap());
-        assert_eq!(close_at, time::parse("2023-11-15 04:13:21").unwrap());
+        assert_eq!(close_at, time::parse("2023-11-15 04:13:21").unwrap().to_naive().unwrap());
         assert_eq!(clock.next(), None);
     }
 }

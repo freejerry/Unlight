@@ -86,7 +86,7 @@ pub enum GetProfound {
 /// `Time#strftime("%a %b %d %H:%M:%S %Z %Y")` of a stored UTC time.
 fn time_str(s: &str) -> anyhow::Result<String> {
     let t = time::parse(s).ok_or_else(|| nil("strftime"))?;
-    Ok(t.format("%a %b %d %H:%M:%S UTC %Y").to_string())
+    Ok(t.strftime("%a %b %d %H:%M:%S UTC %Y"))
 }
 
 /// What `profound_start_set_up` hands to `cs_boss_duel_start`.
