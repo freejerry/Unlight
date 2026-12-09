@@ -24,6 +24,8 @@ struct Toy {
     big: Mutex<Vec<u64>>,
     /// Connections unbound so far.
     unbound: AtomicUsize,
+    /// The unbinds, in order.
+    unbinds: Mutex<Vec<u64>>,
     /// Connections that sent command 7, in the order it ran.
     order: Mutex<Vec<u64>>,
     /// Connections that sent command 9: they close and linger after their unbind.
@@ -173,6 +175,7 @@ impl Service for Toy {
 
     async fn unbind(&self, _conn: &mut (), ctx: &mut ConnCtx<u8>) {
         self.unbound.fetch_add(1, Ordering::SeqCst);
+        self.unbinds.lock().unwrap().push(ctx.id);
         if self.big.lock().unwrap().contains(&ctx.id) {
             let _ = ctx.control_sender().send(0);
         }
@@ -659,4 +662,36 @@ async fn a_pushout_s_last_line_through_its_own_queue_is_still_written() {
     let mut b = [0u8; 8];
     let n = tokio::time::timeout(Duration::from_secs(2), x.read(&mut b)).await.unwrap();
     assert!(matches!(n, Ok(0) | Err(_)));
+}
+
+/// D43: X (with a page queued for the next turn, or idle) and then Y close
+/// while the reactor is busy: the next turn's poll returns X's end of stream
+/// first, and `_CleanupSockets` deletes the closed descriptors in accept order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ends_of_stream_are_unbound_in_the_order_they_came() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    for round in 0..6 {
+        toy.peers.lock().unwrap().clear();
+        let mut x = TcpStream::connect(&addr).await.unwrap();
+        x.write_all(&frame(13)).await.unwrap();
+        x.write_all(&frame(8)).await.unwrap();
+        let xi = reply(&mut x).await[2] as u64;
+        let mut y = TcpStream::connect(&addr).await.unwrap();
+        y.write_all(&frame(8)).await.unwrap();
+        let yi = reply(&mut y).await[2] as u64;
+        let mut w = TcpStream::connect(&addr).await.unwrap();
+        w.write_all(&frame(8)).await.unwrap();
+        reply(&mut w).await;
+        toy.unbinds.lock().unwrap().clear();
+        // With a line queued for X, or both idle (W's callback alone).
+        w.write_all(&frame(if round % 2 == 0 { 12 } else { 5 })).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        drop(x);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        drop(y);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let u: Vec<u64> = toy.unbinds.lock().unwrap().iter().copied().filter(|&i| i == xi || i == yi).collect();
+        assert_eq!(u, vec![xi, yi]);
+    }
 }

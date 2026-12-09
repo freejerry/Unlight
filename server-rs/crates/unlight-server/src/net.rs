@@ -853,8 +853,9 @@ impl EmTurn {
         let began = epoll_wait_began(now);
         let armed = WRITE_ARMED.lock().unwrap();
         let mut added = ADDED.lock().unwrap();
+        let eofs = EOF_AT.lock().unwrap();
         for (&id, &fd) in FDS.lock().unwrap().iter() {
-            let a = arrival(fd);
+            let a = arrival(fd).or_else(|| eofs.get(&id).copied());
             let w = armed.get(&id).is_some_and(|&s| s <= self.seq);
             if a.is_none() && !w {
                 continue;
@@ -923,8 +924,17 @@ impl Drop for Polled {
 }
 
 /// The connection's reads leave the turn's poll (its task stops reading).
+/// When a connection's end of stream (which carries no receive stamp) was
+/// first seen: its place among the ready descriptors.
+static EOF_AT: std::sync::Mutex<std::collections::BTreeMap<u64, tokio::time::Instant>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn note_eof(id: u64) -> tokio::time::Instant {
+    *EOF_AT.lock().unwrap().entry(id).or_insert_with(tokio::time::Instant::now)
+}
+
 fn stop_polling(id: u64) {
     FDS.lock().unwrap().remove(&id);
+    EOF_AT.lock().unwrap().remove(&id);
     WRITE_ARMED.lock().unwrap().remove(&id);
     ADDED.lock().unwrap().remove(&id);
     let mut t = EM_TURN.lock().unwrap();
@@ -1040,6 +1050,12 @@ impl ClosingInTurn {
         let k = (at, id);
         READS.lock().unwrap().insert(k);
         Self(WaitingRead(k))
+    }
+
+    /// A connection accepted before this one closed in this turn too and is not unbound yet.
+    fn earlier_closing(&self) -> bool {
+        let me = self.0 .0 .1;
+        CLOSING.lock().unwrap().iter().any(|&i| i < me)
     }
 
     /// Other reads of this turn's poll still to run.
@@ -1591,7 +1607,24 @@ async fn run_conn<S: Service>(
             // its data's arrival if that came first.
             // Its place is the one the turn's poll gives it.
             let waiting = WaitingRead::at(ctx.id, after_all());
-            let got = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting).await;
+            let got = {
+                // An end of stream seen meanwhile keeps the time it was seen.
+                let turn = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting);
+                let mut turn = std::pin::pin!(turn);
+                let mut seen = false;
+                loop {
+                    tokio::select! {
+                        biased;
+                        g = &mut turn => break g,
+                        r = rd.peek(&mut pk), if !seen => {
+                            seen = true;
+                            if matches!(r, Ok(0) | Err(_)) {
+                                note_eof(id);
+                            }
+                        }
+                    }
+                }
+            };
             drop(waiting);
             let Some(g) = got else {
                 exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
@@ -1659,7 +1692,7 @@ async fn run_conn<S: Service>(
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else if std::mem::take(&mut read_closed) { Ev::Read(0) } else { tokio::select! {
             // The end of the stream schedules the close; the unbind follows in the same turn.
-            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
+            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { note_eof(ctx.id); ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
@@ -1793,7 +1826,7 @@ async fn run_conn<S: Service>(
     let mut held = closed_in_turn.take();
     if held.is_none() && eof_unread && !teardown && !crashed() {
         // EventMachine's `Read` finds the end of the stream in a turn, like any read.
-        let waiting = WaitingRead::new(ctx.id);
+        let waiting = WaitingRead::at(ctx.id, note_eof(ctx.id));
         held = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting).await;
         drop(waiting);
         if held.is_none() && !crashed() {
@@ -1827,7 +1860,9 @@ async fn run_conn<S: Service>(
     if let Some(g) = held.take() {
         let c = ClosingInTurn::new(ctx.id);
         let mut g = Some(g);
-        while !crashed() && !STOPPING.load(Ordering::SeqCst) && c.others_pending() {
+        // `_CleanupSockets` then deletes the closed descriptors in the order of
+        // its descriptor list (accept order).
+        while !crashed() && !STOPPING.load(Ordering::SeqCst) && (c.others_pending() || c.earlier_closing()) {
             drop(g.take());
             wait_turn().await;
             match lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await {
@@ -1915,8 +1950,9 @@ async fn run_conn<S: Service>(
         // pages, and what unbind sends to it is never written.
         ctx.pending.clear();
         ctx.clear_backlog();
+        // Unbound: the next closed descriptor's turn in `_CleanupSockets`.
+        drop(in_turn.take());
     }
-    drop(in_turn);
     drop(live);
     // `_CleanupSockets` closes the descriptor with the unbind: a connection
     // object that lingers (a duel playing on) does so without its socket.
