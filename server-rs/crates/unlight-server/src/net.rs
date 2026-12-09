@@ -1692,7 +1692,8 @@ async fn run_conn<S: Service>(
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else if std::mem::take(&mut read_closed) { Ev::Read(0) } else { tokio::select! {
             // The end of the stream schedules the close; the unbind follows in the same turn.
-            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
+            // (Not closed yet: until its turn's `Read()` finds it, what others send is queued.)
+            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { eof_unread = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
@@ -1829,6 +1830,15 @@ async fn run_conn<S: Service>(
         let waiting = WaitingRead::at(ctx.id, note_eof(ctx.id));
         held = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting).await;
         drop(waiting);
+        if !ctx.closing {
+            ctx.close_turn = Some(turn_seq());
+        }
+        ctx.closing = true;
+        // Pages queued for it meanwhile armed EPOLLOUT for this turn: after
+        // `Read()` finds the end of the stream, `Write()` still writes them (N56-1).
+        if held.is_some() && !crashed() && !ctx.backlog.is_empty() && ctx.pages_turn <= turn_seq() {
+            ctx.write_pages();
+        }
         if held.is_none() && !crashed() {
             exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
             stopped = true;

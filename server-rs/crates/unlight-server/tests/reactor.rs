@@ -695,3 +695,34 @@ async fn ends_of_stream_are_unbound_in_the_order_they_came() {
         assert_eq!(u, vec![xi, yi]);
     }
 }
+
+/// N56-1: X half-closes during W's turn, which then queues a line for X: in the
+/// next turn X's event is readable and writable, so `Read()` finds the end
+/// of the stream and `Write()` still sends the line before the close.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_half_closed_client_still_gets_the_pages_of_its_fin_s_turn() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    for _ in 0..3 {
+        toy.peers.lock().unwrap().clear();
+        let mut x = TcpStream::connect(&addr).await.unwrap();
+        x.write_all(&frame(13)).await.unwrap();
+        x.write_all(&frame(8)).await.unwrap();
+        reply(&mut x).await;
+        let mut w = TcpStream::connect(&addr).await.unwrap();
+        w.write_all(&frame(8)).await.unwrap();
+        reply(&mut w).await;
+        w.write_all(&frame(15)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        x.shutdown().await.unwrap();
+        let mut got = Vec::new();
+        let mut b = vec![0u8; 64];
+        loop {
+            match tokio::time::timeout(Duration::from_secs(2), x.read(&mut b)).await.unwrap() {
+                Ok(0) | Err(_) => break,
+                Ok(n) => got.extend_from_slice(&b[..n]),
+            }
+        }
+        assert_eq!(got, vec![0, 0, 0, 2, 0, 9, 10]);
+    }
+}
