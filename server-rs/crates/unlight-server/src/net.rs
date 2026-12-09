@@ -543,7 +543,7 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
                     ADDED.lock().unwrap().insert(id, turn_seq() + 1);
                     let polled = Polled::new(id, stream.as_raw_fd());
                     conns.spawn(async move {
-                        if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit, id, live, polled).await {
+                        if let Err(e) = CURRENT_CONN.scope(id, run_conn(service.clone(), stream, addr, stop, exit, id, live, polled)).await {
                             tracing::warn!("{}: connection error {e}", service.name());
                         }
                     });
@@ -675,7 +675,14 @@ static SETTLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// A control message on its way; dropping it (handled, or its connection
 /// gone) settles it.
-pub struct Lent<C>(Option<C>, u64);
+/// The message, its number among those sent to the connection, and whether
+/// the connection's own callback sent it.
+pub struct Lent<C>(Option<C>, u64, bool);
+
+tokio::task_local! {
+    /// The connection whose task is running (its callbacks run there).
+    static CURRENT_CONN: u64;
+}
 
 impl<C> Lent<C> {
     fn take(mut self) -> C {
@@ -694,12 +701,12 @@ impl<C> Drop for Lent<C> {
 /// Sender other connections and timers use to reach a connection.
 /// The second field mirrors whether the connection's session key packs to no
 /// bytes: its `send_data` raises, which a timer walking `@@check_list` sees.
-/// The third field counts the messages sent so far.
-pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>, Arc<AtomicU64>);
+/// The third field counts the messages sent so far, the fourth is the connection's id.
+pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>, Arc<AtomicU64>, u64);
 
 impl<C> Clone for ControlTx<C> {
     fn clone(&self) -> Self {
-        Self(self.0.clone(), self.1.clone(), self.2.clone())
+        Self(self.0.clone(), self.1.clone(), self.2.clone(), self.3)
     }
 }
 
@@ -713,7 +720,8 @@ impl<C> ControlTx<C> {
     pub fn send(&self, msg: C) -> Result<(), C> {
         IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
         let seq = self.2.fetch_add(1, Ordering::SeqCst);
-        self.0.send(Lent(Some(msg), seq)).map_err(|e| e.0.take())
+        let own = CURRENT_CONN.try_with(|c| *c == self.3).unwrap_or(false);
+        self.0.send(Lent(Some(msg), seq, own)).map_err(|e| e.0.take())
     }
 
     pub fn is_closed(&self) -> bool {
@@ -1230,7 +1238,10 @@ async fn lock_reactor<S: Service>(
                     }
                     break g;
                 }
-                Some(msg) = control_rx.recv() => run_control(service, conn, ctx, control_rx, msg).await,
+                Some(msg) = control_rx.recv() => {
+                    run_control(service, conn, ctx, control_rx, msg).await;
+                    run_own(service, conn, ctx, control_rx).await;
+                }
                 _ = async { match stop.as_mut() { Some(s) => { let _ = s.changed().await; } None => std::future::pending().await } } => return None,
             }
         }
@@ -1240,7 +1251,10 @@ async fn lock_reactor<S: Service>(
         tokio::select! {
             biased;
             _ = &mut done => return Some(g),
-            Some(msg) = control_rx.recv() => run_control(service, conn, ctx, control_rx, msg).await,
+            Some(msg) = control_rx.recv() => {
+                run_control(service, conn, ctx, control_rx, msg).await;
+                run_own(service, conn, ctx, control_rx).await;
+            }
         }
     }
 }
@@ -1289,7 +1303,7 @@ async fn run_own<S: Service>(
     control_rx: &mut mpsc::UnboundedReceiver<Lent<S::Control>>,
 ) {
     while let Ok(msg) = control_rx.try_recv() {
-        ctx.pre_close = ctx.closing && ctx.close_writes && ctx.close_mark.is_some_and(|m| msg.1 < m);
+        ctx.pre_close = msg.2 && ctx.closing && ctx.close_writes && ctx.close_mark.is_some_and(|m| msg.1 < m);
         run_control(service, conn, ctx, control_rx, msg).await;
         ctx.pre_close = false;
     }
@@ -1525,7 +1539,7 @@ async fn run_conn<S: Service>(
     });
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
-    let control_tx = ControlTx(control_tx, Default::default(), Default::default());
+    let control_tx = ControlTx(control_tx, Default::default(), Default::default(), id);
     let mut ctx = ConnCtx {
         id,
         ip,
@@ -1753,6 +1767,7 @@ async fn run_conn<S: Service>(
             // Part of the callback that sent it.
             Ev::Control(msg) => {
                 run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await;
+                run_own(&*service, &mut conn, &mut ctx, &mut control_rx).await;
                 if ctx.closing && !ctx.write_before_close && ctx.close_turn == Some(turn_seq()) {
                     let fd = rd.as_ref().as_raw_fd();
                     read_closed = em_turn(|t| match t.poll {

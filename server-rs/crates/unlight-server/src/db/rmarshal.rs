@@ -356,6 +356,18 @@ impl Dumper {
             ivars += 1;
         }
         self.long(ivars);
+        // `w_ivar` writes a String's ivars in String's `iv_index_tbl` order
+        // (Ruby 2.3-2.7): the order each name was first set on any String. A
+        // booted server dumps model Times (offset, zone) before any Time with
+        // nanoseconds, so zone comes first.
+        self.symbol("zone");
+        match self.utc_zone {
+            Some(i) => self.link(i),
+            None => {
+                self.utc_zone = Some(self.objs);
+                self.string(b"UTC", Enc::Ascii);
+            }
+        }
         if !nano_num.is_zero() {
             self.symbol("nano_num");
             self.int(&nano_num);
@@ -369,14 +381,6 @@ impl Dumper {
                 b.push(((nsec % 10) << 4) as u8);
             }
             self.string(&b, Enc::Binary);
-        }
-        self.symbol("zone");
-        match self.utc_zone {
-            Some(i) => self.link(i),
-            None => {
-                self.utc_zone = Some(self.objs);
-                self.string(b"UTC", Enc::Ascii);
-            }
         }
         self.remember();
     }
@@ -713,7 +717,13 @@ impl<'a> Loader<'a> {
                 let class = self.symbol()?;
                 // `IC:` (a String subclass with ivars): the ivars follow the inner value.
                 let c = self.byte()?;
-                RVal::UClass(class, Box::new(self.value_of(c, ivar)?))
+                // The inner value takes the object's entry: a later link is the subclass object.
+                let i = self.objs.len();
+                let v = RVal::UClass(class, Box::new(self.value_of(c, ivar)?));
+                if i < self.objs.len() {
+                    self.objs[i] = v.clone();
+                }
+                v
             }
             b'U' => {
                 let i = self.reserve();
@@ -817,6 +827,28 @@ pub fn load(b: &[u8]) -> R<RVal> {
 
 #[cfg(test)]
 mod tests {
+    /// A link to a String subclass object loads the subclass object (N55-2).
+    #[test]
+    fn a_link_to_a_string_subclass_is_the_subclass() {
+        // `s = S.new("zz"); Marshal.dump([s, s])` (Ruby 2.7.8)
+        let b = [4u8, 8, 91, 7, 73, 67, 58, 6, 83, 34, 7, 122, 122, 6, 58, 6, 69, 70, 64, 6];
+        let RVal::Array(a) = load(&b).unwrap() else { panic!() };
+        assert!(matches!(&a[1], RVal::UClass(c, _) if c == "S"), "{:?}", a[1]);
+    }
+
+    /// A Time with nanoseconds, dumped by a process that dumped model Times
+    /// first (Ruby 2.7): `zone` comes before `nano_num` (N55-1).
+    #[test]
+    fn a_nanosecond_time_writes_zone_first() {
+        let ruby: &[u8] = &[
+            4, 8, 91, 7, 73, 117, 58, 9, 84, 105, 109, 101, 13, 36, 173, 31, 192, 212, 73, 204, 141, 9, 58, 9, 122, 111, 110, 101,
+            73, 34, 8, 85, 84, 67, 6, 58, 6, 69, 70, 58, 13, 110, 97, 110, 111, 95, 110, 117, 109, 105, 2, 92, 2, 58, 13, 110, 97,
+            110, 111, 95, 100, 101, 110, 105, 6, 58, 13, 115, 117, 98, 109, 105, 99, 114, 111, 34, 7, 96, 64, 73, 117, 59, 0, 13,
+            32, 128, 17, 192, 0, 0, 80, 0, 6, 59, 6, 64, 6,
+        ];
+        assert_eq!(dump(&load(ruby).unwrap()), ruby);
+    }
+
     /// `IC:` (a String subclass with an encoding ivar) is read with its ivars.
     #[test]
     fn loads_a_string_subclass_with_ivars() {

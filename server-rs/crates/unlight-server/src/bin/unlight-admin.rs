@@ -64,6 +64,7 @@ async fn main() -> anyhow::Result<()> {
     if let Script::UpdateConstKeys = args.script {
         return scripts::update_const_keys();
     }
+    db::ranking::set_db_path(&args.db);
     let pool = db::connect(&args.db).await?;
     // Every script requires `unlight`, which loads the models like a server does.
     db::cache::ensure(&pool).await?;
