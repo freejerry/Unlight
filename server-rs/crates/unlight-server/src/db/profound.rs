@@ -452,8 +452,7 @@ impl Profound {
     /// `Profound::make_profound_hash`.
     fn make_profound_hash(now: NaiveDateTime) -> String {
         // `Time.now.to_s`: local time with its offset.
-        let now = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(now, chrono::Utc)
-            .with_timezone(&chrono::Local)
+        let now = crate::time::local_fixed(now)
             .format("%Y-%m-%d %H:%M:%S %z")
             .to_string();
         let src = format!("{now}profound{}", crate::rule::rng::kernel_below(1024));

@@ -1383,6 +1383,11 @@ impl GameServer {
                                 }
                             }
                         }
+                        // `@reward.update` sends its packets before `e > 0` is read.
+                        let pumps: Vec<u64> = [s_duel(st, me), reward.map(|r| r.0)].into_iter().flatten().collect();
+                        for d in pumps {
+                            self.pump(st, d).await?;
+                        }
                         crate::db::live_avatar_items::check_use_item_false(e)?;
                         if e > 0 {
                             send_to(st, me, send::sc_error_no(e as u32));
@@ -1398,10 +1403,6 @@ impl GameServer {
                                 conn.session.uid,
                                 item.unwrap_or(0)
                             );
-                        }
-                        let pumps: Vec<u64> = [s_duel(st, me), reward.map(|r| r.0)].into_iter().flatten().collect();
-                        for d in pumps {
-                            self.pump(st, d).await?;
                         }
                     }
                 }

@@ -216,6 +216,9 @@ pub async fn regist(
     if taken > 0 {
         return Ok(None);
     }
+    // `save_changes` runs the INSERT and `after_create` (the Binder deck) in one transaction.
+    let began = crate::db::transaction_begin(pool).await?;
+    let r = async {
     let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
         "INSERT INTO avatars (name, player_id, energy, energy_max, gems, current_deck, server_type, favorite_chara_id, \
@@ -234,6 +237,10 @@ pub async fn regist(
     .last_insert_rowid();
     // after_create: the binder.
     insert_deck(pool, id, "Binder").await?;
+    anyhow::Ok(id)
+    }
+    .await;
+    let id = crate::db::transaction_end(pool, began, r).await?;
     let deck = insert_deck(pool, id, "Deck 1").await?;
     insert_deck(pool, id, "Deck 2").await?;
     insert_deck(pool, id, "Deck 3").await?;

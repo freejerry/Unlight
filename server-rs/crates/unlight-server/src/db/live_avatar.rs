@@ -318,6 +318,14 @@ impl LiveAvatar {
     /// The achievement engine, reading this avatar object's current columns.
     pub fn ach_live(&mut self) -> &mut Achievements {
         self.ach.mem_row = Some(Box::new(self.row.clone()));
+        // One `@avatar`: a `chara_card_decks` list this object already loaded
+        // is the one the engine iterates (stale after another server's deck
+        // create or delete, as in the original).
+        if self.ach.decks_snap.is_none() {
+            if let Some(d) = &self.decks {
+                self.ach.decks_snap = Some(d.clone());
+            }
+        }
         &mut self.ach
     }
 

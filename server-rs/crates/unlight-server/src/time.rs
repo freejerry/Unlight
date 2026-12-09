@@ -49,7 +49,19 @@ pub fn now_micros() -> i64 {
 /// `Time.now` in the process's local time zone (what `Date.today` and
 /// `Time.now.strftime` read).
 pub fn local_now() -> NaiveDateTime {
-    chrono::DateTime::<Utc>::from_naive_utc_and_offset(now(), Utc).with_timezone(&chrono::Local).naive_local()
+    local_of(now())
+}
+
+/// A UTC instant as the process's local wall time. The offset comes from glibc `localtime_r`
+/// as Ruby's does: an unparseable `TZ` is UTC there, whatever `/etc/localtime` says.
+pub fn local_of(t: NaiveDateTime) -> NaiveDateTime {
+    t + chrono::Duration::seconds(local_offset(t))
+}
+
+/// A UTC instant in the process's local zone, with its offset (`Time.now.to_s`).
+pub fn local_fixed(t: NaiveDateTime) -> chrono::DateTime<chrono::FixedOffset> {
+    let off = chrono::FixedOffset::east_opt(local_offset(t) as i32).unwrap_or(chrono::FixedOffset::east_opt(0).unwrap());
+    chrono::DateTime::<Utc>::from_naive_utc_and_offset(t, Utc).with_timezone(&off)
 }
 
 /// `Date.today`.
@@ -220,6 +232,20 @@ pub fn local_offset(t: NaiveDateTime) -> i64 {
     rtime::local_offset(&RTime::from_naive(t))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The `Time.now` a test's Ruby fixtures were read at (parts a string leaves out come from it).
+    static PARSE_NOW: std::cell::Cell<Option<NaiveDateTime>> = const { std::cell::Cell::new(None) };
+}
+
+fn parse_now() -> NaiveDateTime {
+    #[cfg(test)]
+    if let Some(t) = PARSE_NOW.with(|c| c.get()) {
+        return t;
+    }
+    now()
+}
+
 /// `Time.local(...)` of checked parts: the instant and its UTC offset.
 fn local_time(v: &rtime::Vtm) -> Option<(RTime, i64)> {
     let t = rtime::time_local(v)?;
@@ -291,7 +317,7 @@ fn make_time(
     if year.is_none() && yday.is_none() && mon.is_none() && day.is_none() && hour.is_none() && min.is_none() && sec.is_none() && frac.is_none() {
         return None;
     }
-    let now_utc = now();
+    let now_utc = parse_now();
     let now_year = BigInt::from((now_utc + chrono::Duration::seconds(local_offset(now_utc))).year());
     let off_year = year.clone().unwrap_or_else(|| now_year.clone());
     let mut off = zone.and_then(|z| zone_offset(z, &off_year));
@@ -445,6 +471,8 @@ mod parse_tests {
     #[test]
     fn ruby_reads_dst_days() {
         let Ok(tz) = std::env::var("TZ") else { return };
+        // The fixtures were read by Ruby at about 2026-12-08 21:00 UTC.
+        super::PARSE_NOW.with(|c| c.set(chrono::NaiveDate::from_ymd_opt(2026, 12, 8).and_then(|d| d.and_hms_opt(21, 0, 0))));
         let mut text = String::new();
         for kind in ["dense", "range", "parse", "wide", "rnd"] {
             let f = format!("{}/tests/fixtures/dst/{kind}-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));

@@ -76,7 +76,7 @@ impl AuthServer {
 
     /// `ULServer.check_connection`, called once a minute.
     pub fn check_connection(&self) {
-        let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
+        let minute = crate::time::local_of(chrono::Utc::now().naive_utc()).minute(); // `Time.now.min`: local time
         let shared = self.shared.lock().unwrap();
         for (min, _, tx) in &shared.check {
             if *min == minute {
@@ -112,7 +112,7 @@ impl AuthServer {
     /// `ULServer#regist_connection`.
     fn regist_connection(&self, ctx: &ConnCtx<Control>, player_id: i64) {
         let mut shared = self.shared.lock().unwrap();
-        let minute = chrono::Local::now().minute(); // `Time.now.min`: local time
+        let minute = crate::time::local_of(chrono::Utc::now().naive_utc()).minute(); // `Time.now.min`: local time
         shared.check_min.insert(ctx.id, minute);
         shared.check.push((minute, ctx.id, ctx.control_sender()));
         shared.online.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender(), orphan: None });

@@ -98,7 +98,7 @@ impl World {
     fn now_min(&self) -> i64 {
         use chrono::Timelike;
         match chrono::DateTime::from_timestamp(self.now.div_euclid(1_000_000), 0) {
-            Some(t) => t.with_timezone(&chrono::Local).minute() as i64,
+            Some(t) => crate::time::local_of(t.naive_utc()).minute() as i64,
             None => (self.now.div_euclid(1_000_000) / 60).rem_euclid(60),
         }
     }
