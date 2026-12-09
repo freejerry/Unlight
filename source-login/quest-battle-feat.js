@@ -67,18 +67,20 @@ function loadClip(id, kind) {
 
 // The battle views run the stage at 24 × Unlight.SPEED fps, and a loaded movie plays one of its frames per stage
 // frame; FeatScene drops the stage to 24 fps for 2.5 s per use (stage-clock.js).
+function nextAnimationFrame(signal) {
+  return new Promise(resolve => {
+    const done = () => { cancelAnimationFrame(frame); signal.removeEventListener('abort', done); resolve(); };
+    const frame = requestAnimationFrame(done);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
 export function stageFrameMs(time, drops) {
   return 1000 / stageFpsAt(time, drops);
 }
 
 export { stageFrameTimes };
 
-// FeatClip's ShowThread puts the clip on 7 stage frames after Duel.featUseEvent ran (the voice line): run, init,
-// FeatImage's run and close, its finalize, waiting, close, one libspark step per stage frame. QuestView#eventWait
-// takes one command per pass through a SerialExecutor; the ShowThread's and the executor's finalize take 2 more
-// frames before the next command, so two uses in a row show their clips 9 frames apart.
-export const FEAT_SHOW_FRAMES = 7;
-export const FEAT_SHOW_GAP_FRAMES = 9;
 
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
 export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, onFeat, wait }) {
@@ -227,11 +229,9 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
       const prepared = prepare(event.featId, 'feats');
       insertion = insertion.then(async () => {
         const clip = await prepared;
-        if (clip && lastMount !== null) {
-          await waitStageFrames(FEAT_SHOW_GAP_FRAMES - FEAT_SHOW_FRAMES, signal, lastMount);
-        }
+        // FeatScene shows one command's clip per pass of the command queue: the next use never shares its frame.
+        if (clip && lastMount !== null) await nextAnimationFrame(signal);
         if (live()) onFeat?.(event);
-        if (clip) await waitStageFrames(FEAT_SHOW_FRAMES, signal);
         mount(event, clip);
         if (clip && live()) lastMount = performance.now();
       }).catch(() => undefined);
@@ -242,9 +242,6 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
   async function playPassive(event) {
     const clip = await prepare(event.passiveId, 'passives');
     if (!clip || !live()) return false;
-    // PassiveSkillClip's ShowThread takes the same seven steps as FeatClip's.
-    await waitStageFrames(FEAT_SHOW_FRAMES, signal);
-    if (!live()) return false;
     mount({ featId: event.passiveId, sequence: event.presentationOrder, player: event.player }, clip, 'passives');
     return true;
   }

@@ -79,7 +79,7 @@ export function buffEventDue(event, progress) {
 }
 
 /** Presentation events staged like status changes: `apply` runs once the scene has presented their arrival point. */
-export function createStagedEvents(apply, pacer, slotFrames) {
+export function createStagedEvents(apply, pacer) {
   const pending = [];
   const progress = { turn: 0, stage: 0 };
   let received = 0;
@@ -93,7 +93,7 @@ export function createStagedEvents(apply, pacer, slotFrames) {
       }
       const event = pending.shift();
       apply(event);
-      pacer?.mark(undefined, slotFrames?.(event), event.commandOrder);
+      pacer?.mark(undefined, undefined, event.commandOrder);
     }
   };
   return {
@@ -117,7 +117,7 @@ export function createStagedEvents(apply, pacer, slotFrames) {
       while (pending.length && pending[0].sequence <= sequence) {
         const event = pending.shift();
         apply(event);
-        pacer?.mark(undefined, slotFrames?.(event), event.commandOrder);
+        pacer?.mark(undefined, undefined, event.commandOrder);
       }
     },
   };

@@ -412,7 +412,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case forced-change \
   --screens "$proof_dir/forced-change-native"
 ```
 
-另以 `--case forced-change-before-dice` 測 Q82 的技能自身扣血。Deck 1 放格雷高爾 #635 和古魯瓦爾多 #21，沿用無名之丘搜尋種子 29，將傷勢 `[10,0,0]` 用原版模型存入任務。場地 3、毒蛙 #1008，對局初始化前種子 33。首回合後退，空桌確認移動後以 #40、#15、#35 正向攻擊。Ruby 依序發出兩個技能確認、我方自身傷害、`SC55` 及含三張牌 ID 的 `SC57`。核對兩段特寫掛載且相隔 9 格（暫緩開牌使 2.5 秒降速已過，以 24 × SPEED 計至少 200 ms）、血量到 0、各牌只離桌一次，接著選古魯瓦爾多並進入第二回合。 [原版 Ruby 自身扣血案例](/workspace/shared/unlight-web-port/flash-parity/quest-forced-character-change/stock-ruby-before-dice-self-knockout.json)
+另以 `--case forced-change-before-dice` 測 Q82 的技能自身扣血。Deck 1 放格雷高爾 #635 和古魯瓦爾多 #21，沿用無名之丘搜尋種子 29，將傷勢 `[10,0,0]` 用原版模型存入任務。場地 3、毒蛙 #1008，對局初始化前種子 33。首回合後退，空桌確認移動後以 #40、#15、#35 正向攻擊。Ruby 依序發出兩個技能確認、我方自身傷害、`SC55` 及含三張牌 ID 的 `SC57`。核對兩段特寫依序掛載、血量到 0、各牌只離桌一次，接著選古魯瓦爾多並進入第二回合。 [原版 Ruby 自身扣血案例](/workspace/shared/unlight-web-port/flash-parity/quest-forced-character-change/stock-ruby-before-dice-self-knockout.json)
 
 ### 重跑 Q82 候補卡檢視
 

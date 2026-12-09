@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -1189,12 +1189,6 @@ function applyDrawBadge(badges, { player, index, cardId, passiveNo, enabled }) {
     else activeNos.delete(passiveNo);
     return { ...row, activeNos: [...activeNos] };
   }) };
-}
-
-function drawBadgeFrame(signal) {
-  // PassiveSkillScene's on/off handlers change the label straight from their own queued command: the next command
-  // comes one command slot (two stage frames) later.
-  return waitStageFrames(COMMAND_FRAMES, signal);
 }
 
 function assetAt(parent, part, x, y, flip = false) {
@@ -2396,7 +2390,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
 
 // FeatInfo.plFeatChangeHandler / foeFeatChangeHandler swap one skill name per queued SC109, and
 // CharaCardFrame.updateFeatCondition rewrites a card back per queued SC120, straight from the command. So each change
-// (also a slot changed twice) shows for its own command slot, two stage frames apart.
+// (also a slot changed twice) is applied in its place in the battle's command order.
 const COMMAND_STEP_FIELDS = ['featReplacements', 'featConditionSteps'];
 
 function commandSteps(from, to) {
@@ -3075,17 +3069,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   // traps and transforms wait for its draw, and the Move phase start, as the phase HP changes and statuses do.
   // A transform holds the later ones until its face has left; with nothing held they apply at once (the fog's
   // distance feeds the Move slide in the same pass).
-  // StandChara queues trap effects, transforms (a cat included), the fog and the hidden distance as no-wait
-  // sequences; the field status and the dolls change the view straight from their command.
-  const NO_WAIT_FORMS = new Set(['transform', 'restore', 'fog-on', 'fog-off', 'fog-light', 'hide-move']);
   let fieldTail = null;
   const runField = ({ trap, event }) => (trap ? traps.sync([event]) : syncStandForms([event]));
   const fieldEvents = createStagedEvents(entry => {
     const held = fieldTail ? fieldTail.then(() => runField(entry)) : runField(entry);
     if (!held) return;
     const tail = fieldTail = Promise.resolve(held).catch(() => {}).then(() => { if (fieldTail === tail) fieldTail = null; });
-  }, commandPacer, ({ trap, event }) => (trap || NO_WAIT_FORMS.has(event.op) || (event.op === 'cat' && event.value)
-    ? NO_WAIT_COMMAND_FRAMES : undefined));
+  }, commandPacer);
   // PassiveInfo changes a tag straight from each queued SC115/116 outside the draw (the draw paces its own).
   const passiveShown = new Set();
   let passiveBase = null;
@@ -4759,7 +4749,6 @@ async function renderBattleHud(battle, sourceAvatar, {
       } else if (step.command === 115 || step.command === 116) {
         if (current.badges) current.badges = applyDrawBadge(current.badges, step);
         updatePassivePresentation();
-        await drawBadgeFrame(drawSignal);
       } else {
         current.newOpponentCount += step.opponentDrawCount;
         const metadata = await revealHandBatch(hands, step, drawSignal, {

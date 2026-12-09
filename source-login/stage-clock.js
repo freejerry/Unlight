@@ -128,13 +128,11 @@ export function stageFrameTimes(start, count, list) {
   return times;
 }
 
-// Server.commandShift hands QuestView/GameView/RaidView#eventWait one command per pass. A command whose handler
-// queues nothing still costs two stage frames (the empty SerialExecutor runs, then finalizes), so changes that
-// several commands make directly (statuses, traps, bonuses) never land on the same frame.
-export const COMMAND_FRAMES = 2;
-// addNoWaitViewSequence queues a ClousureThread that starts the effect: the executor starts it on the next frame,
-// it runs and then finalizes, and the executor finalizes, so the next command comes four frames later.
-export const NO_WAIT_COMMAND_FRAMES = 4;
+// Server.commandShift hands QuestView/GameView/RaidView#eventWait one command per pass, so changes that several
+// commands make directly (statuses, traps, bonuses) appear in arrival order. The few stage frames Flash spends per
+// pass are not reproduced (2026-12-09 decision: match order, displacement and total duration, not single frames),
+// so a directly applied command holds the queue for no extra time.
+export const COMMAND_FRAMES = 0;
 
 // A command another view still holds (a status waiting for its exchange) keeps later ones back at most this long.
 const ORDER_HOLD_MS = 8000;

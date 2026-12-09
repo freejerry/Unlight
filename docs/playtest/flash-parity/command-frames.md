@@ -1,5 +1,8 @@
 # 對戰命令的佇列格數
 
+> **2026-12-09 使用者決定：不做逐格對齊。** 動畫只要求位移、總時長、緩動、先後順序與看得到的狀態和 Flash 一致；Flash 本身會因效能落拍，追畫格沒有意義。下方的格數是原版的分析紀錄，新版不再照這些格數加空檔：佇列只保留「依收到的順序、在對應階段才套上」，每筆命令不另佔格數（`COMMAND_FRAMES = 0`），技能與被動特寫不再延後 7 格、連續特寫只保證不在同一格掛上，擲骰、HP、箭頭、收桌之間的步數空檔已移除（還原 b868a8a3、e1a5604a）。
+
+
 Flash 的對戰畫面一次只處理一筆伺服器命令。`Server.commandPush` 把每筆回覆排進佇列，`QuestView`／`GameView`／`RaidView` 的 `eventWait` 每輪以 `commandShift` 取一筆，再 join 一個裝著該命令 view sequence 的 `SerialExecutor`。libspark 的 Thread 每個舞台畫格走一步，結束（finalize）還要一格，新啟動的子 Thread 下一格才開始執行。所以同時收到的命令在畫面上永遠逐筆出現，間隔取決於命令的處理方式。 [佇列](../../../app/client/src/view/QuestView.as#L906) · [單筆取出](../../../app/client/src/net/server/Server.as#L180) · [Thread 執行](../../../app/client/lib/org/libspark/thread/Thread.as#L1006)
 
 下表依 2026-12-09 的盤點（`QuestServer` 全部 100 種 `commandPush` 目標，追到 `Duel`／`Entrant` 發出的事件與各畫面的處理函式）。

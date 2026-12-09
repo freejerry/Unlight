@@ -3796,10 +3796,8 @@ def check_forced_change_before_dice(page, stage, battle, directory, opening_hand
     timeline = [frame for frame in motion['featSlots'] if frame['exchangeKey'] == '1:1']
     zero_hp = next(frame for frame in timeline if frame['hp'] == [0, 5])
     chooser_frame = next(frame for frame in timeline if frame['change'] == 'choosing')
-    # FeatClip ShowThreads of consecutive uses show 9 stage frames apart (FEAT_SHOW_GAP_FRAMES). The held reveal outlasts
-    # the 2.5 s FPS drop of the SC110 arrivals, so the stage is back at 24 × SPEED: 9 frames are 220 ms, less one sample.
-    assert frames['1264'][0]['at'] - frames['1262'][0]['at'] >= 200, frames
-    assert frames['1264'][0]['at'] <= zero_hp['at'] <= chooser_frame['at'], timeline
+    # The two uses show their clips one after the other, never in the same frame.
+    assert frames['1262'][0]['at'] < frames['1264'][0]['at'] <= zero_hp['at'] <= chooser_frame['at'], timeline
     cues = page.evaluate('window.qaStarterSkillPlayback')
     assert [(cue['featId'], cue['played']) for cue in cues] == [(1262, True), (1264, True)], cues
     return {'casts': casts, 'damage': damage, 'reveal': reveal, 'receipts': receipts, 'sweeps': sweeps,
