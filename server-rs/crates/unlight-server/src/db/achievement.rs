@@ -212,6 +212,45 @@ pub fn ruby_to_inum(s: &str) -> i128 {
     }
 }
 
+/// Ruby `String#to_i` of any size (`ruby_to_inum`'s rules, unbounded), on raw bytes.
+pub fn ruby_to_big(b: &[u8]) -> num_bigint::BigInt {
+    let mut k = 0;
+    while k < b.len() && ruby_isspace(b[k]) {
+        k += 1;
+    }
+    let neg = match b.get(k) {
+        Some(b'-') => {
+            k += 1;
+            true
+        }
+        Some(b'+') => {
+            k += 1;
+            false
+        }
+        _ => false,
+    };
+    if b.get(k) == Some(&b'0') && matches!(b.get(k + 1), Some(b'd' | b'D')) && b.get(k + 2).is_some_and(|c| c.is_ascii_digit()) {
+        k += 2;
+    }
+    let mut digits = String::new();
+    while k < b.len() {
+        match b[k] {
+            c @ b'0'..=b'9' => {
+                digits.push(c as char);
+                k += 1;
+            }
+            b'_' if !digits.is_empty() && b.get(k + 1).is_some_and(|c| c.is_ascii_digit()) => k += 1,
+            _ => break,
+        }
+    }
+    let n: num_bigint::BigInt = digits.parse().unwrap_or_default();
+    if neg {
+        -n
+    } else {
+        n
+    }
+}
+
 /// Ruby `String#to_i` (a Bignum saturates at the `i64` bounds).
 pub fn ruby_to_i(s: &str) -> i64 {
     ruby_to_inum(s).clamp(i64::MIN as i128, i64::MAX as i128) as i64

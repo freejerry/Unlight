@@ -421,8 +421,9 @@ impl sqlx::Type<sqlx::Sqlite> for BigInt {
     fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
         <i64 as sqlx::Type<sqlx::Sqlite>>::type_info()
     }
-    fn compatible(t: &sqlx::sqlite::SqliteTypeInfo) -> bool {
-        <i64 as sqlx::Type<sqlx::Sqlite>>::compatible(t) || <f64 as sqlx::Type<sqlx::Sqlite>>::compatible(t)
+    // Any storage class: TEXT and BLOB cells read with `to_i`.
+    fn compatible(_: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        true
     }
 }
 
@@ -435,6 +436,12 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for BigInt {
         if v.type_info().name() == "REAL" {
             let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
             return Ok(BigInt(Some(f as i128)));
+        }
+        if matches!(v.type_info().name(), "TEXT" | "BLOB") {
+            let b = <&[u8] as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+            let n = crate::db::achievement::ruby_to_big(b);
+            let lim = num_bigint::BigInt::from(i128::MAX);
+            return Ok(BigInt(Some(if n > lim { i128::MAX } else if n < -lim { -i128::MAX } else { i128::try_from(n).unwrap_or(0) })));
         }
         Ok(BigInt(Some(<i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)? as i128)))
     }
@@ -452,14 +459,15 @@ pub fn big_bind(v: Option<i128>) -> BigVal {
         None => BigVal::I(None),
         Some(x) => match i64::try_from(x) {
             Ok(i) => BigVal::I(Some(i)),
-            Err(_) => BigVal::F(x as f64),
+            Err(_) => BigVal::F(x.to_string()),
         },
     }
 }
 
 pub enum BigVal {
     I(Option<i64>),
-    F(f64),
+    /// The decimal digits, which SQLite converts to a REAL as it does a literal.
+    F(String),
 }
 
 /// An Integer column read as Ruby does, unbounded: Sequel wrote a Bignum
@@ -471,8 +479,9 @@ impl sqlx::Type<sqlx::Sqlite> for DbBig {
     fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
         <i64 as sqlx::Type<sqlx::Sqlite>>::type_info()
     }
-    fn compatible(t: &sqlx::sqlite::SqliteTypeInfo) -> bool {
-        <i64 as sqlx::Type<sqlx::Sqlite>>::compatible(t) || <f64 as sqlx::Type<sqlx::Sqlite>>::compatible(t)
+    // Any storage class: TEXT and BLOB cells read with `to_i`.
+    fn compatible(_: &sqlx::sqlite::SqliteTypeInfo) -> bool {
+        true
     }
 }
 
@@ -488,6 +497,11 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbBig {
                 Some(i) => Ok(DbBig(Some(i))),
                 None => Err(if f.is_nan() { "NaN" } else if f > 0.0 { "Infinity" } else { "-Infinity" }.into()),
             };
+        }
+        // Sequel's sqlite adapter reads a String cell of an integer column with `to_i`.
+        if matches!(v.type_info().name(), "TEXT" | "BLOB") {
+            let b = <&[u8] as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
+            return Ok(DbBig(Some(crate::db::achievement::ruby_to_big(b))));
         }
         Ok(DbBig(Some(<i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?.into())))
     }
@@ -510,7 +524,10 @@ pub fn bind_big<'q>(
         None => q.bind(None::<i64>),
         Some(x) => match x.to_i64() {
             Some(i) => q.bind(i),
-            None => q.bind(x.to_f64().unwrap_or(f64::INFINITY)),
+            // Sequel writes the Integer's decimal literal and SQLite turns it into a REAL with
+            // its own conversion (Infinity near the top of the double range): the digits bound
+            // as TEXT get the same conversion from the integer column's affinity.
+            None => q.bind(x.to_string()),
         },
     }
 }
@@ -649,7 +666,7 @@ mod db_big_tests {
     use num_bigint::BigInt;
 
     /// tests/fixtures/bigint/ruby.tsv from ruby.rb (Ruby 2.7.8 + Sequel 4.49 +
-    /// sqlite3 1.3.13): `S` rows store an Integer and read it back with its
+    /// sqlite3 1.3.13): `S` rows store an Integer (SQLite converts the literal past 64 bits) and read it back with its
     /// storage class; `A` rows typecast `Integer + Float` into the column.
     #[tokio::test]
     async fn bignum_columns_match_ruby() {
@@ -664,9 +681,12 @@ mod db_big_tests {
                 "S" => {
                     let v: BigInt = c[1].parse().unwrap();
                     bind_big(sqlx::query("UPDATE t SET progress = ? WHERE id = 1"), Some(&v)).execute(&pool).await.unwrap();
-                    let (DbBig(got), kind): (DbBig, String) =
-                        sqlx::query_as("SELECT progress, typeof(progress) FROM t").fetch_one(&pool).await.unwrap();
-                    assert_eq!((got.unwrap().to_string(), kind.as_str()), (c[2].to_string(), c[3]), "{line}");
+                    let kind: String = sqlx::query_scalar("SELECT typeof(progress) FROM t").fetch_one(&pool).await.unwrap();
+                    let got = match sqlx::query_as::<_, (DbBig,)>("SELECT progress FROM t").fetch_one(&pool).await {
+                        Ok((DbBig(v),)) => v.unwrap().to_string(),
+                        Err(_) => "RAISE".into(),
+                    };
+                    assert_eq!((got, kind.as_str()), (c[2].to_string(), c[3]), "{line}");
                 }
                 "A" => {
                     let a: BigInt = c[1].parse().unwrap();
@@ -682,7 +702,7 @@ mod db_big_tests {
             }
             n += 1;
         }
-        assert_eq!(n, 23);
+        assert_eq!(n, 329);
         // a REAL Infinity raises when read (FloatDomainError)
         sqlx::query("UPDATE t SET progress = 1e400").execute(&pool).await.unwrap();
         assert!(sqlx::query_as::<_, (DbBig,)>("SELECT progress FROM t").fetch_one(&pool).await.is_err());

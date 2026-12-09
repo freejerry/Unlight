@@ -275,6 +275,8 @@ struct ConnShared {
     /// is not at hand: the reloaded row, applied before the connection next
     /// uses it.
     av_refresh: Option<Box<crate::db::live_avatar::Row>>,
+    /// The `chara_card_decks` list `duel_deck` loaded on that refreshed avatar object.
+    av_decks: Option<Vec<crate::db::live_avatar::DeckRow>>,
 }
 
 #[derive(Default)]
@@ -904,6 +906,7 @@ impl MatchServer {
                 opponent: None,
                 match_log: None,
                 av_refresh: None,
+                av_decks: None,
             },
         );
         Self::own_key(st, conn, ctx).unwrap()
@@ -967,18 +970,41 @@ impl MatchServer {
         let r = LiveAvatar::refreshed_row(&self.pool, aid).await?;
         if let Some(c) = st.c_mut(pid) {
             c.av_refresh = Some(Box::new(r.clone()));
+            c.av_decks = None;
         }
         Ok(r)
+    }
+
+    /// `@player.current_avatar.duel_deck`: `refresh`, then `chara_card_decks[current_deck]`,
+    /// which loads the deck list onto that avatar object.
+    async fn duel_deck(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<Option<i64>> {
+        self.refresh_avatar(st, pid, aid).await?;
+        let list: Vec<crate::db::live_avatar::DeckRow> =
+            sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+                .bind(aid)
+                .fetch_all(&self.pool)
+                .await?;
+        let d = duel_deck_id(&self.pool, aid).await?;
+        if let Some(c) = st.c_mut(pid) {
+            c.av_decks = Some(list);
+        }
+        Ok(d)
     }
 
     /// Applies a refresh done by `refresh_avatar` to the connection's avatar.
     async fn take_avatar_refresh(&self, conn: &mut MatchConn, cid: u64) {
         // The refresh lands on the socket's entry; `@player.current_avatar`
         // is the socket's `@avatar` only while it is the same avatar.
-        let r = self.st.lock().await.socks.get_mut(&cid).and_then(|c| c.av_refresh.take());
+        let (r, decks) = match self.st.lock().await.socks.get_mut(&cid) {
+            Some(c) => (c.av_refresh.take(), c.av_decks.take()),
+            None => (None, None),
+        };
         let r = r.filter(|r| conn.avatar.as_ref().is_some_and(|av| av.row.id == r.id));
         if let (Some(r), Some(av)) = (r, conn.avatar.as_mut()) {
             av.apply_refresh(*r);
+            if decks.is_some() {
+                av.decks = decks;
+            }
         }
     }
 
@@ -991,8 +1017,7 @@ impl MatchServer {
 
     /// The shared deck checks: Some(error) to send.
     async fn deck_error(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<Option<u32>> {
-        self.refresh_avatar(st, pid, aid).await?;
-        match duel_deck_id(&self.pool, aid).await? {
+        match self.duel_deck(st, pid, aid).await? {
             None => Ok(Some(ERROR_NO_CURRENT_DECK)),
             Some(d) if deck_cards_size(&self.pool, d).await? < 1 => Ok(Some(ERROR_NO_CURRENT_DECK)),
             _ => Ok(None),
@@ -1000,8 +1025,7 @@ impl MatchServer {
     }
 
     async fn duel_cards_size(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<i64> {
-        self.refresh_avatar(st, pid, aid).await?;
-        match duel_deck_id(&self.pool, aid).await? {
+        match self.duel_deck(st, pid, aid).await? {
             Some(d) => deck_cards_size(&self.pool, d).await,
             None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
         }

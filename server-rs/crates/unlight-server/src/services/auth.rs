@@ -159,7 +159,11 @@ impl AuthServer {
             let salt = player.salt.clone().unwrap_or_default();
             // UNLIGHT_SRP_RAND (comparison runs only): the server secret, in place of `rand_hex`,
             // so the replies can be compared with a Ruby server given the same value.
-            let rnd = std::env::var("UNLIGHT_SRP_RAND").unwrap_or_else(|_| self.srp.rand_hex_with(crate::rule::rng::kernel_below(1000)));
+            let rnd = std::env::var("UNLIGHT_SRP_RAND").unwrap_or_else(|_| {
+                let r = crate::rule::rng::kernel_below(1000);
+                let now = crate::time::local_fixed(crate::time::now()).format("%Y-%m-%d %H:%M:%S %z").to_string();
+                self.srp.rand_hex_with(r, &now)
+            });
             let Some(verifier) = player.verifier.clone() else {
                 // `get_server_public_key(@rnd, nil)`: nil.hex raises after @salt, @rnd and
                 // @c_pub were set; @pub keeps its value and nothing is sent.

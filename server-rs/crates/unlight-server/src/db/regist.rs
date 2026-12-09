@@ -235,8 +235,13 @@ pub async fn regist(
     .execute(pool)
     .await?
     .last_insert_rowid();
-    // after_create: the binder.
-    insert_deck(pool, id, "Binder").await?;
+    // after_create: the binder, `if chara_card_decks.size == 0` (rows a deleted avatar left
+    // under this id count).
+    let left: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ?").bind(id).fetch_all(pool).await?;
+    crate::db::times_ok(pool, "chara_card_decks", &left).await?;
+    if left.is_empty() {
+        insert_deck(pool, id, "Binder").await?;
+    }
     anyhow::Ok(id)
     }
     .await;

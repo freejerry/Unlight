@@ -825,13 +825,6 @@ fn big_shift(x: &BigInt, n: i64) -> BigInt {
     }
 }
 
-/// bignum.c `big_fdiv_int(x, y)` (y > 0).
-fn big_fdiv_int(x: &BigInt, y: &BigInt) -> f64 {
-    let ey = y.bits() as i64 - 64;
-    let y = big_shift(y, ey);
-    big_fdiv(x, &y, ey)
-}
-
 /// bignum.c `big_fdiv_float(x, y)` for a finite positive Float y.
 fn big_fdiv_float(x: &BigInt, y: f64) -> f64 {
     // frexp: y = m * 2**i, 0.5 <= m < 1; y' = m * 2**53 exactly
@@ -863,28 +856,6 @@ pub fn fixnum_i64(v: i64) -> bool {
 fn fixnum_p(v: &BigInt) -> bool {
     let lim = BigInt::from(1) << 62u32;
     *v >= -lim.clone() && *v < lim
-}
-
-/// `Rational(num, den).to_f` (reduced, den > 0): `rb_int_fdiv_double`.
-fn rat_to_f(num: &BigInt, den: &BigInt) -> f64 {
-    if fixnum_p(num) {
-        if fixnum_p(den) {
-            num.to_i64().unwrap() as f64 / den.to_i64().unwrap() as f64
-        } else {
-            big_fdiv_int(num, den)
-        }
-    } else {
-        let dx = big2dbl(num);
-        if fixnum_p(den) {
-            if dx.is_infinite() {
-                big_fdiv_int(num, den)
-            } else {
-                dx / den.to_i64().unwrap() as f64
-            }
-        } else {
-            big_fdiv_int(num, den)
-        }
-    }
 }
 
 impl RTime {
@@ -940,9 +911,12 @@ impl RTime {
             }
             return dx / 1e9;
         }
+        // `rb_Float(quov(v, 1e9))` of a Rational: `rat2dbl_without_to_f`, numerator and
+        // denominator each made a double (`(double)` of a Fixnum, `big2dbl` of a Bignum), then divided.
         let den = den * 1_000_000_000i64;
         let g = num.gcd(&den);
-        rat_to_f(&(&num / &g), &(&den / &g))
+        let dbl = |x: &BigInt| if fixnum_p(x) { x.to_i64().unwrap() as f64 } else { big2dbl(x) };
+        dbl(&(&num / &g)) / dbl(&(&den / &g))
     }
 
     /// `Time#to_i`.
