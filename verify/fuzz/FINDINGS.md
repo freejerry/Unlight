@@ -52,7 +52,8 @@
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
 | D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba；bbea24e4 已修） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
 | D41 | 時間解析 | datetime 欄位存成浮點數（如 1764583200.5）時（93f83fae；9d3ce14d 已修）。Sequel sqlite 走 `DateTime.jd(s).to_s` 得到 `"4826552-08-09T12:00:00+00:00"` | 照樣解析成 4826552 年的時間繼續執行：players 任一時間欄是浮點數時 Auth 照常回 `auth_return`；avatars 的時間欄是浮點數時 Lobby 登入照送登入獎勵，之後的命令照常回 | 報 `invalid datetime`：Auth 的 `auth_start` 不回；Lobby 登入只到 `login_cert`，之後很多命令不回（10 人 25 步中 108 步不同） |
-| D42 | 連線關閉時的寫出 | Match 房主在別人 `cs_room_join` 之後 2–10 毫秒內送 `logout`（89927e1d，`mrlogout.sh`） | 房主照樣收到 `sc_matching_info_update`、`sc_match_join_ok`、`sc_channel_exit_success` 才斷線（2、5 毫秒各 12/12，10 毫秒 7/12；EM 在同一輪先把待送資料寫出再關） | 房主什麼都收不到（2、5 毫秒各 12/12），10 毫秒以上只收到前兩則，從來沒收到 `sc_channel_exit_success`（48 次中 0 次） |
+| D42 | 連線關閉時的寫出 | Match 房主在別人 `cs_room_join` 之後 2–10 毫秒內送 `logout`（89927e1d，`mrlogout.sh`；d89223ee 已修） | 房主照樣收到 `sc_matching_info_update`、`sc_match_join_ok`、`sc_channel_exit_success` 才斷線（2、5 毫秒各 12/12，10 毫秒 7/12；EM 在同一輪先把待送資料寫出再關） | 房主什麼都收不到（2、5 毫秒各 12/12），10 毫秒以上只收到前兩則，從來沒收到 `sc_channel_exit_success`（48 次中 0 次） |
+| D43 | 斷線處理順序 | PvP 對戰過了 `DUEL_PENALTY_TURN` 之後，用戶端先關房主、緊接著關加入者的連線（d89223ee，`pvpclose.sh`；9d3ce14d 也一樣） | 先處理房主的 unbind：房主 `[Abort Game]`、被扣免費對戰次數（3→2）並設懲罰快取，加入者只記 `abort_match`（兩套原版 9/9 組都這樣） | 先處理加入者的 unbind：被扣的是加入者，房主不扣（9/9 組）。兩次關閉間隔 0.1 秒時三套一致 |
 
 ## 每一項的細節與重現
 
@@ -544,6 +545,13 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 時間欄位（`timesweep.sh [raid]`，`FZ_KERNEL_SRAND=7` 讓登入獎勵固定）：fz 玩家的 players、avatars（含 created_at/updated_at）、道具、零件、成就、任務、通知的時間欄同時設成 17 種形式之一：'2026-12-01'、'2026/12/01 10:00:00'、'12/01/2026'、'Dec 1 2026 10:00'、ISO T/Z、'+0900'、'2026-02-30'、'25:61'、'20261201'、'abc'、''、整數 epoch、浮點 epoch、2099、1970、'H30.1.1'、'10:00'。只有浮點 epoch 不同（D41），逐欄縮小（nullsweep 的 `FZ_VAL`）確認 players 四個時間欄、avatars 三個時間欄各自都會觸發。沒開 srand 的第一次執行，登入獎勵亂數蓋掉了差異，所以時間相關的掃描要開 srand。
 - socket 分段（difffuzz 新增 `FZ_SPLIT`：每個封包在同一組隨機位置切成 2–5 段，間隔 `FZ_SPLIT_GAP`（預設 0.03 秒）；`splitfz.sh`，替代堆疊，八個服務，畸形 0.05）：3 條種子 0 差異。
 - 重新登入競態（`racelogin.py USER SERVICES TRIALS`／`racelogin.sh`，替代堆疊，raid.db，fz0024）：三種變化。sim：兩條連線同時登入。burst：第一條連線連送 6 個命令時第二條登入。out：登出後緊接著登入。12 個服務各 6 次，結果集合 Rust 都在兩套原版出現過的範圍內（data、chat、match、raid、raid-rank、raid-chat 的 sim 是子集，其他相同）。
+
+### 第三十五輪（cb3425a1 → d89223ee：D42 重驗、共用 memcached、PvP 觀戰）
+
+- D42：cb3425a1 仍在；c84648ec 只修好 10 毫秒（logout 自己排的 `sc_channel_exit_success`），2／5 毫秒房主仍什麼都收不到。`d42strace.sh`（strace Rust Match）顯示房主的 logout 在 join 處理中途才到，Rust 仍把它算進同一輪，之前排給房主的資料沒寫就關閉。d89223ee：2、5、10 毫秒房主都收到三則，20 毫秒只收到 join_ok，與原版一致（2 毫秒 12 次中 1 次什麼都沒收到，原版在 0 延遲時也出現過）。
+- Ruby 與 Rust 共用同一台 memcached（`mcshare.sh`：`FZ_RSMC=11213` 讓 Rust 接 ruby3 的 memcached，同一個 namespace，互相讀對方寫的 Marshal 值；ruby4 自己一台；同時跑不共用的對照組）：Lobby/Data/Quest/RaidData 隨機序列兩條種子共用與不共用都 0 步、0 列不同；`cachems.sh` 多服務同時花費 0 步不同（資料庫兩列是隨機抽到的任務與 Raid 分數，對照組也有）。
+- PvP 加觀戰（`pvpwatch_alt.sh`，pvp.db，3 組，120 步，共用與不共用）：對戰與觀戰串流三套相同，資料庫找到 D43（不共用的對照組也有，和快取無關）。用 `PVP_CLOSE_GAP=0.1` 隔開兩邊的關閉時三套一致；`PVP_CLOSE_REV=1`（先關加入者）時兩套原版本身就不一致。
+- 新工具：`mcshare.sh`、`pvpwatch_alt.sh`、`pvpclose.sh`、`d42strace.sh`；`pvpfuzz.py` 加 `PVP_CLOSE_GAP`／`PVP_CLOSE_REV`；`matchrace.py` 的 `MR_DEBUG` 印出送出時間；`mrlogout.sh` 可用 `MRL_HOST`、`MRL_DELAYS`。
 
 ### 第三十四輪（9d3ce14d、89927e1d：D41 重驗、Match 房主競態、對戰中協商）
 

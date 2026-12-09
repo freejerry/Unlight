@@ -48,6 +48,7 @@ def run(base):
             elif host == 'exit': hc.send_named('cs_room_exit')
             elif host == 'delete': hc.send_named('cs_room_delete', rid)
             elif host == 'logout': hc.send_named('logout')
+            if os.environ.get("MR_DEBUG"): print(base, 'host %s sent at %.6f' % (host, time.time()), file=sys.stderr)
         ht = threading.Thread(target=hostgo) if host else None
         if ht: ht.start()
         res = {}
@@ -55,6 +56,7 @@ def run(base):
             bar.wait()
             try:
                 conns[u].send_named('cs_room_join', rid)
+                if os.environ.get("MR_DEBUG"): print(base, u, 'join sent at %.6f' % time.time(), file=sys.stderr)
                 res[u] = nm(conns[u].collect(quiet=1.5, maxwait=6))
             except Exception as e:
                 res[u] = [('EXC:' + type(e).__name__, [])]

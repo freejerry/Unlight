@@ -140,7 +140,11 @@ class Stack:
         return ok is True
 
     def close(self):
-        [x.close() for x in self.s]
+        # PVP_CLOSE_GAP: seconds between the two players' closes; PVP_CLOSE_REV=1 closes the joiner first
+        order = self.s[::-1] if os.environ.get('PVP_CLOSE_REV') else self.s
+        for i, x in enumerate(order):
+            if i and os.environ.get('PVP_CLOSE_GAP'): time.sleep(float(os.environ['PVP_CLOSE_GAP']))
+            x.close()
         if self.wt:
             self.wt.close()
 
