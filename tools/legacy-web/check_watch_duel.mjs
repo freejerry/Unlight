@@ -7,6 +7,9 @@ import { readWatchSession, readWatchStart } from '../../web-client/match-watch-d
 
 import { watchFromStart, watchFromTurnThree, watchToTurnLimit } from './fixtures/match-watch-traces.mjs';
 
+// The reply ordinal a view uses to keep Flash's single command queue (checked on its own).
+const withoutCommandOrder = events => events.map(({ commandOrder, ...event }) => event);
+
 const hitPoints = new Map([[1, 8], [21, 7], [31, 7], [41, 7], [63, 6], [141, 6], [191, 7], [351, 6], [387, 9]]);
 
 function installCatalog(t) {
@@ -523,7 +526,7 @@ test('a spectator stages the host status changes of an original Watch trace like
     assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
   }
   // WatchServer SC73 and SC75 keep the Game numbers; the spectator sees the host as the player side.
-  assert.deepEqual(play.snapshot.buffEvents, [
+  assert.deepEqual(withoutCommandOrder(play.snapshot.buffEvents), [
     { sequence: 1, turn: 4, stage: 3, exchangeKey: '4:1', op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 3 },
     { sequence: 2, turn: 4, stage: 5, exchangeKey: '4:2', op: 'update', side: 'player', index: 0, id: 3, value: 2, turns: -1 },
   ]);
@@ -540,7 +543,7 @@ test('a spectator joining a duel with a status in effect takes it from SC93 at o
     assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
   }
   // make_init_commands: "id,value,turn,index" for the host's ATK+2 with two turns left, before the restated hands.
-  assert.deepEqual(play.snapshot.buffEvents,
+  assert.deepEqual(withoutCommandOrder(play.snapshot.buffEvents),
     [{ sequence: 1, turn: 0, stage: 0, op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 2 }]);
   assert.deepEqual([play.snapshot.turn, play.snapshot.phase], [6, 'move']);
 });

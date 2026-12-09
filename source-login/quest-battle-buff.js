@@ -86,14 +86,14 @@ export function createStagedEvents(apply, pacer, slotFrames) {
   let timer = null;
   const flush = () => {
     while (pending.length && buffEventDue(pending[0], progress)) {
-      const delay = pacer?.delay() ?? 0;
+      const delay = pacer?.delay(undefined, pending[0].commandOrder) ?? 0;
       if (delay > 0) {
         timer ??= setTimeout(() => { timer = null; flush(); }, delay);
         return;
       }
       const event = pending.shift();
       apply(event);
-      pacer?.mark(undefined, slotFrames?.(event));
+      pacer?.mark(undefined, slotFrames?.(event), event.commandOrder);
     }
   };
   return {
@@ -102,6 +102,7 @@ export function createStagedEvents(apply, pacer, slotFrames) {
         if (event.sequence <= received) continue;
         received = event.sequence;
         pending.push(event);
+        if (!event.exchangeKey) pacer?.register?.(event.commandOrder);
       }
       flush();
     },
@@ -116,7 +117,7 @@ export function createStagedEvents(apply, pacer, slotFrames) {
       while (pending.length && pending[0].sequence <= sequence) {
         const event = pending.shift();
         apply(event);
-        pacer?.mark(undefined, slotFrames?.(event));
+        pacer?.mark(undefined, slotFrames?.(event), event.commandOrder);
       }
     },
   };
@@ -369,13 +370,14 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
   let flushTimer = null;
   function flush() {
     while (pending.length && buffEventDue(pending[0], progress) && canPresent(pending[0])) {
-      const delay = pacer?.delay() ?? 0;
+      const delay = pacer?.delay(undefined, pending[0].commandOrder) ?? 0;
       if (delay > 0) {
         flushTimer ??= setTimeout(() => { flushTimer = null; if (!signal.aborted) flush(); }, delay);
         return;
       }
-      apply(pending.shift());
-      pacer?.mark();
+      const event = pending.shift();
+      apply(event);
+      pacer?.mark(undefined, undefined, event.commandOrder);
     }
   }
 
@@ -436,6 +438,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
         if (event.sequence <= received) continue;
         received = event.sequence;
         pending.push(event);
+        if (!event.exchangeKey) pacer?.register?.(event.commandOrder);
       }
       flush();
     },
@@ -450,8 +453,9 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
     /** The exchange's own queue reached this status change. */
     present(sequence) {
       while (pending.length && pending[0].sequence <= sequence) {
-        apply(pending.shift());
-        pacer?.mark();
+        const event = pending.shift();
+        apply(event);
+        pacer?.mark(undefined, undefined, event.commandOrder);
       }
     },
     /**

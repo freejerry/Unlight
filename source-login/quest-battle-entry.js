@@ -7,7 +7,7 @@ import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
-import { createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.js';
+import { buffEventDue, createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.js';
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
@@ -2356,16 +2356,16 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
   let drainTimer = null;
   const drain = () => {
     while (pendingLog.length) {
-      const delay = pendingLog[0].command ? pacer?.delay() ?? 0 : 0;
+      const delay = pendingLog[0].command ? pacer?.delay(undefined, pendingLog[0].order) ?? 0 : 0;
       if (delay > 0) {
         drainTimer ??= setTimeout(() => { drainTimer = null; if (!signal?.aborted) drain(); }, delay);
         return;
       }
-      const { kind, featId, command } = pendingLog.shift();
+      const { kind, featId, command, order } = pendingLog.shift();
       if (kind === 'on') ready.add(featId);
       else if (kind === 'off') ready.delete(featId);
       else ready.clear();
-      if (command) pacer?.mark();
+      if (command) pacer?.mark(undefined, undefined, order);
       paint();
     }
     ready = new Set(target?.readyIds);
@@ -2386,37 +2386,143 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
       if (entry.sequence <= logSeen) continue;
       logSeen = entry.sequence;
       pendingLog.push(entry);
+      if (entry.command) pacer?.register?.(entry.order);
     }
     if (drainTimer) { paint(); return; }
     drain();
   } };
 }
 
-function createSkillPresentation(skills) {
+// FeatInfo.plFeatChangeHandler / foeFeatChangeHandler swap one skill name per queued SC109, and
+// CharaCardFrame.updateFeatCondition rewrites a card back per queued SC120, straight from the command. So each change
+// (also a slot changed twice) shows for its own command slot, two stage frames apart.
+const COMMAND_STEP_FIELDS = ['featReplacements', 'featConditionSteps'];
+
+function commandSteps(from, to) {
+  const changes = [];
+  for (const side of ['player', 'opponent']) {
+    for (const card of to?.[side]?.cards ?? []) {
+      const previousCard = from?.[side]?.cards?.find(item => item.index === card.index);
+      for (const field of COMMAND_STEP_FIELDS) {
+        const before = previousCard?.[field];
+        for (const [slot, value] of Object.entries(card[field] ?? {})) {
+          const known = before?.[slot];
+          const chain = [];
+          // A copied roster loses identity, so the order also stops the walk at the known change.
+          for (let item = value; item && item !== known; item = item.previous) {
+            if (known && !(item.commandOrder > known.commandOrder)) break;
+            chain.push(item);
+          }
+          chain.reverse();
+          chain.forEach((item, step) => changes.push({
+            side, index: card.index, field, slot, value: item, from: step ? chain[step - 1] : known,
+          }));
+        }
+      }
+    }
+  }
+  const order = change => change.value.commandOrder ?? Infinity;
+  return changes.sort((left, right) => order(left) - order(right));
+}
+
+function withCommandStep(card, { field, slot, value }) {
+  const next = { ...card, [field]: { ...card[field] } };
+  if (value) next[field][slot] = value;
+  else delete next[field][slot];
+  if (field === 'featConditionSteps') {
+    next.featConditions = { ...card.featConditions };
+    if (value) next.featConditions[slot] = value.condition;
+    else delete next.featConditions[slot];
+  }
+  return next;
+}
+
+function createSkillPresentation(skills, { pacer, signal, onStep } = {}) {
   const queued = [];
   let feats;
   let roster;
   let presented = null;
-  const paint = () => skills?.update(feats, roster, presented);
+  const pending = [];
+  let timer = null;
+  // The first change still waiting for each slot: the slot keeps the value it had before it.
+  const holds = () => {
+    const held = new Map();
+    for (const change of pending) {
+      const key = `${change.side}:${change.index}:${change.field}:${change.slot}`;
+      if (!held.has(key)) held.set(key, change);
+    }
+    return [...held.values()];
+  };
+  const hold = (side, row) => {
+    let card = row;
+    for (const change of holds()) {
+      if (change.side === side && change.index === card?.index) card = withCommandStep(card, { ...change, value: change.from });
+    }
+    return card;
+  };
+  const shown = () => presented && Object.fromEntries(Object.entries(presented).map(([side, party]) =>
+    [side, party?.cards ? { ...party, cards: party.cards.map(card => hold(side, card)) } : party]));
+  const paint = () => {
+    skills?.update(feats, roster, shown());
+    onStep?.();
+  };
+  const progress = { turn: 0, stage: 0 };
+  const due = ({ released, value: { turn, stage } }) => released || !Number.isInteger(turn)
+    || !Number.isFinite(stage) || buffEventDue({ turn, stage }, progress);
+  const drain = () => {
+    while (pending.length && due(pending[0])) {
+      const delay = pacer?.delay(undefined, pending[0].value.commandOrder) ?? 0;
+      if (delay > 0) {
+        timer ??= setTimeout(() => { timer = null; if (!signal?.aborted) drain(); }, delay);
+        return;
+      }
+      const { value } = pending.shift();
+      pacer?.mark(undefined, undefined, value.commandOrder);
+      paint();
+    }
+  };
+  // An exchange's own queue releases its changes where it reaches them.
+  function present(next, released = false) {
+    const changes = commandSteps(presented, next).map(change => ({ ...change, released }));
+    for (const change of changes) if (!released) pacer?.register?.(change.value.commandOrder);
+    pending.push(...changes);
+    presented = next;
+    paint();
+    if (!timer) drain();
+  }
   return {
     observe(next, exchange) {
       const { roster: nextRoster } = next;
       const changed = ['player', 'opponent'].some(side => nextRoster?.[side]?.cards?.some(card =>
-        card.featReplacements !== roster?.[side]?.cards?.[card.index]?.featReplacements));
+        COMMAND_STEP_FIELDS.some(field => card[field] !== roster?.[side]?.cards?.[card.index]?.[field])));
       ({ feats, roster } = next);
       if (changed) {
         const after = exchange?.cards ? exchange.key : queued.at(-1)?.after;
         if (after) queued.push({ after, roster });
-        else presented = roster;
+        else { present(roster); return; }
       }
       paint();
     },
+    /** A roster row as the queue has presented it: card backs keep a condition until its command slot. */
+    held(side, row) {
+      const waiting = queued.length ? null : row;
+      if (!row) return row;
+      // A change still behind an exchange keeps the presented value, as on the skill names.
+      const base = waiting ?? presented?.[side]?.cards?.find(card => card.index === row.index && card.cardId === row.cardId);
+      if (!base) return row;
+      const card = hold(side, base);
+      return card.featConditions === row.featConditions ? row
+        : { ...row, featConditions: card.featConditions, featConditionSteps: card.featConditionSteps };
+    },
+    /** The scene has presented this point of the turn, as statuses wait for it. */
+    reach(turn, stage) {
+      if (turn < progress.turn || (turn === progress.turn && stage <= progress.stage)) return;
+      Object.assign(progress, { turn, stage });
+      if (!timer) drain();
+    },
     waiting(after) { return queued[0]?.after === after; },
     release(after) {
-      while (queued[0]?.after === after) {
-        presented = queued.shift().roster;
-        paint();
-      }
+      while (queued[0]?.after === after) present(queued.shift().roster, true);
     },
   };
 }
@@ -2754,7 +2860,10 @@ async function renderBattleHud(battle, sourceAvatar, {
   const commandPacer = createCommandPacer();
   const skills = renderSkills(battle, hud.skills, definitions.get(player), definitions.get(encounter.opponentCardIds[0]),
     { signal, definitions, pacer: commandPacer });
-  const skillPresentation = createSkillPresentation(skills);
+  let conditionViewsReady = false;
+  const skillPresentation = createSkillPresentation(skills, {
+    pacer: commandPacer, signal, onStep: () => { if (conditionViewsReady) refreshConditionViews(); },
+  });
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat, commandPacer);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
@@ -2965,18 +3074,51 @@ async function renderBattleHud(battle, sourceAvatar, {
   // traps and transforms wait for its draw, and the Move phase start, as the phase HP changes and statuses do.
   // A transform holds the later ones until its face has left; with nothing held they apply at once (the fog's
   // distance feeds the Move slide in the same pass).
+  // StandChara queues trap effects, transforms (a cat included), the fog and the hidden distance as no-wait
+  // sequences; the field status and the dolls change the view straight from their command.
+  const NO_WAIT_FORMS = new Set(['transform', 'restore', 'fog-on', 'fog-off', 'fog-light', 'hide-move']);
   let fieldTail = null;
   const runField = ({ trap, event }) => (trap ? traps.sync([event]) : syncStandForms([event]));
   const fieldEvents = createStagedEvents(entry => {
     const held = fieldTail ? fieldTail.then(() => runField(entry)) : runField(entry);
     if (!held) return;
     const tail = fieldTail = Promise.resolve(held).catch(() => {}).then(() => { if (fieldTail === tail) fieldTail = null; });
-  }, commandPacer, ({ trap }) => (trap ? NO_WAIT_COMMAND_FRAMES : undefined)); // StandChara trap effects are no-wait
+  }, commandPacer, ({ trap, event }) => (trap || NO_WAIT_FORMS.has(event.op) || (event.op === 'cat' && event.value)
+    ? NO_WAIT_COMMAND_FRAMES : undefined));
+  // PassiveInfo changes a tag straight from each queued SC115/116 outside the draw (the draw paces its own).
+  const passiveShown = new Set();
+  let passiveBase = null;
+  const passiveSteps = createStagedEvents(event => {
+    passiveShown.add(event.sequence);
+    if (latest) updatePassivePresentation();
+  }, commandPacer);
+  function syncPassiveSteps(log = []) {
+    if (passiveBase === null) passiveBase = log.at(-1)?.sequence ?? 0;
+    passiveSteps.sync(log.filter(event => event.sequence > passiveBase));
+  }
+  function heldPassiveBadges(badges) {
+    const held = (latest?.passiveLog ?? []).filter(event => passiveBase !== null && event.sequence > passiveBase
+      && !passiveShown.has(event.sequence));
+    if (!held.length || !badges) return badges;
+    const copy = Object.fromEntries(['player', 'opponent'].map(side =>
+      [side, (badges[side] ?? []).map(badge => ({ ...badge, activeNos: [...badge.activeNos] }))]));
+    for (const event of held.reverse()) {
+      const badge = copy[event.side].find(item => item.index === event.index && item.cardId === event.cardId);
+      if (!badge) continue;
+      const active = new Set(badge.activeNos);
+      if (event.enabled) active.delete(event.passiveNo);
+      else active.add(event.passiveNo);
+      badge.activeNos = [...active];
+    }
+    return copy;
+  }
   const reachStage = (turn, stage, { field = true } = {}) => {
     phaseHp.reach(turn, stage);
     buffs.reach(turn, stage);
     bonuses.reach(turn, stage);
     if (field) fieldEvents.reach(turn, stage);
+    skillPresentation.reach(turn, stage);
+    passiveSteps.reach(turn, stage);
   };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
@@ -3149,7 +3291,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   // DuelCharaCards.foeFeatConditionUpdate also rewrites the only foe's card back in a Game 1vs1 (SC120).
   function singleOpponentParty() {
     const foe = actors.opponent;
-    const row = latest?.roster?.opponent?.cards?.find(card => card.index === foe.index && card.cardId === foe.cardId);
+    const row = skillPresentation.held('opponent',
+      latest?.roster?.opponent?.cards?.find(card => card.index === foe.index && card.cardId === foe.cardId));
     const conditions = row?.featConditions;
     return { activeIndex: 0, cards: [conditions && foe.featConditions !== conditions ? { ...foe, featConditions: conditions } : foe] };
   }
@@ -3157,7 +3300,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function updateOpponentInspection() {
     if (!opponentTab) return;
     // The Game 1vs1 opening already confirms its only foe. A 3vs3 Game peer reports the original roster.
-    const party = matchPlay && !encounter.duel.multi ? singleOpponentParty() : visualRoster()?.opponent;
+    const party = matchPlay && !encounter.duel.multi ? singleOpponentParty() : presentedRoster()?.opponent;
     const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
     const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length
@@ -3260,10 +3403,25 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   function observeCurrentSkills() {
+    conditionViewsReady = true;
     const roster = visualRoster();
     skillPresentation.observe({ ...latest, roster }, latest.exchange ?? (combatView && latest.exchangeHistory?.at(-1)));
-    activeFace.updateRoster(roster?.player?.cards[actors.player.index]);
+    activeFace.updateRoster(skillPresentation.held('player', roster?.player?.cards[actors.player.index]));
     updatePassivePresentation();
+  }
+
+  // A card back shows an SC120 condition once the queue reaches its command.
+  function refreshConditionViews() {
+    if (!latest || signal.aborted) return;
+    activeFace.updateRoster(skillPresentation.held('player', visualRoster()?.player?.cards[actors.player.index]));
+    updateOpponentInspection();
+  }
+
+  /** visualRoster with the card backs the command queue has presented. */
+  function presentedRoster() {
+    const roster = visualRoster();
+    return roster && Object.fromEntries(Object.entries(roster).map(([side, party]) =>
+      [side, { ...party, cards: party.cards.map(row => skillPresentation.held(side, row)) }]));
   }
 
   function updatePassivePresentation() {
@@ -3271,7 +3429,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const pendingDraw = source && (source.turn > visibleTurn || (source.turn === visibleTurn && !drawn));
     const staged = pendingDraw && drawing?.turn === source.turn ? drawing.badges : null;
     const baseline = pendingDraw ? source.passiveBaseline : null;
-    const badges = staged ?? baseline ?? latest.passiveBadges;
+    const badges = staged ?? baseline ?? heldPassiveBadges(latest.passiveBadges);
     passiveBadges?.update(actors, badges, latest.weaponBonuses);
     if (raidRage) {
       const raged = Boolean(badges?.opponent?.some(actor => actor.activeNos?.includes?.(RAGE_PASSIVE_NO)
@@ -4731,7 +4889,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const outcome = latest.outcome;
     const battleInspectable = !['uncertain', 'closed'].includes(latest.phase)
       && latest.exchange?.phase !== 'uncertain';
-    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer || chromeLeft, {
+    reserveTabs?.update(presentedRoster()?.player, pickingPlayer || changingPlayer || chromeLeft, {
       enabled: battleInspectable && !outcome?.duel && latest.phase !== 'terminal',
     });
     // SC41 can arrive during the final exchange. Flash keeps the foe card interactive until the HUD leaves.
@@ -5081,10 +5239,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     phaseHp.sync(latest.hitPointEvents);
     buffs.sync(latest.buffEvents);
     bonuses.sync(latest.bonusEvents);
+    syncPassiveSteps(latest.passiveLog);
     fieldEvents.sync([
       ...(latest.trapEvents ?? []).map(event => ({ trap: true, event })),
       ...(latest.standFormEvents ?? []).map(event => ({ trap: false, event })),
-    ].map(entry => ({ ...entry, sequence: entry.event.order, turn: entry.event.duelTurn, stage: entry.event.duelStage }))
+    ].map(entry => ({ ...entry, sequence: entry.event.order, commandOrder: entry.event.commandOrder,
+      turn: entry.event.duelTurn, stage: entry.event.duelStage }))
       .sort((a, b) => a.sequence - b.sequence));
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
@@ -5142,7 +5302,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       return;
     }
     drawing?.controller.abort();
-    reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
+    reserveTabs?.update(presentedRoster()?.player, false, { enabled: false });
     setOpponentInspectionEnabled(false);
     paint('uncertain');
   });

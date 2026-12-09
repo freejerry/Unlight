@@ -3121,6 +3121,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     opponent: questRoster(encounter.opponentCardIds, encounter.opponentDamage),
   };
   const passiveBadges = { player: [], opponent: [] };
+  const passiveLog = [];
+  let passiveLogSequence = 0;
   // Status changes in arrival order. The scene replays them at the point its own presentation has reached.
   let buffEvents = Object.freeze([]);
   let bonusEvents = Object.freeze([]);
@@ -3152,7 +3154,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const featReadyLog = [];
   let featReadySequence = 0;
   function logReady(kind, featId, command = false) {
-    featReadyLog.push(Object.freeze({ sequence: ++featReadySequence, kind, featId, command }));
+    featReadyLog.push(Object.freeze({ sequence: ++featReadySequence, kind, featId, command, order: replyOrdinal }));
     if (featReadyLog.length > 256) featReadyLog.splice(0, featReadyLog.length - 256);
   }
   const usedFeats = [];
@@ -3982,11 +3984,20 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (player && roster.player.activeIndex === rosterIndex && previous && previous.featId !== featId) {
         readyFeats.delete(previous.featId);
       }
-      const replacement = Object.freeze({ featId, featNo });
+      // Flash swaps the name when its queued command runs, so the swap waits for the view where it arrived.
+      const replacement = Object.freeze({
+        featId, featNo, commandOrder: replyOrdinal, previous, turn: turn ?? 0, stage: buffStage(),
+      });
       card.featReplacements = Object.freeze({ ...card.featReplacements, [featIndex]: replacement });
     } else {
       if (card.featConditions?.[featIndex] === update.condition) return false;
       card.featConditions = Object.freeze({ ...card.featConditions, [featIndex]: update.condition });
+      // CharaCardFrame.updateFeatCondition rewrites the card back when the queued command runs.
+      const step = Object.freeze({
+        condition: update.condition, commandOrder: replyOrdinal, previous: card.featConditionSteps?.[featIndex],
+        turn: turn ?? 0, stage: buffStage(),
+      });
+      card.featConditionSteps = Object.freeze({ ...card.featConditionSteps, [featIndex]: step });
     }
     return true;
   }
@@ -4304,6 +4315,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       && buffEvents.at(-1)?.phaseDamageSequence === damage.sequence;
     buffEvents = Object.freeze([...buffEvents, Object.freeze({
       sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
+      ...(joining ? {} : { commandOrder: replyOrdinal }),
       ...(poisonTick ? { phaseDamageSequence: damage.sequence } : {}),
       ...(paralysisAfterPoison ? { afterPhaseDamageSequence: damage.sequence } : {}), op, side, index: target, id, value, turns,
     })]);
@@ -4355,6 +4367,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (enabled && !active && activeNos.size >= QUEST_PASSIVE_BADGE_LIMIT) return false;
     const duringDraw = phase === 'preparing' && draw?.passiveBaseline != null;
     if (duringDraw) draw.steps.push(Object.freeze({ command: reply.command, player, index, cardId, passiveNo, enabled }));
+    if (!duringDraw && enabled !== active) {
+      // Outside the draw each SC115/116 is its own queued command; the view shows them one command slot apart.
+      passiveLog.push(Object.freeze({ sequence: ++passiveLogSequence, side, index, cardId, passiveNo, enabled,
+        commandOrder: replyOrdinal, turn: turn ?? 0, stage: buffStage() }));
+      if (passiveLog.length > 128) passiveLog.splice(0, passiveLog.length - 128);
+    }
     if (enabled) activeNos.add(passiveNo);
     else activeNos.delete(passiveNo);
     return duringDraw || enabled !== active;
@@ -4379,6 +4397,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     card.alive = true;
     changedHp.delete(card); // The original replacement starts at its own base HP.
     delete card.featConditions;
+    delete card.featConditionSteps;
     delete card.featReplacements;
     if (player) readyFeats.clear();
   }
@@ -4476,6 +4495,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (selected.cardId !== update.cardId && !transformed) {
         selected.cardId = update.cardId;
         delete selected.featConditions;
+        delete selected.featConditionSteps;
         delete selected.featReplacements;
         selected.hp = null;
         changedHp.add(selected);
@@ -5339,7 +5359,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             startDistance = distance;
             standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
               sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: 'player', op: 'distance', distance,
-              order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
+              order: ++fieldEventOrder, commandOrder: replyOrdinal, duelTurn: turn ?? 0, duelStage: buffStage(),
             })]);
             publishBattlePhase(true);
           }
@@ -5511,7 +5531,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (!kind || trap.distance < 1 || trap.distance > 3) return;
         trapEvents = Object.freeze([...trapEvents.slice(-63), Object.freeze({
           sequence: (trapEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', kind, ...trap,
-          order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
+          order: ++fieldEventOrder, commandOrder: replyOrdinal, duelTurn: turn ?? 0, duelStage: buffStage(),
         })]);
         combatChanged = Boolean(onStateChange);
         return;
@@ -5526,7 +5546,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         else if (form.op === 'fog-off' && form.distance >= 1 && form.distance <= 3) startDistance = form.distance;
         standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
           sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
-          order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
+          order: ++fieldEventOrder, commandOrder: replyOrdinal, duelTurn: turn ?? 0, duelStage: buffStage(),
         })]);
         combatChanged = Boolean(onStateChange);
         return;
@@ -6084,6 +6104,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         ...(reward ? { reward: reward.snapshot() } : {}),
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
         passiveBadges: freezePassiveBadges(),
+        passiveLog: Object.freeze(passiveLog.slice()),
         buffEvents,
         bonusEvents,
         trapEvents,

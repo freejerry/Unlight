@@ -136,19 +136,51 @@ export const COMMAND_FRAMES = 2;
 // it runs and then finalizes, and the executor finalizes, so the next command comes four frames later.
 export const NO_WAIT_COMMAND_FRAMES = 4;
 
-/** One battle's command slots: `delay()` is how long until the next directly applied command may show. */
+// A command another view still holds (a status waiting for its exchange) keeps later ones back at most this long.
+const ORDER_HOLD_MS = 8000;
+const ORDER_POLL_MS = 1000 / BATTLE_FPS;
+
+/**
+ * One battle's command slots: `delay()` is how long until the next directly applied command may show.
+ * With the command's arrival order (`order`), views that apply commands separately still take Flash's single
+ * queue: an earlier registered command goes first, and every command between two shown ones costs its two frames.
+ */
 export function createCommandPacer() {
   let last = -Infinity;
   let slot = COMMAND_FRAMES;
+  let lastOrder = null;
+  let lastOrderAt = -Infinity;
+  let lastOrderSlot = COMMAND_FRAMES;
+  const waiting = new Map();
   return {
-    delay(time = now()) {
-      const remaining = slot - stageFramesBetween(last, time);
+    /** A view holds the command of this order and will show it later. */
+    register(order, time = now()) {
+      if (Number.isSafeInteger(order) && !waiting.has(order) && !(lastOrder !== null && order <= lastOrder)) {
+        waiting.set(order, time);
+      }
+    },
+    delay(time = now(), order) {
+      let remaining = slot - stageFramesBetween(last, time);
+      if (Number.isSafeInteger(order)) {
+        for (const [other, since] of waiting) {
+          if (time - since >= ORDER_HOLD_MS) waiting.delete(other);
+          else if (other < order) return ORDER_POLL_MS;
+        }
+        if (lastOrder !== null && order > lastOrder) {
+          const frames = lastOrderSlot + (order - lastOrder - 1) * COMMAND_FRAMES;
+          remaining = Math.max(remaining, frames - stageFramesBetween(lastOrderAt, time));
+        }
+      }
       return remaining <= 1e-6 ? 0 : remaining * 1000 / stageFpsAt(time);
     },
     /** A command was applied now and holds the queue for `frames` stage frames. */
-    mark(time = now(), frames = COMMAND_FRAMES) {
+    mark(time = now(), frames = COMMAND_FRAMES, order) {
       last = time;
       slot = frames;
+      if (Number.isSafeInteger(order)) {
+        waiting.delete(order);
+        if (lastOrder === null || order > lastOrder) [lastOrder, lastOrderAt, lastOrderSlot] = [order, time, frames];
+      }
     },
   };
 }

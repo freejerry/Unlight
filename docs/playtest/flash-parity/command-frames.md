@@ -6,9 +6,9 @@ Flash 的對戰畫面一次只處理一筆伺服器命令。`Server.commandPush`
 
 | 處理方式 | 下一筆命令的間隔 | 命令 | 新版 |
 | --- | --- | --- | --- |
-| 直接改畫面（不排 view sequence） | 2 格 | 狀態增減與更新（`buffOn/Off/OffAll/Update`、`buffCharaOn`）、技能可用（`featOn/Off/Sealed`）、技能替換（`featChange`）、技能條件（`updateFeatCondition`）、被動標籤（`on/offPassive`）、卡片鎖定（`cardLock`、`clearCardLocks`）、卡值改寫（`plUpdateCardValue`）、場地狀態（`setFieldStatus`）、玩偶（`stuffedToysSet`）、限制（`constraint`）、對手手牌翻面（`cardRotate`）、戰鬥紀錄行，以及只改資料的階段、距離、回合、攻防點數命令 | 狀態、陷阱以外的場上事件、加成訊息、紀錄行與技能可用都經 `createCommandPacer` 每筆隔 2 格（17cf2dbc、e3cd25eb）。技能可用由 session 的 `feats.readyLog` 依收件順序逐筆亮起或熄滅。其餘直接命令仍依狀態同步一次套上，見下方待辦。 |
-| `addNoWaitViewSequence`（`ClousureThread` 啟動效果） | 4 格 | 陷阱發動與更新（`trapAction/Update`）、迷霧（`inTheFog`、`on/offLostInTheFog`）、隱藏距離（`setHideDistance`） | 陷阱 4 格（890205b7）。迷霧與隱藏距離由移動畫面的距離演出負責，同一輪只有一筆。 |
-| `addViewSequence`，等動畫完成 | 動畫長度加上 Thread 步數 | 技能特寫（命令後 7 格掛上，連續兩筆相隔 9 格）、被動特寫（7 格）、發牌與補牌、掃牌與棄牌、扣血與回血（`HP.as` 含 `SleepThread`）、加成訊息、換角、變身、結算 | 技能與被動特寫照步數（0227c932、d1e413b1、2c6f5b37）；其餘由各自的動畫佇列串接，已逐段用 Flash 佇列紀錄對照。 |
+| 直接改畫面（不排 view sequence） | 2 格 | 狀態增減與更新（`buffOn/Off/OffAll/Update`、`buffCharaOn`）、技能可用（`featOn/Off/Sealed`）、技能替換（`featChange`）、技能條件（`updateFeatCondition`）、被動標籤（`on/offPassive`）、卡片鎖定（`cardLock`、`clearCardLocks`）、卡值改寫（`plUpdateCardValue`）、場地狀態（`setFieldStatus`）、玩偶（`stuffedToysSet`）、限制（`constraint`）、對手手牌翻面（`cardRotate`）、戰鬥紀錄行，以及只改資料的階段、距離、回合、攻防點數命令 | 狀態、場上事件（場地狀態、玩偶）、加成訊息、紀錄行、技能可用、技能替換與技能條件都經 `createCommandPacer` 每筆隔 2 格。各畫面分開套用，但都帶 session 記下的收件序號 `commandOrder`，共用同一條佇列：序號較小、還在等的命令先出，兩筆之間沒有畫面變化的命令也各算 2 格。 |
+| `addNoWaitViewSequence`（`ClousureThread` 啟動效果） | 4 格 | 陷阱發動與更新（`trapAction/Update`）、迷霧（`inTheFog`、`on/offLostInTheFog`）、隱藏距離（`setHideDistance`）、變身與還原（`StandChara.playerTransformHandler`；貓化從否變是時也走這裡） | 陷阱、迷霧、隱藏距離、變身、還原與貓化都佔 4 格（陷阱 890205b7，其餘本次）。 |
+| `addViewSequence`，等動畫完成 | 動畫長度加上 Thread 步數 | 技能特寫（命令後 7 格掛上，連續兩筆相隔 9 格）、被動特寫（7 格）、發牌與補牌、掃牌與棄牌、扣血與回血（`HP.as` 含 `SleepThread`）、加成訊息、換角、結算 | 技能與被動特寫照步數（0227c932、d1e413b1、2c6f5b37）；其餘由各自的動畫佇列串接，已逐段用 Flash 佇列紀錄對照。 |
 
 扣血與回血同時排入 `StandChara` 的 no-wait 受擊效果和 `HP.as` 的 view sequence，下一筆命令等 `HP.as` 的血條與 `SleepThread` 完成，所以受擊效果不另佔格數。
 
@@ -16,4 +16,15 @@ Flash 的對戰畫面一次只處理一筆伺服器命令。`Server.commandPush`
 
 卡片鎖定與卡值改寫每張一筆命令（卡值雙方各一筆）。新版依 session 記下的命令順序 `commandOrder` 逐張套用，與第一張相差幾筆就晚幾個 2 格；解鎖是一筆命令，全部同時。原版 Ruby `--duel-events '1:lock=3;2:unlock,value=6:9'` 實跑：三張鎖定相隔約 48 ms（2 格），兩張改寫相隔約 196 ms（中間夾雙方共 4 筆命令，8 格）。
 
-待逐一比照：技能替換、技能條件、抽牌以外的被動標籤、場地狀態、玩偶與限制目前在新版仍隨狀態同步一次套上。這些命令很少在同一批連續出現，若同批出現，新版會比 Flash 早 2 格的倍數。
+技能替換（SC109）與技能條件（SC120）也照收件時的回合與階段排隊。移動階段開始那批命令裡的替換，要等新版演完抽牌、出現移動按鈕後才逐筆換上，與 Flash 先跑完 SC43–46 的 view sequence 一致。同一格連換兩次（例如吸取技能先換成棺木再換回）也逐筆顯示。
+
+原版 Ruby 實跑（2026-12-09，`capture_quest_buffs.py --roster 635 --map 1 --meek --host-trace`）：
+- `--duel-events '1:drain=1/0,drain=1/1,drain=1/2'`：五筆 SC109 從移動按鈕出現那一刻開始，相隔 45、56、53、53 ms（2 格約 49 ms）。改之前五筆在收到時同一刻全部換上。
+- `--duel-events '1:ease=0/369,ease=0/370,ease=0/368'`：兩筆 SC120 的卡背條件在移動按鈕出現後依序變更，相隔 47 ms。改之前在收到時（抽牌演出前約 3.5 秒）就變了。
+- `--roster 721 --duel-events '1:toys=3,buff=1/1/3,toys=1'`：命令順序是玩偶、玩偶（對手）、狀態、SC36、狀態、SC36、玩偶、玩偶。新版依序在 0、107、206、305 ms 顯示（Flash 為 0、98、196、294 ms）。共用佇列之前，狀態會比玩偶先出。
+
+限制（`constraint`）只改移動按鈕的影格。它和移動階段開始同批到達時，新版在按鈕出現時就套上，Flash 則晚 2 格的倍數，按鈕的最終狀態相同。
+
+交換中途到達的狀態（帶 `exchangeKey`）由交換自己的佇列放出，不擋其他畫面的命令。佇列等一筆命令最多 8 秒，以免某個畫面沒放出命令時整條卡住。
+
+待逐一比照：抽牌以外的被動標籤（SC115/116）仍隨狀態同步套上。

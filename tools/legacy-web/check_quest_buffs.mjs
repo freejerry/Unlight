@@ -120,3 +120,20 @@ test('staged commands released together still take one command slot each', async
   assert.deepEqual(applied.map(([sequence]) => sequence), [1, 2, 3]);
   assert.ok(applied[1][1] - applied[0][1] >= 25 && applied[2][1] - applied[1][1] >= 25, applied);
 });
+
+test('views that apply commands separately share one command queue in arrival order', async () => {
+  const { createCommandPacer, COMMAND_FRAMES, stageFpsAt } = await import('../../source-login/stage-clock.js');
+  const pacer = createCommandPacer();
+  const slot = 1000 / stageFpsAt(0);
+  // A doll (5) and a status (7) wait in two views; the status cannot pass the doll.
+  pacer.register(5, 0);
+  pacer.register(7, 0);
+  assert.ok(pacer.delay(0, 7) > 0 && pacer.delay(0, 7) < slot * COMMAND_FRAMES);
+  assert.equal(pacer.delay(0, 5), 0);
+  pacer.mark(0, COMMAND_FRAMES, 5);
+  // Command 6 queued nothing here, yet it took its two frames before 7.
+  assert.ok(Math.abs(pacer.delay(0, 7) - 4 * slot) < 1e-6, pacer.delay(0, 7));
+  assert.ok(Math.abs(pacer.delay(2 * slot, 7) - 2 * slot) < 1e-6);
+  // A command without an order keeps the plain two-frame slot.
+  assert.ok(Math.abs(pacer.delay(0) - 2 * slot) < 1e-6);
+});

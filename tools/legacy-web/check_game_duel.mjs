@@ -8,6 +8,9 @@ import { formatDuelMessage, formatHitPointMessage } from '../../web-client/duel-
 import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, original3v3Change, original3v3Defeat }
   from './fixtures/match-duel-traces.mjs';
 
+// The reply ordinal a view uses to keep Flash's single command queue (checked on its own).
+const withoutCommandOrder = events => events.map(({ commandOrder, ...event }) => event);
+
 // Original master data base HP (chara_cards.hp) for the captured rosters.
 const hitPoints = new Map([[421, 3], [321, 5], [61, 6], [422, 4], [141, 6], [351, 6], [21, 7], [31, 7], [111, 7],
   [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5], [131, 7], [42, 8], [155, 13], [434, 15], [351, 6]]);
@@ -279,7 +282,7 @@ test('status changes of an original 1vs1 Game duel are staged by the turn and ex
   assert.equal(turn, 5);
   // Feat #228 after the host's turn-4 attack: SC73 before the dice of exchange 1, then the end-of-turn SC75 countdown
   // (turn delta -1) before exchange 2 closes. Both ride their exchange's presentation queue.
-  assert.deepEqual(buffEvents, [
+  assert.deepEqual(withoutCommandOrder(buffEvents), [
     { sequence: 1, turn: 4, stage: 3, exchangeKey: '4:1', op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 3 },
     { sequence: 2, turn: 4, stage: 5, exchangeKey: '4:2', op: 'update', side: 'player', index: 0, id: 3, value: 2, turns: -1 },
   ]);
@@ -298,7 +301,7 @@ test('poison of an original 1vs1 Game duel ticks before the Move result: damage 
   // Feat #253 lands in turn 10: the random curse is poison for two turns, queued in that exchange.
   // FinishPoisonStateEvent then runs after each determine_move_phase: SC43 (1, non-hostile) and SC75 (turn delta -1)
   // both arrive after the Move phase closes and before the Move result, so neither belongs to an exchange.
-  assert.deepEqual(buffEvents, [
+  assert.deepEqual(withoutCommandOrder(buffEvents), [
     { sequence: 1, turn: 10, stage: 3, exchangeKey: '10:1', op: 'on', side: 'opponent', index: 0, id: 1, value: 1, turns: 2 },
     { sequence: 2, turn: 11, stage: 1.5, phaseDamageSequence: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
     { sequence: 3, turn: 12, stage: 1.5, phaseDamageSequence: 2, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
@@ -388,7 +391,7 @@ test('trap marks and triggers queue by arrival with the clip TrapActionEvent pic
   // sc_entrant_trap_action_event (SC64): feat 278 springs on the player at distance 1. Feat 280 has no clip.
   receive(`004001${int(278)}${int(1)}`, `004000${int(280)}${int(1)}`, `004100${int(276)}${int(4)}${int(1)}00`);
   await settle();
-  assert.deepEqual(duel.snapshot.trapEvents, [
+  assert.deepEqual(withoutCommandOrder(duel.snapshot.trapEvents), [
     { sequence: 1, side: 'opponent', kind: 'a', op: 'update', distance: 2, turn: 2, visible: false, order: 1, duelTurn: 1, duelStage: 1 },
     { sequence: 2, side: 'player', kind: 'e', op: 'update', distance: 2, turn: 1, visible: true, order: 2, duelTurn: 1, duelStage: 1 },
     { sequence: 3, side: 'player', kind: 'b', op: 'action', distance: 1, order: 3, duelTurn: 1, duelStage: 1 },
@@ -406,12 +409,15 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
   // and sc_entrant_stuffed_toys_set_event (SC91).
   receive(`005301${int(0)}`, `004c00${int(2)}01`, '005400', `005b01${int(3)}`);
   await settle();
-  assert.deepEqual(duel.snapshot.standFormEvents, [
+  assert.deepEqual(withoutCommandOrder(duel.snapshot.standFormEvents), [
     { sequence: 1, side: 'player', op: 'transform', type: 0, order: 1, duelTurn: 1, duelStage: 1 },
     { sequence: 2, side: 'opponent', op: 'cat', index: 2, value: true, order: 2, duelTurn: 1, duelStage: 1 },
     { sequence: 3, side: 'opponent', op: 'restore', order: 3, duelTurn: 1, duelStage: 1 },
     { sequence: 4, side: 'player', op: 'toys', count: 3, order: 4, duelTurn: 1, duelStage: 1 },
   ]);
+  // Each event keeps the arrival ordinal of its own reply, so the views can share Flash's single command queue.
+  const orders = duel.snapshot.standFormEvents.map(({ commandOrder }) => commandOrder);
+  assert.deepEqual(orders.map(order => order - orders[0]), [0, 1, 2, 3]);
 
   // The fog: sc_set_field_status_event (SC66), sc_entrant_on_lost_in_the_fog_event (SC87) with the true distance
   // for the hidden player only, sc_entrant_in_the_fog_event (SC89) with a range list, sc_entrant_hide_move_action
@@ -420,7 +426,7 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
   receive(`0042${int(1)}${int(1)}${int(1)}`, `005701${int(4)}${int(2)}`, `005700${int(4)}${int(0)}`);
   receive(`005901${text('1,2')}`, '002903', `005801${int(3)}`);
   await settle();
-  assert.deepEqual(duel.snapshot.standFormEvents.slice(4), [
+  assert.deepEqual(withoutCommandOrder(duel.snapshot.standFormEvents.slice(4)), [
     { sequence: 5, side: 'player', op: 'field', kind: 1, power: 1, turn: 1, order: 5, duelTurn: 1, duelStage: 1 },
     { sequence: 6, side: 'player', op: 'fog-on', distance: 4, truthDistance: 2, order: 6, duelTurn: 1, duelStage: 1 },
     { sequence: 7, side: 'opponent', op: 'fog-on', distance: 4, truthDistance: 0, order: 7, duelTurn: 1, duelStage: 1 },
@@ -432,7 +438,7 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
   // With both sides hidden the first card's field status comes before the distance, which is still taken once.
   receive(`0042${int(1)}${int(1)}${int(1)}`, '002800', `0042${int(1)}${int(1)}${int(0)}`, '002802', '002803');
   await settle();
-  assert.deepEqual(duel.snapshot.standFormEvents.slice(10), [
+  assert.deepEqual(withoutCommandOrder(duel.snapshot.standFormEvents.slice(10)), [
     { sequence: 11, side: 'player', op: 'field', kind: 1, power: 1, turn: 1, order: 11, duelTurn: 1, duelStage: 1 },
     { sequence: 12, side: 'player', op: 'field', kind: 1, power: 1, turn: 0, order: 12, duelTurn: 1, duelStage: 1 },
     { sequence: 13, side: 'player', op: 'distance', distance: 2, order: 13, duelTurn: 1, duelStage: 1 },
