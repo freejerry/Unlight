@@ -32,22 +32,42 @@ def run(base):
         ms = [decode_reply('match', m[0], m[1]) for m in c.collect(quiet=0.8, maxwait=4)]
         rid = [dict(f).get('id') for n, f in ms if n == 'sc_create_room_id']
         rids.append(rid[0] if rid else None)
-        if os.environ.get("MR_DEBUG"): print(base, u, [n for n, f in ms], rid, file=sys.stderr)
+        if os.environ.get("MR_DEBUG"): print(base, u, ms, rid, file=sys.stderr)
     for u, c in conns.items():
         c.collect(quiet=0.5, maxwait=2)  # drop room list broadcasts
     out = []
     for r, rid in enumerate(rids):
         js = [u for u in joiners[r] if u in conns]
-        bar = threading.Barrier(len(js))
+        host = os.environ.get('MR_HOST')   # close / exit / delete / logout: the creator does it at the joiners' instant
+        bar = threading.Barrier(len(js) + (1 if host else 0))
+        def hostgo():
+            bar.wait()
+            hc = conns[creators[r]]
+            if os.environ.get('MR_HOST_DELAY'): time.sleep(float(os.environ['MR_HOST_DELAY']))
+            if host == 'close': hc.close()
+            elif host == 'exit': hc.send_named('cs_room_exit')
+            elif host == 'delete': hc.send_named('cs_room_delete', rid)
+            elif host == 'logout': hc.send_named('logout')
+        ht = threading.Thread(target=hostgo) if host else None
+        if ht: ht.start()
         res = {}
         def go(u):
             bar.wait()
-            conns[u].send_named('cs_room_join', rid)
-            res[u] = nm(conns[u].collect(quiet=1.5, maxwait=6))
+            try:
+                conns[u].send_named('cs_room_join', rid)
+                res[u] = nm(conns[u].collect(quiet=1.5, maxwait=6))
+            except Exception as e:
+                res[u] = [('EXC:' + type(e).__name__, [])]
             if os.environ.get("MR_DEBUG"): print(base, u, res[u], file=sys.stderr)
         ts = [threading.Thread(target=go, args=(u,)) for u in js]
         [t.start() for t in ts]; [t.join() for t in ts]
-        cr = nm(conns[creators[r]].collect(quiet=1.0, maxwait=4))
+        if ht: ht.join()
+        try:
+            cr = nm(conns[creators[r]].collect(quiet=1.0, maxwait=4)) if host != 'close' else []
+        except Exception as e:
+            cr = []
+            if os.environ.get("MR_DEBUG"): print(base, 'creator EXC', repr(e), file=sys.stderr)
+        if os.environ.get("MR_DEBUG"): print(base, 'creator', creators[r], cr, file=sys.stderr)
         summ = collections.Counter()
         for u in js:
             names = tuple(sorted(n + ('' if n != 'sc_error_no' else ':%s' % dict(f).get('error_type')) for n, f in res[u]
@@ -60,6 +80,7 @@ def run(base):
     return out
 
 res = [run(b) for b in bases]
+if os.environ.get('MR_DUMP'): json.dump(res, open(os.environ['MR_DUMP'], 'w'), ensure_ascii=False)
 diff = nd = 0
 for r in range(rooms):
     a, b, a2 = (x[r] for x in res)

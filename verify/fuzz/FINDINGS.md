@@ -51,7 +51,8 @@
 | D38 | 訊號 | Game／Raid 啟動中建 CPU 牌組（CPU 玩家沒有角色時要重建 1614 組）時收到 TERM（78b3098f；f5aaee46 已修） | `Signal.trap(:TERM){exit_server}` 在任何 Ruby 步驟之間都會 `exit`，正在建的那組停在一半（`Monster: 401` 只有 1 張卡、1 個 slot，完整是 18 個） | 只在每組之間檢查停止，最後一組永遠完整 |
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
 | D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba；bbea24e4 已修） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
-| D41 | 時間解析 | datetime 欄位存成浮點數（如 1764583200.5）時（93f83fae）。Sequel sqlite 走 `DateTime.jd(s).to_s` 得到 `"4826552-08-09T12:00:00+00:00"` | 照樣解析成 4826552 年的時間繼續執行：players 任一時間欄是浮點數時 Auth 照常回 `auth_return`；avatars 的時間欄是浮點數時 Lobby 登入照送登入獎勵，之後的命令照常回 | 報 `invalid datetime`：Auth 的 `auth_start` 不回；Lobby 登入只到 `login_cert`，之後很多命令不回（10 人 25 步中 108 步不同） |
+| D41 | 時間解析 | datetime 欄位存成浮點數（如 1764583200.5）時（93f83fae；9d3ce14d 已修）。Sequel sqlite 走 `DateTime.jd(s).to_s` 得到 `"4826552-08-09T12:00:00+00:00"` | 照樣解析成 4826552 年的時間繼續執行：players 任一時間欄是浮點數時 Auth 照常回 `auth_return`；avatars 的時間欄是浮點數時 Lobby 登入照送登入獎勵，之後的命令照常回 | 報 `invalid datetime`：Auth 的 `auth_start` 不回；Lobby 登入只到 `login_cert`，之後很多命令不回（10 人 25 步中 108 步不同） |
+| D42 | 連線關閉時的寫出 | Match 房主在別人 `cs_room_join` 之後 2–10 毫秒內送 `logout`（89927e1d，`mrlogout.sh`） | 房主照樣收到 `sc_matching_info_update`、`sc_match_join_ok`、`sc_channel_exit_success` 才斷線（2、5 毫秒各 12/12，10 毫秒 7/12；EM 在同一輪先把待送資料寫出再關） | 房主什麼都收不到（2、5 毫秒各 12/12），10 毫秒以上只收到前兩則，從來沒收到 `sc_channel_exit_success`（48 次中 0 次） |
 
 ## 每一項的細節與重現
 
@@ -543,6 +544,23 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 時間欄位（`timesweep.sh [raid]`，`FZ_KERNEL_SRAND=7` 讓登入獎勵固定）：fz 玩家的 players、avatars（含 created_at/updated_at）、道具、零件、成就、任務、通知的時間欄同時設成 17 種形式之一：'2026-12-01'、'2026/12/01 10:00:00'、'12/01/2026'、'Dec 1 2026 10:00'、ISO T/Z、'+0900'、'2026-02-30'、'25:61'、'20261201'、'abc'、''、整數 epoch、浮點 epoch、2099、1970、'H30.1.1'、'10:00'。只有浮點 epoch 不同（D41），逐欄縮小（nullsweep 的 `FZ_VAL`）確認 players 四個時間欄、avatars 三個時間欄各自都會觸發。沒開 srand 的第一次執行，登入獎勵亂數蓋掉了差異，所以時間相關的掃描要開 srand。
 - socket 分段（difffuzz 新增 `FZ_SPLIT`：每個封包在同一組隨機位置切成 2–5 段，間隔 `FZ_SPLIT_GAP`（預設 0.03 秒）；`splitfz.sh`，替代堆疊，八個服務，畸形 0.05）：3 條種子 0 差異。
 - 重新登入競態（`racelogin.py USER SERVICES TRIALS`／`racelogin.sh`，替代堆疊，raid.db，fz0024）：三種變化。sim：兩條連線同時登入。burst：第一條連線連送 6 個命令時第二條登入。out：登出後緊接著登入。12 個服務各 6 次，結果集合 Rust 都在兩套原版出現過的範圍內（data、chat、match、raid、raid-rank、raid-chat 的 sim 是子集，其他相同）。
+
+### 第三十四輪（9d3ce14d、89927e1d：D41 重驗、Match 房主競態、對戰中協商）
+
+- D41 重驗（9d3ce14d）：players.login_at/created_at、avatars.last_recovery_at/created_at/sale_limit_at 各自設成浮點數，0 步不同、0 列不同。`timesweep.sh` 加 6 種形式（'4826552-08-09 12:00:00'、99999999999999、'0000-01-01'、1e20、'-0001-01-01'、儒略日 2461000.5，共 23 種），13、18–23 全部 0 差異。第一次重跑撞到另一個同時在主堆疊上跑的工作（"database is locked"、八萬列不同），全部作廢，改成 `chain28.sh`／`chain29.sh` 依序重跑。
+- 建角交易（`regist.sh`，觸發器讓寫入失敗）：每一步一致，資料庫相同。
+- 對戰中協商失敗、錯誤簽章登入、登出（`duelfuzz.py` 的 `FZ_DROP=nego|login|logout`，`negoduel.sh`）：多人依序跑時出現擲骰序列不同，原因是原版協商失敗後對戰留著繼續跑（log 的 `remain duel.num`），它的 AI 跟後面的對戰共用同一個 Kernel 亂數，Rust 每場對戰各自一個亂數，屬測試環境。改成每人一組新堆疊（`negoiso.sh`，加 `FZ_NEGO_KEEP_RNG`）：任務 10 人、Raid 5 人、三種模式共 45 場全部一致，資料庫也相同。
+- Match 房主與加入同時發生（`matchrace.py` 加 `MR_HOST=close|exit|delete|logout` 與 `MR_HOST_DELAY`，`mrhost.sh`／`mrhost_alt.sh`，規則 0；先前 `seed4_nb.db` 的 fz0030 起牌組不符規則 1，全部 `ERROR_NO_RULE_MATCH`）：close、exit、delete 在 0 延遲時各種結果三套都有出現，Rust 的結果都在原版出現過的範圍內；50 毫秒延遲全部一致。logout 找到 D42：單一堆疊各跑 12 間房（`mrlogout.sh`）：
+
+| 房主延遲 | 原版房主收到 | Rust 房主收到 |
+| --- | --- | --- |
+| 2 毫秒 | info_update + join_ok + channel_exit（12/12） | 無（12/12） |
+| 5 毫秒 | 同上（12/12） | 無（12/12） |
+| 10 毫秒 | 三則 7/12，前兩則 5/12 | 前兩則 10/12，無 2/12 |
+| 20 毫秒 | 三則 2/12，前兩則 10/12 | 前兩則 12/12 |
+
+  原版 `logout` 是 `close_connection`（不是 after_writing），但在 EM 的同一輪裡，那個 socket 若在 select 時已經有待送資料而被選為可寫，讀到 logout 之後仍會把全部待送資料（包括這一輪剛排的 `sc_channel_exit_success`）寫出才關；50 毫秒時待送資料早已送出，那一輪不可寫，`sc_channel_exit_success` 就被丟掉（兩邊都只收到 join_ok）。Rust 在這個範圍裡不寫出。
+- 新工具：`negoduel.sh`、`negoduel2.sh`、`negoiso.sh`、`mrhost.sh`、`mrhost_alt.sh`、`matchrace_alt.sh`（`MR_DUMP` 存三套完整結果）、`mrlogout.sh`、`d41.sh`、`chain28.sh`、`chain29.sh`、`chaosduel_fz.sh`、`regist.sh`；`mrdbg.sh` 可指定規則。
 
 ## 以最新 rust-backend 重驗（第三輪）
 

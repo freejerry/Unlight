@@ -525,6 +525,18 @@ def run_player(user, steps, seed, q, mon, inv, out, noise):
             subprocess.run(['/tmp/fz/work/termall.sh'])
             cmds.append(['X:term', []])
             break
+        if k == drop_at and os.environ.get('FZ_DROP') in ('nego', 'login', 'logout'):
+            # FZ_DROP=nego/login/logout: a negotiation (uid 0, another player's id, or a huge id), a login with a
+            # wrong sign, or a logout arrives mid-duel on the duel connection; then the duel goes on
+            mode = os.environ['FZ_DROP']
+            if mode == 'nego':
+                do('negotiation', [rng.choice([0, 3, 99999, 2**31 - 1])])
+            elif mode == 'login':
+                do('login', ['ok', 'badsign'])
+            else:
+                do('logout', [])
+            cmds.append(['X:' + mode, []])
+            continue
         if k == drop_at:
             par(*[lambda s=s: s.conn.close() for s in st])
             cmds.append(['X:drop', []])
