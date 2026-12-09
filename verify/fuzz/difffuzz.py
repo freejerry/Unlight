@@ -336,8 +336,19 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
         if rng.random() < opts.malformed:
             build, desc = mutate_frame(rng, ci, payload, len(table), None if opts.framing else (PAYLOAD_MUTS if opts.truncate else PAYLOAD_MUTS[1:]))
         fa_bytes, fb_bytes, fc_bytes = build(ca), build(cb), build(cc)
+        cuts = []
+        if os.environ.get('FZ_SPLIT') and len(fa_bytes) > 1:
+            # FZ_SPLIT: write each frame in pieces cut at the same random byte positions on every stack, a few ms apart
+            k = rng.randint(1, min(4, len(fa_bytes) - 1))
+            cuts = sorted(rng.sample(range(1, len(fa_bytes)), k))
         def go(conn, data):
-            conn.send_raw(data)
+            if cuts and len(data) == len(fa_bytes):
+                prev = 0
+                for c in cuts + [len(data)]:
+                    conn.send_raw(data[prev:c]); prev = c
+                    time.sleep(float(os.environ.get('FZ_SPLIT_GAP', '0.03')))
+            else:
+                conn.send_raw(data)
             msgs, ok = conn.barrier()
             return msgs, ok, conn.closed
         (ma, oka, cla), (mb, okb, clb), (mc, okc, clc) = par(lambda: go(ca, fa_bytes), lambda: go(cb, fb_bytes), lambda: go(cc, fc_bytes))

@@ -51,6 +51,7 @@
 | D38 | 訊號 | Game／Raid 啟動中建 CPU 牌組（CPU 玩家沒有角色時要重建 1614 組）時收到 TERM（78b3098f；f5aaee46 已修） | `Signal.trap(:TERM){exit_server}` 在任何 Ruby 步驟之間都會 `exit`，正在建的那組停在一半（`Monster: 401` 只有 1 張卡、1 個 slot，完整是 18 個） | 只在每組之間檢查停止，最後一組永遠完整 |
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
 | D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba；bbea24e4 已修） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
+| D41 | 時間解析 | datetime 欄位存成浮點數（如 1764583200.5）時（93f83fae）。Sequel sqlite 走 `DateTime.jd(s).to_s` 得到 `"4826552-08-09T12:00:00+00:00"` | 照樣解析成 4826552 年的時間繼續執行：players 任一時間欄是浮點數時 Auth 照常回 `auth_return`；avatars 的時間欄是浮點數時 Lobby 登入照送登入獎勵，之後的命令照常回 | 報 `invalid datetime`：Auth 的 `auth_start` 不回；Lobby 登入只到 `login_cert`，之後很多命令不回（10 人 25 步中 108 步不同） |
 
 ## 每一項的細節與重現
 
@@ -536,6 +537,12 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 快取 refresh 時機（`cachems.sh`，`multisvc_alt.sh` 讓同一角色同時在 Lobby、Quest、Data、RaidData 操作，rich_nb.db，買東西、使用道具、交換、合成、任務、牌組、零件加權）：3 條種子 0 步差異；資料庫一列不同是隨機抽到的任務 id。
 - 名稱特殊字元（`mk_names_db.py` 把 fz 角色名改成含 `\`、`\\`、`\0`、`\1`、`\&`、`'`、`%`、`_`、`,`、`"`、`#{1}`、`%s`、`\k<a>` 的名稱；`names.sh` 用 `FZ_EXTRA_STRS=names_strs.json` 把這些名稱放進字串池，名稱相關命令加權）：Lobby/Data/Chat/GlobalChat 兩條、Raid 系列一條，0 差異。
 - 布林欄位：`invite.sh` 讓 invite_logs.invited 存成 0、1、't'、'f'、'true'、''、NULL、'false'、2、'0'，被邀請的十名玩家建角色：兩邊都只把整數 0 與文字 '0' 那幾列當成未邀請（設為 1、送邀請道具），其餘不動，回覆與資料庫相同。`boolsweep.sh`（nullsweep 加 `FZ_VAL`）把 profound_inventories.found/defeat、profounds.set_defeat_reward（Raid 快照）、event_cards.filler（全部，Quest）設成 0、1、't'、'f'、'true'、''、2：28 次 0 步差異，資料列差異只有登入獎勵。
+
+### 第三十三輪（93f83fae：時間解析、socket 讀取、重新登入）
+
+- 時間欄位（`timesweep.sh [raid]`，`FZ_KERNEL_SRAND=7` 讓登入獎勵固定）：fz 玩家的 players、avatars（含 created_at/updated_at）、道具、零件、成就、任務、通知的時間欄同時設成 17 種形式之一：'2026-12-01'、'2026/12/01 10:00:00'、'12/01/2026'、'Dec 1 2026 10:00'、ISO T/Z、'+0900'、'2026-02-30'、'25:61'、'20261201'、'abc'、''、整數 epoch、浮點 epoch、2099、1970、'H30.1.1'、'10:00'。只有浮點 epoch 不同（D41），逐欄縮小（nullsweep 的 `FZ_VAL`）確認 players 四個時間欄、avatars 三個時間欄各自都會觸發。沒開 srand 的第一次執行，登入獎勵亂數蓋掉了差異，所以時間相關的掃描要開 srand。
+- socket 分段（difffuzz 新增 `FZ_SPLIT`：每個封包在同一組隨機位置切成 2–5 段，間隔 `FZ_SPLIT_GAP`（預設 0.03 秒）；`splitfz.sh`，替代堆疊，八個服務，畸形 0.05）：3 條種子 0 差異。
+- 重新登入競態（`racelogin.py USER SERVICES TRIALS`／`racelogin.sh`，替代堆疊，raid.db，fz0024）：三種變化。sim：兩條連線同時登入。burst：第一條連線連送 6 個命令時第二條登入。out：登出後緊接著登入。12 個服務各 6 次，結果集合 Rust 都在兩套原版出現過的範圍內（data、chat、match、raid、raid-rank、raid-chat 的 sim 是子集，其他相同）。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
