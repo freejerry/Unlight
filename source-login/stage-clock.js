@@ -132,16 +132,24 @@ export function stageFrameTimes(start, count, list) {
 // queues nothing still costs two stage frames (the empty SerialExecutor runs, then finalizes), so changes that
 // several commands make directly (statuses, traps, bonuses) never land on the same frame.
 export const COMMAND_FRAMES = 2;
+// addNoWaitViewSequence queues a ClousureThread that starts the effect: the executor starts it on the next frame,
+// it runs and then finalizes, and the executor finalizes, so the next command comes four frames later.
+export const NO_WAIT_COMMAND_FRAMES = 4;
 
 /** One battle's command slots: `delay()` is how long until the next directly applied command may show. */
 export function createCommandPacer() {
   let last = -Infinity;
+  let slot = COMMAND_FRAMES;
   return {
     delay(time = now()) {
-      const remaining = COMMAND_FRAMES - stageFramesBetween(last, time);
+      const remaining = slot - stageFramesBetween(last, time);
       return remaining <= 1e-6 ? 0 : remaining * 1000 / stageFpsAt(time);
     },
-    mark(time = now()) { last = time; },
+    /** A command was applied now and holds the queue for `frames` stage frames. */
+    mark(time = now(), frames = COMMAND_FRAMES) {
+      last = time;
+      slot = frames;
+    },
   };
 }
 

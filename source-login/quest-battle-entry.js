@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -2943,7 +2943,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const held = fieldTail ? fieldTail.then(() => runField(entry)) : runField(entry);
     if (!held) return;
     const tail = fieldTail = Promise.resolve(held).catch(() => {}).then(() => { if (fieldTail === tail) fieldTail = null; });
-  }, commandPacer);
+  }, commandPacer, ({ trap }) => (trap ? NO_WAIT_COMMAND_FRAMES : undefined)); // StandChara trap effects are no-wait
   const reachStage = (turn, stage, { field = true } = {}) => {
     phaseHp.reach(turn, stage);
     buffs.reach(turn, stage);
