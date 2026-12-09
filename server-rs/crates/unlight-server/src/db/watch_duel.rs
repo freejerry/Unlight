@@ -71,24 +71,51 @@ impl WatchDuel {
     }
 
     async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
+        cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &self.commands_r(), COMMAND_CACHE_TIME, None).await
+    }
+
+    /// `@act_command` as the Ruby value CACHE.set marshals.
+    fn commands_r(&self) -> RVal {
         // Ruby stores the Array of `{:func=>.., :args=>..}` Hashes with Marshal.
         // `DUEL_NAME_PL` / `DUEL_NAME_FOE` (duel_message args) are one String
         // object each, which Marshal writes once and then links.
+        // Strings tagged by the duel controller keep the encoding Ruby's had
+        // (binary once sent, US-ASCII from a `join`), the rest are UTF-8.
         fn conv(v: &Value) -> RVal {
+            use crate::db::rmarshal::Enc;
+            let tagged = |o: &serde_json::Map<String, Value>| -> Option<RVal> {
+                let (k, t) = o.iter().next().filter(|_| o.len() == 1)?;
+                let enc = match k.as_str() {
+                    crate::duel_ctrl::ENC_BINARY => Enc::Binary,
+                    crate::duel_ctrl::ENC_ASCII => Enc::Ascii,
+                    _ => return None,
+                };
+                Some(RVal::Str(unlight_protocol::rawstr::decode(t.as_str()?.as_bytes()).into_owned(), enc))
+            };
             match v {
+                Value::Object(o) if tagged(o).is_some() => tagged(o).unwrap(),
                 Value::String(t) if t == crate::duel_ctrl::DUEL_NAME_PL => RVal::Shared(1, Box::new(cache::json_to_r(v))),
                 Value::String(t) if t == crate::duel_ctrl::DUEL_NAME_FOE => RVal::Shared(2, Box::new(cache::json_to_r(v))),
                 Value::Array(a) => RVal::Array(a.iter().map(conv).collect()),
                 v => cache::json_to_r(v),
             }
         }
-        let v = RVal::Array(
+        // The handler's name comes from `caller` (US-ASCII); the finish and
+        // abort names are String literals (UTF-8).
+        fn func_r(v: &Value) -> RVal {
+            match v.as_str() {
+                Some(f) if f != DUEL_FINISH_FUNC_STR && f != DUEL_ABORT_FUNC_STR => {
+                    RVal::Str(f.as_bytes().to_vec(), crate::db::rmarshal::Enc::Ascii)
+                }
+                _ => cache::json_to_r(v),
+            }
+        }
+        RVal::Array(
             self.act_command
                 .iter()
-                .map(|c| RVal::Hash(vec![(RVal::sym("func"), conv(&c["func"])), (RVal::sym("args"), conv(&c["args"]))]))
+                .map(|c| RVal::Hash(vec![(RVal::sym("func"), func_r(&c["func"])), (RVal::sym("args"), conv(&c["args"]))]))
                 .collect(),
-        );
-        cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &v, COMMAND_CACHE_TIME, None).await
+        )
     }
 
     /// `set_cache_act_command(args, method)`.
@@ -117,5 +144,29 @@ impl WatchDuel {
     /// `all_clear_add_command`.
     pub async fn all_clear_add_command(&self, pool: &SqlitePool) -> anyhow::Result<()> {
         cache::set(pool, &format!("watch_duel_command:{}", self.key), &Value::Null, 1).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sent String is binary, a `join` never sent is US-ASCII, the handler
+    /// name from `caller` is US-ASCII and the finish literal UTF-8 (bytes
+    /// from Ruby 2.7 `Marshal.dump`).
+    #[test]
+    fn the_command_list_keeps_ruby_s_string_encodings() {
+        let mut w = WatchDuel { key: "k".into(), act_command: Vec::new() };
+        let args = json!([{ crate::duel_ctrl::ENC_BINARY: "1,2" }, { crate::duel_ctrl::ENC_ASCII: "0,0" }, 3, "\u{3042}"]);
+        w.make_set_act_command("duel_refill_card_phase_handler", args);
+        w.make_set_act_command(DUEL_FINISH_FUNC_STR, json!(["x"]));
+        let ruby: &[u8] = &[
+            4, 8, 91, 7, 123, 7, 58, 9, 102, 117, 110, 99, 73, 34, 35, 100, 117, 101, 108, 95, 114, 101, 102, 105, 108, 108, 95,
+            99, 97, 114, 100, 95, 112, 104, 97, 115, 101, 95, 104, 97, 110, 100, 108, 101, 114, 6, 58, 6, 69, 70, 58, 9, 97, 114,
+            103, 115, 91, 9, 34, 8, 49, 44, 50, 73, 34, 8, 48, 44, 48, 6, 59, 6, 70, 105, 8, 73, 34, 8, 227, 129, 130, 6, 59, 6,
+            84, 123, 7, 59, 0, 73, 34, 24, 100, 117, 101, 108, 95, 102, 105, 110, 105, 115, 104, 95, 104, 97, 110, 100, 108, 101,
+            114, 6, 59, 6, 84, 59, 7, 91, 6, 73, 34, 6, 120, 6, 59, 6, 84,
+        ];
+        assert_eq!(crate::db::rmarshal::dump(&w.commands_r()), ruby);
     }
 }

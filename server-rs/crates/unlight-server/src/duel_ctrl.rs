@@ -234,15 +234,42 @@ fn js(v: impl Into<String>) -> J {
     J::String(v.into())
 }
 
-/// A Ruby value as cached for Watch.
+/// Tags of a recorded String's encoding (see db::watch_duel): Ruby's send
+/// code runs `force_encoding("ASCII-8BIT")` in place on every String it sends,
+/// so a String recorded after it was also sent is binary; `Array#join` of
+/// Integers that is never sent stays US-ASCII.
+pub const ENC_BINARY: &str = "\u{0}b";
+pub const ENC_ASCII: &str = "\u{0}a";
+
+/// A String the handler also sent (ASCII-8BIT).
+fn jbin(v: impl Into<String>) -> J {
+    serde_json::json!({ ENC_BINARY: v.into() })
+}
+
+/// A US-ASCII String (`Array#join`, never sent).
+fn jasc(v: impl Into<String>) -> J {
+    serde_json::json!({ ENC_ASCII: v.into() })
+}
+
+/// A Ruby value as cached for Watch, one the handler also sent: its Strings
+/// are binary.
 fn jv(w: &World, v: &V) -> J {
+    match v {
+        V::S(x) => jbin(x.clone()),
+        V::A(a) => J::Array(a.iter().map(|x| jv(w, x)).collect()),
+        v => jv_unsent(w, v),
+    }
+}
+
+/// A Ruby value as cached for Watch that was never sent.
+fn jv_unsent(w: &World, v: &V) -> J {
     match v {
         V::Nil => J::Null,
         V::B(x) => jb(*x),
         V::I(x) => ji(*x),
         V::F(x) => J::from(*x),
         V::S(x) => js(x.clone()),
-        V::A(a) => J::Array(a.iter().map(|x| jv(w, x)).collect()),
+        V::A(a) => J::Array(a.iter().map(|x| jv_unsent(w, x)).collect()),
         V::Card(c) => serde_json::json!({ "ActionCard": w.cards[*c].id }),
         V::Obj(o) => js(format!("{o:?}")),
     }
@@ -297,7 +324,7 @@ fn watch_name(w: &World, k: usize) -> J {
 
 /// `[f_on[0], f_on[1], foe_point_check]`.
 fn jpoint(p: &(String, i64), pc: Num) -> J {
-    J::Array(vec![js(p.0.clone()), ji(p.1), jn(pc)])
+    J::Array(vec![jbin(p.0.clone()), ji(p.1), jn(pc)])
 }
 
 fn jvals(vals: &[Value]) -> J {
@@ -307,7 +334,7 @@ fn jvals(vals: &[Value]) -> J {
                 Value::Boolean(b) => jb(*b),
                 Value::Int(x) => ji(*x as i64),
                 Value::Char(x) => ji(*x as i64),
-                Value::String(b) => js(String::from_utf8_lossy(b).into_owned()),
+                Value::String(b) => jbin(unlight_protocol::rawstr::encode(b)),
                 Value::Nil => J::Null,
             })
             .collect(),
@@ -909,8 +936,9 @@ fn chara_change_finish(w: &mut World, dead: bool) {
     c.send("sc_entrant_chara_change_action", vec![b(false), i(fno), i(fid), s(fwb.clone())]);
     c.message(DUEL_MSGDLG_CHANGE_CHARA, &[]);
     c.send(if dead { "sc_duel_dead_chara_change_phase_finish" } else { "sc_duel_chara_change_phase_finish" }, vec![]);
-    let pl_cc = J::Array(vec![ji(cur_no(w, no)), ji(cur_id(w, no)), js(wb_str(w, no))]);
-    let foe_cc = J::Array(vec![ji(fno), ji(fid), js(fwb)]);
+    // The foe's String was sent; the player's `join` was not.
+    let pl_cc = J::Array(vec![ji(cur_no(w, no)), ji(cur_id(w, no)), jasc(wb_str(w, no))]);
+    let foe_cc = J::Array(vec![ji(fno), ji(fid), jbin(fwb)]);
     if dead {
         rec(w, "duel_dead_chara_change_phase_finish_handler", vec![pl_cc, foe_cc]);
     } else {
@@ -1067,7 +1095,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 ctrl(w).send(name, vec![s(a), i(d), i(size)]);
                 let zeros = vec!["0"; pc.len()].join(",");
                 let f = if h == H::Refill { "duel_refill_card_phase_handler" } else { "duel_refill_event_card_phase_handler" };
-                rec(w, f, vec![js(zeros), ji(0), ji(size)]);
+                rec(w, f, vec![jasc(zeros), ji(0), ji(size)]);
             }
         }
         H::MoveStart => {
@@ -1115,7 +1143,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let pt = array2str(w, &w.ents[no].table.clone());
             let ft = array2str(w, &w.ents[foe].table.clone());
             ctrl(w).send("sc_duel_dead_chara_change_phase_start", vec![b(p), b(f), s(pt.clone()), s(ft.clone())]);
-            rec(w, "duel_dead_chara_change_phase_start_handler", vec![jb(p), jb(f), js(pt), js(ft)]);
+            rec(w, "duel_dead_chara_change_phase_start_handler", vec![jb(p), jb(f), jbin(pt), jbin(ft)]);
         }
         H::DeadCharaChangeFinish => chara_change_finish(w, true),
         H::AttackStart | H::DeffenceStart => {
@@ -1161,7 +1189,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             } else {
                 J::Null
             };
-            rec(w, "duel_battle_result_phase_handler", vec![aud, J::Array(vec![jb(initi), js(a), js(c_)])]);
+            rec(w, "duel_battle_result_phase_handler", vec![aud, J::Array(vec![jb(initi), jbin(a), jbin(c_)])]);
         }
         H::FinishTurn => {
             let d = w.ents[no].direction;
@@ -1212,7 +1240,8 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let wb = to_s(w, at(&ret, 2));
             ctrl(w).send("sc_entrant_chara_change_action", vec![b(true), val(at(&ret, 0)), val(at(&ret, 1)), s(wb.clone())]);
             let (r0, r1) = (jv(w, at(&ret, 0)), jv(w, at(&ret, 1)));
-            rec(w, "pl_entrant_chara_change_action_handler", vec![r0, r1, js(wb)]);
+            // The recorded `ret[2].join(",")` is another String than the one sent.
+            rec(w, "pl_entrant_chara_change_action_handler", vec![r0, r1, jasc(wb)]);
         }
         H::FoeCharaChange => {}
         H::FoeInitDone | H::PlInitDone | H::FoeAttackDone | H::FoeDeffenceDone | H::PlAttackDone | H::PlDeffenceDone => {
@@ -1314,7 +1343,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let p = on_cards(w, no);
             ctrl(w).send("sc_entrant_point_update_event", vec![b(true), s(p.0.clone()), i(p.1), val(&ret)]);
             let r = jv(w, &ret);
-            rec(w, "plEntrant_point_update_event_handler", vec![js(p.0), ji(p.1), r]);
+            rec(w, "plEntrant_point_update_event_handler", vec![jbin(p.0), ji(p.1), r]);
         }
         H::PointRewrite(pl) => {
             ctrl(w).send("sc_entrant_point_rewrite_event", vec![b(pl), val(&ret)]);
@@ -1343,7 +1372,9 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 (_, true) => "plEntrant_special_event_card_dealed_event_handler",
                 (_, false) => "foeEntrant_special_event_card_dealed_event_handler",
             };
-            rec(w, f, vec![js(a), ji(d), ji(size)]);
+            // `foeEntrant_special_dealed` records another `""` literal than the one sent.
+            let a = if matches!(h, H::SpecialDealed(false)) { js(a) } else { jbin(a) };
+            rec(w, f, vec![a, ji(d), ji(size)]);
         }
         H::UpdateCardValue(pl) => {
             ctrl(w).send(
@@ -1357,13 +1388,13 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let a = to_s(w, at(&ret, 0));
             let c_ = to_s(w, at(&ret, 1));
             ctrl(w).send("sc_duel_battle_result_phase", vec![b(pl), s(a.clone()), s(c_.clone())]);
-            rec(w, if pl { "plEntrant_dice_roll_event_handler" } else { "foeEntrant_dice_roll_event_handler" }, vec![js(a), js(c_)]);
+            rec(w, if pl { "plEntrant_dice_roll_event_handler" } else { "foeEntrant_dice_roll_event_handler" }, vec![jbin(a), jbin(c_)]);
         }
         H::PlUpdateWeapon => {
             let a = to_s(w, at(&ret, 0));
             let c_ = to_s(w, at(&ret, 1));
             ctrl(w).send("sc_entrant_update_weapon_event", vec![b(true), s(a.clone()), s(c_.clone())]);
-            rec(w, "plEntrant_update_weapon_event_handler", vec![js(a), js(c_)]);
+            rec(w, "plEntrant_update_weapon_event_handler", vec![jbin(a), jbin(c_)]);
         }
         H::PlCardsMax => {
             ctrl(w).send("sc_entrant_cards_max_update_event", vec![b(true), val(&ret)]);
@@ -1388,7 +1419,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                     (vec![name.clone()], vec![ji(id), js(name)])
                 }
                 DUEL_MSGDLG_AVOID_DAMAGE | DUEL_MSGDLG_CONSTRAINT => {
-                    (vec![to_s(w, at(&ret, 1)), name.clone()], vec![ji(id), jv(w, at(&ret, 1)), js(name)])
+                    (vec![to_s(w, at(&ret, 1)), name.clone()], vec![ji(id), jv_unsent(w, at(&ret, 1)), js(name)])
                 }
                 _ => (vec![], vec![ji(id)]),
             };
@@ -1450,7 +1481,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 let a = array2str(w, &cs);
                 let d = array2int_dir(w, &cs);
                 ctrl(w).send("sc_actioncard_chance_event", vec![b(true), s(a.clone()), i(d), i(size)]);
-                rec(w, "action_card_chance_event_handler", vec![jb(true), js(a), ji(d), ji(size)]);
+                rec(w, "action_card_chance_event_handler", vec![jb(true), jbin(a), ji(d), ji(size)]);
             } else {
                 ctrl(w).send("sc_actioncard_chance_event", vec![b(false), s(""), i(0), i(size)]);
                 rec(w, "action_card_chance_event_handler", vec![jb(false), js(""), ji(0), ji(size)]);
