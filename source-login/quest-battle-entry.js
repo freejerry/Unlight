@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -1192,17 +1192,9 @@ function applyDrawBadge(badges, { player, index, cardId, passiveNo, enabled }) {
 }
 
 function drawBadgeFrame(signal) {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise(resolve => {
-    // Let this command reach a painted frame before applying another queued badge change.
-    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
-    function finish() {
-      cancelAnimationFrame(frame);
-      signal.removeEventListener('abort', finish);
-      resolve();
-    }
-    signal.addEventListener('abort', finish, { once: true });
-  });
+  // PassiveSkillScene's on/off handlers change the label straight from their own queued command: the next command
+  // comes one command slot (two stage frames) later.
+  return waitStageFrames(COMMAND_FRAMES, signal);
 }
 
 function assetAt(parent, part, x, y, flip = false) {
