@@ -240,3 +240,43 @@ What the traces show for **KA and fav lost (db ok)**:
   - N54-3 Match **PARTIAL**, unchanged: d=8 18/40 with the 4; one failing trial timed, showing a 19.3 ms Y-before-X-write ordering residual.
   - N52-1 remainder **PARTIAL**: its main loss signature is reproduced by Ruby at d=0 (harness regime). Still open: "fav lost only" (ordering) and the 1/60 DB miss.
   - No regression in the own-read logout case.
+
+## 054b094 recheck (net; stopped part-way at the coordinator's request)
+
+Build: `git archive 054b094`, unlight-server sha256 00bd16c05410c587…, run on the r57b/h2 harness (Rust 23512/23522, Ruby 23511/23521, memcached 11270/11269). The change is `tokio::task::unconstrained` around the reads and peeks inside one `Read()`. The user then changed the acceptance standard to game-logic equivalence; the timing suites were stopped and everything was shut down. **All items in this section are timing/EM-race items ("extreme", not logic) under the new standard.**
+
+| Item | Result on 054b094 |
+|---|---|
+| N54-3 Match | **FIXED in these runs.** wpush: d=3 10/10, d=5 10/10 (one extra `16`), d=8 **60/60** `6 9 4 EOF`. wprobe d=8: 20/20 with the 4. Ruby: d=8 10/10, d=60 10/10 (one extra `16`), wprobe 10/10. |
+| N56-1 | Still fixed. Rust fin post d=3/8 and pre d=3/8: 15/15 each. Ruby d=60 post/pre 10/10, d=8 pre 5/5. Logout controls: Rust 10/10 + 10/10 `6 9 4 EOF`. |
+| N52-1 remainder (n526f backlog frz) | Unchanged. Rust d=1, 3 × 60 trials:<br>• run 1: 45 ok, 7 fav-only lost, 7 KA+fav lost, 1 DB missing (KA ok, fav lost)<br>• run 2: 47 ok, 2 fav-only lost, 11 KA+fav lost<br>• run 3: 42 ok, 8 fav-only lost, 10 KA+fav lost<br>Totals: **17 "fav only lost", 1 "DB write missing", 28 "KA+fav lost"** of 180. Ruby d=20: 45/45 ok (the run was stopped in its first 60-trial set). |
+| Same-turn regression suites | Not run (stopped by the scope change). |
+
+- **Per-trial regime.** The `cpu_window_us` field (server CPU time between SIGCONT and the second SIGSTOP, from /proc/PID/task/*/schedstat) was recorded in `r57b/h2/out054/n526f_rs*.txt`, but was not analysed before the stop.
+- **No new timing files.** None were made for 054b094 (timing-*-054b094.txt does not exist).
+- **What the earlier analysis says.** From the c28dd1d analysis in this report:
+  - "KA+fav lost" matches Ruby when the server gets no CPU in the probe window (Ruby d=0: 10/10).
+  - "fav only lost" is an ordering race.
+  - "DB missing" is an unexplained Rust-only drop at the freeze boundary.
+  - All three come only from the probe's SIGSTOP/SIGCONT fault injection. None is a game-logic difference.
+
+## 5bda131 recheck (operator scripts)
+
+Build: `git archive 5bda131`, unlight-admin sha256 ab673b582f1f1223…. The srand harness `r57b/h/fh5` was rebuilt against 5bda131 and prints the same two load lines. Rust stdout is now compared **raw** (the Ruby banner filter is off).
+
+Sweep: **108 cases** rerun (`r57b/h/x/sweep5.sh`, results in `r57b/h/sweep5.txt`). That is every round-57 case except S1's el1_s_bad/s_bad2 (skipped as instructed) and the unpinned update_const_keys case.
+- 103 identical on stdout, exit code, DB, memcached and files.
+- 4 update_const_keys cases show "db DIFF" only because neither side has a DB; their output files are identical.
+- 1 has a residual difference (S3, below).
+- **No regressions.**
+
+| Item | Class (new standard) | 5bda131 |
+|---|---|---|
+| S3 bp_ranking_reward own-card reward (TG_OWN_CARD) | **logic** (operator reward distribution) | **FIXED** for stdout, exit code (1, same NoMethodError text) and DB: only the first avatar gets its rewards and the own card, as in Ruby. **Residual (low, cache-only):** Rust leaves `unlight:Unlight::Achievement:1` and `Achievement:285` in memcached and Ruby does not. Rust looks these achievements up (and caches them) before reaching the point where Ruby raises. The cached values equal the DB rows (bpe14). |
+| S2 ranking_event_reward model cache | logic-adjacent (shared cache contents) | **FIXED**: memcached identical in all 7 rer cases (the AvatarItem, AvatarPart and WeaponCard keys and values match). |
+| S5 non-canonical weapon id cache key | edge (operator typo) | **FIXED**: bpe5 (`5005.0`) and bpe6 (` 5005 `) are identical, memcached included. No dump details are needed. For reference, the dump is memcached's text protocol: `lru_crawler metadump all`, then `get <key>` for each key (`r57b/h/x/mcdump.py`). |
+| S6 load-time stdout lines | cosmetic | **FIXED**: raw stdout identical in all cases that load the models. |
+| S1 unparsable stored datetime | **extreme** (hand-edited/corrupt data) | not rerun (skipped as instructed) |
+| S4 backup_db `''` in integer columns | **extreme** (data imported with empty cells; backup file format) | not targeted, but rerun in the sweep: bk_empty/bk_files are now identical (all 19 CSVs) |
+
+Teardown: all servers, harness memcached instances (11269/11270) and build `target/` dirs are stopped or removed. The r57a processes belong to another agent and were not touched.
