@@ -219,19 +219,3 @@ export function resetStageClock() {
 export function stageMsBetween(start, end, fps = BATTLE_FPS) {
   return stageFramesBetween(start, end) * 1000 / fps;
 }
-
-// A thread queued after another in a SerialExecutor starts two stage frames after that one ends: the finished
-// thread finalizes on the next frame, its parent resumes there and the new child first runs a frame later.
-export const STEP_FRAMES = 2;
-
-/** A SleepThread between two other threads of a view sequence: the steps around it plus its own time. */
-export async function sequenceSleep(ms, signal) {
-  await waitStageFrames(STEP_FRAMES, signal);
-  if (signal?.aborted) return;
-  await new Promise(resolve => {
-    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener('abort', done, { once: true });
-  });
-  if (!signal?.aborted) await waitStageFrames(STEP_FRAMES, signal);
-}

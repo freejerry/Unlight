@@ -31,14 +31,3 @@ Flash 的對戰畫面一次只處理一筆伺服器命令。`Server.commandPush`
 
 交換中途到達的狀態（帶 `exchangeKey`）由交換自己的佇列放出，不擋其他畫面的命令。佇列等一筆命令最多 8 秒，以免某個畫面沒放出命令時整條卡住。
 
-
-## view sequence 內的 Thread 步數
-
-同一筆命令排進 view sequence 的多個 Thread 依序執行時，前一個結束後還要經過 finalize 與父 Thread 接續，下一個才開始。依 libspark 的步數規則（新啟動的子 Thread 下一格才執行、finalize 多一格、父 Thread 在子 Thread finalize 那格接續），`SerialExecutor` 內相鄰兩個 Thread 之間是 2 格，每多包一層 `ParallelExecutor`／`SerialExecutor`，開始與結束各再多 1 格。新版依此在下列演出補上空檔（`stage-clock.js` 的 `STEP_FRAMES`、`sequenceSleep`）：
-
-| 演出 | Flash 結構 | 新版空檔 |
-| --- | --- | --- |
-| 扣血、回血、HP 改變（`HP.as`） | 紀錄行 `ClousureThread` → `HPGauge` 0.1 秒 tween → `HPPoint` `ClousureThread` →（扣血與改變另有）`SleepThread(1000)` | 紀錄行到血條、血條到數字、數字到停頓、停頓到下一段各 2 格 |
-| 擲骰（`DuelTable.battlePlayerResultHandler`） | `pExec(DiceManager pExec(淡入, 各顆骰子))` → `SleepThread(500)` → `pExec2(隱藏、結果)` | 命令後 4 格開始滾，滾完 4 格才開始停頓，停頓後 4 格才淡出與顯示結果 |
-| 收桌（`DuelTable.sweepAll*`） | 兩段 `getWipeAllTableCardsThread`（Parallel → Serial → Parallel → tween） | 玩家側最後一張完成後，對手側 10 格才飛出；玩家側無牌時 2 格 |
-| 移動箭頭（`MoveArrow.updateHandler`） | 揭牌 `pExec` → 己方箭頭 `addNoWaitViewSequence` → 對手箭頭 `addNoWaitViewSequence` → `SleepThread(800)` →（異號）抵銷 tween → `SleepThread(800)` → 收起 tween → 收桌 | 揭牌後己方箭頭 3 格、對手 5 格才開始淡入，停頓從第 6 格算起；抵銷、第二段停頓、收起之間各 2 格；收起後 6 格（沒有箭頭時揭牌後 7 格）己方收桌的牌才飛出 |

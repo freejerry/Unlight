@@ -106,7 +106,6 @@ const build = Function(`{ battle, events, startShift, placement, signal, bonusTa
     moveStands = (_standees, distance) => startShift(distance),
     revealMoveCards = () => events.push('reveal'), showMoveArrows = () => events.push('arrows'),
     sweepQuestTableCards = () => events.push('sweep'), animate = () => {}, wait = () => {},
-    waitStageFrames = () => {}, STEP_FRAMES = 2, MOVE_SWEEP_WIND_FRAMES = 4,
     closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false,
     reachStage = (_turn, stage) => { if (logStage) events.push('stage:' + stage); },
     releaseMoveLines = () => events.push('lines');

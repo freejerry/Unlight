@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, sequenceSleep, STEP_FRAMES, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -970,11 +970,7 @@ function renderHealth(layerNode, assets, encounter, definitions, signal, onChang
         line.style.transform = next;
       }
       changes.push((async () => {
-        // HP.as queues the log line, HPGauge's 0.1 s tween and HPPoint's ClousureThread one after another in the
-        // view sequence: each next thread starts two stage frames after the previous one ends.
-        if (!reduced()) await waitStageFrames(STEP_FRAMES, signal);
-        if (line && !signal.aborted) await animate(line, [{ transform: previous }, { transform: next }], 100, signal);
-        if (!reduced() && !signal.aborted) await waitStageFrames(STEP_FRAMES, signal);
+        if (line) await animate(line, [{ transform: previous }, { transform: next }], 100, signal);
         if (signal.aborted || record.row !== row) return;
         record.hp = hp;
         healthValue.dataset.hp = String(hp);
@@ -2741,29 +2737,18 @@ function createGameBonusPlayback(parent, meter, {
   };
 }
 
-// getWipeAllTableCardsThread nests its tweens four threads deep: the gap between the two sides' wipes (10 frames,
-// quest-battle-move.js) is STEP_FRAMES plus four frames to unwind and four to start.
-const MOVE_SWEEP_WIND_FRAMES = 4;
-
 async function showMoveArrows(battle, assets, result, signal) {
   const from = assets?.arrows;
-  if (!from || reduced() || signal.aborted || !(result.playerPower || result.opponentPower)) return false;
+  if (!from || reduced() || signal.aborted || !(result.playerPower || result.opponentPower)) return;
   const { playerX, foeX, y, step, staggerMs, showMs, glowTailMs = 100, holdMs, hideMs, cancelTargetX } = assets.arrowLayout;
   const entranceMs = showMs + glowTailMs;
   const holdTime = Math.trunc(holdMs / SPEED); // Flash SleepThread passes this delay to Thread.sleep(uint).
   const graphics = layer(battle, 'quest-battle-move-arrows', 31, 'quest-battle-move-arrows');
   const pairs = [];
-  // MoveArrow.updateHandler queues each side's entrance as an addNoWaitViewSequence ClousureThread, then the
-  // SleepThread: each queued thread runs STEP_FRAMES after the previous one, and a tween started from a closure
-  // first plays a frame later. So the player's arrows start 3 frames after the opening thread, the foe's 2 later.
-  const frameMs = 1000 / stageFpsAt();
-  let queued = 0;
   try {
     for (const [power, x, dx] of [[result.playerPower, playerX, step], [-result.opponentPower, foeX, -step]]) {
       const source = power > 0 ? from.left : from.right;
       if (!source) continue;
-      queued += STEP_FRAMES;
-      const lead = (queued + 1) * frameMs;
       const side = [];
       for (let i = 0; i < Math.abs(power); i += 1) {
         const image = sprite(graphics, { ...source, x: x + i * dx + source.x, y: y + source.y });
@@ -2774,19 +2759,15 @@ async function showMoveArrows(battle, assets, result, signal) {
           { opacity: 0, filter: 'drop-shadow(0 0 1.8px red)' },
           { offset: showMs / entranceMs, opacity: 1, filter: 'drop-shadow(0 0 3px #ffff99)' },
           { opacity: 1, filter: 'drop-shadow(0 0 0 transparent)' },
-        ], entranceMs, signal, lead + i * staggerMs, 'linear');
+        ], entranceMs, signal, i * staggerMs, 'linear');
       }
       pairs.push(side);
     }
-    if (!graphics.childElementCount) return false;
+    if (!graphics.childElementCount) return;
     // The Flash entrance threads play while the first hold runs.
-    await waitStageFrames(queued + STEP_FRAMES, signal);
-    if (signal.aborted) return false;
     await wait(holdTime, signal);
-    if (signal.aborted) return false;
+    if (signal.aborted) return;
     if (result.playerPower * result.opponentPower < 0 && pairs.length === 2) {
-      await waitStageFrames(STEP_FRAMES, signal);
-      if (signal.aborted) return false;
       const pairsToCancel = Math.min(...pairs.map(side => side.length));
       const canceled = pairs.flatMap(side => side.slice(-pairsToCancel).reverse());
       await Promise.all(canceled.map(async (arrow, i) => {
@@ -2797,12 +2778,9 @@ async function showMoveArrows(battle, assets, result, signal) {
           hideMs, signal, i % pairsToCancel * staggerMs, 'linear');
         arrow.remove();
       }));
-      if (signal.aborted) return false;
-      await sequenceSleep(holdTime, signal);
-    } else {
-      await waitStageFrames(STEP_FRAMES, signal);
+      await wait(holdTime, signal);
     }
-    if (signal.aborted) return false;
+    if (signal.aborted) return;
     const remaining = Array.from(graphics.children);
     if (remaining.length) {
       await Promise.all(remaining.map(arrow => animate(arrow,
@@ -2810,7 +2788,6 @@ async function showMoveArrows(battle, assets, result, signal) {
     } else {
       await wait(hideMs, signal);
     }
-    return true;
   } finally {
     graphics.remove();
   }
@@ -3073,10 +3050,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     combatView?.view?.setHp(side, next);
     await updateHp({ [side]: next });
     // HP.as keeps phase damage in the view sequence with the same speed-scaled SleepThread.
-    if (kind === 'damage' && value > 0) {
-      if (reduced()) await wait(Math.trunc(1000 / SPEED), signal);
-      else await sequenceSleep(Math.trunc(1000 / SPEED), signal);
-    }
+    if (kind === 'damage' && value > 0) await wait(Math.trunc(1000 / SPEED), signal);
   }
   const phaseHp = createStagedEvents(event => {
     if (!phaseHpTail && event.kind === 'absolute' && shownHp(event.side) === event.value) return;
@@ -4301,11 +4275,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       featPlayback.play(latest.feats?.used, visibleTurn, null),
     ]);
     if (signal.aborted || !isCurrent()) return;
-    const arrowsShown = await showMoveArrows(battle, hud.movePresentation, result, signal);
-    if (signal.aborted || !isCurrent()) return;
-    // The player's wipe thread is the next view sequence after the arrows' hide tween (or FoeHand's opening
-    // Parallel when no arrow was queued): STEP_FRAMES plus the wipe's four nested starts, one more for the Parallel.
-    await waitStageFrames(STEP_FRAMES + MOVE_SWEEP_WIND_FRAMES + (arrowsShown ? 0 : 1), signal);
+    await showMoveArrows(battle, hud.movePresentation, result, signal);
     if (signal.aborted || !isCurrent()) return;
     battle.dataset.moveResult = 'sweeping';
     await sweepQuestTableCards(hands, result, { signal, isCurrent, animate, wait });

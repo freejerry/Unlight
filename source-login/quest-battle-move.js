@@ -161,9 +161,6 @@ export function animateInitialDeckCount(total, paint, signal) {
   return cancel;
 }
 
-const SWEEP_SIDE_GAP_FRAMES = 10;
-const SWEEP_EMPTY_SIDE_FRAMES = 2;
-
 export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, animate, wait, retained = false, audience = false }) {
   const live = () => !signal.aborted && isCurrent();
   const sides = [
@@ -171,14 +168,7 @@ export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, a
     [hands.opponentTable, reveal.opponentCards, reveal.opponentLocked, reveal.opponentBackCount ?? 0],
   ];
 
-  // DuelTable queues each side's getWipeAllTableCardsThread (Parallel → Serial → Parallel → tween) as its own view
-  // sequence. Counting libspark steps (a started child runs next frame, finalize costs a frame, a joined parent
-  // resumes in its child's finalize frame), the foe's tweens start 10 stage frames after the player's last tween
-  // completes, or 2 frames later than they would have started for an empty player table.
-  let gap = 0;
   for (const [table, cards, locked, backs] of sides) {
-    if (!live()) return;
-    if (gap) await waitStageFrames(gap, signal);
     if (!live()) return;
     const ids = new Set(cards.map(({ id }) => String(id)));
     const nodes = Array.from(table.children);
@@ -195,7 +185,6 @@ export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, a
       await throwQuestCard(card, index, { signal, live, animate, wait });
       if (live()) card.remove();
     }));
-    gap = spent.length ? SWEEP_SIDE_GAP_FRAMES : SWEEP_EMPTY_SIDE_FRAMES;
     if (live()) {
       table.dataset.count = String(table.children.length);
       if (retained) table.hidden = hidden;
