@@ -4045,11 +4045,15 @@ async function renderBattleHud(battle, sourceAvatar, {
       replaceStand(shift);
     }
     observeCurrentSkills();
+    // StandChara.plCharaCardChange starts the incoming player's 0.5 s fade-in as a second no-wait sequence alongside
+    // the fade-out, while the image is still off stage: the ShowThread then adds it at full opacity (a logging build
+    // of the original reports alpha 1 there). Only the foe's new stand fades in after its ShowThread.
     await Promise.all([
       activeFace.ready,
       changeView.settled(),
       passiveBadges?.setShown(true),
-      ...shifts.flatMap(({ entering }) => entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal))),
+      ...shifts.filter(({ side }) => side !== 'player').flatMap(({ entering }) =>
+        entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal))),
     ]);
     return !signal.aborted && isCurrent();
   }
