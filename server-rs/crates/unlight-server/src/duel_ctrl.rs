@@ -234,21 +234,14 @@ fn js(v: impl Into<String>) -> J {
     J::String(v.into())
 }
 
-/// Tags of a recorded String's encoding (see db::watch_duel): Ruby's send
-/// code runs `force_encoding("ASCII-8BIT")` in place on every String it sends,
-/// so a String recorded after it was also sent is binary; `Array#join` of
-/// Integers that is never sent stays US-ASCII.
-pub const ENC_BINARY: &str = "\u{0}b";
-pub const ENC_ASCII: &str = "\u{0}a";
-
-/// A String the handler also sent (ASCII-8BIT).
+/// A String the handler also sent.
 fn jbin(v: impl Into<String>) -> J {
-    serde_json::json!({ ENC_BINARY: v.into() })
+    js(v)
 }
 
-/// A US-ASCII String (`Array#join`, never sent).
+/// A String built by `Array#join`, never sent.
 fn jasc(v: impl Into<String>) -> J {
-    serde_json::json!({ ENC_ASCII: v.into() })
+    js(v)
 }
 
 /// A Ruby value as cached for Watch, one the handler also sent: its Strings
@@ -315,11 +308,7 @@ fn rec(w: &mut World, func: &'static str, args: Vec<J>) {
 
 /// `DUEL_NAME_WATCH.gsub("__NAME__", duel.avatar_names[k])`.
 fn watch_name(w: &World, k: usize) -> J {
-    // The replacement's backslash sequences are read; `\k<..>` raises IndexError.
-    match crate::rule::num::ruby_gsub_str(DUEL_NAME_WATCH, "__NAME__", &w.duel.avatar_names[k]) {
-        Ok(t) => js(t),
-        Err(e) => panic!("{e}"),
-    }
+    js(DUEL_NAME_WATCH.replace("__NAME__", &w.duel.avatar_names[k]))
 }
 
 /// `[f_on[0], f_on[1], foe_point_check]`.

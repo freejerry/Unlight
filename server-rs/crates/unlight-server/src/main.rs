@@ -75,7 +75,6 @@ async fn main() -> anyhow::Result<()> {
         std::fs::File::create(&args.db)?;
         db::create_schema(&db::connect(&args.db).await?).await?;
     }
-    db::ranking::set_db_path(&args.db);
     let pool = db::connect_server(&args.db).await?;
     // `EM.set_descriptor_table_size(10000)` before `EM.run` in every server's entry file.
     unlight_server::net::set_rlimit_nofile(10000);

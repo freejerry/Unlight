@@ -281,34 +281,9 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `PERCENT_CASH`: `"percent_cash_#{File.dirname(__FILE__).gsub!("/","_")}"`,
-/// the directory of the Ruby models with every `/` as `_`. Ruby has it from
-/// `$:` (the expanded path of `src`, physical as the working directory is):
-/// `UNLIGHT_RUBY_SRC_DIR` names it, otherwise it is the `src` beside the
-/// database's `data` directory (`app/server/data/game_dev2.db`), as when the
-/// servers run in place of the original ones.
+/// `PERCENT_CASH`: the cache key of the lot percentages.
 pub fn percent_cash_key() -> String {
-    let dir = match std::env::var("UNLIGHT_RUBY_SRC_DIR") {
-        Ok(d) if !d.is_empty() => std::fs::canonicalize(&d)
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or(d),
-        _ => DEFAULT_SRC_DIR.get().cloned().unwrap_or_else(|| "src".into()),
-    };
-    let m = format!("{}/model", dir.trim_end_matches('/'));
-    // `gsub!` gives nil when nothing was replaced.
-    if m.contains('/') { format!("percent_cash_{}", m.replace('/', "_")) } else { "percent_cash_".into() }
-}
-
-static DEFAULT_SRC_DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// The server's database path: the Ruby `src` directory is `../src` from its directory.
-pub fn set_db_path(db: &str) {
-    let data = std::path::Path::new(db).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
-    if let Ok(d) = std::fs::canonicalize(data) {
-        if let Some(server) = d.parent() {
-            let _ = DEFAULT_SRC_DIR.set(server.join("src").to_string_lossy().into_owned());
-        }
-    }
+    "percent_cash".into()
 }
 
 /// `{:rank, :point}` of `Avatar#get_rank`.

@@ -1244,7 +1244,7 @@ impl State {
                 if eq(&id, &J::from(DUEL_MSGDLG_AVOID_DAMAGE)) {
                     let k = if pl { v.no } else { v.foe };
                     let name = &duel()?.avatar_names[k];
-                    Self::message(out, &id, &[a(1)?, J::String(crate::rule::num::ruby_gsub_str(DUEL_NAME_WATCH, "__NAME__", name).map_err(|e| anyhow::anyhow!(e))?)])?;
+                    Self::message(out, &id, &[a(1)?, J::String(DUEL_NAME_WATCH.replace("__NAME__", name))])?;
                 } else {
                     Self::message(out, &id, &[])?;
                 }

@@ -32,34 +32,13 @@ fn yesterday() -> String {
     time::format((time::local_today() - Duration::days(1)).and_hms_opt(0, 0, 0).unwrap())
 }
 
-/// `<Model>.filter{<col> > st}.all`: the rows with their times. `.all`
-/// typecasts every row as it fetches, so one unparsable value raises
-/// before anything is printed or saved.
+/// `<Model>.filter{<col> > st}.all`: the rows with their times (a value that
+/// does not parse is an error).
 async fn extend_rows(pool: &SqlitePool, table: &str, col: &str) -> anyhow::Result<Vec<(i64, crate::rtime::RTime)>> {
     let st = yesterday();
     let rows: Vec<(i64, String)> =
         sqlx::query_as(&format!("SELECT id, {col} FROM {table} WHERE ({col} > ?)")).bind(&st).fetch_all(pool).await?;
-    rows.into_iter().map(|(id, at)| Ok((id, time::parse(&at).ok_or_else(|| time_parse_error(&at))?))).collect()
-}
-
-/// The `Sequel::InvalidValue` of the sqlite adapter's `Time.parse` of a stored
-/// datetime: no date or time field found, or fields `Time` refuses.
-fn time_parse_error(s: &str) -> anyhow::Error {
-    let none = crate::date_parse::date_parse(s).is_ok_and(|d| {
-        d.year.is_none()
-            && d.yday.is_none()
-            && d.mon.is_none()
-            && d.mday.is_none()
-            && d.hour.is_none()
-            && d.min.is_none()
-            && d.sec.is_none()
-            && d.sec_fraction.is_none()
-    });
-    if none {
-        anyhow::anyhow!("no time information in {s:?}")
-    } else {
-        anyhow::anyhow!("argument out of range")
-    }
+    rows.into_iter().map(|(id, at)| Ok((id, time::parse(&at).ok_or_else(|| anyhow::anyhow!("invalid date ({at})"))?))).collect()
 }
 
 /// `row.<col> = row.<col> + 60*60*num; row.save_changes` for every row of `extend_rows`, in its order.
@@ -447,15 +426,10 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
         let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
         for (id,) in &ret {
             println!("id:{id}");
-            // `WeaponCard[val]` with the raw String: SQLite's INTEGER affinity
-            // matches any well-formed numeric text ("5005.0", "5e3", " 5005 ").
-            // `WeaponCard[val]` goes through the model cache under `WeaponCard:#{val}`.
-            let found = crate::db::model_cache::lookup_str(pool, &crate::db::model_cache::WEAPON_CARD, &val).await?;
-            if let Some(hit) = found.map(|r| r.i64("id")).transpose()? {
-                // `i.card_id = val` typecasts with Kernel#Integer. When that fails
-                // ("5005.0", "5e3") Sequel keeps the String (raise_on_typecast_failure
-                // is false) and the INTEGER column stores it as the number it matched.
-                let wid = ruby_integer(&val).unwrap_or(hit);
+            // `WeaponCard[val]`: the reward is given when the weapon exists.
+            let wid = ruby_integer(&val);
+            let found = crate::db::model_cache::lookup_opt(pool, &crate::db::model_cache::WEAPON_CARD, wid).await?;
+            if let (Some(wid), Some(_)) = (wid, found) {
                 avatar(pool, *id).await?.get_slot_card_found(Some(SCT_WEAPON), true, wid, true).await?;
             }
         }

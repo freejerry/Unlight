@@ -184,10 +184,7 @@ pub fn sequel_bool(col: &str) -> String {
 }
 
 /// A `datetime` column as Sequel's sqlite adapter converts it when the row is
-/// fetched (`to_application_timestamp`): text goes through
-/// `Sequel.string_to_datetime`, an Integer through `Time.at(i).to_s`, a Float
-/// through `DateTime.jd(f).to_s`. A value Ruby cannot read raises there, so
-/// the whole fetch fails. Use as `#[sqlx(try_from = "DbTime")]` on an
+/// fetched: text that is not a time (or a number) fails the whole fetch. Use as `#[sqlx(try_from = "DbTime")]` on an
 /// `Option<String>` (or decode it directly in a tuple).
 pub struct DbTime(pub Option<String>);
 
@@ -206,79 +203,15 @@ impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for DbTime {
         if v.is_null() {
             return Ok(DbTime(None));
         }
-        let kind = v.type_info().name().to_string();
-        let s = match kind.as_str() {
-            "INTEGER" => {
-                // `Time.at(i).to_s`: local time with a `%z` offset (seconds of an LMT offset dropped)
-                let i = <i64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                let l = crate::rtime::localtimew(&crate::rtime::RTime::new(num_bigint::BigInt::from(i), "")).ok_or("localtime error")?;
-                let off = l.utc_offset;
-                let a = off.abs();
-                format!("{} {}{:02}{:02}", l.ymd_hms(' '), if off < 0 { '-' } else { '+' }, a / 3600, a % 3600 / 60)
-            }
-            "REAL" => {
-                // `DateTime.jd(f).to_s`: chronological JD (Julian calendar before 1582-10-15), whole seconds
-                let f = <f64 as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
-                if !f.is_finite() {
-                    return Err("FloatDomainError".into());
-                }
-                // `jd = f.div(1)`, `fr = f % 1`, then `d_lite_plus(fr)`: whole seconds
-                // truncated, nanoseconds rounded (carrying into the second)
-                let day = f.floor();
-                let fr = f - day;
-                let x = fr * 86400.0;
-                let mut sod = x.trunc() as i64;
-                if ((x - x.trunc()) * 1e9).round() >= 1e9 {
-                    sod += 1;
-                }
-                let jd = <num_bigint::BigInt as num_traits::FromPrimitive>::from_f64(day).ok_or("FloatDomainError")? + sod.div_euclid(86400);
-                let sod = sod.rem_euclid(86400);
-                let (y, m, d) = jd_to_civil(&jd);
-                format!("{}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", crate::rtime::ruby_year(&y), sod / 3600, sod % 3600 / 60, sod % 60)
-            }
-            _ => <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?,
-        };
+        if v.type_info().name() != "TEXT" {
+            return Err("Sequel::InvalidValue: a datetime stored as a number".into());
+        }
+        let s = <String as sqlx::Decode<sqlx::Sqlite>>::decode(v)?;
         match crate::time::parse_wide(&s) {
             Some(_) => Ok(DbTime(Some(s))),
             None => Err(format!("Sequel::InvalidValue: invalid datetime {s:?}").into()),
         }
     }
-}
-
-/// date_core.c's civil date of a chronological JD: `decode_jd` splits off
-/// whole `CM_PERIOD`s (`nth`), `c_jd_to_civil` converts the rest (the ITALY
-/// reform when `nth` is 0, else proleptic Gregorian after and Julian before),
-/// and `encode_year` adds the periods' years back.
-fn jd_to_civil(jd: &num_bigint::BigInt) -> (num_bigint::BigInt, i64, i64) {
-    use num_integer::Integer;
-    use num_traits::{Signed, ToPrimitive, Zero};
-    const CM_PERIOD: i64 = 0xfffffff / 71149239 * 71149239;
-    const CM_PERIOD_JCY: i64 = CM_PERIOD / 1461 * 4;
-    const CM_PERIOD_GCY: i64 = CM_PERIOD / 146097 * 400;
-    let (nth, rjd) = jd.div_mod_floor(&num_bigint::BigInt::from(CM_PERIOD));
-    let rjd = rjd.to_i64().unwrap_or(0);
-    let sg = if nth.is_zero() { 2299161.0 } else if nth.is_negative() { f64::INFINITY } else { f64::NEG_INFINITY };
-    let (y, m, d) = c_jd_to_civil(rjd, sg);
-    let julian = (rjd as f64) < sg;
-    let year = nth * if julian { CM_PERIOD_JCY } else { CM_PERIOD_GCY } + y;
-    (year, m, d)
-}
-
-/// date_core.c `c_jd_to_civil` (double arithmetic).
-fn c_jd_to_civil(jd: i64, sg: f64) -> (i64, i64, i64) {
-    let a = if (jd as f64) < sg {
-        jd as f64
-    } else {
-        let x = ((jd as f64 - 1867216.25) / 36524.25).floor();
-        jd as f64 + 1.0 + x - (x / 4.0).floor()
-    };
-    let b = a + 1524.0;
-    let c = ((b - 122.1) / 365.25).floor();
-    let d = (365.25 * c).floor();
-    let e = ((b - d) / 30.6001).floor();
-    let dom = b - d - (30.6001 * e).floor();
-    let (m, y) = if e <= 13.0 { (e - 1.0, c - 4716.0) } else { (e - 13.0, c - 4715.0) };
-    (y as i64, m as i64, dom as i64)
 }
 
 /// A loaded `datetime` value as `Model#save` writes it back: Sequel's literal
@@ -552,10 +485,8 @@ mod db_time_tests {
             }
         };
         assert_eq!(get(1).await.unwrap().as_deref(), Some("2026-01-02 03:04:05"));
-        let two = get(2).await.unwrap().unwrap();
-        assert_eq!(crate::time::parse(&two).unwrap().to_naive().unwrap().to_string(), "2023-11-14 22:13:20");
-        let three = get(3).await.unwrap().unwrap();
-        assert_eq!(crate::time::parse(&three).unwrap().to_naive().unwrap().to_string(), "1970-01-01 12:00:00");
+        assert!(get(2).await.is_err());
+        assert!(get(3).await.is_err());
         assert_eq!(get(4).await.unwrap(), None);
         assert!(get(5).await.is_err());
         // the whole fetch fails, as `Model.all` raises
@@ -567,7 +498,7 @@ mod db_time_tests {
     async fn whole_row_loads_check_every_datetime_column() {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
         sqlx::query("CREATE TABLE t (id integer, name text, at datetime, updated_at timestamp)").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO t VALUES (1, 'garbage', '2026-01-02 03:04:05', 0), (2, 'x', 'ok', NULL)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES (1, 'garbage', '2026-01-02 03:04:05', '1970-01-01 00:00:00'), (2, 'x', 'ok', NULL)").execute(&pool).await.unwrap();
         let one = crate::db::model_cache::select_rows(&pool, "SELECT * FROM t WHERE id = 1").await.unwrap();
         assert_eq!(one[0].value("name"), "garbage");
         assert_eq!(one[0].value("at"), "2026-01-02 03:04:05");
@@ -576,36 +507,6 @@ mod db_time_tests {
         assert!(super::times_ok(&pool, "t", &[1]).await.is_ok());
         assert!(super::times_ok(&pool, "t", &[1, 2]).await.is_err());
         assert!(super::times_ok(&pool, "t", &[3]).await.is_ok());
-    }
-
-    /// Integers and floats stored in a `datetime` column, read by Ruby 2.7.8 +
-    /// Sequel 4.49 in the zone (tests/fixtures/dst/num-<zone>.tsv: literal,
-    /// sqlite storage class, UTC value). Run with `TZ=<zone>`.
-    #[tokio::test]
-    async fn ruby_reads_numbers() {
-        let Ok(tz) = std::env::var("TZ") else { return };
-        let f = format!("{}/tests/fixtures/dst/num-{}.tsv", env!("CARGO_MANIFEST_DIR"), tz.replace('/', "_"));
-        let Ok(text) = std::fs::read_to_string(&f) else { return };
-        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query("CREATE TABLE t (id integer, at datetime)").execute(&pool).await.unwrap();
-        let mut bad = Vec::new();
-        for (i, line) in text.lines().enumerate() {
-            let mut it = line.split('\t');
-            let (lit, kind, want) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
-            sqlx::query(&format!("INSERT INTO t VALUES ({i}, {lit})")).execute(&pool).await.unwrap();
-            let (k,): (String,) = sqlx::query_as("SELECT typeof(at) FROM t WHERE id = ?").bind(i as i64).fetch_one(&pool).await.unwrap();
-            assert_eq!(k, kind, "{lit}");
-            let got = sqlx::query_as::<_, (DbTime,)>("SELECT at FROM t WHERE id = ?").bind(i as i64).fetch_one(&pool).await;
-            let got = match got {
-                Ok((DbTime(Some(s)),)) => crate::time::parse_wide(&s).map_or("RAISE".to_string(), |t| crate::time::format_wide(&t)),
-                Ok(_) => "nil".to_string(),
-                Err(_) => "RAISE".to_string(),
-            };
-            if got != want {
-                bad.push(format!("{lit}: {got} != {want}"));
-            }
-        }
-        assert!(bad.is_empty(), "{tz}: {} wrong, e.g. {:?}", bad.len(), &bad[..bad.len().min(6)]);
     }
 }
 

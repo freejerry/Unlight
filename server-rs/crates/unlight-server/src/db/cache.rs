@@ -403,9 +403,7 @@ fn key_text(k: &RVal) -> String {
 /// A UTC Time as text: Sequel's literal (`%Y-%m-%d %H:%M:%S.%6N`), with
 /// any digits past the microsecond kept.
 pub fn time_text(t: &crate::rtime::RTime) -> String {
-    let v = crate::rtime::gmtimew(&t.secs, &t.frac);
-    let frac = if t.frac.len() > 6 { t.frac.clone() } else { format!("{:0<6}", t.frac) };
-    format!("{}.{frac}", v.ymd_hms(' '))
+    crate::time::format(t.0)
 }
 
 /// Dalli 2.0's guard_max_value (value_max_bytes, 1 MB): a serialized value

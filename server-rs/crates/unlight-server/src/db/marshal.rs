@@ -191,14 +191,14 @@ impl W {
     /// nanoseconds, and `zone`. The Time is remembered after its ivars.
     fn time(&mut self, t: &crate::rtime::RTime) {
         use num_bigint::BigInt;
-        use num_integer::Integer;
         use num_traits::{One, Zero};
-        let v = crate::rtime::gmtimew(&t.secs, &t.frac);
+        use chrono::Datelike;
+        let year = BigInt::from(t.0.year());
         let max_year = BigInt::from(1900 + 0xffff);
-        let ext = if v.year > max_year {
-            Some(&v.year - &max_year)
-        } else if v.year < BigInt::from(1900) {
-            Some(BigInt::from(1900) - &v.year)
+        let ext = if year > max_year {
+            Some(&year - &max_year)
+        } else if year < BigInt::from(1900) {
+            Some(BigInt::from(1900) - &year)
         } else {
             None
         };
@@ -214,16 +214,8 @@ impl W {
         // nano = subsec * 10**9: whole nanoseconds below the microsecond
         // (`nsec`) plus the exact rest.
         let nsec = t.nsec() % 1000;
-        let (mut num, mut den) = (BigInt::zero(), BigInt::one());
-        if t.frac.len() > 9 {
-            let extra = &t.frac[9..];
-            let n: BigInt = extra.parse().unwrap_or_default();
-            let d = BigInt::from(10).pow(extra.len() as u32);
-            let g = n.gcd(&d);
-            num = n / &g;
-            den = d / g;
-        }
-        let nano_num = BigInt::from(nsec) * &den + num;
+        let den = BigInt::one();
+        let nano_num = BigInt::from(nsec);
         let mut ivars = 1;
         if !nano_num.is_zero() {
             ivars += 2;
@@ -463,7 +455,7 @@ mod tests {
         row.push(("found".into(), MVal::Bool(false)));
         row.push(("defeat".into(), MVal::Bool(false)));
         row.extend(ints(&[("reward_state", 0), ("btl_count", 0)]));
-        let t = || MVal::Time(crate::rtime::RTime::new(0.into(), ""));
+        let t = || MVal::Time(crate::rtime::RTime::from_secs(0, 0).unwrap());
         row.push(("created_at".into(), t()));
         row.push(("updated_at".into(), t()));
         assert_eq!(model_array_size("Unlight::ProfoundInventory", &[row]), 311);

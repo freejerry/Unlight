@@ -1698,7 +1698,7 @@ impl Achievements {
                     let Some(last_end) = last.end_at.as_deref().and_then(time::parse) else {
                         anyhow::bail!("week_record_check: finished record without end_at");
                     };
-                    let check_end_at = crate::rtime::next_day_utc_italy(&last_end)
+                    let check_end_at = crate::rtime::next_day_utc(&last_end)
                         .ok_or_else(|| anyhow::anyhow!("invalid date"))?
                         + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME + 1);
                     if check_end_at > next_end_at {
