@@ -102,36 +102,14 @@ pub fn install_term_trap() {
     }
 }
 
-/// Wait for SIGINT, USR1, USR2 or ALRM and stop the servers the way the original does.
+/// Wait for SIGINT and stop the servers.
 pub fn spawn_signal_watch() {
     tokio::spawn(async {
-        #[cfg(unix)]
-        {
-            use tokio::signal::unix::{signal, SignalKind};
-            // Ruby raises SignalException for USR1, USR2 and ALRM (no trap set): like INT's
-            // Interrupt it leaves `EM.run`, whose teardown unbinds every connection.
-            let (Ok(mut usr1), Ok(mut usr2), Ok(mut alrm)) =
-                (signal(SignalKind::user_defined1()), signal(SignalKind::user_defined2()), signal(SignalKind::alarm()))
-            else {
-                return;
-            };
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => request_stop(Stop::Interrupt),
-                _ = usr1.recv() => request_stop(Stop::Interrupt),
-                _ = usr2.recv() => request_stop(Stop::Interrupt),
-                _ = alrm.recv() => request_stop(Stop::Interrupt),
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = tokio::signal::ctrl_c().await;
-            request_stop(Stop::Interrupt);
-        }
+        let _ = tokio::signal::ctrl_c().await;
+        request_stop(Stop::Interrupt);
     });
 }
 
-/// An exception outside every `rescue` in a reactor callback: it leaves
-/// `EM.run`, and the uncaught exception ends the server process.
 /// Set while a handler runs a long synchronous loop: EventMachine's single
 /// reactor thread then serves no other connection of the process.
 static STALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -177,29 +155,12 @@ fn trace_command(service: &str, cmd: u16, len: usize) {
     }
 }
 
-/// Set once an exception left `EM.run`: no callback runs any more, the teardown
-/// (`~EventMachine_t` deleting each descriptor) unbinds every connection without
-/// writing anything queued, then the uncaught exception ends the process.
-static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The process is stopping (a trapped signal): the trap, then the
-/// reactor's teardown, run with no timer callback in between.
+/// The process is stopping: no timer fires and no connection is accepted any more.
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
-pub fn crashed() -> bool {
-    CRASHED.load(Ordering::SeqCst)
-}
-
-/// Wakes connections that wait after their unbind (lingering duels).
-static CRASH_NOTIFY: tokio::sync::Notify = tokio::sync::Notify::const_new();
-
-/// The callback that raised stops where it is (the caller checks `crashed()`),
-/// and `serve` tears the reactor down.
-pub fn reactor_crash(service: &str, msg: &str) {
-    tracing::error!("{service}: uncaught exception, server process ends: {msg}");
-    CRASHED.store(true, Ordering::SeqCst);
-    CRASH_NOTIFY.notify_waiters();
-    request_stop(Stop::Interrupt);
+/// An error that escaped a timer's own handling: logged, the server goes on.
+pub fn log_uncaught(service: &str, msg: &str) {
+    tracing::error!("{service}: uncaught error {msg}");
 }
 
 /// Ruby's `rescue => e` around a command or a timer: a panic (an exception
@@ -239,11 +200,6 @@ impl<C> ConnCtx<C> {
     /// Frames are written once the current handler returns, so database
     /// changes made by the handler are visible before the client sees the reply.
     pub fn send(&mut self, payload: Vec<u8>) {
-        // `@crypt.encrypt(data)` runs first: a zero-length key raises
-        // ZeroDivisionError in the sending handler (its rescue sees it).
-        if self.crypt.is_empty_key() && !payload.is_empty() {
-            panic!("divided by 0");
-        }
         // After `close_connection` what is sent is dropped.
         if self.closing && !self.keep_pending {
             return;
@@ -268,11 +224,6 @@ impl<C> ConnCtx<C> {
 
     /// The callback returned: what it sent goes to the socket.
     fn flush(&mut self) {
-        if crashed() || crate::db::trap_raised() {
-            // The process is going away: queued data never reaches the socket.
-            self.pending.clear();
-            return;
-        }
         for f in self.pending.drain(..) {
             let _ = self.out.send(f);
         }
@@ -280,18 +231,13 @@ impl<C> ConnCtx<C> {
 
     /// `set_session_key`: encryption applies to the following frames in both directions.
     pub fn set_session_key(&mut self, key: &str) {
-        self.crypt = Crypt::from_hex(key);
-        self.control_tx.1.store(self.crypt.is_empty_key(), Ordering::SeqCst);
-    }
-
-    /// The session key packed to no bytes (see `Crypt::is_empty_key`).
-    pub fn session_key_empty(&self) -> bool {
-        self.crypt.is_empty_key()
+        let crypt = Crypt::from_hex(key);
+        // A key that packs to no bytes leaves the frames unencrypted.
+        self.crypt = if crypt.is_empty_key() { Crypt::none() } else { crypt };
     }
 
     pub fn clear_session_key(&mut self) {
         self.crypt = Crypt::none();
-        self.control_tx.1.store(false, Ordering::SeqCst);
     }
 
     /// `close_connection`: the connection closes and what the current
@@ -421,16 +367,15 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
                         continue;
                     }
                 };
-                if crashed() || STOPPING.load(Ordering::SeqCst) {
+                if STOPPING.load(Ordering::SeqCst) {
                     continue;
                 }
                 let service = service.clone();
                 let stop = conn_stop.subscribe();
                 let exit = exit_tx.clone();
                 let id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
-                let live = LiveGuard::new(id);
                 conns.spawn(async move {
-                    if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit, id, live).await {
+                    if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit, id).await {
                         tracing::warn!("{}: connection error {e}", service.name());
                     }
                 });
@@ -442,33 +387,22 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     let how = *stop.borrow();
     STOPPING.store(true, Ordering::SeqCst);
     let mut logout = false;
-    // The TERM trap runs between two callbacks, and its logouts before any other.
+    // TERM: `exit_server` runs between two callbacks, and its logouts before any other.
     let reactor = if how == Stop::Term { Some(reactor_lock().await) } else { None };
     if how == Stop::Term {
-        crate::db::set_in_trap(true);
-        tokio::select! {
-            r = service.exit_server() => match r {
-                Ok(()) => logout = service.exit_logs_out(),
-                Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
-            },
-            // The ThreadError leaves `exit_server` where it is.
-            _ = crate::db::trap_raised_wait() => {}
+        match service.exit_server().await {
+            Ok(()) => logout = service.exit_logs_out(),
+            Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
         }
     }
     if logout {
-        *EXIT_ORDER.lock().unwrap() = service.exit_order().into();
+        *EXIT_SET.lock().unwrap() = service.exit_order().into_iter().collect();
     }
     let _ = conn_stop.send((how, logout));
     drop(exit_tx);
     while exit_rx.recv().await.is_some() {}
-    // `exit` leaves the trap: the reactor's unbinds run outside it.
-    crate::db::set_in_trap(false);
     drop(reactor);
     while conns.join_next().await.is_some() {}
-    if crashed() {
-        // The exception that left `EM.run` ends the process.
-        std::process::exit(1);
-    }
     Ok(())
 }
 
@@ -519,13 +453,11 @@ impl<C> Drop for Lent<C> {
 }
 
 /// Sender other connections and timers use to reach a connection.
-/// The second field mirrors whether the connection's session key packs to no
-/// bytes: its `send_data` raises, which a timer walking `@@check_list` sees.
-pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>);
+pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>);
 
 impl<C> Clone for ControlTx<C> {
     fn clone(&self) -> Self {
-        Self(self.0.clone(), self.1.clone())
+        Self(self.0.clone())
     }
 }
 
@@ -543,13 +475,6 @@ impl<C> ControlTx<C> {
 
     pub fn is_closed(&self) -> bool {
         self.0.is_closed()
-    }
-
-    /// `s.sc_keep_alive` from a timer raises ZeroDivisionError for this
-    /// connection (an empty session key): the timer's rescue then skips
-    /// every later connection of that firing.
-    pub fn send_raises(&self) -> bool {
-        self.1.load(Ordering::SeqCst)
     }
 }
 
@@ -598,8 +523,8 @@ pub async fn timer_reactor(_timer: &Timer) -> ReactorGuard {
 /// Hold the reactor for one timer callback.
 pub async fn reactor() -> ReactorGuard {
     let g = reactor_lock().await;
-    if crashed() || STOPPING.load(Ordering::SeqCst) {
-        // The reactor is gone (or going): no timer fires any more.
+    if STOPPING.load(Ordering::SeqCst) {
+        // The server is stopping: no timer fires any more.
         drop(g);
         return std::future::pending().await;
     }
@@ -623,13 +548,7 @@ async fn lock_reactor<S: Service>(
         loop {
             tokio::select! {
                 biased;
-                g = &mut lock => {
-                    // After an exception left `EM.run` no further callback runs.
-                    if stop.is_some() && crashed() {
-                        return None;
-                    }
-                    break g;
-                }
+                g = &mut lock => break g,
                 Some(msg) = control_rx.recv() => {
                     run_control(service, conn, ctx, control_rx, msg).await;
                 }
@@ -682,100 +601,29 @@ async fn run_control<S: Service>(
 }
 
 
-/// The connections whose task has not finished its unbind yet, by accept
-/// order (`EventMachine`'s descriptor list keeps it).
-static LIVE: std::sync::Mutex<std::collections::BTreeSet<u64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
-/// `exit_server`'s `each_value` order: what is left of it.
-static EXIT_ORDER: std::sync::Mutex<std::collections::VecDeque<u64>> = std::sync::Mutex::new(std::collections::VecDeque::new());
-/// Woken when `LIVE` or `EXIT_ORDER` changes.
-static TURN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+/// The connections `exit_server` logs out (`Service::exit_order`).
+static EXIT_SET: std::sync::Mutex<std::collections::BTreeSet<u64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+/// One `exit_server` logout at a time.
+static EXIT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Takes a connection out of `LIVE` when its task is done with the unbind
-/// (or ends early).
-struct LiveGuard(u64);
-
-impl LiveGuard {
-    fn new(id: u64) -> Self {
-        LIVE.lock().unwrap().insert(id);
-        Self(id)
-    }
-}
-
-impl Drop for LiveGuard {
-    fn drop(&mut self) {
-        LIVE.lock().unwrap().remove(&self.0);
-        TURN.notify_waiters();
-    }
-}
-
-/// Drop this connection's places in `EXIT_ORDER` (its `each_value` ended).
-fn exit_order_leave(id: u64) {
-    EXIT_ORDER.lock().unwrap().retain(|c| *c != id);
-    TURN.notify_waiters();
-}
-
-/// `exit_server` logs the online players out one entry after the other, in
-/// `@@online_list` order; the dying reactor then unbinds.
-
+/// `exit_server` logs the online players out before the connections close.
 async fn exit_logouts<S: Service>(
     service: &S,
     conn: &mut S::Conn,
     ctx: &mut ConnCtx<S::Control>,
     stop: &watch::Receiver<(Stop, bool)>,
 ) {
-    if stop.borrow().1 {
-        // `serve` holds the reactor for the whole `exit_server`.
-        loop {
-            let turn = TURN.notified();
-            let mut turn = std::pin::pin!(turn);
-            turn.as_mut().enable();
-            let mine = {
-                let mut q = EXIT_ORDER.lock().unwrap();
-                // An entry whose connection is gone has nothing to log out here.
-                let live = LIVE.lock().unwrap();
-                while q.front().is_some_and(|h| !live.contains(h)) {
-                    q.pop_front();
-                }
-                match q.front() {
-                    Some(h) if *h == ctx.id => Some(true),
-                    _ if q.contains(&ctx.id) => Some(false),
-                    _ => None,
-                }
-            };
-            match mine {
-                None => break,
-                Some(false) => {
-                    turn.await;
-                    continue;
-                }
-                Some(true) => {}
-            }
-            // A logout that raised in the trap ended `exit_server`'s `each_value`.
-            if crate::db::trap_raised() || crashed() {
-                exit_order_leave(ctx.id);
-                break;
-            }
-            let raised = tokio::select! {
-                _ = async {
-                    logout_rescued(service, conn, ctx).await;
-                    service.after(conn, ctx).await;
-                } => false,
-                _ = crate::db::trap_raised_wait() => true,
-            };
-            EXIT_ORDER.lock().unwrap().pop_front();
-            TURN.notify_waiters();
-            if raised {
-                exit_order_leave(ctx.id);
-                break;
-            }
-        }
-        // The trap ends in `exit` (or a ThreadError): `~EventMachine_t` frees
-        // the descriptors with their pages, and nothing more is written.
-        ctx.pending.clear();
+    if !stop.borrow().1 || !EXIT_SET.lock().unwrap().remove(&ctx.id) {
+        return;
     }
+    // `serve` holds the reactor for the whole `exit_server`.
+    let _one = EXIT_LOCK.lock().await;
+    logout_rescued(service, conn, ctx).await;
+    service.after(conn, ctx).await;
+    ctx.flush();
 }
 
-/// `logout` where nothing rescues it: an exception (a panic too) leaves `EM.run`.
+/// `logout` with its error logged.
 async fn logout_rescued<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>) {
     if let Err(e) = rescued(async {
         service.logout(conn, ctx).await;
@@ -783,38 +631,25 @@ async fn logout_rescued<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut C
     })
     .await
     {
-        reactor_crash(service.name(), &format!("{e:#}"));
+        tracing::error!("{}: [logout] {e:#}", service.name());
     }
 }
 
-/// `@crypt.encrypt(data)` and the frame header, done where the `sc_` call
-/// runs: a zero-length key raises ZeroDivisionError there.
+/// `@crypt.encrypt(data)` and the frame header, done where the `sc_` call runs.
 pub fn encode_frame(payload: &[u8], crypt: &Crypt) -> Vec<u8> {
-    if crypt.is_empty_key() && !payload.is_empty() {
-        panic!("divided by 0");
-    }
     encode_server_frame(payload, crypt)
 }
 
 /// `receive_data` of one chunk: the chunk is parsed (and decrypted) as a
 /// whole, then `do_command` runs every command, also after a handler closed
-/// the connection. `true` when an exception left `EM.run`.
-async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>, data: &[u8], errors: &mut u32) -> bool {
-    let cmds = data2command(data, &ctx.crypt);
-    if ctx.crypt.is_empty_key() && !cmds.is_empty() {
-        // `@crypt.decrypt` of the first command with a zero-length key raises
-        // ZeroDivisionError in `data2command`, outside every rescue.
-        reactor_crash(service.name(), "divided by 0");
-        ctx.flush();
-        return true;
-    }
-    for cmd in cmds {
+/// the connection.
+async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>, data: &[u8], errors: &mut u32) {
+    for cmd in data2command(data, &ctx.crypt) {
         let Some(cmd) = cmd else {
-            // `cmd[0] > @func_list.size` on a nil command number raises
-            // outside do_command's rescue: the exception leaves EM.run.
-            reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
-            ctx.flush();
-            return true;
+            // A command too short to hold its number: the connection is dropped.
+            tracing::error!("{}: [bad command] closing", service.name());
+            ctx.close();
+            return;
         };
         let count = service.command_count();
         trace_command(service.name(), cmd.cmd, cmd.body.len());
@@ -824,10 +659,6 @@ async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx
             if *errors > COMMAND_ERROR_MAX {
                 tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
                 logout_rescued(service, conn, ctx).await;
-                if crashed() {
-                    ctx.flush();
-                    return true;
-                }
             } else {
                 *errors += 1;
             }
@@ -839,33 +670,12 @@ async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx
             service.negotiation_nil_shared(conn).await;
             ctx.close();
         } else if let Err(e) = rescued(service.handle(conn, ctx, cmd)).await {
-            if let Some(u) = e.downcast_ref::<Uncaught>() {
-                // A ScriptError (not a StandardError) passes do_command's rescue.
-                reactor_crash(service.name(), &u.0);
-                ctx.flush();
-                return true;
-            }
             tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
             service.after_error(conn, ctx).await;
         }
         service.after(conn, ctx).await;
     }
-    false
 }
-
-/// An exception that is not a StandardError (a SyntaxError from `eval`):
-/// `rescue => e` does not catch it, so it leaves `EM.run`.
-#[derive(Debug)]
-pub struct Uncaught(pub String);
-
-impl std::fmt::Display for Uncaught {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Uncaught {}
-
 
 async fn run_conn<S: Service>(
     service: Arc<S>,
@@ -874,7 +684,6 @@ async fn run_conn<S: Service>(
     mut stop: watch::Receiver<(Stop, bool)>,
     exit: mpsc::Sender<()>,
     id: u64,
-    live: LiveGuard,
 ) -> anyhow::Result<()> {
     let _ = stream.set_nodelay(true);
     let ip = addr.ip().to_string();
@@ -909,7 +718,7 @@ async fn run_conn<S: Service>(
     });
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
-    let control_tx = ControlTx(control_tx, Default::default());
+    let control_tx = ControlTx(control_tx);
     let mut ctx = ConnCtx {
         id,
         ip,
@@ -925,8 +734,6 @@ async fn run_conn<S: Service>(
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
     let mut stopped = false;
-    // The process is going away: every connection is unbound in accept order.
-    let mut teardown = false;
     // The reactor held by the callback that ended the connection: its unbind follows.
     let mut held: Option<ReactorGuard> = None;
     'conn: while !ctx.closing {
@@ -939,7 +746,7 @@ async fn run_conn<S: Service>(
             Ev::Readable => {
                 let Some(g) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else {
                     exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
-                    teardown = true;
+                    stopped = true;
                     break;
                 };
                 wait_reactor().await;
@@ -964,18 +771,14 @@ async fn run_conn<S: Service>(
                             break;
                         }
                     };
-                    if dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await {
-                        break 'conn;
-                    }
+                    dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await;
                     ctx.flush();
                 }
                 if ended {
                     ctx.closing = true;
                 }
                 if ctx.closing {
-                    if !crashed() {
-                        held = Some(g);
-                    }
+                    held = Some(g);
                     break 'conn;
                 }
                 drop(g);
@@ -985,28 +788,12 @@ async fn run_conn<S: Service>(
             Ev::Stop => {
                 exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
                 stopped = true;
-                teardown = true;
                 break;
             }
         }
     }
 
     drop(exit);
-    if teardown || crashed() {
-        held = None;
-        loop {
-            let turn = TURN.notified();
-            let mut turn = std::pin::pin!(turn);
-            turn.as_mut().enable();
-            if LIVE.lock().unwrap().first() == Some(&ctx.id) {
-                break;
-            }
-            tokio::select! {
-                _ = turn => {}
-                Some(msg) = control_rx.recv() => run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await,
-            }
-        }
-    }
     {
         let _reactor = match held {
             Some(g) => Some(g),
@@ -1029,16 +816,14 @@ async fn run_conn<S: Service>(
         // The socket is gone: what unbind sends to it is never written.
         ctx.pending.clear();
     }
-    drop(live);
     // A connection object that lingers (a duel playing on) does so without its socket.
     ctx.out = mpsc::unbounded_channel().0;
     gone.notify_one();
     let _ = writer.await;
     drop(rd);
-    // The process stops or crashes: nothing lingers past it.
-    while !stopped && service.lingers(&conn, &ctx) && !crashed() {
+    // The process stops: nothing lingers past it.
+    while !stopped && service.lingers(&conn, &ctx) {
         tokio::select! {
-            _ = CRASH_NOTIFY.notified() => break,
             msg = control_rx.recv() => {
                 let Some(msg) = msg else { break };
                 run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await;

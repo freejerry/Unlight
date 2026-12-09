@@ -158,10 +158,6 @@ impl QuestServer {
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
-                    // a raise ends the firing (the timer's rescue)
-                    if tx.send_raises() {
-                        break;
-                    }
                     let _ = tx.send(Control::KeepAlive);
                 }
                 tracing::info!("QuestServer: [Login Num] {}", s.online.len());
@@ -1057,12 +1053,14 @@ impl Service for QuestServer {
         conn.session.player = None;
     }
 
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
 
     fn name(&self) -> &'static str {
         "QuestServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn command_count(&self) -> usize {
@@ -1390,7 +1388,7 @@ impl Service for QuestServer {
         // From do_command's ErrorMAX branch (or the TERM trap) an exception in
         // do_logout leaves EM.run.
         if let Err(e) = self.leave(conn, ctx, false).await {
-            crate::net::reactor_crash("QuestServer", &format!("{e:#}"));
+            crate::net::log_uncaught("QuestServer", &format!("{e:#}"));
         }
     }
 

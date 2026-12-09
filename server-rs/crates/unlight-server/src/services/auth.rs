@@ -80,10 +80,6 @@ impl AuthServer {
         let shared = self.shared.lock().unwrap();
         for (min, _, tx) in &shared.check {
             if *min == minute {
-                // a raise ends the firing (the timer's rescue)
-                if tx.send_raises() {
-                    break;
-                }
                 let _ = tx.send(Control::KeepAlive);
             }
         }
@@ -247,8 +243,7 @@ impl Service for AuthServer {
         "AuthServer"
     }
 
-    /// `AuthServer.exit_server`: `Player.auth_off_all`, `Player.logout_all`, no `super`. In the TERM trap
-    /// the first query ends the process (`db::trap_check`), so players keep their state and session keys.
+    /// `AuthServer.exit_server`: `Player.auth_off_all`, `Player.logout_all`, no `super`.
     async fn exit_server(&self) -> anyhow::Result<()> {
         crate::db::player::Player::auth_off_all(&self.pool).await?;
         crate::db::player::Player::logout_all(&self.pool).await?;

@@ -679,10 +679,6 @@ impl RaidServer {
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
-                    // a raise ends the firing (the timer's rescue)
-                    if tx.send_raises() {
-                        break;
-                    }
                     let _ = tx.send(Control::KeepAlive);
                 }
                 tracing::info!("RaidServer: [Login Num] {}", s.online.len());
@@ -1237,12 +1233,14 @@ impl Service for RaidServer {
         l.sync(ticks::Kind::Ai, ctx.id, ai, |serial| ticks::ConnKey { conn: ctx.id, serial, tx });
     }
 
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
 
     fn name(&self) -> &'static str {
         "RaidServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn command_count(&self) -> usize {
@@ -1458,7 +1456,7 @@ impl Service for RaidServer {
     async fn logout(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) {
         // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
         if let Err(e) = self.leave(conn, ctx, false).await {
-            crate::net::reactor_crash("RaidServer", &format!("{e:#}"));
+            crate::net::log_uncaught("RaidServer", &format!("{e:#}"));
         }
     }
 

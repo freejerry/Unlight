@@ -375,9 +375,6 @@ impl GameServer {
         let now = chrono::Utc::now();
         for tx in self.online.due_in_minutes(&mins) {
             // `s.sc_keep_alive` raising ends the firing (the timer's rescue)
-            if tx.send_raises() {
-                break;
-            }
             let (ack, done) = tokio::sync::oneshot::channel();
             if tx.send(Control::CheckSec(now, ack)).is_ok() {
                 let _ = done.await;
@@ -1576,12 +1573,14 @@ impl Service for GameServer {
         }
     }
 
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
 
     fn name(&self) -> &'static str {
         "GameServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn command_count(&self) -> usize {
@@ -1766,7 +1765,7 @@ impl Service for GameServer {
     async fn logout(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) {
         // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
         if let Err(e) = self.leave(conn, ctx).await {
-            crate::net::reactor_crash("GameServer", &format!("{e:#}"));
+            crate::net::log_uncaught("GameServer", &format!("{e:#}"));
         }
     }
 

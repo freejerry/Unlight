@@ -57,60 +57,8 @@ async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
         // (which would end an open transaction) or for being idle.
         .max_lifetime(None)
         .idle_timeout(None)
-        .before_acquire(|_, _| Box::pin(async {
-            trap_check().await;
-            Ok(true)
-        }))
-        .after_connect(|_, _| Box::pin(async {
-            trap_check().await;
-            Ok(())
-        }))
         .connect_with(opts)
         .await?)
-}
-
-/// Set while `Signal.trap(:TERM){exit_server}` runs.
-static IN_TRAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub fn set_in_trap(on: bool) {
-    IN_TRAP.store(on, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// Set once a database use inside the trap raised.
-static TRAP_RAISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// True after `ThreadError` left `exit_server`: the exception is on its way out of `EM.run`.
-pub fn trap_raised() -> bool {
-    TRAP_RAISED.load(std::sync::atomic::Ordering::SeqCst)
-}
-
-/// Sequel's connection pool takes a Mutex, which Ruby (2.0 and later) refuses in a trap handler:
-/// `ThreadError: can't be called from trap context` is raised at the first database use inside
-/// `exit_server` and leaves the trap (the rest of `exit_server` does not run). The exception then
-/// leaves `EM.run`, whose teardown unbinds every open connection outside the trap (there the
-/// database works again), writes nothing more to the sockets, and the process ends.
-async fn trap_check() {
-    if IN_TRAP.load(std::sync::atomic::Ordering::SeqCst) {
-        if !TRAP_RAISED.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            tracing::error!("ThreadError: can't be called from trap context");
-        }
-        TRAP_NOTIFY.notify_waiters();
-        // The code that used the database is abandoned here (`trap_raised_wait` callers drop it).
-        std::future::pending::<()>().await;
-    }
-}
-
-static TRAP_NOTIFY: tokio::sync::Notify = tokio::sync::Notify::const_new();
-
-/// Resolves once a database use inside the trap raised.
-pub async fn trap_raised_wait() {
-    loop {
-        let n = TRAP_NOTIFY.notified();
-        if trap_raised() {
-            return;
-        }
-        n.await;
-    }
 }
 
 /// `DB.transaction do ... end`: `BEGIN` now; `transaction_end` commits

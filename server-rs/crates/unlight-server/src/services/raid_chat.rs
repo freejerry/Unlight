@@ -108,10 +108,6 @@ impl RaidChatServer {
                 // A timer callback runs on the reactor like any other.
                 let _reactor = crate::net::timer_reactor(&timer).await;
                 for tx in s.online.due_this_minute() {
-                    // a raise ends the firing (the timer's rescue)
-                    if tx.send_raises() {
-                        break;
-                    }
                     let _ = tx.send(Control::KeepAlive);
                 }
                 tracing::info!("RaidChatServer: [Login Num] {}", s.online.len());
@@ -144,12 +140,14 @@ impl Service for RaidChatServer {
         conn.session.player = None;
     }
 
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
 
     fn name(&self) -> &'static str {
         "RaidChatServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn command_count(&self) -> usize {

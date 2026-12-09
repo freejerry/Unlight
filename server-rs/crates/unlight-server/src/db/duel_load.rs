@@ -711,10 +711,6 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
     .fetch_all(pool)
     .await?;
     for (id, cc, wc, qc, ec) in ccds {
-        // `Signal.trap(:TERM){exit_server}` is set before this: a TERM ends the start here.
-        if crate::net::stop_requested() {
-            return Ok(());
-        }
         let s = |v: &Option<String>| -> anyhow::Result<String> {
             v.clone().ok_or_else(|| anyhow::anyhow!("undefined method `split' for nil:NilClass"))
         };
@@ -746,24 +742,15 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             if same {
                 keep = Some(first);
                 for &d in &decks[1..] {
-                    if crate::net::stop_requested() {
-                        return Ok(());
-                    }
                     complete_destroy(pool, d).await?;
                 }
             } else {
                 for &d in &decks {
-                    if crate::net::stop_requested() {
-                        return Ok(());
-                    }
                     complete_destroy(pool, d).await?;
                 }
             }
         }
         if keep.is_none() {
-            if crate::net::stop_requested() {
-                return Ok(());
-            }
             let now = crate::time::format(crate::time::now());
             let (st_c, st_u) = crate::time::save_stamps();
             let deck = sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
@@ -780,9 +767,6 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             if here.is_none() {
                 anyhow::bail!("Record not found");
             }
-            if crate::net::stop_requested() {
-                return Ok(());
-            }
             crate::db::require_one(
                 sqlx::query("UPDATE chara_card_decks SET updated_at = ? WHERE id = ?")
                     .bind(crate::time::format(crate::time::now()))
@@ -794,10 +778,6 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             )?;
             let Some(cards) = chara_cards_id()? else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
             for (i, c) in cards.iter().enumerate() {
-                // The TERM trap runs between any two Ruby steps, so a deck can stop half built.
-                if crate::net::stop_requested() {
-                    return Ok(());
-                }
                 let (st_c, st_u) = crate::time::save_stamps();
                 sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
                     .bind(deck)
@@ -811,9 +791,6 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             for (kind, src) in [(SCT_WEAPON, &wc), (SCT_EQUIP, &qc), (SCT_EVENT, &ec)] {
                 for (i, ids) in cpu_slot_ids(&s(src)?)?.iter().enumerate() {
                     for (j, c) in ids.iter().enumerate() {
-                        if crate::net::stop_requested() {
-                            return Ok(());
-                        }
                         sqlx::query(
                             "INSERT INTO chara_card_slot_inventories (chara_card_deck_id, card_id, kind, deck_position, card_position, updated_at) \
                              VALUES (?, ?, ?, ?, ?, ?)",

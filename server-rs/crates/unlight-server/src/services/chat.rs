@@ -155,10 +155,6 @@ impl ChatServer {
     /// `ULServer.check_connection` (the caller holds the reactor).
     pub fn check_connection(&self) {
         for tx in self.online.due_this_minute() {
-            // `s.sc_keep_alive` raising ends the firing (the timer's rescue)
-            if tx.send_raises() {
-                return;
-            }
             let _ = tx.send(Control::KeepAlive);
         }
         tracing::info!("ChatServer: [Login Num] {}", self.online.len());
@@ -232,12 +228,14 @@ impl Service for ChatServer {
         conn.session.player = None;
     }
 
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
 
     fn name(&self) -> &'static str {
         "ChatServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
     }
 
     fn command_count(&self) -> usize {
