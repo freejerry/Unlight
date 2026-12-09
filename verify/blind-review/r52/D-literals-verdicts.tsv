@@ -1,0 +1,1378 @@
+section	ruby	def	rust	verdict	note
+C1	model/avatar.rb:399	set_item_count_later	db/achievement.rs:2163 item_count_later	same	+=1 per match; created_at > check_at strict
+C1	model/avatar.rb:439	exchangeable?	-	dead	no caller
+C1	model/avatar.rb:630	item_list_str	db/avatar.rs:1146 item_array join_opt	same	join(",")
+C1	model/avatar.rb:640	item_state_list_str	db/avatar.rs:1147 item_state_array	same	join(",")
+C1	model/avatar.rb:668	item_inventories_list_str	db/avatar.rs:1145 item_inv_id	same	join(",")
+C1	model/avatar.rb:673	part_list_str	db/avatar.rs:1141 part_array	same	join(",")
+C1	model/avatar.rb:708	part_inventories_list_str	db/avatar.rs:1140 part_inv_id	same	join(",")
+C1	model/avatar.rb:723	quest_inventories_list_str	db/avatar.rs:1185 quest_inv_id	same	join(",")
+C1	model/avatar.rb:728	quest_id_list_str	db/avatar.rs:1069-1085 quest_ids	same	pending & !found -> 0
+C1	model/avatar.rb:747	quest_status_list_str	db/avatar.rs:1187 quest_status	same	nil -> ""
+C1	model/avatar.rb:757	quest_find_time_list_str	db/avatar.rs:1086-1097 find_times	same	pending -> (find_at-now).to_i else 0 (nil find_at already raised in quest_id list)
+C1	model/avatar.rb:772	quest_ba_name_list_str	db/avatar.rs:1098-1111	same	==0 || nil -> NIL name
+C1	model/avatar.rb:788	parts_end_at_list_str	db/avatar.rs:1143 end_at_secs	same	join
+C1	model/avatar.rb:812	part_used_list_str	db/avatar.rs:1142	same	join
+C1	model/avatar.rb:904	setted_parts_list_str	db/live_avatar_parts.rs (equiped filter)	same	join
+C1	model/avatar.rb:924	cards_list_str	db/avatar.rs:1158 card_array	same	join
+C1	model/avatar.rb:945	inventories_list_str	db/avatar.rs:1157 card_inv_id	same	join
+C1	model/avatar.rb:962	slot_deck_index_list_str	db/avatar.rs:1180 slot_deck_index	same	index of own deck
+C1	model/avatar.rb:974	slots_list_str	db/avatar.rs:1165	same	join
+C1	model/avatar.rb:986	slot_type_list_str	db/avatar.rs:1166	same	join
+C1	model/avatar.rb:998	slot_inventories_list_str	db/avatar.rs:1164	same	join
+C1	model/avatar.rb:1015	slot_combined_list_str	db/avatar.rs:1167	same	join
+C1	model/avatar.rb:1031	slot_combine_data_list_str	db/avatar.rs:1168	same	join
+C1	model/avatar.rb:1035	slot_combine_data_list	db/avatar.rs:1168-1179	same	order level,exp,p1u,p1l,p2,p3 joined "|"
+C1	model/avatar.rb:1056	slot_deck_position_list_str	db/avatar.rs:1181	same	join
+C1	model/avatar.rb:1068	slot_card_position_list_str	db/avatar.rs:1182	same	join
+C1	model/avatar.rb:1111	deck_index_list_str	db/avatar.rs:1159	same	join
+C1	model/avatar.rb:1123	deck_position_list_str	db/avatar.rs:1162	same	join
+C1	model/avatar.rb:1146	deck_name_list_str	db/avatar.rs:1150	same	join
+C1	model/avatar.rb:1156	deck_kind_list_str	db/avatar.rs:1151	same	to_s nil -> ""
+C1	model/avatar.rb:1166	deck_level_list_str	db/avatar.rs:1152	same	join
+C1	model/avatar.rb:1176	deck_exp_list_str	db/avatar.rs:1153	same	join
+C1	model/avatar.rb:1186	deck_status_list_str	db/avatar.rs:1154	same	join
+C1	model/avatar.rb:1197	deck_cost_list_str	db/avatar.rs:1155	same	join
+C1	model/avatar.rb:1207	deck_max_cost_list_str	db/avatar.rs:1156	same	join
+C1	model/avatar.rb:1524	set_deck_exp	db/live_avatar_duel.rs:130-176	same	is_get_bp default 0
+C1	model/avatar.rb:1688	get_recovery_interval	db/live_avatar.rs:563 (raises on nil); db/avatar.rs:900 info path	known	NULL recovery_interval .max(1); known r2/05-items-misc N6, r43 D-N3
+C1	model/avatar.rb:2290	get_login_tower_bonus	services/lobby.rs:394	dead	TOWER_LOGIN_BONUS_FLAG false
+C1	model/avatar.rb:2492	buy_slot_card	db/live_avatar_items.rs:242 buy	same	ntype = sct_type-1; SCT_EVENT/SCT_WEAPON only, else false
+C1	model/avatar.rb:2515	buy_chara_card	db/live_avatar_items.rs:242 buy	same	ret[0] gems
+C1	model/avatar.rb:2780	get_quest_clear_num	db/live_avatar_quest.rs:637 quest_progress	same	< map starts
+C1	model/avatar.rb:3198	get_treasure_bonus_level	services/quest.rs:358-361,493	same	nil quest raises later in Ruby anyway (current_inv.quest.quest_map_id)
+C1	model/avatar.rb:3522	inc_part_max	db/live_avatar_items.rs:565	same	nil -> AP_INV_MAX + i, returns 0
+C1	model/avatar.rb:3631	quest_flag_capaciry?	db/live_avatar_quest.rs:672	same	<= cap
+C1	model/avatar.rb:3650	quest_clear_capaciry?	db/live_avatar_quest.rs:652	same	QuestMap[flag+1]; inv always created
+C1	model/avatar.rb:3997	achievement_inventories_list_str	db/achievement.rs (info)	same	join
+C1	model/avatar.rb:4007	achievement_inventories_state_list_str	db/achievement.rs	same	join
+C1	model/avatar.rb:4017	achievement_inventories_progress_list_str	-	dead	no caller
+C1	model/avatar.rb:4030	achievement_inventories_end_at_list_str	-	dead	no caller
+C1	model/avatar.rb:4446	add_loop_achievement	db/achievement.rs:1488 inv_restart	same	ai != 0
+C1	model/avatar.rb:4458	stop_loop_achievement	db/achievement.rs (failed)	same	ai != 0
+C1	model/avatar.rb:4525	event_point	db/live_avatar_items.rs:747 / ranking	same	TOTAL_EVENT_RANKING_TYPE_* consts
+C1	model/avatar.rb:4542	event_point_friend	(TOTAL_EVENT_RANKING_TYPE_FRIEND false)	dead	flag false
+C1	model/avatar.rb:4572	event_point_achievement	db/achievement.rs event_point	same	ret 0 default
+C1	model/avatar.rb:4584	event_point_item_num	-	dead	returns 0; flag false
+C1	model/avatar.rb:4589	event_point_item_point	-	dead	returns 0; flag false
+C1	model/avatar.rb:4594	event_point_prf_all_dmg	-	dead	returns 0; flag false
+C1	model/avatar.rb:4600	get_rank	services/data.rs:410-430	same	TV -> {0,0,0}
+C1	model/avatar.rb:5037	flag_set_lobby_chara_script	-	dead	no caller
+C1	model/avatar.rb:5066	get_event_quest_flag	db/avatar.rs:926 event_flag	same	nil -> 0
+C1	model/avatar.rb:5071	get_event_quest_clear_num	db/avatar.rs:926 event_flag	same	nil -> 0
+C1	model/avatar.rb:5399	update_combine_weapon_data	services/lobby.rs:289, quest.rs:196, raid.rs:177	same	event arg tuple
+C1	model/chara_card.rb:163	story_id	-	dead	get_data_csv_str only (client data builder)
+C1	model/chara_card.rb:173	feats_id	-	dead	get_data_csv_str only
+C1	model/chara_card.rb:184	passives_id	-	dead	get_data_csv_str only
+C1	model/chara_card.rb:326	cure_status	rule/chara.rs:253	same	s[1]=0 except IRREMEDIABLE
+C1	model/chara_card.rb:847	get_last_index	rule/feats.rs:565	same	hit_points.len()-1
+C1	model/chara_card.rb:1895	debuff_curse_care_passive	rule/passives.rs:1344	same	ATK_DOWN p,2; DEF_DOWN p,2; MOVE_DOWN 1,2; buff_foe [0],[1]
+C1	model/chara_card.rb:2094	crear_all_resist	rule/passives.rs:164 set_all_resist(0)	same	s[2]=0 unless STATE_CONTROL
+C1	model/chara_card.rb:3734	is_dark?	rule/chara.rs:248	same	[1] > 0
+C1	model/chara_card.rb:3776	is_magnetic?	rule/chara.rs:240	same	[1] > 0
+C1	model/chara_card.rb:3862	forbidden_direction?	rule/chara.rs:220	same	[1]==0 -> false; [0]&bit==bit
+C1	model/chara_card.rb:13467	random_hand	rule/feats2.rs:107-121	same	< v draw, > v shuffle discard
+C1	model/chara_card.rb:13499	random_damage_all	rule/feats2.rs:128-134	same	hp>0; owner 1,true; foe default 1,false
+C1	model/chara_card.rb:13514	random_heal_all	rule/feats2.rs:136-145	same	hp>0
+C1	model/chara_card.rb:18019	deal_arrow	rule/feats3.rs:372	same	pop vs shift; replace(cid,1,true) > 0; draw 1
+C1	model/chara_card.rb:21040	finish_mextli_feat	rule/feats3.rs:2659-2661	same	[1]=0
+C1	model/chara_card.rb:23168	use_trap_chase_feat_chain	rule/traps.rs:179 raul_chain	same	dmg 2, DEF_DOWN pow,2; sort_by [0]; shuffle[0]
+C1	model/chara_card.rb:25689	set_trap_status	-	dead	no caller
+C1	model/chara_card.rb:25693	get_trap_status	-	dead	no caller
+C1	model/chara_card.rb:26214	get_active_status	-	dead	no caller
+C1	model/chara_card.rb:26121	check_feat_bg	rule/feats.rs:188	same	STATE_SEAL[1] <= 0
+C1	rule/entrant.rb:330	current_weapon_bonus_at	rule/feats3.rs:69	same	[0][p]; no weapon -> 0
+C1	rule/entrant.rb:1370	get_effective_weapon_status	rule/feats3.rs:79	same	distance == 1; indexes 0/2/4/6 = sword_ap/sword_dp/arrow_ap/arrow_dp
+C1	rule/entrant.rb:1490	get_type_table_count	rule/passives.rs:498 (moondog) and others	same	battle_point != 0
+C1	rule/entrant.rb:1512	get_type_point_table_count	rule/feats.rs:171	same	== / >=; type 0 = any
+C1	rule/entrant.rb:1545	get_type_point_below_table_count	-	dead	no caller
+C1	rule/entrant.rb:1562	get_equal_type_point_table_count	-	dead	no caller
+C1	rule/entrant.rb:1591	get_same_number_both_sides_table_count	rule/feats3.rs:210	same	[count, move, spc]
+C1	rule/entrant.rb:1613	get_table_max_value_same_arrow_sword	-	dead	no caller
+C1	model/chara_card.rb:345	reset_special_status	rule/feats2.rs:868-870 (atom heart), rule/passives.rs:322-324 (sealing attack)	same	every special_status[1]=0
+C1	model/chara_card.rb:25884	off_transform_status_reset	rule/feats1.rs:148	same	CAT[1]=0
+C1	model/chara_card.rb:26310	get_feat_inventories_index	rule/feats.rs:234	same	position or size
+C1	rule/entrant.rb:1485	get_battle_table_focus_point	rule/entrant.rs:498	same	tmp_focus=0
+C1	rule/entrant.rb:1502	get_type_table_count_both_faces	rule/passives.rs:507 (jump)	same	u_type==t || b_type==t
+C1	rule/entrant.rb:1569	get_type_cards_count_both_faces	rule/passives.rs:507; drain soul; claymore trap	same	u_type==t || b_type==t
+C1	rule/entrant.rb:1847	clear_feat_battle_table_on_list	rule/entrant.rs:376 reset_feat_on_cards	same	= 0 (key added)
+C1	rule/entrant.rb:1878	current_on_cards	duel_ctrl.rs:861	same	[ids.join(","), current_on_card_value]
+C1	controller/lobby_controller.rb:86	cs_create_avatar	services/lobby.rs:615,826	same	split(","); avatars[0] first by id
+C1	controller/lobby_controller.rb:120	cs_delete_deck	services/lobby.rs:931	same	update_current_deck_index(1)
+C1	controller/lobby_controller.rb:134	cs_request_growth_tree_info	-	dead	command only in data protocol; lobby def unreachable
+C1	controller/lobby_controller.rb:183	cs_request_shop_info	services/lobby.rs:724	same	size > 0
+C1	controller/lobby_controller.rb:207	cs_avatar_buy_part	services/lobby.rs:1045	same	ret != 0 -> error
+C1	controller/lobby_controller.rb:291	cs_draw_lot	services/lobby.rs:1078	same	ret[0..2] article_kind,article_id,num order
+C1	controller/lobby_controller.rb:670	use_energy_event_handler	services/lobby.rs:261	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:700	update_remain_time_event_handler	services/lobby.rs:261	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:742	item_get_event_handler	services/lobby.rs:256	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:754	part_get_event_handler	services/lobby.rs:257	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:759	coin_use_event_handler	services/lobby.rs:271	same	join(",")
+C1	controller/lobby_controller.rb:765	slot_card_get_event_handler	services/lobby.rs:258	same	ret[0],ret[1],ret[2]
+C1	controller/lobby_controller.rb:771	chara_card_get_event_handler	services/lobby.rs:259	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:809	vanish_part_event_handler	services/lobby.rs:283	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:833	start_sale_event_handler	services/lobby.rs:269	same	ret[0],ret[1]
+C1	controller/lobby_controller.rb:930	tag_collect_event_set_initial_avatar_item	services/lobby.rs:363	dead	TAG_COLLECT_EVENT_ON false
+C1	controller/quest_controller.rb:34	cs_request_quest_map_info	services/quest.rs:1187	same	size > 0, join
+C1	controller/quest_controller.rb:81	cs_set_quest_log_info	services/quest.rs:1245	dead	command is cs_set_quest_log (undefined method in both)
+C1	controller/quest_controller.rb:274	cs_quest_delete	services/quest.rs:417	same	@current_deck_index||0
+C1	controller/quest_controller.rb:280	cs_send_quest	services/quest.rs:423	same	e > 0
+C1	controller/quest_controller.rb:336	use_energy_event_handler	services/quest.rs:190	same	ret[0],ret[1]
+C1	controller/quest_controller.rb:342	update_energy_max_event_handler	services/quest.rs:192	same	Integer#[0] bit -> m & 1
+C1	controller/quest_controller.rb:375	quest_find_at_update_event_handler	services/quest.rs:235	same	ret[0],ret[1]
+C1	controller/quest_controller.rb:410	item_get_event_handler	services/quest.rs:185	same	ret[0],ret[1]
+C1	controller/quest_controller.rb:416	part_get_event_handler	services/quest.rs:186	same	ret[0],ret[1]
+C1	controller/quest_controller.rb:422	slot_card_get_event_handler	services/quest.rs:187	same	ret[0..2]
+C1	controller/quest_controller.rb:428	chara_card_get_event_handler	services/quest.rs:188	same	ret[0],ret[1]
+C1	controller/quest_controller.rb:440	quest_state_update_handler	services/quest.rs:223	same	ret[0..2]
+C1	controller/quest_controller.rb:465	quest_progress_update_handler	services/quest.rs:224	same	ret[0],ret[1]
+C1	controller/raid_controller.rb:126	cs_request_update_inventory	services/raid.rs:1098	same	split(",").to_i
+C1	controller/raid_controller.rb:436	party_damage_log_handler	services/raid.rs:517	same	ret.first == 0 && ret.last -> ret[1]
+C1	controller/raid_controller.rb:482	party_heal_log_handler	services/raid.rs:527	same	ret.first == 0 && ret.last -> ret[1]
+C1	controller/raid_controller.rb:495	send_boss_buff_handler	services/raid.rs:259	same	now <= limit; sc_buff_on_event(false,0,id,value,turn); to_i truncation; else turn 0
+C1	controller/duel_controller.rb:1579	item_get_event_handler	(reward avatar events, game.rs flush)	same	ret[0],ret[1]
+C1	controller/duel_controller.rb:1583	slot_card_get_event_handler	(game.rs flush)	same	ret[0..2]
+C1	controller/duel_controller.rb:1599	bottom_dice_num_phase_handler	duel_ctrl.rs:1003	same	join
+C1	controller/duel_controller.rb:1629	reward_result_dice_event_handler	duel_ctrl.rs:1017	same	join
+C1	controller/match_controller.rb:266	cpu_radder_matching_check	-	dead	RADDER_CPU_POP_ENABLE false
+C1	controller/match_controller.rb:344	cpu_radder_match_update	-	dead	RADDER_CPU_POP_ENABLE false
+C1	controller/match_controller.rb:853	cs_room_friend_check	services/matching.rs:1725-1815	same	> 0 each id
+C1	controller/data_controller.rb:82	cs_update_comeback_send_users	-	dead	not in data protocol
+C1	controller/data_controller.rb:91	cs_check_exist_player	services/data.rs:437	same	size>0 && ret[0] && avatars.size>0
+C1	controller/global_chat_controller.rb:62	get_now_help	-	dead	no caller
+C1	controller/raid_data_controller.rb:39	cs_request_update_inventory	services/raid_data.rs:176	same	split.to_i + new ids
+C1	controller/game_controller.rb:106	cs_request_actioncard_info	services/game.rs:1329,1343	same	ActionCard[id]||ActionCard[1] then sc_actioncard_info undefined in game protocol: raises in both
+C1	controller/game_controller.rb:112	cs_request_actioncard_ver_info	services/game.rs:1329,1343	same	as above
+C1	model/achievement.rb:93	get_card_check_achievement_ids	db/achievement.rs:133	same	v[0] in card_ids
+C1	model/achievement.rb:121	get_card_level_record	db/achievement.rs:2945	same	cond[1][0]==0 -> rarity >= [1]; else && level == [0]; else level == [0]
+C1	model/achievement.rb:1674	get_record_clear_quest_no	-	dead	only get_cond_info_str (client CSV builder)
+C1	model/achievement.rb:1721	get_record_clear_prf_no	-	dead	only get_cond_info_str
+C1	model/achievement.rb:1728	get_record_part	-	dead	only get_cond_info_str
+C1	model/achievement.rb:2272	get_chara_card_progress	db/achievement.rs:575-591	same	(progress & (mask << shift*i)) >> shift*i; no inv -> 0
+C1	model/achievement.rb:2286	get_item_set_calc_check	db/achievement.rs:592	same	v[0].size entries, shift 6
+C1	model/achievement_inventory.rb:81	finish_delete	db/achievement.rs:1238 inv_detach	same	avatar_id=0; FAILED unless FINISH
+C1	model/action_card.rb:89	cards2str	-	dead	no caller
+C1	model/action_card.rb:170	get_exist_value?	rule/ai.rs:307 exist; rule/feats3.rs:3242 (duck apple)	same	u_type first, value filter only when given
+C1	model/action_card.rb:188	get_exist_wld_card_value?	rule/ai.rs:327	same	u_value first
+C1	model/action_card.rb:352	event_cards_to_action_cards	rule/deck.rs:251 create_event_decks	same	shared c_num across both sides
+C1	model/action_card.rb:363	get_from_event_card	rule/deck.rs:266-276	same	ActionCard[event_no + n], n += 1
+C1	model/action_card.rb:374	check_event_card_max	rule/deck.rs:252-261	same	reject max_in_deck < count
+C1	model/action_card.rb:404	regist_action_card_event	rule/deck.rs:24 action_event	same	table 1..17,19 (negative event_no unreachable)
+C1	model/avatar.rb:1080	max_cc_level_get	-	dead	only CharaRecord before_create; no CharaRecord is created anywhere
+C1	model/avatar.rb:1249	duel_deck_cards_id_str	services/game.rs (side_deck/deck_card_ids)	same	join(","), "" without deck
+C1	model/avatar.rb:1405	deck_clean_up	db/avatar.rs:417 deck_clean_up_all	known	UNREACHABLE operator-data NULL, known r30/B-deck-inventory.md:103: nil chara_cards.kind -> Rust 0 (CC_KIND_CHARA) passes, Ruby resets deck
+C1	model/avatar_notice.rb:90	get_massage_notice	-	dead	no caller
+C1	model/avatar_notice.rb:119	get_other_type_message	db/live_avatar.rs:826 type_message(other=true)	same	types.size>0; mes.split(":").first.to_i
+C1	model/avatar_part.rb:117	image_extract	-	dead	client CSV only
+C1	model/avatar_part.rb:190	increase_quest_inventory_max	db/live_avatar_parts.rs:249-280	same	attached ? v : -v
+C1	model/avatar_part.rb:200	multiply_exp_pow	db/live_avatar_parts.rs	same	attached ? v : -v
+C1	model/avatar_part.rb:210	multiply_gem_pow	db/live_avatar_parts.rs	same	attached ? v : -v
+C1	model/avatar_quest_inventory.rb:48	clear_land	db/live_avatar_quest.rs:1112	same	progress | 1<<no (land_no validated)
+C1	model/avatar_quest_inventory.rb:53	land_cleared?	db/live_avatar_quest.rs:1108	same	& bit > 0; negative no -> 0 bit both
+C1	model/card_inventory.rb:76	update_cpu_card	-	dead	no caller
+C1	model/channel.rb:214	player_exist?	services/matching.rs:141 include_player	same	room_list.size > 0
+C1	model/chara_card_deck.rb:155	mask_cards_id	services/game.rs:302 mask; services/watch.rs:1426	same	first id then 0
+C1	model/chara_card_deck.rb:236	event_cards_size	-	dead	no caller
+C1	model/chara_card_deck.rb:473	current_level	-	dead	DUEL_RADDER_MATCH_COST true (current_cost used)
+C1	model/chara_card_deck.rb:481	invaid_slot_card_check	-	dead	no caller
+C1	model/chara_card_deck.rb:516	set_deck_exp	db/live_avatar_duel.rs:128	same	i + i*bp*(POW-1); nil exp -> 0
+C1	model/chara_card_slot_inventory.rb:528	combine_cnt_str	db/combine.rs (CombineWeaponData cnt)	same	a|b
+C1	model/chara_card_slot_inventory.rb:544	combine_cnt_max_str	db/combine.rs	same	a|b
+C1	model/chara_card_slot_inventory.rb:631	combine_passive_set_idx	db/combine.rs	same	count of cnt(i) > 0
+C1	model/chara_card_slot_inventory.rb:640	combine_passive_pass_set	db/combine.rs	same	cnt(i) > 0
+C1	model/chara_card_slot_inventory.rb:648	combine_passive_id	db/combine.rs	same	SET[pass] && cnt > 0 ? [0] : 0
+C1	model/chara_card_slot_inventory.rb:656	combine_passive_cost	db/combine.rs	same	SET[pass] && cnt > 0 ? [1] : 0
+C1	model/chara_card_slot_inventory.rb:768	get_all_passive_id	db/combine.rs	same	cnt(i) > 0
+C1	model/clear_code.rb:56	done?	-	dead	no caller
+C1	model/clear_code.rb:61	get_code	db/achievement.rs:1343	same	used > max -> ""; first unused (ORDER BY id)
+C1	model/combine_case.rb:234	get_condition_base_proc	db/combine.rs:961	same	empty -> true
+C1	model/combine_case.rb:253	get_condition_add_proc	db/combine.rs:961,1004	same	empty -> true
+C1	model/combine_case.rb:275	get_result_combined_param	db/combine.rs:1039	same	mod_type > 0; combined_w_id > 0
+C1	model/combine_case.rb:306	shift_point_rnd	db/combine.rs:1062	same	{t=>-n}; n draws rand(l.size), += 1
+C1	model/combine_weapon_card_inventory.rb:55	create_data	-	dead	CombineWeaponCardInventory::combine has no caller
+C1	model/combine_weapon_card_inventory.rb:162	update_data	-	dead	same
+C1	model/comeback_log.rb:56	check_comebacked?	-	dead	no caller
+C1	model/comeback_log.rb:64	check_already_comebacked?	-	dead	no caller
+C1	model/comeback_log.rb:72	check_already_exist?	db/social.rs:201 comeback	same	size > 0
+C1	model/cpu_card_data.rb:145	weapon_cards_id	db/duel_load.rs:600 cpu_slot_ids	same	split + /, to_i, != 0
+C1	model/cpu_card_data.rb:157	equip_cards_id	db/duel_load.rs:600	same	as above
+C1	model/cpu_card_data.rb:169	event_cards_id	db/duel_load.rs:600	same	as above
+C1	model/equip_card.rb:85	check_using_chara	db/card_cache.rs:40	same	size>0 -> include?
+C1	model/estimation_ranking.rb:130	is_reset_table?	-	dead	callers update_total_*_ranking have no caller
+C1	model/estimation_ranking.rb:144	update_total_quest_ranking	-	dead	no caller
+C1	model/estimation_ranking.rb:152	update_total_event_ranking	-	dead	no caller
+C1	model/event_card.rb:88	check_using_chara	db/card_cache.rs:40	same	size>0 -> include?
+C1	model/event_card.rb:108	check_using_color	-	dead	no caller
+C1	model/event_serial.rb:62	done?	-	dead	no caller
+C1	model/friend_link.rb:167	change_link_type	db/social.rs:483 confirm_friend_link	same	p_a != p_b; links.size > 0
+C1	model/friend_link.rb:211	check_already_exist?	db/social.rs:378 existing_links_dir	same	a->b then b->a
+C1	model/infection_collabo_serial.rb:59	done?	-	dead	no caller
+C1	model/invite_log.rb:79	check_invited?	db/regist.rs:105	same	invited = false, size > 0
+C1	model/invite_log.rb:87	check_already_invited?	services/auth.rs:366	same	read only; result unused
+C1	model/invite_log.rb:95	check_already_exist?	db/social.rs:176 invite	same	Player[name] -> true; size > 0
+C1	model/match.rb:34	cpu?	services/matching.rs (cpu_card_data_id != 0)	same	!= 0
+C1	model/match.rb:123	delete_room	services/matching.rs (room removal)	same	player_array.size == 0
+C1	model/match.rb:165	room_list_info_str	services/matching.rs:679	same	join(",")
+C1	model/match.rb:199	room_info	services/matching.rs:679-750	same	7 x -1, [-1,-1,-1], i < size && size == ROOM_CAP
+C1	model/player.rb:365	get_friend_list_str	-	dead	no caller
+C1	model/player.rb:405	get_friend_list_offset_str	db/social.rs:77 friend_list	same	size > 0; st_set[-1] FR_ST_LOGIN; av.id || 0
+C1	model/player.rb:623	update_invited_users	services/auth.rs:366	same	InviteLog::invite always refused (Player[name] exists): no writes
+C1	model/player.rb:634	update_comebacked_users	-	dead	only data cs_update_comeback_send_users (not in data protocol)
+C1	model/profound_inventory.rb:81	get_profound_data_list	-	dead	no caller
+C1	model/profound_inventory.rb:89	is_acquired_profound	db/live_avatar_profound.rs	same	size > 0
+C1	model/profound_inventory.rb:101	is_defeat_boss	-	dead	no caller
+C1	model/profound_inventory.rb:113	get_profound_avatar_list	-	dead	no caller
+C1	model/quest.rb:131	get_land_ids_str	-	dead	client CSV only
+C1	model/quest.rb:140	get_nexts_str	-	dead	client CSV only
+C1	model/quest.rb:145	get_position_enemy	db/live_avatar_quest.rs position_enemy	same	land ? monstar_no : 0
+C1	model/quest.rb:155	get_position_treasure	db/live_avatar_quest.rs	same	land ? treasure_no : 0
+C1	model/quest.rb:175	get_position_stage	db/live_avatar_quest.rs	same	land ? stage : 0
+C1	model/quest.rb:299	check_route	-	dead	no caller
+C1	model/quest_clear_log.rb:65	create_log	db/live_avatar_quest.rs:1376; db/avatar.rs:617	same	VALUE[num] (0,3,1.5,1); returns quest_point (not floor qp)
+C1	model/quest_land.rb:66	enemy_chara_card_no	-	dead	no caller
+C1	model/reissue_request.rb:65	create_request	-	dead	no caller
+C1	model/total_chara_vote_ranking.rb:143	update_vote_ranking	-	dead	TotalCharaVoteRanking::start_up has no caller
+C1	model/total_event_ranking.rb:104	start_up_friend	-	dead	TOTAL_EVENT_RANKING_TYPE_FRIEND false
+C1	model/total_event_ranking.rb:165	start_up_item_point	-	dead	TOTAL_EVENT_RANKING_TYPE_ITEM_POINT false
+C1	model/total_event_ranking.rb:208	point_avatars_friend	-	dead	TOTAL_EVENT_RANKING_TYPE_FRIEND false
+C1	model/watch_duel.rb:122	parse_caller	duel_ctrl.rs (watch command names)	same	method from caller; always passed by duel_controller
+C1	model/watch_duel.rb:161	get_next_act_command_all	-	dead	no caller
+C1	model/watch_real_duel.rb:133	get_weapon_bonus	services/watch.rs:360	same	assignment (=) keeps only the last weapon; 8 zeros
+C1	model/weapon_card.rb:141	check_using_chara	db/card_cache.rs:14-38	same	size>0 -> include?
+C1	model/weapon_card.rb:513	material_idx_add_param	-	dead	material_add_sap..adp have no caller
+C1	net/srp.rb:72	srp_compute_x	unlight-srp/src/lib.rs:198	dead(server)	only get_private_key (client side)
+C1	net/srp.rb:175	power_modulo_old	-	dead	self-recursive only
+C1	net/srp.rb:237	bitarray	-	dead	only miller_rabin <- prime? <- srp_validate_N (no caller)
+C1	net/srp.rb:248	miller_rabin	-	dead	same
+C1	net/srp.rb:261	witness	-	dead	same
+C1	rule/ai.rb:43	chara_cards_ids	-	dead	no caller
+C1	rule/deck.rb:127	get_card	-	dead	no Deck#get_card caller
+C1	rule/deck.rb:150	get_grave_card_count	rule/feats3.rs:118	same	get_value_max >= num; default 1
+C1	rule/event/event.rb:175	obj_list_include?	-	dead	no caller
+C1	rule/event/event.rb:553	hook_remove_gen	rule/event.rs (hand-written engine)	n/a	code generator
+C1	rule/event_deck.rb:12	create_decks	rule/deck.rs:251	same	deck 0 dir true, deck 1 false
+C1	rule/multi_duel.rb:176	check_abnormal_end_data	-	dead	no caller
+C1	rule/multi_duel.rb:248	get_event_deck	rule (Obj::EvDeck(owner))	same	entrants[0]==e -> [0] else [1]
+C1	rule/multi_duel.rb:624	game_start?	-	dead	no caller
+C1	rule/reward.rb:500	get_wild_item	rule/reward.rs:548	same	step+min == step_num, last wins, default [0,0,0]
+C1	rule/reward.rb:633	set_deck_exp_pow	rule/reward.rs:234	same	if is_get_bp != 0
+C1	rule/reward.rb:637	set_card_bonus_pow	rule/reward.rs:235	same	if is_get_bp != 0
+C1	rule/reward.rb:646	set_event_item	-	dead	no caller
+C1	rule/reward.rb:654	set_tag_item_id	-	dead	HIGH_LOW_EVENT_REWARD_ENABLE false
+C1	rule/reward.rb:663	get_event_item_key	-	dead	no caller
+C1	rule/reward.rb:675	get_event_chara_item	-	dead	HIGH_LOW_EVENT_REWARD_ENABLE false
+C2	controller/chat_controller.rb:94	do_login	unlight-server/src/services/lobby.rs:355	same	
+C2	controller/chat_controller.rb:138	audience_channel_out	unlight-server/src/services/chat.rs:83	same	
+C2	controller/duel_controller.rb:168	do_determine_session	unlight-server/src/services/game.rs:1116	same	
+C2	controller/game_controller.rb:320	do_logout	unlight-server/src/services/game.rs:1182	same	
+C2	controller/global_chat_controller.rb:72	init	unlight-server/src/rule/reward.rs:269	same	
+C2	controller/global_chat_controller.rb:88	sending_help_list	unlight-server/src/services/global_chat.rs:361	same	
+C2	controller/match_controller.rb:35	check_boot	unlight-server/src/services/matching.rs:585	same	
+C2	controller/match_controller.rb:70	cs_request_match_list_info	unlight-server/src/services/matching.rs:1718	same	
+C2	controller/match_controller.rb:107	cs_add_quickmatch_list	unlight-server/src/services/matching.rs:1019	same	
+C2	controller/match_controller.rb:168	radder_matching_check	unlight-server/src/services/matching.rs:1411	same	
+C2	controller/match_controller.rb:332	radder_match_update	services/quest.rs:541	same	relocated counterpart
+C2	controller/quest_controller.rb:241	do_determine_session	unlight-server/src/services/game.rs:1116	same	
+C2	controller/raid_controller.rb:331	boss_duel_finish_check	unlight-server/src/services/raid.rs:433	same	
+C2	controller/raid_controller.rb:374	send_damage_handler	unlight-server/src/services/raid.rs:386	same	
+C2	controller/raid_controller.rb:485	set_heal_log	services/watch.rs:1616	same	relocated counterpart
+C2	controller/watch_controller.rb:214	do_determine_session	unlight-server/src/services/game.rs:1116	same	
+C2	controller/watch_controller.rb:453	one_to_one_duel_start_handler	unlight-server/src/services/watch.rs:1058	same	
+C2	controller/watch_controller.rb:460	three_to_three_duel_start_handler	unlight-server/src/services/watch.rs:1058	same	
+C2	controller/watch_controller.rb:907	plEntrant_special_message_event_handler	unlight-server/src/services/watch.rs:1235	same	
+C2	controller/watch_controller.rb:912	foeEntrant_special_message_event_handler	unlight-server/src/services/watch.rs:1235	same	
+C2	controller/watch_controller.rb:917	plEntrant_attribute_regist_message_event_handler	unlight-server/src/services/watch.rs:1235	same	
+C2	controller/watch_controller.rb:922	foeEntrant_attribute_regist_message_event_handler	unlight-server/src/services/watch.rs:1235	same	
+C2	controller/watch_controller.rb:927	plEntrant_duel_message_event_handler	unlight-server/src/services/watch.rs:1242	same	
+C2	controller/watch_controller.rb:937	foeEntrant_duel_message_event_handler	unlight-server/src/services/watch.rs:1242	same	
+C2	model/achievement.rb:78	get_new_list	unlight-server/src/db/achievement.rs:859	same	
+C2	model/achievement.rb:221	get_end_at	unlight-server/src/db/achievement.rs:527	same	
+C2	model/achievement.rb:1663	chara_card_deck_check	unlight-server/src/db/achievement.rs:1889	same	
+C2	model/action_card.rb:69	data_version	unlight-server/src/db/model.rs:20	same	Ruby pushes booleans ((ids<<x)?0:1); Rust to_string matches
+C2	model/action_card.rb:290	array2str_dir	unlight-server/src/duel_ctrl.rs:164	same	
+C2	model/action_card.rb:466	occur_chance	unlight-server/src/rule/deck.rs:511	same	
+C2	model/action_card.rb:471	occur_heal	unlight-server/src/rule/deck.rs:515	same	
+C2	model/action_card.rb:476	occur_damage	unlight-server/src/rule/deck.rs:519	same	
+C2	model/action_card.rb:490	occur_curse	unlight-server/src/rule/deck.rs:524	same	
+C2	model/action_card.rb:499	occur_chalice	unlight-server/src/rule/deck.rs:528	same	
+C2	model/action_card.rb:505	occur_poison	unlight-server/src/rule/deck.rs:533	same	
+C2	model/avatar.rb:377	item_count	unlight-server/src/db/achievement.rs:2132	same	
+C2	model/avatar.rb:387	item_count_later	unlight-server/src/db/achievement.rs:2163	same	
+C2	model/avatar.rb:411	full_item_count	unlight-server/src/db/achievement.rs:2151	same	
+C2	model/avatar.rb:482	combine	unlight-server/src/db/combine.rs:1354	same	
+C2	model/avatar.rb:1227	current_cards_ids	unlight-server/src/services/matching.rs:395	same	
+C2	model/avatar.rb:1338	update_chara_card_deck	unlight-server/src/db/live_avatar.rs:1068	same	
+C2	model/avatar.rb:1551	set_result	unlight-server/src/db/live_avatar_duel.rs:186	same	
+C2	model/avatar.rb:1611	energy_recovery_check	unlight-server/src/db/live_avatar.rs:634	same	
+C2	model/avatar.rb:1699	get_next_recovery_time	unlight-server/src/db/live_avatar.rs:573	same	
+C2	model/avatar.rb:1868	send_prf_info	unlight-server/src/db/live_avatar_profound.rs:125	same	
+C2	model/avatar.rb:1959	set_new_prf_inv_notice	unlight-server/src/db/live_avatar_profound.rs:215	same	
+C2	model/avatar.rb:2102	profound_vanish_check	unlight-server/src/db/live_avatar_profound.rs:383	same	
+C2	model/avatar.rb:2556	get_all_deck_num_include_payment_log	unlight-server/src/db/live_avatar.rs:534	same	
+C2	model/avatar.rb:2567	get_real_money_item	unlight-server/src/db/live_avatar_money.rs:452	same	
+C2	model/avatar.rb:2653	resend_quest_inventory	unlight-server/src/db/live_avatar_quest.rs:819	same	
+C2	model/avatar.rb:3020	update_quest_state	unlight-server/src/db/live_avatar_quest.rs:992	same	
+C2	model/avatar.rb:4066	all_week_record_check	unlight-server/src/db/achievement.rs:1635	same	
+C2	model/avatar.rb:4114	week_record_check	unlight-server/src/db/achievement.rs:1642	same	both skip non-targeted records
+C2	model/avatar.rb:4239	achievement_check	unlight-server/src/db/achievement.rs:1377	same	
+C2	model/avatar.rb:4366	check_new_achievement	unlight-server/src/db/achievement.rs:1501	same	
+C2	model/avatar.rb:4511	failed_achievement	unlight-server/src/db/live_avatar_duel.rs:290	same	
+C2	model/avatar_apology.rb:50	clear_body	unlight-server/src/db/live_avatar.rs:843	same	
+C2	model/avatar_item.rb:66	data_version	unlight-server/src/db/model.rs:20	same	defaults 5/10/AP_INV_MAX match
+C2	model/avatar_item.rb:590	heal_ap_force	unlight-server/src/db/live_avatar_items.rs:536	same	defaults 5/10/AP_INV_MAX match
+C2	model/avatar_item.rb:603	ap_max_up	unlight-server/src/db/live_avatar_items.rs:546	same	defaults 5/10/AP_INV_MAX match
+C2	model/avatar_item.rb:685	friend_max_up	unlight-server/src/db/live_avatar_items.rs:555	same	defaults 5/10/AP_INV_MAX match
+C2	model/avatar_item.rb:694	part_max_up	unlight-server/src/db/live_avatar_items.rs:564	same	QM constant value matches
+C2	model/avatar_item.rb:773	get_ex_shadow_land	unlight-server/src/db/live_avatar_quest.rs:1712	same	QM constant value matches
+C2	model/avatar_item.rb:782	get_ex_moon_land	unlight-server/src/db/live_avatar_quest.rs:1713	same	QM constant value matches
+C2	model/avatar_item.rb:791	get_ex_anemonea	unlight-server/src/db/live_avatar_quest.rs:1714	same	QM constant value matches
+C2	model/avatar_item.rb:800	get_ev_xmas_land	unlight-server/src/db/live_avatar_quest.rs:1715	same	QM constant value matches
+C2	model/avatar_item.rb:809	get_ev_valentine_land	unlight-server/src/db/live_avatar_quest.rs:1716	same	QM constant value matches
+C2	model/avatar_item.rb:818	get_ev_white_land	unlight-server/src/db/live_avatar_quest.rs:1717	same	QM constant value matches
+C2	model/avatar_item.rb:827	get_ev_codex_land	unlight-server/src/db/live_avatar_quest.rs:1718	same	QM constant value matches
+C2	model/avatar_item.rb:836	get_ev_ark_land	unlight-server/src/db/live_avatar_quest.rs:1719	same	QM constant value matches
+C2	model/avatar_item.rb:845	get_ev_acolyte_land	unlight-server/src/db/live_avatar_quest.rs:1720	same	
+C2	model/avatar_item.rb:854	get_ev_land	unlight-server/src/db/live_avatar_quest.rs:1721	same	
+C2	model/avatar_item.rb:863	reset_result	unlight-server/src/db/live_avatar_items.rs:573	same	
+C2	model/avatar_item.rb:872	reset_bp	unlight-server/src/db/live_avatar_items.rs:591	same	
+C2	model/avatar_item.rb:881	get_gems	unlight-server/src/db/live_avatar_items.rs:607	same	
+C2	model/avatar_notice.rb:57	clear_body	unlight-server/src/db/live_avatar.rs:843	same	
+C2	model/avatar_part.rb:71	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/chara_card.rb:79	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/chara_card.rb:888	use_indomitable_mind_passive_damage	unlight-server/src/rule/passives.rs:266	same	
+C2	model/chara_card.rb:1439	use_mistake_passive_damage	unlight-server/src/rule/passives.rs:599	same	
+C2	model/chara_card.rb:1641	use_aegis_passive	unlight-server/src/rule/passives.rs:720	same	
+C2	model/chara_card.rb:3125	check_poison_state	unlight-server/src/rule/chara.rs:421	same	
+C2	model/chara_card.rb:3145	check_poison2_state	unlight-server/src/rule/chara.rs:421	same	move_point= sets tmp_power both
+C2	model/chara_card.rb:3166	check_paralysis_state	unlight-server/src/rule/chara.rs:431	same	
+C2	model/chara_card.rb:3174	finish_paralysis_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3187	check_attack_up_state	unlight-server/src/rule/chara.rs:437	same	
+C2	model/chara_card.rb:3195	finish_attack_up_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3207	check_attack_down_state	unlight-server/src/rule/chara.rs:437	same	
+C2	model/chara_card.rb:3215	finish_attack_down_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3229	check_deffence_up_state	unlight-server/src/rule/chara.rs:445	same	
+C2	model/chara_card.rb:3237	finish_deffence_up_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3250	check_deffence_down_state	unlight-server/src/rule/chara.rs:445	same	
+C2	model/chara_card.rb:3258	finish_deffence_down_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3272	check_move_up_state	unlight-server/src/rule/chara.rs:527	same	
+C2	model/chara_card.rb:3280	finish_move_up_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3293	check_move_down_state	unlight-server/src/rule/chara.rs:533	same	
+C2	model/chara_card.rb:3307	finish_move_down_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3320	check_berserk_state	unlight-server/src/rule/chara.rs:482	same	
+C2	model/chara_card.rb:3328	finish_berserk_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3358	finish_stop_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3372	check_seal_state	unlight-server/src/rule/chara.rs:421	same	
+C2	model/chara_card.rb:3379	finish_seal_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3392	check_dead_count_state	unlight-server/src/rule/chara.rs:421	same	
+C2	model/chara_card.rb:3412	check_control_state	unlight-server/src/rule/chara.rs:421	same	
+C2	model/chara_card.rb:3438	check_undead_state	unlight-server/src/rule/chara.rs:508	same	
+C2	model/chara_card.rb:3446	finish_undead_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3459	check_undead2_state	unlight-server/src/rule/chara.rs:508	same	
+C2	model/chara_card.rb:3467	finish_undead2_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3493	finish_stone_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3511	finish_regene_state	unlight-server/src/rule/chara.rs:545	same	
+C2	model/chara_card.rb:3525	check_bind_state	unlight-server/src/rule/chara.rs:552	same	
+C2	model/chara_card.rb:3535	finish_bind_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3548	check_chaos_state	unlight-server/src/rule/chara.rs:562	same	
+C2	model/chara_card.rb:3557	finish_chaos_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3587	check_state_down_state	unlight-server/src/rule/chara.rs:574	same	
+C2	model/chara_card.rb:3689	check_cat_state_defence	unlight-server/src/rule/chara.rs:651	same	
+C2	model/chara_card.rb:3697	finish_cat_state	unlight-server/src/rule/chara.rs:657	same	
+C2	model/chara_card.rb:3713	finish_doll_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3726	finish_dark_state	unlight-server/src/rule/chara.rs:457	same	
+C2	model/chara_card.rb:3769	finish_magnetic_field_state	unlight-server/src/rule/chara.rs:699	same	
+C2	model/chara_card.rb:3824	check_dealing_restriction_state	unlight-server/src/rule/chara.rs:671	same	
+C2	model/chara_card.rb:3831	finish_dealing_restriction_state	unlight-server/src/rule/chara.rs:671	same	
+C2	model/chara_card.rb:3845	check_constraint_state	unlight-server/src/rule/chara.rs:685	same	
+C2	model/chara_card.rb:3853	finish_constraint_state	unlight-server/src/rule/chara.rs:692	same	
+C2	model/chara_card.rb:3987	use_monitoring_state_before_check	unlight-server/src/rule/chara.rs:725	same	
+C2	model/chara_card.rb:3996	use_monitoring_state_after_check	unlight-server/src/rule/chara.rs:732	same	
+C2	model/chara_card.rb:4006	finish_monitoring_state	unlight-server/src/rule/chara.rs:742	same	
+C2	model/chara_card.rb:4018	finish_time_lag_draw_state	unlight-server/src/rule/chara.rs:751	same	
+C2	model/chara_card.rb:4032	finish_time_lag_buff_state	unlight-server/src/rule/chara.rs:762	same	
+C2	model/chara_card.rb:4047	check_machine_cell_state	unlight-server/src/rule/chara.rs:779	same	
+C2	model/chara_card.rb:4057	use_machine_cell_state	unlight-server/src/rule/chara.rs:786	same	
+C2	model/chara_card.rb:4067	finish_machine_cell_state	unlight-server/src/rule/chara.rs:798	same	
+C2	model/chara_card.rb:4077	check_ax_guard_state	unlight-server/src/rule/chara.rs:779	same	
+C2	model/chara_card.rb:4087	use_ax_guard_state	unlight-server/src/rule/chara.rs:792	same	
+C2	model/chara_card.rb:4095	finish_ax_guard_state	unlight-server/src/rule/chara.rs:798	same	
+C2	model/chara_card.rb:4121	update_buff	unlight-server/src/rule/chara.rs:357	same	
+C2	model/chara_card.rb:5692	use_counter_guard_feat	unlight-server/src/rule/feats1.rs:421	same	
+C2	model/chara_card.rb:5709	use_counter_guard_feat_dice_attr	unlight-server/src/rule/feats1.rs:434	same	
+C2	model/chara_card.rb:6051	use_indomitable_mind_feat_damage	unlight-server/src/rule/feats1.rs:515	same	
+C2	model/chara_card.rb:6487	use_misfit_feat_damage	unlight-server/src/rule/feats1.rs:657	same	
+C2	model/chara_card.rb:6836	use_random_curse_feat_damage	unlight-server/src/rule/feats1.rs:774	same	
+C2	model/chara_card.rb:7000	use_guard_feat_damage	unlight-server/src/rule/feats1.rs:819	same	
+C2	model/chara_card.rb:7543	use_curse_care_feat_damage	unlight-server/src/rule/feats1.rs:939	same	
+C2	model/chara_card.rb:8063	finish_eating_one_feat	unlight-server/src/rule/feat_table.rs:705	same	
+C2	model/chara_card.rb:8792	finish_roar_feat	unlight-server/src/rule/feat_table.rs:735	same	
+C2	model/chara_card.rb:8871	finish_whirl_wind_feat	unlight-server/src/rule/feat_table.rs:739	same	floor division both
+C2	model/chara_card.rb:9746	use_blindness_feat2	unlight-server/src/rule/feats1.rs:1602	same	
+C2	model/chara_card.rb:10240	use_calm_back_feat_damage	unlight-server/src/rule/feats1.rs:1738	same	floor division both
+C2	model/chara_card.rb:13271	use_sorrow_song_feat	unlight-server/src/rule/feats2.rs:989	same	
+C2	model/chara_card.rb:13580	use_time_hunt_feat	unlight-server/src/rule/feats2.rs:1077	same	
+C2	model/chara_card.rb:17000	use_weasel_feat_deal	unlight-server/src/rule/feats3.rs:877	same	
+C2	model/chara_card.rb:17016	check_table_weasel_feat_move	unlight-server/src/rule/feats3.rs:867	same	
+C2	model/chara_card.rb:17034	check_table_weasel_feat_battle	unlight-server/src/rule/feats3.rs:872	same	
+C2	model/chara_card.rb:17061	use_weasel_feat_damage	unlight-server/src/rule/feats3.rs:899	same	
+C2	model/chara_card.rb:17128	finish_dark_profound_feat	unlight-server/src/rule/feat_table.rs:1084	same	
+C2	model/chara_card.rb:17840	use_road_of_underground_feat_finish_move	unlight-server/src/rule/traps.rs:345	same	
+C2	model/chara_card.rb:20982	use_shadow_stitch_feat	unlight-server/src/rule/feats3.rs:2615	same	
+C2	model/chara_card.rb:21622	use_bad_milk_feat	unlight-server/src/rule/feats3.rs:2841	same	
+C2	model/chara_card.rb:21637	use_bad_milk_feat_recalc	unlight-server/src/rule/feats3.rs:2850	same	
+C2	model/chara_card.rb:21647	use_ex_bad_milk_feat	unlight-server/src/rule/feats3.rs:2841	same	
+C2	model/chara_card.rb:21885	reset_override_my_feats	unlight-server/src/rule/override_feats.rs:165	same	
+C2	model/chara_card.rb:22275	use_grape_vine_feat_foe	unlight-server/src/rule/feats3.rs:3094	same	
+C2	model/chara_card.rb:22398	use_collection_feat_deal	unlight-server/src/rule/feats3.rs:3149	same	
+C2	model/chara_card.rb:22416	check_table_collection_feat_move	unlight-server/src/rule/feats3.rs:3140	same	
+C2	model/chara_card.rb:22430	check_table_collection_feat_battle	unlight-server/src/rule/feats3.rs:3140	same	RAMPAGE table identical
+C2	model/chara_card.rb:22712	use_rampage_feat_damage	unlight-server/src/rule/feats3.rs:3270	same	nil path matches
+C2	model/chara_card.rb:22879	use_third_step_feat_damage	unlight-server/src/rule/feats3.rs:3361	same	
+C2	model/chara_card.rb:24580	finish_cigarette_feat	unlight-server/src/rule/feats3.rs:3920	same	
+C2	model/chara_card.rb:25071	finish_eating_one_r_feat	unlight-server/src/rule/feat_table.rs:1337	same	
+C2	model/chara_card.rb:25559	use_anger_back_feat_damage	unlight-server/src/rule/feats3.rs:4336	same	progress_trap matches
+C2	model/chara_card.rb:25640	progress_trap	unlight-server/src/rule/chara.rs:805	same	
+C2	model/chara_card.rb:25673	set_trap	unlight-server/src/rule/traps.rs:44	same	
+C2	model/chara_card.rb:25683	check_trap_state	unlight-server/src/rule/traps.rs:58	same	
+C2	model/chara_card.rb:25698	update_trap_all	unlight-server/src/rule/traps.rs:63	same	
+C2	model/chara_card.rb:26031	check_feat	db/live_avatar_items.rs:1067 exchange_requirements	same	relocated counterpart
+C2	model/chara_card_requirement.rb:82	exchange	unlight-server/src/db/live_avatar_items.rs:1141	same	
+C2	model/chara_card_requirement.rb:124	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/chara_card_story.rb:60	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/combine_case.rb:213	condition	unlight-server/src/db/combine.rs:926	same	
+C2	model/cpu_card_data.rb:69	data_version	services/matching.rs:415 cpu_current_cards_ids	same	relocated counterpart
+C2	model/cpu_card_data.rb:133	current_cards_ids	unlight-server/src/services/matching.rs:395	same	
+C2	model/cpu_room_data.rb:57	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/dialogue.rb:52	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/equip_card.rb:58	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/event_card.rb:61	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/feat.rb:161	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/feat.rb:315	search_wld_card	unlight-server/src/rule/feat.rs:51	same	
+C2	model/feat.rb:332	greater_card	unlight-server/src/rule/feat.rs:47	same	
+C2	model/feat.rb:355	below_card	unlight-server/src/rule/feat.rs:48	same	
+C2	model/feat.rb:459	wild_card	unlight-server/src/rule/feat.rs:52	same	
+C2	model/feat.rb:609	dice_attribute	unlight-server/src/rule/feat.rs:74	same	
+C2	model/feat_inventory.rb:49	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/friend_link.rb:138	create_block_link	db/live_avatar_money.rs:332 infection_serial_check	same	relocated counterpart
+C2	model/infection_collabo_serial.rb:89	check	db/live_avatar_items.rs:403 use_item_with	same	relocated counterpart
+C2	model/item_inventory.rb:56	use	unlight-server/src/rule/feats.rs:321	same	nil avatar_id differs; unreachable
+C2	model/part_inventory.rb:46	equiped?	unlight-server/src/db/live_avatar_parts.rs:101	same	nil avatar_id differs; unreachable
+C2	model/part_inventory.rb:55	activated?	db/live_avatar_parts.rs:206 vanish	same	relocated counterpart
+C2	model/part_inventory.rb:111	vanish_part	unlight-server/src/services/lobby.rs:284	same	
+C2	model/passive_skill.rb:58	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/passive_skill_inventory.rb:49	data_version	unlight-server/src/db/model.rs:20	same	Rb::bit nil semantics match
+C2	model/player.rb:297	auth?	unlight-server/src/main.rs:104	same	Rb::bit nil semantics match
+C2	model/player.rb:332	penalty?	unlight-server/src/db/player.rs:145	same	Rb::bit nil semantics match
+C2	model/player.rb:341	comeback?	unlight-server/src/db/social.rs:201	same	
+C2	model/player.rb:350	current_avatar	unlight-server/src/services/watch.rs:1409	same	
+C2	model/player.rb:611	confirmed_friend_num	unlight-server/src/db/achievement.rs:2209	same	rarity loop incl rand(0) float
+C2	model/profound.rb:122	search_profound	unlight-server/src/db/profound.rs:472	same	
+C2	model/profound_comment.rb:48	set_comment	unlight-server/src/db/profound.rs:2060	same	
+C2	model/profound_data.rb:50	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/profound_data.rb:87	get_max_ttl	unlight-server/src/db/profound.rs:223	same	
+C2	model/profound_inventory.rb:320	get_finish_ranking_notice_str	unlight-server/src/db/profound.rs:1363	same	
+C2	model/profound_inventory.rb:354	boss_battle_finish	unlight-server/src/db/profound.rs:1419	same	
+C2	model/profound_inventory.rb:380	set_btl_result_notice	unlight-server/src/db/profound.rs:1457	same	
+C2	model/profound_inventory.rb:531	get_order_ranking_id	unlight-server/src/db/profound.rs:1597	same	
+C2	model/profound_inventory.rb:583	all_cache_delete	unlight-server/src/db/profound.rs:1647	same	
+C2	model/profound_inventory.rb:686	get_avatar_treasure_rank	unlight-server/src/db/profound.rs:1757	same	
+C2	model/profound_log.rb:73	get_start_boss_damage	unlight-server/src/db/profound.rs:1890	same	
+C2	model/profound_log.rb:92	get_all_damage	unlight-server/src/db/profound.rs:1914	same	
+C2	model/profound_log.rb:104	get_now_damage	unlight-server/src/db/profound.rs:1930	same	
+C2	model/profound_log.rb:131	get_profound_damage_log	unlight-server/src/db/profound.rs:1975	same	
+C2	model/quest.rb:90	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/quest_land.rb:40	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/quest_map.rb:43	data_version	unlight-server/src/db/model.rs:20	same	rarity loop incl rand(0) float
+C2	model/quest_map.rb:80	get_quest_id	unlight-server/src/db/live_avatar_quest.rs:468	same	
+C2	model/reward_data.rb:68	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/treasure_data.rb:64	data_version	unlight-server/src/db/model.rs:20	same	
+C2	model/watch_duel.rb:84	make_set_act_command	unlight-server/src/db/watch_duel.rs:54	same	watch counters match
+C2	model/watch_duel.rb:137	get_next_act_command	unlight-server/src/services/watch.rs:911	same	watch counters match
+C2	model/watch_duel.rb:176	get_finish_command	unlight-server/src/services/watch.rs:943	same	watch counters match
+C2	model/watch_duel.rb:187	get_init_commands	unlight-server/src/services/watch.rs:954	same	watch counters match
+C2	model/watch_real_duel.rb:357	decre_deck_num	unlight-server/src/services/watch.rs:492	same	watch counters match
+C2	model/watch_real_duel.rb:391	duel_refill_card_phase	unlight-server/src/services/watch.rs:518	same	watch counters match
+C2	model/watch_real_duel.rb:407	duel_refill_event_card_phase	unlight-server/src/services/watch.rs:518	same	watch counters match
+C2	model/watch_real_duel.rb:564	pl_entrant_move_card_add_action	unlight-server/src/services/watch.rs:584	same	watch counters match
+C2	model/watch_real_duel.rb:574	foe_entrant_move_card_add_action	unlight-server/src/services/watch.rs:584	same	watch counters match
+C2	model/watch_real_duel.rb:584	foe_entrant_move_card_remove_action	unlight-server/src/services/watch.rs:596	same	watch counters match
+C2	model/watch_real_duel.rb:594	pl_entrant_move_card_remove_action	unlight-server/src/services/watch.rs:596	same	watch counters match
+C2	model/watch_real_duel.rb:628	pl_entrant_battle_card_add_action	unlight-server/src/services/watch.rs:584	same	watch counters match
+C2	model/watch_real_duel.rb:638	foe_entrant_battle_card_add_action	unlight-server/src/services/watch.rs:584	same	watch counters match
+C2	model/watch_real_duel.rb:648	pl_entrant_battle_card_remove_action	unlight-server/src/services/watch.rs:596	same	watch counters match
+C2	model/watch_real_duel.rb:658	foe_entrant_battle_card_remove_action	unlight-server/src/services/watch.rs:596	same	watch counters match
+C2	model/watch_real_duel.rb:853	plEntrant_use_action_card_event	unlight-server/src/services/watch.rs:643	same	watch counters match
+C2	model/watch_real_duel.rb:862	foeEntrant_use_action_card_event	unlight-server/src/services/watch.rs:643	same	watch counters match
+C2	model/watch_real_duel.rb:871	plEntrant_discard_event	unlight-server/src/services/watch.rs:647	same	watch counters match
+C2	model/watch_real_duel.rb:880	foeEntrant_discard_event	unlight-server/src/services/watch.rs:647	same	watch counters match
+C2	model/watch_real_duel.rb:889	plEntrant_discard_table_event	unlight-server/src/services/watch.rs:643	same	watch counters match
+C2	model/watch_real_duel.rb:898	foeEntrant_discard_table_event	unlight-server/src/services/watch.rs:643	same	watch counters match
+C2	model/watch_real_duel.rb:925	plEntrant_special_dealed_event	unlight-server/src/services/watch.rs:651	same	watch counters match
+C2	model/watch_real_duel.rb:946	plEntrant_grave_dealed_event	unlight-server/src/services/watch.rs:665	same	watch counters match
+C2	model/watch_real_duel.rb:965	plEntrant_steal_dealed_event	unlight-server/src/services/watch.rs:671	same	watch counters match
+C2	model/watch_real_duel.rb:978	foeEntrant_steal_dealed_event	unlight-server/src/services/watch.rs:671	same	watch counters match
+C2	model/watch_real_duel.rb:991	plEntrant_special_event_card_dealed_event	unlight-server/src/services/watch.rs:665	same	watch counters match
+C2	model/watch_real_duel.rb:1139	action_card_chance_event	unlight-server/src/services/watch.rs:696	same	
+C2	model/weapon_card.rb:79	data_version	unlight-server/src/db/model.rs:20	same	
+C2	rule/context.rb:99	event_resume	unlight-server/src/rule/event.rs:207	same	
+C2	rule/deck.rb:36	draw_cards	unlight-server/src/rule/deck.rs:382	same	sort_by stability known SUMMARY.md:74/r35
+C2	rule/deck.rb:74	draw_low_cards	unlight-server/src/rule/deck.rs:406	same	
+C2	rule/entrant.rb:184	cards_lack_num	unlight-server/src/rule/entrant.rs:204	same	
+C2	rule/entrant.rb:1421	get_move_table_point	unlight-server/src/rule/entrant.rs:561	same	
+C2	rule/entrant.rb:1884	current_on_card_value	unlight-server/src/rule/entrant.rs:354	same	update_exp matches
+C2	rule/entrant.rb:1974	update_exp	unlight-server/src/rule/duel.rs:460	same	
+C2	rule/event/event.rb:208	send_all_hook	unlight-server/src/rule/event.rs:281	same	
+C2	rule/event_deck.rb:32	draw_cards	services/duel.rs:102 new_multi_duel	same	relocated counterpart; 1vs1 nested slot + 5 fillers; exp/gems match
+C2	rule/multi_duel.rb:25	initialize	unlight-server/src/db/ranking.rs:249	same	
+C2	rule/multi_duel.rb:312	refill_card	unlight-server/src/rule/duel.rs:293	same	
+C2	rule/multi_duel.rb:333	refill_event_card	unlight-server/src/rule/duel.rs:306	same	
+C2	controller/duel_controller.rb:425	one_to_one_duel_start_handler	unlight-server/src/services/watch.rs:1058	same	
+C2	controller/duel_controller.rb:433	three_to_three_duel_start_handler	unlight-server/src/services/watch.rs:1058	same	set_updating order matches
+C2	controller/lobby_controller.rb:38	cs_update_card_inventory_info	unlight-server/src/services/lobby.rs:516	same	
+C2	model/action_card.rb:22	create_table	db/achievement.rs:1924 weapon_multi_num_check	same	relocated counterpart
+C2	model/avatar.rb:421	get_some_weapon_list	unlight-server/src/db/achievement.rs:1924	same	
+C2	model/avatar.rb:1693	get_quest_find_pow	unlight-server/src/db/live_avatar_quest.rs:913	same	
+C2	model/avatar.rb:3619	quest_progress_and_start?	unlight-server/src/db/live_avatar_quest.rs:1780	same	
+C2	model/avatar_quest_inventory.rb:87	damage_heal	unlight-server/src/db/live_avatar_quest.rs:1757	same	
+C2	model/chara_card_deck.rb:97	get_slot_card_inventory	rule/feat.rs:59/173 PHASES	same	relocated counterpart
+C2	model/feat.rb:542	ai_phase_cond_gen	unlight-server/src/db/duel_load.rs:35	same	end_positions 15 entries
+C2	model/quest.rb:185	get_end_position_set	unlight-server/src/db/live_avatar_quest.rs:1211	same	
+C2	rule/deck.rb:122	empty?	unlight-server/src/rule/mod.rs:338	same	focus point matches
+C2	rule/entrant.rb:1438	get_move_table_focus_point	unlight-server/src/rule/entrant.rs:561	same	
+C2	rule/entrant.rb:1774	greater_check_type_set	unlight-server/src/rule/feat.rs:311	same	
+C3	controller/data_controller.rb:209	do_login	unlight-server/src/services/lobby.rs:355	not-order-comparable	missing=2
+C3	controller/duel_controller.rb:452	duel_refill_card_phase_handler	unlight-server/src/duel_ctrl.rs:1060;unlight-server/src/services/watch.rs:1065	not-order-comparable	missing=1
+C3	controller/duel_controller.rb:489	duel_determine_move_phase_handler	unlight-server/src/duel_ctrl.rs:1081;unlight-server/src/services/watch.rs:1077	same	ok=2 ok_split=1
+C3	controller/duel_controller.rb:545	duel_attack_card_phase_start_handler	unlight-server/src/duel_ctrl.rs:1121;unlight-server/src/services/watch.rs:1093	same	ok=4
+C3	controller/duel_controller.rb:562	duel_deffence_card_phase_start_handler	unlight-server/src/duel_ctrl.rs:1121;unlight-server/src/services/watch.rs:1093	same	ok=4
+C3	controller/duel_controller.rb:579	duel_attack_card_phase_finish_handler	unlight-server/src/duel_ctrl.rs:1132;unlight-server/src/services/watch.rs:1102	same	ok=4
+C3	controller/duel_controller.rb:600	duel_deffence_card_phase_finish_handler	unlight-server/src/duel_ctrl.rs:1132;unlight-server/src/services/watch.rs:1102	same	ok=4
+C3	controller/duel_controller.rb:621	duel_det_battle_point_phase_handler	unlight-server/src/duel_ctrl.rs:1141;unlight-server/src/services/watch.rs:1114	same	ok_split=2
+C3	controller/duel_controller.rb:638	duel_battle_result_phase_handler	unlight-server/src/duel_ctrl.rs:1149;unlight-server/src/services/watch.rs:1120	same	ok_split=1
+C3	controller/duel_controller.rb:705	pl_entrant_move_card_add_action_handler	unlight-server/src/duel_ctrl.rs:1181;unlight-server/src/services/watch.rs:1138	same	ok_nobool=1 ok_split=1
+C3	controller/duel_controller.rb:712	foe_entrant_move_card_add_action_handler	unlight-server/src/duel_ctrl.rs:1181;unlight-server/src/services/watch.rs:1138	same	ok_split=2
+C3	controller/duel_controller.rb:719	foe_entrant_move_card_remove_action_handler	unlight-server/src/duel_ctrl.rs:1197;unlight-server/src/services/watch.rs:1141	same	ok_split=1 ok_split_nobool=1
+C3	controller/duel_controller.rb:725	pl_entrant_move_card_remove_action_handler	unlight-server/src/duel_ctrl.rs:1197;unlight-server/src/services/watch.rs:1141	same	ok_nobool=1 ok_split=1
+C3	controller/duel_controller.rb:731	foe_entrant_card_rotate_action_handler	unlight-server/src/duel_ctrl.rs:1230;unlight-server/src/services/watch.rs:1144	same-handchecked	ORDER=1 ok_split=1
+C3	controller/duel_controller.rb:738	pl_entrant_card_rotate_action_handler	unlight-server/src/duel_ctrl.rs:1230;unlight-server/src/services/watch.rs:1144	same	ok_nobool=1 ok_split=1
+C3	controller/duel_controller.rb:745	foe_entrant_event_card_rotate_action_handler	unlight-server/src/duel_ctrl.rs:1230;unlight-server/src/services/watch.rs:1147	same-handchecked	ORDER=1 ok=1
+C3	controller/duel_controller.rb:752	pl_entrant_event_card_rotate_action_handler	unlight-server/src/duel_ctrl.rs:1230;unlight-server/src/services/watch.rs:1147	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:759	pl_entrant_battle_card_add_action_handler	unlight-server/src/duel_ctrl.rs:1181;unlight-server/src/services/watch.rs:1150	same	ok_nobool=1 ok_split=1
+C3	controller/duel_controller.rb:766	foe_entrant_battle_card_add_action_handler	unlight-server/src/duel_ctrl.rs:1181;unlight-server/src/services/watch.rs:1150	same	ok_split=2
+C3	controller/duel_controller.rb:773	pl_entrant_battle_card_remove_action_handler	unlight-server/src/duel_ctrl.rs:1197;unlight-server/src/services/watch.rs:1153	same	ok_nobool=1 ok_split=1
+C3	controller/duel_controller.rb:779	foe_entrant_battle_card_remove_action_handler	unlight-server/src/duel_ctrl.rs:1197;unlight-server/src/services/watch.rs:1153	same	ok_split=1 ok_split_nobool=1
+C3	controller/duel_controller.rb:785	pl_entrant_chara_change_action_handler	unlight-server/src/duel_ctrl.rs:1211;unlight-server/src/duel_ctrl.rs:1217;unlight-server/src/services/watch.rs:1156	same-handchecked	ORDER=1 ok=1
+C3	controller/duel_controller.rb:846	plEntrant_damaged_event_handler	unlight-server/src/duel_ctrl.rs:1257;unlight-server/src/services/watch.rs:1170	same	ok_nobool=1
+C3	controller/duel_controller.rb:852	foeEntrant_damaged_event_handler	unlight-server/src/duel_ctrl.rs:1257;unlight-server/src/services/watch.rs:1170	same	ok_nobool=1
+C3	controller/duel_controller.rb:870	plEntrant_party_healed_event_handler	unlight-server/src/duel_ctrl.rs:1267;unlight-server/src/services/watch.rs:1177	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:876	foeEntrant_party_healed_event_handler	unlight-server/src/duel_ctrl.rs:1267;unlight-server/src/services/watch.rs:1177	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:882	plEntrant_revive_event_handler	unlight-server/src/duel_ctrl.rs:1272;unlight-server/src/services/watch.rs:1180	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:888	foeEntrant_revive_event_handler	unlight-server/src/duel_ctrl.rs:1272;unlight-server/src/services/watch.rs:1180	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:912	plEntrant_party_damaged_event_handler	unlight-server/src/duel_ctrl.rs:1287;unlight-server/src/services/watch.rs:1187	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:918	foeEntrant_party_damaged_event_handler	unlight-server/src/duel_ctrl.rs:1287;unlight-server/src/services/watch.rs:1187	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:982	plEntrant_point_update_event_handler	unlight-server/src/duel_ctrl.rs:1313;unlight-server/src/services/watch.rs:1201	same	ok=2
+C3	controller/duel_controller.rb:1018	foeEntrant_special_dealed_event_handler	unlight-server/src/duel_ctrl.rs:1324;unlight-server/src/services/watch.rs:1211	same	ok_split=1
+C3	controller/duel_controller.rb:1079	plEntrant_update_card_value_event_handler	unlight-server/src/duel_ctrl.rs:1348;unlight-server/src/services/watch.rs:1223	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:1085	foeEntrant_update_card_value_event_handler	unlight-server/src/duel_ctrl.rs:1348;unlight-server/src/services/watch.rs:1223	same	ok=1 ok_nobool=1
+C3	controller/duel_controller.rb:1121	plEntrant_duel_bonus_event_handler	unlight-server/src/duel_ctrl.rs:1373;unlight-server/src/services/watch.rs:1231	same	ok=2
+C3	controller/duel_controller.rb:1151	plEntrant_duel_message_event_handler	unlight-server/src/duel_ctrl.rs:1383;unlight-server/src/services/watch.rs:1242	not-order-comparable	missing=4
+C3	controller/duel_controller.rb:1166	foeEntrant_duel_message_event_handler	unlight-server/src/duel_ctrl.rs:1383;unlight-server/src/services/watch.rs:1242	not-order-comparable	missing=4
+C3	controller/duel_controller.rb:1181	plEntrant_trap_action_event_handler	unlight-server/src/duel_ctrl.rs:1398;unlight-server/src/services/watch.rs:1252	not-order-comparable	missing=3 ok_nobool=1 ok_split=3
+C3	controller/duel_controller.rb:1201	foeEntrant_trap_action_event_handler	unlight-server/src/duel_ctrl.rs:1398;unlight-server/src/services/watch.rs:1252	not-order-comparable	missing=3 ok_nobool=1 ok_split=3
+C3	controller/duel_controller.rb:1221	plEntrant_trap_update_event_handler	unlight-server/src/duel_ctrl.rs:1412;unlight-server/src/services/watch.rs:1256	same	ok_nobool=1
+C3	controller/duel_controller.rb:1227	foeEntrant_trap_update_event_handler	unlight-server/src/duel_ctrl.rs:1412;unlight-server/src/services/watch.rs:1256	same-handchecked	ORDER=1
+C3	controller/duel_controller.rb:1233	plEntrant_set_field_status_event_handler	unlight-server/src/duel_ctrl.rs:1420;unlight-server/src/services/watch.rs:1261	same	ok=1
+C3	controller/duel_controller.rb:1239	foeEntrant_set_field_status_event_handler	unlight-server/src/duel_ctrl.rs:1420;unlight-server/src/services/watch.rs:1261	same	ok=1
+C3	controller/duel_controller.rb:1281	action_card_chance_event_handler	unlight-server/src/services/watch.rs:1267	not-order-comparable	missing=2
+C3	controller/duel_controller.rb:1308	pl_entrant_buff_on_event_handler	unlight-server/src/services/watch.rs:1273	not-order-comparable	missing=2 ok=3
+C3	controller/duel_controller.rb:1318	foe_entrant_buff_on_event_handler	unlight-server/src/services/watch.rs:1273	not-order-comparable	missing=2 ok=3
+C3	controller/duel_controller.rb:1328	pl_entrant_buff_off_event_handler	unlight-server/src/duel_ctrl.rs:1481;unlight-server/src/services/watch.rs:1281	same	ok=2
+C3	controller/duel_controller.rb:1334	foe_entrant_buff_off_event_handler	unlight-server/src/duel_ctrl.rs:1481;unlight-server/src/services/watch.rs:1281	same	ok=2
+C3	controller/duel_controller.rb:1340	pl_entrant_buff_update_event_handler	unlight-server/src/duel_ctrl.rs:1487;unlight-server/src/services/watch.rs:1284	same	ok=2
+C3	controller/duel_controller.rb:1346	foe_entrant_buff_update_event_handler	unlight-server/src/duel_ctrl.rs:1487;unlight-server/src/services/watch.rs:1284	same	ok=2
+C3	controller/duel_controller.rb:1352	pl_entrant_cat_state_update_event_handler	unlight-server/src/duel_ctrl.rs:1496;unlight-server/src/services/watch.rs:1287	same	ok=2
+C3	controller/duel_controller.rb:1358	foe_entrant_cat_state_update_event_handler	unlight-server/src/duel_ctrl.rs:1496;unlight-server/src/services/watch.rs:1287	same	ok=2
+C3	controller/duel_controller.rb:1384	pl_entrant_change_feat_event_handler	unlight-server/src/duel_ctrl.rs:1505;unlight-server/src/services/watch.rs:1294	same	ok_nobool=1
+C3	controller/duel_controller.rb:1390	foe_entrant_change_feat_event_handler	unlight-server/src/duel_ctrl.rs:1505;unlight-server/src/services/watch.rs:1294	same	ok_nobool=1
+C3	controller/duel_controller.rb:1453	pl_entrant_on_transform_event_handler	unlight-server/src/duel_ctrl.rs:1531;unlight-server/src/services/watch.rs:1312	same	ok=2
+C3	controller/duel_controller.rb:1459	foe_entrant_on_transform_event_handler	unlight-server/src/duel_ctrl.rs:1531;unlight-server/src/services/watch.rs:1312	same	ok=2
+C3	controller/duel_controller.rb:1477	pl_entrant_on_lost_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1553;unlight-server/src/services/watch.rs:1318	same	ok_split=2
+C3	controller/duel_controller.rb:1483	foe_entrant_on_lost_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1553;unlight-server/src/services/watch.rs:1318	same	ok=2
+C3	controller/duel_controller.rb:1489	pl_entrant_off_lost_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1560;unlight-server/src/services/watch.rs:1321	same	ok=2
+C3	controller/duel_controller.rb:1495	foe_entrant_off_lost_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1560;unlight-server/src/services/watch.rs:1321	same	ok=2
+C3	controller/duel_controller.rb:1501	pl_entrant_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1566;unlight-server/src/services/watch.rs:1324	same	ok=2
+C3	controller/duel_controller.rb:1508	foe_entrant_in_the_fog_event_handler	unlight-server/src/duel_ctrl.rs:1566;unlight-server/src/services/watch.rs:1324	same	ok=2
+C3	controller/duel_controller.rb:1515	pl_entrant_update_feat_condition_event_handler	unlight-server/src/duel_ctrl.rs:1574;unlight-server/src/services/watch.rs:1329	same	ok=2
+C3	controller/duel_controller.rb:1521	foe_entrant_update_feat_condition_event_handler	unlight-server/src/duel_ctrl.rs:1574;unlight-server/src/services/watch.rs:1329	same	ok=2
+C3	controller/duel_controller.rb:1527	pl_entrant_stuffed_toys_set_event_handler	unlight-server/src/duel_ctrl.rs:1583;unlight-server/src/services/watch.rs:1332	same	ok=2
+C3	controller/duel_controller.rb:1533	foe_entrant_stuffed_toys_set_event_handler	unlight-server/src/duel_ctrl.rs:1583;unlight-server/src/services/watch.rs:1332	same	ok=2
+C3	controller/duel_controller.rb:1546	pl_entrant_on_passive_event_handler	unlight-server/src/duel_ctrl.rs:1543;unlight-server/src/services/watch.rs:1303	not-order-comparable	missing=2
+C3	controller/duel_controller.rb:1552	foe_entrant_on_passive_event_handler	unlight-server/src/duel_ctrl.rs:1543;unlight-server/src/services/watch.rs:1303	not-order-comparable	missing=2
+C3	controller/duel_controller.rb:1558	pl_entrant_off_passive_event_handler	unlight-server/src/duel_ctrl.rs:1548;unlight-server/src/services/watch.rs:1306	not-order-comparable	missing=2
+C3	controller/duel_controller.rb:1564	foe_entrant_off_passive_event_handler	unlight-server/src/duel_ctrl.rs:1548;unlight-server/src/services/watch.rs:1306	not-order-comparable	missing=2
+C3	controller/game_controller.rb:148	duel_finish_handler	unlight-server/src/services/quest.rs:655	same-handchecked	ORDER=1
+C3	controller/game_controller.rb:320	do_logout	unlight-server/src/services/game.rs:1182	same	ok=2
+C3	controller/game_controller.rb:395	check_zero_turn_cut	unlight-server/src/services/game.rs:1169	same	ok=1
+C3	controller/global_chat_controller.rb:210	auto_create_prf	unlight-server/src/services/global_chat.rs:211	same	ok=2
+C3	controller/lobby_controller.rb:217	cs_request_real_money_item_info	unlight-server/src/services/lobby.rs:732	same	ok=1
+C3	controller/lobby_controller.rb:380	cs_request_achievement_info	unlight-server/src/services/lobby.rs:975	same	ok_split=1
+C3	controller/lobby_controller.rb:878	do_login	unlight-server/src/services/lobby.rs:355	same	ok=3
+C3	controller/match_controller.rb:168	radder_matching_check	unlight-server/src/services/matching.rs:1411	not-order-comparable	missing=1 ok=1
+C3	controller/match_controller.rb:225	radder_matching_start	unlight-server/src/services/matching.rs:1470	same	ok=1
+C3	controller/match_controller.rb:287	cpu_radder_matching_start	unlight-server/src/services/matching.rs:1507	not-order-comparable	missing=1 ok=1
+C3	controller/match_controller.rb:332	radder_match_update	unlight-server/src/services/matching.rs:1385	not-order-comparable	missing=1
+C3	controller/match_controller.rb:354	create_quickmatch_room	unlight-server/src/services/matching.rs:1313	same	ok_split=1
+C3	controller/match_controller.rb:509	get_cpu_room	unlight-server/src/services/matching.rs:1550	not-order-comparable	missing=3
+C3	controller/quest_controller.rb:241	do_determine_session	unlight-server/src/services/game.rs:1116;unlight-server/src/services/quest.rs:464	same	ok_split=1
+C3	controller/quest_controller.rb:554	duel_finish_handler	unlight-server/src/services/quest.rs:655	same	ok=1
+C3	controller/raid_controller.rb:100	do_determine_session	unlight-server/src/services/game.rs:1116	same-handchecked	ORDER=1
+C3	controller/raid_controller.rb:374	send_damage_handler	unlight-server/src/services/raid.rs:386	same	ok=1
+C3	controller/raid_controller.rb:406	reset_buff_data_handler	unlight-server/src/services/raid.rs:289	same	ok=1
+C3	controller/raid_controller.rb:439	set_damage_log	unlight-server/src/services/raid.rs:305	same	ok=1
+C3	controller/watch_controller.rb:23	cs_watch_start	unlight-server/src/services/watch.rs:1513	same	ok_split=4
+C3	controller/watch_controller.rb:475	duel_refill_card_phase_handler	unlight-server/src/services/watch.rs:1065	same	ok=1
+C3	controller/watch_controller.rb:482	duel_refill_event_card_phase_handler	unlight-server/src/services/watch.rs:1070	same	ok=1
+C3	controller/watch_controller.rb:500	duel_determine_move_phase_handler	unlight-server/src/services/watch.rs:1077	same-handchecked	PERM=1 missing=1 ok=14 ok_split=1
+C3	controller/watch_controller.rb:508	duel_chara_change_phase_start_handler	unlight-server/src/services/watch.rs:1085	same	ok=1
+C3	controller/watch_controller.rb:513	duel_chara_change_phase_finish_handler	unlight-server/src/services/watch.rs:1086	same	ok=4
+C3	controller/watch_controller.rb:523	duel_attack_card_phase_start_handler	unlight-server/src/services/watch.rs:1093	same	ok=6 ok_nobool=2
+C3	controller/watch_controller.rb:532	duel_deffence_card_phase_start_handler	unlight-server/src/services/watch.rs:1093	same	ok=6 ok_nobool=2
+C3	controller/watch_controller.rb:541	duel_attack_card_phase_finish_handler	unlight-server/src/services/watch.rs:1102	same-handchecked	PERM=2 missing=1 ok=9 ok_nobool=2 ok_split=1
+C3	controller/watch_controller.rb:548	duel_deffence_card_phase_finish_handler	unlight-server/src/services/watch.rs:1102	same-handchecked	PERM=2 missing=1 ok=9 ok_nobool=2 ok_split=1
+C3	controller/watch_controller.rb:555	duel_det_battle_point_phase_handler	unlight-server/src/services/watch.rs:1114	same-handchecked	PERM=1 missing=1 ok=7 ok_split=1
+C3	controller/watch_controller.rb:561	duel_battle_result_phase_handler	unlight-server/src/services/watch.rs:1120	same	ok=7
+C3	controller/watch_controller.rb:567	duel_dead_chara_change_phase_start_handler	unlight-server/src/services/watch.rs:1126	same	ok=1
+C3	controller/watch_controller.rb:572	duel_dead_chara_change_phase_finish_handler	unlight-server/src/services/watch.rs:1129	same	ok=3 ok_nobool=1
+C3	controller/watch_controller.rb:581	duel_finish_turn_phase_handler	unlight-server/src/services/watch.rs:1135	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:590	pl_entrant_set_direction_action_handler	unlight-server/src/services/watch.rs:1135	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:595	pl_entrant_move_card_add_action_handler	unlight-server/src/services/watch.rs:1138	same	ok_nobool=1
+C3	controller/watch_controller.rb:600	foe_entrant_move_card_add_action_handler	unlight-server/src/services/watch.rs:1138	same	ok_nobool=1
+C3	controller/watch_controller.rb:605	foe_entrant_move_card_remove_action_handler	unlight-server/src/services/watch.rs:1141	same	ok_nobool=1
+C3	controller/watch_controller.rb:610	pl_entrant_move_card_remove_action_handler	unlight-server/src/services/watch.rs:1141	same	ok_nobool=1
+C3	controller/watch_controller.rb:615	foe_entrant_card_rotate_action_handler	unlight-server/src/services/watch.rs:1144	same	ok_nobool=1
+C3	controller/watch_controller.rb:620	pl_entrant_card_rotate_action_handler	unlight-server/src/services/watch.rs:1144	same	ok_nobool=1
+C3	controller/watch_controller.rb:625	foe_entrant_event_card_rotate_action_handler	unlight-server/src/services/watch.rs:1147	same	ok_nobool=1
+C3	controller/watch_controller.rb:630	pl_entrant_event_card_rotate_action_handler	unlight-server/src/services/watch.rs:1147	same	ok_nobool=1
+C3	controller/watch_controller.rb:635	pl_entrant_battle_card_add_action_handler	unlight-server/src/services/watch.rs:1150	same	ok_nobool=1
+C3	controller/watch_controller.rb:640	foe_entrant_battle_card_add_action_handler	unlight-server/src/services/watch.rs:1150	same	ok_nobool=1
+C3	controller/watch_controller.rb:645	pl_entrant_battle_card_remove_action_handler	unlight-server/src/services/watch.rs:1153	same	ok_nobool=1
+C3	controller/watch_controller.rb:650	foe_entrant_battle_card_remove_action_handler	unlight-server/src/services/watch.rs:1153	same	ok_nobool=1
+C3	controller/watch_controller.rb:655	pl_entrant_chara_change_action_handler	unlight-server/src/services/watch.rs:1156	same	ok_nobool=1
+C3	controller/watch_controller.rb:702	plEntrant_damaged_event_handler	unlight-server/src/services/watch.rs:1170	same	ok=2 ok_nobool=1
+C3	controller/watch_controller.rb:708	foeEntrant_damaged_event_handler	unlight-server/src/services/watch.rs:1170	same	ok=2 ok_nobool=1
+C3	controller/watch_controller.rb:714	plEntrant_healed_event_handler	unlight-server/src/services/watch.rs:1174	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:719	foeEntrant_healed_event_handler	unlight-server/src/services/watch.rs:1174	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:724	plEntrant_party_healed_event_handler	unlight-server/src/services/watch.rs:1177	same	ok_nobool=1
+C3	controller/watch_controller.rb:729	foeEntrant_party_healed_event_handler	unlight-server/src/services/watch.rs:1177	same	ok_nobool=1
+C3	controller/watch_controller.rb:734	plEntrant_revive_event_handler	unlight-server/src/services/watch.rs:1180	same	ok_nobool=1
+C3	controller/watch_controller.rb:739	foeEntrant_revive_event_handler	unlight-server/src/services/watch.rs:1180	same	ok_nobool=1
+C3	controller/watch_controller.rb:744	plEntrant_constraint_event_handler	unlight-server/src/services/watch.rs:1183	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:749	plEntrant_hit_point_changed_event_handler	unlight-server/src/services/watch.rs:1184	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:754	foeEntrant_hit_point_changed_event_handler	unlight-server/src/services/watch.rs:1184	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:759	plEntrant_party_damaged_event_handler	unlight-server/src/services/watch.rs:1187	same	ok_nobool=1
+C3	controller/watch_controller.rb:765	foeEntrant_party_damaged_event_handler	unlight-server/src/services/watch.rs:1187	same	ok_nobool=1
+C3	controller/watch_controller.rb:781	plEntrant_use_action_card_event_handler	unlight-server/src/services/watch.rs:1192	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:786	foeEntrant_use_action_card_event_handler	unlight-server/src/services/watch.rs:1192	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:791	plEntrant_discard_event_handler	unlight-server/src/services/watch.rs:1195	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:796	foeEntrant_discard_event_handler	unlight-server/src/services/watch.rs:1195	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:801	plEntrant_discard_table_event_handler	unlight-server/src/services/watch.rs:1198	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:806	foeEntrant_discard_table_event_handler	unlight-server/src/services/watch.rs:1198	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:811	plEntrant_point_update_event_handler	unlight-server/src/services/watch.rs:1201	same	ok_nobool=1
+C3	controller/watch_controller.rb:818	plEntrant_point_rewrite_event_handler	unlight-server/src/services/watch.rs:1206	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:825	foeEntrant_point_rewrite_event_handler	unlight-server/src/services/watch.rs:1206	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:832	plEntrant_special_dealed_event_handler	unlight-server/src/services/watch.rs:1211	same	ok_nobool=1
+C3	controller/watch_controller.rb:837	foeEntrant_special_dealed_event_handler	unlight-server/src/services/watch.rs:1211	same	ok_nobool=1
+C3	controller/watch_controller.rb:842	plEntrant_grave_dealed_event_handler	unlight-server/src/services/watch.rs:1214	same	ok_nobool=1
+C3	controller/watch_controller.rb:847	foeEntrant_grave_dealed_event_handler	unlight-server/src/services/watch.rs:1214	same	ok_nobool=1
+C3	controller/watch_controller.rb:852	plEntrant_steal_dealed_event_handler	unlight-server/src/services/watch.rs:1217	same	ok_nobool=1
+C3	controller/watch_controller.rb:857	foeEntrant_steal_dealed_event_handler	unlight-server/src/services/watch.rs:1217	same	ok_nobool=1
+C3	controller/watch_controller.rb:862	plEntrant_special_event_card_dealed_event_handler	unlight-server/src/services/watch.rs:1220	same	ok_nobool=1
+C3	controller/watch_controller.rb:867	foeEntrant_special_event_card_dealed_event_handler	unlight-server/src/services/watch.rs:1220	same	ok_nobool=1
+C3	controller/watch_controller.rb:872	plEntrant_update_card_value_event_handler	unlight-server/src/services/watch.rs:1223	same	ok_nobool=1
+C3	controller/watch_controller.rb:877	foeEntrant_update_card_value_event_handler	unlight-server/src/services/watch.rs:1223	same	ok_nobool=1
+C3	controller/watch_controller.rb:882	plEntrant_dice_roll_event_handler	unlight-server/src/services/watch.rs:1226	same	ok_nobool=1
+C3	controller/watch_controller.rb:887	foeEntrant_dice_roll_event_handler	unlight-server/src/services/watch.rs:1226	same	ok_nobool=1
+C3	controller/watch_controller.rb:892	plEntrant_update_weapon_event_handler	unlight-server/src/services/watch.rs:1229	same	ok_nobool=1
+C3	controller/watch_controller.rb:897	plEntrant_cards_max_update_event_handler	unlight-server/src/services/watch.rs:1230	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:902	plEntrant_duel_bonus_event_handler	unlight-server/src/services/watch.rs:1231	same	ok=1
+C3	controller/watch_controller.rb:927	plEntrant_duel_message_event_handler	unlight-server/src/services/watch.rs:1242	same	ok_split=1
+C3	controller/watch_controller.rb:937	foeEntrant_duel_message_event_handler	unlight-server/src/services/watch.rs:1242	same	ok_split=1
+C3	controller/watch_controller.rb:947	plEntrant_trap_action_event_handler	unlight-server/src/services/watch.rs:1252	same	ok=5 ok_nobool=1
+C3	controller/watch_controller.rb:953	foeEntrant_trap_action_event_handler	unlight-server/src/services/watch.rs:1252	same	ok=5 ok_nobool=1
+C3	controller/watch_controller.rb:959	plEntrant_trap_update_event_handler	unlight-server/src/services/watch.rs:1256	same	ok=5 ok_nobool=1
+C3	controller/watch_controller.rb:964	foeEntrant_trap_update_event_handler	unlight-server/src/services/watch.rs:1256	same-handchecked	ORDER=1 ok=5
+C3	controller/watch_controller.rb:969	plEntrant_set_field_status_event_handler	unlight-server/src/services/watch.rs:1261	same	ok=4
+C3	controller/watch_controller.rb:974	foeEntrant_set_field_status_event_handler	unlight-server/src/services/watch.rs:1261	same	ok=4
+C3	controller/watch_controller.rb:1008	action_card_chance_event_handler	unlight-server/src/services/watch.rs:1267	same	ok=1
+C3	controller/watch_controller.rb:1021	pl_entrant_buff_on_event_handler	unlight-server/src/services/watch.rs:1273	same	ok=11
+C3	controller/watch_controller.rb:1027	foe_entrant_buff_on_event_handler	unlight-server/src/services/watch.rs:1273	same	ok=11
+C3	controller/watch_controller.rb:1033	pl_entrant_buff_off_event_handler	unlight-server/src/services/watch.rs:1281	same	ok=1
+C3	controller/watch_controller.rb:1038	foe_entrant_buff_off_event_handler	unlight-server/src/services/watch.rs:1281	same	ok=1
+C3	controller/watch_controller.rb:1043	pl_entrant_buff_update_event_handler	unlight-server/src/services/watch.rs:1284	same	ok=1
+C3	controller/watch_controller.rb:1048	foe_entrant_buff_update_event_handler	unlight-server/src/services/watch.rs:1284	same	ok=1
+C3	controller/watch_controller.rb:1053	pl_entrant_cat_state_update_event_handler	unlight-server/src/services/watch.rs:1287	same	ok=1
+C3	controller/watch_controller.rb:1058	foe_entrant_cat_state_update_event_handler	unlight-server/src/services/watch.rs:1287	same	ok=1
+C3	controller/watch_controller.rb:1079	pl_entrant_change_feat_event_handler	unlight-server/src/services/watch.rs:1294	same	ok=4 ok_nobool=1
+C3	controller/watch_controller.rb:1084	foe_entrant_change_feat_event_handler	unlight-server/src/services/watch.rs:1294	same	ok=4 ok_nobool=1
+C3	controller/watch_controller.rb:1089	pl_entrant_use_feat_event_handler	unlight-server/src/services/watch.rs:1297	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1094	foe_entrant_use_feat_event_handler	unlight-server/src/services/watch.rs:1297	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1099	pl_entrant_use_passive_event_handler	unlight-server/src/services/watch.rs:1300	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1104	foe_entrant_use_passive_event_handler	unlight-server/src/services/watch.rs:1300	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1109	pl_entrant_on_passive_event_handler	unlight-server/src/services/watch.rs:1303	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1114	foe_entrant_on_passive_event_handler	unlight-server/src/services/watch.rs:1303	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1119	pl_entrant_off_passive_event_handler	unlight-server/src/services/watch.rs:1306	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1124	foe_entrant_off_passive_event_handler	unlight-server/src/services/watch.rs:1306	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1129	pl_entrant_change_chara_card_event_handler	unlight-server/src/services/watch.rs:1309	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1134	foe_entrant_change_chara_card_event_handler	unlight-server/src/services/watch.rs:1309	not-order-comparable	missing=1
+C3	controller/watch_controller.rb:1139	pl_entrant_on_transform_event_handler	unlight-server/src/services/watch.rs:1312	same	ok=1
+C3	controller/watch_controller.rb:1144	foe_entrant_on_transform_event_handler	unlight-server/src/services/watch.rs:1312	same	ok=1
+C3	controller/watch_controller.rb:1159	pl_entrant_on_lost_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1318	same	ok=1
+C3	controller/watch_controller.rb:1164	foe_entrant_on_lost_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1318	same	ok=1
+C3	controller/watch_controller.rb:1169	pl_entrant_off_lost_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1321	same	ok=1
+C3	controller/watch_controller.rb:1174	foe_entrant_off_lost_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1321	same	ok=1
+C3	controller/watch_controller.rb:1179	pl_entrant_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1324	same	ok=1
+C3	controller/watch_controller.rb:1184	foe_entrant_in_the_fog_event_handler	unlight-server/src/services/watch.rs:1324	same	ok=1
+C3	controller/watch_controller.rb:1189	pl_entrant_update_feat_condition_event_handler	unlight-server/src/services/watch.rs:1329	same	ok=1
+C3	controller/watch_controller.rb:1194	foe_entrant_update_feat_condition_event_handler	unlight-server/src/services/watch.rs:1329	same	ok=1
+C3	controller/watch_controller.rb:1199	pl_entrant_stuffed_toys_set_event_handler	unlight-server/src/services/watch.rs:1332	same	ok=1
+C3	controller/watch_controller.rb:1204	foe_entrant_stuffed_toys_set_event_handler	unlight-server/src/services/watch.rs:1332	same	ok=1
+C3	controller/watch_controller.rb:1211	duel_finish_handler	unlight-server/src/services/raid.rs:882	same-handchecked	PERM=1
+C3	controller/watch_controller.rb:1230	set_buff_handler	unlight-server/src/services/watch.rs:1345	same	ok=1
+C3	controller/watch_controller.rb:1234	entrant_move_card_add_action_handler	unlight-server/src/services/watch.rs:1346	same	ok=1
+C3	controller/watch_controller.rb:1238	entrant_battle_card_add_action_handler	unlight-server/src/services/watch.rs:1347	same	ok=1
+C3	controller/watch_controller.rb:1242	set_chara_card_idx_handler	unlight-server/src/services/watch.rs:1348	same	ok=4
+C3	controller/watch_controller.rb:1254	set_initi_and_dist_handler	unlight-server/src/services/watch.rs:1359	same	ok=1
+C3	controller/watch_controller.rb:1266	set_message_str_data_handler	unlight-server/src/services/watch.rs:1360	same	ok=1
+C3	model/achievement.rb:242	cond_check	unlight-server/src/db/achievement.rs:1750	not-order-comparable	missing=3
+C3	model/achievement.rb:278	progress_update	unlight-server/src/services/quest.rs:224	not-order-comparable	missing=1
+C3	model/achievement.rb:1892	quest_no_clear_check	unlight-server/src/db/achievement.rs:2027	not-order-comparable	missing=1
+C3	model/achievement.rb:1904	get_rare_card_check	unlight-server/src/db/achievement.rs:2035	same-handchecked	ORDER=1 missing=6
+C3	model/achievement.rb:2111	created_days_check	unlight-server/src/db/achievement.rs:1973	same-handchecked	ORDER=1
+C3	model/achievement.rb:2250	item_later_calc_check	unlight-server/src/db/achievement.rs:2015	not-order-comparable	missing=1
+C3	model/achievement.rb:2300	get_progress	unlight-server/src/db/achievement.rs:575	not-order-comparable	missing=2
+C3	model/action_card.rb:466	occur_chance	unlight-server/src/rule/deck.rs:511	not-order-comparable	missing=1
+C3	model/action_card.rb:471	occur_heal	unlight-server/src/rule/deck.rs:515	not-order-comparable	missing=1
+C3	model/action_card.rb:476	occur_damage	unlight-server/src/rule/deck.rs:519	not-order-comparable	missing=1
+C3	model/action_card.rb:490	occur_curse	unlight-server/src/rule/deck.rs:524	not-order-comparable	missing=1
+C3	model/action_card.rb:499	occur_chalice	unlight-server/src/rule/deck.rs:528	not-order-comparable	missing=1
+C3	model/action_card.rb:505	occur_poison	unlight-server/src/rule/deck.rs:533	not-order-comparable	missing=1
+C3	model/action_card.rb:544	damage	unlight-server/src/rule/deck.rs:571	same	ok=1
+C3	model/avatar.rb:165	regist	unlight-server/src/db/regist.rs:195	not-order-comparable	missing=2 ok_split=1
+C3	model/avatar.rb:449	exchange	unlight-server/src/db/live_avatar_items.rs:1141	not-order-comparable	missing=1
+C3	model/avatar.rb:482	combine	unlight-server/src/db/combine.rs:1354	same	ok=1
+C3	model/avatar.rb:822	equip_part	unlight-server/src/db/live_avatar_parts.rs:319	same	ok=1
+C3	model/avatar.rb:1227	current_cards_ids	unlight-server/src/services/matching.rs:395	not-order-comparable	missing=1
+C3	model/avatar.rb:1274	create_deck	unlight-server/src/db/live_avatar_items.rs:629	same-handchecked	PERM=1
+C3	model/avatar.rb:1551	set_result	unlight-server/src/db/live_avatar_duel.rs:186	not-order-comparable	missing=1 ok=2
+C3	model/avatar.rb:1584	set_special_result	unlight-server/src/db/live_avatar_duel.rs:266	not-order-comparable	missing=1
+C3	model/avatar.rb:1611	energy_recovery_check	unlight-server/src/db/live_avatar.rs:634	same-handchecked	PERM=4
+C3	model/avatar.rb:1730	get_part	unlight-server/src/db/achievement.rs:2515	not-order-comparable	missing=3
+C3	model/avatar.rb:1763	get_item	unlight-server/src/db/achievement.rs:2543	same	ok=1
+C3	model/avatar.rb:1830	get_chara_card	unlight-server/src/db/achievement.rs:2612	not-order-comparable	missing=1
+C3	model/avatar.rb:1852	use_item	unlight-server/src/db/live_avatar_items.rs:439	same	ok=1
+C3	model/avatar.rb:1927	is_vanished_profound	unlight-server/src/db/live_avatar_profound.rs:188	same	ok=1
+C3	model/avatar.rb:2007	get_profound	unlight-server/src/services/data.rs:200	same	ok=2
+C3	model/avatar.rb:2069	send_profound_friends	unlight-server/src/db/live_avatar_profound.rs:358	same	ok=1
+C3	model/avatar.rb:2217	check_raid_btl_cnt_record	unlight-server/src/db/live_avatar_profound.rs:492	same	ok=2
+C3	model/avatar.rb:2299	get_own_card	unlight-server/src/db/achievement.rs:2362	same	ok=1 ok_split=3
+C3	model/avatar.rb:2533	buy_part	unlight-server/src/db/live_avatar_items.rs:310	same	ok=1
+C3	model/avatar.rb:2653	resend_quest_inventory	unlight-server/src/db/live_avatar_quest.rs:819	same	ok=1
+C3	model/avatar.rb:2798	get_quest	unlight-server/src/db/live_avatar_quest.rs:913	same	ok=1
+C3	model/avatar.rb:2875	get_ex_quest	unlight-server/src/db/live_avatar_quest.rs:1638	same	ok=1
+C3	model/avatar.rb:3216	land_clear	unlight-server/src/db/live_avatar_quest.rs:1103	same-handchecked	PERM=1
+C3	model/avatar.rb:3295	quest_all_clear	unlight-server/src/db/live_avatar_quest.rs:1327	not-order-comparable	missing=39 ok=8
+C3	model/avatar.rb:3474	quest_chara_all_heal	unlight-server/src/db/live_avatar_quest.rs:1757	same	ok=2
+C3	model/avatar.rb:3695	quest_restart	unlight-server/src/db/live_avatar_quest.rs:1780	same	ok=2
+C3	model/avatar.rb:4066	all_week_record_check	unlight-server/src/db/achievement.rs:1635	not-order-comparable	missing=1 ok=2
+C3	model/avatar.rb:4239	achievement_check	unlight-server/src/db/achievement.rs:1377	not-order-comparable	missing=2 ok=2
+C3	model/avatar.rb:4366	check_new_achievement	unlight-server/src/db/achievement.rs:1501	same	ok=1
+C3	model/avatar.rb:4658	get_apology_items	unlight-server/src/db/achievement.rs:2999	same	ok=1
+C3	model/avatar.rb:4713	get_notice_selectable_item	unlight-server/src/db/live_avatar_money.rs:568	same	ok_split=1
+C3	model/avatar.rb:4758	send_quest	unlight-server/src/db/live_avatar_quest.rs:1469	not-order-comparable	missing=1 ok=1
+C3	model/avatar_item.rb:558	use	unlight-server/src/rule/feats.rs:321	not-order-comparable	missing=4
+C3	model/avatar_item.rb:854	get_ev_land	unlight-server/src/db/live_avatar_quest.rs:1721	same	ok=1
+C3	model/avatar_item.rb:890	find_map_profound	unlight-server/src/db/live_avatar_items.rs:487	same	ok=1
+C3	model/avatar_item.rb:909	find_group_profound	unlight-server/src/db/live_avatar_items.rs:487	same	ok=1
+C3	model/chara_card.rb:637	attribute_damage	unlight-server/src/rule/feats.rs:607	not-order-comparable	missing=2 ok=4 ok_split=5
+C3	model/chara_card.rb:778	attribute_party_damage	unlight-server/src/rule/feats.rs:501	same	ok_split=2
+C3	model/chara_card.rb:821	damage_to_index	unlight-server/src/rule/feats.rs:558	same	ok=1
+C3	model/chara_card.rb:879	check_indomitable_mind_passive	unlight-server/src/rule/passives.rs:261	not-order-comparable	missing=1
+C3	model/chara_card.rb:920	finish_drain_soul_passive	unlight-server/src/rule/passives.rs:282	same	ok=1
+C3	model/chara_card.rb:957	check_sealing_attack_passive	unlight-server/src/rule/passives.rs:310	not-order-comparable	missing=1
+C3	model/chara_card.rb:1062	check_creator_passive	unlight-server/src/rule/passives.rs:379	same-handchecked	PERM=1
+C3	model/chara_card.rb:1075	finish_creator_passive	unlight-server/src/rule/passives.rs:397	same-handchecked	ORDER=1
+C3	model/chara_card.rb:1104	check_bounce_back_passive	unlight-server/src/rule/passives.rs:408	not-order-comparable	missing=1
+C3	model/chara_card.rb:1113	use_bounce_back_passive_damage	unlight-server/src/rule/passives.rs:413	not-order-comparable	missing=2
+C3	model/chara_card.rb:1152	use_liberation_passive	unlight-server/src/rule/passives.rs:431	same-handchecked	ORDER=1 ok=2 ok_split=1
+C3	model/chara_card.rb:1264	check_moondog_passive	unlight-server/src/rule/passives.rs:491	not-order-comparable	missing=1
+C3	model/chara_card.rb:1312	use_jump_passive	unlight-server/src/rule/passives.rs:521	same-handchecked	ORDER=1
+C3	model/chara_card.rb:1387	check_protection_aim_passive	unlight-server/src/rule/passives.rs:567	not-order-comparable	missing=1
+C3	model/chara_card.rb:1421	check_mistake_passive	unlight-server/src/rule/passives.rs:582	same	ok=1
+C3	model/chara_card.rb:1439	use_mistake_passive_damage	unlight-server/src/rule/passives.rs:599	same-handchecked	ORDER=1 missing=6 ok=3 ok_split=4
+C3	model/chara_card.rb:1470	check_status_resistance_passive	unlight-server/src/rule/passives.rs:613	same-handchecked	PERM=1 ok=2 ok_split=1
+C3	model/chara_card.rb:1632	check_aegis_passive	unlight-server/src/rule/passives.rs:715	not-order-comparable	missing=1
+C3	model/chara_card.rb:1678	finish_ocean_passive	unlight-server/src/rule/passives.rs:734	same-handchecked	ORDER=1
+C3	model/chara_card.rb:1691	check_resist_skylla_passive	unlight-server/src/rule/passives.rs:619	same-handchecked	PERM=1 ok=1 ok_split=1
+C3	model/chara_card.rb:1747	check_double_boddy_passive	unlight-server/src/rule/passives.rs:765	not-order-comparable	missing=1
+C3	model/chara_card.rb:1756	use_double_boddy_passive	unlight-server/src/rule/passives.rs:770	same	ok_split=1
+C3	model/chara_card.rb:1791	use_wit_passive_draw	unlight-server/src/rule/passives.rs:785	same	ok=1
+C3	model/chara_card.rb:1846	check_curse_care_passive	unlight-server/src/rule/passives.rs:828	not-order-comparable	missing=1
+C3	model/chara_card.rb:1929	finish_white_light_passive	unlight-server/src/rule/passives.rs:863	same-handchecked	ORDER=1
+C3	model/chara_card.rb:2017	check_resist_kamuy_passive	unlight-server/src/rule/passives.rs:902	same	ok=1
+C3	model/chara_card.rb:2025	check_chara_resist_kamuy_passive	unlight-server/src/rule/passives.rs:908	same	ok=1
+C3	model/chara_card.rb:2033	restore_resist_kamuy_passive	unlight-server/src/rule/passives.rs:908	same	ok=1
+C3	model/chara_card.rb:2074	check_resist_wall_passive_move	unlight-server/src/rule/passives.rs:920	same-handchecked	ORDER=1
+C3	model/chara_card.rb:2192	finish_td_passive	unlight-server/src/rule/passives.rs:999	same-handchecked	ORDER=1 missing=6 ok=1 ok_split=5
+C3	model/chara_card.rb:2214	check_moon_shine_passive	unlight-server/src/rule/passives.rs:1012	not-order-comparable	missing=1
+C3	model/chara_card.rb:2223	finish_moon_shine_passive	unlight-server/src/rule/passives.rs:1018	same-handchecked	ORDER=1
+C3	model/chara_card.rb:2265	finish_fertility_passive	unlight-server/src/rule/passives.rs:1051	same-handchecked	ORDER=1 missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:2288	check_resist_pumpkin_passive	unlight-server/src/rule/passives.rs:625	same	ok_split=1
+C3	model/chara_card.rb:2300	check_awcs_passive	unlight-server/src/rule/passives.rs:1064	same	ok=3
+C3	model/chara_card.rb:2340	check_resist_dw_passive	unlight-server/src/rule/passives.rs:631	same-handchecked	PERM=1 ok=2 ok_split=1
+C3	model/chara_card.rb:2416	use_damage_multiplier_passive	unlight-server/src/rule/passives.rs:1129	not-order-comparable	missing=2
+C3	model/chara_card.rb:2486	check_status_resistance_aquamarine_passive	unlight-server/src/rule/passives.rs:637	same-handchecked	PERM=1 ok=1 ok_split=1
+C3	model/chara_card.rb:2652	check_resist_byakhee_passive	unlight-server/src/rule/passives.rs:643	same	ok_split=4
+C3	model/chara_card.rb:2666	check_disaster_flame_passive	unlight-server/src/rule/passives.rs:1012	not-order-comparable	missing=1
+C3	model/chara_card.rb:2675	finish_disaster_flame_passive	unlight-server/src/rule/passives.rs:1031	same	ok_split=1
+C3	model/chara_card.rb:2699	check_awakening_one_passive	unlight-server/src/rule/passives.rs:1214	not-order-comparable	missing=1
+C3	model/chara_card.rb:2786	check_high_protection_passive	unlight-server/src/rule/passives.rs:1244	not-order-comparable	missing=1
+C3	model/chara_card.rb:2804	finish_high_protection_passive	unlight-server/src/rule/passives.rs:1256	same-handchecked	ORDER=1 missing=1 ok=1 ok_split=2
+C3	model/chara_card.rb:2820	check_puppet_master_passive	unlight-server/src/rule/passives.rs:1267	not-order-comparable	missing=1
+C3	model/chara_card.rb:2829	use_puppet_master_passive	unlight-server/src/rule/passives.rs:1272	same	ok=1
+C3	model/chara_card.rb:2865	check_aiming_plus_passive	unlight-server/src/rule/passives.rs:946	not-order-comparable	missing=1
+C3	model/chara_card.rb:2961	use_brambles_card_passive	unlight-server/src/rule/passives.rs:1203	not-order-comparable	missing=1
+C3	model/chara_card.rb:2983	check_ogre_arm_passive	unlight-server/src/rule/passives.rs:1295	not-order-comparable	missing=1
+C3	model/chara_card.rb:3015	check_crimson_will_passive	unlight-server/src/rule/passives.rs:1308	not-order-comparable	missing=1
+C3	model/chara_card.rb:3024	use_crimson_will_passive_damage	unlight-server/src/rule/passives.rs:1313	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:3048	check_guardian_of_life_passive	unlight-server/src/rule/passives.rs:1320	not-order-comparable	missing=1
+C3	model/chara_card.rb:3057	use_guardian_of_life_passive_defense	unlight-server/src/rule/passives.rs:1331	same-handchecked	ORDER=2 missing=1 ok=8
+C3	model/chara_card.rb:3074	use_guardian_of_life_passive_attack	unlight-server/src/rule/passives.rs:1325	same-handchecked	ORDER=2 missing=1 ok=8
+C3	model/chara_card.rb:3125	check_poison_state	unlight-server/src/rule/chara.rs:421	not-order-comparable	missing=1
+C3	model/chara_card.rb:3132	finish_poison_state	unlight-server/src/rule/chara.rs:422	same-handchecked	ORDER=1 missing=1 ok_split=3
+C3	model/chara_card.rb:3145	check_poison2_state	unlight-server/src/rule/chara.rs:421	not-order-comparable	missing=1
+C3	model/chara_card.rb:3152	finish_poison2_state	unlight-server/src/rule/chara.rs:617	same-handchecked	ORDER=1 missing=1 ok_split=3
+C3	model/chara_card.rb:3166	check_paralysis_state	unlight-server/src/rule/chara.rs:431	not-order-comparable	missing=1
+C3	model/chara_card.rb:3174	finish_paralysis_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3187	check_attack_up_state	unlight-server/src/rule/chara.rs:437	not-order-comparable	missing=1 ok_split=1
+C3	model/chara_card.rb:3195	finish_attack_up_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3207	check_attack_down_state	unlight-server/src/rule/chara.rs:437	not-order-comparable	missing=1 ok_split=1
+C3	model/chara_card.rb:3215	finish_attack_down_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3229	check_deffence_up_state	unlight-server/src/rule/chara.rs:445	not-order-comparable	missing=1 ok_split=1
+C3	model/chara_card.rb:3237	finish_deffence_up_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3250	check_deffence_down_state	unlight-server/src/rule/chara.rs:445	not-order-comparable	missing=1 ok_split=1
+C3	model/chara_card.rb:3258	finish_deffence_down_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3272	check_move_up_state	unlight-server/src/rule/chara.rs:527	not-order-comparable	missing=1 ok=1
+C3	model/chara_card.rb:3280	finish_move_up_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3293	check_move_down_state	unlight-server/src/rule/chara.rs:533	not-order-comparable	missing=1 ok=2
+C3	model/chara_card.rb:3307	finish_move_down_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3320	check_berserk_state	unlight-server/src/rule/chara.rs:482	not-order-comparable	missing=1
+C3	model/chara_card.rb:3328	finish_berserk_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3342	check_attack_stop_state	unlight-server/src/rule/chara.rs:488	same	ok_split=1
+C3	model/chara_card.rb:3350	check_deffence_stop_state	unlight-server/src/rule/chara.rs:488	same	ok_split=1
+C3	model/chara_card.rb:3358	finish_stop_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3372	check_seal_state	unlight-server/src/rule/chara.rs:421	not-order-comparable	missing=1
+C3	model/chara_card.rb:3379	finish_seal_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3392	check_dead_count_state	unlight-server/src/rule/chara.rs:421	not-order-comparable	missing=1
+C3	model/chara_card.rb:3399	finish_dead_count_state	unlight-server/src/rule/chara.rs:495	same-handchecked	ORDER=1 missing=1 ok=3 ok_split=1
+C3	model/chara_card.rb:3412	check_control_state	unlight-server/src/rule/chara.rs:421	not-order-comparable	missing=1
+C3	model/chara_card.rb:3419	finish_control_state	unlight-server/src/rule/chara.rs:626	not-order-comparable	missing=1 ok=5 ok_split=2
+C3	model/chara_card.rb:3438	check_undead_state	unlight-server/src/rule/chara.rs:508	not-order-comparable	missing=1
+C3	model/chara_card.rb:3446	finish_undead_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3459	check_undead2_state	unlight-server/src/rule/chara.rs:508	not-order-comparable	missing=1
+C3	model/chara_card.rb:3467	finish_undead2_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3480	check_stone_state	unlight-server/src/rule/chara.rs:515	same	ok_split=1
+C3	model/chara_card.rb:3493	finish_stone_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3511	finish_regene_state	unlight-server/src/rule/chara.rs:545	same-handchecked	ORDER=1 ok_split=3
+C3	model/chara_card.rb:3525	check_bind_state	unlight-server/src/rule/chara.rs:552	same	ok=2 ok_split=1
+C3	model/chara_card.rb:3535	finish_bind_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3548	check_chaos_state	unlight-server/src/rule/chara.rs:562	not-order-comparable	missing=1
+C3	model/chara_card.rb:3557	finish_chaos_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3569	check_stigmata_state	unlight-server/src/rule/chara.rs:568	same	ok=2
+C3	model/chara_card.rb:3587	check_state_down_state	unlight-server/src/rule/chara.rs:574	same	ok=2
+C3	model/chara_card.rb:3606	check_curse_attack_state	unlight-server/src/rule/chara.rs:595	same	ok=2
+C3	model/chara_card.rb:3619	check_bless_state	unlight-server/src/rule/chara.rs:607	same	ok=4
+C3	model/chara_card.rb:3648	check_attack_stick_state	unlight-server/src/rule/chara.rs:581	same	ok_split=2
+C3	model/chara_card.rb:3656	check_deffence_stick_state	unlight-server/src/rule/chara.rs:581	same	ok_split=2
+C3	model/chara_card.rb:3669	change_stick_state	unlight-server/src/rule/feats2.rs:150	same	ok_split=4
+C3	model/chara_card.rb:3681	check_cat_state_attack	unlight-server/src/rule/chara.rs:645	not-order-comparable	missing=1
+C3	model/chara_card.rb:3689	check_cat_state_defence	unlight-server/src/rule/chara.rs:651	not-order-comparable	missing=1
+C3	model/chara_card.rb:3697	finish_cat_state	unlight-server/src/rule/chara.rs:657	same	ok=4
+C3	model/chara_card.rb:3713	finish_doll_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3726	finish_dark_state	unlight-server/src/rule/chara.rs:457	not-order-comparable	missing=1 ok_split=3
+C3	model/chara_card.rb:3743	check_antiseptic_state_change	unlight-server/src/rule/feats2.rs:822	same	ok=1
+C3	model/chara_card.rb:3754	finish_antiseptic_state	unlight-server/src/rule/feats2.rs:829	same	ok=3
+C3	model/chara_card.rb:3769	finish_magnetic_field_state	unlight-server/src/rule/chara.rs:699	same	ok=2
+C3	model/chara_card.rb:3785	check_sharpen_edge_state_change	unlight-server/src/rule/feats3.rs:2249	same	ok=1
+C3	model/chara_card.rb:3796	use_sharpen_edge_state_damage	unlight-server/src/rule/feats3.rs:2256	same	ok=3 ok_split=1
+C3	model/chara_card.rb:3812	finish_sharpen_edge_state	unlight-server/src/rule/feats3.rs:2274	same	ok=2
+C3	model/chara_card.rb:3824	check_dealing_restriction_state	unlight-server/src/rule/chara.rs:671	same	ok=2
+C3	model/chara_card.rb:3831	finish_dealing_restriction_state	unlight-server/src/rule/chara.rs:671	same	ok=3
+C3	model/chara_card.rb:3845	check_constraint_state	unlight-server/src/rule/chara.rs:685	not-order-comparable	missing=1 ok=2
+C3	model/chara_card.rb:3853	finish_constraint_state	unlight-server/src/rule/chara.rs:692	same	ok=2
+C3	model/chara_card.rb:3887	check_damage_insurance_change	unlight-server/src/rule/feats3.rs:2639	same	ok=1
+C3	model/chara_card.rb:3898	use_damage_insurance_damage	unlight-server/src/rule/feats3.rs:2646	same	ok=1 ok_split=2
+C3	model/chara_card.rb:3930	finish_override_skill_state	unlight-server/src/rule/feats3.rs:2943	same	ok=3
+C3	model/chara_card.rb:3957	check_stuffed_toys_state_damage	unlight-server/src/rule/chara.rs:705	same	ok=4
+C3	model/chara_card.rb:3968	finish_stuffed_toys_state_damage	unlight-server/src/rule/chara.rs:716	same-handchecked	ORDER=1 ok=3
+C3	model/chara_card.rb:3987	use_monitoring_state_before_check	unlight-server/src/rule/chara.rs:725	not-order-comparable	missing=1
+C3	model/chara_card.rb:3996	use_monitoring_state_after_check	unlight-server/src/rule/chara.rs:732	same	ok_split=1
+C3	model/chara_card.rb:4006	finish_monitoring_state	unlight-server/src/rule/chara.rs:742	same	ok=2
+C3	model/chara_card.rb:4018	finish_time_lag_draw_state	unlight-server/src/rule/chara.rs:751	same	ok=2
+C3	model/chara_card.rb:4032	finish_time_lag_buff_state	unlight-server/src/rule/chara.rs:762	same-handchecked	ORDER=3 missing=1 ok=7 ok_split=1
+C3	model/chara_card.rb:4047	check_machine_cell_state	unlight-server/src/rule/chara.rs:779	same	ok_split=2
+C3	model/chara_card.rb:4057	use_machine_cell_state	unlight-server/src/rule/chara.rs:786	same	ok_split=1
+C3	model/chara_card.rb:4067	finish_machine_cell_state	unlight-server/src/rule/chara.rs:798	same	ok_split=2
+C3	model/chara_card.rb:4077	check_ax_guard_state	unlight-server/src/rule/chara.rs:779	same	ok_split=2
+C3	model/chara_card.rb:4087	use_ax_guard_state	unlight-server/src/rule/chara.rs:792	same	ok_split=1
+C3	model/chara_card.rb:4095	finish_ax_guard_state	unlight-server/src/rule/chara.rs:798	same	ok_split=2
+C3	model/chara_card.rb:4178	check_field_status_finish_turn	unlight-server/src/rule/chara.rs:843	same	ok=2
+C3	model/chara_card.rb:4275	use_bloody_howl_feat_damage	unlight-server/src/rule/feats2.rs:1681	same	ok_split=2
+C3	model/chara_card.rb:4353	use_precision_fire_feat_damage	unlight-server/src/rule/feats2.rs:1612	same	ok=2
+C3	model/chara_card.rb:4944	finish_power_stock_feat	unlight-server/src/rule/feats1.rs:294	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:4972	finish_mortal_style_feat	unlight-server/src/rule/feats2.rs:1646	same-handchecked	ORDER=2 missing=6 ok_split=34
+C3	model/chara_card.rb:5063	use_shadow_shot_feat_damage	unlight-server/src/rule/feats1.rs:308	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:5110	use_red_fang_feat_damage	unlight-server/src/rule/feats1.rs:318	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:5196	use_counter_preparation_feat_damage	unlight-server/src/rule/feats1.rs:337	not-order-comparable	missing=2
+C3	model/chara_card.rb:5260	use_karmic_ring_feat	unlight-server/src/rule/feats1.rs:358	same-handchecked	ORDER=1 ok_split=1
+C3	model/chara_card.rb:5370	finish_hi_power_stock_feat	unlight-server/src/rule/feats1.rs:294	not-order-comparable	missing=2 ok=4 ok_split=2
+C3	model/chara_card.rb:5468	use_hi_karmic_string_feat	unlight-server/src/rule/feats1.rs:375	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:5565	use_hi_shadow_shot_feat_damage	unlight-server/src/rule/feats1.rs:308	not-order-comparable	missing=1 ok=1 ok_split=2
+C3	model/chara_card.rb:5749	finish_pain_flee_feat	unlight-server/src/rule/feats1.rs:450	not-order-comparable	missing=4 ok=1 ok_split=3
+C3	model/chara_card.rb:5833	use_seal_chain_feat_damage	unlight-server/src/rule/feats1.rs:467	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:5880	use_purification_light_feat_damage	unlight-server/src/rule/feats1.rs:476	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:5934	use_land_bomb_feat	unlight-server/src/rule/feats1.rs:492	same	ok=2
+C3	model/chara_card.rb:6013	use_spell_chain_feat_damage	unlight-server/src/rule/feats1.rs:467	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:6119	check_back_stab_feat	unlight-server/src/rule/feats1.rs:553	same	ok=1
+C3	model/chara_card.rb:6134	use_back_stab_feat	unlight-server/src/rule/feats1.rs:561	same	ok=1
+C3	model/chara_card.rb:6167	use_enlightened_feat	unlight-server/src/rule/feats1.rs:569	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:6280	finish_recovery_wave_feat	unlight-server/src/rule/feats1.rs:592	not-order-comparable	missing=1
+C3	model/chara_card.rb:6446	finish_suicidal_tendencies_feat	unlight-server/src/rule/feats1.rs:646	not-order-comparable	missing=1
+C3	model/chara_card.rb:6487	use_misfit_feat_damage	unlight-server/src/rule/feats1.rs:657	not-order-comparable	missing=6 ok=3 ok_split=4
+C3	model/chara_card.rb:6524	finish_big_bragg_feat	unlight-server/src/rule/feats1.rs:670	not-order-comparable	missing=2 ok_split=2
+C3	model/chara_card.rb:6642	use_double_body_feat_damage	unlight-server/src/rule/feats1.rs:705	same	ok_split=2
+C3	model/chara_card.rb:6687	finish_nine_soul_feat	unlight-server/src/rule/feats1.rs:720	same	ok_split=1
+C3	model/chara_card.rb:6836	use_random_curse_feat_damage	unlight-server/src/rule/feats1.rs:774	not-order-comparable	missing=6 ok_split=6
+C3	model/chara_card.rb:6961	finish_party_damage_feat	unlight-server/src/rule/feats1.rs:809	not-order-comparable	missing=1
+C3	model/chara_card.rb:7050	use_death_control_feat_damage	unlight-server/src/rule/feats1.rs:825	same	ok=12 ok_split=5
+C3	model/chara_card.rb:7169	use_thorn_care_feat_damage	unlight-server/src/rule/feats1.rs:874	not-order-comparable	missing=2 ok=2 ok_split=4
+C3	model/chara_card.rb:7270	use_one_slash_feat_damage	unlight-server/src/rule/feats1.rs:898	not-order-comparable	missing=2 ok_split=2
+C3	model/chara_card.rb:7303	finish_ten_slash_feat	unlight-server/src/rule/feats1.rs:905	not-order-comparable	missing=2 ok=2 ok_split=2
+C3	model/chara_card.rb:7336	finish_hassen_feat	unlight-server/src/rule/feats3.rs:1862	not-order-comparable	missing=1 ok=8
+C3	model/chara_card.rb:7394	use_handled_slash_feat_damage	unlight-server/src/rule/feats1.rs:921	same	ok=2
+C3	model/chara_card.rb:7451	use_handled_slash_r_feat_damage	unlight-server/src/rule/feats3.rs:1885	same	ok=4
+C3	model/chara_card.rb:7837	use_rapture_feat_damage	unlight-server/src/rule/feats1.rs:1013	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:7869	finish_doomsday_feat	unlight-server/src/rule/feats1.rs:1021	not-order-comparable	missing=3 ok=7 ok_split=3
+C3	model/chara_card.rb:7946	finish_awaking_feat	unlight-server/src/rule/feats1.rs:1058	not-order-comparable	missing=6 ok=1 ok_split=5
+C3	model/chara_card.rb:8051	use_eating_one_feat	unlight-server/src/rule/feats1.rs:1093	same	ok=1
+C3	model/chara_card.rb:8091	finish_reviving_one_feat	unlight-server/src/rule/feats1.rs:1101	not-order-comparable	missing=8 ok=2 ok_split=6
+C3	model/chara_card.rb:8233	use_snow_balling_feat_const_damage	unlight-server/src/rule/feats1.rs:1142	same	ok=1
+C3	model/chara_card.rb:8331	finish_solvent_rain_feat	unlight-server/src/rule/feats1.rs:1168	same-handchecked	ORDER=1 ok=2 ok_split=1
+C3	model/chara_card.rb:8428	finish_awaking_door_feat	unlight-server/src/rule/feats1.rs:1201	not-order-comparable	missing=7 ok=1 ok_split=5
+C3	model/chara_card.rb:8562	finish_hells_bell_feat	unlight-server/src/rule/feats1.rs:1251	not-order-comparable	missing=3
+C3	model/chara_card.rb:8606	finish_drain_seed_feat	unlight-server/src/rule/feats1.rs:1269	not-order-comparable	missing=4 ok=2 ok_split=2
+C3	model/chara_card.rb:8644	finish_atk_drain_feat	unlight-server/src/rule/feats1.rs:1278	not-order-comparable	missing=2 ok_split=2
+C3	model/chara_card.rb:8679	finish_def_drain_feat	unlight-server/src/rule/feats1.rs:1286	not-order-comparable	missing=2 ok_split=2
+C3	model/chara_card.rb:8707	finish_mov_drain_feat	unlight-server/src/rule/feats1.rs:1286	not-order-comparable	missing=2 ok_split=2
+C3	model/chara_card.rb:8752	use_poison_skin_feat_damage	unlight-server/src/rule/feats1.rs:1295	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:8827	finish_fire_breath_feat	unlight-server/src/rule/feats1.rs:1303	not-order-comparable	missing=1
+C3	model/chara_card.rb:8909	use_active_armor_feat_damage	unlight-server/src/rule/feats1.rs:1323	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:8923	set_active_armor_feat_sealing_state	unlight-server/src/rule/feats1.rs:1332	same	ok=3
+C3	model/chara_card.rb:8938	check_seal_active_armor_feat	unlight-server/src/rule/feats1.rs:1332	same	ok=1
+C3	model/chara_card.rb:8949	check_unseal_active_armor_feat	unlight-server/src/rule/feats1.rs:1332	same	ok=1
+C3	model/chara_card.rb:8993	use_scolor_attack_feat_damage	unlight-server/src/rule/feats1.rs:1361	not-order-comparable	missing=1
+C3	model/chara_card.rb:9038	use_heat_seeker_feat_damage	unlight-server/src/rule/feats1.rs:1376	same-handchecked	ORDER=1 missing=2 ok=3 ok_split=2
+C3	model/chara_card.rb:9072	finish_purge_feat	unlight-server/src/rule/feats1.rs:1388	not-order-comparable	missing=3 ok=4 ok_split=2
+C3	model/chara_card.rb:9276	finish_bird_cage_feat	unlight-server/src/rule/feats1.rs:1436	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:9313	finish_hanging_feat	unlight-server/src/rule/feats1.rs:1444	same	ok=1
+C3	model/chara_card.rb:9518	finish_lar_feat	unlight-server/src/rule/feats1.rs:1531	same	ok=1
+C3	model/chara_card.rb:9529	use_lar_feat_damage	unlight-server/src/rule/feats1.rs:1522	not-order-comparable	missing=1
+C3	model/chara_card.rb:9557	finish_sss_feat	unlight-server/src/rule/feats1.rs:1538	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:9698	use_hell_fire_feat_const_damage	unlight-server/src/rule/feats1.rs:1579	not-order-comparable	missing=1 ok=2 ok_split=2
+C3	model/chara_card.rb:9791	use_after_fire_disappear_feat	unlight-server/src/rule/feats1.rs:1615	not-order-comparable	missing=2
+C3	model/chara_card.rb:9928	use_schwar_blitz_feat_damage	unlight-server/src/rule/feats1.rs:1653	not-order-comparable	missing=1 ok_split=2
+C3	model/chara_card.rb:9977	use_hi_rounder_feat_const_damage	unlight-server/src/rule/feats1.rs:1660	not-order-comparable	missing=1
+C3	model/chara_card.rb:10054	finish_acupuncture_feat	unlight-server/src/rule/feats1.rs:1678	not-order-comparable	missing=1 ok=4 ok_split=1
+C3	model/chara_card.rb:10158	use_euthanasia_feat_damage	unlight-server/src/rule/feats1.rs:1720	not-order-comparable	missing=6 ok=1 ok_split=5
+C3	model/chara_card.rb:10190	finish_anger_nail_feat	unlight-server/src/rule/feats1.rs:1730	same-handchecked	ORDER=2 missing=1 ok=8
+C3	model/chara_card.rb:10240	use_calm_back_feat_damage	unlight-server/src/rule/feats1.rs:1738	same-handchecked	ORDER=1 ok=5 ok_split=1
+C3	model/chara_card.rb:10281	finish_blue_eyes_feat	unlight-server/src/rule/feats1.rs:1752	same-handchecked	ORDER=2 ok=9
+C3	model/chara_card.rb:10327	finish_wolf_fang_feat	unlight-server/src/rule/feats1.rs:1769	same	ok=1
+C3	model/chara_card.rb:10550	finish_mikazuki_feat	unlight-server/src/rule/feats1.rs:1826	same	ok=1 ok_split=1
+C3	model/chara_card.rb:10599	finish_casablanca_feat	unlight-server/src/rule/feats1.rs:1856	not-order-comparable	missing=3 ok_split=7
+C3	model/chara_card.rb:10690	finish_madripool_feat	unlight-server/src/rule/feats1.rs:1880	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:10730	finish_asia_feat	unlight-server/src/rule/feats1.rs:1896	not-order-comparable	missing=1
+C3	model/chara_card.rb:10816	finish_shadow_sword_feat	unlight-server/src/rule/feats1.rs:1918	not-order-comparable	missing=4
+C3	model/chara_card.rb:10904	use_destruct_gear_feat_damage	unlight-server/src/rule/feats1.rs:1942	not-order-comparable	missing=1
+C3	model/chara_card.rb:10947	use_power_shift_feat_damage	unlight-server/src/rule/feats1.rs:1955	same	ok=1
+C3	model/chara_card.rb:11192	finish_time_stop_feat	unlight-server/src/rule/feats2.rs:201	not-order-comparable	missing=2 ok=1 ok_split=1
+C3	model/chara_card.rb:11329	use_evil_guard_feat_damage	unlight-server/src/rule/feats2.rs:229	same	ok=1
+C3	model/chara_card.rb:11380	use_abyss_eyes_feat_damage	unlight-server/src/rule/feats2.rs:239	same	ok=2
+C3	model/chara_card.rb:11505	use_avatar_war_feat_damage	unlight-server/src/rule/feats2.rs:268	not-order-comparable	missing=6 ok=3 ok_split=3
+C3	model/chara_card.rb:11582	use_prominence_feat	unlight-server/src/rule/feats2.rs:290	not-order-comparable	missing=3
+C3	model/chara_card.rb:11636	use_battle_axe_feat_damage	unlight-server/src/rule/feats2.rs:308	same	ok=1
+C3	model/chara_card.rb:11670	finish_moab_feat	unlight-server/src/rule/feats2.rs:316	not-order-comparable	missing=2
+C3	model/chara_card.rb:11703	finish_over_heat_feat	unlight-server/src/rule/feats2.rs:327	not-order-comparable	missing=3 ok=2 ok_split=3
+C3	model/chara_card.rb:11785	finish_white_crow_feat	unlight-server/src/rule/feats2.rs:353	not-order-comparable	missing=1
+C3	model/chara_card.rb:11894	finish_black_sun_feat	unlight-server/src/rule/feats2.rs:412	not-order-comparable	missing=4
+C3	model/chara_card.rb:11969	use_girasole_feat_const_damage	unlight-server/src/rule/feats2.rs:441	same	ok=1
+C3	model/chara_card.rb:12009	finish_violetta_feat	unlight-server/src/rule/feats2.rs:464	same	ok=11 ok_split=3
+C3	model/chara_card.rb:12062	use_digitale_feat_damage	unlight-server/src/rule/feats2.rs:495	same	ok=3
+C3	model/chara_card.rb:12145	finish_hachiyou_feat	unlight-server/src/rule/feats2.rs:542	not-order-comparable	missing=6 ok=3
+C3	model/chara_card.rb:12214	finish_stone_care_feat	unlight-server/src/rule/feats2.rs:578	same	ok=2
+C3	model/chara_card.rb:12312	use_illusion_feat_damage	unlight-server/src/rule/feats2.rs:611	not-order-comparable	missing=1
+C3	model/chara_card.rb:12343	finish_despair_shout_feat	unlight-server/src/rule/feats2.rs:621	not-order-comparable	missing=8 ok_split=12
+C3	model/chara_card.rb:12417	finish_guard_spirit_feat	unlight-server/src/rule/feats2.rs:639	not-order-comparable	missing=4 ok_split=6
+C3	model/chara_card.rb:12591	use_irongate_of_fate_feat_damage	unlight-server/src/rule/feats2.rs:696	not-order-comparable	missing=2 ok=5
+C3	model/chara_card.rb:12631	use_gatherer_feat	unlight-server/src/rule/feats2.rs:721	not-order-comparable	missing=3
+C3	model/chara_card.rb:12700	finish_judge_feat	unlight-server/src/rule/feats2.rs:748	same-handchecked	ORDER=2
+C3	model/chara_card.rb:12780	use_one_above_all_feat	unlight-server/src/rule/feats2.rs:774	not-order-comparable	missing=1
+C3	model/chara_card.rb:12800	check_antiseptic_feat	unlight-server/src/rule/feats2.rs:787	same	ok=1
+C3	model/chara_card.rb:12821	finish_antiseptic_feat	unlight-server/src/rule/feats2.rs:800	same	ok=2
+C3	model/chara_card.rb:13001	use_electric_surgery_feat_damage	unlight-server/src/rule/feats2.rs:884	not-order-comparable	missing=2 ok=4 ok_split=2
+C3	model/chara_card.rb:13096	use_dead_lock_feat_damage	unlight-server/src/rule/feats2.rs:910	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:13126	use_beggars_banquet_feat	unlight-server/src/rule/feats2.rs:918	same	ok=1
+C3	model/chara_card.rb:13186	finish_swan_song_feat	unlight-server/src/rule/feats2.rs:950	not-order-comparable	missing=1 ok=2
+C3	model/chara_card.rb:13215	use_idle_grave_feat	unlight-server/src/rule/feats2.rs:962	same-handchecked	ORDER=2 ok=8 ok_split=1
+C3	model/chara_card.rb:13282	finish_sorrow_song_feat	unlight-server/src/rule/feats2.rs:995	same-handchecked	ORDER=2 missing=1 ok=8
+C3	model/chara_card.rb:13302	finish_ex_sorrow_song_feat	unlight-server/src/rule/feats2.rs:1006	same-handchecked	ORDER=2 ok=8 ok_split=1
+C3	model/chara_card.rb:13355	use_red_wheel_feat_damage	unlight-server/src/rule/feats2.rs:1014	same-handchecked	ORDER=2 ok=8 ok_split=2
+C3	model/chara_card.rb:13415	finish_red_pomegranate_feat	unlight-server/src/rule/feats2.rs:1024	same-handchecked	ORDER=1 ok=1
+C3	model/chara_card.rb:13619	use_time_bomb_feat	unlight-server/src/rule/feats2.rs:1083	same	ok=1
+C3	model/chara_card.rb:13631	finish_time_bomb_feat	unlight-server/src/rule/feats2.rs:1090	same	ok=1
+C3	model/chara_card.rb:13660	finish_in_the_evening_feat	unlight-server/src/rule/feats2.rs:1101	same	ok=1
+C3	model/chara_card.rb:13706	use_final_waltz_feat_damage	unlight-server/src/rule/feats2.rs:1118	not-order-comparable	missing=1 ok=14 ok_split=6
+C3	model/chara_card.rb:13766	finish_desperate_sonata_feat	unlight-server/src/rule/feats2.rs:1160	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:13909	finish_delicious_milk_feat	unlight-server/src/rule/feats2.rs:1212	not-order-comparable	missing=1
+C3	model/chara_card.rb:13954	finish_easy_injection_feat	unlight-server/src/rule/feats2.rs:1226	same	ok=4
+C3	model/chara_card.rb:14002	finish_blood_collecting_feat	unlight-server/src/rule/feats2.rs:1253	not-order-comparable	missing=2 ok=3
+C3	model/chara_card.rb:14052	finish_secret_medicine_feat	unlight-server/src/rule/feats2.rs:1273	not-order-comparable	missing=2
+C3	model/chara_card.rb:14104	finish_ice_gate_feat	unlight-server/src/rule/feats2.rs:1291	not-order-comparable	missing=2
+C3	model/chara_card.rb:14143	finish_fire_gate_feat	unlight-server/src/rule/feats2.rs:1291	not-order-comparable	missing=2
+C3	model/chara_card.rb:14178	finish_break_gate_feat	unlight-server/src/rule/feats2.rs:1303	not-order-comparable	missing=1
+C3	model/chara_card.rb:14224	use_shout_of_gate_feat_damage	unlight-server/src/rule/feats2.rs:1316	not-order-comparable	missing=1
+C3	model/chara_card.rb:14270	use_ferreous_anger_feat_damage	unlight-server/src/rule/feats2.rs:1326	same	ok=6 ok_split=1
+C3	model/chara_card.rb:14309	use_name_of_charity_feat	unlight-server/src/rule/feats2.rs:1349	not-order-comparable	missing=2 ok=7 ok_split=4
+C3	model/chara_card.rb:14360	finish_good_will_feat	unlight-server/src/rule/feats2.rs:1371	same-handchecked	ORDER=1 missing=1 ok=4
+C3	model/chara_card.rb:14409	use_great_vengeance_feat_damage	unlight-server/src/rule/feats2.rs:1384	same-handchecked	ORDER=1 ok=4
+C3	model/chara_card.rb:14424	use_great_vengeance_feat_const_damage	unlight-server/src/rule/feats2.rs:1397	same	ok=1
+C3	model/chara_card.rb:14452	finish_innocent_soul_feat	unlight-server/src/rule/feats2.rs:1409	not-order-comparable	missing=2
+C3	model/chara_card.rb:14516	finish_change_infallible_deed_feat	unlight-server/src/rule/feats2.rs:1429	same	ok_split=1
+C3	model/chara_card.rb:14716	use_idle_groan_feat_damage	unlight-server/src/rule/feats2.rs:1464	not-order-comparable	missing=2 ok_split=6
+C3	model/chara_card.rb:14949	finish_fortunate_reason_feat	unlight-server/src/rule/feats2.rs:1544	not-order-comparable	missing=1
+C3	model/chara_card.rb:15077	finish_chr_num_feat	unlight-server/src/rule/feats2.rs:1575	same-handchecked	PERM=1 ok=3 ok_split=4
+C3	model/chara_card.rb:15116	finish_wil_num_feat	unlight-server/src/rule/feats2.rs:1585	not-order-comparable	missing=2 ok=2 ok_split=2
+C3	model/chara_card.rb:15171	use_kutunesirka_feat_damage	unlight-server/src/rule/feats2.rs:1766	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:15209	use_feet_of_hermes_feat_damage	unlight-server/src/rule/feats2.rs:1773	same	ok=4
+C3	model/chara_card.rb:15350	finish_effect_mutation_feat	unlight-server/src/rule/feats2.rs:1821	same	ok=9 ok_split=2
+C3	model/chara_card.rb:15394	finish_rampancy_feat	unlight-server/src/rule/feats2.rs:1832	not-order-comparable	missing=2 ok=1
+C3	model/chara_card.rb:15433	use_sacrifice_of_soul_feat_heal	unlight-server/src/rule/feats2.rs:1845	same	ok=1
+C3	model/chara_card.rb:15444	use_sacrifice_of_soul_feat_damage	unlight-server/src/rule/feats2.rs:1850	same-handchecked	ORDER=3 ok=10 ok_split=2
+C3	model/chara_card.rb:15488	finish_silver_bullet_feat	unlight-server/src/rule/feats2.rs:1865	not-order-comparable	missing=3 ok=1 ok_split=1
+C3	model/chara_card.rb:15517	use_pumpkin_drop_feat	unlight-server/src/rule/feats2.rs:1874	same	ok=1
+C3	model/chara_card.rb:15538	use_pumpkin_drop_feat_damage	unlight-server/src/rule/feats2.rs:1882	same	ok=1
+C3	model/chara_card.rb:15547	use_pumpkin_drop_feat_const_damage	unlight-server/src/rule/feats2.rs:1895	same	ok=1
+C3	model/chara_card.rb:15583	finish_wandering_feather_feat	unlight-server/src/rule/feats2.rs:1905	not-order-comparable	missing=1 ok=1 ok_split=2
+C3	model/chara_card.rb:15648	finish_sheep_song_feat	unlight-server/src/rule/feats2.rs:1936	not-order-comparable	missing=1
+C3	model/chara_card.rb:15703	finish_dream_of_ovuerya_feat	unlight-server/src/rule/feats2.rs:1971	not-order-comparable	missing=1
+C3	model/chara_card.rb:15749	use_marys_sheep_feat_damage	unlight-server/src/rule/feats2.rs:1980	same	ok=1
+C3	model/chara_card.rb:15786	finish_evil_eye_feat	unlight-server/src/rule/feats2.rs:2001	not-order-comparable	missing=2 ok=7 ok_split=1
+C3	model/chara_card.rb:15813	use_evil_eye_feat_damage	unlight-server/src/rule/feats2.rs:1991	not-order-comparable	missing=2 ok=7 ok_split=1
+C3	model/chara_card.rb:15854	finish_black_arts_feat	unlight-server/src/rule/feats3.rs:510	not-order-comparable	missing=2 ok=8 ok_split=5
+C3	model/chara_card.rb:15920	use_blasphemy_curse_feat_damage	unlight-server/src/rule/feats3.rs:525	same-handchecked	ORDER=1 ok=3
+C3	model/chara_card.rb:15956	use_end_of_end_feat	unlight-server/src/rule/feats3.rs:540	same	ok=1
+C3	model/chara_card.rb:16057	use_ghost_resentment_feat_damage	unlight-server/src/rule/feats3.rs:555	not-order-comparable	missing=6 ok=1 ok_split=5
+C3	model/chara_card.rb:16148	finish_curse_sword_feat	unlight-server/src/rule/feats3.rs:580	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:16159	use_curse_sword_feat_damage	unlight-server/src/rule/feats3.rs:566	same-handchecked	ORDER=1 ok=3
+C3	model/chara_card.rb:16291	use_shadow_shot_r_feat_damage	unlight-server/src/rule/feats3.rs:615	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:16319	use_burning_tail_feat	unlight-server/src/rule/feats3.rs:623	same	ok_split=1
+C3	model/chara_card.rb:16327	finish_burning_tail_feat	unlight-server/src/rule/feats3.rs:641	same	ok=1
+C3	model/chara_card.rb:16502	use_drainage_feat_damage	unlight-server/src/rule/feats3.rs:660	same	ok=1
+C3	model/chara_card.rb:16527	use_drainage_feat_const_damage	unlight-server/src/rule/feats3.rs:676	same	ok=1
+C3	model/chara_card.rb:16612	use_blutkontamina_feat_damage	unlight-server/src/rule/feats3.rs:695	same	ok=9 ok_split=3
+C3	model/chara_card.rb:16709	finish_feat1_feat	unlight-server/src/rule/feats3.rs:742	same	ok_split=2
+C3	model/chara_card.rb:16739	use_feat1_feat_damage	unlight-server/src/rule/feats3.rs:731	same-handchecked	ORDER=1 ok=6 ok_split=1
+C3	model/chara_card.rb:16802	use_feat2_feat_damage	unlight-server/src/rule/feats3.rs:782	same-handchecked	ORDER=1 ok=6 ok_split=1
+C3	model/chara_card.rb:16852	finish_feat3_feat	unlight-server/src/rule/feats3.rs:793	same-handchecked	ORDER=2 ok=5
+C3	model/chara_card.rb:16901	use_feat4_feat	unlight-server/src/rule/feats3.rs:823	not-order-comparable	missing=1 ok=12 ok_split=3
+C3	model/chara_card.rb:17164	use_karmic_dor_feat	unlight-server/src/rule/feats3.rs:946	same-handchecked	ORDER_nobool=1 ok_nobool=1
+C3	model/chara_card.rb:17204	check_batafly_mov_feat	unlight-server/src/rule/traps.rs:244	same	ok_split=1
+C3	model/chara_card.rb:17311	check_batafly_def_feat	unlight-server/src/rule/traps.rs:244	same	ok_split=1
+C3	model/chara_card.rb:17361	check_batafly_sld_feat	unlight-server/src/rule/traps.rs:244	same	ok_split=1
+C3	model/chara_card.rb:17391	finish_batafly_sld_feat	unlight-server/src/rule/traps.rs:315	same	ok=2
+C3	model/chara_card.rb:17433	finish_grace_cocktail_feat	unlight-server/src/rule/feats3.rs:985	same	ok=3
+C3	model/chara_card.rb:17476	use_grace_cocktail_feat_damage	unlight-server/src/rule/feats3.rs:977	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:17539	finish_napalm_death_feat	unlight-server/src/rule/feats3.rs:1020	same	ok=1
+C3	model/chara_card.rb:17582	finish_suicidal_failure_feat	unlight-server/src/rule/feats3.rs:1046	not-order-comparable	missing=1
+C3	model/chara_card.rb:17612	finish_big_bragg_r_feat	unlight-server/src/rule/feats3.rs:1060	same-handchecked	ORDER=7 missing=6 ok=10 ok_split=11
+C3	model/chara_card.rb:17701	use_prey_feat	unlight-server/src/rule/feats3.rs:1101	same-handchecked	ORDER=1 missing=1 ok=4
+C3	model/chara_card.rb:17784	use_pilum_feat	unlight-server/src/rule/feats3.rs:1151	same	ok=2
+C3	model/chara_card.rb:17840	use_road_of_underground_feat_finish_move	unlight-server/src/rule/traps.rs:345	not-order-comparable	missing=2
+C3	model/chara_card.rb:17849	finish_road_of_underground_feat	unlight-server/src/rule/traps.rs:351	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:17944	use_fox_shoot_feat_damage	unlight-server/src/rule/feats3.rs:1186	not-order-comparable	missing=2 ok=4 ok_split=2
+C3	model/chara_card.rb:18062	finish_arrow_rain_feat	unlight-server/src/rule/feats3.rs:1241	not-order-comparable	missing=2 ok=1 ok_split=5
+C3	model/chara_card.rb:18303	use_schneepart_feat_damage	unlight-server/src/rule/feats3.rs:1339	not-order-comparable	missing=1
+C3	model/chara_card.rb:18331	use_highgate_feat	unlight-server/src/rule/feats3.rs:1354	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:18343	check_harbour	unlight-server/src/rule/chara.rs:823	same-handchecked	ORDER=1 ok=2 ok_split=1
+C3	model/chara_card.rb:18390	use_dorfloft_feat_damage	unlight-server/src/rule/feats3.rs:1362	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:18439	use_lumines_feat_damage	unlight-server/src/rule/feats3.rs:1380	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:18468	finish_super_heroine_feat	unlight-server/src/rule/feats3.rs:1388	not-order-comparable	missing=6 ok=1 ok_split=5
+C3	model/chara_card.rb:18515	use_stampede_feat_damage	unlight-server/src/rule/feats3.rs:1398	same	ok=2
+C3	model/chara_card.rb:18572	use_death_control2_feat_damage	unlight-server/src/rule/feats3.rs:1417	same	ok=12 ok_split=5
+C3	model/chara_card.rb:18635	use_kengi_feat	unlight-server/src/rule/feats3.rs:1457	same	ok=1
+C3	model/chara_card.rb:18652	use_kengi_feat_battle_result	unlight-server/src/rule/feats3.rs:1469	same	ok_split=1
+C3	model/chara_card.rb:18741	finish_mikitta_feat	unlight-server/src/rule/feats3.rs:1512	not-order-comparable	missing=1
+C3	model/chara_card.rb:18784	use_hontou_feat_battle_result	unlight-server/src/rule/feats3.rs:1525	same	ok_split=1
+C3	model/chara_card.rb:18855	use_through_hand_feat	unlight-server/src/rule/feats3.rs:1552	not-order-comparable	missing=2
+C3	model/chara_card.rb:18882	finish_prof_breath_feat	unlight-server/src/rule/feats3.rs:1564	same	ok=1
+C3	model/chara_card.rb:18919	use_seven_wish_feat_damage	unlight-server/src/rule/feats3.rs:1584	same	ok=2
+C3	model/chara_card.rb:19024	use_thorn_care_r_feat_damage	unlight-server/src/rule/feats3.rs:1631	not-order-comparable	missing=2 ok=2 ok_split=4
+C3	model/chara_card.rb:19116	finish_curse_sword_r_feat	unlight-server/src/rule/feats3.rs:1667	not-order-comparable	missing=2 ok=5 ok_split=3
+C3	model/chara_card.rb:19133	use_curse_sword_r_feat_damage	unlight-server/src/rule/feats3.rs:1650	same	ok=3
+C3	model/chara_card.rb:19168	use_flame_ring_feat	unlight-server/src/rule/feats3.rs:1678	same	ok=6
+C3	model/chara_card.rb:19258	use_piano_feat_damage	unlight-server/src/rule/feats3.rs:1709	not-order-comparable	missing=1 ok=1 ok_split=2
+C3	model/chara_card.rb:19287	finish_next_ona_ball_feat	unlight-server/src/rule/feats3.rs:1717	same	ok=3
+C3	model/chara_card.rb:19326	finish_violent_feat	unlight-server/src/rule/feats3.rs:1734	same	ok_split=1
+C3	model/chara_card.rb:19394	use_balance_life_feat_damage	unlight-server/src/rule/feats3.rs:1756	same	ok_split=1
+C3	model/chara_card.rb:19488	finish_lifetime_sound_feat	unlight-server/src/rule/feats3.rs:1806	not-order-comparable	missing=1 ok=3
+C3	model/chara_card.rb:19580	finish_goes_to_dark_feat	unlight-server/src/rule/feats3.rs:1840	same-handchecked	ORDER=2 ok=6
+C3	model/chara_card.rb:19667	use_kirigakure_feat	unlight-server/src/rule/feats3.rs:1995	not-order-comparable	missing=1
+C3	model/chara_card.rb:19684	use_kirigakure_feat_det_change	unlight-server/src/rule/feats3.rs:2008	not-order-comparable	missing=1
+C3	model/chara_card.rb:19852	finish_mikagami_feat	unlight-server/src/rule/feats3.rs:2082	not-order-comparable	missing=2
+C3	model/chara_card.rb:19915	use_mutual_love_feat_const_damage	unlight-server/src/rule/feats3.rs:2104	same	ok=1
+C3	model/chara_card.rb:20000	finish_scapulimancy_feat	unlight-server/src/rule/feats3.rs:2153	not-order-comparable	missing=2
+C3	model/chara_card.rb:20046	use_soil_guard_feat_damage	unlight-server/src/rule/feats3.rs:2178	same-handchecked	ORDER=1 ok=3
+C3	model/chara_card.rb:20147	finish_avengers_feat	unlight-server/src/rule/feats3.rs:2206	same-handchecked	ORDER=1 ok=5
+C3	model/chara_card.rb:20174	check_sharpen_edge_feat	unlight-server/src/rule/feats3.rs:2228	same	ok=1
+C3	model/chara_card.rb:20187	use_sharpen_edge_feat	unlight-server/src/rule/feats3.rs:2235	same-handchecked	ORDER=1 missing=1 ok=5
+C3	model/chara_card.rb:20229	finish_hacknine_feat	unlight-server/src/rule/feats3.rs:2281	same	ok=1
+C3	model/chara_card.rb:20263	finish_black_mageia_feat	unlight-server/src/rule/feats3.rs:2297	not-order-comparable	missing=2
+C3	model/chara_card.rb:20386	use_night_hawk_feat_det_mp_before1	unlight-server/src/rule/feats3.rs:2347	not-order-comparable	missing=1 ok=3 ok_split=1
+C3	model/chara_card.rb:20419	use_night_hawk_feat_change	unlight-server/src/rule/feats3.rs:2363	same	ok=1
+C3	model/chara_card.rb:20477	finish_phantom_barrett_feat	unlight-server/src/rule/feats3.rs:2384	same	ok=2
+C3	model/chara_card.rb:20603	finish_final_barrett_feat	unlight-server/src/rule/feats3.rs:2458	same	ok=2
+C3	model/chara_card.rb:20715	use_wunderkammer_feat_damage	unlight-server/src/rule/feats3.rs:2496	same	ok=2
+C3	model/chara_card.rb:20767	use_constraint_feat_damage	unlight-server/src/rule/feats3.rs:2513	same	ok=3
+C3	model/chara_card.rb:20854	use_renovate_atrandom_feat_damage	unlight-server/src/rule/feats3.rs:2539	same	ok=6 ok_split=3
+C3	model/chara_card.rb:20953	use_backbeard_feat_damage	unlight-server/src/rule/feats3.rs:2604	same	ok=1
+C3	model/chara_card.rb:21001	use_shadow_stitch_feat_damage	unlight-server/src/rule/feats3.rs:2622	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:21030	use_mextli_feat	unlight-server/src/rule/feats3.rs:2631	not-order-comparable	missing=1
+C3	model/chara_card.rb:21105	finish_phantomas_feat	unlight-server/src/rule/feats3.rs:2682	same	ok_split=2
+C3	model/chara_card.rb:21224	finish_danger_drug_feat	unlight-server/src/rule/feats3.rs:2691	not-order-comparable	missing=4 ok=2 ok_split=2
+C3	model/chara_card.rb:21269	finish_three_thunder_feat	unlight-server/src/rule/feats3.rs:2716	same	ok=3
+C3	model/chara_card.rb:21321	finish_prime_heal_feat	unlight-server/src/rule/feats3.rs:2733	same	ok=2
+C3	model/chara_card.rb:21381	finish_four_comet_feat	unlight-server/src/rule/feats3.rs:2716	same	ok=3
+C3	model/chara_card.rb:21773	finish_skill_drain_feat_finish	unlight-server/src/rule/feats3.rs:2913	same	ok=3
+C3	model/chara_card.rb:21818	override_my_feats	unlight-server/src/rule/override_feats.rs:97	same	ok=2
+C3	model/chara_card.rb:21885	reset_override_my_feats	unlight-server/src/rule/override_feats.rs:165	same	ok=1
+C3	model/chara_card.rb:21955	finish_coffin_feat	unlight-server/src/rule/feats3.rs:2958	not-order-comparable	missing=2 ok=3
+C3	model/chara_card.rb:22047	use_crows_claw_feat	unlight-server/src/rule/feats3.rs:3007	same	ok=3
+C3	model/chara_card.rb:22119	use_mole_feat_damage	unlight-server/src/rule/feats3.rs:3039	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:22179	use_sunset_feat_const_damage	unlight-server/src/rule/feats3.rs:3055	same	ok=1
+C3	model/chara_card.rb:22228	use_vine_feat_damage	unlight-server/src/rule/feats3.rs:3073	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:22322	finish_thunder_struck_feat	unlight-server/src/rule/feats3.rs:3110	not-order-comparable	missing=1
+C3	model/chara_card.rb:22598	use_tot_feat_damage	unlight-server/src/rule/feats3.rs:3215	not-order-comparable	missing=3 ok=2 ok_split=1
+C3	model/chara_card.rb:22712	use_rampage_feat_damage	unlight-server/src/rule/feats3.rs:3270	same	ok=1
+C3	model/chara_card.rb:22813	finish_blue_ruin_feat	unlight-server/src/rule/feats3.rs:3329	same-handchecked	ORDER=1 ok=3
+C3	model/chara_card.rb:22879	use_third_step_feat_damage	unlight-server/src/rule/feats3.rs:3361	same	ok=1
+C3	model/chara_card.rb:22966	finish_magnetic_field_feat	unlight-server/src/rule/feats3.rs:3415	same	ok=1
+C3	model/chara_card.rb:23048	use_keeper_feat	unlight-server/src/rule/feats3.rs:3434	same-handchecked	ORDER=1
+C3	model/chara_card.rb:23057	finish_keeper_feat	unlight-server/src/rule/feats3.rs:3441	same	ok=1
+C3	model/chara_card.rb:23089	finish_healing_schock_feat	unlight-server/src/rule/feats3.rs:3447	not-order-comparable	missing=2
+C3	model/chara_card.rb:23284	use_panic_feat_damage	unlight-server/src/rule/feats3.rs:3479	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:23321	finish_bullet_counter_feat	unlight-server/src/rule/feats3.rs:3488	same	ok=3
+C3	model/chara_card.rb:23355	use_bean_storm_feat	unlight-server/src/rule/feats3.rs:3505	same	ok=1
+C3	model/chara_card.rb:23570	finish_flutter_sword_dance_feat	unlight-server/src/rule/feats3.rs:3559	same	ok=1
+C3	model/chara_card.rb:23749	finish_tailoring_feat	unlight-server/src/rule/feats3.rs:3625	same-handchecked	ORDER=1 ok_split=3
+C3	model/chara_card.rb:23760	use_tailoring_feat_damage	unlight-server/src/rule/feats3.rs:3479	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:23789	use_cut_feat	unlight-server/src/rule/feats3.rs:3636	same	ok=2
+C3	model/chara_card.rb:23798	finish_cut_feat	unlight-server/src/rule/feats3.rs:3642	not-order-comparable	missing=1 ok=3 ok_split=1
+C3	model/chara_card.rb:23827	use_sewing_feat	unlight-server/src/rule/feats3.rs:3651	same	ok=1
+C3	model/chara_card.rb:23835	finish_sewing_feat	unlight-server/src/rule/feats3.rs:3657	same-handchecked	ORDER=1 missing=1 ok=7 ok_split=1
+C3	model/chara_card.rb:23874	finish_cancellation_feat	unlight-server/src/rule/feats3.rs:3675	same-handchecked	ORDER=1 missing=3 ok=10 ok_split=8
+C3	model/chara_card.rb:24105	use_kongo_feat_damage	unlight-server/src/rule/feats3.rs:3751	not-order-comparable	missing=1 ok=4 ok_split=1
+C3	model/chara_card.rb:24137	finish_carp_quake_feat	unlight-server/src/rule/feats3.rs:3764	not-order-comparable	missing=2
+C3	model/chara_card.rb:24184	use_carp_lightning_feat_damage	unlight-server/src/rule/feats3.rs:3780	same	ok_split=4
+C3	model/chara_card.rb:24254	use_field_lock_feat	unlight-server/src/rule/feats3.rs:3811	not-order-comparable	missing=1
+C3	model/chara_card.rb:24428	use_monitoring_feat_damage	unlight-server/src/rule/feats3.rs:3869	same	ok=1
+C3	model/chara_card.rb:24460	finish_time_lag_draw_feat	unlight-server/src/rule/feats3.rs:3876	same	ok=1
+C3	model/chara_card.rb:24492	finish_time_lag_buff_feat	unlight-server/src/rule/feats3.rs:3883	not-order-comparable	missing=1
+C3	model/chara_card.rb:24530	finish_damage_transfer_feat	unlight-server/src/rule/feats3.rs:3895	same	ok=3
+C3	model/chara_card.rb:24621	use_three_card_feat	unlight-server/src/rule/feats3.rs:3943	same	ok=2
+C3	model/chara_card.rb:24636	finish_three_card_feat	unlight-server/src/rule/feats3.rs:3955	same-handchecked	PERM=1 missing=6 ok=14 ok_split=11
+C3	model/chara_card.rb:24694	finish_card_search_feat	unlight-server/src/rule/feats3.rs:3988	not-order-comparable	missing=2
+C3	model/chara_card.rb:24727	use_all_in_one_feat	unlight-server/src/rule/feats3.rs:4000	same-handchecked	ORDER_nobool=1
+C3	model/chara_card.rb:24770	use_after_fire_bird_feat	unlight-server/src/rule/feats3.rs:4020	not-order-comparable	missing=3
+C3	model/chara_card.rb:24998	finish_turn_moving_one_r_feat	unlight-server/src/rule/feats3.rs:4114	same	ok=1
+C3	model/chara_card.rb:25033	finish_arrogant_one_r_feat	unlight-server/src/rule/feats3.rs:4125	not-order-comparable	missing=1 ok=2 ok_split=1
+C3	model/chara_card.rb:25098	use_harf_dead_feat	unlight-server/src/rule/feats3.rs:4143	same	ok=2
+C3	model/chara_card.rb:25156	use_directional_beam_feat_damage	unlight-server/src/rule/feats3.rs:4195	not-order-comparable	missing=1
+C3	model/chara_card.rb:25184	use_heat_seeker_r_feat_damage	unlight-server/src/rule/feats3.rs:4178	same-handchecked	ORDER=1 missing=2 ok=2 ok_split=3
+C3	model/chara_card.rb:25226	finish_machine_cell_feat	unlight-server/src/rule/feats3.rs:4168	not-order-comparable	missing=2 ok=2 ok_split=2
+C3	model/chara_card.rb:25268	finish_delta_feat	unlight-server/src/rule/feats3.rs:4204	same	ok=1
+C3	model/chara_card.rb:25305	ex_sigma0_feat	unlight-server/src/rule/feats3.rs:4217	same	ok=1
+C3	model/chara_card.rb:25361	finish_stamp_feat	unlight-server/src/rule/feats3.rs:4240	same	ok=1
+C3	model/chara_card.rb:25395	finish_acceleration_feat	unlight-server/src/rule/feats3.rs:4252	not-order-comparable	missing=2 ok=2 ok_split=4
+C3	model/chara_card.rb:25430	finish_foab_feat	unlight-server/src/rule/feats3.rs:4260	not-order-comparable	missing=1 ok=1
+C3	model/chara_card.rb:25490	finish_white_moon_feat	unlight-server/src/rule/feats3.rs:4304	same-handchecked	ORDER=2 missing=2 ok=1
+C3	model/chara_card.rb:25532	use_anger_back_feat	unlight-server/src/rule/feats3.rs:4321	same-handchecked	ORDER=2 ok=7
+C3	model/chara_card.rb:25559	use_anger_back_feat_damage	unlight-server/src/rule/feats3.rs:4336	same-handchecked	ORDER=1 ok=5 ok_split=1
+C3	model/chara_card.rb:25595	open_trap_check	unlight-server/src/rule/chara.rs:811	not-order-comparable	missing=2 ok=1
+C3	model/chara_card.rb:25640	progress_trap	unlight-server/src/rule/chara.rs:805	not-order-comparable	missing=1
+C3	model/chara_card.rb:25673	set_trap	unlight-server/src/rule/traps.rs:44	not-order-comparable	missing=1
+C3	model/chara_card.rb:25698	update_trap_all	unlight-server/src/rule/traps.rs:63	not-order-comparable	missing=1
+C3	model/chara_card.rb:25706	open_trap	unlight-server/src/rule/traps.rs:125	not-order-comparable	missing=7 ok=1 ok_split=5
+C3	model/chara_card.rb:25777	use_feat	unlight-server/src/duel_ctrl.rs:1513	not-order-comparable	missing=1
+C3	model/chara_card.rb:25888	off_field_effect	unlight-server/src/rule/feats2.rs:30	same	ok=2
+C3	model/chara_card.rb:25954	move_feat_forbidden?	unlight-server/src/rule/feats.rs:96	same	ok=1
+C3	model/chara_card.rb:25963	skip_check_feat	unlight-server/src/rule/feats.rs:119	same	ok=2
+C3	model/chara_card.rb:26031	check_feat	unlight-server/src/rule/feat.rs:445	not-order-comparable	missing=2
+C3	model/chara_card.rb:26142	check_passive	unlight-server/src/rule/passives.rs:129	same	ok=1
+C3	model/chara_card.rb:26238	steal_deal	unlight-server/src/rule/feats1.rs:47	not-order-comparable	missing=2
+C3	model/chara_card.rb:26248	discard	unlight-server/src/duel_ctrl.rs:1303	not-order-comparable	missing=2
+C3	model/chara_card_slot_inventory.rb:837	combine_update	unlight-server/src/db/combine.rs:568	same	ok=6
+C3	model/combine_weapon_card_inventory.rb:75	combine	unlight-server/src/db/combine.rs:1354	same	ok_split=1
+C3	model/cpu_card_data.rb:133	current_cards_ids	unlight-server/src/services/matching.rs:395;unlight-server/src/services/matching.rs:415	not-order-comparable	missing=1
+C3	model/estimation_ranking.rb:108	get_ranking	unlight-server/src/db/ranking.rs:192	not-order-comparable	missing=1
+C3	model/estimation_ranking.rb:136	update_total_duel_ranking	unlight-server/src/db/live_avatar_items.rs:724	not-order-comparable	missing=1
+C3	model/estimation_ranking.rb:180	create_user_num	unlight-server/src/db/ranking_update.rs:297	same-handchecked	PERM=1
+C3	model/feat.rb:481	ai_card_check	unlight-server/src/rule/ai.rs:288	same	ok=1 ok_split=1
+C3	model/friend_link.rb:138	create_block_link	unlight-server/src/db/social.rs:522	not-order-comparable	missing=2
+C3	model/match.rb:18	initialize	unlight-server/src/db/ranking.rs:249	not-order-comparable	missing=1
+C3	model/player.rb:138	get_prf_owner_player	unlight-server/src/db/player.rs:301	same	ok=1
+C3	model/player.rb:156	login	unlight-server/src/db/player.rs:520	not-order-comparable	missing=2
+C3	model/profound.rb:73	make_profound_hash	unlight-server/src/db/profound.rs:453	not-order-comparable	missing=1
+C3	model/profound.rb:210	vanish_profound	unlight-server/src/db/profound.rs:607	same	ok=1
+C3	model/profound.rb:281	unset_boss_buff	unlight-server/src/db/profound.rs:696	same	ok_split=1
+C3	model/profound.rb:296	reset_boss_buff	unlight-server/src/db/profound.rs:705	same	ok_split=1
+C3	model/profound.rb:301	update_boss_buff	unlight-server/src/db/profound.rs:711	same	ok_split=1
+C3	model/profound_data.rb:87	get_max_ttl	unlight-server/src/db/profound.rs:223	same	ok=1
+C3	model/profound_inventory.rb:276	update_score	unlight-server/src/db/profound.rs:1289	same	ok=1
+C3	model/profound_inventory.rb:658	get_treasure_rank	unlight-server/src/db/profound.rs:1731	same	ok=2
+C3	model/profound_inventory.rb:686	get_avatar_treasure_rank	unlight-server/src/db/profound.rs:1757	same	ok=1
+C3	model/profound_log.rb:73	get_start_boss_damage	unlight-server/src/db/profound.rs:1890	same	ok_split=1
+C3	model/profound_treasure_data.rb:45	get_level_treasure_list	unlight-server/src/db/profound.rs:275	same	ok=1
+C3	model/shop.rb:87	buy_article	unlight-server/src/db/live_avatar_items.rs:112	not-order-comparable	missing=2
+C3	model/total_ranking.rb:82	get_arrow_set	unlight-server/src/db/profound.rs:1584	same	ok=1
+C3	model/total_ranking.rb:142	all_cache_delete	unlight-server/src/db/profound.rs:1647	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:193	make_init_commands	unlight-server/src/services/watch.rs:816	same	ok=4
+C3	model/watch_real_duel.rb:314	state_check	unlight-server/src/services/watch.rs:346	not-order-comparable	missing=2
+C3	model/watch_real_duel.rb:391	duel_refill_card_phase	unlight-server/src/services/watch.rs:518	not-order-comparable	missing=2
+C3	model/watch_real_duel.rb:407	duel_refill_event_card_phase	unlight-server/src/services/watch.rs:518	not-order-comparable	missing=2
+C3	model/watch_real_duel.rb:437	duel_determine_move_phase	unlight-server/src/services/watch.rs:534	same	ok=9
+C3	model/watch_real_duel.rb:459	duel_chara_change_phase_finish	unlight-server/src/services/watch.rs:544	same	ok=2
+C3	model/watch_real_duel.rb:504	duel_det_battle_point_phase	unlight-server/src/services/watch.rs:555	same	ok=4
+C3	model/watch_real_duel.rb:515	duel_battle_result_phase	unlight-server/src/services/watch.rs:561	same	ok=4
+C3	model/watch_real_duel.rb:532	duel_dead_chara_change_phase_finish	unlight-server/src/services/watch.rs:567	same	ok=2
+C3	model/watch_real_duel.rb:543	duel_finish_turn_phase	unlight-server/src/services/watch.rs:573	same	ok=1
+C3	model/watch_real_duel.rb:719	plEntrant_damaged_event	unlight-server/src/services/watch.rs:606	same	ok=2
+C3	model/watch_real_duel.rb:729	foeEntrant_damaged_event	unlight-server/src/services/watch.rs:606	same	ok=2
+C3	model/watch_real_duel.rb:925	plEntrant_special_dealed_event	unlight-server/src/services/watch.rs:651	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:936	foeEntrant_special_dealed_event	unlight-server/src/services/watch.rs:658	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:946	plEntrant_grave_dealed_event	unlight-server/src/services/watch.rs:665	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:956	foeEntrant_grave_dealed_event	unlight-server/src/services/watch.rs:668	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:965	plEntrant_steal_dealed_event	unlight-server/src/services/watch.rs:671	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:978	foeEntrant_steal_dealed_event	unlight-server/src/services/watch.rs:671	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:991	plEntrant_special_event_card_dealed_event	unlight-server/src/services/watch.rs:665	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:1001	foeEntrant_special_event_card_dealed_event	unlight-server/src/services/watch.rs:668	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:1139	action_card_chance_event	unlight-server/src/services/watch.rs:696	not-order-comparable	missing=2
+C3	model/watch_real_duel.rb:1163	pl_entrant_buff_on_event	unlight-server/src/services/watch.rs:705	same-handchecked	ORDER=1 PERM=1 ok=5 ok_split=7
+C3	model/watch_real_duel.rb:1175	foe_entrant_buff_on_event	unlight-server/src/services/watch.rs:705	same-handchecked	ORDER=1 PERM=1 ok=5 ok_split=7
+C3	model/weekly_duel_ranking.rb:116	get_order_ranking_id	unlight-server/src/db/profound.rs:1597	not-order-comparable	missing=1
+C3	model/weekly_duel_ranking.rb:126	update_ranking	unlight-server/src/db/ranking_update.rs:420	same-handchecked	PERM=2 ok_split=2
+C3	model/weekly_quest_ranking.rb:116	get_order_ranking_id	unlight-server/src/db/profound.rs:1597	not-order-comparable	missing=1
+C3	model/weekly_quest_ranking.rb:126	update_ranking	unlight-server/src/db/ranking_update.rs:420	same-handchecked	PERM=2 ok_split=2
+C3	rule/ai.rb:326	feat_hand_set	unlight-server/src/rule/ai.rs:264	same	ok=1
+C3	rule/ai.rb:360	decision_feat	unlight-server/src/rule/ai.rs:506	same	ok=1
+C3	rule/ai.rb:399	decision_dist	unlight-server/src/rule/ai.rs:557	same	ok_split=2
+C3	rule/ai.rb:515	cards_move_points	unlight-server/src/rule/ai.rs:245	same-handchecked	ORDER=2 ok_split=2
+C3	rule/ai.rb:633	chance?	unlight-server/src/duel_ctrl.rs:1445	not-order-comparable	missing=1
+C3	rule/entrant.rb:42	initialize	unlight-server/src/db/ranking.rs:249	same-handchecked	PERM=1
+C3	rule/entrant.rb:226	weapon_bonus	unlight-server/src/services/watch.rs:360	not-order-comparable	missing=1
+C3	rule/entrant.rb:265	reset_current_weapon_bonus	unlight-server/src/rule/entrant.rs:300	not-order-comparable	missing=1
+C3	rule/entrant.rb:277	reset_current_default_weapon_bonus	unlight-server/src/rule/entrant.rs:307	not-order-comparable	missing=2
+C3	rule/entrant.rb:361	unknown_weapon_bonuses	unlight-server/src/rule/entrant.rs:258	not-order-comparable	missing=1
+C3	rule/entrant.rb:424	move_card_add	unlight-server/src/rule/entrant.rs:784	not-order-comparable	missing=1 ok=2
+C3	rule/entrant.rb:450	move_card_remove	unlight-server/src/rule/entrant.rs:809	same	ok=1
+C3	rule/entrant.rb:462	battle_card_add	unlight-server/src/rule/entrant.rs:819	not-order-comparable	missing=1 ok=1
+C3	rule/entrant.rb:485	battle_card_remove	unlight-server/src/rule/entrant.rs:843	same	ok=1
+C3	rule/entrant.rb:583	move	unlight-server/src/rule/entrant.rs:909	not-order-comparable	missing=2
+C3	rule/entrant.rb:1331	distance_appearance	unlight-server/src/rule/entrant.rs:597	not-order-comparable	missing=2
+C3	rule/entrant.rb:1797	get_max_value_type	unlight-server/src/rule/feat.rs:553	same	ok_split=1
+C3	rule/entrant.rb:1992	update_gems	unlight-server/src/rule/duel.rs:449	same	ok=3
+C3	rule/event/event.rb:251	list_check?	unlight-server/src/rule/event.rs:242	same	ok_split=1
+C3	rule/multi_duel.rb:25	initialize	unlight-server/src/db/ranking.rs:249;unlight-server/src/rule/duel.rs:102	same	ok=2
+C3	rule/multi_duel.rb:312	refill_card	unlight-server/src/rule/duel.rs:293	same	ok=1
+C3	rule/multi_duel.rb:333	refill_event_card	unlight-server/src/rule/duel.rs:306	same	ok=1
+C3	rule/multi_duel.rb:357	determine_move	unlight-server/src/rule/duel.rs:317	same	ok_split=1
+C3	rule/multi_duel.rb:445	battle_result	unlight-server/src/rule/duel.rs:377	same-handchecked	PERM=1
+C3	rule/multi_duel.rb:474	damage	unlight-server/src/rule/duel.rs:403	same	ok=1 ok_split=1
+C3	rule/multi_duel.rb:500	change_initiative	unlight-server/src/rule/duel.rs:424	same-handchecked	ORDER=1
+C3	rule/multi_duel.rb:531	finish_game	unlight-server/src/rule/duel.rs:432	not-order-comparable	missing=1 ok_split=4
+C3	rule/multi_duel.rb:674	set_initiative	unlight-server/src/rule/duel.rs:253	same	ok=2
+C3	rule/reward.rb:188	cancel	unlight-server/src/rule/reward.rs:319	not-order-comparable	missing=1 ok_split=2
+C3	rule/reward.rb:368	result_dice_num	unlight-server/src/rule/reward.rs:314	same	ok=1
+C3	rule/reward.rb:453	get_candidate	unlight-server/src/rule/reward.rs:516	not-order-comparable	missing=8
+C3	rule/reward.rb:532	get_own_card_id	unlight-server/src/rule/reward.rs:616	same	ok=2
+C3	rule/reward.rb:563	get_own_rare_card_id	unlight-server/src/rule/reward.rs:633	same	ok=1
+C3	rule/reward.rb:586	get_search_card_id	unlight-server/src/rule/reward.rs:652	same	ok=6
+C3	controller/data_controller.rb:38	cs_request_story_info	unlight-server/src/services/data.rs:248	same	ok=1
+C3	controller/data_controller.rb:103	cs_request_ranking_list	unlight-server/src/services/data.rs:248	same	ok=1
+C3	controller/data_controller.rb:152	cs_find_avatar	unlight-server/src/services/data.rs:248	not-order-comparable	missing=1
+C3	controller/game_controller.rb:16	cs_match_start	unlight-server/src/services/game.rs:888	not-order-comparable	missing=4 ok=4 ok_split=6
+C3	controller/lobby_controller.rb:38	cs_update_card_inventory_info	unlight-server/src/services/lobby.rs:516	same	ok_split=1
+C3	controller/lobby_controller.rb:157	cs_request_combine	unlight-server/src/services/lobby.rs:918	same	ok=1
+C3	controller/lobby_controller.rb:510	cs_infection_collabo_serial_code	unlight-server/src/services/lobby.rs:516	same	ok=2
+C3	controller/lobby_controller.rb:961	event_start_item_send	unlight-server/src/services/lobby.rs:355	same-handchecked	PERM=1
+C3	controller/raid_controller.rb:31	cs_boss_duel_start	unlight-server/src/services/raid.rs:758	not-order-comparable	missing=1 ok=1
+C3	controller/raid_controller.rb:517	set_boss_buff_handler	unlight-server/src/services/raid.rs:506	same	ok=1
+C3	model/avatar.rb:3865	get_avatar_info_set	unlight-server/src/services/data.rs:102	same-handchecked	ORDER_nobool=1 missing=1
+C3	model/avatar.rb:5087	set_one_day_sale_start_check	unlight-server/src/services/data.rs:102	not-order-comparable	missing=1
+C3	model/chara_card.rb:243	init_card	unlight-server/src/db/duel_load.rs:209	same	ok=2
+C3	model/chara_card.rb:1342	jump_passive_restore	unlight-server/src/rule/passives.rs:521	same	ok=2
+C3	model/chara_card.rb:4158	check_exclusive_state	unlight-server/src/rule/chara.rs:382	same	ok_split=8
+C3	model/feat.rb:505	ai_card_cond_gen	unlight-server/src/db/duel_load.rs:35	not-order-comparable	missing=2
+C3	model/feat.rb:542	ai_phase_cond_gen	unlight-server/src/db/duel_load.rs:35	not-order-comparable	missing=1
+C3	model/feat.rb:568	condition_str_gen	unlight-server/src/db/duel_load.rs:35	not-order-comparable	missing=3
+C3	model/monster_treasure_inventory.rb:50	get_treasure	unlight-server/src/db/live_avatar_quest.rs:1103	same	ok=1
+C3	model/quest_log.rb:75	get_page	unlight-server/src/services/quest.rs:280	same	ok_split=1
+C3	model/rare_card_lot.rb:204	initialize_percent	unlight-server/src/db/ranking.rs:249	not-order-comparable	missing=2
+C3	model/total_chara_vote_ranking.rb:82	start_up	unlight-server/src/scripts.rs:265	not-order-comparable	missing=1
+C3	rule/entrant.rb:1645	get_card_points_set	unlight-server/src/rule/feats2.rs:1702	same-handchecked	PERM=1
+C3	model/avatar.rb:2290	get_login_tower_bonus	unlight-server/src/services/lobby.rs:355	same-handchecked	PERM=1
+C3	model/chara_card.rb:1895	debuff_curse_care_passive	unlight-server/src/rule/passives.rs:1344	not-order-comparable	missing=5 ok=2 ok_split=5
+C3	model/chara_card.rb:3734	is_dark?	unlight-server/src/rule/chara.rs:248	same	ok=1
+C3	model/chara_card.rb:3776	is_magnetic?	unlight-server/src/rule/chara.rs:240	same	ok=1
+C3	model/chara_card.rb:3862	forbidden_direction?	unlight-server/src/rule/chara.rs:220	same	ok_split=2
+C3	model/chara_card.rb:13499	random_damage_all	unlight-server/src/rule/feats2.rs:82	not-order-comparable	missing=1 ok=1
+C3	model/chara_card.rb:18019	deal_arrow	unlight-server/src/rule/feats3.rs:372	same	ok=1
+C3	model/chara_card.rb:21040	finish_mextli_feat	unlight-server/src/rule/feats3.rs:2646	same	ok=1
+C3	model/chara_card.rb:23168	use_trap_chase_feat_chain	unlight-server/src/rule/traps.rs:179	not-order-comparable	missing=2 ok=1 ok_split=3
+C3	model/chara_card.rb:26121	check_feat_bg	unlight-server/src/rule/feats.rs:188	same	ok=1
+C3	rule/entrant.rb:1591	get_same_number_both_sides_table_count	unlight-server/src/rule/feats3.rs:210	not-order-comparable	missing=1
+C3	model/chara_card.rb:25884	off_transform_status_reset	unlight-server/src/rule/feats1.rs:144	same	ok=1
+C3	controller/lobby_controller.rb:291	cs_draw_lot	unlight-server/src/services/lobby.rs:975	same	ok_split=1
+C3	controller/lobby_controller.rb:670	use_energy_event_handler	unlight-server/src/services/lobby.rs:261	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:700	update_remain_time_event_handler	unlight-server/src/services/lobby.rs:261	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:742	item_get_event_handler	unlight-server/src/services/lobby.rs:256	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:754	part_get_event_handler	unlight-server/src/services/lobby.rs:257	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:765	slot_card_get_event_handler	unlight-server/src/services/lobby.rs:258	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:771	chara_card_get_event_handler	unlight-server/src/services/lobby.rs:259	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:809	vanish_part_event_handler	unlight-server/src/services/lobby.rs:281	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:833	start_sale_event_handler	unlight-server/src/services/lobby.rs:269	not-order-comparable	missing=1
+C3	controller/lobby_controller.rb:930	tag_collect_event_set_initial_avatar_item	unlight-server/src/services/lobby.rs:355	not-order-comparable	missing=1 ok_split=1
+C3	controller/quest_controller.rb:274	cs_quest_delete	unlight-server/src/services/quest.rs:293	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:336	use_energy_event_handler	unlight-server/src/services/quest.rs:190	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:375	quest_find_at_update_event_handler	unlight-server/src/services/quest.rs:235	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:410	item_get_event_handler	unlight-server/src/services/quest.rs:185	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:416	part_get_event_handler	unlight-server/src/services/quest.rs:186	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:422	slot_card_get_event_handler	unlight-server/src/services/quest.rs:187	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:428	chara_card_get_event_handler	unlight-server/src/services/quest.rs:188	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:440	quest_state_update_handler	unlight-server/src/services/quest.rs:223	not-order-comparable	missing=1
+C3	controller/quest_controller.rb:465	quest_progress_update_handler	unlight-server/src/services/quest.rs:224	not-order-comparable	missing=1
+C3	controller/raid_controller.rb:495	send_boss_buff_handler	unlight-server/src/services/raid.rs:259	same	ok=1
+C3	controller/data_controller.rb:91	cs_check_exist_player	unlight-server/src/services/data.rs:431	not-order-comparable	missing=1
+C3	model/achievement.rb:121	get_card_level_record	unlight-server/src/db/achievement.rs:2945	same	ok=4 ok_split=2
+C3	model/match.rb:199	room_info	unlight-server/src/services/matching.rs:679	not-order-comparable	missing=1
+C3	model/watch_real_duel.rb:133	get_weapon_bonus	unlight-server/src/services/watch.rs:360	not-order-comparable	missing=2
+C3	rule/event_deck.rb:12	create_decks	unlight-server/src/rule/deck.rs:251	not-order-comparable	missing=1 ok_split=2
+C3	rule/reward.rb:500	get_wild_item	unlight-server/src/rule/reward.rs:548	not-order-comparable	missing=1
