@@ -3089,6 +3089,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let constraint = 0;
   // Duel._overrideActionCards, with the mark an ActionCardClip keeps after a reset until its card is wiped.
   const cardValues = new Map();
+  // Arrival order of each card's latest per-card command (SC value update, SC lock): Flash shows them one queued
+  // command at a time, so a view spaces cards that changed together by their command distance.
+  let replyOrdinal = 0;
+  const cardCommandOrder = new Map();
   // Entrant#card_lock: hand cards the server refuses to play or turn until sc_clear_card_locks_event.
   const lockedCards = new Set();
   let cardsMax = 5; // Entrant's default cards_max
@@ -5237,6 +5241,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       case 'value':
         // Both sides' rewrites land in one table keyed by the card; a reset restores the printed values.
         cardValues.set(update.id, Object.freeze({ upper: update.upper, lower: update.lower, reset: update.reset }));
+        cardCommandOrder.set(update.id, replyOrdinal);
         return true;
       case 'max':
         // GameServer.scEntrantCardsMaxUpdateEvent keeps only the player's own maximum.
@@ -5251,6 +5256,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       case 'lock':
         if (lockedCards.has(update.id)) return false;
         lockedCards.add(update.id);
+        cardCommandOrder.set(update.id, replyOrdinal);
         return true;
       default:
         if (!lockedCards.size) return false;
@@ -5310,6 +5316,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    replyOrdinal += 1;
     if (audience && reply.command === QUEST_ERROR_REPLY) {
       // WatchServer#duel_abort_finish sends ERROR_GAME_ABORT; WatchCtrl#errorAbortGame leaves the duel.
       try { readQuestErrorReply(reply); } catch { /* Any error ends the replay. */ }
@@ -5976,6 +5983,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         playable,
         ...(locked ? { locked: true } : {}),
         ...(values ? { values } : {}),
+        ...((locked || values) && cardCommandOrder.has(id) ? { commandOrder: cardCommandOrder.get(id) } : {}),
         ...(recovery ? { recovery: true } : {}),
         ...(chance ? { chance: true } : {}),
       });

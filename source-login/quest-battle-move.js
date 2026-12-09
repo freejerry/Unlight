@@ -1,7 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
-import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, COMMAND_FRAMES, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const directions = [
@@ -586,6 +586,15 @@ export function createQuestBattleMove({
 
   function syncZone(parent, entries, zone, keepPlacement = false) {
     parent.dataset.count = String(entries.length);
+    // SC cardLock and the card value update come one per card (both sides' value updates included), each its own
+    // queued command of two stage frames, so a card changes `commandOrder` distance × 2 frames after the first one.
+    // The unlock is one command for all cards.
+    const changedOrders = entries.filter(entry => {
+      const record = cards.get(entry.id);
+      return record && record.entry.up === entry.up && cardState(record.entry) !== cardState(entry)
+        && Number.isSafeInteger(entry.commandOrder) && (entry.locked === true || entry.values);
+    }).map(entry => entry.commandOrder);
+    const firstOrder = Math.min(...changedOrders);
     entries.forEach((entry, i) => {
       const record = cards.get(entry.id);
       if (!record) return;
@@ -599,10 +608,20 @@ export function createQuestBattleMove({
       node.dataset.zone = combat && zone === 'table' ? 'combat' : zone;
       const action = zone === 'hand' ? '出牌' : '收回';
       primary.setAttribute('aria-label', `${action} ${entry.event ? '事件牌' : '行動牌'} ${entry.id}`);
-      if (rotated || restated) paintCard(record, entry, rotated);
-      else updateHint(node);
-      // FlipCardsThread: the card-open sound on a lock, the card-set sound when the lock is lifted.
-      if (flipped) playQuestBattleEffect(entry.locked ? 'reveal' : 'reveal-locked', signal);
+      const perCard = !rotated && restated && Number.isSafeInteger(entry.commandOrder)
+        && (entry.locked === true || entry.values);
+      const apply = () => {
+        if (rotated || restated) paintCard(record, entry, rotated);
+        else updateHint(node);
+        // FlipCardsThread: the card-open sound on a lock, the card-set sound when the lock is lifted.
+        if (flipped) playQuestBattleEffect(entry.locked ? 'reveal' : 'reveal-locked', signal);
+      };
+      const slot = perCard ? entry.commandOrder - firstOrder : 0;
+      if (slot > 0) {
+        void waitStageFrames(slot * COMMAND_FRAMES, signal).then(() => {
+          if (live() && record.entry === entry) apply();
+        });
+      } else apply();
 
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
       if (keepPlacement) return;
