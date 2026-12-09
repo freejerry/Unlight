@@ -3087,6 +3087,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let startDistance = null;
   let direction = null;
   let constraint = 0;
+  const constraintLog = [];
+  let constraintSequence = 0;
   // Duel._overrideActionCards, with the mark an ActionCardClip keeps after a reset until its card is wiped.
   const cardValues = new Map();
   // Arrival order of each card's latest per-card command (SC value update, SC lock): Flash shows them one queued
@@ -5521,6 +5523,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         const update = readQuestConstraintReply(reply);
         if (update.player && update.flag !== constraint) {
           constraint = update.flag;
+          // DropTable.plConstraintHandler sets the button frames when the queued command runs.
+          constraintLog.push(Object.freeze({ sequence: ++constraintSequence, flag: constraint,
+            commandOrder: replyOrdinal, turn: turn ?? 0, stage: buffStage() }));
+          if (constraintLog.length > 32) constraintLog.splice(0, constraintLog.length - 32);
           combatChanged = true;
         }
         return;
@@ -5858,6 +5864,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const moved = !resolving && phase === 'moved' && exchange?.turn === turn && exchange.index === 1
       && exchange.phase === 'awaiting-attack';
     duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY,
+      commandOrder: replyOrdinal,
       ...(exchangeKey ? { exchangeKey, presentationOrder: presentationOrder + 0.5 } : {}),
       ...(afterDefenceDrop ? { afterDefenceDrop: true } : {}),
       ...(moved ? { moveTurn: turn } : {}),
@@ -6117,7 +6124,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           player: Object.freeze(weaponPowers.player.slice()), opponent: Object.freeze(weaponPowers.opponent.slice()),
         }),
         canRequestCharacterChange: canRequestCharacterChange(),
-        constraint,
+        constraint, constraintLog: Object.freeze(constraintLog.slice()),
         cardsMax, turnOffset,
         cardValues: Object.freeze([...cardValues].map(([id, values]) => Object.freeze({ id, ...values }))),
         lockedCards: Object.freeze([...lockedCards]),

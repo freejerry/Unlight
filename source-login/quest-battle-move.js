@@ -371,7 +371,7 @@ export function createCoveredOpponentCards(hands, signal) {
 export function createQuestBattleMove({
   battle, scene, readBattle = () => scene?.snapshot?.adventure?.battle,
   encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
-  beforeCardUse, holdCardUse, loadActionCards, audience = false,
+  beforeCardUse, holdCardUse, loadActionCards, audience = false, presentedConstraint, pacer,
 }) {
   const cards = new Map();
   const buttons = new Map();
@@ -617,7 +617,19 @@ export function createQuestBattleMove({
         if (flipped) playQuestBattleEffect(entry.locked ? 'reveal' : 'reveal-locked', signal);
       };
       const slot = perCard ? entry.commandOrder - firstOrder : 0;
-      if (slot > 0) {
+      if (perCard && pacer) {
+        // The battle's shared command queue keeps the card commands in line with the statuses and skill names.
+        const order = entry.commandOrder;
+        pacer.register?.(order);
+        const run = () => {
+          if (!live()) return;
+          const delay = pacer.delay(undefined, order);
+          if (delay > 0) { setTimeout(run, delay); return; }
+          pacer.mark(undefined, undefined, order);
+          if (record.entry === entry) apply();
+        };
+        run();
+      } else if (slot > 0) {
         void waitStageFrames(slot * COMMAND_FRAMES, signal).then(() => {
           if (live() && record.entry === entry) apply();
         });
@@ -657,7 +669,7 @@ export function createQuestBattleMove({
       if (value !== null) button.setAttribute('aria-pressed', String(value === direction));
       // DropTable.plConstraintHandler is the only setFrame caller: a shut action (CONSTRAINT_CHARA_CHANGE = 8 for
       // the change button) shows the disabled frame until the flags clear; phase gating never changes the art.
-      if (value !== null) button.disabled = Boolean((snapshot.constraint ?? 0) & constraintBits[key]);
+      if (value !== null) button.disabled = Boolean((presentedConstraint?.() ?? snapshot.constraint ?? 0) & constraintBits[key]);
       const available = key === 'done' ? enabled : directionsEnabled;
       button.setAttribute('aria-disabled', String(audience || combat || !available || button.disabled));
     }
@@ -828,6 +840,7 @@ export function createQuestBattleMove({
 
   return {
     update,
+    refreshControls() { if (live()) updateControls(); },
     installCardArt,
     cardPlacement(id) { return cards.get(id)?.placement; },
     cardUseSettled(sequence) { return cardUseAnimations.get(sequence); },

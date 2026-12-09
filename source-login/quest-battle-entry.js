@@ -1847,7 +1847,8 @@ function renderGameLog(battle, chat, pacer) {
   let drainTimer = null;
   const drainDialog = () => {
     while (dialogQueue[0]?.ready) {
-      const delay = pacer?.delay() ?? 0;
+      const order = dialogQueue[0].message.commandOrder;
+      const delay = pacer?.delay(undefined, order) ?? 0;
       if (delay > 0) {
         drainTimer ??= setTimeout(() => { drainTimer = null; if (root.isConnected) drainDialog(); }, delay);
         return;
@@ -1855,7 +1856,7 @@ function renderGameLog(battle, chat, pacer) {
       const entry = dialogQueue.shift();
       clearTimeout(entry.timer);
       write(entry.message);
-      pacer?.mark();
+      pacer?.mark(undefined, undefined, order);
     }
   };
   const append = (kind, text) => {
@@ -3119,6 +3120,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (field) fieldEvents.reach(turn, stage);
     skillPresentation.reach(turn, stage);
     passiveSteps.reach(turn, stage);
+    constraintSteps.reach(turn, stage);
   };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
@@ -3169,7 +3171,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
+  // DropTable.plConstraintHandler changes the button frames when its queued command runs.
+  let shownConstraint = null;
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
+    presentedConstraint: () => shownConstraint,
+    pacer: commandPacer,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait, audience: matchPlay?.audience === true,
     loadActionCards: actionCards,
     holdCardUse({ sequence, turn, exchangeKey }) {
@@ -3181,6 +3187,20 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (combatView?.key === exchangeKey) return combatView.view.pendingPresentation();
     },
   });
+  let constraintBase = null;
+  const constraintSteps = createStagedEvents(({ flag }) => {
+    shownConstraint = flag;
+    move.refreshControls();
+  }, commandPacer);
+  function syncConstraintSteps(snapshot) {
+    const log = snapshot?.constraintLog;
+    if (!log) { shownConstraint = null; return; } // A view without the log follows the flags directly.
+    if (constraintBase === null) {
+      constraintBase = log.at(-1)?.sequence ?? 0;
+      shownConstraint = snapshot?.constraint ?? 0;
+    }
+    constraintSteps.sync(log.filter(event => event.sequence > constraintBase));
+  }
   // A Game 3vs3 duel uses the same original chooser. Its Game peer stands in for the Quest scene.
   const changeView = matchPlay && !encounter.duel.multi ? null : createQuestBattleChange(battle, {
     scene: matchPlay ?? scene, readSnapshot: matchPlay ? readBattle : undefined,
@@ -5240,6 +5260,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     buffs.sync(latest.buffEvents);
     bonuses.sync(latest.bonusEvents);
     syncPassiveSteps(latest.passiveLog);
+    syncConstraintSteps(latest);
     fieldEvents.sync([
       ...(latest.trapEvents ?? []).map(event => ({ trap: true, event })),
       ...(latest.standFormEvents ?? []).map(event => ({ trap: false, event })),

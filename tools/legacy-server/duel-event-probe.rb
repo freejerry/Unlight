@@ -43,6 +43,10 @@
 #   power=WHO/POINTS adds POINTS to WHO's attack point in that turn's exchange where WHO attacks, after the cards and
 #                    feats are counted, through Entrant#point_rewrite_event (sc_entrant_point_rewrite_event); the
 #                    dice follow it. An idle Flash guest then attacks with power, e.g. into a FEAT_THORN defence.
+#   constraint=WHO/FLAG  Entrant#constraint_event: FLAG shuts Move actions (1 forward, 2 backward, 4 stay, 8 change),
+#                    0 lifts them (sc_entrant_constraint_event)
+#   passive=WHO/NO/0|1  CharaCardEvent#on_passive_event (1) or off_passive_event (0) for passive number NO of WHO's
+#                    standing character (sc_entrant_on_passive_event / sc_entrant_off_passive_event)
 #   drain=WHO/SLOT   FinishSkillDrainFeatFinishEvent with feat power 5: WHO's standing character takes the foe's
 #                    feat in SLOT into its own slot 3 and leaves COFFIN_DAMAGE in its place, through
 #                    CharaCard#override_my_feats (sc_entrant_change_feat_event); the original restores both
@@ -121,6 +125,15 @@ module DuelEventProbe
       when 'hide'
         who, distance = value.split('/', 2)
         probe_entrants(who).each { |entrant| entrant.hide_move_action(Integer(distance)) }
+      when 'constraint'
+        # Entrant#constraint_event (sc_entrant_constraint_event), as CheckConstraintStateEvent sends it; 0 lifts it.
+        who, flag = value.split('/').map { |number| Integer(number) }
+        @entrants[who].constraint_event(flag)
+      when 'passive'
+        # CharaCardEvent#on_passive_event / off_passive_event (SC115/116) for passive number NO of WHO's character.
+        who, number, state = value.split('/').map { |number| Integer(number) }
+        event = @entrants[who].current_chara_card.instance_variable_get(:@event)
+        state == 1 ? event.on_passive_event(true, number) : event.off_passive_event(true, number)
       when 'steal'
         # CharaCardEvent#steal_deal without its lock check: WHO takes COUNT cards from the end of the other hand.
         who, count = value.split('/').map { |number| Integer(number) }
