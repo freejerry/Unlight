@@ -9,7 +9,7 @@ RSTAGE=/tmp/fz/ruby/server
 RSBIN=${FZ_RSBIN:-/tmp/fz/rs/server-rs/target/release/unlight-server}
 SVCS="auth:1:authentication.rb lobby:2:lobby.rb data:3:data_lobby.rb quest:5:quest.rb chat:6:chat.rb match:7:matching.rb game:8:game.rb watch:9:watch.rb raid:10:raid.rb raid-chat:11:raid_chat.rb raid-data:12:raid_data.rb raid-rank:13:raid_rank.rb global-chat:20:global_chat.rb"
 # per-stack channel row so Match finds its server_channel (host 0.0.0.0, port = match port)
-chan_one() { sqlite3 "$1" "delete from channels; insert into channels(id,name,\"order\",rule,max,host_name,host,port,chat_host,chat_port,duel_host,duel_port,watch_host,watch_port,state,caption,count,penalty_type,watch_mode,cost_limit_min,cost_limit_max,cpu_matching_type,cpu_matching_condition,server_type) values(1,'fz',0,${FZ_CH_RULE:-0},2000,'localhost','$3',$(($2+7)),'localhost',$(($2+6)),'localhost',$(($2+8)),'localhost',$(($2+9)),1,'',0,0,${FZ_CH_WATCH:-1},0,0,0,'',0)"; }
+chan_one() { sqlite3 "$1" "delete from channels; insert into channels(id,name,\"order\",rule,max,host_name,host,port,chat_host,chat_port,duel_host,duel_port,watch_host,watch_port,state,caption,count,penalty_type,watch_mode,cost_limit_min,cost_limit_max,cpu_matching_type,cpu_matching_condition,server_type) values(1,'fz',0,${FZ_CH_RULE:-0},2000,'localhost','$3',$(($2+7)),'localhost',$(($2+6)),'localhost',$(($2+8)),'localhost',$(($2+9)),1,'',0,0,${FZ_CH_WATCH:-1},0,0,${FZ_CH_CPU:-0},'${FZ_CH_CPU_COND:-}',0)"; }
 # FZ_CH_MODE: none = no channel row at all, dup = a second row (id 2) with the same host and port, wrong = the row's
 # port is not this stack's Match port
 chan() { case "${FZ_CH_MODE:-}" in

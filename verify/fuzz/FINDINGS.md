@@ -837,6 +837,16 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 測試工具修正：`seedduel.rb` 的 `FZ_KERNEL_SRAND` 改寫 `do_command` 時，`SERVER_LOG`、`COMMAND_ERROR_MAX` 在 eval 字串裡找不到，原版一遇到被 rescue 的例外或錯誤命令號就整個程序結束。已改成完整常數名；第二十七輪 `ksq.sh` 的結果不受影響（那次沒有例外，0 差異）。
 - 多場任務對戰的疑點（第二十七輪 fz0003）查清：`qrepn.sh 8 v7` 把縮小後的 5 個命令（`cs_move_card_add` 54、0(反向)、50）在 ruby3／rust2 各重跑 8 次，最後一步出卡 50 原版 3 次成功、5 次無回覆，Rust 3 次成功、5 次無回覆，兩邊都會出現兩種結果，和是哪一版無關，取決於命令送到時對戰計時器（移動階段）走到哪裡。之後那幾次骰子不同也是這樣：結算階段由計時器推進，不在命令裡，每個命令前重設亂數蓋不到。判定為時序，不是差異。
 
+第三十八輪（5bda1318 → c91b7664 → a5fe92eb）：CPU 快速比賽、各任務地圖、觀戰（遊戲邏輯模式）
+
+- CPU 快速比賽（`cpuq.py`、`cpuq.sh`、`cpuchain.sh`，快照 `cpuq.db`）：頻道 rule 4（排名）加 `cpu_matching_type=1`、`cpu_matching_condition='0~0:房間'`（`stack.sh` 的 `FZ_CH_CPU`、`FZ_CH_CPU_COND`），房間固定所以不靠亂數選。`cpuq.db` 讓 fz0100 起每人 BP 相差 1000（超過 `RADDER_BP_LIMEN` 300），8 人同時 `cs_add_quickmatch_list` 都不會互配，各自等 60–120 秒後被放進 CPU 房間；之後一人一場依序在 Game 打（`cs_match_start`，`FZ_GREEDY`、`FZ_LOGIC`、`FZ_WAIT_FOE`），比較 Match 與 Game 訊息、每回合多重集合與資料庫。`CPQ_WATCH=1` 讓 fz0150 起的觀戰者在隨機步數加入。
+  - 三套每次都把 8 人全部放進 CPU 房間（`matched [8, 8, 8]`）。
+  - 房間 1、10、20、31、40、50、60、70 共 80 場打完：遊戲訊息的每回合內容全部一致，資料庫一致（只有 match_logs 的房間編號先後，那是建房時序）。逐訊息不同的只有玩家 `init_done` 與 AI 出牌的先後（時序）。
+  - 測試工具陷阱：一場沒打完（步數用完），原版那場對戰還留在程序裡繼續抽 Kernel#rand，後面幾場的骰子就和 Rust 不同（兩份原版彼此一致）。`cpuq.py` 會標 `after_unfinished`；`cpuchain.sh` 改成 500 步讓每場打完。另外客戶端在 AI 行動中重複送 `cs_move_done`／`cs_attack_done`、或在完成後亂送 `cs_card_rotate` 時，結果取決於命令落在哪個階段（時序），`FZ_LOGIC` 下改成每階段各送一次、`CPQ_NOISE=0` 只出合理的牌，之後 24 場全部一致。
+- 各任務地圖（`mk_qmap_db.py`、`qmapchain.sh`）：qwin.db 的 63 名玩家各拿一張不同地圖的任務（每張有怪物的地圖取最小任務編號，共 124 張，`qmapA.db` 63 張、`qmapB.db` 61 張），打完再走完地圖並刪除。118 場三方一致、3 場兩份原版本身不同；qmapB 的 fz0100 一場在 Rust 上不同（防禦階段開始時原版直接結束玩家的防禦），是玩家命令與 CPU 計時器的先後，`qrep.sh` 用 5bda1318 與 a5fe92eb 各重跑都一致；它後面 4 名玩家的 inv_id 只是跟著位移。
+- PvP 觀戰（`pvpwatch_alt.sh`，`FZ_LOGIC`、`FZ_GREEDY`，8 對 300 步）：對戰與觀戰者訊息全部一致。資料庫只差 free_duel_count（兩人背靠背關閉未打完的對戰，D43 類，已歸極端）。
+- 待確認（已轉給改寫討論串）：CPU 對戰的觀戰者在第一回合中途加入時，兩場（`cq-50-4` fz0108、`cq-40-8` fz0115）原版的觀戰訊息沒有 CPU 第一回合的攻擊階段（`sc_duel_attack_card_drop_phase_start`、兩次 `point_update`、`attack_card_drop_phase_finish` 等 6 則），直接從回合開始跳到防禦階段；Rust 會補上這 6 則。兩份原版一致，其他 54 場觀戰一致。可能取決於觀戰者的 `cs_watch_start` 落在 AI 攻擊階段的哪個時點，尚未在固定時點重現。資料：`/mnt/project-files/fuzz-r38/`。
+
 ## 沒有涵蓋
 
 - 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。

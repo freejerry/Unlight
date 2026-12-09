@@ -118,6 +118,7 @@ class View:
                 self.tried = set()
             elif name in ('sc_duel_chara_change_phase_start', 'sc_duel_dead_chara_change_phase_start'):
                 self.phase = 'change'
+                self.chg_n = 0
             elif name in ('sc_three_to_three_duel_finish', 'sc_one_to_one_duel_finish'):
                 self.phase = 'finish'
             elif name in ('sc_reward_candidate_cards_list', 'sc_bottom_dice_num', 'sc_high_low_result'):
@@ -147,8 +148,19 @@ def greedy(v):
             if want in (u, b) and c not in v.tried:
                 v.tried.add(c)
                 return ('cs_attack_card_add' if v.attack else 'cs_deffence_card_add'), [c, 0, u == want]
+        if os.environ.get('FZ_LOGIC'):
+            if 'done' in v.tried:
+                return 'cs_keep_alive', []
+            v.tried.add('done')
         return ('cs_attack_done' if v.attack else 'cs_deffence_done'), ['', '']
     if v.phase == 'move':
+        if os.environ.get('FZ_LOGIC'):   # a client sends each once per move phase, then waits
+            if 'init' not in v.tried:
+                return 'cs_init_done', ['', '']
+            if 'move' not in v.tried:
+                v.tried.add('move')
+                return 'cs_move_done', [0, '', '']
+            return 'cs_keep_alive', []
         return ('cs_init_done', ['', '']) if not v.tried else ('cs_move_done', [0, '', ''])
     return None
 
@@ -401,8 +413,11 @@ def pick(rng, v, noise):
     hand = v.hand or list(v.seen) or [1]
     card = lambda: rng.choice(hand) if rng.random() > 0.08 else rng.choice([0, -1, 999999, rng.choice(list(v.seen) or [1])])
     idx = lambda: rng.choice([0, 0, 1, 2, 3, 5]) if rng.random() > 0.05 else rng.choice([-1, 127, 255])
+    if os.environ.get('FZ_LOGIC'):   # only what a client sends: cards in hand, small indexes, no stray commands
+        card = lambda: rng.choice(hand)
+        idx = lambda: rng.choice([0, 0, 1, 2])
     tf = lambda: rng.random() < 0.5
-    if rng.random() < noise:
+    if rng.random() < noise and not os.environ.get('FZ_LOGIC'):
         name = rng.choice([x['name'] for x in CMDS[SERVICE_TABLE[SVC]]['recv'][19 if SVC == 'quest' else 6:]] + (['cs_quest_abort', 'cs_avatar_use_item'] if SVC == 'quest' else ['cs_avatar_use_item', 'cs_request_notice', 'cs_give_up_profound']))
         args = []
         for fname, typ, size in next(x for x in CMDS[SERVICE_TABLE[SVC]]['recv'] if x['name'] == name)['args']:
@@ -444,6 +459,12 @@ def pick(rng, v, noise):
             return 'cs_card_rotate', [card(), rng.choice([0, 1, 2]), idx(), tf()]
         return done, ['', '']
     if p == 'change':
+        if os.environ.get('FZ_CHANGE_SEQ'):   # FZ_CHANGE_SEQ=3,1: these indexes in order in every change phase
+            seq = [int(x) for x in os.environ['FZ_CHANGE_SEQ'].split(',')]
+            n = getattr(v, 'chg_n', 0); v.chg_n = n + 1
+            return 'cs_chara_change', [seq[n % len(seq)]]
+        if os.environ.get('FZ_LOGIC'):
+            return 'cs_chara_change', [rng.choice([0, 1, 2])]
         return 'cs_chara_change', [rng.choice([0, 1, 2, 0, 1, 3])]
     if p in ('finish', 'reward'):
         return rng.choice(['cs_result_up', 'cs_result_down', 'cs_result_cancel', 'cs_retry_reward', 'cs_result_up']), []

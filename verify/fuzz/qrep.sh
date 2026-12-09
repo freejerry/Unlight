@@ -1,7 +1,4 @@
 #!/bin/bash
-# qrep.sh STREAMS USER: fresh alt stacks (duel.db), replay_duel.py on ruby3 vs rust2; env FZ_KERNEL_SRAND / FZ_DUEL_SEED pass through
-cd /tmp/fz/work; export FZ_BASES=16000,17000,18000
-for s in ruby3 rust2; do ./stack.sh down $s; done
-for s in ruby3 rust2; do ./stack.sh up $s /tmp/fz/duel.db >/dev/null; done; sleep 2
-python3 replay_duel.py $1 $2 16000 17000
-for s in ruby3 rust2; do ./stack.sh down $s; done
+# qrep.sh TAG SNAP RANGE RSBIN: one questwin range (FZ_LOGIC) with a given Rust build
+export FZ_RSBIN=$4 FZ_LOGIC=1
+./questwin.sh $1 $2 $3 100 9 > /dev/null 2>&1; cat /tmp/fz/runs/$1/progress.txt; tail -1 /tmp/fz/runs/$1/dbdiff.txt
