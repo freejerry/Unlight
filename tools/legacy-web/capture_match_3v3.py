@@ -189,7 +189,8 @@ def play_until_defeated_change(pages, out):
     for step in range(240):
         for role, page in pages.items():
             chooser = page.locator('#quest-battle-character-change[data-kind="defeated"]')
-            if chooser.count() and chooser.is_visible():
+            # The side that keeps its character also sees the panel root (thinker and the disabled OK), without slots.
+            if chooser.count() and chooser.is_visible() and chooser.locator('button[data-slot]:not([disabled])').count():
                 battle = page.locator("#quest-map-battle")
                 next_turn = int(battle.get_attribute("data-turn")) + 1
                 page.wait_for_timeout(1500)
