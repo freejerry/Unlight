@@ -52,8 +52,24 @@
 | D39 | NULL 語意 | `profound_inventories.score` 是 NULL 時，RaidRank／RaidData `cs_request_ranking_list`（c0c9197d、78b3098f；f5aaee46 已修） | `rank_list` 的分數 join 成空字串（`av0023 Lv.1,,`） | 寫成 0（`av0023 Lv.1,,0`） |
 | D40 | 資料列消失 | 登入中的角色那一列被刪掉之後（b49eeeba；bbea24e4 已修） | 繼續用記憶體裡的 `@avatar`：Data `cs_get_profound("0")` 回 `sc_error_no(101)`，Lobby `cs_deck_max_check` 回 `sc_deck_max_check_result(1)` | 每個命令重新載入角色，載不到就什麼都不回 |
 | D41 | 時間解析 | datetime 欄位存成浮點數（如 1764583200.5）時（93f83fae；9d3ce14d 已修）。Sequel sqlite 走 `DateTime.jd(s).to_s` 得到 `"4826552-08-09T12:00:00+00:00"` | 照樣解析成 4826552 年的時間繼續執行：players 任一時間欄是浮點數時 Auth 照常回 `auth_return`；avatars 的時間欄是浮點數時 Lobby 登入照送登入獎勵，之後的命令照常回 | 報 `invalid datetime`：Auth 的 `auth_start` 不回；Lobby 登入只到 `login_cert`，之後很多命令不回（10 人 25 步中 108 步不同） |
-| D42 | 連線關閉時的寫出 | Match 房主在別人 `cs_room_join` 之後 2–10 毫秒內送 `logout`（89927e1d，`mrlogout.sh`；d89223ee 已修） | 房主照樣收到 `sc_matching_info_update`、`sc_match_join_ok`、`sc_channel_exit_success` 才斷線（2、5 毫秒各 12/12，10 毫秒 7/12；EM 在同一輪先把待送資料寫出再關） | 房主什麼都收不到（2、5 毫秒各 12/12），10 毫秒以上只收到前兩則，從來沒收到 `sc_channel_exit_success`（48 次中 0 次） |
-| D43 | 斷線處理順序 | PvP 對戰過了 `DUEL_PENALTY_TURN` 之後，用戶端先關房主、緊接著關加入者的連線（d89223ee，`pvpclose.sh`；9d3ce14d 也一樣） | 先處理房主的 unbind：房主 `[Abort Game]`、被扣免費對戰次數（3→2）並設懲罰快取，加入者只記 `abort_match`（兩套原版 9/9 組都這樣） | 先處理加入者的 unbind：被扣的是加入者，房主不扣（9/9 組）。兩次關閉間隔 0.1 秒時三套一致 |
+| D42 | 連線關閉時的寫出（極端） | Match 房主在別人 `cs_room_join` 之後 2–10 毫秒內送 `logout`（89927e1d，`mrlogout.sh`；d89223ee 已修） | 房主照樣收到 `sc_matching_info_update`、`sc_match_join_ok`、`sc_channel_exit_success` 才斷線（2、5 毫秒各 12/12，10 毫秒 7/12；EM 在同一輪先把待送資料寫出再關） | 房主什麼都收不到（2、5 毫秒各 12/12），10 毫秒以上只收到前兩則，從來沒收到 `sc_channel_exit_success`（48 次中 0 次） |
+| D43 | 斷線處理順序（極端） | PvP 對戰過了 `DUEL_PENALTY_TURN` 之後，用戶端先關房主、緊接著關加入者的連線（d89223ee，`pvpclose.sh`；9d3ce14d 也一樣；c28dd1d3 已修） | 先處理房主的 unbind：房主 `[Abort Game]`、被扣免費對戰次數（3→2）並設懲罰快取，加入者只記 `abort_match`（兩套原版 9/9 組都這樣） | 先處理加入者的 unbind：被扣的是加入者，房主不扣（9/9 組）。兩次關閉間隔 0.1 秒時三套一致 |
+
+## 分類：遊戲邏輯與極端情況（2026-12-09 使用者決定）
+
+使用者改定驗收標準為「邏輯 100% 等價」：極端情況回歸底層行為，不必讓 Rust 為了 Ruby 在極端情況下的表現硬配合。依此把 D1–D43 分成兩類（全部都已修好，分類只決定之後是否還要追）：
+
+- 遊戲邏輯／正常資料與部署（正常客戶端、正常資料就會遇到）：D1（原版匯入工具產生的資料）、D5（名稱搜尋大小寫與排序）、D12（快取位置）、D13（`quest_all_out` 邊走訪邊刪除）、D14（頻道查詢的 host 設定）、D17（觀戰房名與訊息含非 ASCII）、D20（建角後登出）、D22、D23（成就快取重新整理）、D31（新安裝空資料庫啟動）、D32（建立時間欄位的寫入順序）。
+- 極端情況（之後不再回報同類差異）：
+  - 畸形封包、缺欄位、NUL：D2、D3、D4、D21；
+  - 客戶端不會送的值：D6、D7、D8、D9、D10、D11、D18、D19；
+  - 回覆與到期的毫秒級時序：D15、D16；
+  - 訊號、關機、行程設定：D24–D27、D30、D38；
+  - 資料庫鎖、半關閉連線、時鐘跳動：D28、D29、D33；
+  - NULL 或外部改壞的資料：D34–D37、D39、D40、D41；
+  - 同時斷線、毫秒級競態：D42、D43。
+
+之後的模糊測試以遊戲邏輯為主：difffuzz 加 `FZ_LOGIC=1`（只送客戶端會送的值：已知 id 與小數量，不送邊界值、亂數字串），`--malformed 0`，並開 `FZ_KERNEL_SRAND` 固定亂數。
 
 ## 每一項的細節與重現
 

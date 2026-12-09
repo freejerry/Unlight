@@ -144,7 +144,13 @@ class Stack:
         order = self.s[::-1] if os.environ.get('PVP_CLOSE_REV') else self.s
         for i, x in enumerate(order):
             if i and os.environ.get('PVP_CLOSE_GAP'): time.sleep(float(os.environ['PVP_CLOSE_GAP']))
-            x.close()
+            if os.environ.get('PVP_CLOSE_MODE') == 'logout' and getattr(x, 'g', None):
+                x.g.send_named('logout')   # PVP_CLOSE_MODE=logout: a logout command on Game instead of a bare close
+            else:
+                x.close()
+        if os.environ.get('PVP_CLOSE_MODE') == 'logout':
+            time.sleep(1.0)
+            [x.close() for x in self.s]
         if self.wt:
             self.wt.close()
 

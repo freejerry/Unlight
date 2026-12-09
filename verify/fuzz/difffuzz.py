@@ -38,6 +38,7 @@ def load_master():
     }
     return m
 
+LOGIC = bool(os.environ.get('FZ_LOGIC'))
 BOUND_INT = [0, 1, -1, 2, 255, 256, 65535, 65536, 2**31 - 1, -2**31, 2**32 - 1, 10**9]
 STRINGS = ['', 'a', '0', '1', '-1', '1,2,3', ',', ',,', '1,', ' 1', 'abc', '日本語テスト', "'; drop table players; --",
            '%s%n', '\x00', 'A' * 300, 'B' * 4000, '9' * 30, '1.5', 'null', 'nil', '0x10', '[1,2]', '{"a":1}',
@@ -97,6 +98,9 @@ class Gen:
             # n.times loop in AvatarNotice#clear_body: a huge n (also -1 = 0xffffffff unsigned) hangs the original server (finding H)
             return self.r.randint(0, 12)
         pool = self.pool_for(cmd, field)
+        if LOGIC:
+            # FZ_LOGIC: game-logic mode, values a real client could send (known ids, small counts), no boundary junk
+            return self.pick(pool) if pool and r < 0.85 else self.r.randint(0, 6)
         if pool and r < 0.65:
             return self.pick(pool)
         if r < 0.82:
@@ -128,6 +132,8 @@ class Gen:
             return ','.join(str(self.r.randint(0, 50)) for _ in range(self.r.randint(1, 4)))
         if f == 'users' and r < 0.5:
             return ','.join(self.r.sample(m['player_name'], 2))
+        if LOGIC:
+            return self.pick(m['avatar_name'] + ['newname%d' % self.r.randint(0, 99), 'hello', 'テスト'])
         if r < 0.15:
             return ''.join(chr(self.r.randint(32, 126)) for _ in range(self.r.randint(1, 20)))
         return self.pick(STRINGS)
