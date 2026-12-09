@@ -20,7 +20,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
-import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { BATTLE_FPS, COMMAND_FRAMES, NO_WAIT_COMMAND_FRAMES, SPEED, createCommandPacer, followStageRate, setStageRate, sequenceSleep, STEP_FRAMES, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -970,7 +970,11 @@ function renderHealth(layerNode, assets, encounter, definitions, signal, onChang
         line.style.transform = next;
       }
       changes.push((async () => {
-        if (line) await animate(line, [{ transform: previous }, { transform: next }], 100, signal);
+        // HP.as queues the log line, HPGauge's 0.1 s tween and HPPoint's ClousureThread one after another in the
+        // view sequence: each next thread starts two stage frames after the previous one ends.
+        if (!reduced()) await waitStageFrames(STEP_FRAMES, signal);
+        if (line && !signal.aborted) await animate(line, [{ transform: previous }, { transform: next }], 100, signal);
+        if (!reduced() && !signal.aborted) await waitStageFrames(STEP_FRAMES, signal);
         if (signal.aborted || record.row !== row) return;
         record.hp = hp;
         healthValue.dataset.hp = String(hp);
@@ -3050,7 +3054,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     combatView?.view?.setHp(side, next);
     await updateHp({ [side]: next });
     // HP.as keeps phase damage in the view sequence with the same speed-scaled SleepThread.
-    if (kind === 'damage' && value > 0) await wait(Math.trunc(1000 / SPEED), signal);
+    if (kind === 'damage' && value > 0) {
+      if (reduced()) await wait(Math.trunc(1000 / SPEED), signal);
+      else await sequenceSleep(Math.trunc(1000 / SPEED), signal);
+    }
   }
   const phaseHp = createStagedEvents(event => {
     if (!phaseHpTail && event.kind === 'absolute' && shownHp(event.side) === event.value) return;
