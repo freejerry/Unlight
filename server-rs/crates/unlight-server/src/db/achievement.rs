@@ -2469,6 +2469,11 @@ impl Achievements {
             };
             for _ in 0..num {
                 self.get_chara_card(own).await?;
+                // `get_quest_treasure_event` reaches `@event` through `method_missing`
+                // unguarded: an avatar object without one raises after the first card.
+                if self.no_event {
+                    anyhow::bail!("undefined method `get_quest_treasure_event' for nil:NilClass");
+                }
                 self.fire(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)))?;
             }
         }
@@ -2625,6 +2630,11 @@ impl Achievements {
         if !self.exists(table, card_id).await? {
             return Ok(None);
         }
+        self.get_slot_card_found(kind, weapon, card_id, check_record).await
+    }
+
+    /// `get_slot_card` once `WeaponCard[card_id]` (or the equip/event card) was found.
+    pub async fn get_slot_card_found(&mut self, kind: Option<i64>, weapon: bool, card_id: i64, check_record: bool) -> anyhow::Result<Option<i64>> {
         let binder = self.binder_id().await?;
         // before_create sets only updated_at on slot inventories.
         let inv = sqlx::query(

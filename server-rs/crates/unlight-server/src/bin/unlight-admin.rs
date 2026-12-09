@@ -69,6 +69,9 @@ async fn main() -> anyhow::Result<()> {
     // Every script requires `unlight`, which loads the models like a server does.
     db::cache::ensure(&pool).await?;
     db::cache::flush_all(&pool).await?;
+    // Two model files print while they load (chara_card_slot_inventory.rb, rare_card_lot.rb).
+    println!("param2 default 536881152");
+    println!("OLD_LOT IS  false");
     // Loading the models creates missing tables and columns.
     db::ensure_models(&pool).await?;
     db::ranking::initialize(&pool).await?;

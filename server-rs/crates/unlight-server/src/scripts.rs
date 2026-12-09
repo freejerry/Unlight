@@ -32,18 +32,43 @@ fn yesterday() -> String {
     time::format((time::local_today() - Duration::days(1)).and_hms_opt(0, 0, 0).unwrap())
 }
 
-/// `row.<col> = row.<col> + 60*60*num; row.save_changes` for every row with `<col> > st`.
-/// Returns the ids in the order of `.all`.
-async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, mut each: impl FnMut(i64)) -> anyhow::Result<usize> {
+/// `<Model>.filter{<col> > st}.all`: the rows with their times. `.all`
+/// typecasts every row as it fetches, so one unparsable value raises
+/// before anything is printed or saved.
+async fn extend_rows(pool: &SqlitePool, table: &str, col: &str) -> anyhow::Result<Vec<(i64, crate::rtime::RTime)>> {
     let st = yesterday();
     let rows: Vec<(i64, String)> =
         sqlx::query_as(&format!("SELECT id, {col} FROM {table} WHERE ({col} > ?)")).bind(&st).fetch_all(pool).await?;
-    for (id, at) in &rows {
+    rows.into_iter().map(|(id, at)| Ok((id, time::parse(&at).ok_or_else(|| time_parse_error(&at))?))).collect()
+}
+
+/// The `Sequel::InvalidValue` of the sqlite adapter's `Time.parse` of a stored
+/// datetime: no date or time field found, or fields `Time` refuses.
+fn time_parse_error(s: &str) -> anyhow::Error {
+    let none = crate::date_parse::date_parse(s).is_ok_and(|d| {
+        d.year.is_none()
+            && d.yday.is_none()
+            && d.mon.is_none()
+            && d.mday.is_none()
+            && d.hour.is_none()
+            && d.min.is_none()
+            && d.sec.is_none()
+            && d.sec_fraction.is_none()
+    });
+    if none {
+        anyhow::anyhow!("no time information in {s:?}")
+    } else {
+        anyhow::anyhow!("argument out of range")
+    }
+}
+
+/// `row.<col> = row.<col> + 60*60*num; row.save_changes` for every row of `extend_rows`, in its order.
+async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, rows: Vec<(i64, crate::rtime::RTime)>, mut each: impl FnMut(i64)) -> anyhow::Result<usize> {
+    for (id, old) in &rows {
         each(*id);
-        let old = time::parse(at).ok_or_else(|| anyhow::anyhow!("invalid date ({at})"))?;
         let new = old.clone() + Duration::seconds(60 * 60 * num);
         // save_changes: nothing is written when the value did not change.
-        if new != old {
+        if new != *old {
             if table == "avatars" {
                 // Avatar validates `uniqueness_of :name` on save_changes.
                 let name: Option<crate::db::RawText> =
@@ -71,10 +96,9 @@ async fn extend_sale(pool: &SqlitePool, question: &str) -> anyhow::Result<()> {
         println!("何時間延ばしますか?（数字）");
         let num = ruby_to_i(&gets_chomp()?);
         println!("{num}時間伸ばします");
-        let st = yesterday();
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM avatars WHERE (sale_limit_at > ?)").bind(&st).fetch_one(pool).await?;
-        println!("{n}");
-        let s = extend(pool, "avatars", "sale_limit_at", num, |id| println!("{id}")).await?;
+        let rows = extend_rows(pool, "avatars", "sale_limit_at").await?;
+        println!("{}", rows.len());
+        let s = extend(pool, "avatars", "sale_limit_at", num, rows, |id| println!("{id}")).await?;
         println!("size is {s}");
     }
     Ok(())
@@ -86,7 +110,8 @@ async fn extend_simple(pool: &SqlitePool, question: &str, table: &str, col: &str
         println!("何時間延ばしますか?（数字）");
         let num = ruby_to_i(&gets_chomp()?);
         println!("{num}時間伸ばします");
-        extend(pool, table, col, num, |_| ()).await?;
+        let rows = extend_rows(pool, table, col).await?;
+        extend(pool, table, col, num, rows, |_| ()).await?;
     }
     Ok(())
 }
@@ -327,9 +352,10 @@ pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             if val > total {
                 break;
             }
-            let row: Option<(Option<String>,)> =
-                sqlx::query_as(&format!("SELECT name FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
-            let Some((name,)) = row else { anyhow::bail!("undefined method `name' for nil:NilClass (NoMethodError)") };
+            // `AvatarItem[id].name` etc. go through the model cache (and leave the row cached).
+            let m = crate::db::model_cache::by_table(table).expect("cached model");
+            let row: Option<Option<String>> = crate::db::model_cache::col(pool, m, id, "name").await?;
+            let Some(name) = row else { anyhow::bail!("undefined method `name' for nil:NilClass (NoMethodError)") };
             println!("dmg:{val} id:{id} name:{} num:{num}", name.unwrap_or_default());
         }
         println!("reward list =====================");
@@ -423,13 +449,14 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             println!("id:{id}");
             // `WeaponCard[val]` with the raw String: SQLite's INTEGER affinity
             // matches any well-formed numeric text ("5005.0", "5e3", " 5005 ").
-            let hit: Option<i64> = sqlx::query_scalar("SELECT id FROM weapon_cards WHERE id = ?").bind(&val).fetch_optional(pool).await?;
-            if let Some(hit) = hit {
+            // `WeaponCard[val]` goes through the model cache under `WeaponCard:#{val}`.
+            let found = crate::db::model_cache::lookup_str(pool, &crate::db::model_cache::WEAPON_CARD, &val).await?;
+            if let Some(hit) = found.map(|r| r.i64("id")).transpose()? {
                 // `i.card_id = val` typecasts with Kernel#Integer. When that fails
                 // ("5005.0", "5e3") Sequel keeps the String (raise_on_typecast_failure
                 // is false) and the INTEGER column stores it as the number it matched.
                 let wid = ruby_integer(&val).unwrap_or(hit);
-                avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), wid, true).await?;
+                avatar(pool, *id).await?.get_slot_card_found(Some(SCT_WEAPON), true, wid, true).await?;
             }
         }
         println!("{}", ret.len());
@@ -892,6 +919,10 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
                     }
                     Some(v) if ty == "datetime" || ty == "timestamp" => {
                         time::parse(&v).map(|t| t.strftime("%Y-%m-%d %H:%M:%S UTC")).unwrap_or(v)
+                    }
+                    // The sqlite adapter's integer conversion proc: `s.to_i` ('' is 0).
+                    Some(v) if matches!(ty.split('(').next().unwrap_or(""), "integer" | "smallint" | "mediumint" | "int" | "bigint") => {
+                        crate::db::achievement::ruby_to_inum(&v).to_string()
                     }
                     Some(v) if ty == "boolean" => match v.as_str() {
                         "t" | "1" => "true".to_string(),
