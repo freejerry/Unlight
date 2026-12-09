@@ -107,6 +107,18 @@ impl Service for Toy {
                 }
                 tokio::time::sleep(Duration::from_millis(300)).await;
             }
+            // A line to the first peer.
+            14 => {
+                let first = self.peers.lock().unwrap().first().map(|p| p.1.clone());
+                if let Some(tx) = first {
+                    let _ = tx.send(3);
+                }
+            }
+            // Match's logout: a last line to itself through its own queue, then the close.
+            10 => {
+                let _ = ctx.control_sender().send(3);
+                ctx.close();
+            }
             // How many connections were unbound.
             6 => ctx.send(vec![0, 6, self.unbound.load(Ordering::SeqCst) as u8]),
             // What the other connections' part left.
@@ -564,5 +576,39 @@ async fn a_connection_pushed_out_in_the_turn_of_its_data_still_reads_it() {
         assert_eq!(reply(&mut w).await, vec![0, 5]);
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert_eq!(*toy.order.lock().unwrap(), vec![xi]);
+    }
+}
+
+/// D42: Y's read queues a line for X; X's logout, read in a later turn,
+/// queues its own last line (through its own queue, as Match's `leave`)
+/// and closes. When that turn finds X readable and writable, `Read()` then
+/// `Write()` sends both before the unbind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_logout_in_the_turn_after_a_peer_s_line_writes_both() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    // Y's long callback holds the turn in which X's logout arrives (2 lines);
+    // Y's line already written when X's logout comes: its own line is dropped.
+    for (cmd, delay, lines) in [(12u16, 60u64, 2usize), (14, 20, 1)] {
+        toy.peers.lock().unwrap().clear();
+        let mut x = TcpStream::connect(&addr).await.unwrap();
+        x.write_all(&frame(13)).await.unwrap();
+        x.write_all(&frame(8)).await.unwrap();
+        reply(&mut x).await;
+        let mut y = TcpStream::connect(&addr).await.unwrap();
+        y.write_all(&frame(8)).await.unwrap();
+        reply(&mut y).await;
+        y.write_all(&frame(cmd)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        x.write_all(&frame(10)).await.unwrap();
+        let mut got = Vec::new();
+        let mut b = vec![0u8; 64];
+        loop {
+            match tokio::time::timeout(Duration::from_secs(2), x.read(&mut b)).await.unwrap() {
+                Ok(0) | Err(_) => break,
+                Ok(n) => got.extend_from_slice(&b[..n]),
+            }
+        }
+        assert_eq!(got.len(), lines * 7, "cmd {cmd} delay {delay}: {got:?}");
     }
 }

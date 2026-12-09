@@ -245,6 +245,14 @@ pub struct ConnCtx<C> {
     pages_turn: u64,
     /// The turn in which the connection was closed.
     close_turn: Option<u64>,
+    /// How many control messages had been sent to this connection when it
+    /// was closed: the ones before were sent by its callback ahead of the
+    /// `close_connection` (Match's `leave` reaches its own player through its queue).
+    close_mark: Option<u64>,
+    /// The close's turn writes the queued pages (`Write()` after `Read()`).
+    close_writes: bool,
+    /// A message sent ahead of the close is being handled: its sends are queued.
+    pre_close: bool,
 }
 
 impl<C> ConnCtx<C> {
@@ -260,7 +268,7 @@ impl<C> ConnCtx<C> {
             panic!("divided by 0");
         }
         // After `close_connection` EventMachine drops what is sent.
-        if self.closing && !self.keep_pending {
+        if self.closing && !self.keep_pending && !self.pre_close {
             return;
         }
         self.pending.push(encode_server_frame(&payload, &self.crypt));
@@ -275,7 +283,7 @@ impl<C> ConnCtx<C> {
     /// A frame `encode_frame` encoded earlier, written now (after
     /// `close_connection` it is dropped, as `send` does).
     pub fn send_frame(&mut self, frame: Vec<u8>) {
-        if self.closing && !self.keep_pending {
+        if self.closing && !self.keep_pending && !self.pre_close {
             return;
         }
         self.pending.push(frame);
@@ -357,11 +365,14 @@ impl<C> ConnCtx<C> {
     /// current handler queued, so those frames never reach the client.
     /// (Unless `deliver_on_close` was called first.)
     pub fn close(&mut self) {
+        let writes = (self.write_after_read || self.write_event_pending()) && !self.keep_pending;
         if !self.closing {
             self.close_turn = Some(turn_seq());
+            self.close_mark = Some(self.control_tx.2.load(Ordering::SeqCst));
+            self.close_writes = writes;
         }
         self.closing = true;
-        if (self.write_after_read || self.write_event_pending()) && !self.keep_pending {
+        if writes {
             self.flush();
         }
         if !self.keep_pending {
@@ -664,7 +675,7 @@ static SETTLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// A control message on its way; dropping it (handled, or its connection
 /// gone) settles it.
-pub struct Lent<C>(Option<C>);
+pub struct Lent<C>(Option<C>, u64);
 
 impl<C> Lent<C> {
     fn take(mut self) -> C {
@@ -683,11 +694,12 @@ impl<C> Drop for Lent<C> {
 /// Sender other connections and timers use to reach a connection.
 /// The second field mirrors whether the connection's session key packs to no
 /// bytes: its `send_data` raises, which a timer walking `@@check_list` sees.
-pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>);
+/// The third field counts the messages sent so far.
+pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>, Arc<std::sync::atomic::AtomicBool>, Arc<AtomicU64>);
 
 impl<C> Clone for ControlTx<C> {
     fn clone(&self) -> Self {
-        Self(self.0.clone(), self.1.clone())
+        Self(self.0.clone(), self.1.clone(), self.2.clone())
     }
 }
 
@@ -700,7 +712,8 @@ impl<C> std::fmt::Debug for ControlTx<C> {
 impl<C> ControlTx<C> {
     pub fn send(&self, msg: C) -> Result<(), C> {
         IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
-        self.0.send(Lent(Some(msg))).map_err(|e| e.0.take())
+        let seq = self.2.fetch_add(1, Ordering::SeqCst);
+        self.0.send(Lent(Some(msg), seq)).map_err(|e| e.0.take())
     }
 
     pub fn is_closed(&self) -> bool {
@@ -1264,6 +1277,24 @@ async fn run_control<S: Service>(
     drop(msg);
 }
 
+/// What the chunk's commands sent to this connection itself through its
+/// queue: in Ruby a direct `send_data` of that callback. No other callback
+/// runs while this read holds the reactor, so every message waiting now
+/// is one of them. Sent before the close, it is queued like the callback's
+/// other pages (and written when the close's turn writes them).
+async fn run_own<S: Service>(
+    service: &S,
+    conn: &mut S::Conn,
+    ctx: &mut ConnCtx<S::Control>,
+    control_rx: &mut mpsc::UnboundedReceiver<Lent<S::Control>>,
+) {
+    while let Ok(msg) = control_rx.try_recv() {
+        ctx.pre_close = ctx.closing && ctx.close_writes && ctx.close_mark.is_some_and(|m| msg.1 < m);
+        run_control(service, conn, ctx, control_rx, msg).await;
+        ctx.pre_close = false;
+    }
+}
+
 /// The connections whose task has not finished its unbind yet, by accept
 /// order (`EventMachine`'s descriptor list keeps it).
 static LIVE: std::sync::Mutex<std::collections::BTreeSet<u64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
@@ -1494,7 +1525,7 @@ async fn run_conn<S: Service>(
     });
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
-    let control_tx = ControlTx(control_tx, Default::default());
+    let control_tx = ControlTx(control_tx, Default::default(), Default::default());
     let mut ctx = ConnCtx {
         id,
         ip,
@@ -1509,6 +1540,9 @@ async fn run_conn<S: Service>(
         write_after_read: false,
         pages_turn: 0,
         close_turn: None,
+        close_mark: None,
+        close_writes: false,
+        pre_close: false,
     };
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
@@ -1666,6 +1700,7 @@ async fn run_conn<S: Service>(
                     if dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await {
                         break 'conn;
                     }
+                    run_own(&*service, &mut conn, &mut ctx, &mut control_rx).await;
                     // EventMachine writes what the chunk's commands sent once
                     // `receive_data` returns; a `close_connection` during the chunk
                     // discarded all of it (`close` cleared the queue).
