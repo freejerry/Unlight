@@ -148,6 +148,9 @@ pub struct Treasure {
     pub id: Option<i64>,
     pub num: Option<i64>,
     pub sct_type: Option<i64>,
+    /// The `set_data` Hash it is (1-based row of the list; 0 for one read
+    /// back): every rank of a row holds the same Hash, which Marshal links.
+    pub row: u32,
 }
 
 /// `[rank_bonus, all_bonus, defeat_bonus, found_bonus]`.
@@ -163,12 +166,13 @@ impl Treasure {
     /// `{type:, id:, num:, sct_type:}`.
     fn to_r(self) -> RVal {
         let o = |v: Option<i64>| v.map_or(RVal::Nil, RVal::int);
-        RVal::Hash(vec![
+        let h = RVal::Hash(vec![
             (RVal::sym("type"), o(self.kind)),
             (RVal::sym("id"), o(self.id)),
             (RVal::sym("num"), o(self.num)),
             (RVal::sym("sct_type"), o(self.sct_type)),
-        ])
+        ]);
+        if self.row > 0 { RVal::Shared(self.row, Box::new(h)) } else { h }
     }
 
     fn from_r(v: &RVal) -> Option<Self> {
@@ -176,7 +180,7 @@ impl Treasure {
             Some(RVal::Int(i)) => num_traits::ToPrimitive::to_i64(i),
             _ => None,
         };
-        matches!(v.inner(), RVal::Hash(_)).then(|| Treasure { kind: f("type"), id: f("id"), num: f("num"), sct_type: f("sct_type") })
+        matches!(v.inner(), RVal::Hash(_)).then(|| Treasure { kind: f("type"), id: f("id"), num: f("num"), sct_type: f("sct_type"), row: 0 })
     }
 }
 
@@ -312,8 +316,8 @@ impl ProfoundData {
         .fetch_all(pool)
         .await?;
         let mut ret = TreasureList::default();
-        for (kind, min, max, t, id, value, slot) in rows {
-            let set = Treasure { kind: t, id, num: value, sct_type: slot };
+        for (n, (kind, min, max, t, id, value, slot)) in rows.into_iter().enumerate() {
+            let set = Treasure { kind: t, id, num: value, sct_type: slot, row: n as u32 + 1 };
             match kind {
                 Some(PRF_TRS_TYPE_RANK) => {
                     let (Some(min), Some(max)) = (min, max) else { anyhow::bail!("bad value for range") };
@@ -2189,6 +2193,27 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
 
 #[cfg(test)]
 mod tests {
+    /// The level 1 list of the master data: Ruby's
+    /// `Marshal.dump(ProfoundTreasureData::get_level_treasure_list(1))`
+    /// (2.7.8) links the `set_data` Hash a rank range shares.
+    #[tokio::test]
+    async fn the_treasure_list_dump_is_ruby_s() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE profound_treasure_datas (level INTEGER, prf_trs_type INTEGER, rank_min INTEGER, rank_max INTEGER, \
+             treasure_type INTEGER, treasure_id INTEGER, value INTEGER, slot_type INTEGER); \
+             INSERT INTO profound_treasure_datas VALUES (1,0,1,3,1,6,1,0),(1,0,1,3,1,26,1,0),(1,0,1,3,1,36,1,0),(1,0,4,30,1,16,1,0),\
+             (1,1,0,0,1,10011,3,0),(1,3,0,0,3,9,1,0);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let l = super::ProfoundData::level_treasure_list_db(&pool, Some(1)).await.unwrap();
+        let ruby = "04085b097b2369065b087b093a097479706569063a076964690b3a086e756d69063a0d7363745f7479706569007b093b0069063b06691f3b0769063b0869007b093b0069063b0669293b0769063b08690069075b0840084009400a69085b0840084009400a69095b067b093b0069063b0669153b0769063b086900690a5b06400e690b5b06400e690c5b06400e690d5b06400e690e5b06400e690f5b06400e69105b06400e69115b06400e69125b06400e69135b06400e69145b06400e69155b06400e69165b06400e69175b06400e69185b06400e69195b06400e691a5b06400e691b5b06400e691c5b06400e691d5b06400e691e5b06400e691f5b06400e69205b06400e69215b06400e69225b06400e69235b06400e5b067b093b0069083b06690e3b0769063b0869005b067b093b0069063b0669021b273b0769083b0869005b00";
+        let got: String = crate::db::rmarshal::dump(&l.to_r()).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(got, ruby);
+    }
+
     use super::*;
 
     #[test]
