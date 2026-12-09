@@ -853,9 +853,16 @@ impl EmTurn {
         let began = epoll_wait_began(now);
         let armed = WRITE_ARMED.lock().unwrap();
         let mut added = ADDED.lock().unwrap();
-        let eofs = EOF_AT.lock().unwrap();
+        let mut eofs = EOF_AT.lock().unwrap();
         for (&id, &fd) in FDS.lock().unwrap().iter() {
-            let a = arrival(fd).or_else(|| eofs.get(&id).copied());
+            let a = arrival(fd).or_else(|| match eofs.get(&id) {
+                Some(&t) => Some(t),
+                None if at_eof(fd) => {
+                    eofs.insert(id, now);
+                    Some(now)
+                }
+                None => None,
+            });
             let w = armed.get(&id).is_some_and(|&s| s <= self.seq);
             if a.is_none() && !w {
                 continue;
@@ -924,12 +931,22 @@ impl Drop for Polled {
 }
 
 /// The connection's reads leave the turn's poll (its task stops reading).
-/// When a connection's end of stream (which carries no receive stamp) was
-/// first seen: its place among the ready descriptors.
+/// The poll that first found a connection's end of stream (which carries no
+/// receive stamp): its place among the ready descriptors. Ends of stream
+/// found by the same poll keep the descriptors' accept order (their FINs
+/// come microseconds apart, closer than the tasks' wakeups can tell).
 static EOF_AT: std::sync::Mutex<std::collections::BTreeMap<u64, tokio::time::Instant>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
+/// Where a connection that found its end of stream waits in the turn.
 fn note_eof(id: u64) -> tokio::time::Instant {
-    *EOF_AT.lock().unwrap().entry(id).or_insert_with(tokio::time::Instant::now)
+    EOF_AT.lock().unwrap().get(&id).copied().unwrap_or_else(tokio::time::Instant::now)
+}
+
+/// Nothing left to read but the end of the stream (or an error).
+fn at_eof(fd: std::os::fd::RawFd) -> bool {
+    let mut byte = [0u8; 1];
+    let n = unsafe { libc::recv(fd, byte.as_mut_ptr().cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
+    n == 0 || (n < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::WouldBlock)
 }
 
 fn stop_polling(id: u64) {
@@ -1607,24 +1624,7 @@ async fn run_conn<S: Service>(
             // its data's arrival if that came first.
             // Its place is the one the turn's poll gives it.
             let waiting = WaitingRead::at(ctx.id, after_all());
-            let got = {
-                // An end of stream seen meanwhile keeps the time it was seen.
-                let turn = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting);
-                let mut turn = std::pin::pin!(turn);
-                let mut seen = false;
-                loop {
-                    tokio::select! {
-                        biased;
-                        g = &mut turn => break g,
-                        r = rd.peek(&mut pk), if !seen => {
-                            seen = true;
-                            if matches!(r, Ok(0) | Err(_)) {
-                                note_eof(id);
-                            }
-                        }
-                    }
-                }
-            };
+            let got = read_turn(&*service, &mut conn, &mut ctx, &mut control_rx, &mut stop, &waiting).await;
             drop(waiting);
             let Some(g) = got else {
                 exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
@@ -1692,7 +1692,7 @@ async fn run_conn<S: Service>(
         }
         let ev = if let Some(n) = early.take() { Ev::Read(n) } else if std::mem::take(&mut read_closed) { Ev::Read(0) } else { tokio::select! {
             // The end of the stream schedules the close; the unbind follows in the same turn.
-            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { note_eof(ctx.id); ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
+            n = rd.peek(&mut pk) => match n { Ok(0) | Err(_) => { ctx.closing = true; eof_unread = true; break } Ok(n) => Ev::Read(n) },
             Some(msg) = control_rx.recv() => Ev::Control(msg),
             _ = stop.changed() => Ev::Stop,
         } };
