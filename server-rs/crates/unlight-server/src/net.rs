@@ -1665,6 +1665,13 @@ async fn run_conn<S: Service>(
                             break;
                         };
                         wait_reactor().await;
+                        // Pages queued for it meanwhile (by the turn its data
+                        // came during) armed EPOLLOUT for this turn: the event
+                        // runs `Read()`, then `Write()`.
+                        // (This read is the descriptor's event of this poll.)
+                        if !ctx.backlog.is_empty() && ctx.pages_turn <= turn_seq() {
+                            ctx.write_after_read = true;
+                        }
                         g
                     }
                 };

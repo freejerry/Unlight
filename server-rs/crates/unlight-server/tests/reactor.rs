@@ -39,7 +39,7 @@ impl Service for Toy {
     }
 
     fn command_count(&self) -> usize {
-        14
+        15
     }
 
     fn new_conn(&self) {}
@@ -109,6 +109,14 @@ impl Service for Toy {
             }
             // A line to the first peer.
             14 => {
+                let first = self.peers.lock().unwrap().first().map(|p| p.1.clone());
+                if let Some(tx) = first {
+                    let _ = tx.send(3);
+                }
+            }
+            // A long callback, then a line to the first peer.
+            15 => {
+                tokio::time::sleep(Duration::from_millis(300)).await;
                 let first = self.peers.lock().unwrap().first().map(|p| p.1.clone());
                 if let Some(tx) = first {
                     let _ = tx.send(3);
@@ -589,7 +597,9 @@ async fn a_logout_in_the_turn_after_a_peer_s_line_writes_both() {
     let (toy, addr) = start().await;
     // Y's long callback holds the turn in which X's logout arrives (2 lines);
     // Y's line already written when X's logout comes: its own line is dropped.
-    for (cmd, delay, lines) in [(12u16, 60u64, 2usize), (14, 20, 1)] {
+    // X's logout came during Y's long callback, before Y's line to X: the
+    // next turn finds X readable and writable too (3 lines in Ruby's order).
+    for (cmd, delay, lines) in [(12u16, 60u64, 2usize), (15, 60, 2), (14, 20, 1)] {
         toy.peers.lock().unwrap().clear();
         let mut x = TcpStream::connect(&addr).await.unwrap();
         x.write_all(&frame(13)).await.unwrap();
