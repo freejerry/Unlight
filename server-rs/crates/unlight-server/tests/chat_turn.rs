@@ -106,6 +106,12 @@ async fn connect(addr: &str, uid: u32, strong: &str) -> Client {
 }
 
 
+/// The tests share one reactor (it is per process): one at a time.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static S: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    S.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 async fn messages(c: &mut Client) -> Vec<String> {
     let mut v = Vec::new();
     loop {
@@ -125,6 +131,7 @@ async fn messages(c: &mut Client) -> Vec<String> {
 /// message reaches the new session).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_old_connection_s_command_in_the_login_turn_still_runs() {
+    let _serial = serial();
     let s = start().await;
     let a = uniq("ta");
     let (_auth, ua, ka) = login(&s.auth, &a).await;
@@ -152,6 +159,7 @@ async fn the_old_connection_s_command_in_the_login_turn_still_runs() {
 /// pushout closes X before the turn writes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_reply_queued_in_the_login_turn_is_dropped() {
+    let _serial = serial();
     let s = start().await;
     let a = uniq("tb");
     let (_auth, ua, ka) = login(&s.auth, &a).await;

@@ -18,7 +18,7 @@ struct Toy {
     active: AtomicUsize,
     max_active: AtomicUsize,
     marks: AtomicI64,
-    peers: Mutex<Vec<(u64, ControlTx<()>)>>,
+    peers: Mutex<Vec<(u64, ControlTx<u8>)>>,
     /// Connections that sent command 4: their unbind reaches themselves
     /// (as Match's `leave` delivers `sc_channel_exit_success` to its own player).
     big: Mutex<Vec<u64>>,
@@ -32,19 +32,19 @@ struct Toy {
 
 impl Service for Toy {
     type Conn = ();
-    type Control = ();
+    type Control = u8;
 
     fn name(&self) -> &'static str {
         "ToyServer"
     }
 
     fn command_count(&self) -> usize {
-        10
+        14
     }
 
     fn new_conn(&self) {}
 
-    async fn handle(&self, _conn: &mut (), ctx: &mut ConnCtx<()>, cmd: Inbound) -> anyhow::Result<()> {
+    async fn handle(&self, _conn: &mut (), ctx: &mut ConnCtx<u8>, cmd: Inbound) -> anyhow::Result<()> {
         match cmd.cmd {
             // Read, wait on the database, write: no other handler may run in between.
             1 => {
@@ -65,7 +65,7 @@ impl Service for Toy {
                     p.iter().filter(|(id, _)| *id != me).map(|(_, tx)| tx.clone()).collect()
                 };
                 for tx in peers {
-                    let _ = tx.send(());
+                    let _ = tx.send(0);
                 }
                 ctx.send(vec![0, 2]);
             }
@@ -90,6 +90,23 @@ impl Service for Toy {
                 self.lingering.lock().unwrap().push(ctx.id);
                 ctx.close();
             }
+            // Join the peers quietly.
+            13 => self.peers.lock().unwrap().push((ctx.id, ctx.control_sender())),
+            // Push the first peer out.
+            11 => {
+                let first = self.peers.lock().unwrap().first().map(|p| p.1.clone());
+                if let Some(tx) = first {
+                    let _ = tx.send(1);
+                }
+            }
+            // A line to the first peer, then a long callback.
+            12 => {
+                let first = self.peers.lock().unwrap().first().map(|p| p.1.clone());
+                if let Some(tx) = first {
+                    let _ = tx.send(3);
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             // How many connections were unbound.
             6 => ctx.send(vec![0, 6, self.unbound.load(Ordering::SeqCst) as u8]),
             // What the other connections' part left.
@@ -99,22 +116,33 @@ impl Service for Toy {
         Ok(())
     }
 
-    async fn control(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>, _msg: ()) -> anyhow::Result<()> {
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        self.marks.fetch_add(1, Ordering::SeqCst);
+    async fn control(&self, _conn: &mut (), ctx: &mut ConnCtx<u8>, msg: u8) -> anyhow::Result<()> {
+        match msg {
+            // A pushout: a last word, then the close.
+            1 => {
+                ctx.send(vec![0, 4]);
+                ctx.close();
+            }
+            // A line from another connection.
+            3 => ctx.send(vec![0, 9]),
+            _ => {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                self.marks.fetch_add(1, Ordering::SeqCst);
+            }
+        }
         Ok(())
     }
 
-    async fn logout(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
+    async fn logout(&self, _conn: &mut (), _ctx: &mut ConnCtx<u8>) {}
 
-    fn lingers(&self, _conn: &(), ctx: &ConnCtx<()>) -> bool {
+    fn lingers(&self, _conn: &(), ctx: &ConnCtx<u8>) -> bool {
         self.lingering.lock().unwrap().contains(&ctx.id)
     }
 
-    async fn unbind(&self, _conn: &mut (), ctx: &mut ConnCtx<()>) {
+    async fn unbind(&self, _conn: &mut (), ctx: &mut ConnCtx<u8>) {
         self.unbound.fetch_add(1, Ordering::SeqCst);
         if self.big.lock().unwrap().contains(&ctx.id) {
-            let _ = ctx.control_sender().send(());
+            let _ = ctx.control_sender().send(0);
         }
     }
 }
@@ -125,6 +153,12 @@ async fn start() -> (Arc<Toy>, String) {
     let toy = Arc::new(Toy::default());
     tokio::spawn(serve(toy.clone(), l));
     (toy, addr)
+}
+
+/// The tests share one reactor (it is per process): one at a time.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static S: Mutex<()> = Mutex::new(());
+    S.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn frame(cmd: u16) -> Vec<u8> {
@@ -144,6 +178,7 @@ async fn reply(s: &mut TcpStream) -> Vec<u8> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn handlers_of_different_connections_never_interleave() {
+    let _serial = serial();
     let (toy, addr) = start().await;
     let mut tasks = Vec::new();
     for _ in 0..4 {
@@ -165,6 +200,7 @@ async fn handlers_of_different_connections_never_interleave() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_a_callback_does_to_another_connection_is_done_before_the_next_callback() {
+    let _serial = serial();
     let (toy, addr) = start().await;
     let mut a = TcpStream::connect(&addr).await.unwrap();
     let mut b = TcpStream::connect(&addr).await.unwrap();
@@ -182,6 +218,7 @@ async fn what_a_callback_does_to_another_connection_is_done_before_the_next_call
 /// could not write when the descriptor goes, so the other connections go on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_that_stops_reading_does_not_hold_the_reactor() {
+    let _serial = serial();
     let (_toy, addr) = start().await;
     let sock = tokio::net::TcpSocket::new_v4().unwrap();
     sock.set_recv_buffer_size(4096).unwrap();
@@ -202,6 +239,7 @@ async fn a_peer_that_stops_reading_does_not_hold_the_reactor() {
 /// parsed, as one chunk.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_command_split_while_the_reactor_is_busy_arrives_whole() {
+    let _serial = serial();
     let (_toy, addr) = start().await;
     let mut a = TcpStream::connect(&addr).await.unwrap();
     let mut b = TcpStream::connect(&addr).await.unwrap();
@@ -224,6 +262,7 @@ async fn a_command_split_while_the_reactor_is_busy_arrives_whole() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[allow(deprecated)] // SO_LINGER 0 sends the reset
 async fn a_close_found_in_a_turn_unbinds_after_that_turn_s_reads() {
+    let _serial = serial();
     for rst in [false, true] {
         let (toy, addr) = start().await;
         let a = TcpStream::connect(&addr).await.unwrap();
@@ -251,6 +290,7 @@ async fn a_close_found_in_a_turn_unbinds_after_that_turn_s_reads() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[allow(deprecated)] // SO_LINGER 0 sends the reset
 async fn data_and_reset_in_one_read_unbind_after_that_turn_s_reads() {
+    let _serial = serial();
     let (toy, addr) = start().await;
     let mut a = TcpStream::connect(&addr).await.unwrap();
     let mut b = TcpStream::connect(&addr).await.unwrap();
@@ -275,6 +315,7 @@ async fn data_and_reset_in_one_read_unbind_after_that_turn_s_reads() {
 /// which keeps the order the descriptors became ready (N52-1).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn reads_of_one_turn_run_in_arrival_order() {
+    let _serial = serial();
     let (toy, addr) = start().await;
     let mut conns = Vec::new();
     for _ in 0..6 {
@@ -308,6 +349,7 @@ async fn reads_of_one_turn_run_in_arrival_order() {
 /// and the arrival order still decides (N52-1).
 #[test]
 fn reads_found_after_a_freeze_run_in_arrival_order() {
+    let _serial = serial();
     for workers in [1, 4] {
         if workers == 1 {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -323,6 +365,7 @@ fn reads_found_after_a_freeze_run_in_arrival_order() {
 /// `_CleanupSockets` closes the descriptor at the unbind: what lingers after it
 /// (a Quest duel playing on) does not keep the TCP connection open.
 async fn a_lingering_connection_object_has_closed_its_socket() {
+    let _serial = serial();
     let (_toy, addr) = start().await;
     let mut a = TcpStream::connect(&addr).await.unwrap();
     a.write_all(&frame(9)).await.unwrap();
@@ -384,5 +427,142 @@ async fn frozen(workers: usize) {
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(*toy.order.lock().unwrap(), sent, "workers {workers} round {round}");
         }
+    }
+}
+
+/// The descriptors the last poll returned stay linked at the head of the
+/// ready list (level-triggered epoll): X's read ran earlier in the turn,
+/// so its new data is read in the next before Y's, though Y's came first
+/// (N52-1).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_last_poll_s_descriptors_come_first_in_the_next() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    let mut x = TcpStream::connect(&addr).await.unwrap();
+    let mut y = TcpStream::connect(&addr).await.unwrap();
+    let mut w = TcpStream::connect(&addr).await.unwrap();
+    x.write_all(&frame(8)).await.unwrap();
+    let xi = reply(&mut x).await[2] as u64;
+    y.write_all(&frame(8)).await.unwrap();
+    let yi = reply(&mut y).await[2] as u64;
+    for _ in 0..3 {
+        toy.order.lock().unwrap().clear();
+        {
+            let _busy = unlight_server::net::reactor().await;
+            // a command with no reply: no write event of X's in the next turn
+            x.write_all(&frame(13)).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            w.write_all(&frame(5)).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        y.write_all(&frame(7)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        x.write_all(&frame(7)).await.unwrap();
+        assert_eq!(reply(&mut w).await, vec![0, 5]);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(*toy.order.lock().unwrap(), vec![xi, yi]);
+    }
+    // After an idle poll the order is the data's again.
+    toy.order.lock().unwrap().clear();
+    {
+        let _busy = unlight_server::net::reactor().await;
+        y.write_all(&frame(7)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        x.write_all(&frame(7)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(*toy.order.lock().unwrap(), vec![yi, xi]);
+}
+
+/// A connection accepted in a turn is added to epoll at the next turn's
+/// start: its first data comes after what became ready during the accept's
+/// turn (N54-2).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_connection_s_first_read_waits_for_the_turn_after_its_accept() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    let mut w = TcpStream::connect(&addr).await.unwrap();
+    let mut v = TcpStream::connect(&addr).await.unwrap();
+    let mut z = TcpStream::connect(&addr).await.unwrap();
+    z.write_all(&frame(8)).await.unwrap();
+    let zi = reply(&mut z).await[2] as u64;
+    for _ in 0..3 {
+        toy.order.lock().unwrap().clear();
+        w.write_all(&frame(5)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // During W's callback: Y connects and sends, V's long command, then Z's.
+        let mut y = TcpStream::connect(&addr).await.unwrap();
+        y.write_all(&frame(7)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        v.write_all(&frame(5)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        z.write_all(&frame(7)).await.unwrap();
+        assert_eq!(reply(&mut w).await, vec![0, 5]);
+        assert_eq!(reply(&mut v).await, vec![0, 5]);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let order = toy.order.lock().unwrap().clone();
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0], zi, "{order:?}");
+        drop(y);
+    }
+}
+
+/// Pages queued for X during a turn are armed by the next turn's
+/// `_ModifyDescriptors`, after the data that came during the turn: a
+/// pushout read then runs first, and X's write sends the line and the
+/// pushout's last word before the close (N54-3).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pushout_in_the_turn_of_x_s_write_still_writes_its_last_word() {
+    let _serial = serial();
+    let (_toy, addr) = start().await;
+    let mut x = TcpStream::connect(&addr).await.unwrap();
+    x.write_all(&frame(13)).await.unwrap();
+    x.write_all(&frame(8)).await.unwrap();
+    reply(&mut x).await;
+    let mut w = TcpStream::connect(&addr).await.unwrap();
+    let mut y = TcpStream::connect(&addr).await.unwrap();
+    w.write_all(&frame(8)).await.unwrap();
+    reply(&mut w).await;
+    y.write_all(&frame(8)).await.unwrap();
+    reply(&mut y).await;
+    w.write_all(&frame(12)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    y.write_all(&frame(11)).await.unwrap();
+    assert_eq!(reply(&mut x).await, vec![0, 9]);
+    assert_eq!(reply(&mut x).await, vec![0, 4]);
+    let mut b = [0u8; 8];
+    let n = tokio::time::timeout(Duration::from_secs(2), x.read(&mut b)).await.unwrap();
+    assert!(matches!(n, Ok(0) | Err(_)));
+}
+
+/// X is pushed out by a read earlier in the turn whose poll found X's own
+/// data: X's event still runs its read (N54-4).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connection_pushed_out_in_the_turn_of_its_data_still_reads_it() {
+    let _serial = serial();
+    let (toy, addr) = start().await;
+    for _ in 0..5 {
+        toy.peers.lock().unwrap().clear();
+        toy.order.lock().unwrap().clear();
+        let mut x = TcpStream::connect(&addr).await.unwrap();
+        x.write_all(&frame(13)).await.unwrap();
+        x.write_all(&frame(8)).await.unwrap();
+        let xi = reply(&mut x).await[2] as u64;
+        let mut w = TcpStream::connect(&addr).await.unwrap();
+        let mut y = TcpStream::connect(&addr).await.unwrap();
+        w.write_all(&frame(8)).await.unwrap();
+        reply(&mut w).await;
+        y.write_all(&frame(8)).await.unwrap();
+        reply(&mut y).await;
+        w.write_all(&frame(5)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        y.write_all(&frame(11)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        x.write_all(&frame(7)).await.unwrap();
+        assert_eq!(reply(&mut w).await, vec![0, 5]);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(*toy.order.lock().unwrap(), vec![xi]);
     }
 }

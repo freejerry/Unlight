@@ -11,4 +11,4 @@ The Rust services store CACHE values as Dalli 2.0.5 does: `Marshal.dump` with fl
 - `share.sh ruby-first|rust-first ...` runs the case on one side and then the other without a flush in
   between, so the second side reads what the first one cached; the replies are compared as in `run.sh`.
 
-PERCENT_CASH's key holds the Ruby source directory (`File.dirname(__FILE__)`); `mcdiff.py` compares it under one name.
+PERCENT_CASH's key holds the Ruby source directory (`File.dirname(__FILE__)`): Rust takes it from `UNLIGHT_RUBY_SRC_DIR` (set by `rust-on-ruby-mc.sh`); `mcdiff.py` still compares the key under one name for runs without it.

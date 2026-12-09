@@ -7,7 +7,7 @@
 //! servers did. Marshalled Ruby objects become JSON:
 //!
 //! * `prf_#{id}_buffs`: `[{"id", "value", "turn", "limit"}]` in insertion
-//!   order (`limit` in microseconds, absent like the original's missing key).
+//!   order (`limit` in nanoseconds, absent like the original's missing key).
 //! * `prf_#{id}_ranking:all`: `[[avatar_id, score]]`, the cached inventory
 //!   snapshots; `:all_id`, `:all_id_before` and `:arrow` are integer lists.
 //! * `profound_get_treasure_rank_#{id}`: `[[rank, [[avatar_id, score]]]]`;
@@ -371,7 +371,7 @@ pub struct BossBuff {
     pub id: i64,
     pub value: i64,
     pub turn: i64,
-    /// `:limit` (microseconds); `update_boss_buff` drops the key.
+    /// `:limit` (`Time.now.utc + turn*60`, in nanoseconds); `update_boss_buff` drops the key.
     pub limit: Option<i64>,
     /// Whether the entry has the `:limit` key.
     pub limit_key: bool,
@@ -389,7 +389,7 @@ fn buffs_from(v: &RVal) -> Vec<BossBuff> {
             value: int(b.get("value")),
             turn: int(b.get("turn")),
             limit: match b.get("limit").map(RVal::inner) {
-                Some(RVal::Time(t)) => t.to_naive().map(|t| t.and_utc().timestamp_micros()),
+                Some(RVal::Time(t)) => t.to_naive().and_then(|t| t.and_utc().timestamp_nanos_opt()),
                 _ => None,
             },
             limit_key: b.get("limit").is_some(),
@@ -405,7 +405,7 @@ fn buffs_to(b: &[BossBuff]) -> RVal {
             .map(|b| {
                 let mut e = vec![(RVal::sym("value"), RVal::int(b.value)), (RVal::sym("turn"), RVal::int(b.turn))];
                 if b.limit_key {
-                    let t = b.limit.and_then(chrono::DateTime::from_timestamp_micros).map(|t| RVal::Time(crate::rtime::RTime::from_naive(t.naive_utc())));
+                    let t = b.limit.map(|ns| RVal::Time(crate::rtime::RTime::from_naive(chrono::DateTime::from_timestamp_nanos(ns).naive_utc())));
                     e.push((RVal::sym("limit"), t.unwrap_or(RVal::Nil)));
                 }
                 (RVal::int(b.id), RVal::Hash(e))
@@ -719,7 +719,7 @@ impl Profound {
         }
         let mut buffs = cached.unwrap_or_default();
         if id != 0 {
-            let b = BossBuff { id, value, turn, limit: Some(time::now_micros() + turn * 60 * 1_000_000), limit_key: true };
+            let b = BossBuff { id, value, turn, limit: Some(time::now_nanos() + turn * 60 * 1_000_000_000), limit_key: true };
             match buffs.iter_mut().find(|x| x.id == id) {
                 Some(x) => *x = b,
                 None => buffs.push(b),

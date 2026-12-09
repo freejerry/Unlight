@@ -273,12 +273,27 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     // rare_card_lot.rb: `initialize_percent` stores the lot percentages
     // (`PERCENT_CASH`; `get_percent` reads it).
-    cache::set_r(pool, "percent_cash_src_model", &lot_percent(pool).await?, 0, None).await?;
+    cache::set_r(pool, &percent_cash_key(), &lot_percent(pool).await?, 0, None).await?;
     for t in [TOTAL_DUEL, TOTAL_QUEST, TOTAL_CHARA_VOTE, TOTAL_EVENT] {
         t.all_cache_delete(pool, SERVER_SB).await?;
         t.order_ranking(pool, SERVER_SB).await?;
     }
     Ok(())
+}
+
+/// `PERCENT_CASH`: `"percent_cash_#{File.dirname(__FILE__).gsub!("/","_")}"`,
+/// the directory of the Ruby models with every `/` as `_`. A deployment
+/// that shares memcached with Ruby servers names their `src` directory in
+/// `UNLIGHT_RUBY_SRC_DIR` (as `$:` has it: the expanded path).
+pub fn percent_cash_key() -> String {
+    match std::env::var("UNLIGHT_RUBY_SRC_DIR") {
+        Ok(d) if !d.is_empty() => {
+            let m = format!("{}/model", d.trim_end_matches('/'));
+            // `gsub!` gives nil when nothing was replaced.
+            if m.contains('/') { format!("percent_cash_{}", m.replace('/', "_")) } else { "percent_cash_".into() }
+        }
+        _ => "percent_cash_src_model".into(),
+    }
 }
 
 /// `{:rank, :point}` of `Avatar#get_rank`.

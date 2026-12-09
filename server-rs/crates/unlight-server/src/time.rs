@@ -46,6 +46,11 @@ pub fn now_micros() -> i64 {
     now().and_utc().timestamp_micros()
 }
 
+/// `Time.now` in nanoseconds since the epoch (Ruby's clock resolution).
+pub fn now_nanos() -> i64 {
+    now().and_utc().timestamp_nanos_opt().unwrap_or(i64::MAX)
+}
+
 /// `Time.now` in the process's local time zone (what `Date.today` and
 /// `Time.now.strftime` read).
 pub fn local_now() -> NaiveDateTime {

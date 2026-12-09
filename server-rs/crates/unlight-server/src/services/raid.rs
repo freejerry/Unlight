@@ -263,13 +263,13 @@ fn boss_buffs(w: &mut World, initial: bool) {
         let buffs = block(async { inv.need_profound(pool, "get_boss_buff").await?.get_boss_buff(pool).await })?;
         let Some(buffs) = buffs else { return Ok(()) };
         let cur = w.ents[1].current_chara_card_no;
-        let now = time::now_micros();
+        let now = time::now_nanos();
         for b in buffs {
             let limit = b.limit.ok_or_else(|| anyhow::anyhow!("comparison of Time with nil failed"))?;
             if Profound::check_non_limit_buff(b.id) || now <= limit {
                 w.chara_set_state_raid(1, cur.idx(), b.id as usize, b.value, b.turn);
                 raw(w, send::sc_buff_on_event(false, 0, b.id as u32, b.value as u32, b.turn as u32));
-                let limit_time = (limit - now) / 1_000_000;
+                let limit_time = (limit - now) / 1_000_000_000;
                 raw(w, send::sc_add_buff_limit(b.id as u32, b.value as u32, b.turn as u32, limit_time as u32));
             } else {
                 // A raid buff does not run out by itself.
@@ -554,7 +554,7 @@ fn raid_event(w: &mut World, id: u32, _src: Obj, ret: Option<&V>) {
                 let (b_id, buff) = set.ok_or_else(|| nil("[]"))?;
                 let buff = buff.ok_or_else(|| nil("[]"))?;
                 let limit = buff.limit.ok_or_else(|| nil("-"))?;
-                let limit_time = (limit - time::now_micros()) / 1_000_000;
+                let limit_time = (limit - time::now_nanos()) / 1_000_000_000;
                 raw(w, send::sc_add_buff_limit(b_id as u32, buff.value as u32, buff.turn as u32, limit_time as u32));
                 Ok(())
             });

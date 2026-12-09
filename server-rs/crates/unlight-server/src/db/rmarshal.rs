@@ -267,9 +267,19 @@ impl Dumper {
     }
 
     fn string(&mut self, b: &[u8], enc: Enc) {
+        self.string_of(None, b, enc)
+    }
+
+    /// A String, or an instance of the String subclass `class` (`IC:`: the
+    /// ivars come after the string body).
+    fn string_of(&mut self, class: Option<&str>, b: &[u8], enc: Enc) {
         self.remember();
         if enc != Enc::Binary {
             self.out.push(b'I');
+        }
+        if let Some(c) = class {
+            self.out.push(b'C');
+            self.symbol(c);
         }
         self.out.push(b'"');
         self.bytes(b);
@@ -408,6 +418,10 @@ impl Dumper {
                 }
             }
             RVal::Time(t) => self.time(t),
+            RVal::UClass(class, x) if matches!(&**x, RVal::Str(..)) => {
+                let RVal::Str(b, e) = &**x else { unreachable!() };
+                self.string_of(Some(class), b, *e);
+            }
             RVal::UClass(class, x) => {
                 self.out.push(b'C');
                 self.symbol(class);
@@ -697,7 +711,9 @@ impl<'a> Loader<'a> {
             }
             b'C' => {
                 let class = self.symbol()?;
-                RVal::UClass(class, Box::new(self.value()?))
+                // `IC:` (a String subclass with ivars): the ivars follow the inner value.
+                let c = self.byte()?;
+                RVal::UClass(class, Box::new(self.value_of(c, ivar)?))
             }
             b'U' => {
                 let i = self.reserve();
@@ -801,6 +817,21 @@ pub fn load(b: &[u8]) -> R<RVal> {
 
 #[cfg(test)]
 mod tests {
+    /// `IC:` (a String subclass with an encoding ivar) is read with its ivars.
+    #[test]
+    fn loads_a_string_subclass_with_ivars() {
+        // `class S < String; end; Marshal.dump([S.new("ab"), "cd"])` (Ruby 2.7.8)
+        let b = [
+            0x04, 0x08, 0x5b, 0x07, 0x49, 0x43, 0x3a, 0x06, 0x53, 0x22, 0x07, 0x61, 0x62, 0x06, 0x3a, 0x06, 0x45, 0x46, 0x49, 0x22,
+            0x07, 0x63, 0x64, 0x06, 0x3b, 0x06, 0x46,
+        ];
+        let v = super::load(&b).unwrap();
+        let RVal::Array(a) = v else { panic!("{v:?}") };
+        assert!(matches!(&a[0], RVal::UClass(c, x) if c == "S" && matches!(&**x, RVal::Str(s, _) if s == b"ab")), "{:?}", a[0]);
+        assert!(matches!(&a[1], RVal::Str(s, _) if s == b"cd"), "{:?}", a[1]);
+        assert_eq!(super::dump(&RVal::Array(a)), b);
+    }
+
     use super::*;
     use crate::rtime::RTime;
 
