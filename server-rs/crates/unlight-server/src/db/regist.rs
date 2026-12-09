@@ -86,7 +86,6 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
 
 /// `InviteLog::invite(pid, name, false)`.
 pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Result<()> {
-    crate::db::utf8_literal_check(name)?;
     let (st_c, st_u) = crate::time::save_stamps();
     sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(inviter)
@@ -100,7 +99,6 @@ pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Resu
 
 /// Pending `InviteLog`s of a player name (`check_invited?`).
 async fn invited(pool: &SqlitePool, player_name: &str) -> anyhow::Result<Vec<(i64, i64)>> {
-    crate::db::utf8_literal_check(player_name)?;
     let rows: Vec<(i64, Option<i64>)> =
         sqlx::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = CAST(? AS TEXT) AND invited = 0 ORDER BY id")
             .bind(crate::db::raw(player_name))
@@ -211,7 +209,6 @@ pub async fn regist(
     };
     let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
     // validates uniqueness_of :name
-    crate::db::sql_literal_check(name)?;
     let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)").bind(crate::db::raw(name)).fetch_one(pool).await?;
     if taken > 0 {
         return Ok(None);

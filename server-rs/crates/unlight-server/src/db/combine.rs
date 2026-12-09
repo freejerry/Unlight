@@ -995,7 +995,7 @@ impl Case {
         // `{:base=>[], :add=>[[]]}.merge(requirement)`: other keys follow
         let mut h = vec![(RVal::sym("base"), lit_to_r(&base)), (RVal::sym("add"), lit_to_r(&add))];
         h.extend(extra.iter().map(|(k, v)| (RVal::sym(k), lit_to_r(v))));
-        crate::db::cache::set_r(pool, &key, &RVal::Hash(h), 0, None).await?;
+        crate::db::cache::set_r(pool, &key, &RVal::Hash(h), 0).await?;
         let mut m = COND_PROCS.lock().unwrap();
         if let Some(e) = m.get_mut(&self.id) {
             e.0 = None;
@@ -1436,9 +1436,6 @@ impl LiveAvatar {
             }
         }
         // CharaCardSlotInventory[base_id]: the id as SQLite reads a string.
-        if let Some(b) = base_id {
-            crate::db::sql_literal_check(b)?;
-        }
         // `WHERE id = '<text>'`: SQLite's affinity turns any well-formed number
         // ("12", " 12 ", "12.0", "1.2e1") into the integer key.
         let base_id: Option<i64> = match base_id {

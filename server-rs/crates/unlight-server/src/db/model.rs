@@ -68,7 +68,6 @@ impl Avatar {
     /// query the same way (the name index when the pattern starts with a fixed
     /// prefix, which also gives the order) and stops reading the SQL at a NUL.
     pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: Option<i64>) -> sqlx::Result<Vec<(i64, i64)>> {
-        crate::db::sql_literal_check(prefix)?;
         let pat = format!("{prefix}%");
         let raw = crate::db::raw(&pat);
         // A pattern that is not UTF-8 (client bytes) is written as those bytes.

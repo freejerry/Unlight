@@ -920,7 +920,7 @@ async fn get_new_list(pool: &SqlitePool, a_id: i64) -> anyhow::Result<Vec<crate:
                     objs.push(o);
                 }
             }
-            crate::db::cache::set_r(pool, &key, &crate::db::rmarshal::RVal::Array(objs), 0, None).await?;
+            crate::db::cache::set_r(pool, &key, &crate::db::rmarshal::RVal::Array(objs), 0).await?;
             l
         }
     })
@@ -1184,7 +1184,7 @@ impl Achievements {
         let mut o = mc::objs(&self.pool, "Unlight::AchievementInventory", "achievement_inventories", std::slice::from_ref(&row)).await?.pop().unwrap_or(RVal::Nil);
         // the in-memory Integer, exact past 64 bits
         mc::set_value(&mut o, "progress", progress.map_or(RVal::Nil, RVal::Int));
-        crate::db::cache::set_r(&self.pool, &key, &mc::loaded_saved(o), 0, None).await
+        crate::db::cache::set_r(&self.pool, &key, &mc::loaded_saved(o), 0).await
     }
 
     /// `inv.progress = v; inv.save_changes`, then the caller compares the
@@ -2021,7 +2021,6 @@ impl Achievements {
                 let Some(days) = crate::rtime::float_to_i(q) else {
                     anyhow::bail!(if q.is_nan() { "NaN" } else if q > 0.0 { "Infinity" } else { "-Infinity" })
                 };
-                // past 64 bits Sequel's literal is stored as REAL (crate::db::bind_big)
                 self.set_progress(inv, days.clone()).await?;
                 days >= BigInt::from(s_cond.unwrap_or(vi(v)))
             }
@@ -2298,8 +2297,6 @@ impl Achievements {
                 self.notice_seen = Some(Some((id, new.clone())));
                 // An instance `save_changes`: `before_update` deletes the cached row.
                 crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
-                // The body's literal raises for a name that is not valid UTF-8.
-                crate::db::utf8_literal_check(&new)?;
                 crate::db::require_one(sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                     .bind(new)
                     .bind(&now)
@@ -2310,7 +2307,6 @@ impl Achievements {
             None => {
                 self.notice_seen = Some(None);
                 let (st_c, st_u) = crate::time::save_stamps();
-                crate::db::utf8_literal_check(&b)?;
                 sqlx::query("INSERT INTO avatar_notices (avatar_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(self.avatar_id)
                     .bind(b)
@@ -2543,10 +2539,7 @@ impl Achievements {
         if gems != was {
             crate::db::avatar_validate(&self.pool, self.avatar_id, row.name.as_deref()).await?;
             let q = sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?");
-            let q = match crate::db::big_bind(Some(gems)) {
-                crate::db::BigVal::I(i) => q.bind(i),
-                crate::db::BigVal::F(f) => q.bind(f),
-            };
+            let q = q.bind(crate::db::big_bind(Some(gems)));
             crate::db::require_one(q
                 .bind(time::format(time::now()))
                 .bind(self.avatar_id)

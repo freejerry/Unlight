@@ -46,7 +46,7 @@ pub async fn real_money_sale_list(pool: &SqlitePool) -> anyhow::Result<(usize, S
         Some(v) => v,
         None => {
             let v = real_money_sale_list_db(pool).await?;
-            crate::db::cache::set_r(pool, key, &v, 0, None).await?;
+            crate::db::cache::set_r(pool, key, &v, 0).await?;
             v
         }
     };
@@ -189,7 +189,6 @@ pub struct EventSerial {
 impl EventSerial {
     /// `EventSerial::check(serial, pass)`: marks the serial used.
     pub async fn check(pool: &SqlitePool, serial: &str, pass: &str) -> anyhow::Result<Option<Self>> {
-        crate::db::sql_literal_check(serial)?;
         type R = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>);
         let r: Option<R> = sqlx::query_as(
             "SELECT id, rm_item_type, item_id, num, extra_id, state, pass FROM event_serials WHERE serial = ? LIMIT 1",
@@ -317,7 +316,6 @@ pub async fn infection_serial_check(
     server_type: Option<i64>,
 ) -> anyhow::Result<bool> {
     let set_serial = serial.replace('-', "");
-    crate::db::sql_literal_check(&set_serial)?;
     let (used,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM infection_collabo_serials WHERE (serial = ? OR player_id = ?) AND server_type IS ?",
     )

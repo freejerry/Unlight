@@ -174,7 +174,6 @@ pub async fn friend_list(
 
 /// `InviteLog::invite(pid, uid, true)`.
 pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
-    crate::db::sql_literal_check(uid)?;
     let player: Option<(i64,)> =
         sqlx::query_as("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 1").bind(crate::db::raw(uid)).fetch_optional(pool).await?;
     let exists: Option<(i64,)> =
@@ -199,7 +198,6 @@ pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool
 
 /// `ComebackLog::comeback(pid, uid)`.
 pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
-    crate::db::sql_literal_check(uid)?;
     let exists: Option<(i64,)> =
         sqlx::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = CAST(? AS TEXT) LIMIT 1")
             .bind(pid)

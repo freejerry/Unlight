@@ -154,10 +154,7 @@ impl Inv {
             q = match v {
                 Val::I(i) => q.bind(*i),
                 Val::S(s) => q.bind(s.clone()),
-                Val::B(b) => match crate::db::big_bind(*b) {
-                    crate::db::BigVal::I(i) => q.bind(i),
-                    crate::db::BigVal::F(f) => q.bind(f),
-                },
+                Val::B(b) => q.bind(crate::db::big_bind(*b)),
             };
         }
         // Sequel clears the changed columns before the UPDATE, also when it raises.

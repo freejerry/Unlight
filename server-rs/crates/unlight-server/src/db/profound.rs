@@ -250,7 +250,7 @@ impl ProfoundData {
             .fetch_optional(pool)
             .await?;
         let ret = d.ok_or_else(|| nil("ttl"))?.ttl_secs();
-        cache::set_r(pool, "profound_max_ttl", &crate::db::rmarshal::RVal::Float(ret), 60 * 60 * 24 * 30, None).await?;
+        cache::set_r(pool, "profound_max_ttl", &crate::db::rmarshal::RVal::Float(ret), 60 * 60 * 24 * 30).await?;
         Ok(ret)
     }
 
@@ -302,7 +302,7 @@ impl ProfoundData {
             }
         }
         let ret = Self::level_treasure_list_db(pool, lv).await?;
-        cache::set_r(pool, &key, &ret.to_r(), 60 * 60 * 24, None).await?;
+        cache::set_r(pool, &key, &ret.to_r(), 60 * 60 * 24).await?;
         Ok(ret)
     }
 
@@ -430,7 +430,6 @@ impl Profound {
 
     /// `Profound::get_profound_for_hash(hash)`.
     pub async fn find_by_hash(pool: &SqlitePool, hash: &str) -> sqlx::Result<Option<Self>> {
-        crate::db::sql_literal_check(hash)?;
         let r: Option<Self> = sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
             .bind(hash)
             .fetch_optional(pool)
@@ -718,7 +717,7 @@ impl Profound {
         let cached = self.get_boss_buff(pool).await?;
         let set_time = self.need_data(pool, "ttl").await?.ttl_secs();
         if reset {
-            cache::set_r(pool, &self.buff_key(), &RVal::Nil, 1, None).await?;
+            cache::set_r(pool, &self.buff_key(), &RVal::Nil, 1).await?;
             return Ok(None);
         }
         let mut buffs = cached.unwrap_or_default();
@@ -729,7 +728,7 @@ impl Profound {
                 None => buffs.push(b),
             }
         }
-        cache::set_r(pool, &self.buff_key(), &buffs_to(&buffs), set_time as i64, None).await?;
+        cache::set_r(pool, &self.buff_key(), &buffs_to(&buffs), set_time as i64).await?;
         Ok(Some((id, buffs.into_iter().find(|x| x.id == id))))
     }
 
@@ -740,13 +739,13 @@ impl Profound {
             buffs.into_iter().filter(|b| id != b.id || value != Some(b.value)).map(|b| BossBuff { limit_key: true, ..b }).collect::<Vec<_>>()
         });
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl, None).await
+        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl).await
     }
 
     /// `reset_boss_buff`.
     pub async fn reset_boss_buff(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set_r(pool, &self.buff_key(), &RVal::Hash(vec![]), ttl, None).await
+        cache::set_r(pool, &self.buff_key(), &RVal::Hash(vec![]), ttl).await
     }
 
     /// `update_boss_buff(id, value, turn)`.
@@ -764,7 +763,7 @@ impl Profound {
                 .collect::<Vec<_>>()
         });
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl, None).await
+        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl).await
     }
 
     /// `check_non_limit_buff(buff_id)`.
@@ -1478,7 +1477,7 @@ impl ProfoundInventory {
             data.treasure_level.map_or(String::new(), |l| l.to_string())
         );
         let params = vec![(NOTICE_TYPE_FIN_PRF_RANKING, vec![prf_str])];
-        cache::set_r(pool, &self.notice_key(), &notice_r(&params), PRF_RANK_NOTICE_CACHE_TIME, None).await?;
+        cache::set_r(pool, &self.notice_key(), &notice_r(&params), PRF_RANK_NOTICE_CACHE_TIME).await?;
         Ok(params)
     }
 
@@ -1525,7 +1524,7 @@ impl ProfoundInventory {
 
     /// The `CACHE.set` that ends `set_btl_result_notice`.
     pub async fn set_btl_result_notice_done(&self, pool: &SqlitePool, params: &[(i64, Vec<String>)]) -> anyhow::Result<()> {
-        cache::set_r(pool, &self.notice_key(), &notice_r(params), PRF_RANK_NOTICE_CACHE_TIME, None).await
+        cache::set_r(pool, &self.notice_key(), &notice_r(params), PRF_RANK_NOTICE_CACHE_TIME).await
     }
 
     // ---- ranking ----------------------------------------------------------
@@ -1609,7 +1608,7 @@ impl ProfoundInventory {
                 let objs = crate::db::model_cache::objs(pool, "Unlight::ProfoundInventory", "profound_inventories", &rows).await?;
                 let r = pair_list(&cache::r_to_json(&RVal::Array(objs.clone())));
                 if let Some(k) = self.rkey("all") {
-                    cache::set_r(pool, &k, &RVal::Array(objs), PRF_RANKING_CACHE_TTL, None).await?;
+                    cache::set_r(pool, &k, &RVal::Array(objs), PRF_RANKING_CACHE_TTL).await?;
                 }
                 let ids: Vec<i64> = r.iter().map(|x| x.0).collect();
                 self.rank_cache_set(pool, &self.rkey("all_id"), &json!(ids), PRF_RANKING_CACHE_TTL).await?;
@@ -1737,7 +1736,7 @@ impl ProfoundInventory {
             }
         }
         let ret = ret.join(",");
-        cache::set_r(pool, &key, &cache::join_r(&items, b","), PRF_RANKING_CACHE_TTL, None).await?;
+        cache::set_r(pool, &key, &cache::join_r(&items, b","), PRF_RANKING_CACHE_TTL).await?;
         let mut set = RANKING_STR_SET.lock().unwrap();
         if !set.contains(&key) {
             set.push(key);
@@ -1813,7 +1812,7 @@ impl ProfoundInventory {
                 })
                 .collect(),
         );
-        cache::set_r(pool, &key, &v, 60 * 60 * 24, None).await?;
+        cache::set_r(pool, &key, &v, 60 * 60 * 24).await?;
         Ok(ret)
     }
 
@@ -1848,7 +1847,7 @@ impl ProfoundInventory {
                 .map(|(a, r, d)| (RVal::int(*a), RVal::Hash(vec![(RVal::sym("rank"), RVal::int(*r)), (RVal::sym("damage"), opt_r(*d))])))
                 .collect(),
         );
-        cache::set_r(pool, &key, &v, 60 * 60 * 24, None).await?;
+        cache::set_r(pool, &key, &v, 60 * 60 * 24).await?;
         Ok(ret)
     }
 }
@@ -1929,10 +1928,6 @@ impl ProfoundLog {
         atk_chara: Option<i64>,
     ) -> anyhow::Result<i64> {
         let (st_c, st_u) = crate::time::save_stamps();
-        // The names' literals raise when they are not valid UTF-8.
-        for n in [a_name, b_name].into_iter().flatten() {
-            crate::db::utf8_literal_check(n)?;
-        }
         let id = sqlx::query(
             "INSERT INTO profound_logs (profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor, \
              created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2081,7 +2076,7 @@ impl ProfoundLog {
         // the ProfoundLog objects (`@values` {atk_charactor:, sum_damage:}) are cached
         let objs = crate::db::model_cache::objs(pool, "Unlight::ProfoundLog", "profound_logs", &rows).await?;
         let ret: Vec<Option<i64>> = objs.iter().map(|o| r_i64(o.ivar_value("atk_charactor"))).collect();
-        cache::set_r(pool, &key, &RVal::Array(objs), NOW_DMG_CHECKED_LAST_ID_CACHE_TIME, None).await?;
+        cache::set_r(pool, &key, &RVal::Array(objs), NOW_DMG_CHECKED_LAST_ID_CACHE_TIME).await?;
         Ok(ret)
     }
 }
@@ -2129,11 +2124,6 @@ fn comments_from(v: &RVal) -> Vec<Comment> {
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
 pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
-    // Sequel writes the values into the INSERT as literals: SQLite stops at a NUL.
-    crate::db::sql_literal_check(comment)?;
-    if let Some(n) = a_name {
-        crate::db::sql_literal_check(n)?;
-    }
     let (st_c, st_u) = crate::time::save_stamps();
     let id = sqlx::query(
         "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, CAST(? AS TEXT), CAST(? AS TEXT), ?, ?)",
@@ -2151,7 +2141,7 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
     if let Some(v) = cache::get_r(pool, &key).await? {
         let mut list = comments_from(&v);
         list.push(Comment { id, a_id: Some(a_id), comment: Some(comment.to_string()), a_name: a_name.map(String::from) });
-        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME, None).await?;
+        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME).await?;
     }
     Ok(())
 }
@@ -2186,7 +2176,7 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
         }
     }
     if !list.is_empty() {
-        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME, None).await?;
+        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME).await?;
     }
     Ok((ret, last_id))
 }

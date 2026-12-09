@@ -169,7 +169,6 @@ impl Player {
 
     /// `Player[:name => name]`.
     pub async fn find_by_name(pool: &SqlitePool, name: &str) -> sqlx::Result<Option<Player>> {
-        crate::db::sql_literal_check(name)?;
         // Ruby compares the client's bytes (`raw`), also when they are not UTF-8.
         sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = CAST(? AS TEXT) LIMIT 1"))
             .bind(crate::db::raw(name))
@@ -207,8 +206,6 @@ impl Player {
     /// Sequel::ValidationFailed and nothing is saved.
     pub async fn validate(&self, pool: &SqlitePool) -> sqlx::Result<()> {
         let mut errs = Vec::new();
-        // The quoted name (tagged UTF-8) raises on invalid bytes.
-        crate::db::avatar_name_check(self.name.as_deref())?;
         if let Some(name) = &self.name {
             let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 2").bind(crate::db::raw(name)).fetch_all(pool).await?;
             let ok = match ids.len() {
@@ -274,9 +271,6 @@ impl Player {
             tracing::warn!("Player: can't regist.: {name} ({ret:#06b})");
             return Ok(ret);
         }
-        for v in [email, salt, verifier] {
-            crate::db::sql_literal_check(v)?;
-        }
         let (st_c, st_u) = crate::time::save_stamps();
         sqlx::query(
             "INSERT INTO players (name, email, salt, verifier, server_type, created_at, updated_at) \
@@ -335,7 +329,7 @@ impl Player {
         crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(now)).bind(id).execute(pool).await?.rows_affected(), "update")?;
         let ret = Self::find(pool, id).await?.unwrap_or(ret);
         let obj = crate::db::model_cache::saved_obj(pool, "Unlight::Player", "players", &row, &[("updated_at", RVal::Time(crate::rtime::RTime::from_naive(now)))]).await?;
-        crate::db::cache::set_r(pool, "prf_owner", &obj, 0, None).await?;
+        crate::db::cache::set_r(pool, "prf_owner", &obj, 0).await?;
         Ok(ret)
     }
 
@@ -372,9 +366,6 @@ impl Player {
                 v.validate(pool).await?;
                 if salt_len < 8 {
                     anyhow::bail!("salt is too short");
-                }
-                for (_, v) in &cols {
-                    crate::db::sql_literal_check(v)?;
                 }
                 let now = time::format(time::now());
                 let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();

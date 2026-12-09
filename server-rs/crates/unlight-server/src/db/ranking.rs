@@ -135,7 +135,7 @@ impl Total {
         }
         let objs = self.load_objs(pool, server_type).await?;
         let ret = Self::triples(&objs)?;
-        cache::set_r(pool, &self.key("all", server_type), &RVal::Array(objs), RANK_CACHE_TTL, None).await?;
+        cache::set_r(pool, &self.key("all", server_type), &RVal::Array(objs), RANK_CACHE_TTL).await?;
         cache::set(pool, &self.key("all_id", server_type), &Self::ids(&ret), RANK_CACHE_TTL).await?;
         self.create_arrow(pool, server_type).await?;
         Ok(ret)
@@ -255,7 +255,7 @@ impl Total {
             }
         }
         let ret = out.join(",");
-        cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL, None).await?;
+        cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL).await?;
         STR_SET.lock().unwrap().insert(key);
         Ok(ret)
     }
@@ -273,7 +273,7 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     // rare_card_lot.rb: `initialize_percent` stores the lot percentages
     // (`PERCENT_CASH`; `get_percent` reads it).
-    cache::set_r(pool, &percent_cash_key(), &lot_percent(pool).await?, 0, None).await?;
+    cache::set_r(pool, &percent_cash_key(), &lot_percent(pool).await?, 0).await?;
     for t in [TOTAL_DUEL, TOTAL_QUEST, TOTAL_CHARA_VOTE, TOTAL_EVENT] {
         t.all_cache_delete(pool, SERVER_SB).await?;
         t.order_ranking(pool, SERVER_SB).await?;
@@ -425,7 +425,7 @@ pub async fn rank_of(
                     .await?;
                 let m = model_cache::by_table(table).expect("weekly model");
                 let first = model_cache::objs(pool, m.name, table, &rows[..rows.len().min(1)]).await?.pop();
-                cache::set_r(pool, &key, first.as_ref().unwrap_or(&RVal::Nil), 0, None).await?;
+                cache::set_r(pool, &key, first.as_ref().unwrap_or(&RVal::Nil), 0).await?;
                 first
             }
         };
@@ -465,7 +465,7 @@ async fn weekly_order_ranking(pool: &SqlitePool, kind: i64, server_type: i64) ->
     let m = model_cache::by_table(table).expect("weekly model");
     let objs = model_cache::objs(pool, m.name, table, &rows).await?;
     let ret = quads(&objs)?;
-    cache::set_r(pool, &format!("{prefix}:all_{stk}"), &RVal::Array(objs), RANK_CACHE_TTL, None).await?;
+    cache::set_r(pool, &format!("{prefix}:all_{stk}"), &RVal::Array(objs), RANK_CACHE_TTL).await?;
     let ids = Value::Array(ret.iter().map(|r| r[0].clone()).collect());
     cache::set(pool, &format!("{prefix}:all_id_{stk}"), &ids, RANK_CACHE_TTL).await?;
     let arrows = Value::Array(ret.iter().map(|r| r[2].clone()).collect());
@@ -511,7 +511,7 @@ pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64
         items.extend([cache::json_to_r(&row[1]), cache::json_to_r(&row[2]), cache::json_to_r(&row[3])]);
     }
     let ret = out.join(",");
-    cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL, None).await?;
+    cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL).await?;
     Ok(ret)
 }
 

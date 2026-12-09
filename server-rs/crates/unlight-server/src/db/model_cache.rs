@@ -188,7 +188,7 @@ pub async fn set_obj(pool: &SqlitePool, key: &str, class: &str, table: &str, id:
     let r = sqlx::query(&format!("SELECT * FROM {table} WHERE id = ? LIMIT 1")).bind(id).fetch_optional(pool).await?;
     if let Some(r) = r {
         let o = objs(pool, class, table, std::slice::from_ref(&r)).await?.pop().unwrap_or(RVal::Nil);
-        cache::set_r(pool, key, &o, ttl, None).await?;
+        cache::set_r(pool, key, &o, ttl).await?;
     }
     Ok(())
 }
@@ -395,7 +395,7 @@ pub async fn lookup_str(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Resul
         }
     }
     let Some(obj) = select(pool, m, pk).await? else { return Ok(None) };
-    cache::set_r(pool, &k, &obj, m.ttl, None).await?;
+    cache::set_r(pool, &k, &obj, m.ttl).await?;
     Ok(row_of(&obj))
 }
 

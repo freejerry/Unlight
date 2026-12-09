@@ -425,7 +425,6 @@ impl LobbyServer {
         if name.split('\n').any(|l| l.ends_with("_rename")) {
             return Ok(NAME_CANT_USE);
         }
-        crate::db::sql_literal_check(name)?;
         // The uniqueness validation compares the socket's bytes.
         let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)")
             .bind(crate::db::raw(name))

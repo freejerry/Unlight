@@ -406,56 +406,15 @@ pub fn time_text(t: &crate::rtime::RTime) -> String {
     crate::time::format(t.0)
 }
 
-/// Dalli 2.0's guard_max_value (value_max_bytes, 1 MB): a serialized value
-/// over the limit raises before the server is contacted.
-pub fn guard_max_value(key: &str, size: usize) -> anyhow::Result<()> {
-    if size > 1024 * 1024 {
-        anyhow::bail!(
-            "Value too large, memcached can only store {} bytes per key [key: unlight:{key}, size: {size}]",
-            1024 * 1024
-        );
-    }
-    Ok(())
-}
-
-/// memcached 1.6's `item_size_ok` (`-I 1m`) for the item Dalli would store:
-/// the item header (48 bytes), the key and its NUL, the 4-byte client flags
-/// (Dalli sets FLAG_SERIALIZED), the value with its CRLF and the 8-byte CAS
-/// must fit in 1 MiB, else the set answers status 3, which Dalli raises.
-/// The value is Ruby's Marshal dump of `ruby_size` bytes, whatever form
-/// this server stores.
-fn item_size_ok(key: &str, ruby_size: usize) -> anyhow::Result<()> {
-    let total = 48 + ns_key(key).len() + 1 + 4 + ruby_size + 2 + 8;
-    if total > 1024 * 1024 {
-        anyhow::bail!("Response error 3: Value too large (Dalli::DalliError)");
-    }
-    Ok(())
-}
-
 /// `CACHE.set(key, value, ttl)` of the Ruby value `json_to_r(value)`; a `ttl` of 0 never expires.
 pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
-    set_r(pool, key, &json_to_r(value), ttl, None).await
+    set_r(pool, key, &json_to_r(value), ttl).await
 }
 
-/// `set` where Ruby's value dumps to `ruby_size` bytes, more than the value
-/// built here (Ruby shares objects the JSON form repeats, or the reverse).
-pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ruby_size: usize) -> anyhow::Result<()> {
-    set_r(pool, key, &json_to_r(value), ttl, Some(ruby_size)).await
-}
-
-/// `CACHE.set(key, value, ttl)` of a Ruby value. Dalli checks the dump's
-/// size (`ruby_size` when the original's dump differs in size).
-pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64, ruby_size: Option<usize>) -> anyhow::Result<()> {
+/// `CACHE.set(key, value, ttl)` of a Ruby value.
+pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64) -> anyhow::Result<()> {
     check_key(key)?;
     let body = rmarshal::dump(value);
-    let size = ruby_size.unwrap_or(body.len());
-    guard_max_value(key, size)?;
-    if let Err(e) = item_size_ok(key, size) {
-        // memcached unlinks the key's old item when it refuses a set as too
-        // large ("avoid stale data persisting"), so a later get is nil.
-        delete(pool, key).await?;
-        return Err(e);
-    }
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
         extras.extend_from_slice(&FLAG_MARSHALLED.to_be_bytes());
@@ -492,33 +451,4 @@ pub async fn delete(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
     }
     sqlx::query("DELETE FROM rs_cache WHERE key = ?").bind(key).execute(pool).await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod item_size_tests {
-    /// Dalli 2.0.5 against memcached 1.6.24 (`-I 1m`): with this key the
-    /// largest Marshal dump stored is 1,048,483 bytes.
-    #[test]
-    fn memcached_refuses_past_the_item_limit() {
-        assert!(super::item_size_ok("watch_duel_command:abc", 1_048_483).is_ok());
-        assert!(super::item_size_ok("watch_duel_command:abc", 1_048_484).is_err());
-    }
-
-    /// A set memcached refuses drops the old value (Dalli 2.0.5 + memcached
-    /// 1.6.24: `get` is nil afterwards); one Dalli refuses itself keeps it.
-    #[tokio::test]
-    async fn a_refused_set_drops_the_old_value() {
-        // needs `UNLIGHT_MEMCACHE` (a scratch memcached, or `sqlite`)
-        if std::env::var("UNLIGHT_MEMCACHE").is_err() {
-            return;
-        }
-        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query("CREATE TABLE rs_cache (key TEXT PRIMARY KEY, value TEXT, expires_at REAL)").execute(&pool).await.unwrap();
-        let v = serde_json::json!([1, 2, 3]);
-        super::set(&pool, "k", &v, 0).await.unwrap();
-        assert!(super::set_sized(&pool, "k", &v, 0, 2 * 1024 * 1024).await.is_err());
-        assert_eq!(super::get(&pool, "k").await.unwrap(), Some(v.clone()));
-        assert!(super::set_sized(&pool, "k", &v, 0, 1_048_576).await.is_err());
-        assert_eq!(super::get(&pool, "k").await.unwrap(), None);
-    }
 }

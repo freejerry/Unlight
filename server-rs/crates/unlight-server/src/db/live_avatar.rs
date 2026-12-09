@@ -394,10 +394,7 @@ impl LiveAvatar {
             q = match v {
                 Val::I(i) => q.bind(*i),
                 Val::S(s) => q.bind(s.clone()),
-                Val::B(b) => match crate::db::big_bind(*b) {
-                    crate::db::BigVal::I(i) => q.bind(i),
-                    crate::db::BigVal::F(f) => q.bind(f),
-                },
+                Val::B(b) => q.bind(crate::db::big_bind(*b)),
             };
         }
         crate::db::require_one(q.bind(time::format(time::now())).bind(self.row.id).execute(&self.pool).await?.rows_affected(), "update")?;
@@ -481,8 +478,6 @@ impl LiveAvatar {
             if !same {
                 d.name = Some(name.to_string());
                 d.name_bin = true;
-                // Sequel writes the name as a literal: SQLite rejects a NUL in it.
-                crate::db::sql_literal_check(name)?;
                 crate::db::require_one(sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
                     .bind(crate::db::raw(name))
                     .bind(time::format(time::now()))

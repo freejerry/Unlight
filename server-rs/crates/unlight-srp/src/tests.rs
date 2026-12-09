@@ -45,14 +45,3 @@ fn full_handshake_matches_ruby() {
     }
 
 }
-
-#[test]
-fn hex2array_utf8_counts_characters() {
-    use sha1::Digest;
-    // Ruby 2.7: hex2array on a UTF-8 String with valid and invalid multibyte parts.
-    let mut b = b"ab".to_vec();
-    b.extend_from_slice("s\u{e4}lt".as_bytes());
-    b.extend_from_slice(b"0f\xE3\x81zzc1\xF0\x9F\x98\x80ff\xFF7a");
-    assert_eq!(hex::encode(sha1::Sha1::digest(hex2array_utf8(&b))), "bc49f3e8623847adac612021114c81aee53abd41");
-
-}

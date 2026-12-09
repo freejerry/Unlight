@@ -560,7 +560,7 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
         let n = |v: Option<i64>| v.map_or(RVal::Nil, RVal::int);
         let st = |v: &Option<String>| v.as_ref().map_or(RVal::Nil, |t| RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), Enc::Utf8));
         let items = [n(a), n(t), n(ti), st(&name), st(&body), RVal::Str(created.to_string().into_bytes(), Enc::Ascii)];
-        crate::db::cache::set_r(pool, &key, &crate::db::cache::join_r(&items, b","), 0, None).await?;
+        crate::db::cache::set_r(pool, &key, &crate::db::cache::join_r(&items, b","), 0).await?;
     }
     Ok(Some(ret))
 }

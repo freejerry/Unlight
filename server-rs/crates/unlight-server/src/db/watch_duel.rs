@@ -38,7 +38,7 @@ impl WatchDuel {
     pub async fn new_record(pool: &SqlitePool, key: &str, pl_id: i64, foe_id: i64) -> anyhow::Result<Self> {
         let w = Self { key: key.to_string(), act_command: Vec::new() };
         let data = RVal::Hash(vec![(RVal::sym("pl_id"), RVal::int(pl_id)), (RVal::sym("foe_id"), RVal::int(foe_id))]);
-        cache::set_r(pool, &format!("watch_duel:{}", w.key), &data, WATCH_DATA_CACHE_TIME, None).await?;
+        cache::set_r(pool, &format!("watch_duel:{}", w.key), &data, WATCH_DATA_CACHE_TIME).await?;
         w.all_clear_add_command(pool).await?;
         tracing::info!("GameServer: [WatchDuel.initialize] key:{}", w.key);
         Ok(w)
@@ -71,7 +71,7 @@ impl WatchDuel {
     }
 
     async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
-        cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &self.commands_r(), COMMAND_CACHE_TIME, None).await
+        cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &self.commands_r(), COMMAND_CACHE_TIME).await
     }
 
     /// `@act_command` as the Ruby value CACHE.set marshals.

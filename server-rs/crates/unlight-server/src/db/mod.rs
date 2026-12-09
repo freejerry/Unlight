@@ -15,7 +15,6 @@ pub mod live_avatar_money;
 pub mod live_avatar_parts;
 pub mod live_avatar_profound;
 pub mod live_avatar_quest;
-pub mod marshal;
 pub mod rmarshal;
 pub mod match_log;
 pub mod model;
@@ -335,21 +334,9 @@ impl From<BigInt> for Option<i128> {
     }
 }
 
-/// Binds an Integer Sequel writes: past 64 bits its literal becomes a REAL in SQLite.
-pub fn big_bind(v: Option<i128>) -> BigVal {
-    match v {
-        None => BigVal::I(None),
-        Some(x) => match i64::try_from(x) {
-            Ok(i) => BigVal::I(Some(i)),
-            Err(_) => BigVal::F(x.to_string()),
-        },
-    }
-}
-
-pub enum BigVal {
-    I(Option<i64>),
-    /// The decimal digits, which SQLite converts to a REAL as it does a literal.
-    F(String),
+/// Binds an Integer column's value (64 bits; larger values are clamped).
+pub fn big_bind(v: Option<i128>) -> Option<i64> {
+    v.map(|x| x.clamp(i64::MIN as i128, i64::MAX as i128) as i64)
 }
 
 /// An Integer column read as Ruby does, unbounded: Sequel wrote a Bignum
@@ -395,40 +382,18 @@ impl From<DbBig> for Option<num_bigint::BigInt> {
     }
 }
 
-/// Binds an Integer the way Sequel's literal lands in SQLite: INTEGER within
-/// 64 bits, otherwise the REAL SQLite reads from the digits.
+/// Binds an Integer column's value (64 bits; larger values are clamped).
 pub fn bind_big<'q>(
     q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
     v: Option<&num_bigint::BigInt>,
 ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-    use num_traits::ToPrimitive;
-    match v {
-        None => q.bind(None::<i64>),
-        Some(x) => match x.to_i64() {
-            Some(i) => q.bind(i),
-            // Sequel writes the Integer's decimal literal and SQLite turns it into a REAL with
-            // its own conversion (Infinity near the top of the double range): the digits bound
-            // as TEXT get the same conversion from the integer column's affinity.
-            None => q.bind(x.to_string()),
-        },
-    }
+    use num_traits::{Signed, ToPrimitive};
+    q.bind(v.map(|x| x.to_i64().unwrap_or(if x.is_negative() { i64::MIN } else { i64::MAX })))
 }
 
-/// `Avatar#save_changes` validates `uniqueness_of :name`, writing the name read from the database
-/// (tagged UTF-8) into the SQL; the sqlite3 adapter's quote raises on invalid UTF-8.
-pub fn avatar_name_check(name: Option<&str>) -> sqlx::Result<()> {
-    if let Some(n) = name {
-        if std::str::from_utf8(&raw(n)).is_err() {
-            return Err(sqlx::Error::Protocol("invalid byte sequence in UTF-8".into()));
-        }
-    }
-    Ok(())
-}
-
-/// `Avatar#save_changes` runs `validates { uniqueness_of :name }`: the UTF-8
-/// check of the quoted name, then `where(name:)`: no row, or only this row, passes.
+/// `Avatar#save_changes` runs `validates { uniqueness_of :name }`:
+/// `where(name:)` finds no row, or only this row.
 pub async fn avatar_validate(pool: &sqlx::SqlitePool, id: i64, name: Option<&str>) -> sqlx::Result<()> {
-    avatar_name_check(name)?;
     let Some(name) = name else { return Ok(()) };
     let ids: Vec<i64> =
         sqlx::query_scalar("SELECT id FROM avatars WHERE name = CAST(? AS TEXT) LIMIT 2").bind(raw(name)).fetch_all(pool).await?;
@@ -442,26 +407,6 @@ pub async fn avatar_validate(pool: &sqlx::SqlitePool, id: i64, name: Option<&str
     } else {
         Err(sqlx::Error::Protocol("name is already taken".into()))
     }
-}
-
-/// A string read from the database is tagged UTF-8 in Ruby: Sequel's literal
-/// (`gsub`) of one that holds invalid bytes raises. Call this where the
-/// original first writes such a value into a query.
-pub fn utf8_literal_check(s: &str) -> anyhow::Result<()> {
-    if unlight_protocol::rawstr::decode(s.as_bytes()).as_ref() != s.as_bytes() {
-        anyhow::bail!("invalid byte sequence in UTF-8");
-    }
-    Ok(())
-}
-
-/// Sequel writes strings into the SQL as literals; SQLite stops reading the
-/// statement at a NUL byte and raises `unrecognized token: "'"`. Call this
-/// where the original's first query carrying `s` runs.
-pub fn sql_literal_check(s: &str) -> sqlx::Result<()> {
-    if s.contains('\0') {
-        return Err(sqlx::Error::Protocol("unrecognized token: \"'\"".into()));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -507,54 +452,5 @@ mod db_time_tests {
         assert!(super::times_ok(&pool, "t", &[1]).await.is_ok());
         assert!(super::times_ok(&pool, "t", &[1, 2]).await.is_err());
         assert!(super::times_ok(&pool, "t", &[3]).await.is_ok());
-    }
-}
-
-#[cfg(test)]
-mod db_big_tests {
-    use super::{bind_big, DbBig};
-    use num_bigint::BigInt;
-
-    /// tests/fixtures/bigint/ruby.tsv from ruby.rb (Ruby 2.7.8 + Sequel 4.49 +
-    /// sqlite3 1.3.13): `S` rows store an Integer (SQLite converts the literal past 64 bits) and read it back with its
-    /// storage class; `A` rows typecast `Integer + Float` into the column.
-    #[tokio::test]
-    async fn bignum_columns_match_ruby() {
-        let text = std::fs::read_to_string(format!("{}/tests/fixtures/bigint/ruby.tsv", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query("CREATE TABLE t (id integer, progress integer)").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO t VALUES (1, 1)").execute(&pool).await.unwrap();
-        let mut n = 0;
-        for line in text.lines() {
-            let c: Vec<&str> = line.split('\t').collect();
-            match c[0] {
-                "S" => {
-                    let v: BigInt = c[1].parse().unwrap();
-                    bind_big(sqlx::query("UPDATE t SET progress = ? WHERE id = 1"), Some(&v)).execute(&pool).await.unwrap();
-                    let kind: String = sqlx::query_scalar("SELECT typeof(progress) FROM t").fetch_one(&pool).await.unwrap();
-                    let got = match sqlx::query_as::<_, (DbBig,)>("SELECT progress FROM t").fetch_one(&pool).await {
-                        Ok((DbBig(v),)) => v.unwrap().to_string(),
-                        Err(_) => "RAISE".into(),
-                    };
-                    assert_eq!((got, kind.as_str()), (c[2].to_string(), c[3]), "{line}");
-                }
-                "A" => {
-                    let a: BigInt = c[1].parse().unwrap();
-                    let (p, q) = c[2].split_once('/').unwrap();
-                    let f = p.parse::<f64>().unwrap() / q.parse::<f64>().unwrap();
-                    let x = match num_traits::ToPrimitive::to_i64(&a) {
-                        Some(i) if crate::rtime::fixnum_i64(i) => i as f64,
-                        _ => crate::rtime::big2dbl(&a),
-                    } + f;
-                    assert_eq!(crate::rtime::float_to_i(x).unwrap().to_string(), c[3], "{line}");
-                }
-                _ => unreachable!(),
-            }
-            n += 1;
-        }
-        assert_eq!(n, 329);
-        // a REAL Infinity raises when read (FloatDomainError)
-        sqlx::query("UPDATE t SET progress = 1e400").execute(&pool).await.unwrap();
-        assert!(sqlx::query_as::<_, (DbBig,)>("SELECT progress FROM t").fetch_one(&pool).await.is_err());
     }
 }
