@@ -24,6 +24,8 @@ struct Toy {
     big: Mutex<Vec<u64>>,
     /// Connections unbound so far.
     unbound: AtomicUsize,
+    /// Connections that sent command 7, in the order it ran.
+    order: Mutex<Vec<u64>>,
 }
 
 impl Service for Toy {
@@ -77,6 +79,10 @@ impl Service for Toy {
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 ctx.send(vec![0, 5]);
             }
+            // Note the order of the turn's reads.
+            7 => self.order.lock().unwrap().push(ctx.id),
+            // Who am I.
+            8 => ctx.send(vec![0, 8, ctx.id as u8]),
             // How many connections were unbound.
             6 => ctx.send(vec![0, 6, self.unbound.load(Ordering::SeqCst) as u8]),
             // What the other connections' part left.
@@ -251,4 +257,109 @@ async fn data_and_reset_in_one_read_unbind_after_that_turn_s_reads() {
     assert_eq!(reply(&mut b).await, vec![0, 6, 0]);
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(toy.unbound.load(Ordering::SeqCst), 1);
+}
+
+/// Commands of different connections found by one poll run in the order
+/// their bytes arrived: `_RunEpollOnce` walks `epoll_wait`'s ready list,
+/// which keeps the order the descriptors became ready (N52-1).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reads_of_one_turn_run_in_arrival_order() {
+    let (toy, addr) = start().await;
+    let mut conns = Vec::new();
+    for _ in 0..6 {
+        let mut c = TcpStream::connect(&addr).await.unwrap();
+        c.write_all(&frame(8)).await.unwrap();
+        let id = reply(&mut c).await[2] as u64;
+        conns.push((id, c));
+    }
+    for round in 0..5 {
+        toy.order.lock().unwrap().clear();
+        // a different order each round, never the accept order
+        let mut sent = Vec::new();
+        {
+            let _busy = unlight_server::net::reactor().await;
+            for k in 0..conns.len() {
+                let i = (conns.len() - 1 - k + round) % conns.len();
+                let (id, c) = &mut conns[i];
+                c.write_all(&frame(7)).await.unwrap();
+                sent.push(*id);
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(*toy.order.lock().unwrap(), sent, "round {round}");
+    }
+}
+
+/// The same when the whole process was frozen while the bytes came (a
+/// SIGSTOP, a long blocking call): every task notices its socket at once,
+/// and the arrival order still decides (N52-1).
+#[test]
+fn reads_found_after_a_freeze_run_in_arrival_order() {
+    for workers in [1, 4] {
+        if workers == 1 {
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            rt.block_on(frozen(workers));
+        } else {
+            let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().build().unwrap();
+            rt.block_on(frozen(workers));
+        }
+    }
+}
+
+async fn frozen(workers: usize) {
+    {
+        let (toy, addr) = start().await;
+        let mut conns = Vec::new();
+        for _ in 0..6 {
+            let mut c = TcpStream::connect(&addr).await.unwrap();
+            c.write_all(&frame(8)).await.unwrap();
+            let id = reply(&mut c).await[2] as u64;
+            conns.push((id, c.into_std().unwrap()));
+        }
+        for round in 0..5 {
+            toy.order.lock().unwrap().clear();
+            let mut plan = Vec::new();
+            for k in 0..conns.len() {
+                let i = (conns.len() - 1 - k + round) % conns.len();
+                plan.push(i);
+            }
+            let sent: Vec<u64> = plan.iter().map(|&i| conns[i].0).collect();
+            let socks: Vec<std::net::TcpStream> = plan.iter().map(|&i| conns[i].1.try_clone().unwrap()).collect();
+            let write = move || {
+                std::thread::spawn(move || {
+                    for mut s in socks {
+                        use std::io::Write;
+                        s.write_all(&frame(7)).unwrap();
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                })
+            };
+            // the runtime is frozen while the bytes arrive: every worker blocks
+            if workers == 1 {
+                let writer = write();
+                std::thread::sleep(Duration::from_millis(40));
+                writer.join().unwrap();
+            } else {
+                let barrier = Arc::new(std::sync::Barrier::new(workers + 1));
+                let blocks: Vec<_> = (0..workers)
+                    .map(|_| {
+                        let b = barrier.clone();
+                        tokio::spawn(async move {
+                            b.wait();
+                            std::thread::sleep(Duration::from_millis(40));
+                        })
+                    })
+                    .collect();
+                barrier.wait();
+                write().join().unwrap();
+                for b in blocks {
+                    b.await.unwrap();
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(*toy.order.lock().unwrap(), sent, "workers {workers} round {round}");
+        }
+    }
 }
