@@ -35,6 +35,7 @@ def load_master():
         'lot': [0, 1, 2, 3, 4, 5],
         'shop_article': q('select article_id from shops'),
         'shop_type': q('select distinct shop_type from shops'),
+        'art': {k: q('select article_id from shops where article_kind=%d' % k) for k in range(5)},
     }
     return m
 
@@ -57,6 +58,14 @@ class Gen:
     def pool_for(self, cmd, field):
         st, m, f, c = self.st, self.m, field.lower(), cmd.lower()
         inv = lambda k: st.get(k, [])
+        if LOGIC and 'buy' in c:
+            # coherent shop requests: shop type of the rows, article of the kind this command buys
+            if f in ('shop', 'shop_id'): return m['shop_type']
+            if f == 'kind' and 'slot' in c: return [1, 3]
+            if f in ('inv_id', 'part_id'):
+                k = 1 if 'part' in c else 4 if 'chara' in c else 0 if 'item' in c else None
+                return m['art'][k] if k is not None else m['art'][2] + m['art'][3]
+            if f == 'amount': return [1, 1, 1, 2, 3]
         if 'buy' in c and f in ('inv_id', 'part_id'):
             return m['shop_article']
         if 'buy' in c and f in ('shop', 'shop_id'):

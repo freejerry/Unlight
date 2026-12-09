@@ -562,6 +562,16 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - socket 分段（difffuzz 新增 `FZ_SPLIT`：每個封包在同一組隨機位置切成 2–5 段，間隔 `FZ_SPLIT_GAP`（預設 0.03 秒）；`splitfz.sh`，替代堆疊，八個服務，畸形 0.05）：3 條種子 0 差異。
 - 重新登入競態（`racelogin.py USER SERVICES TRIALS`／`racelogin.sh`，替代堆疊，raid.db，fz0024）：三種變化。sim：兩條連線同時登入。burst：第一條連線連送 6 個命令時第二條登入。out：登出後緊接著登入。12 個服務各 6 次，結果集合 Rust 都在兩套原版出現過的範圍內（data、chat、match、raid、raid-rank、raid-chat 的 sim 是子集，其他相同）。
 
+### 第三十六、三十七輪（d89223ee → 5bda1318：競態收尾，改以遊戲邏輯為主）
+
+- 第三十六輪（使用者改標準前）：PvP 雙方同時斷線的其他狀態（懲罰回合前、不帶觀戰、其他種子，`closevar.sh`）只看到 D43；雙方幾乎同時送 `logout` 命令（`PVP_CLOSE_MODE=logout`）一致；好友申請／確認／刪除／封鎖同時發生（`friendrace.py`／`friendrace.sh`，6 組 × 6 種組合）一致。D43 在 4de93743 仍在，c28dd1d3 一致。
+- 第三十七輪（遊戲邏輯，5bda1318）：
+  - 8 個非對戰服務的邏輯模式（`logic1.sh`／`logic1b.sh`，`FZ_LOGIC=1`、srand 7，rich_nb 與 seed4_nb 各 3 條種子，30 人 × 40 步）：0 步、0 列不同。
+  - 商店／道具／配件／交換／合成／牌組集中（`logicA.sh`／`logicA2.sh`，Lobby，3 條種子 × 30 人 × 50 步）：0 差異。邏輯模式的購買改成依商品種類挑商品（`art[k]`：0 道具、1 配件、2／3 事件與武器卡、4 角色卡），成功率由 5% 提高到約 50%。
+  - PvP 技能對戰（`featrun.sh 0/1 main 100-119`，20 組 × 200 步）：19 組一致，1 組是 Match 多一個 `sc_keep_alive` 的時序（屬極端）。
+  - 任務打完、走地圖、刪除（`questwin.sh`，qwin.db，20 人 × 150 步）：0 組不同（1 組兩份原版本身不同），資料庫一致。
+  - Raid 擊破首領（`raidkill.sh`，raid_hp1.db，8 人）：三套各擊破 3 隻，0 組不同。
+
 ### 第三十五輪（cb3425a1 → d89223ee：D42 重驗、共用 memcached、PvP 觀戰）
 
 - D42：cb3425a1 仍在；c84648ec 只修好 10 毫秒（logout 自己排的 `sc_channel_exit_success`），2／5 毫秒房主仍什麼都收不到。`d42strace.sh`（strace Rust Match）顯示房主的 logout 在 join 處理中途才到，Rust 仍把它算進同一輪，之前排給房主的資料沒寫就關閉。d89223ee：2、5、10 毫秒房主都收到三則，20 毫秒只收到 join_ok，與原版一致（2 毫秒 12 次中 1 次什麼都沒收到，原版在 0 延遲時也出現過）。
