@@ -16,6 +16,7 @@ pub mod live_avatar_parts;
 pub mod live_avatar_profound;
 pub mod live_avatar_quest;
 pub mod marshal;
+pub mod rmarshal;
 pub mod match_log;
 pub mod model;
 pub mod model_cache;

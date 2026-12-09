@@ -3,7 +3,7 @@
 //! `InfectionCollaboSerial`), the Clamps event and
 //! `get_notice_selectable_item`.
 
-use sqlx::{FromRow, SqlitePool};
+use sqlx::SqlitePool;
 
 use crate::db::achievement::{ruby_to_i, SCT_EVENT, SCT_WEAPON, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_CHARA_CARD};
 use crate::db::live_avatar::{n, ruby_split, LiveAvatar, NOTICE_TYPE_GET_SELECTABLE_ITEM};
@@ -35,67 +35,48 @@ pub fn ruby_float(f: f64) -> String {
     crate::rule::num::ruby_float_to_s(f)
 }
 
-#[derive(FromRow)]
-struct SaleRow {
-    id: i64,
-    name: Option<String>,
-    price: Option<f64>,
-    rm_item_type: Option<i64>,
-    item_id: Option<i64>,
-    num: Option<i64>,
-    order: Option<i64>,
-    state: Option<i64>,
-    image_url: Option<String>,
-    tab: Option<i64>,
-    description: Option<String>,
-    view_frame: Option<i64>,
-    extra_id: Option<i64>,
-    sale_type: Option<i64>,
-    deck_image_url: Option<String>,
-}
 
 /// `RealMoneyItem.get_sale_list`: the item count and the flattened columns
 /// joined with commas.
 /// Kept in the shared cache `real_mone_item_sale_list:` with no expiry.
 pub async fn real_money_sale_list(pool: &SqlitePool) -> anyhow::Result<(usize, String)> {
+    use crate::db::rmarshal::RVal;
     let key = "real_mone_item_sale_list:";
-    if let Some(v) = crate::db::cache::get(pool, key).await? {
-        let (n, s): (usize, String) = serde_json::from_value(v)?;
-        return Ok((n, s));
-    }
-    let ret = real_money_sale_list_db(pool).await?;
-    crate::db::cache::set(pool, key, &serde_json::json!([ret.0, ret.1]), 0).await?;
-    Ok(ret)
+    let v = match crate::db::cache::get_r(pool, key).await? {
+        Some(v) => v,
+        None => {
+            let v = real_money_sale_list_db(pool).await?;
+            crate::db::cache::set_r(pool, key, &v, 0, None).await?;
+            v
+        }
+    };
+    // `list[0] > 0`, `list[1].join(",")`
+    let RVal::Array(l) = v.inner() else { anyhow::bail!("undefined method `[]'") };
+    let n = match l.first().map(RVal::inner) {
+        Some(RVal::Int(n)) => n.try_into().unwrap_or(0usize),
+        _ => anyhow::bail!("comparison of NilClass with 0 failed"),
+    };
+    Ok((n, l.get(1).map(|x| crate::db::cache::ruby_join(x, ",")).unwrap_or_default()))
 }
 
-async fn real_money_sale_list_db(pool: &SqlitePool) -> anyhow::Result<(usize, String)> {
-    let rows: Vec<SaleRow> = sqlx::query_as(
-        "SELECT id, name, price, rm_item_type, item_id, num, `order`, state, image_url, tab, description, view_frame, \
-         extra_id, sale_type, deck_image_url FROM real_money_items",
-    )
-    .fetch_all(pool)
-    .await?;
-    let i = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
-    let s = |v: &Option<String>| v.clone().unwrap_or_default();
-    let columns: [Vec<String>; 15] = [
-        rows.iter().map(|r| r.id.to_string()).collect(),
-        rows.iter().map(|r| s(&r.name)).collect(),
-        rows.iter().map(|r| r.price.map(ruby_float).unwrap_or_default()).collect(),
-        rows.iter().map(|r| i(r.rm_item_type)).collect(),
-        rows.iter().map(|r| i(r.item_id)).collect(),
-        rows.iter().map(|r| i(r.num)).collect(),
-        rows.iter().map(|r| i(r.order)).collect(),
-        rows.iter().map(|r| i(r.state)).collect(),
-        rows.iter().map(|r| s(&r.image_url)).collect(),
-        rows.iter().map(|r| i(r.tab)).collect(),
-        rows.iter().map(|r| s(&r.description)).collect(),
-        rows.iter().map(|r| i(r.view_frame)).collect(),
-        rows.iter().map(|r| i(r.extra_id)).collect(),
-        rows.iter().map(|r| i(r.sale_type)).collect(),
-        rows.iter().map(|r| s(&r.deck_image_url)).collect(),
+/// `[RealMoneyItem.all.size, [ids, names, prices, ...]]`: each column of
+/// every item, as the model reads it.
+async fn real_money_sale_list_db(pool: &SqlitePool) -> anyhow::Result<crate::db::rmarshal::RVal> {
+    use crate::db::rmarshal::RVal;
+    let rows = sqlx::query("SELECT * FROM real_money_items").fetch_all(pool).await?;
+    let objs = crate::db::model_cache::objs(pool, "Unlight::RealMoneyItem", "real_money_items", &rows).await?;
+    let cols = [
+        "id", "name", "price", "rm_item_type", "item_id", "num", "order", "state", "image_url", "tab", "description", "view_frame",
+        "extra_id", "sale_type", "deck_image_url",
     ];
-    let flat: Vec<String> = columns.into_iter().flatten().collect();
-    Ok((rows.len(), flat.join(",")))
+    let mut columns = vec![Vec::new(); cols.len()];
+    for o in &objs {
+        for (k, c) in cols.iter().enumerate() {
+            columns[k].push(o.ivar_value(c).cloned().unwrap_or(RVal::Nil));
+        }
+    }
+    let (size,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM real_money_items").fetch_one(pool).await?;
+    Ok(RVal::Array(vec![RVal::int(size), RVal::Array(columns.into_iter().map(RVal::Array).collect())]))
 }
 
 /// The fields of a `RealMoneyItem` (or `EventSerial`) that give items.

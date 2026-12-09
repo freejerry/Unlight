@@ -458,7 +458,7 @@ pub async fn cpu_avatar_id(pool: &SqlitePool) -> anyhow::Result<Option<i64>> {
 
 /// `Player.get_cpu_player` (`AI.player`): the cached random CPU player's id.
 pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
-    let pid = match crate::db::cache::get(pool, "cpu_player").await?.and_then(|v| v.as_i64()) {
+    let pid = match crate::db::model_cache::cached_id(pool, "cpu_player").await? {
         Some(p) => p,
         None => {
             let ai: Vec<i64> =
@@ -476,7 +476,7 @@ pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
                 anyhow::bail!("undefined method `charactor_id' for nil:NilClass");
             }
             let p = ai[crate::rule::rng::kernel_below(ai.len() as u64) as usize];
-            crate::db::cache::set(pool, "cpu_player", &serde_json::json!(p), 0).await?;
+            crate::db::model_cache::set_obj(pool, "cpu_player", "Unlight::Player", "players", p, 0).await?;
             p
         }
     };

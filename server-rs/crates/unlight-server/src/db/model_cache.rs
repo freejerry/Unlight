@@ -14,14 +14,19 @@
 //! miss and a failed delete is dropped. `set` is never guarded: with the
 //! memcached server unavailable, a lookup that finds a row fails.
 //!
-//! The row is kept as a JSON object of `SELECT *`, each column as SQLite
-//! stores it (integer, real, text or null), and read back with [`Row::get`].
+//! The cache holds what Sequel stores: the model instance (`o:Unlight::X`
+//! with its `@values`, typed by the sqlite adapter's conversion procs), so
+//! Ruby servers sharing the memcached read it. Callers get the row as a
+//! JSON object (booleans as 0/1, times as text, like the database's
+//! integer booleans and datetime text) and read it with [`Row::get`].
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use sqlx::{Column, Row as _, SqlitePool, TypeInfo, ValueRef};
 
 use super::cache;
+use super::rmarshal::{self, RVal};
+use num_traits::{FromPrimitive, ToPrimitive, Zero};
 
 /// A model with `plugin :caching`.
 pub struct Model {
@@ -137,15 +142,15 @@ pub fn key(m: &Model, pk: &str) -> String {
 }
 
 /// `cache_op(meth, ck)`: with `ignore_exceptions`, a failure is nil.
-async fn op_get(pool: &SqlitePool, m: &Model, k: &str) -> anyhow::Result<Option<Value>> {
-    match cache::get(pool, k).await {
+async fn op_get(pool: &SqlitePool, m: &Model, k: &str) -> anyhow::Result<Option<RVal>> {
+    match cache::get_r(pool, k).await {
         Err(_) if m.ignore_exceptions => Ok(None),
         r => r,
     }
 }
 
-/// The row with this id, as `fast_pk_lookup_sql` reads it.
-async fn select(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option<Row>> {
+/// The model instance with this id, as `fast_pk_lookup_sql` loads it.
+async fn select(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option<RVal>> {
     // `literal_append(sql, pk)`: an Integer is a number, a String a quoted
     // string, which SQLite turns back into the integer for an integer column.
     let sql = format!("SELECT * FROM {} WHERE id = ? LIMIT 1", m.table);
@@ -155,7 +160,194 @@ async fn select(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option
         _ => q.bind(pk.to_string()),
     };
     let Some(r) = q.fetch_optional(pool).await? else { return Ok(None) };
-    Ok(Some(to_row(&r)?))
+    Ok(objs(pool, m.name, m.table, std::slice::from_ref(&r)).await?.pop())
+}
+
+/// The model instances (`class`) Sequel loads from `rows` of `table`: each
+/// an object whose only ivar is `@values`, the columns in their order,
+/// typed by the sqlite adapter's conversion procs.
+pub async fn objs(pool: &SqlitePool, class: &str, table: &str, rows: &[sqlx::sqlite::SqliteRow]) -> anyhow::Result<Vec<RVal>> {
+    let decls = if rows.is_empty() { Default::default() } else { decl_types(pool, table).await? };
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        // the adapter fails the load on a datetime it cannot read
+        to_row(r)?;
+        let mut vals = Vec::new();
+        for (i, c) in r.columns().iter().enumerate() {
+            let decl = decls.get(c.name()).map(String::as_str).unwrap_or("");
+            vals.push((RVal::sym(c.name()), sequel_value(r, i, decl)?));
+        }
+        out.push(RVal::Obj(class.to_string(), vec![("@values".into(), RVal::Hash(vals))]));
+    }
+    Ok(out)
+}
+
+/// `CACHE.set(key, obj)` of the model instance `class` with this id (the
+/// row as loaded now; nothing is stored when it is gone).
+pub async fn set_obj(pool: &SqlitePool, key: &str, class: &str, table: &str, id: i64, ttl: i64) -> anyhow::Result<()> {
+    let r = sqlx::query(&format!("SELECT * FROM {table} WHERE id = ? LIMIT 1")).bind(id).fetch_optional(pool).await?;
+    if let Some(r) = r {
+        let o = objs(pool, class, table, std::slice::from_ref(&r)).await?.pop().unwrap_or(RVal::Nil);
+        cache::set_r(pool, key, &o, ttl, None).await?;
+    }
+    Ok(())
+}
+
+/// A model instance made by `Model.create` and then `save`d again, as
+/// Sequel 4.49 leaves its ivars: the refreshed `row`, with the columns the
+/// later save set in memory (`set`) replaced.
+pub async fn saved_obj(pool: &SqlitePool, class: &str, table: &str, row: &sqlx::sqlite::SqliteRow, set: &[(&str, RVal)]) -> anyhow::Result<RVal> {
+    let o = objs(pool, class, table, std::slice::from_ref(row)).await?.pop().unwrap_or(RVal::Nil);
+    let RVal::Obj(_, mut iv) = o else { return Ok(o) };
+    if let Some((_, RVal::Hash(h))) = iv.first_mut() {
+        for (k, x) in h.iter_mut() {
+            if let Some((_, v)) = set.iter().find(|(c, _)| matches!(k, RVal::Sym(s) if s == c)) {
+                *x = v.clone();
+            }
+        }
+    }
+    iv.extend([
+        ("@new".into(), RVal::False),
+        ("@modified".into(), RVal::False),
+        ("@strict_param_setting".into(), RVal::True),
+        ("@typecast_on_assignment".into(), RVal::True),
+        ("@raise_on_typecast_failure".into(), RVal::False),
+        ("@changed_columns".into(), RVal::Array(vec![])),
+        ("@raise_on_save_failure".into(), RVal::True),
+        ("@errors".into(), RVal::UClass("Sequel::Model::Errors".into(), Box::new(RVal::Hash(vec![])))),
+        ("@use_transactions".into(), RVal::True),
+        ("@use_after_commit_rollback".into(), RVal::Nil),
+        ("@this".into(), RVal::Nil),
+        ("@was_new".into(), RVal::Nil),
+        ("@columns_updated".into(), RVal::Nil),
+        ("@require_modification".into(), RVal::True),
+    ]);
+    Ok(RVal::Obj(class.to_string(), iv))
+}
+
+/// A loaded model instance after a `save_changes` that wrote, as Sequel 4.49
+/// leaves its ivars (the loaded `@associations` back-reference is not kept).
+pub fn loaded_saved(o: RVal) -> RVal {
+    let RVal::Obj(class, mut iv) = o else { return o };
+    iv.extend([
+        ("@typecast_on_assignment".into(), RVal::True),
+        ("@raise_on_typecast_failure".into(), RVal::False),
+        ("@new".into(), RVal::False),
+        ("@changed_columns".into(), RVal::Array(vec![])),
+        ("@raise_on_save_failure".into(), RVal::True),
+        ("@errors".into(), RVal::UClass("Sequel::Model::Errors".into(), Box::new(RVal::Hash(vec![])))),
+        ("@use_transactions".into(), RVal::True),
+        ("@use_after_commit_rollback".into(), RVal::Nil),
+        ("@columns_updated".into(), RVal::Nil),
+        ("@this".into(), RVal::Nil),
+        ("@require_modification".into(), RVal::True),
+        ("@modified".into(), RVal::False),
+    ]);
+    RVal::Obj(class, iv)
+}
+
+/// `@values[col] = v` of a model instance.
+pub fn set_value(o: &mut RVal, col: &str, v: RVal) {
+    if let RVal::Obj(_, iv) = o {
+        if let Some((_, RVal::Hash(h))) = iv.iter_mut().find(|(k, _)| k == "@values") {
+            if let Some((_, x)) = h.iter_mut().find(|(k, _)| matches!(k, RVal::Sym(s) if s == col)) {
+                *x = v;
+            }
+        }
+    }
+}
+
+/// The id of a cached model instance (`CACHE.get(key).id`).
+pub async fn cached_id(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<i64>> {
+    Ok(cache::get_r(pool, key).await?.and_then(|v| match v.ivar_value("id").map(RVal::inner) {
+        Some(RVal::Int(n)) => n.to_i64(),
+        _ => None,
+    }))
+}
+
+/// The rows of an Array of cached model instances (None when the value is
+/// not one).
+pub fn rows_of(v: &RVal) -> Option<Vec<Row>> {
+    match v.inner() {
+        RVal::Array(a) => a.iter().map(row_of).collect(),
+        _ => None,
+    }
+}
+
+/// The declared column types of `table` (`PRAGMA table_info`).
+async fn decl_types(pool: &SqlitePool, table: &str) -> anyhow::Result<std::collections::HashMap<String, String>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(&format!("SELECT name, type FROM pragma_table_info('{table}')")).fetch_all(pool).await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// One column as the sqlite adapter's `fetch_rows` hands it over: the
+/// conversion proc of the declared type's base name, on a non-nil value.
+fn sequel_value(r: &sqlx::sqlite::SqliteRow, i: usize, decl: &str) -> anyhow::Result<RVal> {
+    let raw = r.try_get_raw(i)?;
+    if raw.is_null() {
+        return Ok(RVal::Nil);
+    }
+    let storage = raw.type_info().name().to_string();
+    let base = decl.split('(').next().unwrap_or("").to_ascii_lowercase();
+    let text = || -> anyhow::Result<Vec<u8>> { Ok(r.try_get_unchecked::<Vec<u8>, _>(i)?) };
+    // what the sqlite3 gem returns
+    let plain = || -> anyhow::Result<RVal> {
+        Ok(match storage.as_str() {
+            "INTEGER" => RVal::int(r.try_get_unchecked::<i64, _>(i)?),
+            "REAL" => RVal::Float(r.try_get_unchecked::<f64, _>(i)?),
+            "BLOB" => RVal::Str(text()?, rmarshal::Enc::Binary),
+            _ => RVal::Str(text()?, rmarshal::Enc::Utf8),
+        })
+    };
+    Ok(match base.as_str() {
+        "bit" | "bool" | "boolean" => RVal::bool(match plain()? {
+            RVal::Int(n) => !n.is_zero(),
+            RVal::Float(f) => f != 0.0,
+            RVal::Str(b, _) => {
+                let l = String::from_utf8_lossy(&b).to_lowercase();
+                !["0", "false", "f", "no", "n"].contains(&l.as_str())
+            }
+            _ => true,
+        }),
+        "integer" | "smallint" | "mediumint" | "int" | "bigint" => match plain()? {
+            RVal::Float(f) => RVal::Int(num_bigint::BigInt::from_f64(f.trunc()).ok_or_else(|| anyhow::anyhow!("FloatDomainError"))?),
+            RVal::Str(b, _) => RVal::Int(crate::db::achievement::ruby_to_big(&b)),
+            v => v,
+        },
+        "float" | "double" | "real" | "dec" | "fixed" | "double precision" => match plain()? {
+            RVal::Int(n) => RVal::Float(n.to_f64().unwrap_or(0.0)),
+            RVal::Str(b, _) => RVal::Float(crate::db::achievement::ruby_to_f(&String::from_utf8_lossy(&b))),
+            v => v,
+        },
+        "datetime" | "timestamp" => {
+            let t = r.try_get::<crate::db::DbTime, _>(i)?.0.and_then(|t| crate::time::parse_wide(&t));
+            t.map_or(RVal::Nil, RVal::Time)
+        }
+        _ => plain()?,
+    })
+}
+
+/// The row a cached model instance holds, as callers read it (booleans as
+/// 0/1 and times as text, like the database's own forms).
+pub fn row_of(v: &RVal) -> Option<Row> {
+    let RVal::Obj(_, ivars) = v.inner() else { return None };
+    let (_, vals) = ivars.iter().find(|(k, _)| k == "@values")?;
+    let RVal::Hash(h) = vals.inner() else { return None };
+    let mut map = Map::new();
+    for (k, x) in h {
+        let k = match k.inner() {
+            RVal::Sym(s) => s.clone(),
+            other => cache::r_to_json(other).as_str().map(str::to_string).unwrap_or_default(),
+        };
+        let x = match x.inner() {
+            RVal::True => Value::from(1),
+            RVal::False => Value::from(0),
+            RVal::Float(f) if f.fract() == 0.0 && f.abs() < 9.0e15 => Value::from(*f as i64),
+            other => cache::r_to_json(other),
+        };
+        map.insert(k, x);
+    }
+    Some(Row(map))
 }
 
 /// A fetched row as the cache keeps it.
@@ -198,13 +390,13 @@ pub async fn select_rows(pool: &SqlitePool, sql: &str) -> anyhow::Result<Vec<Row
 pub async fn lookup_str(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option<Row>> {
     let k = key(m, pk);
     if let Some(v) = op_get(pool, m, &k).await? {
-        if let Value::Object(map) = v {
-            return Ok(Some(Row(map)));
+        if let Some(row) = row_of(&v) {
+            return Ok(Some(row));
         }
     }
-    let Some(row) = select(pool, m, pk).await? else { return Ok(None) };
-    cache::set(pool, &k, &Value::Object(row.0.clone()), m.ttl).await?;
-    Ok(Some(row))
+    let Some(obj) = select(pool, m, pk).await? else { return Ok(None) };
+    cache::set_r(pool, &k, &obj, m.ttl, None).await?;
+    Ok(row_of(&obj))
 }
 
 /// `Model[pk]` for an Integer pk.

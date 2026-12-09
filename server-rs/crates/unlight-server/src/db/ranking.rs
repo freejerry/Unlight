@@ -16,6 +16,8 @@
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
+use crate::db::model_cache;
+use crate::db::rmarshal::RVal;
 use serde_json::{json, Value};
 
 use crate::db::cache;
@@ -98,16 +100,28 @@ impl Total {
         format!("total_{}_ranking:{what}_{}", self.data_type, st_key(server_type))
     }
 
-    /// The rows `ranking_data.filter(...).order(Sequel.desc(:point)).limit(RANKING_COUNT_NUM)` loads.
+    /// The model instances `ranking_data.filter(...).order(Sequel.desc(:point)).limit(RANKING_COUNT_NUM).all` loads.
+    async fn load_objs(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<RVal>> {
+        let rows = sqlx::query(&format!("SELECT * FROM {} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}", self.table))
+            .bind(st_sql(server_type))
+            .fetch_all(pool)
+            .await?;
+        let m = model_cache::by_table(self.table).expect("ranking model");
+        model_cache::objs(pool, m.name, self.table, &rows).await
+    }
+
+    /// The rows as `[avatar_id, name, point]`.
+    fn triples(objs: &[RVal]) -> anyhow::Result<Vec<Value>> {
+        objs.iter()
+            .map(|o| {
+                let r = model_cache::row_of(o).ok_or_else(|| anyhow::anyhow!("undefined method `avatar_id'"))?;
+                Ok(json!([r.value("avatar_id"), r.value("name"), r.value("point")]))
+            })
+            .collect()
+    }
+
     async fn load(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
-        let rows: Vec<(Option<i64>, Option<String>, Option<i64>)> = sqlx::query_as(&format!(
-            "SELECT avatar_id, name, point FROM {} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}",
-            self.table
-        ))
-        .bind(st_sql(server_type))
-        .fetch_all(pool)
-        .await?;
-        Ok(rows.into_iter().map(|(a, n, p)| json!([a, n, p])).collect())
+        Self::triples(&self.load_objs(pool, server_type).await?)
     }
 
     fn ids(rows: &[Value]) -> Value {
@@ -116,11 +130,12 @@ impl Total {
 
     /// `get_order_ranking(server_type)` before the `[st_i..end_i]` slice.
     pub async fn order_ranking(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
-        if let Some(Value::Array(ret)) = cache::get(pool, &self.key("all", server_type)).await? {
-            return Ok(ret);
+        if let Some(RVal::Array(objs)) = cache::get_r(pool, &self.key("all", server_type)).await?.map(|v| v.inner().clone()) {
+            return Self::triples(&objs);
         }
-        let ret = self.load(pool, server_type).await?;
-        cache::set(pool, &self.key("all", server_type), &Value::Array(ret.clone()), RANK_CACHE_TTL).await?;
+        let objs = self.load_objs(pool, server_type).await?;
+        let ret = Self::triples(&objs)?;
+        cache::set_r(pool, &self.key("all", server_type), &RVal::Array(objs), RANK_CACHE_TTL, None).await?;
         cache::set(pool, &self.key("all_id", server_type), &Self::ids(&ret), RANK_CACHE_TTL).await?;
         self.create_arrow(pool, server_type).await?;
         Ok(ret)
@@ -224,6 +239,7 @@ impl Total {
         let set = ruby_range(&all, st, en).map(|s| s.to_vec());
         let arrow_set = self.arrow_set(pool, server_type).await?;
         let mut out: Vec<String> = Vec::new();
+        let mut items: Vec<RVal> = Vec::new();
         if let Some(set) = set {
             if !set.is_empty() && arrow_set.is_null() {
                 anyhow::bail!("undefined method `[]' for nil:NilClass");
@@ -235,10 +251,11 @@ impl Total {
                 let at = crate::db::live_avatar::ruby_index(len, i as i64 + st);
                 out.push(at.and_then(|k| arrow_set.get(k)).and_then(|a| a.as_i64()).map_or(String::new(), |a| a.to_string()));
                 out.push(row[2].as_i64().map_or(String::new(), |p| p.to_string()));
+                items.extend([cache::json_to_r(&row[1]), cache::json_to_r(at.and_then(|k| arrow_set.get(k)).unwrap_or(&Value::Null)), cache::json_to_r(&row[2])]);
             }
         }
         let ret = out.join(",");
-        cache::set(pool, &key, &json!(ret), RANK_CACHE_TTL).await?;
+        cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL, None).await?;
         STR_SET.lock().unwrap().insert(key);
         Ok(ret)
     }
@@ -255,8 +272,8 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
         crate::db::model_cache::lookup(pool, &crate::db::model_cache::EVENT_CARD, 1).await?;
     }
     // rare_card_lot.rb: `initialize_percent` stores the lot percentages
-    // (`PERCENT_CASH`, read by nothing the servers run).
-    cache::set(pool, "percent_cash_src_model", &serde_json::json!([]), 0).await?;
+    // (`PERCENT_CASH`; `get_percent` reads it).
+    cache::set_r(pool, "percent_cash_src_model", &lot_percent(pool).await?, 0, None).await?;
     for t in [TOTAL_DUEL, TOTAL_QUEST, TOTAL_CHARA_VOTE, TOTAL_EVENT] {
         t.all_cache_delete(pool, SERVER_SB).await?;
         t.order_ranking(pool, SERVER_SB).await?;
@@ -393,20 +410,23 @@ pub async fn rank_of(
     if let Some((table, _)) = weekly_table(kind) {
         // `get_ranking(a_id, server_type)`: a found row stays cached without a time limit.
         let key = format!("{}:{avatar_id}_{}", weekly_prefix(kind), st_key(server_type));
-        let ret = match cache::get(pool, &key).await? {
-            Some(v) => v,
+        let obj = match cache::get_r(pool, &key).await? {
+            Some(v) => Some(v),
             None => {
-                let row: Option<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(&format!(
-                    "SELECT id, arrow, point FROM {table} WHERE avatar_id = ? AND server_type IS ? LIMIT 1"
-                ))
-                .bind(avatar_id)
-                .bind(st_sql(server_type))
-                .fetch_optional(pool)
-                .await?;
-                let v = row.map_or(Value::Null, |(id, arrow, point)| json!([id, arrow, point]));
-                cache::set(pool, &key, &v, 0).await?;
-                v
+                let rows = sqlx::query(&format!("SELECT * FROM {table} WHERE avatar_id = ? AND server_type IS ?"))
+                    .bind(avatar_id)
+                    .bind(st_sql(server_type))
+                    .fetch_all(pool)
+                    .await?;
+                let m = model_cache::by_table(table).expect("weekly model");
+                let first = model_cache::objs(pool, m.name, table, &rows[..rows.len().min(1)]).await?.pop();
+                cache::set_r(pool, &key, first.as_ref().unwrap_or(&RVal::Nil), 0, None).await?;
+                first
             }
+        };
+        let ret = match obj.as_ref().map(|o| model_cache::row_of(o).ok_or_else(|| anyhow::anyhow!("undefined method `id'"))).transpose()? {
+            Some(r) => json!([r.value("id"), r.value("arrow"), r.value("point")]),
+            None => Value::Null,
         };
         return Ok(Some(if ret.is_null() {
             Rank { rank: 0, point: 0 }
@@ -425,16 +445,22 @@ async fn weekly_order_ranking(pool: &SqlitePool, kind: i64, server_type: i64) ->
     let (table, cond) = weekly_table(kind).unwrap();
     let prefix = weekly_prefix(kind);
     let stk = st_key(server_type);
-    if let Some(Value::Array(ret)) = cache::get(pool, &format!("{prefix}:all_{stk}")).await? {
-        return Ok(ret);
+    let quads = |objs: &[RVal]| -> anyhow::Result<Vec<Value>> {
+        objs.iter()
+            .map(|o| {
+                let r = model_cache::row_of(o).ok_or_else(|| anyhow::anyhow!("undefined method `avatar_id'"))?;
+                Ok(json!([r.value("avatar_id"), r.value("name"), r.value("arrow"), r.value("point")]))
+            })
+            .collect()
+    };
+    if let Some(RVal::Array(objs)) = cache::get_r(pool, &format!("{prefix}:all_{stk}")).await?.map(|v| v.inner().clone()) {
+        return quads(&objs);
     }
-    let rows: Vec<(Option<i64>, Option<String>, Option<i64>, Option<i64>)> =
-        sqlx::query_as(&format!("SELECT avatar_id, name, arrow, point FROM {table} WHERE server_type IS ? AND {cond}"))
-            .bind(st_sql(server_type))
-            .fetch_all(pool)
-            .await?;
-    let ret: Vec<Value> = rows.into_iter().map(|(a, n, ar, p)| json!([a, n, ar, p])).collect();
-    cache::set(pool, &format!("{prefix}:all_{stk}"), &Value::Array(ret.clone()), RANK_CACHE_TTL).await?;
+    let rows = sqlx::query(&format!("SELECT * FROM {table} WHERE server_type IS ? AND {cond}")).bind(st_sql(server_type)).fetch_all(pool).await?;
+    let m = model_cache::by_table(table).expect("weekly model");
+    let objs = model_cache::objs(pool, m.name, table, &rows).await?;
+    let ret = quads(&objs)?;
+    cache::set_r(pool, &format!("{prefix}:all_{stk}"), &RVal::Array(objs), RANK_CACHE_TTL, None).await?;
     let ids = Value::Array(ret.iter().map(|r| r[0].clone()).collect());
     cache::set(pool, &format!("{prefix}:all_id_{stk}"), &ids, RANK_CACHE_TTL).await?;
     let arrows = Value::Array(ret.iter().map(|r| r[2].clone()).collect());
@@ -474,11 +500,13 @@ pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64
         Value::Null => String::new(),
         v => v.to_string(),
     };
+    let mut items: Vec<RVal> = Vec::new();
     for row in ruby_range(&all, st, en).unwrap_or(&[]) {
         out.extend([cell(&row[1]), cell(&row[2]), cell(&row[3])]);
+        items.extend([cache::json_to_r(&row[1]), cache::json_to_r(&row[2]), cache::json_to_r(&row[3])]);
     }
     let ret = out.join(",");
-    cache::set(pool, &key, &json!(ret), RANK_CACHE_TTL).await?;
+    cache::set_r(pool, &key, &cache::join_r(&items, b","), RANK_CACHE_TTL, None).await?;
     Ok(ret)
 }
 
@@ -495,4 +523,42 @@ mod tests {
         assert_eq!(ruby_range(&v, 4, 5), None);
         assert_eq!(ruby_range(&v, 0, -1), Some(&v[0..3]));
     }
+}
+
+/// `RareCardLot::initialize_percent`'s `@@rarity`: per lot kind and rarity,
+/// the rarity's share (with the shares of empty rarities below it) split
+/// among its lots; Integer 0 where nothing was set.
+async fn lot_percent(pool: &SqlitePool) -> anyhow::Result<RVal> {
+    use crate::db::live_avatar::ruby_index;
+    use crate::db::live_avatar_items::{LOT_REALITY, LOT_REALITY_NUM};
+    let pct: Vec<f64> = (0..10)
+        .map(|i| if i < 9 { (LOT_REALITY[i] - LOT_REALITY[i + 1]) as f64 / LOT_REALITY_NUM as f64 } else { LOT_REALITY[9] as f64 / LOT_REALITY_NUM as f64 })
+        .collect();
+    let lots: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as("SELECT lot_kind, rarity FROM rare_card_lots").fetch_all(pool).await?;
+    let mut num = [[0i64; 10]; 10];
+    for (k, r) in lots {
+        let (Some(k), Some(r)) = (k, r) else { continue };
+        if let Some(k) = ruby_index(10, k) {
+            if let Some(i) = ruby_index(10, r - 1) {
+                num[k][i] += 1;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for row in num.iter() {
+        // Integer 0 until set; `rem` an Integer 0 until a share is added
+        let mut cells: Vec<Option<f64>> = vec![None; 10];
+        let mut rem: Option<f64> = None;
+        for i in (0..10).rev() {
+            if row[i] == 0 {
+                rem = Some(rem.unwrap_or(0.0) + pct[i]);
+            } else {
+                let add = pct[i] + rem.unwrap_or(0.0);
+                rem = None;
+                cells[i] = Some(add / row[i] as f64);
+            }
+        }
+        out.push(RVal::Array(cells.into_iter().map(|c| c.map_or(RVal::int(0), RVal::Float)).collect()));
+    }
+    Ok(RVal::Array(out))
 }

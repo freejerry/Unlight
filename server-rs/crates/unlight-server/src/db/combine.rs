@@ -4,6 +4,7 @@
 
 use crate::rule::num::Num;
 use crate::rule::rng::RubyRandom;
+use crate::db::rmarshal::RVal;
 use sqlx::{FromRow, SqlitePool};
 
 use crate::db::achievement::{ruby_to_i, AchEvent};
@@ -813,6 +814,8 @@ pub struct CombineWeaponData {
 /// A parsed Ruby literal of `CombineCase#requirement`.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 enum Lit {
+    /// A cached condition without the key (`nil`).
+    Nil,
     Int(i64),
     Range(i64, i64, bool),
     Arr(Vec<Lit>),
@@ -897,6 +900,44 @@ impl Parser<'_> {
     }
 }
 
+/// The Ruby value of a requirement literal (a Range is `o:Range` with
+/// `excl`, `begin`, `end`).
+fn lit_to_r(l: &Lit) -> RVal {
+    match l {
+        Lit::Nil => RVal::Nil,
+        Lit::Int(i) => RVal::int(*i),
+        Lit::Range(a, b, ex) => RVal::Obj(
+            "Range".into(),
+            vec![("excl".into(), RVal::bool(*ex)), ("begin".into(), RVal::int(*a)), ("end".into(), RVal::int(*b))],
+        ),
+        Lit::Arr(v) => RVal::Array(v.iter().map(lit_to_r).collect()),
+        Lit::Hash(h) => RVal::Hash(h.iter().map(|(k, v)| (RVal::sym(k), lit_to_r(v))).collect()),
+    }
+}
+
+fn r_to_lit(v: &RVal) -> anyhow::Result<Lit> {
+    use num_traits::ToPrimitive;
+    let int = |v: &RVal| match v.inner() {
+        RVal::Int(i) => i.to_i64().ok_or_else(|| anyhow::anyhow!("bignum in condition")),
+        _ => anyhow::bail!("condition value {v:?}"),
+    };
+    Ok(match v.inner() {
+        RVal::Nil => Lit::Nil,
+        RVal::Int(_) => Lit::Int(int(v)?),
+        RVal::Obj(c, iv) if c == "Range" => {
+            let get = |n: &str| iv.iter().find(|(k, _)| k == n).map(|(_, x)| x.clone()).unwrap_or(RVal::Nil);
+            Lit::Range(int(&get("begin"))?, int(&get("end"))?, get("excl") == RVal::True)
+        }
+        RVal::Array(a) => Lit::Arr(a.iter().map(r_to_lit).collect::<anyhow::Result<_>>()?),
+        RVal::Hash(h) => Lit::Hash(
+            h.iter()
+                .map(|(k, x)| Ok((crate::db::cache::r_to_json(k).as_str().unwrap_or_default().to_string(), r_to_lit(x)?)))
+                .collect::<anyhow::Result<_>>()?,
+        ),
+        other => anyhow::bail!("condition value {other:?}"),
+    })
+}
+
 /// `get_range_judge_proc`.
 fn judge(l: &Lit, v: i64) -> bool {
     match l {
@@ -925,13 +966,17 @@ impl Case {
     /// case's memoised procs, as the original's does.
     async fn condition(&self, pool: &SqlitePool) -> anyhow::Result<(Lit, Lit)> {
         let key = format!("combine_case:cond:{}", self.id);
-        if let Some(v) = crate::db::cache::get(pool, &key).await? {
-            if !v.is_null() && v != serde_json::Value::Bool(false) {
-                return Ok(serde_json::from_value(v)?);
+        if let Some(v) = crate::db::cache::get_r(pool, &key).await? {
+            if *v.inner() != RVal::False {
+                // `ret[:base]`, `ret[:add]`
+                let base = v.get("base").map(r_to_lit).transpose()?;
+                let add = v.get("add").map(r_to_lit).transpose()?;
+                return Ok((base.unwrap_or(Lit::Nil), add.unwrap_or(Lit::Nil)));
             }
         }
         let mut base = Lit::Arr(Vec::new());
         let mut add = Lit::Arr(vec![Lit::Arr(Vec::new())]);
+        let mut extra: Vec<(String, Lit)> = Vec::new();
         // `self.requirement.length > 0`
         let Some(req) = self.requirement.clone() else { anyhow::bail!("undefined method `length' for nil:NilClass") };
         if !req.is_empty() {
@@ -943,11 +988,14 @@ impl Case {
                 match k.as_str() {
                     "base" => base = v,
                     "add" => add = v,
-                    _ => {}
+                    _ => extra.push((k, v)),
                 }
             }
         }
-        crate::db::cache::set(pool, &key, &serde_json::to_value((&base, &add))?, 0).await?;
+        // `{:base=>[], :add=>[[]]}.merge(requirement)`: other keys follow
+        let mut h = vec![(RVal::sym("base"), lit_to_r(&base)), (RVal::sym("add"), lit_to_r(&add))];
+        h.extend(extra.iter().map(|(k, v)| (RVal::sym(k), lit_to_r(v))));
+        crate::db::cache::set_r(pool, &key, &RVal::Hash(h), 0, None).await?;
         let mut m = COND_PROCS.lock().unwrap();
         if let Some(e) = m.get_mut(&self.id) {
             e.0 = None;
@@ -967,6 +1015,7 @@ impl Case {
                 r @ Lit::Range(..) => Ok(vec![r]),
                 Lit::Hash(h) => Ok(h.into_iter().map(|(_, v)| v).collect()),
                 Lit::Int(_) => anyhow::bail!("undefined method `each' for Integer"),
+                Lit::Nil => anyhow::bail!("undefined method `each' for nil:NilClass"),
             }
         };
         let base = match memo.0 {

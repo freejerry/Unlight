@@ -15,6 +15,7 @@
 //! * `profound_btl_fin_notice_#{id}`: `[[type, [param]]]`.
 //! * `prf_comment_#{id}`: `[[id, avatar_id, comment, name]]`.
 
+use crate::db::rmarshal::RVal;
 use crate::rule::num::Num;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -39,9 +40,6 @@ pub const PRF_ST_VAN_DEFEAT: i64 = 4;
 pub const PRF_INV_ST_NEW: i64 = 0;
 pub const PRF_INV_ST_INPROGRESS: i64 = 2;
 pub const PRF_INV_ST_SOLVED: i64 = 3;
-/// Below this many ranked rows the Marshal dump of the `all` entry stays far
-/// under 1 MB (a row dumps to at most about 400 bytes).
-const RANKING_MARSHAL_CHECK_ROWS: usize = 2000;
 pub const PRF_INV_ST_FAILED: i64 = 5;
 pub const PRF_INV_ST_GIVE_UP: i64 = 7;
 
@@ -162,30 +160,50 @@ pub struct TreasureList {
 }
 
 impl Treasure {
-    fn to_json(self) -> Value {
-        json!([self.kind, self.id, self.num, self.sct_type])
+    /// `{type:, id:, num:, sct_type:}`.
+    fn to_r(self) -> RVal {
+        let o = |v: Option<i64>| v.map_or(RVal::Nil, RVal::int);
+        RVal::Hash(vec![
+            (RVal::sym("type"), o(self.kind)),
+            (RVal::sym("id"), o(self.id)),
+            (RVal::sym("num"), o(self.num)),
+            (RVal::sym("sct_type"), o(self.sct_type)),
+        ])
     }
 
-    fn from_json(v: &Value) -> Option<Self> {
-        let a = v.as_array()?;
-        let f = |i: usize| a.get(i).and_then(Value::as_i64);
-        Some(Treasure { kind: f(0), id: f(1), num: f(2), sct_type: f(3) })
+    fn from_r(v: &RVal) -> Option<Self> {
+        let f = |k: &str| match v.get(k).map(RVal::inner) {
+            Some(RVal::Int(i)) => num_traits::ToPrimitive::to_i64(i),
+            _ => None,
+        };
+        matches!(v.inner(), RVal::Hash(_)).then(|| Treasure { kind: f("type"), id: f("id"), num: f("num"), sct_type: f("sct_type") })
     }
 }
 
 impl TreasureList {
-    fn to_json(&self) -> Value {
-        let list = |v: &[Treasure]| Value::Array(v.iter().map(|t| t.to_json()).collect());
-        let rank: serde_json::Map<String, Value> = self.rank.iter().map(|(k, v)| (k.to_string(), list(v))).collect();
-        json!([rank, list(&self.all), list(&self.defeat), list(&self.found)])
+    /// `[rank_bonus, all_bonus, defeat_bonus, found_bonus]` as Ruby caches it;
+    /// the ranks come in ascending order, as the rows (by `rank_min`) add them.
+    fn to_r(&self) -> RVal {
+        let list = |v: &[Treasure]| RVal::Array(v.iter().map(|t| t.to_r()).collect());
+        let mut ranks: Vec<_> = self.rank.iter().collect();
+        ranks.sort_by_key(|(k, _)| **k);
+        let rank = RVal::Hash(ranks.into_iter().map(|(k, v)| (RVal::int(*k), list(v))).collect());
+        RVal::Array(vec![rank, list(&self.all), list(&self.defeat), list(&self.found)])
     }
 
-    fn from_json(v: &Value) -> Option<Self> {
-        let a = v.as_array()?;
-        let list = |v: &Value| -> Option<Vec<Treasure>> { v.as_array()?.iter().map(Treasure::from_json).collect() };
+    fn from_r(v: &RVal) -> Option<Self> {
+        let RVal::Array(a) = v.inner() else { return None };
+        let list = |v: &RVal| -> Option<Vec<Treasure>> {
+            match v.inner() {
+                RVal::Array(l) => l.iter().map(Treasure::from_r).collect(),
+                _ => None,
+            }
+        };
         let mut rank = HashMap::new();
-        for (k, v) in a.first()?.as_object()? {
-            rank.insert(k.parse().ok()?, list(v)?);
+        let RVal::Hash(h) = a.first()?.inner() else { return None };
+        for (k, v) in h {
+            let RVal::Int(k) = k.inner() else { return None };
+            rank.insert(num_traits::ToPrimitive::to_i64(k)?, list(v)?);
         }
         Some(TreasureList { rank, all: list(a.get(1)?)?, defeat: list(a.get(2)?)?, found: list(a.get(3)?)? })
     }
@@ -228,7 +246,7 @@ impl ProfoundData {
             .fetch_optional(pool)
             .await?;
         let ret = d.ok_or_else(|| nil("ttl"))?.ttl_secs();
-        cache::set(pool, "profound_max_ttl", &json!(ret), 60 * 60 * 24 * 30).await?;
+        cache::set_r(pool, "profound_max_ttl", &crate::db::rmarshal::RVal::Float(ret), 60 * 60 * 24 * 30, None).await?;
         Ok(ret)
     }
 
@@ -274,13 +292,13 @@ impl ProfoundData {
     /// cache under `prf_level_#{lv}_treasure_list`.
     pub async fn get_level_treasure_list(pool: &SqlitePool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
         let key = format!("prf_level_{}_treasure_list", lv.map_or(String::new(), |v| v.to_string()));
-        if let Some(v) = cache::get(pool, &key).await? {
-            if let Some(l) = TreasureList::from_json(&v) {
+        if let Some(v) = cache::get_r(pool, &key).await? {
+            if let Some(l) = TreasureList::from_r(&v) {
                 return Ok(l);
             }
         }
         let ret = Self::level_treasure_list_db(pool, lv).await?;
-        cache::set(pool, &key, &ret.to_json(), 60 * 60 * 24).await?;
+        cache::set_r(pool, &key, &ret.to_r(), 60 * 60 * 24, None).await?;
         Ok(ret)
     }
 
@@ -355,25 +373,45 @@ pub struct BossBuff {
     pub turn: i64,
     /// `:limit` (microseconds); `update_boss_buff` drops the key.
     pub limit: Option<i64>,
+    /// Whether the entry has the `:limit` key.
+    pub limit_key: bool,
 }
 
-fn buffs_from(v: &Value) -> Vec<BossBuff> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|b| BossBuff {
-                    id: n(b["id"].as_i64()),
-                    value: n(b["value"].as_i64()),
-                    turn: n(b["turn"].as_i64()),
-                    limit: b["limit"].as_i64(),
-                })
-                .collect()
+fn buffs_from(v: &RVal) -> Vec<BossBuff> {
+    let RVal::Hash(h) = v.inner() else { return vec![] };
+    let int = |x: Option<&RVal>| match x.map(RVal::inner) {
+        Some(RVal::Int(i)) => num_traits::ToPrimitive::to_i64(i).unwrap_or(0),
+        _ => 0,
+    };
+    h.iter()
+        .map(|(k, b)| BossBuff {
+            id: int(Some(k)),
+            value: int(b.get("value")),
+            turn: int(b.get("turn")),
+            limit: match b.get("limit").map(RVal::inner) {
+                Some(RVal::Time(t)) => t.to_naive().map(|t| t.and_utc().timestamp_micros()),
+                _ => None,
+            },
+            limit_key: b.get("limit").is_some(),
         })
-        .unwrap_or_default()
+        .collect()
 }
 
-fn buffs_to(b: &[BossBuff]) -> Value {
-    Value::Array(b.iter().map(|b| json!({"id": b.id, "value": b.value, "turn": b.turn, "limit": b.limit})).collect())
+/// The buffs Hash: `{id => {value:, turn:, limit:}}` (`limit` only where the
+/// entry has the key).
+fn buffs_to(b: &[BossBuff]) -> RVal {
+    RVal::Hash(
+        b.iter()
+            .map(|b| {
+                let mut e = vec![(RVal::sym("value"), RVal::int(b.value)), (RVal::sym("turn"), RVal::int(b.turn))];
+                if b.limit_key {
+                    let t = b.limit.and_then(chrono::DateTime::from_timestamp_micros).map(|t| RVal::Time(crate::rtime::RTime::from_naive(t.naive_utc())));
+                    e.push((RVal::sym("limit"), t.unwrap_or(RVal::Nil)));
+                }
+                (RVal::int(b.id), RVal::Hash(e))
+            })
+            .collect(),
+    )
 }
 
 impl Profound {
@@ -661,7 +699,7 @@ impl Profound {
 
     /// `get_boss_buff`; `None` for a cache miss.
     pub async fn get_boss_buff(&self, pool: &SqlitePool) -> anyhow::Result<Option<Vec<BossBuff>>> {
-        Ok(cache::get(pool, &self.buff_key()).await?.map(|v| buffs_from(&v)))
+        Ok(cache::get_r(pool, &self.buff_key()).await?.map(|v| buffs_from(&v)))
     }
 
     /// `set_boss_buff(id, value, turn, reset)`: `[id, buffs[id]]`, or `None` on a reset.
@@ -676,18 +714,18 @@ impl Profound {
         let cached = self.get_boss_buff(pool).await?;
         let set_time = self.need_data(pool, "ttl").await?.ttl_secs();
         if reset {
-            cache::set(pool, &self.buff_key(), &Value::Null, 1).await?;
+            cache::set_r(pool, &self.buff_key(), &RVal::Nil, 1, None).await?;
             return Ok(None);
         }
         let mut buffs = cached.unwrap_or_default();
         if id != 0 {
-            let b = BossBuff { id, value, turn, limit: Some(time::now_micros() + turn * 60 * 1_000_000) };
+            let b = BossBuff { id, value, turn, limit: Some(time::now_micros() + turn * 60 * 1_000_000), limit_key: true };
             match buffs.iter_mut().find(|x| x.id == id) {
                 Some(x) => *x = b,
                 None => buffs.push(b),
             }
         }
-        cache::set(pool, &self.buff_key(), &buffs_to(&buffs), set_time as i64).await?;
+        cache::set_r(pool, &self.buff_key(), &buffs_to(&buffs), set_time as i64, None).await?;
         Ok(Some((id, buffs.into_iter().find(|x| x.id == id))))
     }
 
@@ -695,16 +733,16 @@ impl Profound {
     /// `value == None` is a value no buff has (the original's `v[0]`).
     pub async fn unset_boss_buff(&mut self, pool: &SqlitePool, id: i64, value: Option<i64>) -> anyhow::Result<()> {
         let ret = self.get_boss_buff(pool).await?.map(|buffs| {
-            buffs.into_iter().filter(|b| id != b.id || value != Some(b.value)).collect::<Vec<_>>()
+            buffs.into_iter().filter(|b| id != b.id || value != Some(b.value)).map(|b| BossBuff { limit_key: true, ..b }).collect::<Vec<_>>()
         });
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set(pool, &self.buff_key(), &ret.map_or(Value::Null, |r| buffs_to(&r)), ttl).await
+        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl, None).await
     }
 
     /// `reset_boss_buff`.
     pub async fn reset_boss_buff(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set(pool, &self.buff_key(), &json!([]), ttl).await
+        cache::set_r(pool, &self.buff_key(), &RVal::Hash(vec![]), ttl, None).await
     }
 
     /// `update_boss_buff(id, value, turn)`.
@@ -714,15 +752,15 @@ impl Profound {
                 .into_iter()
                 .filter_map(|b| {
                     if id == b.id && value == b.value {
-                        (b.turn - 1 > 0).then(|| BossBuff { turn: b.turn - 1, limit: None, ..b })
+                        (b.turn - 1 > 0).then(|| BossBuff { turn: b.turn - 1, limit: None, limit_key: false, ..b })
                     } else {
-                        Some(BossBuff { limit: None, ..b })
+                        Some(BossBuff { limit: None, limit_key: false, ..b })
                     }
                 })
                 .collect::<Vec<_>>()
         });
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
-        cache::set(pool, &self.buff_key(), &ret.map_or(Value::Null, |r| buffs_to(&r)), ttl).await
+        cache::set_r(pool, &self.buff_key(), &ret.map_or(RVal::Nil, |r| buffs_to(&r)), ttl, None).await
     }
 
     /// `check_non_limit_buff(buff_id)`.
@@ -930,12 +968,20 @@ fn int_list(v: &Value) -> Vec<i64> {
     v.as_array().map(|a| a.iter().map(|x| n(x.as_i64())).collect()).unwrap_or_default()
 }
 
-fn pair_list(v: &Value) -> Vec<ScorePair> {
-    v.as_array().map(|a| a.iter().map(|x| (n(x[0].as_i64()), x[1].as_i64())).collect()).unwrap_or_default()
+fn opt_r(v: Option<i64>) -> RVal {
+    v.map_or(RVal::Nil, RVal::int)
 }
 
-fn pairs_json(l: &[ScorePair]) -> Value {
-    Value::Array(l.iter().map(|(a, b)| json!([a, b])).collect())
+fn r_i64(v: Option<&RVal>) -> Option<i64> {
+    match v.map(RVal::inner) {
+        Some(RVal::Int(i)) => num_traits::ToPrimitive::to_i64(i),
+        _ => None,
+    }
+}
+
+/// The cached ProfoundInventory objects as `[avatar_id, score]`.
+fn pair_list(v: &Value) -> Vec<ScorePair> {
+    v.as_array().map(|a| a.iter().map(|x| (n(x["avatar_id"].as_i64()), x["score"].as_i64())).collect()).unwrap_or_default()
 }
 
 impl ProfoundInventory {
@@ -1428,7 +1474,7 @@ impl ProfoundInventory {
             data.treasure_level.map_or(String::new(), |l| l.to_string())
         );
         let params = vec![(NOTICE_TYPE_FIN_PRF_RANKING, vec![prf_str])];
-        cache::set(pool, &self.notice_key(), &notice_json(&params), PRF_RANK_NOTICE_CACHE_TIME).await?;
+        cache::set_r(pool, &self.notice_key(), &notice_r(&params), PRF_RANK_NOTICE_CACHE_TIME, None).await?;
         Ok(params)
     }
 
@@ -1458,7 +1504,7 @@ impl ProfoundInventory {
         if r {
             self.refresh(pool).await?;
         }
-        let mut params = match cache::get(pool, &self.notice_key()).await? {
+        let mut params = match cache::get_r(pool, &self.notice_key()).await? {
             Some(v) => notice_from(&v),
             None => self.boss_battle_finish(pool).await?,
         };
@@ -1475,7 +1521,7 @@ impl ProfoundInventory {
 
     /// The `CACHE.set` that ends `set_btl_result_notice`.
     pub async fn set_btl_result_notice_done(&self, pool: &SqlitePool, params: &[(i64, Vec<String>)]) -> anyhow::Result<()> {
-        cache::set(pool, &self.notice_key(), &notice_json(params), PRF_RANK_NOTICE_CACHE_TIME).await
+        cache::set_r(pool, &self.notice_key(), &notice_r(params), PRF_RANK_NOTICE_CACHE_TIME, None).await
     }
 
     // ---- ranking ----------------------------------------------------------
@@ -1547,25 +1593,19 @@ impl ProfoundInventory {
         let ret = match ret {
             Some(r) => r,
             None => {
-                let r = self.score_list(pool).await?;
-                // Ruby caches the ProfoundInventory objects themselves: Dalli and
-                // memcached check their Marshal dump, not this body.
-                let mut ruby_size = None;
+                // `get_score_filter(...).all`: the ProfoundInventory objects are cached
+                let rows = sqlx::query(
+                    "SELECT * FROM profound_inventories WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
+                )
+                .bind(self.profound_id)
+                .bind(PRF_INV_ST_FAILED)
+                .bind(PRF_INV_ST_GIVE_UP)
+                .fetch_all(pool)
+                .await?;
+                let objs = crate::db::model_cache::objs(pool, "Unlight::ProfoundInventory", "profound_inventories", &rows).await?;
+                let r = pair_list(&cache::r_to_json(&RVal::Array(objs.clone())));
                 if let Some(k) = self.rkey("all") {
-                    if r.len() >= RANKING_MARSHAL_CHECK_ROWS {
-                        let rows = crate::db::marshal::load_rows(
-                            pool,
-                            "profound_inventories",
-                            "SELECT * FROM profound_inventories WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
-                            &[self.profound_id, Some(PRF_INV_ST_FAILED), Some(PRF_INV_ST_GIVE_UP)],
-                        )
-                        .await?;
-                        ruby_size = Some((k, crate::db::marshal::model_array_size("Unlight::ProfoundInventory", &rows)));
-                    }
-                }
-                match ruby_size {
-                    Some((k, size)) => cache::set_sized(pool, &k, &pairs_json(&r), PRF_RANKING_CACHE_TTL, size).await?,
-                    None => self.rank_cache_set(pool, &self.rkey("all"), &pairs_json(&r), PRF_RANKING_CACHE_TTL).await?,
+                    cache::set_r(pool, &k, &RVal::Array(objs), PRF_RANKING_CACHE_TTL, None).await?;
                 }
                 let ids: Vec<i64> = r.iter().map(|x| x.0).collect();
                 self.rank_cache_set(pool, &self.rkey("all_id"), &json!(ids), PRF_RANKING_CACHE_TTL).await?;
@@ -1673,22 +1713,27 @@ impl ProfoundInventory {
         let set = self.get_dmg_ranking(pool, st_i, end_i, true).await?;
         let arrow_set = self.get_arrow_set(pool).await?;
         let mut ret: Vec<String> = Vec::new();
+        let mut items: Vec<RVal> = Vec::new();
         if let Some(set) = set {
             for (i, (a_id, score)) in set.iter().enumerate() {
                 let name = match AvatarBrief::get(pool, Some(*a_id)).await? {
                     Some(a) => format!("{} Lv.{}", a.name()?, a.level.map_or(String::new(), |l| l.to_string())),
                     None => String::new(),
                 };
+                // `avatar.name + " Lv." + ...` (or the literal ""): UTF-8
+                items.push(RVal::Str(unlight_protocol::rawstr::decode(name.as_bytes()).into_owned(), crate::db::rmarshal::Enc::Utf8));
                 ret.push(name);
                 let arrows = arrow_set.as_ref().ok_or_else(|| nil("[]"))?;
                 let idx = crate::db::live_avatar::ruby_index(arrows.len(), i as i64 + st_i);
                 ret.push(idx.map_or(String::new(), |x| arrows[x].to_string()));
+                items.push(opt_r(idx.map(|x| arrows[x])));
                 // `ret << set[i].score`: nil joins as an empty field.
                 ret.push(score.map_or(String::new(), |v| v.to_string()));
+                items.push(opt_r(*score));
             }
         }
         let ret = ret.join(",");
-        cache::set(pool, &key, &json!(ret), PRF_RANKING_CACHE_TTL).await?;
+        cache::set_r(pool, &key, &cache::join_r(&items, b","), PRF_RANKING_CACHE_TTL, None).await?;
         let mut set = RANKING_STR_SET.lock().unwrap();
         if !set.contains(&key) {
             set.push(key);
@@ -1731,11 +1776,18 @@ impl ProfoundInventory {
     pub async fn get_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<TreasureRank> {
         let key = format!("profound_get_treasure_rank_{}", n(self.profound_id));
         if cache_on {
-            if let Some(v) = cache::get(pool, &key).await? {
-                return Ok(v
-                    .as_array()
-                    .map(|a| a.iter().map(|e| (n(e[0].as_i64()), pair_list(&e[1]))).collect())
-                    .unwrap_or_default());
+            if let Some(v) = cache::get_r(pool, &key).await? {
+                let RVal::Hash(h) = v.inner() else { return Ok(vec![]) };
+                return Ok(h
+                    .iter()
+                    .map(|(k, l)| {
+                        let l = match l.inner() {
+                            RVal::Array(a) => a.iter().map(|d| (n(r_i64(d.get("a_id"))), r_i64(d.get("score")))).collect(),
+                            _ => vec![],
+                        };
+                        (n(r_i64(Some(k))), l)
+                    })
+                    .collect());
             }
         }
         self.init_ranking(pool, false).await?;
@@ -1748,8 +1800,16 @@ impl ProfoundInventory {
             ret.push((rank, data));
             rank += count;
         }
-        let v = Value::Array(ret.iter().map(|(r, l)| json!([r, pairs_json(l)])).collect());
-        cache::set(pool, &key, &v, 60 * 60 * 24).await?;
+        // `{rank => [{a_id:, score:}]}`
+        let v = RVal::Hash(
+            ret.iter()
+                .map(|(r, l)| {
+                    let l = l.iter().map(|(a, sc)| RVal::Hash(vec![(RVal::sym("a_id"), RVal::int(*a)), (RVal::sym("score"), opt_r(*sc))])).collect();
+                    (RVal::int(*r), RVal::Array(l))
+                })
+                .collect(),
+        );
+        cache::set_r(pool, &key, &v, 60 * 60 * 24, None).await?;
         Ok(ret)
     }
 
@@ -1757,11 +1817,9 @@ impl ProfoundInventory {
     pub async fn get_avatar_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<Vec<(i64, i64, Option<i64>)>> {
         let key = format!("profound_get_treasure_rank_{}_avatar_id", n(self.profound_id));
         if cache_on {
-            if let Some(v) = cache::get(pool, &key).await? {
-                return Ok(v
-                    .as_array()
-                    .map(|a| a.iter().map(|e| (n(e[0].as_i64()), n(e[1].as_i64()), e[2].as_i64())).collect())
-                    .unwrap_or_default());
+            if let Some(v) = cache::get_r(pool, &key).await? {
+                let RVal::Hash(h) = v.inner() else { return Ok(vec![]) };
+                return Ok(h.iter().map(|(k, d)| (n(r_i64(Some(k))), n(r_i64(d.get("rank"))), r_i64(d.get("damage")))).collect());
             }
         }
         self.init_ranking(pool, false).await?;
@@ -1780,8 +1838,13 @@ impl ProfoundInventory {
             }
             rank += count;
         }
-        let v = Value::Array(ret.iter().map(|(a, r, d)| json!([a, r, d])).collect());
-        cache::set(pool, &key, &v, 60 * 60 * 24).await?;
+        // `{a_id => {rank:, damage:}}`
+        let v = RVal::Hash(
+            ret.iter()
+                .map(|(a, r, d)| (RVal::int(*a), RVal::Hash(vec![(RVal::sym("rank"), RVal::int(*r)), (RVal::sym("damage"), opt_r(*d))])))
+                .collect(),
+        );
+        cache::set_r(pool, &key, &v, 60 * 60 * 24, None).await?;
         Ok(ret)
     }
 }
@@ -1798,22 +1861,31 @@ fn group_by_score(list: &[ScorePair]) -> Vec<(Option<i64>, Vec<ScorePair>)> {
     out
 }
 
-fn notice_json(p: &[(i64, Vec<String>)]) -> Value {
-    Value::Array(p.iter().map(|(k, v)| json!([k, v])).collect())
+/// `[{type:, param: [str]}]` (the strings are UTF-8 interpolations).
+fn notice_r(p: &[(i64, Vec<String>)]) -> RVal {
+    let st = |t: &String| RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), crate::db::rmarshal::Enc::Utf8);
+    RVal::Array(
+        p.iter()
+            .map(|(k, v)| RVal::Hash(vec![(RVal::sym("type"), RVal::int(*k)), (RVal::sym("param"), RVal::Array(v.iter().map(st).collect()))]))
+            .collect(),
+    )
 }
 
-fn notice_from(v: &Value) -> Vec<(i64, Vec<String>)> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|e| {
-                    let params =
-                        e[1].as_array().map(|p| p.iter().map(|s| s.as_str().unwrap_or_default().to_string()).collect());
-                    (n(e[0].as_i64()), params.unwrap_or_default())
-                })
-                .collect()
+fn notice_from(v: &RVal) -> Vec<(i64, Vec<String>)> {
+    let RVal::Array(a) = v.inner() else { return vec![] };
+    a.iter()
+        .map(|e| {
+            let kind = match e.get("type").map(RVal::inner) {
+                Some(RVal::Int(i)) => num_traits::ToPrimitive::to_i64(i).unwrap_or(0),
+                _ => 0,
+            };
+            let params = match e.get("param").map(RVal::inner) {
+                Some(RVal::Array(p)) => p.iter().map(|s| cache::ruby_join(s, ",")).collect(),
+                _ => vec![],
+            };
+            (kind, params)
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1987,13 +2059,14 @@ impl ProfoundLog {
     pub async fn get_chara_ranking_no_set(pool: &SqlitePool, prf_id: i64, rank_limit: i64) -> anyhow::Result<Vec<Option<i64>>> {
         let key = format!("prf_log_chara_ranking_{prf_id}");
         if let Some(v) = cache::get(pool, &key).await? {
-            return Ok(v.as_array().map(|a| a.iter().map(Value::as_i64).collect()).unwrap_or_default());
+            // the cached ProfoundLog objects' `atk_charactor`
+            return Ok(v.as_array().map(|a| a.iter().map(|o| o["atk_charactor"].as_i64()).collect()).unwrap_or_default());
         }
         // Sequel's `limit(n)` raises for n < 1.
         if rank_limit < 1 {
             anyhow::bail!("Limits must be greater than or equal to 1");
         }
-        let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+        let rows = sqlx::query(
             "SELECT atk_charactor, sum(damage) AS sum_damage FROM profound_logs WHERE profound_id = ? AND avatar_id > 0 \
              GROUP BY atk_charactor ORDER BY sum_damage DESC LIMIT ?",
         )
@@ -2001,8 +2074,10 @@ impl ProfoundLog {
         .bind(rank_limit)
         .fetch_all(pool)
         .await?;
-        let ret: Vec<Option<i64>> = rows.into_iter().map(|r| r.0).collect();
-        cache::set(pool, &key, &json!(ret), NOW_DMG_CHECKED_LAST_ID_CACHE_TIME).await?;
+        // the ProfoundLog objects (`@values` {atk_charactor:, sum_damage:}) are cached
+        let objs = crate::db::model_cache::objs(pool, "Unlight::ProfoundLog", "profound_logs", &rows).await?;
+        let ret: Vec<Option<i64>> = objs.iter().map(|o| r_i64(o.ivar_value("atk_charactor"))).collect();
+        cache::set_r(pool, &key, &RVal::Array(objs), NOW_DMG_CHECKED_LAST_ID_CACHE_TIME, None).await?;
         Ok(ret)
     }
 }
@@ -2020,40 +2095,32 @@ pub struct Comment {
     pub a_name: Option<String>,
 }
 
-fn comments_json(l: &[Comment]) -> Value {
-    Value::Array(l.iter().map(|c| json!([c.id, c.a_id, c.comment, c.a_name])).collect())
-}
-
-/// Marshal size of Ruby's comment list: Hashes `{:id, :a_id, :comment, :a_name}`.
-fn comments_ruby_size(l: &[Comment]) -> usize {
-    let v = Value::Array(
+/// `[{id:, a_id:, comment:, a_name:}]` (the database's UTF-8 strings).
+fn comments_r(l: &[Comment]) -> RVal {
+    let st = |v: &Option<String>| v.as_ref().map_or(RVal::Nil, |t| RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), crate::db::rmarshal::Enc::Utf8));
+    RVal::Array(
         l.iter()
             .map(|c| {
-                let mut m = serde_json::Map::new();
-                m.insert("id".into(), json!(c.id));
-                m.insert("a_id".into(), json!(c.a_id));
-                m.insert("comment".into(), json!(c.comment));
-                m.insert("a_name".into(), json!(c.a_name));
-                Value::Object(m)
+                RVal::Hash(vec![
+                    (RVal::sym("id"), RVal::int(c.id)),
+                    (RVal::sym("a_id"), opt_r(c.a_id)),
+                    (RVal::sym("comment"), st(&c.comment)),
+                    (RVal::sym("a_name"), st(&c.a_name)),
+                ])
             })
             .collect(),
-    );
-    crate::db::marshal::json_size(&v)
+    )
 }
 
-fn comments_from(v: &Value) -> Vec<Comment> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|e| Comment {
-                    id: n(e[0].as_i64()),
-                    a_id: e[1].as_i64(),
-                    comment: e[2].as_str().map(String::from),
-                    a_name: e[3].as_str().map(String::from),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+fn comments_from(v: &RVal) -> Vec<Comment> {
+    let RVal::Array(a) = v.inner() else { return vec![] };
+    let st = |x: Option<&RVal>| match x.map(RVal::inner) {
+        Some(RVal::Nil) | None => None,
+        Some(x) => Some(cache::ruby_join(x, ",")),
+    };
+    a.iter()
+        .map(|e| Comment { id: n(r_i64(e.get("id"))), a_id: r_i64(e.get("a_id")), comment: st(e.get("comment")), a_name: st(e.get("a_name")) })
+        .collect()
 }
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
@@ -2077,10 +2144,10 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
     .await?
     .last_insert_rowid();
     let key = format!("prf_comment_{}", prf_id.map_or(String::new(), |p| p.to_string()));
-    if let Some(v) = cache::get(pool, &key).await? {
+    if let Some(v) = cache::get_r(pool, &key).await? {
         let mut list = comments_from(&v);
         list.push(Comment { id, a_id: Some(a_id), comment: Some(comment.to_string()), a_name: a_name.map(String::from) });
-        cache::set_sized(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME, comments_ruby_size(&list)).await?;
+        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME, None).await?;
     }
     Ok(())
 }
@@ -2091,7 +2158,7 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
 pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option<i64>) -> anyhow::Result<(Vec<Comment>, Option<i64>)> {
     let mut last_id = last_id;
     let key = format!("prf_comment_{}", prf_id.map_or(String::new(), |p| p.to_string()));
-    let list = match cache::get(pool, &key).await? {
+    let list = match cache::get_r(pool, &key).await? {
         Some(v) => comments_from(&v),
         None => {
             let st = time::format(time::now() - chrono::Duration::seconds(60 * 5));
@@ -2115,7 +2182,7 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option
         }
     }
     if !list.is_empty() {
-        cache::set_sized(pool, &key, &comments_json(&list), COMMENT_CACHE_TIME, comments_ruby_size(&list)).await?;
+        cache::set_r(pool, &key, &comments_r(&list), COMMENT_CACHE_TIME, None).await?;
     }
     Ok((ret, last_id))
 }

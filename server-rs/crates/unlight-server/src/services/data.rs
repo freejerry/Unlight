@@ -328,7 +328,7 @@ impl Service for DataServer {
                     None => {
                         let a = social::other_avatar_info(&self.pool, id).await?;
                         if let Some(a) = &a {
-                            cache::set(&self.pool, &key, &a.to_json(), 300).await?;
+                            cache::set_r(&self.pool, &key, &a.to_r(), 300, None).await?;
                         }
                         a
                     }
@@ -385,8 +385,8 @@ impl Service for DataServer {
                     let l = match cached {
                         Some(l) => l,
                         None => {
-                            let l = social::channel_list_info(&self.pool, st).await?;
-                            cache::set(&self.pool, &key, &serde_json::json!(l), 120).await?;
+                            let (l, r) = social::channel_list_info(&self.pool, st).await?;
+                            cache::set_r(&self.pool, &key, &r, 120, None).await?;
                             l
                         }
                     };

@@ -901,22 +901,26 @@ async fn get_new_list(pool: &SqlitePool, a_id: i64) -> anyhow::Result<Vec<crate:
     // or ends later does not change it.
     let key = format!("achi_new_list{a_id}");
     // The cached list holds the Achievement objects as they were then.
-    let cached: Option<Vec<serde_json::Map<String, serde_json::Value>>> =
-        crate::db::cache::get(pool, &key).await?.map(serde_json::from_value).transpose()?;
+    use crate::db::model_cache as mc;
+    let cached = crate::db::cache::get_r(pool, &key).await?;
     Ok(match cached {
-        Some(l) => l.into_iter().map(crate::db::model_cache::Row).collect(),
+        Some(l) => mc::rows_of(&l).ok_or_else(|| anyhow::anyhow!("undefined method `each' for the cached list"))?,
         None => {
             let now = time::now();
             let mut l = Vec::new();
+            let mut objs = Vec::new();
             // `Achievement.all`
-            for r in crate::db::model_cache::select_rows(pool, "SELECT * FROM achievements").await? {
+            let raw = sqlx::query("SELECT * FROM achievements").fetch_all(pool).await?;
+            let all = mc::objs(pool, "Unlight::Achievement", "achievements", &raw).await?;
+            for (r, o) in raw.iter().zip(all) {
+                let r = mc::to_row(r)?;
                 let a = Achievement::from_row(&r)?;
                 if a.check_expiration(now) && (a.prerequisite == Some(0) || a.prerequisite == Some(a_id)) {
                     l.push(r);
+                    objs.push(o);
                 }
             }
-            let v: Vec<serde_json::Value> = l.iter().map(|r| serde_json::Value::Object(r.0.clone())).collect();
-            crate::db::cache::set(pool, &key, &serde_json::Value::Array(v), 0).await?;
+            crate::db::cache::set_r(pool, &key, &crate::db::rmarshal::RVal::Array(objs), 0, None).await?;
             l
         }
     })
@@ -1170,20 +1174,17 @@ impl Achievements {
     /// kept as the progress `event_point_cnt_check` reads from it. Only after a
     /// save that wrote: Sequel's update clears `@this`, so Marshal succeeds.
     async fn cache_check_inv(&self, inv: &Inv) -> anyhow::Result<()> {
-        let (ach, progress) = {
+        let (id, ach, progress) = {
             let r = inv.lock().unwrap();
-            (r.ach_id(), r.progress.clone())
+            (r.id, r.ach_id(), r.progress.clone())
         };
         let key = format!("achi_check_inv:{}_{ach}", self.avatar_id);
-        // a Bignum is kept as its digits
-        let v = match &progress {
-            None => serde_json::Value::Null,
-            Some(p) => match num_traits::ToPrimitive::to_i64(p) {
-                Some(i) => serde_json::json!(i),
-                None => serde_json::json!(p.to_string()),
-            },
-        };
-        crate::db::cache::set(&self.pool, &key, &v, 0).await
+        use crate::db::{model_cache as mc, rmarshal::RVal};
+        let row = sqlx::query("SELECT * FROM achievement_inventories WHERE id = ? LIMIT 1").bind(id).fetch_one(&self.pool).await?;
+        let mut o = mc::objs(&self.pool, "Unlight::AchievementInventory", "achievement_inventories", std::slice::from_ref(&row)).await?.pop().unwrap_or(RVal::Nil);
+        // the in-memory Integer, exact past 64 bits
+        mc::set_value(&mut o, "progress", progress.map_or(RVal::Nil, RVal::Int));
+        crate::db::cache::set_r(&self.pool, &key, &mc::loaded_saved(o), 0, None).await
     }
 
     /// `inv.progress = v; inv.save_changes`, then the caller compares the
@@ -2028,20 +2029,22 @@ impl Achievements {
                 // The inventory event_point_check cached (its progress then); on a
                 // miss `avatar.get_achievement` goes to method_missing and raises.
                 let key = format!("achi_check_inv:{}_{}", self.avatar_id, vi(&v[0]));
-                let Some(p) = crate::db::cache::get(&self.pool, &key).await? else {
+                let Some(c) = crate::db::cache::get_r(&self.pool, &key).await? else {
                     anyhow::bail!("undefined method `get_achievement'");
                 };
+                // `check_inv.progress`
+                let p = match c.ivar_value("progress").map(crate::db::rmarshal::RVal::inner) {
+                    Some(crate::db::rmarshal::RVal::Int(n)) => Some(n.clone()),
+                    Some(crate::db::rmarshal::RVal::Nil) => None,
+                    _ => anyhow::bail!("undefined method `progress'"),
+                };
                 // `inv.progress = check_inv.progress` may set nil, and `nil >= n` raises.
-                if p.is_null() {
+                if p.is_none() {
                     let changed = inv.lock().unwrap().progress.take().is_some();
                     if changed {
                         self.save_inv(inv, &["progress"]).await?;
                     }
-                } else {
-                    let p = match p.as_str() {
-                        Some(d) => d.parse::<BigInt>().unwrap_or_default(),
-                        None => BigInt::from(p.as_i64().unwrap_or(0)),
-                    };
+                } else if let Some(p) = p {
                     self.set_progress(inv, p).await?;
                 }
                 inv.lock().unwrap().progress(">=")? >= BigInt::from(s_cond.unwrap_or(vi(&v[1])))

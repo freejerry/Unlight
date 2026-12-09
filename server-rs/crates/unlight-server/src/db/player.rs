@@ -4,6 +4,7 @@
 //! written back column by column (`save_changes`), and every save also
 //! refreshes `updated_at` (the model's `before_save` hook).
 
+use crate::db::rmarshal::RVal;
 use crate::constants::*;
 use crate::time;
 use crate::db::achievement::{ERROR_PARTS_DUPE, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_SLOT_CARD};
@@ -302,14 +303,14 @@ impl Player {
         const ROLE_ADMIN: i64 = 1;
         // `CACHE.get("prf_owner")` (kept without expiry): the cached player is used
         // as is, without looking the name up again.
-        if let Some(id) = crate::db::cache::get(pool, "prf_owner").await?.and_then(|v| v.as_i64()) {
+        if let Some(id) = crate::db::model_cache::cached_id(pool, "prf_owner").await? {
             if let Some(p) = Self::find(pool, id).await? {
                 return Ok(p);
             }
         }
         let sql = format!("SELECT {COLUMNS} FROM players WHERE name = 'prf_owner' LIMIT 1");
         if let Some(p) = sqlx::query_as::<_, Player>(&sql).fetch_optional(pool).await? {
-            crate::db::cache::set(pool, "prf_owner", &serde_json::json!(p.id), 0).await?;
+            crate::db::model_cache::set_obj(pool, "prf_owner", "Unlight::Player", "players", p.id, 0).await?;
             return Ok(p);
         }
         let (st_c, st_u) = crate::time::save_stamps();
@@ -327,9 +328,14 @@ impl Player {
         // Avatar.regist("prf_owner", ret.id, [1], [1], ret.server_type)
         crate::db::regist::regist(pool, "prf_owner", ret.id, "prf_owner", &[1], &[1], ret.server_type).await?;
         // ret.save
-        crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
+        // `Player.create` refreshed the row after the INSERT; the cached object
+        // keeps those values with the in-memory `updated_at` of `ret.save`.
+        let row = sqlx::query("SELECT * FROM players WHERE id = ? LIMIT 1").bind(id).fetch_one(pool).await?;
+        let now = time::now();
+        crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(now)).bind(id).execute(pool).await?.rows_affected(), "update")?;
         let ret = Self::find(pool, id).await?.unwrap_or(ret);
-        crate::db::cache::set(pool, "prf_owner", &serde_json::json!(ret.id), 0).await?;
+        let obj = crate::db::model_cache::saved_obj(pool, "Unlight::Player", "players", &row, &[("updated_at", RVal::Time(crate::rtime::RTime::from_naive(now)))]).await?;
+        crate::db::cache::set_r(pool, "prf_owner", &obj, 0, None).await?;
         Ok(ret)
     }
 

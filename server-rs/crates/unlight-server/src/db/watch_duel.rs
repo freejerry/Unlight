@@ -7,6 +7,7 @@
 //! `watch_duel:<key>` is `{"pl_id":..,"foe_id":..}` and
 //! `watch_duel_command:<key>` is `[{"func":"..","args":[..]}, ..]`.
 
+use crate::db::rmarshal::RVal;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
 
@@ -36,8 +37,8 @@ impl WatchDuel {
     /// `WatchDuel.new(match_uid, false, pl_id, foe_id)`.
     pub async fn new_record(pool: &SqlitePool, key: &str, pl_id: i64, foe_id: i64) -> anyhow::Result<Self> {
         let w = Self { key: key.to_string(), act_command: Vec::new() };
-        cache::set(pool, &format!("watch_duel:{}", w.key), &json!({"pl_id": pl_id, "foe_id": foe_id}), WATCH_DATA_CACHE_TIME)
-            .await?;
+        let data = RVal::Hash(vec![(RVal::sym("pl_id"), RVal::int(pl_id)), (RVal::sym("foe_id"), RVal::int(foe_id))]);
+        cache::set_r(pool, &format!("watch_duel:{}", w.key), &data, WATCH_DATA_CACHE_TIME, None).await?;
         w.all_clear_add_command(pool).await?;
         tracing::info!("GameServer: [WatchDuel.initialize] key:{}", w.key);
         Ok(w)
@@ -71,11 +72,23 @@ impl WatchDuel {
 
     async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
         // Ruby stores the Array of `{:func=>.., :args=>..}` Hashes with Marshal.
-        let v = Value::Array(self.act_command.clone());
         // `DUEL_NAME_PL` / `DUEL_NAME_FOE` (duel_message args) are one String
         // object each, which Marshal writes once and then links.
-        let size = crate::db::marshal::json_size_shared(&v, &[crate::duel_ctrl::DUEL_NAME_PL, crate::duel_ctrl::DUEL_NAME_FOE]);
-        cache::set_sized(pool, &format!("watch_duel_command:{}", self.key), &v, COMMAND_CACHE_TIME, size).await
+        fn conv(v: &Value) -> RVal {
+            match v {
+                Value::String(t) if t == crate::duel_ctrl::DUEL_NAME_PL => RVal::Shared(1, Box::new(cache::json_to_r(v))),
+                Value::String(t) if t == crate::duel_ctrl::DUEL_NAME_FOE => RVal::Shared(2, Box::new(cache::json_to_r(v))),
+                Value::Array(a) => RVal::Array(a.iter().map(conv).collect()),
+                v => cache::json_to_r(v),
+            }
+        }
+        let v = RVal::Array(
+            self.act_command
+                .iter()
+                .map(|c| RVal::Hash(vec![(RVal::sym("func"), conv(&c["func"])), (RVal::sym("args"), conv(&c["args"]))]))
+                .collect(),
+        );
+        cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &v, COMMAND_CACHE_TIME, None).await
     }
 
     /// `set_cache_act_command(args, method)`.

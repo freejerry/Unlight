@@ -880,8 +880,8 @@ async fn update_total_ranking_rows(
 /// `LOT_TIKECT_NUM`.
 const LOT_TICKET_NUM: [i64; 3] = [1, 3, 5];
 /// `LOT_REALITY` (with `OLD_LOT = false`) and `LOT_REALITY_NUM`.
-const LOT_REALITY: [i64; 10] = [1000000, 970000, 920000, 770000, 470000, 0, 0, 0, 0, 0];
-const LOT_REALITY_NUM: i64 = 1000000;
+pub const LOT_REALITY: [i64; 10] = [1000000, 970000, 920000, 770000, 470000, 0, 0, 0, 0, 0];
+pub const LOT_REALITY_NUM: i64 = 1000000;
 
 /// A `rare_card_lots` row.
 #[derive(Debug, Clone, sqlx::FromRow)]

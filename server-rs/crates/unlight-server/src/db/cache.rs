@@ -10,10 +10,16 @@
 //! `UNLIGHT_MEMCACHE=sqlite` keeps them in a table of the game database
 //! (`rs_cache`) instead, for a setup without a memcached server.
 //!
-//! Values are JSON. `set(key, nil)` stores a nil, which reads back as `None`
-//! like a memcached miss.
+//! Values are stored as Dalli 2.0.5 stores them: the Ruby value's
+//! `Marshal.dump` with flag 1 (`FLAG_MARSHALLED`; no compression is
+//! configured), so Ruby and Rust servers can share one memcached. Callers
+//! hand over JSON (Hashes with Symbol keys, UTF-8 Strings, see [`json_to_r`])
+//! or the Ruby value itself ([`set_r`]). `set(key, nil)` stores a nil, which
+//! reads back as `None` like a memcached miss.
 
 use serde_json::Value;
+
+use super::rmarshal::{self, RVal};
 use sqlx::SqlitePool;
 
 fn now() -> f64 {
@@ -21,7 +27,12 @@ fn now() -> f64 {
 }
 
 /// `MEMCACHE_OPTIONS[:namespace]`.
-const NAMESPACE: &str = "unlight";
+/// MEMCACHE_OPTIONS' namespace. `UNLIGHT_MEMCACHE_NAMESPACE` (a test aid)
+/// lets a compare run share the memcached of a Ruby stage that uses another.
+fn namespace() -> &'static str {
+    static N: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    N.get_or_init(|| std::env::var("UNLIGHT_MEMCACHE_NAMESPACE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "unlight".into()))
+}
 
 /// The memcached server, or None for the SQLite table.
 fn server() -> Option<&'static str> {
@@ -69,6 +80,8 @@ mod mc {
 
     pub struct Reply {
         pub status: u16,
+        /// The item's client flags (a get's extras).
+        pub flags: u32,
         pub value: Vec<u8>,
     }
 
@@ -103,7 +116,8 @@ mod mc {
         let mut body = vec![0u8; total];
         tokio::time::timeout(SOCKET_TIMEOUT, s.read_exact(&mut body)).await??;
         let value = body.get(elen + klen..).map(<[u8]>::to_vec).unwrap_or_default();
-        Ok(Reply { status, value })
+        let flags = if elen >= 4 { u32::from_be_bytes([body[0], body[1], body[2], body[3]]) } else { 0 };
+        Ok(Reply { status, flags, value })
     }
 
     impl Server {
@@ -187,7 +201,7 @@ mod mc {
 
 /// The namespaced key as raw bytes (client text is stored `rawstr`-encoded).
 fn ns_key(key: &str) -> Vec<u8> {
-    let mut k = format!("{NAMESPACE}:").into_bytes();
+    let mut k = format!("{}:", namespace()).into_bytes();
     k.extend_from_slice(&crate::db::raw(key));
     k
 }
@@ -225,10 +239,15 @@ pub async fn flush_all(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `CACHE.get(key)`.
+/// `CACHE.get(key)` as JSON (see [`r_to_json`]).
 pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> {
+    Ok(get_r(pool, key).await?.map(|v| r_to_json(&v)).filter(|v| !v.is_null()))
+}
+
+/// `CACHE.get(key)`: the Ruby value (None for a miss or a stored nil).
+pub async fn get_r(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<RVal>> {
     check_key(key)?;
-    if let Some(addr) = server() {
+    let (flags, body) = if let Some(addr) = server() {
         let r = mc::call(addr, 0x00, &[], &ns_key(key), &[]).await?;
         // `generic_response`: 1 is nil, 2 and 5 are false, any other error raises.
         match r.status {
@@ -236,17 +255,157 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
             1 | 2 | 5 => return Ok(None),
             st => anyhow::bail!("Response error {st} (Dalli::DalliError)"),
         }
-        return Ok(serde_json::from_slice(&unpack_body(&r.value)).ok().filter(|v: &Value| !v.is_null()));
+        (r.flags, r.value)
+    } else {
+        let row: Option<(Option<String>, Option<f64>)> =
+            sqlx::query_as("SELECT value, expires_at FROM rs_cache WHERE key = ?").bind(key).fetch_optional(pool).await?;
+        let Some((v, exp)) = row else { return Ok(None) };
+        // memcached's clock counts whole seconds: an entry is gone once
+        // `exptime <= current_time`.
+        if exp.is_some_and(|e| e <= now().floor()) {
+            return Ok(None);
+        }
+        let hex = v.unwrap_or_default();
+        let b = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()).collect();
+        (FLAG_MARSHALLED, b)
+    };
+    deserialize(flags, &body).map(|v| Some(v).filter(|v| *v.inner() != RVal::Nil))
+}
+
+/// Dalli's `deserialize`: inflate (flag 2), then `Marshal.load` (flag 1).
+fn deserialize(flags: u32, body: &[u8]) -> anyhow::Result<RVal> {
+    let body: std::borrow::Cow<[u8]> = if flags & 2 != 0 {
+        use std::io::Read;
+        let mut out = Vec::new();
+        flate2::read::ZlibDecoder::new(body)
+            .read_to_end(&mut out)
+            .map_err(|e| anyhow::anyhow!("Unable to uncompress value: {e} (Dalli::DalliError)"))?;
+        out.into()
+    } else {
+        body.into()
+    };
+    if flags & FLAG_MARSHALLED != 0 {
+        rmarshal::load(&body).map_err(|e| anyhow::anyhow!("Unable to unmarshal value: {e} (Dalli::DalliError)"))
+    } else {
+        // a raw value comes back as the String it is
+        Ok(RVal::Str(body.into_owned(), rmarshal::Enc::Binary))
     }
-    let row: Option<(Option<String>, Option<f64>)> =
-        sqlx::query_as("SELECT value, expires_at FROM rs_cache WHERE key = ?").bind(key).fetch_optional(pool).await?;
-    let Some((v, exp)) = row else { return Ok(None) };
-    // memcached's clock counts whole seconds: an entry is gone once
-    // `exptime <= current_time`.
-    if exp.is_some_and(|e| e <= now().floor()) {
-        return Ok(None);
+}
+
+/// Dalli's `FLAG_MARSHALLED`.
+const FLAG_MARSHALLED: u32 = 1;
+
+/// The Ruby value a JSON value stands for: objects are Hashes with Symbol
+/// keys (in the JSON's key order), strings UTF-8 Strings of their
+/// rawstr-decoded bytes, numbers Integers (or Floats when not whole), each
+/// container and String a new object.
+pub fn json_to_r(v: &Value) -> RVal {
+    match v {
+        Value::Null => RVal::Nil,
+        Value::Bool(b) => RVal::bool(*b),
+        Value::Number(n) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => RVal::int(i),
+            (_, Some(u)) => RVal::Int(u.into()),
+            _ => RVal::Float(n.as_f64().unwrap_or(0.0)),
+        },
+        Value::String(t) => RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), rmarshal::Enc::Utf8),
+        Value::Array(a) => RVal::Array(a.iter().map(json_to_r).collect()),
+        Value::Object(o) => RVal::Hash(o.iter().map(|(k, x)| (RVal::sym(k), json_to_r(x))).collect()),
     }
-    Ok(v.and_then(|s| serde_json::from_str(&s).ok()).filter(|v: &Value| !v.is_null()))
+}
+
+/// A Ruby value as the JSON the callers read: Hashes (and a model's
+/// `@values`) are objects keyed by their keys' text, Strings and Symbols
+/// strings (rawstr-encoded bytes), a Time its UTC text, an Integer past 64
+/// bits a float.
+pub fn r_to_json(v: &RVal) -> Value {
+    match v.inner() {
+        RVal::Nil => Value::Null,
+        RVal::True => Value::Bool(true),
+        RVal::False => Value::Bool(false),
+        RVal::Int(i) => {
+            use num_traits::ToPrimitive;
+            match i.to_i64() {
+                Some(x) => Value::from(x),
+                None => i.to_f64().and_then(serde_json::Number::from_f64).map_or(Value::Null, Value::Number),
+            }
+        }
+        RVal::Float(f) => serde_json::Number::from_f64(*f).map_or(Value::Null, Value::Number),
+        RVal::Str(b, _) => Value::String(unlight_protocol::rawstr::encode(b)),
+        RVal::Sym(s) => Value::String(s.clone()),
+        RVal::Array(a) => Value::Array(a.iter().map(r_to_json).collect()),
+        RVal::Hash(h) => Value::Object(h.iter().map(|(k, x)| (key_text(k), r_to_json(x))).collect()),
+        RVal::Obj(_, ivars) => match ivars.iter().find(|(k, _)| k == "@values") {
+            Some((_, vals)) => r_to_json(vals),
+            None => Value::Object(ivars.iter().map(|(k, x)| (k.trim_start_matches('@').to_string(), r_to_json(x))).collect()),
+        },
+        RVal::Time(t) => Value::String(time_text(t)),
+        RVal::Shared(..) | RVal::UClass(..) => unreachable!(),
+    }
+}
+
+/// Ruby `to_s` of a value inside `Array#join(sep)` (nested Arrays joined
+/// too), as rawstr text.
+pub fn ruby_join(v: &RVal, sep: &str) -> String {
+    match v.inner() {
+        RVal::Array(a) => a.iter().map(|x| ruby_join(x, sep)).collect::<Vec<_>>().join(sep),
+        RVal::Nil => String::new(),
+        RVal::True => "true".into(),
+        RVal::False => "false".into(),
+        RVal::Int(i) => i.to_string(),
+        RVal::Float(f) => crate::rule::num::ruby_float_to_s(*f),
+        RVal::Str(b, _) => unlight_protocol::rawstr::encode(b),
+        RVal::Sym(s) => s.clone(),
+        other => r_to_json(other).to_string(),
+    }
+}
+
+/// `Array#join(sep)` as a Ruby String: the result takes the encoding of the
+/// first element's text, and an ASCII-only result takes that of the first
+/// non-ASCII piece appended (`ary_join_1`, `rb_enc_cr_str_buf_cat`).
+pub fn join_r(items: &[RVal], sep: &[u8]) -> RVal {
+    use rmarshal::Enc;
+    fn piece(v: &RVal) -> (Vec<u8>, Enc) {
+        match v.inner() {
+            RVal::Str(b, e) => (b.clone(), e.clone()),
+            RVal::Array(a) => match join_r(a, b",") {
+                RVal::Str(b, e) => (b, e),
+                _ => unreachable!(),
+            },
+            RVal::Sym(s) => (s.clone().into_bytes(), Enc::Ascii),
+            other => (ruby_join(other, ",").into_bytes(), Enc::Ascii),
+        }
+    }
+    let mut out = Vec::new();
+    let mut enc = Enc::Ascii;
+    for (i, x) in items.iter().enumerate() {
+        if i > 0 {
+            out.extend_from_slice(sep);
+        }
+        let (b, e) = piece(x);
+        if i == 0 {
+            enc = e;
+        } else if out.is_ascii() && !b.is_ascii() {
+            enc = e;
+        }
+        out.extend_from_slice(&b);
+    }
+    RVal::Str(out, enc)
+}
+
+fn key_text(k: &RVal) -> String {
+    match r_to_json(k) {
+        Value::String(s) => s,
+        other => other.to_string(),
+    }
+}
+
+/// A UTC Time as text: Sequel's literal (`%Y-%m-%d %H:%M:%S.%6N`), with
+/// any digits past the microsecond kept.
+pub fn time_text(t: &crate::rtime::RTime) -> String {
+    let v = crate::rtime::gmtimew(&t.secs, &t.frac);
+    let frac = if t.frac.len() > 6 { t.frac.clone() } else { format!("{:0<6}", t.frac) };
+    format!("{}.{frac}", v.ymd_hms(' '))
 }
 
 /// Dalli 2.0's guard_max_value (value_max_bytes, 1 MB): a serialized value
@@ -275,57 +434,35 @@ fn item_size_ok(key: &str, ruby_size: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Marks a value body stored deflated: JSON never starts with a NUL.
-const PACKED: &[u8] = b"\0z";
-
-/// A JSON body memcached would refuse (its item limit is 1 MB with the key)
-/// is stored deflated: Ruby's Marshal form of the same value can be smaller
-/// than Rust's JSON, and the 1 MB check is made on the Ruby size.
-fn pack_body(body: String) -> Vec<u8> {
-    if body.len() < 1000 * 1000 {
-        return body.into_bytes();
-    }
-    use std::io::Write;
-    let mut e = flate2::write::ZlibEncoder::new(PACKED.to_vec(), flate2::Compression::default());
-    e.write_all(body.as_bytes()).expect("deflate");
-    e.finish().expect("deflate")
-}
-
-fn unpack_body(b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    match b.strip_prefix(PACKED) {
-        Some(z) => {
-            use std::io::Read;
-            let mut out = Vec::new();
-            let _ = flate2::read::ZlibDecoder::new(z).read_to_end(&mut out);
-            std::borrow::Cow::Owned(out)
-        }
-        None => std::borrow::Cow::Borrowed(b),
-    }
-}
-
-/// `CACHE.set(key, value, ttl)`; a `ttl` of 0 never expires.
+/// `CACHE.set(key, value, ttl)` of the Ruby value `json_to_r(value)`; a `ttl` of 0 never expires.
 pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
-    let body = value.to_string();
-    set_sized(pool, key, value, ttl, body.len()).await
+    set_r(pool, key, &json_to_r(value), ttl, None).await
 }
 
-/// `CACHE.set` of a value whose Ruby Marshal dump is `ruby_size` bytes (Dalli's
-/// size check reads that size, not the JSON's).
+/// `set` where Ruby's value dumps to `ruby_size` bytes, more than the value
+/// built here (Ruby shares objects the JSON form repeats, or the reverse).
 pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ruby_size: usize) -> anyhow::Result<()> {
+    set_r(pool, key, &json_to_r(value), ttl, Some(ruby_size)).await
+}
+
+/// `CACHE.set(key, value, ttl)` of a Ruby value. Dalli checks the dump's
+/// size (`ruby_size` when the original's dump differs in size).
+pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64, ruby_size: Option<usize>) -> anyhow::Result<()> {
     check_key(key)?;
-    guard_max_value(key, ruby_size)?;
-    if let Err(e) = item_size_ok(key, ruby_size) {
+    let body = rmarshal::dump(value);
+    let size = ruby_size.unwrap_or(body.len());
+    guard_max_value(key, size)?;
+    if let Err(e) = item_size_ok(key, size) {
         // memcached unlinks the key's old item when it refuses a set as too
         // large ("avoid stale data persisting"), so a later get is nil.
         delete(pool, key).await?;
         return Err(e);
     }
-    let body = value.to_string();
     if let Some(addr) = server() {
         let mut extras = Vec::with_capacity(8);
-        extras.extend_from_slice(&0u32.to_be_bytes());
+        extras.extend_from_slice(&FLAG_MARSHALLED.to_be_bytes());
         extras.extend_from_slice(&(ttl as u32).to_be_bytes());
-        let r = mc::call(addr, 0x01, &extras, &ns_key(key), &pack_body(body)).await?;
+        let r = mc::call(addr, 0x01, &extras, &ns_key(key), &body).await?;
         // `generic_response`: 2 and 5 return false (not stored), 1 nil; other errors raise.
         if !matches!(r.status, 0 | 1 | 2 | 5) {
             anyhow::bail!("Response error {} (Dalli::DalliError)", r.status);
@@ -335,9 +472,10 @@ pub async fn set_sized(pool: &SqlitePool, key: &str, value: &Value, ttl: i64, ru
     // memcached stores `current_time + ttl` in whole seconds, so an entry set
     // at r.f seconds expires at r + ttl.
     let exp = if ttl > 0 { Some(now().floor() + ttl as f64) } else { None };
+    let hex: String = body.iter().map(|x| format!("{x:02x}")).collect();
     sqlx::query("INSERT OR REPLACE INTO rs_cache (key, value, expires_at) VALUES (?, ?, ?)")
         .bind(key)
-        .bind(value.to_string())
+        .bind(hex)
         .bind(exp)
         .execute(pool)
         .await?;

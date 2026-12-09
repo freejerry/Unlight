@@ -554,8 +554,14 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
             None => anyhow::bail!("invalid created_at {c:?}"),
         },
     };
-    let ret = [s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.to_string()].join(",");
-    crate::db::cache::set(pool, &key, &serde_json::Value::String(ret.clone()), 0).await?;
+    let ret = [s(a), s(t), s(ti), name.clone().unwrap_or_default(), body.clone().unwrap_or_default(), created.to_string()].join(",");
+    {
+        use crate::db::rmarshal::{Enc, RVal};
+        let n = |v: Option<i64>| v.map_or(RVal::Nil, RVal::int);
+        let st = |v: &Option<String>| v.as_ref().map_or(RVal::Nil, |t| RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), Enc::Utf8));
+        let items = [n(a), n(t), n(ti), st(&name), st(&body), RVal::Str(created.to_string().into_bytes(), Enc::Ascii)];
+        crate::db::cache::set_r(pool, &key, &crate::db::cache::join_r(&items, b","), 0, None).await?;
+    }
     Ok(Some(ret))
 }
 

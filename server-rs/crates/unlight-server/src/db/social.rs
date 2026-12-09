@@ -238,6 +238,20 @@ impl OtherAvatar {
         serde_json::json!([self.id, self.name, self.level, self.parts, self.point])
     }
 
+    /// `get_other_avatar_info_set` as Ruby caches it: the parts list is an
+    /// Integer join (US-ASCII), the name the database's UTF-8 text.
+    pub fn to_r(&self) -> crate::db::rmarshal::RVal {
+        use crate::db::rmarshal::{Enc, RVal};
+        let opt = |v: Option<i64>| v.map_or(RVal::Nil, RVal::int);
+        RVal::Array(vec![
+            RVal::int(self.id),
+            self.name.as_ref().map_or(RVal::Nil, |n| RVal::Str(unlight_protocol::rawstr::decode(n.as_bytes()).into_owned(), Enc::Utf8)),
+            opt(self.level),
+            RVal::Str(self.parts.clone().into_bytes(), Enc::Ascii),
+            opt(self.point),
+        ])
+    }
+
     pub fn from_json(v: &serde_json::Value) -> Option<OtherAvatar> {
         let a = v.as_array()?;
         Some(OtherAvatar {
@@ -277,7 +291,7 @@ pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Optio
 
 /// `Channel::get_channel_list_info(server_type)`: the 19 comma lists of
 /// `sc_channel_list_info`, in the command's field order.
-pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<[String; 19]> {
+pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<([String; 19], crate::db::rmarshal::RVal)> {
     #[derive(FromRow)]
     struct Ch {
         id: i64,
@@ -308,11 +322,12 @@ pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> s
     .bind(server_type)
     .fetch_all(pool)
     .await?;
-    let s = |v: &Option<String>| v.clone().unwrap_or_default();
-    let n = |v: &Option<i64>| v.map_or(String::new(), |v| v.to_string());
-    let col = |f: &dyn Fn(&Ch) -> String| rows.iter().map(f).collect::<Vec<_>>().join(",");
-    Ok([
-        col(&|c| c.id.to_string()),
+    use crate::db::rmarshal::{Enc, RVal};
+    let s = |v: &Option<String>| v.as_ref().map_or(RVal::Nil, |t| RVal::Str(unlight_protocol::rawstr::decode(t.as_bytes()).into_owned(), Enc::Utf8));
+    let n = |v: &Option<i64>| v.map_or(RVal::Nil, RVal::int);
+    let col = |f: &dyn Fn(&Ch) -> RVal| crate::db::cache::join_r(&rows.iter().map(f).collect::<Vec<_>>(), b",");
+    let cols = [
+        col(&|c| RVal::int(c.id)),
         col(&|c| s(&c.name)),
         col(&|c| n(&c.rule)),
         col(&|c| n(&c.max)),
@@ -331,7 +346,9 @@ pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> s
         col(&|c| n(&c.cost_limit_min)),
         col(&|c| n(&c.cost_limit_max)),
         col(&|c| n(&c.watch_mode)),
-    ])
+    ];
+    let text = cols.clone().map(|c| crate::db::cache::ruby_join(&c, ","));
+    Ok((text, RVal::Array(cols.to_vec())))
 }
 
 /// Small TTL cache standing in for the memcached entries the Data server

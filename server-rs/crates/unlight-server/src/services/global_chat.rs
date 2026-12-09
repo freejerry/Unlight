@@ -88,7 +88,9 @@ async fn get_help(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<String>
 
 /// `set_help_cache(key, data)`.
 async fn set_help(pool: &SqlitePool, key: &str, data: &str) -> anyhow::Result<()> {
-    crate::db::cache::set(pool, &help_key(key), &serde_json::Value::String(data.to_string()), HELP_CACHE_TTL).await
+    // the command's String argument: a slice of the received data (ASCII-8BIT)
+    let v = crate::db::rmarshal::RVal::Str(unlight_protocol::rawstr::decode(data.as_bytes()).into_owned(), crate::db::rmarshal::Enc::Binary);
+    crate::db::cache::set_r(pool, &help_key(key), &v, HELP_CACHE_TTL, None).await
 }
 
 impl HelpState {
