@@ -1,0 +1,81 @@
+N52-1 remainder (n526f backlog frz, Lobby), c28dd1d (unlight-server sha256 8744a575e66c320a…), Rust Lobby on 23512.
+
+Tallies on c28dd1d (no tracing):
+  n526f.py 30 trials d=1:  db 30/30, KA reply 27/30, fav reply 21/30
+  n526f.py 30 trials d=1:  db 30/30, KA reply 30/30, fav reply 29/30
+  n526f_t.py 60 trials d=1 per-trial signatures:
+      46  db ok, KA reply, fav reply           (EM in-regime result)
+       8  db ok, KA reply, fav reply LOST
+       5  db ok, KA reply LOST, fav reply LOST
+       1  db NOT applied, KA reply, fav reply LOST
+  Ruby (EM) d=20: 10/10 + 10/10 all fields.  Ruby d=0 (server gets no time between SIGCONT and the second
+  SIGSTOP): db 10/10, KA 0/10, fav 0/10 -- exactly the "KA+fav LOST, db ok" signature.
+
+What the light strace shows (strace --seccomp-bpf -f -ttt -e trace=recvmsg,shutdown,close,accept4; 60 trials,
+classified with n526_regime.py = did the server make any syscall between the client's SIGCONT and second SIGSTOP):
+       44  all ok                       | server ran in the window
+        7  KA+fav LOST, db ok          | server ran in the window (only MSG_PEEKs seen; whether W's turn started
+                                         before the stop is not visible in this trace)
+        8  KA+fav LOST, db ok          | server did NOT run in the window (collapsed: X, W and Y are all read in
+                                         one turn after the second SIGCONT; EM loses both replies there too, since
+                                         Y's pushout closes X in the same turn the replies were queued and
+                                         _CleanupSockets drops unwritten pages -- confirmed by Ruby d=0 above)
+        1  KA ok, fav LOST, db ok      | server did NOT run in the window
+  With recvfrom traced as well (100 + 60 trials) only "all ok" and "KA+fav LOST, db ok" occurred; every trial in
+  which the server read X's keep-alive (5 B) before the second SIGSTOP passed (21/21). The "fav LOST only" and
+  "db NOT applied" signatures were not captured under strace (the tracer shifts the timing).
+Reading: the "KA+fav LOST" trials are the probe's d=1 ms window being too short for the server to start W's turn,
+which EM also turns into a loss; they are not a Rust difference. Remaining unexplained: "fav LOST, KA ok, db ok"
+(EM gives this only if Y's read runs before X's event in turn C, the same ready-list ordering question as N54-3)
+and "db NOT applied" (no EM order skips X's Read while its fd is in the ready list; 1/60, as in r56).
+
+== Failing trial (light trace st_nl.txt, n526f_tl.txt trial 10): KA+fav LOST, db ok, collapsed regime ==
+Connections: X = fd 12 (port 58126), W = fd 13 (40814), Y = fd 14 (40816).  rt = CLOCK_REALTIME µs,
+mono = CLOCK_MONOTONIC µs (offset from the probe's paired stamps).
+Client:
+  client stop1         rt 1796803480849144  mono 16122306395
+  client X_ka_send     rt 1796803480854344  mono 16122311593
+  client W_load_send0  rt 1796803480854416  mono 16122311664
+  client W_load_send1  rt 1796803480854495  mono 16122311743
+  client cont1         rt 1796803480854496  mono 16122311743
+  client stop2         rt 1796803480855539  mono 16122312788
+  client Y_login_send  rt 1796803480856556  mono 16122313805
+  client X_fav_send    rt 1796803480857594  mono 16122314843
+  client cont2         rt 1796803480859638  mono 16122316887
+  X received (rt): [(1796803480891881, 'EOF')]
+Server (first syscalls after the second SIGCONT; no syscall between SIGCONT #1 and SIGSTOP #2):
+1796803480860050 rt / 16122317301 mono Y recvmsg(peek) = 1 kernel_rx 1796803480856582 rt / 16122313833 mono
+1796803480860250 rt / 16122317501 mono X recvmsg(peek) = 1 kernel_rx 1796803480854398 rt / 16122311649 mono
+1796803480860271 rt / 16122317522 mono X recvmsg(peek) = 1 kernel_rx 1796803480854398 rt / 16122311649 mono
+1796803480860338 rt / 16122317589 mono W recvmsg(peek) = 1 kernel_rx 1796803480854467 rt / 16122311718 mono
+1796803480860366 rt / 16122317617 mono W recvmsg(peek) = 1 kernel_rx 1796803480854467 rt / 16122311718 mono
+1796803480860427 rt / 16122317678 mono Y recvmsg(peek) = 1 kernel_rx 1796803480856582 rt / 16122313833 mono
+1796803480891879 rt / 16122349130 mono X shutdown = 0 
+1796803480892067 rt / 16122349318 mono X close = 0 
+  -> W's turn and X's keep-alive read both happen after the second SIGCONT, in the same turn as Y's login
+     (kernel_rx: X 854398 < W 854467 < Y 856582 rt). X's replies are never written; X is shut down 31.8 ms
+     after the resume. No sendto on X in the full trace window (a full-trace run of the same signature, st_n1.txt not copied (40 MB), showed: X read 14 B at
+     ...554848, W read, Y read ...563109, X shutdown ...590603, no X write).
+
+== Contrast: passing trial (same run, trial 9): server ran in the window ==
+Connections: X = fd 12 (58096), W = fd 14 (58098), Y = fd 13 (58110).
+Client:
+  client stop1         rt 1796803477935217  mono 16119392467
+  client X_ka_send     rt 1796803477940380  mono 16119397630
+  client W_load_send0  rt 1796803477940429  mono 16119397677
+  client W_load_send1  rt 1796803477940489  mono 16119397737
+  client cont1         rt 1796803477940489  mono 16119397737
+  client stop2         rt 1796803477941555  mono 16119398803
+  client Y_login_send  rt 1796803477942571  mono 16119399819
+  client X_fav_send    rt 1796803477943585  mono 16119400833
+  client cont2         rt 1796803477945605  mono 16119402852
+  X received (rt): [(1796803477955350, 35), (1796803477955465, 63), (1796803477980274, 'EOF')]
+Server:
+1796803477941147 rt / 16119398397 mono W recvmsg(peek) = 1 kernel_rx 1796803477940468 rt / 16119397718 mono
+1796803477941314 rt / 16119398564 mono X recvmsg(peek) = 1 kernel_rx 1796803477940419 rt / 16119397669 mono
+1796803477941341 rt / 16119398591 mono X recvmsg(peek) = 1 kernel_rx 1796803477940419 rt / 16119397669 mono
+1796803477941385 rt / 16119398635 mono W recvmsg(peek) = 1 kernel_rx 1796803477940468 rt / 16119397718 mono
+1796803477946061 rt / 16119403311 mono Y recvmsg(peek) = 1 kernel_rx 1796803477942580 rt / 16119399830 mono
+1796803477955110 rt / 16119412360 mono Y recvmsg(peek) = 1 kernel_rx 1796803477942580 rt / 16119399830 mono
+1796803477980266 rt / 16119437516 mono X shutdown = 0 
+1796803477980543 rt / 16119437793 mono X close = 0 

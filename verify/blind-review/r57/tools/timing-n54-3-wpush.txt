@@ -1,0 +1,56 @@
+N54-3 Match, one failing trial on c28dd1d (unlight-server sha256 8744a575e66c320a…), Rust Match on 23522.
+Probe: wprobe_t.py 23522 15 10000 30 stop, server under full strace (-f -ttt; ~4x slower, hence d = 30 ms
+instead of 8). Result of the trial: X received '6 9 EOF' (Ruby/EM: '6 9 4 EOF').
+Clocks: "rt" = CLOCK_REALTIME µs (strace -ttt and the probe's time.time_ns); "mono" = CLOCK_MONOTONIC µs,
+mapped with the probe's paired stamps (offset rt - mono = 1796787358542749 µs). "kernel_rx" = the kernel's
+receive stamp of the first unread byte (SO_TIMESTAMPNS in the server's own MSG_PEEK recvmsg).
+Connections: W = fd 12 (client port 40930), X = fd 13 (40936), Y = fd 14 (40938).
+
+Summary (mono µs):
+  15924050544  W send starts (client)            15924051037 W send returns (all 160,021 bytes in the socket)
+  15924050979  W data kernel_rx
+  15924051825  W turn T: first read (16384 B), then processing of that chunk until 15924074699
+  15924074737 .. 15924097212  W turn T: reads 2..10 (last = 12565 B, socket drained)
+  15924081131  Y send starts (client); 15924081187 returns
+  15924081166  Y data kernel_rx   (= Y in the socket 19.3 ms before X's write below)
+  ~15924100256 W turn T over: first write of the next turn (W's own pages, 22 B then 90 B)
+  15924100455  X write #1 completes (90 B = 6 sc_create_room broadcast)
+  15924100584  X write #2 completes (22 B = 9 sc_exit_room broadcast)
+  15924101067  Y read (15 B login) completes  -> pushout of X; the 4 is not sent
+  15924106220  X shutdown, 15924106536 X close
+  Client: X received 6 at rt 1796803282643295, 9 at ..643339, EOF at ..648897.
+EM order for comparison: Y became readable during T (kernel_rx above), before T ended and X's EPOLLOUT was armed
+by _ModifyDescriptors, so Y comes first in T+1's ready list: Y's read pushes X out and queues the 4 before X's
+Write, and X receives '6 9 4 EOF'. Rust wrote X's pages first and read Y 0.5 ms later.
+
+Client probe line:
+TRIAL 0 seq '6 9 EOF' ports {'W': 40930, 'X': 40936, 'Y': 40938} W_send_rt 1796803282593293 1796803282593789 W_send_mono 15924050544 15924051037 Y_send_rt 1796803282623879 1796803282623939 Y_send_mono 15924081131 15924081187 X_rx_rt [(1796803282643295, 6), (1796803282643339, 9), (1796803282648897, 'EOF')] W_first_last_rt [(1796803282644020, 7)] [(1796803283457632, 8)]
+
+Server syscalls on W/X/Y in the window (W's 49 7-byte keep-alive replies in the window omitted):
+1796803282594007 rt / 15924051258 mono W recvfrom(peek) = 1 
+1796803282594176 rt / 15924051427 mono W recvmsg(peek) = 1 kernel_rx 1796803282593728 rt / 15924050979 mono
+1796803282594268 rt / 15924051519 mono W recvmsg(peek) = 1 kernel_rx 1796803282593728 rt / 15924050979 mono
+1796803282594574 rt / 15924051825 mono W recvfrom = 16384 
+1796803282616923 rt / 15924074174 mono W recvmsg(peek) = 1 kernel_rx 1796803282593728 rt / 15924050979 mono
+1796803282617448 rt / 15924074699 mono W recvfrom(peek) = 1 
+1796803282617486 rt / 15924074737 mono W recvfrom = 16384 
+1796803282620034 rt / 15924077285 mono W recvfrom = 16384 
+1796803282622497 rt / 15924079748 mono W recvfrom = 16384 
+1796803282624169 rt / 15924081420 mono Y recvfrom(peek) = 1 
+1796803282624254 rt / 15924081505 mono Y recvmsg(peek) = 1 kernel_rx 1796803282623915 rt / 15924081166 mono
+1796803282625136 rt / 15924082387 mono W recvfrom = 16384 
+1796803282627773 rt / 15924085024 mono W recvfrom = 16384 
+1796803282631161 rt / 15924088412 mono W recvfrom = 16384 
+1796803282633743 rt / 15924090994 mono W recvfrom = 16384 
+1796803282636637 rt / 15924093888 mono W recvfrom = 16384 
+1796803282639961 rt / 15924097212 mono W recvfrom = 12565 
+1796803282643005 rt / 15924100256 mono W sendto = 22 
+1796803282643165 rt / 15924100416 mono W sendto = 90 
+1796803282643204 rt / 15924100455 mono X sendto = 90 
+1796803282643249 rt / 15924100500 mono Y recvmsg(peek) = 1 kernel_rx 1796803282623915 rt / 15924081166 mono
+1796803282643333 rt / 15924100584 mono X sendto = 22 
+1796803282643816 rt / 15924101067 mono Y recvfrom = 15 
+1796803282648095 rt / 15924105346 mono Y sendto = 15 
+1796803282648200 rt / 15924105451 mono Y sendto = 11 
+1796803282648969 rt / 15924106220 mono X shutdown = 0 
+1796803282649285 rt / 15924106536 mono X close = 0 
