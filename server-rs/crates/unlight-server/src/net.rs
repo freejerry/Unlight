@@ -1641,7 +1641,7 @@ async fn run_conn<S: Service>(
                 if ctx.close_turn == Some(turn_seq()) {
                     for _ in 0..10 {
                         let polled = {
-                            let mut fut = std::pin::pin!(rd.read(&mut buf));
+                            let mut fut = std::pin::pin!(tokio::task::unconstrained(rd.read(&mut buf)));
                             std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
                         };
                         let n = match polled {
@@ -1663,7 +1663,7 @@ async fn run_conn<S: Service>(
                 break;
             }
             let polled = {
-                let mut fut = std::pin::pin!(rd.peek(&mut pk));
+                let mut fut = std::pin::pin!(tokio::task::unconstrained(rd.peek(&mut pk)));
                 std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
             };
             let polled = match polled {
@@ -1726,8 +1726,11 @@ async fn run_conn<S: Service>(
                 // `ConnectionDescriptor::Read` reads the socket up to 10 times in
                 // one turn and dispatches each chunk, also after a handler called
                 // close_connection (what is sent then is dropped).
+                // (Each read is polled outside tokio's task budget: the chunk's
+                // handlers can spend it, and a read refused for that would end
+                // the turn's `Read()` early while data is waiting (N54-3).)
                 let first = {
-                    let mut fut = std::pin::pin!(rd.read(&mut buf));
+                    let mut fut = std::pin::pin!(tokio::task::unconstrained(rd.read(&mut buf)));
                     std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
                 };
                 let mut n = match first {
@@ -1764,7 +1767,7 @@ async fn run_conn<S: Service>(
                         break;
                     }
                     let polled = {
-                        let mut fut = std::pin::pin!(rd.read(&mut buf));
+                        let mut fut = std::pin::pin!(tokio::task::unconstrained(rd.read(&mut buf)));
                         std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
                     };
                     match polled {
@@ -1932,7 +1935,7 @@ async fn run_conn<S: Service>(
             ctx.flush();
             for _ in 0..10 {
                 let polled = {
-                    let mut fut = std::pin::pin!(rd.read(&mut buf));
+                    let mut fut = std::pin::pin!(tokio::task::unconstrained(rd.read(&mut buf)));
                     std::future::poll_fn(|cx| std::task::Poll::Ready(fut.as_mut().poll(cx))).await
                 };
                 let n = match polled {
