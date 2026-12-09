@@ -651,9 +651,10 @@ async fn table_exists(conn: &mut sqlx::SqliteConnection, table: &str) -> bool {
 /// `script/import_csv_data.rb [-n|-r]`, run from the server directory (it reads `./data/csv`
 /// and hands `./tmp.csv` to the `sqlite3` command for `./data/game_dev2.db`, as the original does).
 ///
-/// With the SQLite store the original resets the first table it reaches, has the `sqlite3`
-/// command fill `import_temp` and stops at `suffix.blank?`, which no library it loads
-/// defines: the model's table stays empty and `import_temp` and `./tmp.csv` stay behind.
+/// With the SQLite store each table is reset, filled by the `sqlite3` command through
+/// `import_temp`, and copied into the model's table with fresh `created_at`/`updated_at`.
+/// `suffix.blank?` is taken as the production environment has it (Sequel's blank
+/// extension), as `CharaCard#base_charactor_id` needs it too.
 pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
     if backtick("pwd")?.trim_end_matches('\n') == "/home/unlight/svn/trunk/app/server" {
         println!("このスクリプトはここで使用してはいけません");
@@ -785,8 +786,30 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
             // Sequel does not know the `temporary:` option (its name is `temp:`): an ordinary table.
             sqlx::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut *conn).await?;
             backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
-            // unless suffix.blank?
-            anyhow::bail!("undefined method `blank?' for \"\":String (NoMethodError)");
+            // `suffix` is "" (only "sb" is accepted), which is `blank?` in the
+            // production environment (Sequel's blank extension): no column swap.
+            let table = model["table"].as_str().unwrap();
+            let lang = regex::Regex::new(r"_tcn$|_en$|_scn$|_kr$|_fr$|_ina$|_thai$").unwrap();
+            let model_cols: Vec<&String> = label.iter().filter(|c| !lang.is_match(c) && c.as_str() != "created_at").collect();
+            let mut insert_cols: Vec<&str> = model_cols.iter().map(|c| c.as_str()).collect();
+            insert_cols.extend(["created_at", "updated_at"]);
+            let dates: Vec<&str> = insert_cols.iter().copied().filter(|c| c.ends_with("_at") && *c != "created_at" && *c != "updated_at").collect();
+            let stamp = format!("'{}'", time::now().format("%Y-%m-%d %H:%M:%S UTC"));
+            let q = |c: &str| format!("`{}`", c.replace('`', "``"));
+            // `Model.insert(insert_colmuns, DB[:import_temp].select{select_colmuns})`
+            let mut select: Vec<String> = model_cols.iter().map(|c| q(c)).collect();
+            select.extend([stamp.clone(), stamp]);
+            let sql = format!(
+                "INSERT INTO {} ({}) SELECT {} FROM `import_temp`",
+                q(table),
+                insert_cols.iter().map(|c| q(c)).collect::<Vec<_>>().join(", "),
+                select.join(", ")
+            );
+            sqlx::query(&sql).execute(&mut *conn).await?;
+            // 空白のdateは空文字で入るのでnullにする
+            for col in dates {
+                sqlx::query(&format!("UPDATE {} SET {} = NULL WHERE ({} = '')", q(table), q(col), q(col))).execute(&mut *conn).await?;
+            }
         }
     }
     if table_exists(&mut conn, "import_temp").await {

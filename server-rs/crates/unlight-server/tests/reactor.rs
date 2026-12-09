@@ -26,6 +26,8 @@ struct Toy {
     unbound: AtomicUsize,
     /// Connections that sent command 7, in the order it ran.
     order: Mutex<Vec<u64>>,
+    /// Connections that sent command 9: they close and linger after their unbind.
+    lingering: Mutex<Vec<u64>>,
 }
 
 impl Service for Toy {
@@ -83,6 +85,11 @@ impl Service for Toy {
             7 => self.order.lock().unwrap().push(ctx.id),
             // Who am I.
             8 => ctx.send(vec![0, 8, ctx.id as u8]),
+            // Close, and keep running after the unbind (a duel playing on).
+            9 => {
+                self.lingering.lock().unwrap().push(ctx.id);
+                ctx.close();
+            }
             // How many connections were unbound.
             6 => ctx.send(vec![0, 6, self.unbound.load(Ordering::SeqCst) as u8]),
             // What the other connections' part left.
@@ -99,6 +106,10 @@ impl Service for Toy {
     }
 
     async fn logout(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
+
+    fn lingers(&self, _conn: &(), ctx: &ConnCtx<()>) -> bool {
+        self.lingering.lock().unwrap().contains(&ctx.id)
+    }
 
     async fn unbind(&self, _conn: &mut (), ctx: &mut ConnCtx<()>) {
         self.unbound.fetch_add(1, Ordering::SeqCst);
@@ -306,6 +317,18 @@ fn reads_found_after_a_freeze_run_in_arrival_order() {
             rt.block_on(frozen(workers));
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+/// `_CleanupSockets` closes the descriptor at the unbind: what lingers after it
+/// (a Quest duel playing on) does not keep the TCP connection open.
+async fn a_lingering_connection_object_has_closed_its_socket() {
+    let (_toy, addr) = start().await;
+    let mut a = TcpStream::connect(&addr).await.unwrap();
+    a.write_all(&frame(9)).await.unwrap();
+    let mut b = [0u8; 16];
+    let n = tokio::time::timeout(Duration::from_secs(2), a.read(&mut b)).await.expect("socket left open while lingering");
+    assert!(matches!(n, Ok(0) | Err(_)));
 }
 
 async fn frozen(workers: usize) {

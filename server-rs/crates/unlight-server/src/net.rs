@@ -1691,6 +1691,12 @@ async fn run_conn<S: Service>(
     }
     drop(in_turn);
     drop(live);
+    // `_CleanupSockets` closes the descriptor with the unbind: a connection
+    // object that lingers (a duel playing on) does so without its socket.
+    ctx.out = mpsc::unbounded_channel().0;
+    gone.notify_one();
+    let _ = writer.await;
+    drop(rd);
     // The reactor stops (EM.stop) or crashes: nothing lingers past it.
     while !stopped && service.lingers(&conn, &ctx) && !crashed() {
         tokio::select! {
@@ -1703,7 +1709,5 @@ async fn run_conn<S: Service>(
         }
     }
     drop(ctx);
-    gone.notify_one();
-    let _ = writer.await;
     Ok(())
 }
