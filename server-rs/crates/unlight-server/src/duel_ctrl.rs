@@ -308,7 +308,11 @@ fn rec(w: &mut World, func: &'static str, args: Vec<J>) {
 
 /// `DUEL_NAME_WATCH.gsub("__NAME__", duel.avatar_names[k])`.
 fn watch_name(w: &World, k: usize) -> J {
-    js(DUEL_NAME_WATCH.replace("__NAME__", &w.duel.avatar_names[k]))
+    // The replacement's backslash sequences are read; `\k<..>` raises IndexError.
+    match crate::rule::num::ruby_gsub_str(DUEL_NAME_WATCH, "__NAME__", &w.duel.avatar_names[k]) {
+        Ok(t) => js(t),
+        Err(e) => panic!("{e}"),
+    }
 }
 
 /// `[f_on[0], f_on[1], foe_point_check]`.

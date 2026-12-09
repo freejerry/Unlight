@@ -347,6 +347,82 @@ pub fn float_to_i(f: f64) -> i64 {
     v as i64
 }
 
+/// `str.gsub(pat, repl)` with a String pattern: every occurrence of `pat`
+/// is replaced by `repl` read the way `rb_reg_regsub` reads it
+/// (`\0` `\&` the match, `` \` `` the prematch, `\'` the postmatch, `\\` one
+/// backslash, `\1`..`\9` an absent group, `\k<name>` an unknown name).
+/// `Err` holds the exception Ruby raises.
+pub fn ruby_gsub_str(s: &str, pat: &str, repl: &str) -> Result<String, String> {
+    if pat.is_empty() {
+        return Ok(s.to_string());
+    }
+    let mut out = String::new();
+    let mut last = 0;
+    for (beg, m) in s.match_indices(pat) {
+        out.push_str(&s[last..beg]);
+        let end = beg + m.len();
+        let r = repl.as_bytes();
+        let mut i = 0;
+        let mut lit = 0;
+        while i < r.len() {
+            if r[i] != b'\\' || i + 1 >= r.len() {
+                i += 1;
+                continue;
+            }
+            let c = r[i + 1];
+            let piece: Option<&str> = match c {
+                b'0' | b'&' => Some(m),
+                b'`' => Some(&s[..beg]),
+                b'\'' => Some(&s[end..]),
+                b'\\' => Some("\\"),
+                b'1'..=b'9' => Some(""),
+                b'k' if r.get(i + 2) == Some(&b'<') => {
+                    let name_start = i + 3;
+                    match r[name_start..].iter().position(|&b| b == b'>') {
+                        Some(p) => {
+                            let name = String::from_utf8_lossy(&r[name_start..name_start + p]);
+                            return Err(format!("undefined group name reference: {name}"));
+                        }
+                        None => return Err("invalid group name reference format".into()),
+                    }
+                }
+                _ => None,
+            };
+            match piece {
+                Some(p) => {
+                    out.push_str(&repl[lit..i]);
+                    out.push_str(p);
+                    i += 2;
+                    lit = i;
+                }
+                // Kept as written, backslash included.
+                None => i += 2,
+            }
+        }
+        out.push_str(&repl[lit..]);
+        last = end;
+    }
+    out.push_str(&s[last..]);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod gsub_tests {
+    use super::ruby_gsub_str as g;
+
+    #[test]
+    fn gsub_replacement_escapes() {
+        assert_eq!(g("__NAME__さん", "__NAME__", "a\\0").unwrap(), "a__NAME__さん");
+        assert_eq!(g("__NAME__さん", "__NAME__", "a\\&b").unwrap(), "a__NAME__bさん");
+        assert_eq!(g("x__NAME__y", "__NAME__", "[\\`|\\']").unwrap(), "x[x|y]y");
+        assert_eq!(g("__NAME__", "__NAME__", "a\\\\b\\1c\\qd\\").unwrap(), "a\\bc\\qd\\");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k").unwrap(), "\\k");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k<>").unwrap_err(), "undefined group name reference: ");
+        assert_eq!(g("__NAME__", "__NAME__", "\\k<ab").unwrap_err(), "invalid group name reference format");
+        assert_eq!(g("ab", "__NAME__", "\\k<>").unwrap(), "ab");
+    }
+}
+
 /// Ruby `Float#to_s`: the shortest digits, fixed notation while the decimal
 /// exponent is in -3..=15 (`0.0001` .. `999999999999999.9`), else
 /// `d.ddde±XX`; `Infinity`, `-Infinity`, `NaN`.
