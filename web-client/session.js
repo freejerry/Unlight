@@ -3143,6 +3143,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // SC112/SC111 that a knockout inside the move phase (poison) raises before SC48; they open the first exchange.
   let settlingTransforms = [];
   const readyFeats = new Set();
+  // Each change of the ready set in arrival order. A battle view replays it one queued command at a time, as Flash's
+  // FeatInfo handlers change one skill name per command; `command` marks the ones that are their own SC reply.
+  const featReadyLog = [];
+  let featReadySequence = 0;
+  function logReady(kind, featId, command = false) {
+    featReadyLog.push(Object.freeze({ sequence: ++featReadySequence, kind, featId, command }));
+    if (featReadyLog.length > 256) featReadyLog.splice(0, featReadyLog.length - 256);
+  }
   const usedFeats = [];
   const unrevealedFeats = [];
   let featSequence = 0;
@@ -4112,16 +4120,23 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (kind === 'sealed') {
       if (!player || !readyFeats.size) return false;
       readyFeats.clear();
+      logReady('clear', null, true);
       return true;
     }
     if (kind === 'on') {
       if (readyFeats.has(featId)) return false;
       if (readyFeats.size >= QUEST_FEAT_HISTORY_LIMIT) throw new SessionError('protocol');
       readyFeats.add(featId);
+      logReady('on', featId, true);
       return true;
     }
-    if (kind === 'off') return readyFeats.delete(featId);
+    if (kind === 'off') {
+      const changed = readyFeats.delete(featId);
+      if (changed) logReady('off', featId, true);
+      return changed;
+    }
     const readyChanged = player && readyFeats.delete(featId);
+    if (readyChanged) logReady('off', featId, true);
     // The player's use follows its feat bonus; a CPU use (no bonus) follows the stock reply directly.
     if (QUEST_SPREAD_OF_TROY_FEATS.has(featId)
         && (player ? precedingMoveDeck === 'bonus' && readyChanged : precedingMoveDeck === 'stock')) {
@@ -6040,6 +6055,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         ...(opponentQuit ? { opponentQuit } : {}),
         feats: Object.freeze({
           readyIds: Object.freeze(phase === 'uncertain' || exchange?.phase === 'uncertain' ? [] : [...readyFeats]),
+          readyLog: Object.freeze(featReadyLog.slice()),
           used: Object.freeze(usedFeats.slice()),
         }),
         ready: ready && Object.freeze({ turn: ready.turn, action: freezeRefill(ready.action), event: freezeRefill(ready.event) }),

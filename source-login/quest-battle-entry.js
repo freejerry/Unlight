@@ -2199,7 +2199,7 @@ function renderPassiveBadges(battle, art, definitions, signal) {
   return { update, setShown };
 }
 
-function renderSkills(battle, skills, player, foe, { signal, definitions } = {}) {
+function renderSkills(battle, skills, player, foe, { signal, definitions, pacer } = {}) {
   if (!skills?.base) return;
   const strip = layer(battle, 'quest-battle-skills', 5, 'quest-battle-skills');
   const detailLayer = layer(battle, 'quest-battle-skill-detail-layer', 31);
@@ -2356,11 +2356,47 @@ function renderSkills(battle, skills, player, foe, { signal, definitions } = {})
     }
   }
   paint();
+  // FeatInfo.featOnHandler / featOffHandler / allFeatOffHandler change the names straight from their own queued
+  // command, so names that change together still light or go out one command slot apart.
+  let target;
+  let logSeen = null;
+  const pendingLog = [];
+  let drainTimer = null;
+  const drain = () => {
+    while (pendingLog.length) {
+      const delay = pendingLog[0].command ? pacer?.delay() ?? 0 : 0;
+      if (delay > 0) {
+        drainTimer ??= setTimeout(() => { drainTimer = null; if (!signal?.aborted) drain(); }, delay);
+        return;
+      }
+      const { kind, featId, command } = pendingLog.shift();
+      if (kind === 'on') ready.add(featId);
+      else if (kind === 'off') ready.delete(featId);
+      else ready.clear();
+      if (command) pacer?.mark();
+      paint();
+    }
+    ready = new Set(target?.readyIds);
+    paint();
+  };
   return { strip, detailLayer, update(feats, parties, presentedReplacements = parties) {
-    ready = new Set(feats?.readyIds);
+    target = feats;
     roster = parties;
     replacementRoster = presentedReplacements;
-    paint();
+    const log = feats?.readyLog ?? [];
+    if (logSeen === null) {
+      logSeen = log.at(-1)?.sequence ?? 0;
+      ready = new Set(feats?.readyIds);
+      paint();
+      return;
+    }
+    for (const entry of log) {
+      if (entry.sequence <= logSeen) continue;
+      logSeen = entry.sequence;
+      pendingLog.push(entry);
+    }
+    if (drainTimer) { paint(); return; }
+    drain();
   } };
 }
 
@@ -2723,11 +2759,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   let battlefield = initialStage;
   const main = layer(battle, 'quest-battle-hud', 14, 'quest-battle-hud');
   const player = encounter.playerCardIds[0];
+  const commandPacer = createCommandPacer();
   const skills = renderSkills(battle, hud.skills, definitions.get(player), definitions.get(encounter.opponentCardIds[0]),
-    { signal, definitions });
+    { signal, definitions, pacer: commandPacer });
   const skillPresentation = createSkillPresentation(skills);
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
-  const commandPacer = createCommandPacer();
   const gameLog = renderGameLog(battle, hud.chat, commandPacer);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
