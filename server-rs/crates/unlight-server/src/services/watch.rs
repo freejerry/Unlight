@@ -189,14 +189,23 @@ fn interp(v: &J) -> String {
 /// `[v].pack('N')` / `pack('c')`.
 fn pack_int(v: &J) -> anyhow::Result<i64> {
     match v {
-        J::Number(n) => match n.as_i64() {
-            Some(i) => Ok(i),
-            None => {
+        // The packers keep the low bits, so an Integer past 64 bits gives its low 64 bits
+        // (two's complement), as Ruby's bignum `pack` does.
+        J::Number(n) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => Ok(i),
+            (None, Some(u)) => Ok(u as i64),
+            (None, None) => {
                 let f = n.as_f64().unwrap_or(0.0);
                 if !f.is_finite() {
                     bail!("FloatDomainError: {}", crate::rule::num::ruby_float_to_s(f));
                 }
-                Ok(crate::rule::num::float_to_i(f))
+                match <num_bigint::BigInt as num_traits::FromPrimitive>::from_f64(f.trunc()) {
+                    Some(b) => {
+                        let low = b & num_bigint::BigInt::from(u64::MAX);
+                        Ok(<u64 as TryFrom<num_bigint::BigInt>>::try_from(low).unwrap_or(0) as i64)
+                    }
+                    None => Ok(crate::rule::num::float_to_i(f)),
+                }
             }
         },
         other => bail!("no implicit conversion of {} into Integer", class_of(other)),
@@ -1885,5 +1894,24 @@ impl Service for WatchServer {
             }
         }
         tracing::info!("WatchServer: Connection unbind >> {}", ctx.ip);
+    }
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use serde_json::json;
+
+    /// Ruby 2.7 `[v].pack('N')` / `pack('c')` of values past 64 bits.
+    #[test]
+    fn pack_int_keeps_the_low_bits() {
+        for (v, n, c) in [
+            (json!(9223372036854775813u64), 0x00000005u32, 0x05u8),
+            (json!(18446744073709551615u64), 0xffffffff, 0xff),
+            (json!(1.5e20), 0x14980000, 0x00),
+            (json!(-1.5e20), 0xeb680000, 0x00),
+        ] {
+            let i = super::pack_int(&v).unwrap();
+            assert_eq!((i as u32, i as i8 as u8), (n, c), "{v}");
+        }
     }
 }

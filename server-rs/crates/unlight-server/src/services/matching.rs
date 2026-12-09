@@ -1613,12 +1613,12 @@ impl MatchServer {
     async fn do_login(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else { return Ok(()) };
         let mut st = self.st.lock().await;
-        self.server_channel(&mut st).await?;
-        let Some(ch) = st.channel.clone() else { anyhow::bail!("undefined method `rule' for nil:NilClass") };
-        // `regist_connection`: `@@online_list[@player.id] = self`; an id this
-        // socket logged in with before stays, and its state is kept.
+        // `regist_connection` (before `do_login`): `@@online_list[@player.id] = self`; an id this
+        // socket logged in with before stays, and its state is kept. It stays when `do_login` raises.
         Self::ensure_key(&mut st, conn, ctx);
         st.conns.insert(player.id, ctx.id);
+        self.server_channel(&mut st).await?;
+        let Some(ch) = st.channel.clone() else { anyhow::bail!("undefined method `rule' for nil:NilClass") };
         if ch.rule == Some(CRULE_EVENT) && player.role != Some(ROLE_ADMIN) {
             drop(st);
             Box::pin(self.leave(conn, ctx)).await?;
@@ -2062,7 +2062,9 @@ impl MatchServer {
             self.deliver(&st, out, Some((k, ctx)));
             // An id this socket logged in with earlier still reaches it (Ruby's
             // stale `@@online_list` entry); otherwise nothing refers to it any more.
-            if !st.conns.iter().any(|(key, id)| *key > 0 && *id == ctx.id) {
+            // When do_logout raised, the connection object keeps `@player`, `@match` and
+            // `@opponent_player` for whoever still holds it (an opponent, a room, its next command).
+            if r.is_ok() && !st.conns.iter().any(|(key, id)| *key > 0 && *id == ctx.id) {
                 st.socks.remove(&ctx.id);
                 st.conns.remove(&k);
                 conn.sock = None;
