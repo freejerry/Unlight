@@ -87,26 +87,8 @@ pub async fn copy_db(src: &DbPool, dst: &DbPool) -> anyhow::Result<()> {
     let mut conn = dst.acquire().await?;
     for (table, ddl) in &tables {
         sql::query(ddl).execute(&mut conn).await?;
-        let cols = super::columns(src, table).await?;
-        let names: Vec<String> = cols.iter().map(|(n, _)| format!("`{n}`")).collect();
-        let order = if cols.iter().any(|(n, _)| n == "id") { " ORDER BY id" } else { "" };
-        let rows = sql::query(&format!("SELECT * FROM `{table}`{order}")).fetch_all(src).await?;
-        let id_at = cols.iter().position(|(n, _)| n == "id");
-        // MySQL and PostgreSQL take up to 65535 parameters in one statement.
-        let per = (60000 / cols.len().max(1)).clamp(1, 500);
-        for chunk in rows.chunks(per) {
-            let one = format!("({})", vec!["?"; cols.len()].join(", "));
-            let sqltext = format!("INSERT INTO `{table}` ({}) VALUES {}", names.join(", "), vec![one; chunk.len()].join(", "));
-            let mut q = sql::query(&sqltext);
-            for r in chunk {
-                let id = id_at.map(|i| format!("{:?}", r.values()[i])).unwrap_or_default();
-                for (i, (c, decl)) in cols.iter().enumerate() {
-                    q = q.bind(to_arg(convert(decl, r.values()[i].clone(), table, c, &id)?));
-                }
-            }
-            q.execute(&mut conn).await?;
-        }
-        println!("{table}: {} rows", rows.len());
+        let n = copy_rows(src, &mut conn, table).await?;
+        println!("{table}: {n} rows");
     }
     for (idx,) in &indexes {
         sql::query(idx).execute(&mut conn).await?;
@@ -118,26 +100,56 @@ pub async fn copy_db(src: &DbPool, dst: &DbPool) -> anyhow::Result<()> {
             continue;
         }
         let seq = seqs.iter().find(|(n, _)| n == table).map(|s| s.1).unwrap_or(0);
-        match dst.backend() {
-            Backend::Postgres => {
-                let q = if seq > 0 {
-                    format!("SELECT setval(pg_get_serial_sequence('\"{table}\"', 'id'), {seq}, true)")
-                } else {
-                    format!("SELECT setval(pg_get_serial_sequence('\"{table}\"', 'id'), 1, false)")
-                };
-                sqlx_raw(&mut conn, &q).await?;
+        set_next_id(&mut conn, dst.backend(), table, seq).await?;
+    }
+    dst.schema_changed();
+    Ok(())
+}
+
+/// Copy every row of `table` from the SQLite database `src` into the same (empty) table of `conn`.
+pub async fn copy_rows(src: &DbPool, conn: &mut sql::Conn, table: &str) -> anyhow::Result<usize> {
+    let cols = super::columns(src, table).await?;
+    let names: Vec<String> = cols.iter().map(|(n, _)| format!("`{n}`")).collect();
+    let order = if cols.iter().any(|(n, _)| n == "id") { " ORDER BY id" } else { "" };
+    let rows = sql::query(&format!("SELECT * FROM `{table}`{order}")).fetch_all(src).await?;
+    let id_at = cols.iter().position(|(n, _)| n == "id");
+    // MySQL and PostgreSQL take up to 65535 parameters in one statement.
+    let per = (60000 / cols.len().max(1)).clamp(1, 500);
+    for chunk in rows.chunks(per) {
+        let one = format!("({})", vec!["?"; cols.len()].join(", "));
+        let sqltext = format!("INSERT INTO `{table}` ({}) VALUES {}", names.join(", "), vec![one; chunk.len()].join(", "));
+        let mut q = sql::query(&sqltext);
+        for r in chunk {
+            let id = id_at.map(|i| format!("{:?}", r.values()[i])).unwrap_or_default();
+            for (i, (c, decl)) in cols.iter().enumerate() {
+                q = q.bind(to_arg(convert(decl, r.values()[i].clone(), table, c, &id)?));
             }
-            Backend::MySql => {
-                sqlx_raw(&mut conn, &format!("ALTER TABLE `{table}` AUTO_INCREMENT = {}", seq + 1)).await?;
-            }
-            Backend::Sqlite => {
-                if seq > 0 {
-                    sql::query("INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES (?, ?)").bind(table.as_str()).bind(seq).execute(&mut conn).await?;
-                }
+        }
+        q.execute(&mut *conn).await?;
+    }
+    Ok(rows.len())
+}
+
+/// Make the next generated id of `table` one past `seq` (SQLite's `sqlite_sequence` value).
+pub async fn set_next_id(conn: &mut sql::Conn, backend: Backend, table: &str, seq: i64) -> anyhow::Result<()> {
+    match backend {
+        Backend::Postgres => {
+            let q = if seq > 0 {
+                format!("SELECT setval(pg_get_serial_sequence('\"{table}\"', 'id'), {seq}, true)")
+            } else {
+                format!("SELECT setval(pg_get_serial_sequence('\"{table}\"', 'id'), 1, false)")
+            };
+            sqlx_raw(conn, &q).await?;
+        }
+        Backend::MySql => {
+            sqlx_raw(conn, &format!("ALTER TABLE `{table}` AUTO_INCREMENT = {}", seq + 1)).await?;
+        }
+        Backend::Sqlite => {
+            if seq > 0 {
+                sql::query("INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES (?, ?)").bind(table).bind(seq).execute(&mut *conn).await?;
             }
         }
     }
-    dst.schema_changed();
     Ok(())
 }
 

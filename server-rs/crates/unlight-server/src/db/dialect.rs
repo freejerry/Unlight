@@ -26,6 +26,8 @@ pub struct Translated {
     pub ddl: bool,
     /// `INSERT INTO table`: the table.
     pub insert_into: Option<String>,
+    /// The INSERT names the `id` column (PostgreSQL then moves the id sequence past it).
+    pub explicit_id: bool,
     /// Statements to run after this one (PostgreSQL column comments).
     pub after: Vec<String>,
 }
@@ -162,7 +164,7 @@ static CACHE: std::sync::LazyLock<Mutex<HashMap<(Backend, String), Translated>>>
 
 pub fn translate(b: Backend, sql: &str) -> Translated {
     if b == Backend::Sqlite {
-        return Translated { sql: sql.to_string(), ddl: false, insert_into: None, after: vec![] };
+        return Translated { sql: sql.to_string(), ddl: false, insert_into: None, explicit_id: false, after: vec![] };
     }
     let key = (b, sql.to_string());
     if let Some(t) = CACHE.lock().unwrap().get(&key) {
@@ -215,10 +217,11 @@ fn translate_uncached(b: Backend, sql: &str) -> Translated {
             return ddl_alter(b, &toks);
         }
         if b == Backend::MySql && toks.iter().any(|t| is_kw(t, "INDEX")) && first.as_ref().is_some_and(|f| is_kw(f, "CREATE")) {
-            return Translated { sql: mysql_index(&toks), ddl: true, insert_into: None, after: vec![] };
+            return Translated { sql: mysql_index(&toks), ddl: true, insert_into: None, explicit_id: false, after: vec![] };
         }
     }
     let mut insert_into = None;
+    let mut explicit_id = false;
     if first.as_ref().is_some_and(|f| is_kw(f, "INSERT")) {
         let mut i = next_nw(&toks, 0).unwrap() + 1;
         while let Some(j) = next_nw(&toks, i) {
@@ -228,6 +231,12 @@ fn translate_uncached(b: Backend, sql: &str) -> Translated {
                         Tok::Word(w) | Tok::Ident(w) => Some(w.clone()),
                         _ => None,
                     };
+                    if let Some(l) = next_nw(&toks, k + 1).filter(|&l| is_p(&toks[l], "(")) {
+                        explicit_id = toks[l + 1..]
+                            .iter()
+                            .take_while(|t| !is_p(t, ")"))
+                            .any(|t| matches!(t, Tok::Word(w) | Tok::Ident(w) if w.eq_ignore_ascii_case("id")));
+                    }
                 }
                 break;
             }
@@ -236,7 +245,7 @@ fn translate_uncached(b: Backend, sql: &str) -> Translated {
     }
     let toks = if first.as_ref().is_some_and(|f| is_kw(f, "SELECT")) { complete_order(toks) } else { toks };
     let out = rewrite(b, &toks);
-    Translated { sql: out, ddl, insert_into, after: vec![] }
+    Translated { sql: out, ddl, insert_into, explicit_id, after: vec![] }
 }
 
 /// The main expression rewrite (not DDL).
@@ -442,7 +451,7 @@ fn rewrite(b: Backend, toks: &[Tok]) -> String {
                     }
                     i = k + 1;
                     continue;
-                } else if up == "ROWID" || up == "_ROWID_" || up == "OID" {
+                } else if up == "ROWID" || up == "_ROWID_" {
                     out.push_str("id");
                 } else if up == "GLOB" && b == Backend::Postgres {
                     out.push_str("SIMILAR TO");
@@ -724,14 +733,14 @@ fn ddl_create_table(b: Backend, toks: &[Tok]) -> Translated {
         .unwrap_or_default();
     let mut after = Vec::new();
     if open >= close {
-        return Translated { sql: rewrite(b, toks), ddl: true, insert_into: None, after };
+        return Translated { sql: rewrite(b, toks), ddl: true, insert_into: None, explicit_id: false, after };
     }
     let cols: Vec<String> = split_top(&toks[open + 1..close]).iter().map(|c| column_def(b, &table, c, &mut after)).collect();
     let mut sql = format!("{}({})", rewrite(b, &head), cols.join(", "));
     if b == Backend::MySql {
         sql.push_str(" ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin");
     }
-    Translated { sql, ddl: true, insert_into: None, after }
+    Translated { sql, ddl: true, insert_into: None, explicit_id: false, after }
 }
 
 fn ddl_alter(b: Backend, toks: &[Tok]) -> Translated {
@@ -749,10 +758,11 @@ fn ddl_alter(b: Backend, toks: &[Tok]) -> Translated {
             sql: format!("ALTER TABLE {} ADD COLUMN {def}", quote_ident(b, &table)),
             ddl: true,
             insert_into: None,
+            explicit_id: false,
             after,
         };
     }
-    Translated { sql: rewrite(b, toks), ddl: true, insert_into: None, after }
+    Translated { sql: rewrite(b, toks), ddl: true, insert_into: None, explicit_id: false, after }
 }
 
 /// `table.column` -> SQLite declared type, from the original schema and the model migrations.

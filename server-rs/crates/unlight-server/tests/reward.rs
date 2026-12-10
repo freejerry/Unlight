@@ -9,6 +9,28 @@ async fn deck_exp_reward_finishes_leveling_the_deck_that_received_it() -> anyhow
     unlight_server::db::sql::raw_sql(include_str!("fixtures/reward-deck-exp.sql"))
         .execute(&pool)
         .await?;
+    // After the first deck's level 1 -> 2, the avatar's current deck becomes the second one.
+    let mut conn = pool.acquire().await?;
+    let trigger: &[&str] = match pool.backend() {
+        unlight_server::db::sql::Backend::Sqlite => &["CREATE TRIGGER select_second_deck_after_first_level
+             AFTER UPDATE OF level ON chara_card_decks
+             WHEN NEW.id = 2 AND OLD.level = 1 AND NEW.level = 2
+             BEGIN UPDATE avatars SET current_deck = 2 WHERE id = 1; END"],
+        unlight_server::db::sql::Backend::MySql => &["CREATE TRIGGER select_second_deck_after_first_level
+             AFTER UPDATE ON chara_card_decks FOR EACH ROW
+             BEGIN IF NEW.id = 2 AND OLD.level = 1 AND NEW.level = 2 THEN UPDATE avatars SET current_deck = 2 WHERE id = 1; END IF; END"],
+        unlight_server::db::sql::Backend::Postgres => &[
+            "CREATE FUNCTION select_second_deck() RETURNS trigger LANGUAGE plpgsql AS
+             'BEGIN UPDATE avatars SET current_deck = 2 WHERE id = 1; RETURN NULL; END'",
+            "CREATE TRIGGER select_second_deck_after_first_level
+             AFTER UPDATE OF level ON chara_card_decks FOR EACH ROW
+             WHEN (NEW.id = 2 AND OLD.level = 1 AND NEW.level = 2) EXECUTE FUNCTION select_second_deck()",
+        ],
+    };
+    for t in trigger {
+        unlight_server::db::sql::raw_native(&mut conn, t).await?;
+    }
+    drop(conn);
     let mut avatar = LiveAvatar::load(&pool, 1).await?.expect("reward recipient");
 
     // The trigger puts a Lobby deck change at a reproducible point between the two level ups.

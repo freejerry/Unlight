@@ -879,7 +879,8 @@ fn raw_native_box<'a>(c: &'a mut C, sql: &'a str) -> BoxFut<'a, Result<()>> {
                 sqlx::query(sql).persistent(false).execute(&mut **conn).await?;
             }
             C::MySql(conn) => {
-                sqlx::query(sql).persistent(false).execute(&mut **conn).await?;
+                // text protocol: some statements (CREATE TRIGGER ... BEGIN ... END) cannot be prepared
+                sqlx::Executor::execute(&mut **conn, sql).await?;
             }
             C::Pg(conn) => {
                 sqlx::query(sql).persistent(false).fetch_all(&mut **conn).await?;
@@ -906,6 +907,13 @@ fn log_sql(sql: &str) {
     }
 }
 
+fn log_err<T>(sql: Option<String>, r: &Result<T>) {
+    if let (Some(f), Some(sql), Err(e)) = (SQL_LOG.as_ref(), sql, r) {
+        use std::io::Write;
+        let _ = writeln!(f.lock().unwrap(), "!! ERROR {e} IN {}", sql.replace('\n', " "));
+    }
+}
+
 async fn exec(t: Target<'_>, q: Query) -> Result<Done> {
     match t {
         Target::Pool(p) => {
@@ -928,7 +936,16 @@ async fn fetch(t: Target<'_>, q: Query) -> Result<Vec<Row>> {
 
 fn exec_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
     Box::pin(async move {
-    log_sql(&q.sql);
+        log_sql(&q.sql);
+        let text = SQL_LOG.as_ref().map(|_| q.sql.clone());
+        let r = exec_conn_inner(c, q).await;
+        log_err(text, &r);
+        r
+    })
+}
+
+fn exec_conn_inner(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
+    Box::pin(async move {
     let backend = c.backend;
     let persistent = q.persistent && c.pool.0.persistent;
     if q.multi {
@@ -983,6 +1000,9 @@ fn exec_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
             if returning {
                 let rows = sq.fetch_all(&mut **conn).await?;
                 let last_id = rows.last().map(|r| r.try_get::<i64, usize>(0)).transpose()?.unwrap_or(0);
+                if tr.explicit_id {
+                    pg_bump_id(&mut **conn, tr.insert_into.as_deref().unwrap_or_default()).await?;
+                }
                 Ok(Done { rows: rows.len() as u64, last_id })
             } else {
                 let r = sq.execute(&mut **conn).await?;
@@ -1001,7 +1021,9 @@ fn fetch_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Vec<Row>>> {
     log_sql(&q.sql);
     let backend = c.backend;
     let persistent = q.persistent && c.pool.0.persistent;
-    run_fetch(&mut c.c, backend, persistent, &q.sql, &q.args).await
+    let r = run_fetch(&mut c.c, backend, persistent, &q.sql, &q.args).await;
+    log_err(SQL_LOG.as_ref().map(|_| q.sql.clone()), &r);
+    r
 })
 }
 
@@ -1038,6 +1060,29 @@ fn run_fetch<'a>(c: &'a mut C, backend: Backend, persistent: bool, sql: &'a str,
 })
 }
 
+/// SQLite AUTOINCREMENT after an INSERT that names its ids: the next generated id is past the
+/// largest one in the table. A PostgreSQL identity sequence does not move by itself.
+async fn pg_bump_id(conn: &mut sqlx::PgConnection, table: &str) -> Result<()> {
+    let t = table.replace('"', "\"\"").replace('\'', "''");
+    let q = format!(
+        "SELECT setval(pg_get_serial_sequence('\"{t}\"', 'id'), m) FROM (SELECT max(id) AS m FROM \"{t}\") x \
+         WHERE m > COALESCE(pg_sequence_last_value(CAST(pg_get_serial_sequence('\"{t}\"', 'id') AS regclass)), 0)"
+    );
+    sqlx::query(&q).persistent(false).execute(conn).await?;
+    Ok(())
+}
+
+async fn pg_has_id(conn: &mut sqlx::PgConnection, table: &str) -> Result<bool> {
+    let r: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'id'",
+    )
+    .bind(table)
+    .persistent(false)
+    .fetch_optional(conn)
+    .await?;
+    Ok(r.is_some())
+}
+
 fn run_multi<'a>(c: &'a mut C, backend: Backend, sql: &'a str) -> BoxFut<'a, Result<Done>> {
     Box::pin(async move {
         let mut done = Done::default();
@@ -1057,6 +1102,11 @@ fn run_multi<'a>(c: &'a mut C, backend: Backend, sql: &'a str) -> BoxFut<'a, Res
                 }
                 C::Pg(conn) => {
                     done.rows += sqlx::query(&tr.sql).persistent(false).execute(&mut **conn).await?.rows_affected();
+                    if let (true, Some(t)) = (tr.explicit_id, tr.insert_into.as_deref()) {
+                        if pg_has_id(&mut **conn, t).await? {
+                            pg_bump_id(&mut **conn, t).await?;
+                        }
+                    }
                     for a in &tr.after {
                         sqlx::query(a).persistent(false).execute(&mut **conn).await?;
                     }
@@ -1271,7 +1321,8 @@ pub async fn connect_url(u: &DbUrl, max: u32) -> anyhow::Result<Pool> {
         Backend::MySql => {
             let opts = sqlx::mysql::MySqlConnectOptions::from_str(&u.url)?
                 .charset("utf8mb4")
-                .collation("utf8mb4_0900_bin")
+                // sqlx does not know utf8mb4_0900_bin by name: the session switches to it below
+                .collation("utf8mb4_bin")
                 .pipes_as_concat(true)
                 .no_engine_substitution(true)
                 .timezone(Some("+00:00".into()));
@@ -1285,10 +1336,11 @@ pub async fn connect_url(u: &DbUrl, max: u32) -> anyhow::Result<Pool> {
                         // SQLite: `'\'` is a backslash, `||` concatenates, any value can be stored
                         // but a wrong one fails loudly here instead of being changed.
                         c.execute(
-                            "SET SESSION sql_mode = 'PIPES_AS_CONCAT,NO_BACKSLASH_ESCAPES,STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY', \
-                             SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+                            "SET SESSION sql_mode = 'PIPES_AS_CONCAT,NO_BACKSLASH_ESCAPES,STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY'",
                         )
                         .await?;
+                        // byte order, and no padding: 'a' and 'a ' differ as in SQLite
+                        c.execute("SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin").await?;
                         c.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED").await?;
                         Ok(())
                     })

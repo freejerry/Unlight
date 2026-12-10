@@ -137,7 +137,7 @@ async fn help_request_is_broadcast_except_owner_and_blocked() {
         "INSERT INTO avatars (name, player_id, server_type) VALUES ('Owner{uid_o}', {uid_o}, 0), ('H{uid_h}', {uid_h}, 0), ('B{uid_b}', {uid_b}, 0);
          INSERT INTO profound_datas (member_limit) VALUES (100);
          INSERT INTO profounds (data_id, profound_hash, state, close_at, server_type)
-           VALUES (last_insert_rowid(), '{hash}', 1, '2999-01-01 00:00:00.000000', 0);
+           VALUES ((SELECT max(id) FROM profound_datas), '{hash}', 1, '2999-01-01 00:00:00.000000', 0);
          INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type) VALUES ({uid_o}, {uid_b}, 2, 0);"
     );
     unlight_server::db::sql::raw_sql(&sql).execute(&s.pool).await.unwrap();

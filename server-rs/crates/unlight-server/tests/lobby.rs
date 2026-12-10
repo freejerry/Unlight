@@ -98,15 +98,33 @@ async fn recv(c: &mut Client, t: Duration) -> Option<lobby::Response> {
 
 /// Give the player an avatar with a binder and one deck, last seen two days ago.
 async fn make_avatar(pool: &unlight_server::db::sql::DbPool, uid: u32, name: &str) {
-    let sql = format!(
-        "UPDATE players SET login_at = datetime('now', '-2 days') WHERE id = {uid};
-         INSERT INTO avatars (name, player_id, server_type, energy, energy_max, current_deck, free_duel_count, friend_max)
-           VALUES ('{name}', {uid}, 0, 5, 5, 1, 0, 10);
-         INSERT INTO chara_card_decks (avatar_id, name) VALUES (last_insert_rowid(), 'Binder');
-         INSERT INTO chara_card_decks (avatar_id, name)
-           SELECT avatar_id, 'Deck 1' FROM chara_card_decks WHERE id = last_insert_rowid();"
-    );
-    unlight_server::db::sql::raw_sql(&sql).execute(pool).await.unwrap();
+    use unlight_server::db::sql::query;
+    // `datetime('now', '-2 days')`, spelled so every backend takes it.
+    let two_days_ago = (chrono::Utc::now() - chrono::Duration::days(2)).format("%Y-%m-%d %H:%M:%S").to_string();
+    query("UPDATE players SET login_at = ? WHERE id = ?").bind(two_days_ago).bind(uid).execute(pool).await.unwrap();
+    let avatar = query(
+        "INSERT INTO avatars (name, player_id, server_type, energy, energy_max, current_deck, free_duel_count, friend_max)
+           VALUES (?, ?, 0, 5, 5, 1, 0, 10)",
+    )
+    .bind(name)
+    .bind(uid)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_rowid();
+    for deck in ["Binder", "Deck 1"] {
+        query("INSERT INTO chara_card_decks (avatar_id, name) VALUES (?, ?)").bind(avatar).bind(deck).execute(pool).await.unwrap();
+    }
+}
+
+/// The weekly records' master rows 288 and 429, kept when they are there already.
+async fn weekly_record_rows(pool: &unlight_server::db::sql::DbPool) {
+    unlight_server::db::sql::query(
+        "INSERT INTO achievements (id) SELECT v FROM (SELECT 288 AS v UNION ALL SELECT 429) t WHERE v NOT IN (SELECT id FROM achievements)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Negotiate and log in to the Lobby; returns every reply up to the first quiet moment.
@@ -133,7 +151,7 @@ fn names(rs: &[lobby::Response]) -> Vec<&'static str> {
 async fn daily_login_bonus_and_update_check() {
     let s = start().await;
     // The weekly records' master rows: `inv.achievement.get_progress` raises without them.
-    unlight_server::db::sql::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)").execute(&s.pool).await.unwrap();
+    weekly_record_rows(&s.pool).await;
     let user = uniq("lobby");
     let (_a, uid, strong) = login(&s.auth, &user).await;
     make_avatar(&s.pool, uid, &format!("L{uid}")).await;
@@ -246,10 +264,7 @@ async fn friend_capacity_items_refresh_recipient_but_not_warm_requester() {
 #[tokio::test]
 async fn newly_acquired_deck_can_be_selected_and_renamed() {
     let s = start().await;
-    unlight_server::db::sql::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)")
-        .execute(&s.pool)
-        .await
-        .unwrap();
+    weekly_record_rows(&s.pool).await;
     let (_auth, uid, strong) = login(&s.auth, &uniq("deck")).await;
     make_avatar(&s.pool, uid, &format!("D{uid}")).await;
     let avatar_id: i64 = unlight_server::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ?")
@@ -258,7 +273,7 @@ async fn newly_acquired_deck_can_be_selected_and_renamed() {
         .await
         .unwrap();
     // The shipped Book of Cards Lv1 has inventory item id 85 and effect number 84.
-    unlight_server::db::sql::query("INSERT OR IGNORE INTO avatar_items (id, item_no, duration) VALUES (85, 84, 0)")
+    unlight_server::db::sql::query("INSERT INTO avatar_items (id, item_no, duration) SELECT 85, 84, 0 WHERE NOT EXISTS (SELECT 1 FROM avatar_items WHERE id = 85)")
         .execute(&s.pool)
         .await
         .unwrap();

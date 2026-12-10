@@ -767,6 +767,19 @@ pub async fn import_csv_data(pool: &DbPool, argv: &[String]) -> anyhow::Result<(
             for sql in model["create"].as_array().unwrap() {
                 crate::db::sql::query(sql.as_str().unwrap()).execute(&mut conn).await?;
             }
+            // MySQL and PostgreSQL: the `sqlite3` command can only fill a SQLite file, so the
+            // table is built in a scratch SQLite file exactly as on the SQLite store (same
+            // affinity conversions) and its rows are copied over afterwards.
+            let scratch = if pool.is_sqlite() {
+                None
+            } else {
+                let _ = std::fs::remove_file("./tmp_import.db");
+                let sp = crate::db::connect_with("./tmp_import.db", 1).await?;
+                for sql in model["create"].as_array().unwrap() {
+                    crate::db::sql::query(sql.as_str().unwrap()).execute(&sp).await?;
+                }
+                Some(sp)
+            };
             println!("create {m}");
             backtick(&format!("cp {f} ./tmp.csv"))?;
             backtick("nkf -wLu --overwrite ./tmp.csv")?;
@@ -786,7 +799,12 @@ pub async fn import_csv_data(pool: &DbPool, argv: &[String]) -> anyhow::Result<(
             let cols = label.iter().map(|c| format!("`{c}` String")).collect::<Vec<_>>().join(", ");
             // Sequel does not know the `temporary:` option (its name is `temp:`): an ordinary table.
             crate::db::sql::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut conn).await?;
-            backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
+            if let Some(sp) = &scratch {
+                crate::db::sql::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(sp).await?;
+                backtick("sqlite3 -separator , ./tmp_import.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
+            } else {
+                backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
+            }
             // `suffix` is "" (only "sb" is accepted), which is `blank?` in the
             // production environment (Sequel's blank extension): no column swap.
             let table = model["table"].as_str().unwrap();
@@ -806,10 +824,29 @@ pub async fn import_csv_data(pool: &DbPool, argv: &[String]) -> anyhow::Result<(
                 insert_cols.iter().map(|c| q(c)).collect::<Vec<_>>().join(", "),
                 select.join(", ")
             );
-            crate::db::sql::query(&sql).execute(&mut conn).await?;
             // 空白のdateは空文字で入るのでnullにする
-            for col in dates {
-                crate::db::sql::query(&format!("UPDATE {} SET {} = NULL WHERE ({} = '')", q(table), q(col), q(col))).execute(&mut conn).await?;
+            let updates: Vec<String> =
+                dates.iter().map(|col| format!("UPDATE {} SET {} = NULL WHERE ({} = '')", q(table), q(col), q(col))).collect();
+            if let Some(sp) = scratch {
+                crate::db::sql::query(&sql).execute(&sp).await?;
+                for u in &updates {
+                    crate::db::sql::query(u).execute(&sp).await?;
+                }
+                for t in [table, "import_temp"] {
+                    crate::db::copy::copy_rows(&sp, &mut conn, t).await?;
+                }
+                let seq: Option<(i64,)> =
+                    crate::db::sql::query_as("SELECT seq FROM sqlite_sequence WHERE name = ?").bind(table).fetch_optional(&sp).await.unwrap_or(None);
+                if let Some((seq,)) = seq {
+                    crate::db::copy::set_next_id(&mut conn, pool.backend(), table, seq).await?;
+                }
+                sp.close().await;
+                let _ = std::fs::remove_file("./tmp_import.db");
+            } else {
+                crate::db::sql::query(&sql).execute(&mut conn).await?;
+                for u in &updates {
+                    crate::db::sql::query(u).execute(&mut conn).await?;
+                }
             }
         }
     }
