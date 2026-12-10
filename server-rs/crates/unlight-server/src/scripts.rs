@@ -4,7 +4,7 @@
 //! the order of the questions are kept.
 
 use chrono::Duration;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::achievement::ruby_to_i;
 use crate::db::duel_load::cpu_avatar_id;
@@ -34,15 +34,15 @@ fn yesterday() -> String {
 
 /// `<Model>.filter{<col> > st}.all`: the rows with their times (a value that
 /// does not parse is an error).
-async fn extend_rows(pool: &SqlitePool, table: &str, col: &str) -> anyhow::Result<Vec<(i64, crate::rtime::RTime)>> {
+async fn extend_rows(pool: &DbPool, table: &str, col: &str) -> anyhow::Result<Vec<(i64, crate::rtime::RTime)>> {
     let st = yesterday();
     let rows: Vec<(i64, String)> =
-        sqlx::query_as(&format!("SELECT id, {col} FROM {table} WHERE ({col} > ?)")).bind(&st).fetch_all(pool).await?;
+        crate::db::sql::query_as(&format!("SELECT id, {col} FROM {table} WHERE ({col} > ?)")).bind(&st).fetch_all(pool).await?;
     rows.into_iter().map(|(id, at)| Ok((id, time::parse(&at).ok_or_else(|| anyhow::anyhow!("invalid date ({at})"))?))).collect()
 }
 
 /// `row.<col> = row.<col> + 60*60*num; row.save_changes` for every row of `extend_rows`, in its order.
-async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, rows: Vec<(i64, crate::rtime::RTime)>, mut each: impl FnMut(i64)) -> anyhow::Result<usize> {
+async fn extend(pool: &DbPool, table: &str, col: &str, num: i64, rows: Vec<(i64, crate::rtime::RTime)>, mut each: impl FnMut(i64)) -> anyhow::Result<usize> {
     for (id, old) in &rows {
         each(*id);
         let new = old.clone() + Duration::seconds(60 * 60 * num);
@@ -51,11 +51,11 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, rows: Vec<(
             if table == "avatars" {
                 // Avatar validates `uniqueness_of :name` on save_changes.
                 let name: Option<crate::db::RawText> =
-                    sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+                    crate::db::sql::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
                 crate::db::avatar_validate(pool, *id, name.and_then(|n| n.0).as_deref()).await?;
             }
             crate::db::require_one(
-                sqlx::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
+                crate::db::sql::query(&format!("UPDATE {table} SET {col} = ?, updated_at = ? WHERE (id = ?)"))
                     .bind(time::format_wide(&new))
                     .bind(time::format(time::now()))
                     .bind(id)
@@ -69,7 +69,7 @@ async fn extend(pool: &SqlitePool, table: &str, col: &str, num: i64, rows: Vec<(
     Ok(rows.len())
 }
 
-async fn extend_sale(pool: &SqlitePool, question: &str) -> anyhow::Result<()> {
+async fn extend_sale(pool: &DbPool, question: &str) -> anyhow::Result<()> {
     println!("{question}");
     if gets_chomp()? == "y" {
         println!("何時間延ばしますか?（数字）");
@@ -83,7 +83,7 @@ async fn extend_sale(pool: &SqlitePool, question: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn extend_simple(pool: &SqlitePool, question: &str, table: &str, col: &str) -> anyhow::Result<()> {
+async fn extend_simple(pool: &DbPool, question: &str, table: &str, col: &str) -> anyhow::Result<()> {
     println!("{question}");
     if gets_chomp()? == "y" {
         println!("何時間延ばしますか?（数字）");
@@ -96,19 +96,19 @@ async fn extend_simple(pool: &SqlitePool, question: &str, table: &str, col: &str
 }
 
 /// `script/extend_limit.rb`.
-pub async fn extend_limit(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn extend_limit(pool: &DbPool) -> anyhow::Result<()> {
     extend_sale(pool, "すべてのセール期限をｈ時間のばす(y/n)").await?;
     extend_simple(pool, "すべての時限パーツの期限をｈ時間のばす(y/n)", "part_inventories", "end_at").await?;
     extend_simple(pool, "すべての渦の期限をｈ時間のばす(y/n)", "profounds", "close_at").await
 }
 
 /// `script/extend_parts_limit.rb`.
-pub async fn extend_parts_limit(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn extend_parts_limit(pool: &DbPool) -> anyhow::Result<()> {
     extend_simple(pool, "すべての時限パーツの期限を一時間のばす(y/n)", "part_inventories", "end_at").await
 }
 
 /// `script/extend_sale_limit.rb`.
-pub async fn extend_sale_limit(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn extend_sale_limit(pool: &DbPool) -> anyhow::Result<()> {
     extend_sale(pool, "すべてのセール中のひとの期限を一時間のばす(y/n)").await
 }
 
@@ -124,19 +124,19 @@ pub fn missing_sql_create(script: &str, line: u32) -> anyhow::Result<()> {
 }
 
 /// `script/delete_all_cpu_data.rb`.
-pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn delete_all_cpu_data(pool: &DbPool) -> anyhow::Result<()> {
     println!("CPUデータを削除します(y/n)");
     if gets_chomp()? == "y" {
         // Player.get_cpu_player.current_avatar.id
         let cpus: Vec<(i64, Option<String>, Option<i64>)> =
-            sqlx::query_as("SELECT id, name, server_type FROM players WHERE (role = 4)").fetch_all(pool).await?;
+            crate::db::sql::query_as("SELECT id, name, server_type FROM players WHERE (role = 4)").fetch_all(pool).await?;
         // `CACHE.get("cpu_player")` first: a cached player is used as it is.
         let cached = crate::db::model_cache::cached_id(pool, "cpu_player").await?;
         let avatar: Option<i64> = if let Some(pid) = cached {
-            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
+            crate::db::sql::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
         } else if cpus.is_empty() {
             let (st_c, st_u) = crate::time::save_stamps();
-            let id = sqlx::query(
+            let id = crate::db::sql::query(
                 "INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', 4, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
             )
             .bind(&st_c)
@@ -144,28 +144,28 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             .execute(pool)
             .await?
             .last_insert_rowid();
-            let st: Option<i64> = sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(id).fetch_one(pool).await?;
+            let st: Option<i64> = crate::db::sql::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(id).fetch_one(pool).await?;
             crate::db::regist::regist(pool, "CPU", id, "CPU", &[], &[], st).await?;
-            crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
-            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(id).fetch_optional(pool).await?
+            crate::db::require_one(crate::db::sql::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
+            crate::db::sql::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(id).fetch_optional(pool).await?
         } else if cpus.len() == 1 {
             cpu_avatar_id(pool).await?
         } else {
             let pid = cpus[crate::rule::rng::kernel_below(cpus.len() as u64) as usize].0;
             // CACHE.set("cpu_player", ret): shared with the running servers.
             crate::db::model_cache::set_obj(pool, "cpu_player", "Unlight::Player", "players", pid, 0).await?;
-            sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
+            crate::db::sql::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?
         };
         // A player without an avatar gets an unsaved `Avatar.new`, whose id is nil.
         let decks: Vec<(i64,)> = match avatar {
             Some(a) => {
-                sqlx::query_as("SELECT id FROM chara_card_decks WHERE ((avatar_id = ?) AND (name LIKE 'Monster: %' ESCAPE '\\'))")
+                crate::db::sql::query_as("SELECT id FROM chara_card_decks WHERE ((avatar_id = ?) AND (name LIKE 'Monster: %' ESCAPE '\\'))")
                     .bind(a)
                     .fetch_all(pool)
                     .await?
             }
             None => {
-                sqlx::query_as("SELECT id FROM chara_card_decks WHERE ((avatar_id IS NULL) AND (name LIKE 'Monster: %' ESCAPE '\\'))")
+                crate::db::sql::query_as("SELECT id FROM chara_card_decks WHERE ((avatar_id IS NULL) AND (name LIKE 'Monster: %' ESCAPE '\\'))")
                     .fetch_all(pool)
                     .await?
             }
@@ -175,15 +175,15 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             let mut tx = pool.begin().await?;
             // before_destroy: the cards go to the avatar's first deck.
             let first: Option<i64> = match avatar {
-                Some(a) => sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE (avatar_id = ?) LIMIT 1").bind(a).fetch_optional(&mut *tx).await?,
+                Some(a) => crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE (avatar_id = ?) LIMIT 1").bind(a).fetch_optional(&mut *tx).await?,
                 None => None,
             };
             if let Some(first) = first {
                 let cards: Vec<(i64,)> =
-                    sqlx::query_as("SELECT id FROM card_inventories WHERE (chara_card_deck_id = ?)").bind(deck).fetch_all(&mut *tx).await?;
+                    crate::db::sql::query_as("SELECT id FROM card_inventories WHERE (chara_card_deck_id = ?)").bind(deck).fetch_all(&mut *tx).await?;
                 for (c,) in cards {
                     if first != deck {
-                        crate::db::require_one(sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE (id = ?)")
+                        crate::db::require_one(crate::db::sql::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE (id = ?)")
                             .bind(first)
                             .bind(time::format(time::now()))
                             .bind(c)
@@ -193,11 +193,11 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
                 }
             }
             // before_destroy ends with `refresh` (raising when the row is gone).
-            let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck).fetch_optional(&mut *tx).await?;
+            let here: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck).fetch_optional(&mut *tx).await?;
             if here.is_none() {
                 anyhow::bail!("Record not found");
             }
-            crate::db::require_one(sqlx::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?.rows_affected(), "delete")?;
+            crate::db::require_one(crate::db::sql::query("DELETE FROM chara_card_decks WHERE (id = ?)").bind(deck).execute(&mut *tx).await?.rows_affected(), "delete")?;
             tx.commit().await?;
         }
     }
@@ -205,7 +205,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
 }
 
 /// `script/debug_item_ins.rb`.
-pub async fn debug_item_ins(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn debug_item_ins(pool: &DbPool) -> anyhow::Result<()> {
     println!("アイテムを追加しますか？(y/n)");
     let answer = gets_chomp()?;
     if ["y", "Y", "yes", "Yes"].contains(&answer.as_str()) {
@@ -239,7 +239,7 @@ pub async fn debug_item_ins(pool: &SqlitePool) -> anyhow::Result<()> {
         let mut tx = pool.begin().await?;
         for n in import_list {
             for _ in 0..n {
-                sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+                crate::db::sql::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(avatar_id)
                     .bind(item_id)
                     .bind(&at)
@@ -300,7 +300,7 @@ pub fn event_ranking_reward() -> anyhow::Result<()> {
 
 /// `script/ranking_event_reward.rb`: prints the mini raid event rewards the total damage
 /// reached and leaves (`exit()` comes before the distribution).
-pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn ranking_event_reward(pool: &DbPool) -> anyhow::Result<()> {
     // (damage, table, id, num)
     const ITEM_SET_LIST: [(i64, &str, i64, i64); 8] = [
         (250000, "weapon_cards", 5025, 1),
@@ -315,7 +315,7 @@ pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     println!("ミニレイドイベント報酬配付(y/n)");
     if gets_chomp()? == "y" {
         // `Time.new(2016,9,14,17).utc` / `Time.new(2016,9,28,13).utc`: local wall-clock times.
-        let total_damage: Option<i64> = sqlx::query_scalar(
+        let total_damage: Option<i64> = crate::db::sql::query_scalar(
             "SELECT sum(damage_count) FROM profound_inventories WHERE ((profound_id IN \
              (SELECT id FROM profounds WHERE ((state IN (2, 3)) AND (created_at > ?) AND (created_at < ?)))) \
              AND (state = 3) AND (score > 0))",
@@ -343,7 +343,7 @@ pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
 }
 
 /// `script/reset_model.rb <model>`: drop and recreate the table of `src/model/<model>.rb`.
-pub async fn reset_model(pool: &SqlitePool, arg: Option<&str>) -> anyhow::Result<()> {
+pub async fn reset_model(pool: &DbPool, arg: Option<&str>) -> anyhow::Result<()> {
     println!("{}", arg.unwrap_or(""));
     let arg = arg.unwrap_or("");
     let Some(model) = crate::db::MODEL_MIGRATIONS.as_array().unwrap().iter().find(|m| m["model"] == arg) else {
@@ -366,13 +366,13 @@ pub async fn reset_model(pool: &SqlitePool, arg: Option<&str>) -> anyhow::Result
     let mut conn = pool.acquire().await?;
     // require "model/<arg>": a model `unlight.rb` does not load makes its table now.
     crate::db::ensure_model(&mut conn, model).await?;
-    let cols: Vec<(String,)> = sqlx::query_as("SELECT name FROM pragma_table_info(?)").bind(table).fetch_all(&mut *conn).await?;
+    let cols: Vec<(String,)> = crate::db::columns(&mut conn, table).await?.into_iter().map(|(n, _)| (n,)).collect();
     let reset = if !cols.is_empty() {
         let col = cols.iter().map(|c| format!(":{}", c.0)).collect::<Vec<_>>().join(", ");
         println!("既存のモデルデータ{arg}のテーブルをリセットしますか([{col}])(y/n)");
         let yes = gets_chomp()? == "y";
         if yes {
-            sqlx::query(&format!("DROP TABLE IF EXISTS `{table}`")).execute(&mut *conn).await?;
+            crate::db::sql::query(&format!("DROP TABLE IF EXISTS `{table}`")).execute(&mut conn).await?;
         }
         yes
     } else {
@@ -381,14 +381,14 @@ pub async fn reset_model(pool: &SqlitePool, arg: Option<&str>) -> anyhow::Result
     };
     if reset {
         for sql in model["create"].as_array().unwrap() {
-            sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+            crate::db::sql::query(sql.as_str().unwrap()).execute(&mut conn).await?;
         }
     }
     Ok(())
 }
 
 /// `script/bp_ranking_reward.rb`: season rewards by BP rank, then the BP and ranking resets.
-pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn bp_ranking_reward(pool: &DbPool) -> anyhow::Result<()> {
     use crate::db::achievement::Achievements;
     const SCT_WEAPON: i64 = 0;
     println!("sbサーバへ報酬を配布します。(y/n)");
@@ -396,12 +396,12 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
         return Ok(());
     }
     // `Avatar.filter(:server_type=>THIS_SERVER).order(Sequel.desc(:point)).limit(n).all.last.point`
-    async fn border(pool: &SqlitePool, n: i64) -> anyhow::Result<Option<i64>> {
+    async fn border(pool: &DbPool, n: i64) -> anyhow::Result<Option<i64>> {
         if n < 1 {
             anyhow::bail!("Limits must be greater than or equal to 1 (Sequel::Error)");
         }
         let rows: Vec<(Option<i64>,)> =
-            sqlx::query_as("SELECT point FROM avatars WHERE (server_type = 0) ORDER BY point DESC LIMIT ?").bind(n).fetch_all(pool).await?;
+            crate::db::sql::query_as("SELECT point FROM avatars WHERE (server_type = 0) ORDER BY point DESC LIMIT ?").bind(n).fetch_all(pool).await?;
         match rows.last() {
             Some(r) => Ok(r.0),
             None => anyhow::bail!("undefined method `point' for nil:NilClass (NoMethodError)"),
@@ -409,7 +409,7 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     let show = |v: Option<i64>| v.map_or(String::new(), |x| x.to_string());
     // The script's avatars have no `@event`: cleared records go to their notices.
-    async fn avatar(pool: &SqlitePool, id: i64) -> anyhow::Result<Achievements> {
+    async fn avatar(pool: &DbPool, id: i64) -> anyhow::Result<Achievements> {
         let mut a = Achievements::new(pool, id).await?;
         a.no_event = true;
         Ok(a)
@@ -423,7 +423,7 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     if gets_chomp()? == "y" {
         let b = border(pool, ruby_to_i(&top)).await?;
         println!("{top}位のBP {}", show(b));
-        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
+        let ret: Vec<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
         for (id,) in &ret {
             println!("id:{id}");
             // `WeaponCard[val]`: the reward is given when the weapon exists.
@@ -473,7 +473,7 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
             println!("上限 {}", show(upper));
             let b = border(pool, rank).await?;
             println!("{rank}位のBP {}", show(b));
-            let ret: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            let ret: Vec<(i64, Option<i64>)> = crate::db::sql::query_as(
                 "SELECT id, point FROM avatars WHERE ((point < ?) AND (point >= ?) AND (server_type = 0)) ORDER BY point DESC",
             )
             .bind(upper)
@@ -503,7 +503,7 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
 
     println!("BP1800以上の対象者に冥府の印章を与えます(y/n)");
     if gets_chomp()? == "y" {
-        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= 1800) AND (server_type = 0))").fetch_all(pool).await?;
+        let ret: Vec<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatars WHERE ((point >= 1800) AND (server_type = 0))").fetch_all(pool).await?;
         for (id,) in ret {
             println!("id:{id}");
             avatar(pool, id).await?.get_chara_card(10011).await?;
@@ -514,28 +514,28 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     if gets_chomp()? == "y" {
         // `filter{point != 1500}`: Sequel's virtual row has no `!=`, so the block is
         // `true` and every row is read; save_changes skips the ones already at 1500.
-        let ret: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, point FROM avatars WHERE (1 AND (server_type = 0))").fetch_all(pool).await?;
+        let ret: Vec<(i64, Option<i64>)> = crate::db::sql::query_as("SELECT id, point FROM avatars WHERE ((1 = 1) AND (server_type = 0))").fetch_all(pool).await?;
         for (id, point) in ret {
             if point == Some(1500) {
                 continue;
             }
             let name: Option<crate::db::RawText> =
-                sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+                crate::db::sql::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
             crate::db::avatar_validate(pool, id, name.and_then(|n| n.0).as_deref()).await?;
-            crate::db::require_one(sqlx::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
+            crate::db::require_one(crate::db::sql::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?.rows_affected(), "update")?;
         }
     }
 
     println!("総合ランキングをリセットします(y/n)(!!! ヤバゲ・ニコはあとに回す方のみで実行 !!!)");
     if gets_chomp()? == "y" {
-        let ret: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, point FROM total_duel_rankings WHERE 1").fetch_all(pool).await?;
+        let ret: Vec<(i64, Option<i64>)> = crate::db::sql::query_as("SELECT id, point FROM total_duel_rankings WHERE (1 = 1)").fetch_all(pool).await?;
         for (id, point) in ret {
             if point == Some(1500) {
                 continue;
             }
             // `a.save`: `before_update` deletes the cached row.
             crate::db::model_cache::delete(pool, &crate::db::model_cache::TOTAL_DUEL_RANKING, id).await?;
-            crate::db::require_one(sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
+            crate::db::require_one(crate::db::sql::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(pool)
@@ -645,8 +645,8 @@ fn class_name(model: &str) -> String {
         .collect()
 }
 
-async fn table_exists(conn: &mut sqlx::SqliteConnection, table: &str) -> bool {
-    sqlx::query(&format!("SELECT NULL AS 'nil' FROM `{table}` LIMIT 1")).fetch_optional(&mut *conn).await.is_ok()
+async fn table_exists(conn: &mut crate::db::sql::Conn, table: &str) -> bool {
+    crate::db::sql::query(&format!("SELECT NULL AS 'nil' FROM `{table}` LIMIT 1")).fetch_optional(&mut *conn).await.is_ok()
 }
 
 /// `script/import_csv_data.rb [-n|-r]`, run from the server directory (it reads `./data/csv`
@@ -656,7 +656,7 @@ async fn table_exists(conn: &mut sqlx::SqliteConnection, table: &str) -> bool {
 /// `import_temp`, and copied into the model's table with fresh `created_at`/`updated_at`.
 /// `suffix.blank?` is taken as the production environment has it (Sequel's blank
 /// extension), as `CharaCard#base_charactor_id` needs it too.
-pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
+pub async fn import_csv_data(pool: &DbPool, argv: &[String]) -> anyhow::Result<()> {
     if backtick("pwd")?.trim_end_matches('\n') == "/home/unlight/svn/trunk/app/server" {
         println!("このスクリプトはここで使用してはいけません");
         return Ok(());
@@ -763,9 +763,9 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
                 .iter()
                 .find(|e| e["loaded"] == true && !e["table"].is_null() && class_name(e["model"].as_str().unwrap()) == m)
                 .ok_or_else(|| anyhow::anyhow!("uninitialized constant Unlight::{m} (NameError)"))?;
-            sqlx::query(&format!("DROP TABLE IF EXISTS `{}`", model["table"].as_str().unwrap())).execute(&mut *conn).await?;
+            crate::db::sql::query(&format!("DROP TABLE IF EXISTS `{}`", model["table"].as_str().unwrap())).execute(&mut conn).await?;
             for sql in model["create"].as_array().unwrap() {
-                sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+                crate::db::sql::query(sql.as_str().unwrap()).execute(&mut conn).await?;
             }
             println!("create {m}");
             backtick(&format!("cp {f} ./tmp.csv"))?;
@@ -781,11 +781,11 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
             }
             backtick("sed -i -e \"1d\" ./tmp.csv")?;
             if table_exists(&mut conn, "import_temp").await {
-                sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
+                crate::db::sql::query("DROP TABLE `import_temp`").execute(&mut conn).await?;
             }
             let cols = label.iter().map(|c| format!("`{c}` String")).collect::<Vec<_>>().join(", ");
             // Sequel does not know the `temporary:` option (its name is `temp:`): an ordinary table.
-            sqlx::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut *conn).await?;
+            crate::db::sql::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut conn).await?;
             backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
             // `suffix` is "" (only "sb" is accepted), which is `blank?` in the
             // production environment (Sequel's blank extension): no column swap.
@@ -806,15 +806,15 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
                 insert_cols.iter().map(|c| q(c)).collect::<Vec<_>>().join(", "),
                 select.join(", ")
             );
-            sqlx::query(&sql).execute(&mut *conn).await?;
+            crate::db::sql::query(&sql).execute(&mut conn).await?;
             // 空白のdateは空文字で入るのでnullにする
             for col in dates {
-                sqlx::query(&format!("UPDATE {} SET {} = NULL WHERE ({} = '')", q(table), q(col), q(col))).execute(&mut *conn).await?;
+                crate::db::sql::query(&format!("UPDATE {} SET {} = NULL WHERE ({} = '')", q(table), q(col), q(col))).execute(&mut conn).await?;
             }
         }
     }
     if table_exists(&mut conn, "import_temp").await {
-        sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
+        crate::db::sql::query("DROP TABLE `import_temp`").execute(&mut conn).await?;
     }
     if std::path::Path::new("./tmp.csv").exists() {
         backtick("rm -f ./tmp.csv")?;
@@ -824,7 +824,7 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
 
 /// `script/backup_db.rb [-j] [-s]`, run from the server directory: master tables to
 /// `./data/backup/<Model>_<yymmdd>.csv`.
-pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
+pub async fn backup_db(pool: &DbPool, argv: &[String]) -> anyhow::Result<()> {
     const ENDS: [&str; 19] = [
         "Achievement", "ActionCard", "AvatarItem", "AvatarPart", "Channel", "CharaCardStory", "CharaCard", "CharaRecord", "Charactor",
         "Dialogue", "EquipCard", "EventCard", "Feat", "PassiveSkill", "QuestLand", "QuestMap", "Quest", "RealMoneyItem", "TreasureData",
@@ -877,14 +877,13 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
         println!("Create BackUpFile{filename}");
         // csv_output
         let cols: Vec<(String, String)> =
-            sqlx::query_as("SELECT name, type FROM pragma_table_info(?)").bind(table).fetch_all(&mut *conn).await?;
+            crate::db::columns(&mut conn, table).await?;
         let cols: Vec<(String, String)> = cols.into_iter().filter(|(n, _)| !(n.ends_with("_en") || n.ends_with("_scn"))).collect();
         let mut tsv = format!("{}\r\n", cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(","));
         let select = cols.iter().map(|(n, _)| format!("CAST(`{n}` AS TEXT)")).collect::<Vec<_>>().join(", ");
-        use sqlx::Row;
-        for row in sqlx::query(&format!("SELECT {select} FROM `{table}`")).fetch_all(&mut *conn).await? {
+        for row in crate::db::sql::query(&format!("SELECT {select} FROM `{table}`")).fetch_all(&mut conn).await? {
             for (i, (_, ty)) in cols.iter().enumerate() {
-                let v: Option<String> = row.try_get(i)?;
+                let v: Option<String> = row.try_get::<Option<String>, usize>(i)?;
                 let ty = ty.to_lowercase();
                 let s = match v {
                     None => String::new(),

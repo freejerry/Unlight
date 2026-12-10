@@ -20,7 +20,7 @@
 use serde_json::Value;
 
 use super::rmarshal::{self, RVal};
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 fn now() -> f64 {
     crate::time::now_micros() as f64 / 1_000_000.0
@@ -218,11 +218,11 @@ fn check_key(key: &str) -> anyhow::Result<()> {
 }
 
 /// Create the cache table when it is missing (only for the SQLite fallback).
-pub async fn ensure(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn ensure(pool: &DbPool) -> anyhow::Result<()> {
     if server().is_some() {
         return Ok(());
     }
-    sqlx::query("CREATE TABLE IF NOT EXISTS rs_cache (key TEXT PRIMARY KEY NOT NULL, value TEXT, expires_at REAL)")
+    crate::db::sql::query("CREATE TABLE IF NOT EXISTS rs_cache (`key` TEXT PRIMARY KEY NOT NULL, value TEXT, expires_at REAL)")
         .execute(pool)
         .await?;
     Ok(())
@@ -230,22 +230,22 @@ pub async fn ensure(pool: &SqlitePool) -> anyhow::Result<()> {
 
 /// `CACHE.flush_all`: constants.rb empties the whole cache every time a process loads
 /// ("キャッシュを念のため全削除"), so every server start and every script run does.
-pub async fn flush_all(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn flush_all(pool: &DbPool) -> anyhow::Result<()> {
     if let Some(addr) = server() {
         mc::call_once(addr, 0x08, &[], &[], &[]).await?;
         return Ok(());
     }
-    sqlx::query("DELETE FROM rs_cache").execute(pool).await?;
+    crate::db::sql::query("DELETE FROM rs_cache").execute(pool).await?;
     Ok(())
 }
 
 /// `CACHE.get(key)` as JSON (see [`r_to_json`]).
-pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> {
+pub async fn get(pool: &DbPool, key: &str) -> anyhow::Result<Option<Value>> {
     Ok(get_r(pool, key).await?.map(|v| r_to_json(&v)).filter(|v| !v.is_null()))
 }
 
 /// `CACHE.get(key)`: the Ruby value (None for a miss or a stored nil).
-pub async fn get_r(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<RVal>> {
+pub async fn get_r(pool: &DbPool, key: &str) -> anyhow::Result<Option<RVal>> {
     check_key(key)?;
     let (flags, body) = if let Some(addr) = server() {
         let r = mc::call(addr, 0x00, &[], &ns_key(key), &[]).await?;
@@ -258,7 +258,7 @@ pub async fn get_r(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<RVal>>
         (r.flags, r.value)
     } else {
         let row: Option<(Option<String>, Option<f64>)> =
-            sqlx::query_as("SELECT value, expires_at FROM rs_cache WHERE key = ?").bind(key).fetch_optional(pool).await?;
+            crate::db::sql::query_as("SELECT value, expires_at FROM rs_cache WHERE `key` = ?").bind(key).fetch_optional(pool).await?;
         let Some((v, exp)) = row else { return Ok(None) };
         // memcached's clock counts whole seconds: an entry is gone once
         // `exptime <= current_time`.
@@ -407,12 +407,12 @@ pub fn time_text(t: &crate::rtime::RTime) -> String {
 }
 
 /// `CACHE.set(key, value, ttl)` of the Ruby value `json_to_r(value)`; a `ttl` of 0 never expires.
-pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
+pub async fn set(pool: &DbPool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
     set_r(pool, key, &json_to_r(value), ttl).await
 }
 
 /// `CACHE.set(key, value, ttl)` of a Ruby value.
-pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64) -> anyhow::Result<()> {
+pub async fn set_r(pool: &DbPool, key: &str, value: &RVal, ttl: i64) -> anyhow::Result<()> {
     check_key(key)?;
     let body = rmarshal::dump(value);
     if let Some(addr) = server() {
@@ -430,7 +430,15 @@ pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64) -> anyh
     // at r.f seconds expires at r + ttl.
     let exp = if ttl > 0 { Some(now().floor() + ttl as f64) } else { None };
     let hex: String = body.iter().map(|x| format!("{x:02x}")).collect();
-    sqlx::query("INSERT OR REPLACE INTO rs_cache (key, value, expires_at) VALUES (?, ?, ?)")
+    let sql = match pool.backend() {
+        crate::db::sql::Backend::Sqlite => "INSERT OR REPLACE INTO rs_cache (`key`, value, expires_at) VALUES (?, ?, ?)",
+        crate::db::sql::Backend::MySql => "REPLACE INTO rs_cache (`key`, value, expires_at) VALUES (?, ?, ?)",
+        crate::db::sql::Backend::Postgres => {
+            "INSERT INTO rs_cache (`key`, value, expires_at) VALUES (?, ?, ?) \
+             ON CONFLICT (`key`) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at"
+        }
+    };
+    crate::db::sql::query(sql)
         .bind(key)
         .bind(hex)
         .bind(exp)
@@ -440,7 +448,7 @@ pub async fn set_r(pool: &SqlitePool, key: &str, value: &RVal, ttl: i64) -> anyh
 }
 
 /// `CACHE.delete(key)`.
-pub async fn delete(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
+pub async fn delete(pool: &DbPool, key: &str) -> anyhow::Result<()> {
     check_key(key)?;
     if let Some(addr) = server() {
         let r = mc::call(addr, 0x04, &[], &ns_key(key), &[]).await?;
@@ -449,6 +457,6 @@ pub async fn delete(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    sqlx::query("DELETE FROM rs_cache WHERE key = ?").bind(key).execute(pool).await?;
+    crate::db::sql::query("DELETE FROM rs_cache WHERE `key` = ?").bind(key).execute(pool).await?;
     Ok(())
 }

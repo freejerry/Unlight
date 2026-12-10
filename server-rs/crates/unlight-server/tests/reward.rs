@@ -3,12 +3,10 @@ use unlight_server::rule::reward::RewardEffect;
 
 #[tokio::test]
 async fn deck_exp_reward_finishes_leveling_the_deck_that_received_it() -> anyhow::Result<()> {
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
+    let pool = unlight_server::db::fresh_db(":memory:", 1)
         .await?;
     db::create_schema(&pool).await?;
-    sqlx::raw_sql(include_str!("fixtures/reward-deck-exp.sql"))
+    unlight_server::db::sql::raw_sql(include_str!("fixtures/reward-deck-exp.sql"))
         .execute(&pool)
         .await?;
     let mut avatar = LiveAvatar::load(&pool, 1).await?.expect("reward recipient");
@@ -19,7 +17,7 @@ async fn deck_exp_reward_finishes_leveling_the_deck_that_received_it() -> anyhow
         .await?;
 
     let decks: Vec<(i64, i64, i64, i64)> =
-        sqlx::query_as("SELECT id, exp, level, max_cost FROM chara_card_decks ORDER BY id")
+        unlight_server::db::sql::query_as("SELECT id, exp, level, max_cost FROM chara_card_decks ORDER BY id")
             .fetch_all(&pool)
             .await?;
     assert_eq!(decks, [(1, 0, 1, 45), (2, 555, 3, 47), (3, 0, 1, 45)]);

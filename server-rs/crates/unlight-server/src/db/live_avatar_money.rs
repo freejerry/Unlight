@@ -3,7 +3,7 @@
 //! `InfectionCollaboSerial`), the Clamps event and
 //! `get_notice_selectable_item`.
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::achievement::{ruby_to_i, SCT_EVENT, SCT_WEAPON, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_CHARA_CARD};
 use crate::db::live_avatar::{n, ruby_split, LiveAvatar, NOTICE_TYPE_GET_SELECTABLE_ITEM};
@@ -39,7 +39,7 @@ pub fn ruby_float(f: f64) -> String {
 /// `RealMoneyItem.get_sale_list`: the item count and the flattened columns
 /// joined with commas.
 /// Kept in the shared cache `real_mone_item_sale_list:` with no expiry.
-pub async fn real_money_sale_list(pool: &SqlitePool) -> anyhow::Result<(usize, String)> {
+pub async fn real_money_sale_list(pool: &DbPool) -> anyhow::Result<(usize, String)> {
     use crate::db::rmarshal::RVal;
     let key = "real_mone_item_sale_list:";
     let v = match crate::db::cache::get_r(pool, key).await? {
@@ -61,9 +61,9 @@ pub async fn real_money_sale_list(pool: &SqlitePool) -> anyhow::Result<(usize, S
 
 /// `[RealMoneyItem.all.size, [ids, names, prices, ...]]`: each column of
 /// every item, as the model reads it.
-async fn real_money_sale_list_db(pool: &SqlitePool) -> anyhow::Result<crate::db::rmarshal::RVal> {
+async fn real_money_sale_list_db(pool: &DbPool) -> anyhow::Result<crate::db::rmarshal::RVal> {
     use crate::db::rmarshal::RVal;
-    let rows = sqlx::query("SELECT * FROM real_money_items").fetch_all(pool).await?;
+    let rows = crate::db::sql::query("SELECT * FROM real_money_items").fetch_all(pool).await?;
     let objs = crate::db::model_cache::objs(pool, "Unlight::RealMoneyItem", "real_money_items", &rows).await?;
     let cols = [
         "id", "name", "price", "rm_item_type", "item_id", "num", "order", "state", "image_url", "tab", "description", "view_frame",
@@ -75,7 +75,7 @@ async fn real_money_sale_list_db(pool: &SqlitePool) -> anyhow::Result<crate::db:
             columns[k].push(o.ivar_value(c).cloned().unwrap_or(RVal::Nil));
         }
     }
-    let (size,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM real_money_items").fetch_one(pool).await?;
+    let (size,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM real_money_items").fetch_one(pool).await?;
     Ok(RVal::Array(vec![RVal::int(size), RVal::Array(columns.into_iter().map(RVal::Array).collect())]))
 }
 
@@ -94,7 +94,7 @@ const NIL_KIND: i64 = i64::MIN;
 const NIL_NUM: i64 = i64::MIN;
 
 /// `RealMoneyItem[id]`.
-async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
+async fn real_money_item(pool: &DbPool, id: i64) -> anyhow::Result<Option<Rmi>> {
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
     let r: Option<R> = crate::db::model_cache::cols(
         pool,
@@ -107,7 +107,7 @@ async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rm
 }
 
 /// `Model[id].name` of a cached master table.
-async fn name_of(pool: &SqlitePool, table: &str, id: i64) -> anyhow::Result<String> {
+async fn name_of(pool: &DbPool, table: &str, id: i64) -> anyhow::Result<String> {
     let m = crate::db::model_cache::by_table(table).unwrap();
     let r: Option<Option<String>> = crate::db::model_cache::col(pool, m, id, "name").await?;
     match r {
@@ -117,7 +117,7 @@ async fn name_of(pool: &SqlitePool, table: &str, id: i64) -> anyhow::Result<Stri
 }
 
 /// `CharaCard[id]`: `(name, level, rarity)`.
-async fn chara_card(pool: &SqlitePool, id: i64) -> anyhow::Result<(Option<String>, Option<i64>, Option<i64>)> {
+async fn chara_card(pool: &DbPool, id: i64) -> anyhow::Result<(Option<String>, Option<i64>, Option<i64>)> {
     let r: Option<(Option<String>, Option<i64>, Option<i64>)> =
         crate::db::model_cache::cols(pool, &crate::db::model_cache::CHARA_CARD, id, &["name", "level", "rarity"]).await?;
     let Some(r) = r else { anyhow::bail!("undefined method `name' for nil:NilClass") };
@@ -134,7 +134,7 @@ fn gt(v: Option<i64>, x: i64) -> anyhow::Result<bool> {
 
 /// The name of one present of `INFECTION_COLLABO_PRESENTS` /
 /// `CLAMPS_CLICK_PRESENT` (`None` for other types).
-async fn present_name(pool: &SqlitePool, item: &[i64; 4]) -> anyhow::Result<Option<String>> {
+async fn present_name(pool: &DbPool, item: &[i64; 4]) -> anyhow::Result<Option<String>> {
     let [t, id, num, _] = *item;
     let times = if num > 1 { format!("×{num}") } else { String::new() };
     Ok(match t {
@@ -173,7 +173,7 @@ async fn present_name(pool: &SqlitePool, item: &[i64; 4]) -> anyhow::Result<Opti
 }
 
 /// `InfectionCollaboSerial::present_names`.
-pub async fn infection_present_names(pool: &SqlitePool) -> anyhow::Result<String> {
+pub async fn infection_present_names(pool: &DbPool) -> anyhow::Result<String> {
     let mut names = Vec::new();
     for item in &INFECTION_COLLABO_PRESENTS {
         names.extend(present_name(pool, item).await?);
@@ -188,9 +188,9 @@ pub struct EventSerial {
 
 impl EventSerial {
     /// `EventSerial::check(serial, pass)`: marks the serial used.
-    pub async fn check(pool: &SqlitePool, serial: &str, pass: &str) -> anyhow::Result<Option<Self>> {
+    pub async fn check(pool: &DbPool, serial: &str, pass: &str) -> anyhow::Result<Option<Self>> {
         type R = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>);
-        let r: Option<R> = sqlx::query_as(
+        let r: Option<R> = crate::db::sql::query_as(
             "SELECT id, rm_item_type, item_id, num, extra_id, state, pass FROM event_serials WHERE serial = ? LIMIT 1",
         )
         .bind(serial)
@@ -205,7 +205,7 @@ impl EventSerial {
         }
         // An instance `save_changes`: `before_update` deletes the cached row.
         crate::db::model_cache::delete(pool, &crate::db::model_cache::EVENT_SERIAL, id).await?;
-        crate::db::require_one(sqlx::query("UPDATE event_serials SET state = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one(crate::db::sql::query("UPDATE event_serials SET state = ?, updated_at = ? WHERE id = ?")
             .bind(EVENT_SERIAL_STATE_DONE)
             .bind(time::format(time::now()))
             .bind(id)
@@ -215,7 +215,7 @@ impl EventSerial {
     }
 
     /// `"#{es.name}"`, plus `"+#{rmi.name}"` of the set item.
-    pub async fn display_name(&self, pool: &SqlitePool) -> anyhow::Result<String> {
+    pub async fn display_name(&self, pool: &DbPool) -> anyhow::Result<String> {
         let id = self.rmi.item_id;
         let mut s = match self.rmi.kind {
             RMI_TYPE_ITEM => name_of(pool, "avatar_items", id).await?,
@@ -310,13 +310,13 @@ pub fn check_infection_serial(serial: &str) -> bool {
 
 /// `InfectionCollaboSerial::check(serial, player_id, server_type)`.
 pub async fn infection_serial_check(
-    pool: &SqlitePool,
+    pool: &DbPool,
     serial: &str,
     player_id: i64,
     server_type: Option<i64>,
 ) -> anyhow::Result<bool> {
     let set_serial = serial.replace('-', "");
-    let (used,): (i64,) = sqlx::query_as(
+    let (used,): (i64,) = crate::db::sql::query_as(
         "SELECT COUNT(*) FROM infection_collabo_serials WHERE (serial = ? OR player_id = ?) AND server_type IS ?",
     )
     .bind(&set_serial)
@@ -328,7 +328,7 @@ pub async fn infection_serial_check(
         return Ok(false);
     }
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query(
+    crate::db::sql::query(
         "INSERT INTO infection_collabo_serials (serial, player_id, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     )
     .bind(&set_serial)
@@ -431,7 +431,7 @@ impl LiveAvatar {
     pub async fn get_real_money_item(&mut self) -> anyhow::Result<Vec<(i64, i64, i64)>> {
         let pid = self.row.player_id.unwrap_or(0);
         let logs: Vec<(i64, Option<i64>, Option<i64>)> =
-            sqlx::query_as("SELECT id, real_money_item_id, num FROM payment_logs WHERE player_id = ? AND result = ?")
+            crate::db::sql::query_as("SELECT id, real_money_item_id, num FROM payment_logs WHERE player_id = ? AND result = ?")
                 .bind(pid)
                 .bind(PAYMENT_STATE_PAYED)
                 .fetch_all(&self.pool)
@@ -460,7 +460,7 @@ impl LiveAvatar {
         for &(id, _, _) in logs {
             // p_log.lock!; p_log.refresh; `return if result == STATE_END`.
             let row: Option<(Option<i64>, Option<i64>, Option<i64>)> =
-                sqlx::query_as("SELECT real_money_item_id, num, result FROM payment_logs WHERE id = ?")
+                crate::db::sql::query_as("SELECT real_money_item_id, num, result FROM payment_logs WHERE id = ?")
                     .bind(id)
                     .fetch_optional(&self.pool)
                     .await?;
@@ -469,7 +469,7 @@ impl LiveAvatar {
                 return Ok(false);
             }
             let Some(num) = num else { anyhow::bail!("undefined method `times' for nil:NilClass") };
-            crate::db::require_one(sqlx::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(crate::db::sql::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
                 .bind(PAYMENT_STATE_END)
                 .bind(time::format(time::now()))
                 .bind(id)
@@ -597,7 +597,7 @@ impl LiveAvatar {
     /// The `new_profound_inventory_check` part that needs no Raid data: the
     /// number of unfinished profound inventories.
     pub async fn profound_battle_count(&self) -> anyhow::Result<i64> {
-        let (c,): (i64,) = sqlx::query_as(&format!(
+        let (c,): (i64,) = crate::db::sql::query_as(&format!(
             "SELECT COUNT(*) FROM profound_inventories WHERE avatar_id = ? AND (state IS NULL OR state NOT IN ({}, {}, {}))",
             PRF_INV_ENDED[0], PRF_INV_ENDED[1], PRF_INV_ENDED[2]
         ))

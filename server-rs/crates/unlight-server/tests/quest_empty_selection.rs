@@ -22,13 +22,11 @@ async fn recv(client: &mut Client) -> anyhow::Result<Response> {
 async fn fallback_quest_preserves_the_following_search_draw() -> anyhow::Result<()> {
     // This integration test owns its process and RNG.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
+    let pool = unlight_server::db::fresh_db(":memory:", 1)
         .await?;
     db::create_schema(&pool).await?;
     db::cache::ensure(&pool).await?;
-    sqlx::raw_sql(include_str!("fixtures/quest-empty-selection.sql"))
+    unlight_server::db::sql::raw_sql(include_str!("fixtures/quest-empty-selection.sql"))
         .execute(&pool)
         .await?;
 
@@ -85,7 +83,7 @@ async fn fallback_quest_preserves_the_following_search_draw() -> anyhow::Result<
         );
     }
     let quests: Vec<(i64, i64)> =
-        sqlx::query_as("SELECT id, quest_id FROM avatar_quest_inventories ORDER BY id")
+        unlight_server::db::sql::query_as("SELECT id, quest_id FROM avatar_quest_inventories ORDER BY id")
             .fetch_all(&pool)
             .await?;
     assert_eq!(quests, [(1, 1), (2, 3)]);

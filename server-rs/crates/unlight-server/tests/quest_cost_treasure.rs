@@ -105,13 +105,11 @@ async fn cost_treasures_follow_the_quest_avatars_refresh_boundary() -> anyhow::R
         (Switch::BetweenChests, 11, 30),
         (Switch::BetweenChestsAndReconnect, 11, 50),
     ] {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
+        let pool = unlight_server::db::fresh_db(":memory:", 1)
             .await?;
         db::create_schema(&pool).await?;
         db::cache::ensure(&pool).await?;
-        sqlx::raw_sql(include_str!("fixtures/quest-cost-treasure.sql"))
+        unlight_server::db::sql::raw_sql(include_str!("fixtures/quest-cost-treasure.sql"))
             .execute(&pool)
             .await?;
         db::duel_load::initialize_cpu_decks(&pool).await?;
@@ -217,7 +215,7 @@ async fn cost_treasures_follow_the_quest_avatars_refresh_boundary() -> anyhow::R
         ) {}
 
         let result: (i64, i64, i64) =
-            sqlx::query_as("SELECT current_deck, gems, quest_point FROM avatars WHERE id = 1")
+            unlight_server::db::sql::query_as("SELECT current_deck, gems, quest_point FROM avatars WHERE id = 1")
                 .fetch_one(&pool)
                 .await?;
         assert_eq!(result, (2, i64::from(gems), 12), "{switch:?}");

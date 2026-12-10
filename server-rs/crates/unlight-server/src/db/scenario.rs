@@ -132,10 +132,7 @@ pub enum IntBind {
 }
 
 impl IntBind {
-    pub fn bind<'q>(
-        self,
-        q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-    ) -> anyhow::Result<sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>> {
+    pub fn bind(self, q: crate::db::sql::Query) -> anyhow::Result<crate::db::sql::Query> {
         Ok(match self {
             IntBind::Null => q.bind(None::<i64>),
             IntBind::Int(i) => q.bind(i),
@@ -522,7 +519,7 @@ impl LiveAvatar {
         tracing::info!("<UID:{}>: [get_lobby_chara_scenario]fav_id:{}", self.id(), fav.map_or(String::new(), |f| f.to_string()));
         if self.scenario_invs.is_none() {
             let sids: Vec<(Option<i64>,)> =
-                sqlx::query_as("SELECT i.scenario_id FROM scenario_inventories i WHERE i.avatar_id = ? ORDER BY i.id")
+                crate::db::sql::query_as("SELECT i.scenario_id FROM scenario_inventories i WHERE i.avatar_id = ? ORDER BY i.id")
                     .bind(self.id())
                     .fetch_all(&self.pool)
                     .await?;
@@ -556,7 +553,7 @@ impl LiveAvatar {
         if ret.is_empty() {
             // Scenario.get_scenarios(favorite_chara_id)
             type Full = (Option<i64>, Option<String>, Option<i64>, Option<i64>, Option<String>, Option<String>);
-            let all: Vec<Full> = sqlx::query_as(
+            let all: Vec<Full> = crate::db::sql::query_as(
                 "SELECT id, script, count, priority, CAST(event_start_at AS varchar(255)), CAST(event_end_at AS varchar(255)) \
                  FROM scenarios WHERE chara_id IS ?",
             )

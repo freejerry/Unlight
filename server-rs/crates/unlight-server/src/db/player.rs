@@ -10,12 +10,12 @@ use crate::time;
 use crate::db::achievement::{ERROR_PARTS_DUPE, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_SLOT_CARD};
 use crate::db::avatar::SCT_WEAPON;
 use crate::db::live_avatar::{LiveAvatar, NOTICE_TYPE_SALE_START};
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 #[derive(Debug, Clone, FromRow, PartialEq)]
 pub struct Player {
     pub id: i64,
-    #[sqlx(try_from = "crate::db::RawText")]
+    #[db(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub email: Option<String>,
     pub salt: Option<String>,
@@ -23,25 +23,25 @@ pub struct Player {
     pub role: Option<i64>,
     pub state: Option<i64>,
     /// The in-memory `state` is `true`/`false` (see [`Rb`]).
-    #[sqlx(skip)]
+    #[db(skip)]
     pub state_b: Option<bool>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub login_at: Option<String>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub logout_at: Option<String>,
-    #[sqlx(try_from = "crate::db::DbBig")]
+    #[db(try_from = "crate::db::DbBig")]
     pub total_time: Option<num_bigint::BigInt>,
     pub last_ip: Option<String>,
     pub penalty: Option<i64>,
     /// The in-memory `penalty` is `true`/`false` (see [`Rb`]).
-    #[sqlx(skip)]
+    #[db(skip)]
     pub penalty_b: Option<bool>,
     pub session_key: Option<String>,
     pub tutorial: Option<i64>,
     pub server_type: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub updated_at: Option<String>,
 }
 
@@ -160,35 +160,35 @@ impl Player {
         self.penalty_rb().bit(PN_LOCK)
     }
 
-    pub async fn find(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Player>> {
-        sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE id = ?"))
+    pub async fn find(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<Player>> {
+        crate::db::sql::query_as(&format!("SELECT {COLUMNS} FROM players WHERE id = ?"))
             .bind(id)
             .fetch_optional(pool)
             .await
     }
 
     /// `Player[:name => name]`.
-    pub async fn find_by_name(pool: &SqlitePool, name: &str) -> sqlx::Result<Option<Player>> {
+    pub async fn find_by_name(pool: &DbPool, name: &str) -> crate::db::sql::Result<Option<Player>> {
         // Ruby compares the client's bytes (`raw`), also when they are not UTF-8.
-        sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = CAST(? AS TEXT) LIMIT 1"))
+        crate::db::sql::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = CAST(? AS TEXT) LIMIT 1"))
             .bind(crate::db::raw(name))
             .fetch_optional(pool)
             .await
     }
 
     /// `refresh` (Sequel raises when the row is gone).
-    pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn refresh(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         match Self::find(pool, self.id).await? {
             Some(p) => {
                 *self = p;
                 Ok(())
             }
-            None => Err(sqlx::Error::Protocol("Record not found".into())),
+            None => Err(crate::db::sql::Error::Protocol("Record not found".into())),
         }
     }
 
     /// `self.state = v; save_changes` / `self.penalty = v; save_changes`.
-    async fn set_rb_and_save(&mut self, pool: &SqlitePool, col: &'static str, v: Rb) -> sqlx::Result<()> {
+    async fn set_rb_and_save(&mut self, pool: &DbPool, col: &'static str, v: Rb) -> crate::db::sql::Result<()> {
         let old = if col == "state" { self.state_rb() } else { self.penalty_rb() };
         if old == v {
             return Ok(());
@@ -204,10 +204,10 @@ impl Player {
     /// Player's `validates { uniqueness_of :name; length_of :salt, :minimum=>8 }`,
     /// run by every `save`/`save_changes` that writes: a failure raises
     /// Sequel::ValidationFailed and nothing is saved.
-    pub async fn validate(&self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn validate(&self, pool: &DbPool) -> crate::db::sql::Result<()> {
         let mut errs = Vec::new();
         if let Some(name) = &self.name {
-            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 2").bind(crate::db::raw(name)).fetch_all(pool).await?;
+            let ids: Vec<i64> = crate::db::sql::query_scalar("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 2").bind(crate::db::raw(name)).fetch_all(pool).await?;
             let ok = match ids.len() {
                 0 => true,
                 1 => ids[0] == self.id,
@@ -224,16 +224,16 @@ impl Player {
         if errs.is_empty() {
             Ok(())
         } else {
-            Err(sqlx::Error::Protocol(errs.join(", ")))
+            Err(crate::db::sql::Error::Protocol(errs.join(", ")))
         }
     }
 
-    async fn save_ints(&mut self, pool: &SqlitePool, cols: &[(&str, Option<i64>)]) -> sqlx::Result<()> {
+    async fn save_ints(&mut self, pool: &DbPool, cols: &[(&str, Option<i64>)]) -> crate::db::sql::Result<()> {
         self.validate(pool).await?;
         let now = time::format(time::now());
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
         let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for (_, v) in cols {
             q = q.bind(*v);
         }
@@ -243,21 +243,21 @@ impl Player {
     }
 
     /// `same_ip_check`: `penalty |= PN_SAME_IP` on this (possibly stale) object.
-    pub async fn same_ip_check(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn same_ip_check(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         const PN_SAME_IP: i64 = 256;
         self.set_rb_and_save(pool, "penalty", self.penalty_rb().or(PN_SAME_IP)).await
     }
 
     /// `Player.regist`: returns the RG_NG bits (0 on success).
     pub async fn regist(
-        pool: &SqlitePool,
+        pool: &DbPool,
         name: &str,
         email: &str,
         salt: &str,
         salt_len: usize,
         verifier: &str,
         server_type: Option<i64>,
-    ) -> sqlx::Result<u32> {
+    ) -> crate::db::sql::Result<u32> {
         // validates: uniqueness_of :name, length_of :salt, :minimum => 8
         let mut ret = RG_NG_NONE;
         if Self::find_by_name(pool, name).await?.is_some() {
@@ -272,7 +272,7 @@ impl Player {
             return Ok(ret);
         }
         let (st_c, st_u) = crate::time::save_stamps();
-        sqlx::query(
+        crate::db::sql::query(
             "INSERT INTO players (name, email, salt, verifier, server_type, created_at, updated_at) \
              VALUES (CAST(? AS TEXT), ?, ?, ?, ?, ?, ?)",
         )
@@ -293,7 +293,7 @@ impl Player {
     /// `Player.get_prf_owner_player`: the owner of the automatic vortexes,
     /// made (with its avatar) on first use. The original keeps the row in
     /// memcached (`prf_owner`).
-    pub async fn get_prf_owner_player(pool: &SqlitePool) -> anyhow::Result<Player> {
+    pub async fn get_prf_owner_player(pool: &DbPool) -> anyhow::Result<Player> {
         const ROLE_ADMIN: i64 = 1;
         // `CACHE.get("prf_owner")` (kept without expiry): the cached player is used
         // as is, without looking the name up again.
@@ -303,12 +303,12 @@ impl Player {
             }
         }
         let sql = format!("SELECT {COLUMNS} FROM players WHERE name = 'prf_owner' LIMIT 1");
-        if let Some(p) = sqlx::query_as::<_, Player>(&sql).fetch_optional(pool).await? {
+        if let Some(p) = crate::db::sql::query_as::<Player>(&sql).fetch_optional(pool).await? {
             crate::db::model_cache::set_obj(pool, "prf_owner", "Unlight::Player", "players", p.id, 0).await?;
             return Ok(p);
         }
         let (st_c, st_u) = crate::time::save_stamps();
-        let id = sqlx::query(
+        let id = crate::db::sql::query(
             "INSERT INTO players (name, role, email, salt, created_at, updated_at) \
              VALUES ('prf_owner', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
         )
@@ -324,9 +324,9 @@ impl Player {
         // ret.save
         // `Player.create` refreshed the row after the INSERT; the cached object
         // keeps those values with the in-memory `updated_at` of `ret.save`.
-        let row = sqlx::query("SELECT * FROM players WHERE id = ? LIMIT 1").bind(id).fetch_one(pool).await?;
+        let row = crate::db::sql::query("SELECT * FROM players WHERE id = ? LIMIT 1").bind(id).fetch_one(pool).await?;
         let now = time::now();
-        crate::db::require_one(sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(now)).bind(id).execute(pool).await?.rows_affected(), "update")?;
+        crate::db::require_one(crate::db::sql::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(now)).bind(id).execute(pool).await?.rows_affected(), "update")?;
         let ret = Self::find(pool, id).await?.unwrap_or(ret);
         let obj = crate::db::model_cache::saved_obj(pool, "Unlight::Player", "players", &row, &[("updated_at", RVal::Time(crate::rtime::RTime::from_naive(now)))]).await?;
         crate::db::cache::set_r(pool, "prf_owner", &obj, 0).await?;
@@ -338,7 +338,7 @@ impl Player {
     /// `save_changes` validates first: a salt under 8 bytes raises
     /// Sequel::ValidationFailed and nothing is written.
     pub async fn reregist(
-        pool: &SqlitePool,
+        pool: &DbPool,
         name: &str,
         email: &str,
         salt: &str,
@@ -370,7 +370,7 @@ impl Player {
                 let now = time::format(time::now());
                 let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
                 let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-                let mut q = sqlx::query(&sql);
+                let mut q = crate::db::sql::query(&sql);
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }
@@ -381,18 +381,18 @@ impl Player {
         Ok(())
     }
 
-    pub async fn auth_on(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn auth_on(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         self.set_rb_and_save(pool, "state", self.state_rb().or(ST_AUTH)).await
     }
 
-    pub async fn auth_off(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn auth_off(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         self.set_rb_and_save(pool, "state", self.state_rb().and(!ST_AUTH)).await
     }
 
     /// `Player.auth_off_all` (server start).
-    pub async fn auth_off_all(pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn auth_off_all(pool: &DbPool) -> crate::db::sql::Result<()> {
         // `.all{}` loads every row first, then saves each loaded object.
-        let ps: Vec<Player> = sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state >= ?"))
+        let ps: Vec<Player> = crate::db::sql::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state >= ?"))
             .bind(ST_AUTH)
             .fetch_all(pool)
             .await?;
@@ -403,9 +403,9 @@ impl Player {
     }
 
     /// `Player.logout_all` (server shutdown).
-    pub async fn logout_all(pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn logout_all(pool: &DbPool) -> crate::db::sql::Result<()> {
         // `.all{}` loads every row first, then logs out each loaded object.
-        let ps: Vec<Player> = sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state = ?"))
+        let ps: Vec<Player> = crate::db::sql::query_as(&format!("SELECT {COLUMNS} FROM players WHERE state = ?"))
             .bind(ST_LOGIN)
             .fetch_all(pool)
             .await?;
@@ -415,12 +415,12 @@ impl Player {
         Ok(())
     }
 
-    pub async fn pass_failed(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn pass_failed(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         self.set_rb_and_save(pool, "penalty", self.penalty_rb().or(PN_PASS_FAIL)).await
     }
 
     /// `t` is nil when the field was missing from the packet.
-    pub async fn update_played_tutorial(&mut self, pool: &SqlitePool, t: Option<i64>) -> sqlx::Result<()> {
+    pub async fn update_played_tutorial(&mut self, pool: &DbPool, t: Option<i64>) -> crate::db::sql::Result<()> {
         if self.tutorial == t {
             return Ok(());
         }
@@ -430,9 +430,9 @@ impl Player {
 
     /// `current_avatar` when it has an id: the player's first avatar, as a
     /// model without events.
-    async fn current_avatar(&self, pool: &SqlitePool) -> anyhow::Result<Option<LiveAvatar>> {
+    async fn current_avatar(&self, pool: &DbPool) -> anyhow::Result<Option<LiveAvatar>> {
         let aid: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(self.id).fetch_optional(pool).await?;
+            crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(self.id).fetch_optional(pool).await?;
         let Some(aid) = aid else { return Ok(None) };
         let Some(mut a) = LiveAvatar::load(pool, aid).await? else { return Ok(None) };
         a.ach.no_event = true;
@@ -457,7 +457,7 @@ impl Player {
     }
 
     /// `comeback_succeed`: every friend gets `COMEBACK_SEND_PRESENTS`.
-    async fn comeback_succeed(&self, pool: &SqlitePool, avatar_name: &str) -> anyhow::Result<bool> {
+    async fn comeback_succeed(&self, pool: &DbPool, avatar_name: &str) -> anyhow::Result<bool> {
         let mut ret = false;
         for (a, b, t) in crate::db::profound::friend_links(pool, self.id, self.server_type).await? {
             if t != Some(crate::db::social::TYPE_FRIEND) {
@@ -494,7 +494,7 @@ impl Player {
                                 .await?
                                 .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
                             let (st_c, st_u) = crate::time::save_stamps();
-                            sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) VALUES (NULL, ?, 0, NULL, ?, ?)")
+                            crate::db::sql::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) VALUES (NULL, ?, 0, NULL, ?, ?)")
                                 .bind(pre)
                                 .bind(&st_c)
                                 .bind(&st_u)
@@ -514,7 +514,7 @@ impl Player {
     /// `login(ip, s_key)`. The comeback presents and the random sale are
     /// behind `COMEBACK_EVENT` / `RANDOM_SALE_FLAG`, both `false` in the
     /// shipped locale constants.
-    pub async fn login(&mut self, pool: &SqlitePool, ip: &str, s_key: &str) -> anyhow::Result<bool> {
+    pub async fn login(&mut self, pool: &DbPool, ip: &str, s_key: &str) -> anyhow::Result<bool> {
         if !self.is_auth() {
             return Ok(false);
         }
@@ -570,7 +570,7 @@ impl Player {
                         self.set_penalty_rb(p);
                         self.validate(pool).await?;
                         let now = time::format(time::now());
-                        crate::db::require_one(sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
+                        crate::db::require_one(crate::db::sql::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
                             .bind(&self.last_ip)
                             .bind(&self.session_key)
                             .bind(self.state)
@@ -617,7 +617,7 @@ impl Player {
             self.validate(pool).await?;
             let now = time::format(time::now());
             let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-            let mut q = sqlx::query(&sql);
+            let mut q = crate::db::sql::query(&sql);
             if ip_ch {
                 q = q.bind(&self.last_ip);
             }
@@ -634,7 +634,7 @@ impl Player {
     }
 
     /// `logout(pushout = false)`. Reloads the row first, like Ruby's `refresh`.
-    pub async fn logout(&mut self, pool: &SqlitePool, pushout: bool) -> sqlx::Result<bool> {
+    pub async fn logout(&mut self, pool: &DbPool, pushout: bool) -> crate::db::sql::Result<bool> {
         self.refresh(pool).await?;
         if !self.is_login() {
             return Ok(false);
@@ -652,13 +652,13 @@ impl Player {
         let login_at = self.login_at.as_deref().and_then(time::parse);
         let Some(login_at) = login_at else {
             // `Time - nil` raises TypeError; nothing is saved.
-            return Err(sqlx::Error::Protocol("nil can't be coerced into Time".into()));
+            return Err(crate::db::sql::Error::Protocol("nil can't be coerced into Time".into()));
         };
         // `logout_at - login_at`: a Float
         let secs = crate::rtime::RTime::from(now).minus(&login_at);
         // `nil + x` raises for a NULL total_time.
         let Some(total) = self.total_time.as_ref() else {
-            return Err(sqlx::Error::Protocol("undefined method `+' for nil:NilClass".into()));
+            return Err(crate::db::sql::Error::Protocol("undefined method `+' for nil:NilClass".into()));
         };
         // Integer + Float is a Float (a Bignum through `big2dbl`); the
         // Integer column setter then typecasts it with `Integer()`.
@@ -667,7 +667,7 @@ impl Player {
             _ => crate::rtime::big2dbl(total),
         } + secs;
         let Some(total) = crate::rtime::float_to_i(total) else {
-            return Err(sqlx::Error::Protocol(if total.is_nan() { "NaN" } else if total > 0.0 { "Infinity" } else { "-Infinity" }.into()));
+            return Err(crate::db::sql::Error::Protocol(if total.is_nan() { "NaN" } else if total > 0.0 { "Infinity" } else { "-Infinity" }.into()));
         };
         self.total_time = Some(total);
         if pushout {
@@ -696,7 +696,7 @@ impl Player {
         self.validate(pool).await?;
         let now_s = time::format(time::now());
         let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         if self.login_at != login_was {
             q = q.bind(crate::db::time_literal(&self.login_at));
         }

@@ -21,7 +21,7 @@ const T: Duration = Duration::from_secs(3);
 struct Stack {
     auth: String,
     chat: String,
-    pool: sqlx::SqlitePool,
+    pool: unlight_server::db::sql::DbPool,
     _dir: tempfile::TempDir,
 }
 
@@ -41,7 +41,7 @@ async fn start() -> Stack {
     std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
@@ -140,7 +140,7 @@ async fn help_request_is_broadcast_except_owner_and_blocked() {
            VALUES (last_insert_rowid(), '{hash}', 1, '2999-01-01 00:00:00.000000', 0);
          INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type) VALUES ({uid_o}, {uid_b}, 2, 0);"
     );
-    sqlx::raw_sql(&sql).execute(&s.pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(&s.pool).await.unwrap();
     let mut co = chat_login(&s.chat, uid_o, &strong_o).await;
     let mut ch = chat_login(&s.chat, uid_h, &strong_h).await;
     let mut cb = chat_login(&s.chat, uid_b, &strong_b).await;

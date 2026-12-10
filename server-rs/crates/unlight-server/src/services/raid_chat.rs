@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::raid_chat::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -21,7 +21,7 @@ pub enum Control {
 }
 
 pub struct RaidChatServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
 }
@@ -43,7 +43,7 @@ pub enum BossHpMsg {
 
 /// `cs_update_boss_hp(prf_id, now_dmg)` of the RaidChat and RaidData controllers.
 pub async fn update_boss_hp(
-    pool: &SqlitePool,
+    pool: &DbPool,
     avatar_id: i64,
     prf_id: Option<u32>,
     now_dmg: Option<u32>,
@@ -92,7 +92,7 @@ pub async fn update_boss_hp(
 }
 
 impl RaidChatServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self { pool, keys, online: OnlineList::default() })
     }
 

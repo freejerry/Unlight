@@ -3,7 +3,7 @@
 //! sets (the stray brace is the original key).
 
 use serde_json::json;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::cache;
 use crate::time;
@@ -17,21 +17,21 @@ pub const M_WARN_SAME_IP: i64 = 1;
 const DUEL_OPTION_FRIEND: i64 = 1;
 
 /// `Avatar[id]`: (id, player_id, point, server_type).
-async fn avatar_row(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(i64, Option<i64>, Option<i64>, Option<i64>)>> {
-    Ok(sqlx::query_as("SELECT id, player_id, point, server_type FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?)
+async fn avatar_row(pool: &DbPool, id: i64) -> anyhow::Result<Option<(i64, Option<i64>, Option<i64>, Option<i64>)>> {
+    Ok(crate::db::sql::query_as("SELECT id, player_id, point, server_type FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?)
 }
 
-async fn player_server_type(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<Option<i64>>> {
+async fn player_server_type(pool: &DbPool, pid: i64) -> anyhow::Result<Option<Option<i64>>> {
     let r: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?;
+        crate::db::sql::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?;
     Ok(r)
 }
 
 /// `avatar.duel_deck.cards_id` (the current deck's card ids).
-async fn duel_deck_cards_id(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Vec<i64>> {
+async fn duel_deck_cards_id(pool: &DbPool, avatar_id: i64) -> anyhow::Result<Vec<i64>> {
     let cur: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
-    let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+        crate::db::sql::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
+    let decks: Vec<i64> = crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
         .bind(avatar_id)
         .fetch_all(pool)
         .await?;
@@ -70,13 +70,13 @@ pub struct MatchLog {
 }
 
 impl MatchLog {
-    pub async fn get(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
-        let r = sqlx::query("SELECT * FROM match_logs WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    pub async fn get(pool: &DbPool, id: i64) -> anyhow::Result<Option<Self>> {
+        let r = crate::db::sql::query("SELECT * FROM match_logs WHERE id = ?").bind(id).fetch_optional(pool).await?;
         r.map(|r| Self::from_row(crate::db::model_cache::to_row(&r)?)).transpose()
     }
 
     /// `refresh` (Sequel raises when the row is gone).
-    pub async fn refresh(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn refresh(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         let Some(m) = Self::get(pool, self.id).await? else { anyhow::bail!("Record not found") };
         *self = m;
         Ok(())
@@ -85,7 +85,7 @@ impl MatchLog {
     /// `MatchLog::create_room`: the new row's id (and the cache entry for `uid`).
     #[allow(clippy::too_many_arguments)]
     pub async fn create_room(
-        pool: &SqlitePool,
+        pool: &DbPool,
         channel_id: i64,
         match_name: &[u8],
         match_stage: Option<i64>,
@@ -99,7 +99,7 @@ impl MatchLog {
         channel_rule: Option<i64>,
     ) -> anyhow::Result<i64> {
         let (st_c, st_u) = crate::time::save_stamps();
-        let id = sqlx::query(
+        let id = crate::db::sql::query(
             "INSERT INTO match_logs (channel_id, match_name, match_stage, match_rule, a_avatar_id, b_avatar_id, state, \
              cpu_card_data_id, watch_mode, get_bp, channel_set_rule, server_type, created_at, updated_at) \
              VALUES (?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -127,7 +127,7 @@ impl MatchLog {
 
     /// `MatchLog[id]` through the model cache (MatchLog has no
     /// `ignore_exceptions`: cache errors raise).
-    async fn lookup(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+    async fn lookup(pool: &DbPool, id: i64) -> anyhow::Result<Option<Self>> {
         let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::MATCH_LOG, id).await? else {
             return Ok(None);
         };
@@ -156,7 +156,7 @@ impl MatchLog {
     }
 
     /// `MatchLog::get_cache(uid)`: `MatchLog[cache_store.get(k)] if cache_store.get(k)`.
-    pub async fn get_cache(pool: &SqlitePool, uid: &str) -> anyhow::Result<Option<Self>> {
+    pub async fn get_cache(pool: &DbPool, uid: &str) -> anyhow::Result<Option<Self>> {
         let truthy = |v: &Option<serde_json::Value>| matches!(v, Some(v) if !v.is_null() && *v != serde_json::Value::Bool(false));
         if !truthy(&cache::get(pool, &key(uid)).await?) {
             return Ok(None);
@@ -168,7 +168,7 @@ impl MatchLog {
     }
 
     /// `MatchLog::delete_cache(uid)`.
-    pub async fn delete_cache(pool: &SqlitePool, uid: &str) -> anyhow::Result<()> {
+    pub async fn delete_cache(pool: &DbPool, uid: &str) -> anyhow::Result<()> {
         if cache::get(pool, &key(uid)).await?.is_some() {
             cache::set(pool, &key(uid), &serde_json::Value::Null, 0).await?;
         }
@@ -176,7 +176,7 @@ impl MatchLog {
     }
 
     /// `save_changes`: only the columns whose value differs from this object's; no UPDATE when none do.
-    async fn save(&mut self, pool: &SqlitePool, cols: &[(&str, Option<String>)]) -> anyhow::Result<()> {
+    async fn save(&mut self, pool: &DbPool, cols: &[(&str, Option<String>)]) -> anyhow::Result<()> {
         let text = |v: &serde_json::Value| match v {
             serde_json::Value::Null => None,
             serde_json::Value::String(s) => Some(s.clone()),
@@ -204,7 +204,7 @@ impl MatchLog {
             sql.push_str(&format!("{c} = ?, "));
         }
         sql.push_str("updated_at = ? WHERE id = ?");
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for (_, v) in cols {
             q = q.bind(v.clone());
         }
@@ -213,7 +213,7 @@ impl MatchLog {
     }
 
     /// `warn_same_ip`.
-    pub async fn warn_same_ip(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn warn_same_ip(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         let w = self.warn.unwrap_or(0) | M_WARN_SAME_IP;
         if self.warn != Some(w) {
             self.warn = Some(w);
@@ -223,7 +223,7 @@ impl MatchLog {
     }
 
     /// `start_match()`: returns the `@before_bp_a` / `@before_bp_b` it keeps.
-    pub async fn start_match(&mut self, pool: &SqlitePool) -> anyhow::Result<(Option<i64>, Option<i64>)> {
+    pub async fn start_match(&mut self, pool: &DbPool) -> anyhow::Result<(Option<i64>, Option<i64>)> {
         let now = time::format(time::now());
         let mut cols: Vec<(&str, Option<String>)> = vec![("start_at", Some(now))];
         self.state = Some(MATCH_START);
@@ -262,7 +262,7 @@ impl MatchLog {
     /// (`None` when this object never ran `start_match`).
     pub async fn set_finish(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         result: &[crate::rule::duel::DuelResult],
         turn: i64,
         state: i64,
@@ -315,7 +315,7 @@ impl MatchLog {
     }
 
     /// `abort_match(turn)`.
-    pub async fn abort_match(&mut self, pool: &SqlitePool, turn: i64) -> anyhow::Result<()> {
+    pub async fn abort_match(&mut self, pool: &DbPool, turn: i64) -> anyhow::Result<()> {
         if self.state == Some(MATCH_START) {
             self.state = Some(MATCH_ABORT);
             let now = time::format(time::now());

@@ -10,21 +10,21 @@
 use std::future::Future;
 use std::sync::OnceLock;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use super::{AcRow, EcRow, Master};
 use crate::db::model_cache::{self as mc, Row};
 
-static POOL: OnceLock<SqlitePool> = OnceLock::new();
+static POOL: OnceLock<DbPool> = OnceLock::new();
 
 /// The server's game database.
-pub fn set_pool(pool: SqlitePool) {
+pub fn set_pool(pool: DbPool) {
     let _ = POOL.set(pool);
 }
 
 /// Runs `f` on the server's pool from synchronous code: `None` without a
 /// pool or a multi-thread runtime.
-pub fn run<T, F: Future<Output = anyhow::Result<T>>>(f: impl FnOnce(SqlitePool) -> F) -> Option<anyhow::Result<T>> {
+pub fn run<T, F: Future<Output = anyhow::Result<T>>>(f: impl FnOnce(DbPool) -> F) -> Option<anyhow::Result<T>> {
     let pool = POOL.get()?.clone();
     let h = tokio::runtime::Handle::try_current().ok()?;
     if h.runtime_flavor() != tokio::runtime::RuntimeFlavor::MultiThread {
@@ -89,7 +89,7 @@ pub fn ac_rescued(m: &Master, id: i64) -> Option<AcRow> {
 pub fn ac_refresh(m: &Master, id: i64) -> AcRow {
     let r = run(|p| async move {
         let r: Option<(i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> =
-            sqlx::query_as("SELECT id, u_type, u_value, b_type, b_value, event_no FROM action_cards WHERE id = ?")
+            crate::db::sql::query_as("SELECT id, u_type, u_value, b_type, b_value, event_no FROM action_cards WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&p)
                 .await?;
@@ -224,8 +224,8 @@ pub fn cc_search(name: Option<&str>, level: i64, rare: Option<(i64, i64)>, cid: 
                 q
             }};
         }
-        let all: Vec<i64> = bind!(sqlx::query_scalar::<_, i64>(&all_sql)).fetch_all(&p).await?;
-        let n: i64 = bind!(sqlx::query_scalar::<_, i64>(&cnt_sql)).fetch_one(&p).await?;
+        let all: Vec<i64> = bind!(crate::db::sql::query_scalar::<i64>(&all_sql)).fetch_all(&p).await?;
+        let n: i64 = bind!(crate::db::sql::query_scalar::<i64>(&cnt_sql)).fetch_one(&p).await?;
         Ok((all, n))
     })?;
     Some(r.unwrap_or_else(|e| panic!("{e}")))
@@ -262,7 +262,7 @@ pub fn wild_items(ccd_id: i64, get: bool) -> Option<Option<Vec<(i64, [Option<i64
         if !get {
             return Ok(None);
         }
-        let invs: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+        let invs: Vec<(Option<i64>, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
             "SELECT treasure_data_id, num, step FROM monster_treasure_inventories WHERE cpu_card_data_id = ? ORDER BY step, id",
         )
         .bind(ccd_id)

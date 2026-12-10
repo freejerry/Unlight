@@ -1,7 +1,7 @@
 //! Small read models used by the Data service. Larger models (avatar
 //! inventories, achievements) get their own modules as they are ported.
 
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 use crate::time;
 
@@ -17,10 +17,10 @@ pub fn version_of(updated_at: Option<&str>) -> u32 {
 }
 
 /// `Model::data_version`: version of the most recently updated row, 0 for an empty table.
-pub async fn data_version(pool: &SqlitePool, table: &str) -> sqlx::Result<u32> {
+pub async fn data_version(pool: &DbPool, table: &str) -> crate::db::sql::Result<u32> {
     // `order(:updated_at).last`: the whole row is loaded
     let row: Option<(i64, crate::db::DbTime)> =
-        sqlx::query_as(&format!("SELECT id, updated_at FROM {table} ORDER BY updated_at DESC LIMIT 1"))
+        crate::db::sql::query_as(&format!("SELECT id, updated_at FROM {table} ORDER BY updated_at DESC LIMIT 1"))
             .fetch_optional(pool)
             .await?;
     if let Some((id, _)) = &row {
@@ -32,7 +32,7 @@ pub async fn data_version(pool: &SqlitePool, table: &str) -> sqlx::Result<u32> {
 /// `Dialogue::data_version` / `CharaCardStory::data_version`: the version kept
 /// in CACHE under `key` (no expiry; the models' `after_save` refreshes it),
 /// computed and stored on a miss.
-pub async fn cached_data_version(pool: &SqlitePool, table: &str, key: &str) -> anyhow::Result<u32> {
+pub async fn cached_data_version(pool: &DbPool, table: &str, key: &str) -> anyhow::Result<u32> {
     if let Some(v) = crate::db::cache::get(pool, key).await?.and_then(|v| v.as_u64()) {
         return Ok(v as u32);
     }
@@ -46,7 +46,7 @@ pub async fn cached_data_version(pool: &SqlitePool, table: &str, key: &str) -> a
 #[derive(Debug, Clone, FromRow)]
 pub struct Avatar {
     pub id: i64,
-    #[sqlx(try_from = "crate::db::RawText")]
+    #[db(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
     pub server_type: Option<i64>,
@@ -54,8 +54,8 @@ pub struct Avatar {
 
 impl Avatar {
     /// `player.avatars[0]`.
-    pub async fn first_of_player(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option<Avatar>> {
-        sqlx::query_as("SELECT id, name, player_id, server_type FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+    pub async fn first_of_player(pool: &DbPool, player_id: i64) -> crate::db::sql::Result<Option<Avatar>> {
+        crate::db::sql::query_as("SELECT id, name, player_id, server_type FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player_id)
             .fetch_optional(pool)
             .await
@@ -67,7 +67,7 @@ impl Avatar {
     /// Sequel writes the pattern into the SQL as a literal, so SQLite plans the
     /// query the same way (the name index when the pattern starts with a fixed
     /// prefix, which also gives the order) and stops reading the SQL at a NUL.
-    pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: Option<i64>) -> sqlx::Result<Vec<(i64, i64)>> {
+    pub async fn search_by_name_prefix(pool: &DbPool, prefix: &str, server_type: Option<i64>) -> crate::db::sql::Result<Vec<(i64, i64)>> {
         let pat = format!("{prefix}%");
         let raw = crate::db::raw(&pat);
         // A pattern that is not UTF-8 (client bytes) is written as those bytes.
@@ -79,7 +79,7 @@ impl Avatar {
         let sql = format!(
             "SELECT player_id, id FROM avatars WHERE ((name LIKE {lit} ESCAPE '\\') AND (player_id > 0) AND (server_type IS ?))"
         );
-        sqlx::query_as(&sql).bind(server_type).fetch_all(pool).await
+        crate::db::sql::query_as(&sql).bind(server_type).fetch_all(pool).await
     }
 }
 
@@ -91,13 +91,13 @@ pub struct CharaCardStory {
     pub content: Option<String>,
     pub image: Option<String>,
     pub age_no: Option<String>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub updated_at: Option<String>,
 }
 
 impl CharaCardStory {
     /// `CharaCardStory[id]` through the model cache.
-    pub async fn find(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+    pub async fn find(pool: &DbPool, id: i64) -> anyhow::Result<Option<Self>> {
         let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::CHARA_CARD_STORY, id).await? else {
             return Ok(None);
         };

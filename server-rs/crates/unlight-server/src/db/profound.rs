@@ -22,7 +22,7 @@ use std::sync::Mutex;
 
 use chrono::NaiveDateTime;
 use serde_json::{json, Value};
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 use crate::db::cache;
 use crate::time;
@@ -215,7 +215,7 @@ impl TreasureList {
 
 impl ProfoundData {
     /// `prf.p_data` (`ProfoundData[data_id]`).
-    pub async fn get(pool: &SqlitePool, id: Option<i64>) -> anyhow::Result<Option<Self>> {
+    pub async fn get(pool: &DbPool, id: Option<i64>) -> anyhow::Result<Option<Self>> {
         let Some(r) = crate::db::model_cache::lookup_opt(pool, &crate::db::model_cache::PROFOUND_DATA, id).await? else {
             return Ok(None);
         };
@@ -242,11 +242,11 @@ impl ProfoundData {
     }
 
     /// `ProfoundData::get_max_ttl` (seconds).
-    pub async fn get_max_ttl(pool: &SqlitePool) -> anyhow::Result<f64> {
+    pub async fn get_max_ttl(pool: &DbPool) -> anyhow::Result<f64> {
         if let Some(v) = cache::get(pool, "profound_max_ttl").await?.and_then(|v| v.as_f64()) {
             return Ok(v);
         }
-        let d: Option<Self> = sqlx::query_as(&format!("SELECT {DATA_COLS} FROM profound_datas ORDER BY ttl DESC LIMIT 1"))
+        let d: Option<Self> = crate::db::sql::query_as(&format!("SELECT {DATA_COLS} FROM profound_datas ORDER BY ttl DESC LIMIT 1"))
             .fetch_optional(pool)
             .await?;
         let ret = d.ok_or_else(|| nil("ttl"))?.ttl_secs();
@@ -255,14 +255,14 @@ impl ProfoundData {
     }
 
     /// `get_boss_data`: `(name, chara_card_id)` of the core monster.
-    pub async fn get_boss_data(&self, pool: &SqlitePool) -> anyhow::Result<Option<(Option<String>, Option<String>)>> {
+    pub async fn get_boss_data(&self, pool: &DbPool) -> anyhow::Result<Option<(Option<String>, Option<String>)>> {
         // `CpuCardData[self.core_monster_id]`
         let Some(id) = self.core_monster_id else { return Ok(None) };
         crate::db::model_cache::cols(pool, &crate::db::model_cache::CPU_CARD_DATA, id, &["name", "chara_card_id"]).await
     }
 
     /// `get_boss_name`.
-    pub async fn get_boss_name(&self, pool: &SqlitePool) -> anyhow::Result<String> {
+    pub async fn get_boss_name(&self, pool: &DbPool) -> anyhow::Result<String> {
         Ok(match self.get_boss_data(pool).await? {
             Some((name, _)) => name.ok_or_else(|| nil("force_encoding"))?,
             None => "Boss".into(),
@@ -270,7 +270,7 @@ impl ProfoundData {
     }
 
     /// `get_boss_max_hp`.
-    pub async fn get_boss_max_hp(&self, pool: &SqlitePool) -> anyhow::Result<i64> {
+    pub async fn get_boss_max_hp(&self, pool: &DbPool) -> anyhow::Result<i64> {
         let mut max_hp = 0;
         if let Some((_, cards)) = self.get_boss_data(pool).await? {
             let cards = cards.ok_or_else(|| nil("split"))?;
@@ -294,7 +294,7 @@ impl ProfoundData {
 
     /// `ProfoundTreasureData::get_level_treasure_list(lv)`, kept 24 h in the
     /// cache under `prf_level_#{lv}_treasure_list`.
-    pub async fn get_level_treasure_list(pool: &SqlitePool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
+    pub async fn get_level_treasure_list(pool: &DbPool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
         let key = format!("prf_level_{}_treasure_list", lv.map_or(String::new(), |v| v.to_string()));
         if let Some(v) = cache::get_r(pool, &key).await? {
             if let Some(l) = TreasureList::from_r(&v) {
@@ -306,9 +306,9 @@ impl ProfoundData {
         Ok(ret)
     }
 
-    async fn level_treasure_list_db(pool: &SqlitePool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
+    async fn level_treasure_list_db(pool: &DbPool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
         type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
-        let rows: Vec<R> = sqlx::query_as(
+        let rows: Vec<R> = crate::db::sql::query_as(
             "SELECT prf_trs_type, rank_min, rank_max, treasure_type, treasure_id, value, slot_type \
              FROM profound_treasure_datas WHERE level IS ? ORDER BY prf_trs_type, rank_min",
         )
@@ -344,7 +344,7 @@ pub struct Profound {
     pub id: i64,
     pub data_id: Option<i64>,
     pub profound_hash: Option<String>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub close_at: Option<String>,
     pub state: Option<i64>,
     pub map_id: Option<i64>,
@@ -353,13 +353,13 @@ pub struct Profound {
     pub set_defeat_reward: Option<bool>,
     pub found_avatar_id: Option<i64>,
     pub defeat_avatar_id: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub finish_at: Option<String>,
     pub server_type: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
     /// The cached `p_data` association.
-    #[sqlx(skip)]
+    #[db(skip)]
     data: Option<Option<ProfoundData>>,
 }
 
@@ -420,8 +420,8 @@ fn buffs_to(b: &[BossBuff]) -> RVal {
 
 impl Profound {
     /// `Profound[id]`.
-    pub async fn get(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Self>> {
-        let r: Option<Self> = sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+    pub async fn get(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<Self>> {
+        let r: Option<Self> = crate::db::sql::query_as(&format!("SELECT {COLS} FROM profounds WHERE id = ?")).bind(id).fetch_optional(pool).await?;
         if let Some(r) = &r {
             crate::db::times_ok(pool, "profounds", &[r.id]).await?;
         }
@@ -429,8 +429,8 @@ impl Profound {
     }
 
     /// `Profound::get_profound_for_hash(hash)`.
-    pub async fn find_by_hash(pool: &SqlitePool, hash: &str) -> sqlx::Result<Option<Self>> {
-        let r: Option<Self> = sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
+    pub async fn find_by_hash(pool: &DbPool, hash: &str) -> crate::db::sql::Result<Option<Self>> {
+        let r: Option<Self> = crate::db::sql::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
             .bind(hash)
             .fetch_optional(pool)
             .await?;
@@ -441,8 +441,8 @@ impl Profound {
     }
 
     /// `Profound::get_playing_prf(server_type)`.
-    pub async fn get_playing_prf(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<Vec<Self>> {
-        let r: Vec<Self> = sqlx::query_as(&format!(
+    pub async fn get_playing_prf(pool: &DbPool, server_type: Option<i64>) -> crate::db::sql::Result<Vec<Self>> {
+        let r: Vec<Self> = crate::db::sql::query_as(&format!(
             "SELECT {COLS} FROM profounds WHERE state IN (?, ?) AND server_type IS ? AND close_at > ?"
         ))
         .bind(PRF_ST_UNKNOWN)
@@ -456,28 +456,28 @@ impl Profound {
     }
 
     /// `refresh` (the `p_data` association is read again).
-    pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn refresh(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         // Sequel's refresh raises NoExistingObject when the row is gone.
-        let Some(p) = Self::get(pool, self.id).await? else { return Err(sqlx::Error::RowNotFound) };
+        let Some(p) = Self::get(pool, self.id).await? else { return Err(crate::db::sql::Error::RowNotFound) };
         *self = p;
         Ok(())
     }
 
     /// `p_data`.
-    pub async fn p_data(&mut self, pool: &SqlitePool) -> anyhow::Result<Option<ProfoundData>> {
+    pub async fn p_data(&mut self, pool: &DbPool) -> anyhow::Result<Option<ProfoundData>> {
         if self.data.is_none() {
             self.data = Some(ProfoundData::get(pool, self.data_id).await?);
         }
         Ok(self.data.clone().unwrap())
     }
 
-    async fn need_data(&mut self, pool: &SqlitePool, what: &str) -> anyhow::Result<ProfoundData> {
+    async fn need_data(&mut self, pool: &DbPool, what: &str) -> anyhow::Result<ProfoundData> {
         self.p_data(pool).await?.ok_or_else(|| nil(what))
     }
 
-    async fn set(&self, pool: &SqlitePool, sets: &str, binds: &[Value]) -> sqlx::Result<()> {
+    async fn set(&self, pool: &DbPool, sets: &str, binds: &[Value]) -> crate::db::sql::Result<()> {
         let sql = format!("UPDATE profounds SET {sets}, updated_at = ? WHERE id = ?");
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for b in binds {
             q = match b {
                 Value::String(s) => q.bind(s.clone()),
@@ -510,14 +510,14 @@ impl Profound {
 
     /// `Profound::search_profound(cond, rarity)`; `by_map` selects
     /// `quest_map_id` (else `group_id`).
-    async fn search_profound(pool: &SqlitePool, by_map: bool, key: i64, kind: i64, rarity: i64) -> sqlx::Result<Vec<ProfoundData>> {
+    async fn search_profound(pool: &DbPool, by_map: bool, key: i64, kind: i64, rarity: i64) -> crate::db::sql::Result<Vec<ProfoundData>> {
         let col = if by_map { "quest_map_id" } else { "group_id" };
         let sql = format!("SELECT {DATA_COLS} FROM profound_datas WHERE {col} = ? AND prf_type = ? AND rarity = ?");
         let mut q: Vec<ProfoundData> = Vec::new();
         let mut s = 0;
         let mut r = rarity;
         while s <= 0 {
-            q = sqlx::query_as(&sql).bind(key).bind(kind).bind(r).fetch_all(pool).await?;
+            q = crate::db::sql::query_as(&sql).bind(key).bind(kind).bind(r).fetch_all(pool).await?;
             s = q.len();
             r -= 1;
             if r == 0 {
@@ -527,7 +527,7 @@ impl Profound {
         if q.is_empty() {
             r = 10;
             while s <= 0 {
-                q = sqlx::query_as(&sql).bind(key).bind(kind).bind(r).fetch_all(pool).await?;
+                q = crate::db::sql::query_as(&sql).bind(key).bind(kind).bind(r).fetch_all(pool).await?;
                 s = q.len();
                 r -= 1;
                 if r == 0 {
@@ -540,7 +540,7 @@ impl Profound {
 
     /// `Profound::get_new_profound_for_map` / `get_new_profound_for_group`.
     pub async fn get_new_profound(
-        pool: &SqlitePool,
+        pool: &DbPool,
         found_avatar_id: Option<i64>,
         by_map: bool,
         key: i64,
@@ -561,7 +561,7 @@ impl Profound {
         let pos_idx = crate::rule::rng::kernel_below(PRF_POS_IDX_MAX as u64) as i64;
         // `Profound.new { close_at = Time.now.utc + ttl ... }`, then save's before_save / before_create.
         let (st_c, st_u) = time::save_stamps();
-        let id = sqlx::query(
+        let id = crate::db::sql::query(
             "INSERT INTO profounds (data_id, profound_hash, close_at, state, map_id, pos_idx, copy_type, found_avatar_id, \
              server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
@@ -585,7 +585,7 @@ impl Profound {
     }
 
     /// `battle`.
-    pub async fn battle(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn battle(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.state == Some(PRF_ST_UNKNOWN) {
             self.state = Some(PRF_ST_BATTLE);
             self.set(pool, "state = ?", &[json!(PRF_ST_BATTLE)]).await?;
@@ -594,7 +594,7 @@ impl Profound {
     }
 
     /// `finish`.
-    pub async fn finish(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn finish(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.state != Some(PRF_ST_VANISH) {
             let now = time::format(time::now());
             if self.state != Some(PRF_ST_FINISH) {
@@ -610,7 +610,7 @@ impl Profound {
     }
 
     /// `is_finished?(r)`.
-    pub async fn is_finished_r(&mut self, pool: &SqlitePool, r: bool) -> anyhow::Result<bool> {
+    pub async fn is_finished_r(&mut self, pool: &DbPool, r: bool) -> anyhow::Result<bool> {
         if r {
             self.refresh(pool).await?;
         }
@@ -625,12 +625,12 @@ impl Profound {
     }
 
     /// `is_finished?` (refreshes first).
-    pub async fn is_finished(&mut self, pool: &SqlitePool) -> anyhow::Result<bool> {
+    pub async fn is_finished(&mut self, pool: &DbPool) -> anyhow::Result<bool> {
         self.is_finished_r(pool, true).await
     }
 
     /// `is_vanished?(lt)`: a vortex past `close_at` is marked vanished on the spot.
-    pub async fn is_vanished(&mut self, pool: &SqlitePool, lt: i64) -> anyhow::Result<bool> {
+    pub async fn is_vanished(&mut self, pool: &DbPool, lt: i64) -> anyhow::Result<bool> {
         let st = self.state;
         let mut ret = st == Some(PRF_ST_VANISH) || st == Some(PRF_ST_VAN_DEFEAT);
         if !ret {
@@ -645,7 +645,7 @@ impl Profound {
     }
 
     /// `vanish_profound`.
-    pub async fn vanish_profound(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn vanish_profound(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         if self.state != Some(PRF_ST_VANISH) && self.state != Some(PRF_ST_VAN_DEFEAT) {
             let new = if self.state == Some(PRF_ST_FINISH) { PRF_ST_VAN_DEFEAT } else { PRF_ST_VANISH };
             self.state = Some(new);
@@ -656,7 +656,7 @@ impl Profound {
     }
 
     /// `is_defeat?(r)`.
-    pub async fn is_defeat(&mut self, pool: &SqlitePool, r: bool) -> sqlx::Result<bool> {
+    pub async fn is_defeat(&mut self, pool: &DbPool, r: bool) -> crate::db::sql::Result<bool> {
         if r {
             self.refresh(pool).await?;
         }
@@ -664,7 +664,7 @@ impl Profound {
     }
 
     /// `set_losstime`.
-    pub async fn set_losstime(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn set_losstime(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.state == Some(PRF_ST_FINISH) {
             let t = time::format(time::now() + chrono::Duration::seconds(PRF_LOSSTIME_TTL));
             self.close_at = Some(t.clone());
@@ -674,7 +674,7 @@ impl Profound {
     }
 
     /// `set_defeat_avatar_id(avatar_id)`.
-    pub async fn set_defeat_avatar_id(&mut self, pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<()> {
+    pub async fn set_defeat_avatar_id(&mut self, pool: &DbPool, avatar_id: i64) -> crate::db::sql::Result<()> {
         if self.defeat_avatar_id != Some(avatar_id) {
             self.defeat_avatar_id = Some(avatar_id);
             self.set(pool, "defeat_avatar_id = ?", &[json!(avatar_id)]).await?;
@@ -683,13 +683,13 @@ impl Profound {
     }
 
     /// `param_view_start_damage`.
-    pub async fn param_view_start_damage(&mut self, pool: &SqlitePool) -> anyhow::Result<i64> {
+    pub async fn param_view_start_damage(&mut self, pool: &DbPool) -> anyhow::Result<i64> {
         let max_hp = self.need_data(pool, "get_boss_max_hp").await?.get_boss_max_hp(pool).await?;
         Ok(if max_hp > 0 { max_hp.div_euclid(PRF_BOSS_NAME_VIEW_START_HP_VAL) } else { 0 })
     }
 
     /// `get_treasure_list`; `None` is the original's `[]` (no data).
-    pub async fn get_treasure_list(&mut self, pool: &SqlitePool) -> anyhow::Result<Option<TreasureList>> {
+    pub async fn get_treasure_list(&mut self, pool: &DbPool) -> anyhow::Result<Option<TreasureList>> {
         Ok(match self.p_data(pool).await? {
             Some(d) => Some(ProfoundData::get_level_treasure_list(pool, d.treasure_level).await?),
             None => None,
@@ -701,14 +701,14 @@ impl Profound {
     }
 
     /// `get_boss_buff`; `None` for a cache miss.
-    pub async fn get_boss_buff(&self, pool: &SqlitePool) -> anyhow::Result<Option<Vec<BossBuff>>> {
+    pub async fn get_boss_buff(&self, pool: &DbPool) -> anyhow::Result<Option<Vec<BossBuff>>> {
         Ok(cache::get_r(pool, &self.buff_key()).await?.map(|v| buffs_from(&v)))
     }
 
     /// `set_boss_buff(id, value, turn, reset)`: `[id, buffs[id]]`, or `None` on a reset.
     pub async fn set_boss_buff(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         id: i64,
         value: i64,
         turn: i64,
@@ -734,7 +734,7 @@ impl Profound {
 
     /// `unset_boss_buff(id, value)`: without cached buffs the entry becomes nil.
     /// `value == None` is a value no buff has (the original's `v[0]`).
-    pub async fn unset_boss_buff(&mut self, pool: &SqlitePool, id: i64, value: Option<i64>) -> anyhow::Result<()> {
+    pub async fn unset_boss_buff(&mut self, pool: &DbPool, id: i64, value: Option<i64>) -> anyhow::Result<()> {
         let ret = self.get_boss_buff(pool).await?.map(|buffs| {
             buffs.into_iter().filter(|b| id != b.id || value != Some(b.value)).map(|b| BossBuff { limit_key: true, ..b }).collect::<Vec<_>>()
         });
@@ -743,13 +743,13 @@ impl Profound {
     }
 
     /// `reset_boss_buff`.
-    pub async fn reset_boss_buff(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn reset_boss_buff(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         let ttl = self.need_data(pool, "ttl").await?.ttl_secs() as i64;
         cache::set_r(pool, &self.buff_key(), &RVal::Hash(vec![]), ttl).await
     }
 
     /// `update_boss_buff(id, value, turn)`.
-    pub async fn update_boss_buff(&mut self, pool: &SqlitePool, id: i64, value: i64) -> anyhow::Result<()> {
+    pub async fn update_boss_buff(&mut self, pool: &DbPool, id: i64, value: i64) -> anyhow::Result<()> {
         let ret = self.get_boss_buff(pool).await?.map(|buffs| {
             buffs
                 .into_iter()
@@ -772,7 +772,7 @@ impl Profound {
     }
 
     /// `change_copy_type(t)`.
-    pub async fn change_copy_type(&mut self, pool: &SqlitePool, t: Option<i64>) -> sqlx::Result<()> {
+    pub async fn change_copy_type(&mut self, pool: &DbPool, t: Option<i64>) -> crate::db::sql::Result<()> {
         if self.copy_type != t {
             self.copy_type = t;
             self.set(pool, "copy_type = ?", &[json!(t)]).await?;
@@ -781,7 +781,7 @@ impl Profound {
     }
 
     /// `change_set_defeat_reward(f)`.
-    pub async fn change_set_defeat_reward(&mut self, pool: &SqlitePool, f: bool) -> sqlx::Result<()> {
+    pub async fn change_set_defeat_reward(&mut self, pool: &DbPool, f: bool) -> crate::db::sql::Result<()> {
         if self.set_defeat_reward != Some(f) {
             self.set_defeat_reward = Some(f);
             self.set(pool, "set_defeat_reward = ?", &[json!(f)]).await?;
@@ -791,7 +791,7 @@ impl Profound {
 
     /// `p_data.member_limit`, `None` without profound data.
     /// `p_data.member_limit`: outer None without p_data, inner None for NULL.
-    pub async fn member_limit(&self, pool: &SqlitePool) -> anyhow::Result<Option<Option<i64>>> {
+    pub async fn member_limit(&self, pool: &DbPool) -> anyhow::Result<Option<Option<i64>>> {
         Ok(ProfoundData::get(pool, self.data_id).await?.map(|d| d.member_limit))
     }
 }
@@ -804,7 +804,7 @@ impl Profound {
 #[derive(Debug, Clone, FromRow)]
 pub struct AvatarBrief {
     pub id: i64,
-    #[sqlx(try_from = "crate::db::RawText")]
+    #[db(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub level: Option<i64>,
     pub player_id: Option<i64>,
@@ -812,17 +812,17 @@ pub struct AvatarBrief {
 }
 
 impl AvatarBrief {
-    pub async fn get(pool: &SqlitePool, id: Option<i64>) -> sqlx::Result<Option<Self>> {
+    pub async fn get(pool: &DbPool, id: Option<i64>) -> crate::db::sql::Result<Option<Self>> {
         let Some(id) = id else { return Ok(None) };
-        sqlx::query_as("SELECT id, name, level, player_id, server_type FROM avatars WHERE id = ?")
+        crate::db::sql::query_as("SELECT id, name, level, player_id, server_type FROM avatars WHERE id = ?")
             .bind(id)
             .fetch_optional(pool)
             .await
     }
 
     /// `Player[id].current_avatar`.
-    pub async fn current_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as("SELECT id, name, level, player_id, server_type FROM avatars WHERE player_id = ? LIMIT 1")
+    pub async fn current_of(pool: &DbPool, player_id: i64) -> crate::db::sql::Result<Option<Self>> {
+        crate::db::sql::query_as("SELECT id, name, level, player_id, server_type FROM avatars WHERE player_id = ? LIMIT 1")
             .bind(player_id)
             .fetch_optional(pool)
             .await
@@ -835,14 +835,14 @@ impl AvatarBrief {
     /// `get_friend_avatar_ids`.
     /// A friend player without avatars gives `Avatar.new(...).id`, nil (None);
     /// a missing friend player raises on `nil.id`.
-    pub async fn get_friend_avatar_ids(&self, pool: &SqlitePool) -> anyhow::Result<Vec<Option<i64>>> {
+    pub async fn get_friend_avatar_ids(&self, pool: &DbPool) -> anyhow::Result<Vec<Option<i64>>> {
         let pid = n(self.player_id);
         let mut ids = Vec::new();
         for (a, b, t) in friend_links(pool, pid, self.server_type).await? {
             if t == Some(crate::db::social::TYPE_FRIEND) {
                 let other = if Some(pid) == a { b } else { a };
                 let player: Option<(i64,)> = match other {
-                    Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
+                    Some(o) => crate::db::sql::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
                     None => None,
                 };
                 let Some((o,)) = player else { return Err(nil("id")) };
@@ -858,12 +858,12 @@ impl AvatarBrief {
 /// query's (always truthy) result as its condition: the query always runs and
 /// the entry is never set.
 pub async fn friend_links(
-    pool: &SqlitePool,
+    pool: &DbPool,
     pid: i64,
     server_type: Option<i64>,
 ) -> anyhow::Result<Vec<(Option<i64>, Option<i64>, Option<i64>)>> {
     cache::get(pool, &format!("friend_link_get:{pid}")).await?;
-    Ok(sqlx::query_as(
+    Ok(crate::db::sql::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
          WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type != ? AND server_type IS ?",
     )
@@ -957,8 +957,8 @@ pub struct SelfRank {
 }
 
 /// An integer column used in arithmetic or a comparison: nil raises NoMethodError.
-pub(crate) fn nil_num(v: Option<i64>, op: &str) -> sqlx::Result<i64> {
-    v.ok_or_else(|| sqlx::Error::Protocol(format!("undefined method `{op}' for nil:NilClass")))
+pub(crate) fn nil_num(v: Option<i64>, op: &str) -> crate::db::sql::Result<i64> {
+    v.ok_or_else(|| crate::db::sql::Error::Protocol(format!("undefined method `{op}' for nil:NilClass")))
 }
 
 /// `{:a_id, :score}` lists by rank, in rank order.
@@ -1039,9 +1039,9 @@ impl ProfoundInventory {
         }
     }
 
-    async fn list(pool: &SqlitePool, cond: &str, binds: &[i64]) -> sqlx::Result<Vec<Self>> {
+    async fn list(pool: &DbPool, cond: &str, binds: &[i64]) -> crate::db::sql::Result<Vec<Self>> {
         let sql = format!("SELECT {INV_COLS} FROM profound_inventories WHERE {cond}");
-        let mut q = sqlx::query_as::<_, InvRow>(&sql);
+        let mut q = crate::db::sql::query_as::<InvRow>(&sql);
         for b in binds {
             q = q.bind(b);
         }
@@ -1051,21 +1051,21 @@ impl ProfoundInventory {
     }
 
     /// `ProfoundInventory[id]`.
-    pub async fn get(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Self>> {
+    pub async fn get(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<Self>> {
         Ok(Self::list(pool, "id = ?", &[id]).await?.into_iter().next())
     }
 
     /// `refresh`: the row again; the `profound` association is dropped.
-    pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn refresh(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         // Sequel's refresh raises NoExistingObject when the row is gone.
-        let Some(mut r) = Self::get(pool, self.id).await? else { return Err(sqlx::Error::RowNotFound) };
+        let Some(mut r) = Self::get(pool, self.id).await? else { return Err(crate::db::sql::Error::RowNotFound) };
         r.keys = self.keys;
         *self = r;
         Ok(())
     }
 
     /// `save_changes`.
-    async fn save_changes(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    async fn save_changes(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         let (now, old) = (self.cols(), self.saved.clone());
         if now == old {
             return Ok(());
@@ -1093,7 +1093,7 @@ impl ProfoundInventory {
         col!(reward_state, ints);
         col!(btl_count, ints);
         let sql = format!("UPDATE profound_inventories SET {}, updated_at = ? WHERE id = ?", sets.join(", "));
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for i in 0..sets.len() {
             if let Some((_, v)) = ints.iter().find(|(p, _)| *p == i) {
                 q = q.bind(*v);
@@ -1109,7 +1109,7 @@ impl ProfoundInventory {
 
     /// `ProfoundInventory::get_new_profound_inventory(avatar_id, prf_id, owner, start_score)`.
     pub async fn get_new_profound_inventory(
-        pool: &SqlitePool,
+        pool: &DbPool,
         avatar_id: Option<i64>,
         prf_id: i64,
         owner: bool,
@@ -1117,7 +1117,7 @@ impl ProfoundInventory {
     ) -> anyhow::Result<Self> {
         let state = if owner { PRF_INV_ST_INPROGRESS } else { PRF_INV_ST_NEW };
         let (st_c, st_u) = crate::time::save_stamps();
-        let id = sqlx::query(
+        let id = crate::db::sql::query(
             "INSERT INTO profound_inventories (avatar_id, profound_id, found, state, score, created_at, updated_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
@@ -1135,7 +1135,7 @@ impl ProfoundInventory {
     }
 
     /// `ProfoundInventory::get_profound_avatar_num(prf_id)`.
-    pub async fn get_profound_avatar_num(pool: &SqlitePool, prf_id: i64) -> anyhow::Result<i64> {
+    pub async fn get_profound_avatar_num(pool: &DbPool, prf_id: i64) -> anyhow::Result<i64> {
         let prf = Profound::get(pool, prf_id).await?;
         let finder = match &prf {
             Some(p) => AvatarBrief::get(pool, p.found_avatar_id).await?,
@@ -1154,7 +1154,7 @@ impl ProfoundInventory {
                 friends.iter().map(|f| f.map_or("NULL".to_string(), |i| i.to_string())).collect::<Vec<_>>().join(", ")
             )
         };
-        let (c,): (i64,) = sqlx::query_as(&format!(
+        let (c,): (i64,) = crate::db::sql::query_as(&format!(
             "SELECT COUNT(*) FROM profound_inventories WHERE profound_id = ? AND state NOT IN (?, ?) AND {not_friends}"
         ))
         .bind(prf_id)
@@ -1166,7 +1166,7 @@ impl ProfoundInventory {
     }
 
     /// `ProfoundInventory::get_avatar_check_list(avatar_id)`.
-    pub async fn get_avatar_check_list(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Vec<Self>> {
+    pub async fn get_avatar_check_list(pool: &DbPool, avatar_id: i64) -> crate::db::sql::Result<Vec<Self>> {
         Self::list(
             pool,
             "avatar_id = ? AND reward_state != ? AND state NOT IN (?, ?)",
@@ -1176,7 +1176,7 @@ impl ProfoundInventory {
     }
 
     /// `ProfoundInventory::get_avatar_battle_list(avatar_id)`.
-    pub async fn get_avatar_battle_list(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Vec<Self>> {
+    pub async fn get_avatar_battle_list(pool: &DbPool, avatar_id: i64) -> crate::db::sql::Result<Vec<Self>> {
         Self::list(
             pool,
             "avatar_id = ? AND state != ? AND state != ? AND state != ?",
@@ -1186,17 +1186,17 @@ impl ProfoundInventory {
     }
 
     /// `ProfoundInventory::get_avatar_profound_for_id(avatar_id, prf_id)`.
-    pub async fn get_avatar_profound_for_id(pool: &SqlitePool, avatar_id: i64, prf_id: i64) -> sqlx::Result<Option<Self>> {
+    pub async fn get_avatar_profound_for_id(pool: &DbPool, avatar_id: i64, prf_id: i64) -> crate::db::sql::Result<Option<Self>> {
         Ok(Self::list(pool, "avatar_id = ? AND profound_id = ?", &[avatar_id, prf_id]).await?.into_iter().next())
     }
 
     /// `avatar.profound_inventories`.
-    pub async fn of_avatar(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Vec<Self>> {
+    pub async fn of_avatar(pool: &DbPool, avatar_id: i64) -> crate::db::sql::Result<Vec<Self>> {
         Self::list(pool, "avatar_id = ?", &[avatar_id]).await
     }
 
     /// `profound` (cached on this object).
-    pub async fn profound(&mut self, pool: &SqlitePool) -> sqlx::Result<Option<&mut Profound>> {
+    pub async fn profound(&mut self, pool: &DbPool) -> crate::db::sql::Result<Option<&mut Profound>> {
         if self.profound.is_none() {
             let p = match self.profound_id {
                 Some(id) => Profound::get(pool, id).await?,
@@ -1208,17 +1208,17 @@ impl ProfoundInventory {
     }
 
     /// `profound`, raising like a call on nil when it is missing.
-    pub async fn need_profound(&mut self, pool: &SqlitePool, what: &str) -> anyhow::Result<&mut Profound> {
+    pub async fn need_profound(&mut self, pool: &DbPool, what: &str) -> anyhow::Result<&mut Profound> {
         self.profound(pool).await?.ok_or_else(|| nil(what))
     }
 
     /// `profound.p_data`, raising when either is missing.
-    pub async fn need_data(&mut self, pool: &SqlitePool, what: &str) -> anyhow::Result<ProfoundData> {
+    pub async fn need_data(&mut self, pool: &DbPool, what: &str) -> anyhow::Result<ProfoundData> {
         self.need_profound(pool, "p_data").await?.p_data(pool).await?.ok_or_else(|| nil(what))
     }
 
     /// `is_defeat?`.
-    pub async fn is_defeat(&mut self, pool: &SqlitePool) -> anyhow::Result<bool> {
+    pub async fn is_defeat(&mut self, pool: &DbPool) -> anyhow::Result<bool> {
         if self.profound(pool).await?.is_none() {
             return Ok(true);
         }
@@ -1238,7 +1238,7 @@ impl ProfoundInventory {
     }
 
     /// `is_vanished?(lt)`.
-    pub async fn is_vanished(&mut self, pool: &SqlitePool, lt: i64) -> anyhow::Result<bool> {
+    pub async fn is_vanished(&mut self, pool: &DbPool, lt: i64) -> anyhow::Result<bool> {
         let Some(p) = self.profound(pool).await? else { return Ok(true) };
         let mut ret = p.is_vanished(pool, lt).await?;
         if !ret {
@@ -1252,7 +1252,7 @@ impl ProfoundInventory {
     }
 
     /// `inprogress`.
-    pub async fn inprogress(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn inprogress(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.state == Some(PRF_INV_ST_NEW) {
             self.state = Some(PRF_INV_ST_INPROGRESS);
             self.save_changes(pool).await?;
@@ -1274,7 +1274,7 @@ impl ProfoundInventory {
     }
 
     /// `solve`.
-    pub async fn solve(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn solve(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.is_not_end() {
             self.state = Some(PRF_INV_ST_SOLVED);
             self.save_changes(pool).await?;
@@ -1283,7 +1283,7 @@ impl ProfoundInventory {
     }
 
     /// `fail`.
-    pub async fn fail(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn fail(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.is_not_end() {
             self.state = Some(PRF_INV_ST_FAILED);
             self.save_changes(pool).await?;
@@ -1292,7 +1292,7 @@ impl ProfoundInventory {
     }
 
     /// `give_up`.
-    pub async fn give_up(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn give_up(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         if self.is_not_end() {
             self.state = Some(PRF_INV_ST_GIVE_UP);
             self.save_changes(pool).await?;
@@ -1302,7 +1302,7 @@ impl ProfoundInventory {
     }
 
     /// `reward_ready`.
-    pub async fn reward_ready(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn reward_ready(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.reward_state == Some(PRF_INV_REWARD_ST_STILL) {
             self.reward_state = Some(PRF_INV_REWARD_ST_READY);
             self.save_changes(pool).await?;
@@ -1311,7 +1311,7 @@ impl ProfoundInventory {
     }
 
     /// `reward_already`.
-    pub async fn reward_already(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn reward_already(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         if self.reward_state == Some(PRF_INV_REWARD_ST_READY) {
             self.reward_state = Some(PRF_INV_REWARD_ST_ALREADY);
             self.save_changes(pool).await?;
@@ -1325,7 +1325,7 @@ impl ProfoundInventory {
     }
 
     /// `update_battle_count(c, r)`.
-    pub async fn update_battle_count(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn update_battle_count(&mut self, pool: &DbPool) -> crate::db::sql::Result<()> {
         self.refresh(pool).await?;
         self.btl_count = Some(nil_num(self.btl_count, "+")? + 1);
         if self.state == Some(PRF_INV_ST_NEW) {
@@ -1337,11 +1337,11 @@ impl ProfoundInventory {
     /// `update_score(s, r)`; `rand(n)` is Kernel#rand of the calling process.
     pub async fn update_score(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         s: impl Into<Num>,
         r: bool,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
-    ) -> sqlx::Result<()> {
+    ) -> crate::db::sql::Result<()> {
         let s: Num = s.into();
         if r {
             self.refresh(pool).await?;
@@ -1360,12 +1360,12 @@ impl ProfoundInventory {
     /// `update_damage_count(d, turn, r)`.
     pub async fn update_damage_count(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         d: impl Into<Num>,
         turn: i64,
         r: bool,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
-    ) -> sqlx::Result<()> {
+    ) -> crate::db::sql::Result<()> {
         let d: Num = d.into();
         if r {
             self.refresh(pool).await?;
@@ -1380,11 +1380,11 @@ impl ProfoundInventory {
     /// `update_defeat(d, turn, r)`.
     pub async fn update_defeat(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         d: impl Into<Num>,
         turn: i64,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
-    ) -> sqlx::Result<()> {
+    ) -> crate::db::sql::Result<()> {
         let d: Num = d.into();
         self.refresh(pool).await?;
         self.defeat = Some(true);
@@ -1394,7 +1394,7 @@ impl ProfoundInventory {
     }
 
     /// `update_chara_damage(damage_set, r)`.
-    pub async fn update_chara_damage(&mut self, pool: &SqlitePool, set: &[i64]) -> sqlx::Result<()> {
+    pub async fn update_chara_damage(&mut self, pool: &DbPool, set: &[i64]) -> crate::db::sql::Result<()> {
         self.refresh(pool).await?;
         if let Some(d) = set.first() {
             self.chara_card_dmg_1 = Some(*d);
@@ -1411,7 +1411,7 @@ impl ProfoundInventory {
     /// `get_finish_ranking_notice_str(defeat_avatar, r)`: `[ranking_str_list, self_rank]`.
     pub async fn get_finish_ranking_notice_str(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         defeat_avatar: &AvatarBrief,
         r: bool,
     ) -> anyhow::Result<(Vec<String>, String)> {
@@ -1455,7 +1455,7 @@ impl ProfoundInventory {
     }
 
     /// `Avatar#get_profound_rank_from_inv(self)`: `init_ranking`, then `get_self_rank`.
-    pub async fn get_profound_rank(&mut self, pool: &SqlitePool) -> anyhow::Result<SelfRank> {
+    pub async fn get_profound_rank(&mut self, pool: &DbPool) -> anyhow::Result<SelfRank> {
         self.init_ranking(pool, false).await?;
         self.get_self_rank(pool).await
     }
@@ -1465,7 +1465,7 @@ impl ProfoundInventory {
     }
 
     /// `boss_battle_finish`: the ranking notice parameters, also cached.
-    pub async fn boss_battle_finish(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<(i64, Vec<String>)>> {
+    pub async fn boss_battle_finish(&mut self, pool: &DbPool) -> anyhow::Result<Vec<(i64, Vec<String>)>> {
         let data = self.need_data(pool, "get_boss_data").await?;
         let boss_name = data.get_boss_name(pool).await?;
         let name = data.name.as_deref().ok_or_else(|| nil("force_encoding"))?;
@@ -1482,7 +1482,7 @@ impl ProfoundInventory {
     }
 
     /// `check_get_reward(r)`.
-    pub async fn check_get_reward(&mut self, pool: &SqlitePool, r: bool) -> sqlx::Result<bool> {
+    pub async fn check_get_reward(&mut self, pool: &DbPool, r: bool) -> crate::db::sql::Result<bool> {
         if r {
             self.refresh(pool).await?;
         }
@@ -1503,7 +1503,7 @@ impl ProfoundInventory {
     /// notices and then stores the parameters back with
     /// `set_btl_result_notice_done`. Each avatar's rank therefore piles up in
     /// the cached parameters, as in the original.
-    pub async fn set_btl_result_notice(&mut self, pool: &SqlitePool, r: bool) -> anyhow::Result<Vec<(i64, Vec<String>)>> {
+    pub async fn set_btl_result_notice(&mut self, pool: &DbPool, r: bool) -> anyhow::Result<Vec<(i64, Vec<String>)>> {
         if r {
             self.refresh(pool).await?;
         }
@@ -1523,7 +1523,7 @@ impl ProfoundInventory {
     }
 
     /// The `CACHE.set` that ends `set_btl_result_notice`.
-    pub async fn set_btl_result_notice_done(&self, pool: &SqlitePool, params: &[(i64, Vec<String>)]) -> anyhow::Result<()> {
+    pub async fn set_btl_result_notice_done(&self, pool: &DbPool, params: &[(i64, Vec<String>)]) -> anyhow::Result<()> {
         cache::set_r(pool, &self.notice_key(), &notice_r(params), PRF_RANK_NOTICE_CACHE_TIME).await
     }
 
@@ -1533,21 +1533,21 @@ impl ProfoundInventory {
         self.keys.then(|| format!("prf_{}_ranking:{name}", n(self.profound_id)))
     }
 
-    async fn rank_cache_get(&self, pool: &SqlitePool, key: &Option<String>) -> anyhow::Result<Option<Value>> {
+    async fn rank_cache_get(&self, pool: &DbPool, key: &Option<String>) -> anyhow::Result<Option<Value>> {
         match key {
             Some(k) => cache::get(pool, k).await,
             None => Ok(None),
         }
     }
 
-    async fn rank_cache_set(&self, pool: &SqlitePool, key: &Option<String>, v: &Value, ttl: i64) -> anyhow::Result<()> {
+    async fn rank_cache_set(&self, pool: &DbPool, key: &Option<String>, v: &Value, ttl: i64) -> anyhow::Result<()> {
         match key {
             Some(k) => cache::set(pool, k, v, ttl).await,
             None => Ok(()),
         }
     }
 
-    async fn rank_cache_delete(&self, pool: &SqlitePool, key: &Option<String>) -> anyhow::Result<()> {
+    async fn rank_cache_delete(&self, pool: &DbPool, key: &Option<String>) -> anyhow::Result<()> {
         match key {
             Some(k) => cache::delete(pool, k).await,
             None => Ok(()),
@@ -1555,7 +1555,7 @@ impl ProfoundInventory {
     }
 
     /// `init_ranking(full_clear)`.
-    pub async fn init_ranking(&mut self, pool: &SqlitePool, full_clear: bool) -> anyhow::Result<()> {
+    pub async fn init_ranking(&mut self, pool: &DbPool, full_clear: bool) -> anyhow::Result<()> {
         self.keys = true;
         let ret = self.rank_cache_get(pool, &self.rkey("all")).await?;
         if ret.is_none() || full_clear {
@@ -1566,9 +1566,9 @@ impl ProfoundInventory {
     }
 
     /// `get_score_filter(prf_id).all` as `[avatar_id, score]`.
-    async fn score_list(&self, pool: &SqlitePool) -> sqlx::Result<Vec<ScorePair>> {
+    async fn score_list(&self, pool: &DbPool) -> crate::db::sql::Result<Vec<ScorePair>> {
         // `get_score_filter(...).all`: whole rows
-        let rows: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+        let rows: Vec<(i64, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
             "SELECT id, avatar_id, score FROM profound_inventories \
              WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
         )
@@ -1584,7 +1584,7 @@ impl ProfoundInventory {
     /// `get_dmg_ranking(st_i, end_i, cache)`; `None` is the original's `nil` slice.
     pub async fn get_dmg_ranking(
         &mut self,
-        pool: &SqlitePool,
+        pool: &DbPool,
         st_i: i64,
         end_i: i64,
         cache: bool,
@@ -1597,7 +1597,7 @@ impl ProfoundInventory {
             Some(r) => r,
             None => {
                 // `get_score_filter(...).all`: the ProfoundInventory objects are cached
-                let rows = sqlx::query(
+                let rows = crate::db::sql::query(
                     "SELECT * FROM profound_inventories WHERE profound_id IS ? AND state != ? AND state != ? ORDER BY score DESC",
                 )
                 .bind(self.profound_id)
@@ -1624,7 +1624,7 @@ impl ProfoundInventory {
     }
 
     /// `get_arrow_set`; `None` when the object has no ranking keys (the original's `nil`).
-    async fn get_arrow_set(&mut self, pool: &SqlitePool) -> anyhow::Result<Option<Vec<i64>>> {
+    async fn get_arrow_set(&mut self, pool: &DbPool) -> anyhow::Result<Option<Vec<i64>>> {
         let key = self.rkey("arrow");
         let mut ret = self.rank_cache_get(pool, &key).await?;
         if ret.is_none() {
@@ -1637,7 +1637,7 @@ impl ProfoundInventory {
     }
 
     /// `get_order_ranking_id`.
-    async fn get_order_ranking_id(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    async fn get_order_ranking_id(&mut self, pool: &DbPool) -> anyhow::Result<Vec<i64>> {
         let key = self.rkey("all_id");
         match self.rank_cache_get(pool, &key).await? {
             Some(v) => Ok(int_list(&v)),
@@ -1651,7 +1651,7 @@ impl ProfoundInventory {
     }
 
     /// `create_arrow`.
-    async fn create_arrow(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn create_arrow(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         let before = self.rank_cache_get(pool, &self.rkey("all_id_before")).await?;
         let Some(before) = before else {
             return self.rank_cache_set(pool, &self.rkey("arrow"), &json!([]), PRF_RANKING_CACHE_TTL).await;
@@ -1687,7 +1687,7 @@ impl ProfoundInventory {
     }
 
     /// `all_cache_delete(full_clear)`.
-    async fn all_cache_delete(&mut self, pool: &SqlitePool, full_clear: bool) -> anyhow::Result<()> {
+    async fn all_cache_delete(&mut self, pool: &DbPool, full_clear: bool) -> anyhow::Result<()> {
         let before = self.rkey("all_id_before");
         if full_clear {
             self.rank_cache_delete(pool, &before).await?;
@@ -1708,7 +1708,7 @@ impl ProfoundInventory {
     }
 
     /// `get_ranking_str(st_i, end_i, cache)`.
-    pub async fn get_ranking_str(&mut self, pool: &SqlitePool, st_i: i64, end_i: i64) -> anyhow::Result<String> {
+    pub async fn get_ranking_str(&mut self, pool: &DbPool, st_i: i64, end_i: i64) -> anyhow::Result<String> {
         let key = format!("prf_{}_ranking:{st_i}_{end_i}_str", n(self.profound_id));
         if let Some(v) = cache::get(pool, &key).await? {
             return Ok(v.as_str().unwrap_or_default().to_string());
@@ -1745,7 +1745,7 @@ impl ProfoundInventory {
     }
 
     /// `last_ranking` (only its cache effects matter: the value is never used).
-    async fn last_ranking(&mut self, pool: &SqlitePool) -> anyhow::Result<i64> {
+    async fn last_ranking(&mut self, pool: &DbPool) -> anyhow::Result<i64> {
         let all_set = match self.rank_cache_get(pool, &self.rkey("all")).await? {
             Some(v) => pair_list(&v),
             None => self.get_dmg_ranking(pool, 0, 99, true).await?.ok_or_else(|| nil("count"))?,
@@ -1762,7 +1762,7 @@ impl ProfoundInventory {
     }
 
     /// `get_self_rank`.
-    pub async fn get_self_rank(&mut self, pool: &SqlitePool) -> anyhow::Result<SelfRank> {
+    pub async fn get_self_rank(&mut self, pool: &DbPool) -> anyhow::Result<SelfRank> {
         self.refresh(pool).await?;
         let index = self.get_order_ranking_id(pool).await?.iter().position(|a| Some(*a) == self.avatar_id);
         self.last_ranking(pool).await?;
@@ -1776,7 +1776,7 @@ impl ProfoundInventory {
     }
 
     /// `get_treasure_rank(cache)`.
-    pub async fn get_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<TreasureRank> {
+    pub async fn get_treasure_rank(&mut self, pool: &DbPool, cache_on: bool) -> anyhow::Result<TreasureRank> {
         let key = format!("profound_get_treasure_rank_{}", n(self.profound_id));
         if cache_on {
             if let Some(v) = cache::get_r(pool, &key).await? {
@@ -1817,7 +1817,7 @@ impl ProfoundInventory {
     }
 
     /// `get_avatar_treasure_rank(cache)`: `[avatar_id, rank, damage]` in hash order.
-    pub async fn get_avatar_treasure_rank(&mut self, pool: &SqlitePool, cache_on: bool) -> anyhow::Result<Vec<(i64, i64, Option<i64>)>> {
+    pub async fn get_avatar_treasure_rank(&mut self, pool: &DbPool, cache_on: bool) -> anyhow::Result<Vec<(i64, i64, Option<i64>)>> {
         let key = format!("profound_get_treasure_rank_{}_avatar_id", n(self.profound_id));
         if cache_on {
             if let Some(v) = cache::get_r(pool, &key).await? {
@@ -1918,7 +1918,7 @@ impl ProfoundLog {
     /// `ProfoundLog::set_damage(prf_id, a_id, a_name, c_no, dmg, b_name, atk_chara)`: the new log's id.
     #[allow(clippy::too_many_arguments)]
     pub async fn set_damage(
-        pool: &SqlitePool,
+        pool: &DbPool,
         prf_id: i64,
         a_id: i64,
         a_name: Option<&str>,
@@ -1928,7 +1928,7 @@ impl ProfoundLog {
         atk_chara: Option<i64>,
     ) -> anyhow::Result<i64> {
         let (st_c, st_u) = crate::time::save_stamps();
-        let id = sqlx::query(
+        let id = crate::db::sql::query(
             "INSERT INTO profound_logs (profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor, \
              created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
@@ -1949,8 +1949,8 @@ impl ProfoundLog {
         Ok(id)
     }
 
-    async fn after(pool: &SqlitePool, prf_id: i64, last_id: i64) -> sqlx::Result<Vec<Self>> {
-        sqlx::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id = ? AND id > ? ORDER BY id"))
+    async fn after(pool: &DbPool, prf_id: i64, last_id: i64) -> crate::db::sql::Result<Vec<Self>> {
+        crate::db::sql::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id = ? AND id > ? ORDER BY id"))
             .bind(prf_id)
             .bind(last_id)
             .fetch_all(pool)
@@ -1958,11 +1958,11 @@ impl ProfoundLog {
     }
 
     /// `ProfoundLog::get_start_boss_damage(prf_id)`: `[dmg, id]`.
-    pub async fn get_start_boss_damage(pool: &SqlitePool, prf_id: i64) -> anyhow::Result<([i64; 3], i64)> {
+    pub async fn get_start_boss_damage(pool: &DbPool, prf_id: i64) -> anyhow::Result<([i64; 3], i64)> {
         let mut dmg = [0i64; 3];
         let mut id = 0;
         let list: Vec<Self> =
-            sqlx::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id = ? ORDER BY id"))
+            crate::db::sql::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id = ? ORDER BY id"))
                 .bind(prf_id)
                 .fetch_all(pool)
                 .await?;
@@ -1982,14 +1982,14 @@ impl ProfoundLog {
     }
 
     /// `ProfoundLog::get_all_damage(prf_id)`.
-    pub async fn get_all_damage(pool: &SqlitePool, prf_id: i64) -> sqlx::Result<i64> {
+    pub async fn get_all_damage(pool: &DbPool, prf_id: i64) -> crate::db::sql::Result<i64> {
         let (dmg,): (Option<i64>,) =
-            sqlx::query_as("SELECT sum(damage) FROM profound_logs WHERE profound_id = ? AND avatar_id > 0")
+            crate::db::sql::query_as("SELECT sum(damage) FROM profound_logs WHERE profound_id = ? AND avatar_id > 0")
                 .bind(prf_id)
                 .fetch_one(pool)
                 .await?;
         let (heal,): (Option<i64>,) =
-            sqlx::query_as("SELECT sum(damage) FROM profound_logs WHERE profound_id = ? AND avatar_id = 0")
+            crate::db::sql::query_as("SELECT sum(damage) FROM profound_logs WHERE profound_id = ? AND avatar_id = 0")
                 .bind(prf_id)
                 .fetch_one(pool)
                 .await?;
@@ -1998,7 +1998,7 @@ impl ProfoundLog {
 
     /// `ProfoundLog::get_now_damage(a_id, prf_id, view_start_dmg, now_dmg)`:
     /// `[damage, log_data]` (every entry's `:name_view` is true).
-    pub async fn get_now_damage(pool: &SqlitePool, a_id: i64, prf_id: i64, now_dmg: i64) -> anyhow::Result<(i64, Vec<Self>)> {
+    pub async fn get_now_damage(pool: &DbPool, a_id: i64, prf_id: i64, now_dmg: i64) -> anyhow::Result<(i64, Vec<Self>)> {
         let (d, logs) = Self::get_now_damage_nil(pool, a_id, Some(prf_id), Some(now_dmg)).await?;
         Ok((d.unwrap_or(0), logs))
     }
@@ -2007,7 +2007,7 @@ impl ProfoundLog {
     /// `prf_id` filters `profound_id IS NULL`, a nil `now_dmg` keeps the cached
     /// last id and makes the damage nil (`nil + x` raises at the first log).
     pub async fn get_now_damage_nil(
-        pool: &SqlitePool,
+        pool: &DbPool,
         a_id: i64,
         prf_id: Option<i64>,
         now_dmg: Option<i64>,
@@ -2021,7 +2021,7 @@ impl ProfoundLog {
         let mut log_set = damage == now_dmg;
         let mut log_data = Vec::new();
         let list: Vec<Self> =
-            sqlx::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id IS ? AND id > ? ORDER BY id"))
+            crate::db::sql::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id IS ? AND id > ? ORDER BY id"))
                 .bind(prf_id)
                 .bind(last_id)
                 .fetch_all(pool)
@@ -2043,8 +2043,8 @@ impl ProfoundLog {
     }
 
     /// `ProfoundLog::get_profound_damage_log(prf_id, a_id, p_log_id)`.
-    pub async fn get_profound_damage_log(pool: &SqlitePool, prf_id: i64, a_id: i64, p_log_id: i64) -> sqlx::Result<Vec<Self>> {
-        sqlx::query_as(&format!(
+    pub async fn get_profound_damage_log(pool: &DbPool, prf_id: i64, a_id: i64, p_log_id: i64) -> crate::db::sql::Result<Vec<Self>> {
+        crate::db::sql::query_as(&format!(
             "SELECT {LOG_COLS} FROM profound_logs WHERE profound_id = ? AND id > ? AND avatar_id != ? ORDER BY id"
         ))
         .bind(prf_id)
@@ -2055,7 +2055,7 @@ impl ProfoundLog {
     }
 
     /// `ProfoundLog::get_chara_ranking_no_set(prf_id, rank_limit)`.
-    pub async fn get_chara_ranking_no_set(pool: &SqlitePool, prf_id: i64, rank_limit: i64) -> anyhow::Result<Vec<Option<i64>>> {
+    pub async fn get_chara_ranking_no_set(pool: &DbPool, prf_id: i64, rank_limit: i64) -> anyhow::Result<Vec<Option<i64>>> {
         let key = format!("prf_log_chara_ranking_{prf_id}");
         if let Some(v) = cache::get(pool, &key).await? {
             // the cached ProfoundLog objects' `atk_charactor`
@@ -2065,7 +2065,7 @@ impl ProfoundLog {
         if rank_limit < 1 {
             anyhow::bail!("Limits must be greater than or equal to 1");
         }
-        let rows = sqlx::query(
+        let rows = crate::db::sql::query(
             "SELECT atk_charactor, sum(damage) AS sum_damage FROM profound_logs WHERE profound_id = ? AND avatar_id > 0 \
              GROUP BY atk_charactor ORDER BY sum_damage DESC LIMIT ?",
         )
@@ -2123,9 +2123,9 @@ fn comments_from(v: &RVal) -> Vec<Comment> {
 }
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
-pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
+pub async fn set_comment(pool: &DbPool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
     let (st_c, st_u) = crate::time::save_stamps();
-    let id = sqlx::query(
+    let id = crate::db::sql::query(
         "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, CAST(? AS TEXT), CAST(? AS TEXT), ?, ?)",
     )
     .bind(prf_id)
@@ -2149,14 +2149,14 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_na
 /// `ProfoundComment::get_comment(prf_id, last_id)`: `[ret, last_id]`.
 /// A nil `prf_id` reads `profound_id IS NULL`; a nil `last_id` raises at the
 /// first comparison (`Integer > nil`).
-pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option<i64>) -> anyhow::Result<(Vec<Comment>, Option<i64>)> {
+pub async fn get_comment(pool: &DbPool, prf_id: Option<i64>, last_id: Option<i64>) -> anyhow::Result<(Vec<Comment>, Option<i64>)> {
     let mut last_id = last_id;
     let key = format!("prf_comment_{}", prf_id.map_or(String::new(), |p| p.to_string()));
     let list = match cache::get_r(pool, &key).await? {
         Some(v) => comments_from(&v),
         None => {
             let st = time::format(time::now() - chrono::Duration::seconds(60 * 5));
-            let rows: Vec<(i64, Option<i64>, crate::db::RawText, crate::db::RawText)> = sqlx::query_as(
+            let rows: Vec<(i64, Option<i64>, crate::db::RawText, crate::db::RawText)> = crate::db::sql::query_as(
                 "SELECT id, avatar_id, comment, name FROM profound_comments WHERE profound_id IS ? AND created_at > ? \
                  ORDER BY id LIMIT 100",
             )
@@ -2188,8 +2188,8 @@ mod tests {
     /// (2.7.8) links the `set_data` Hash a rank range shares.
     #[tokio::test]
     async fn the_treasure_list_dump_is_ruby_s() {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::raw_sql(
+        let pool = crate::db::connect_with(":memory:", 1).await.unwrap();
+        crate::db::sql::raw_sql(
             "CREATE TABLE profound_treasure_datas (level INTEGER, prf_trs_type INTEGER, rank_min INTEGER, rank_max INTEGER, \
              treasure_type INTEGER, treasure_id INTEGER, value INTEGER, slot_type INTEGER); \
              INSERT INTO profound_treasure_datas VALUES (1,0,1,3,1,6,1,0),(1,0,1,3,1,26,1,0),(1,0,1,3,1,36,1,0),(1,0,4,30,1,16,1,0),\

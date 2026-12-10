@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::raid_rank::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -20,7 +20,7 @@ pub enum Control {
 }
 
 pub struct RaidRankServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
 }
@@ -41,7 +41,7 @@ pub struct RaidRankConn {
 }
 
 impl RaidRankServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self { pool, keys, online: OnlineList::default() })
     }
 
@@ -80,7 +80,7 @@ impl RaidRankServer {
 /// `cs_request_ranking_list(inv_id, offset, count)` of the RaidRank and
 /// RaidData controllers: `[profound_id, ranking string]` to send.
 pub async fn request_ranking_list(
-    pool: &SqlitePool,
+    pool: &DbPool,
     rank_prf_inv: &mut Option<ProfoundInventory>,
     inv_id: i64,
     offset: Option<i64>,

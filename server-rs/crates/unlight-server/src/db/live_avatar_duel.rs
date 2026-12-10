@@ -76,7 +76,7 @@ impl LiveAvatar {
                 // `Player[self.player_id].invite_succeed(self.name)` when INVITE_SUCC_LEVEL == level
                 // (0 in the shipped locale: reached from level -1 only).
                 if crate::db::regist::int("INVITE_SUCC_LEVEL") == level + 1 {
-                    let pl: Option<(Option<String>,)> = sqlx::query_as("SELECT name FROM players WHERE id = ?")
+                    let pl: Option<(Option<String>,)> = crate::db::sql::query_as("SELECT name FROM players WHERE id = ?")
                         .bind(self.row.player_id)
                         .fetch_optional(&self.pool)
                         .await?;
@@ -128,7 +128,7 @@ impl LiveAvatar {
     pub async fn set_duel_deck_exp(&mut self, i: f64, is_get_bp: i64) -> anyhow::Result<()> {
         let d = self.duel_deck().await?;
         let (exp, level, max_cost): (Option<i64>, Option<i64>, Option<i64>) =
-            sqlx::query_as("SELECT exp, level, max_cost FROM chara_card_decks WHERE id = ?")
+            crate::db::sql::query_as("SELECT exp, level, max_cost FROM chara_card_decks WHERE id = ?")
                 .bind(d.id)
                 .fetch_one(&self.pool)
                 .await?;
@@ -145,7 +145,7 @@ impl LiveAvatar {
                 }
                 let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
                 let sql = format!("UPDATE chara_card_decks SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-                let mut q = sqlx::query(&sql);
+                let mut q = crate::db::sql::query(&sql);
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }

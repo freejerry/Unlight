@@ -1,7 +1,7 @@
 //! `DialogueWeight::quest_start_dialogue` / `quest_clear_dialogue` and
 //! `CharaCard#parent_id`.
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::live_avatar::n;
 
@@ -10,7 +10,7 @@ const DLG_QUEST_END_AVATAR: i64 = 3;
 const DLG_QUEST_START_CHARA: i64 = 6;
 
 /// `CharaCard[id].parent_id` (raises like Ruby on a missing card or charactor).
-pub async fn chara_card_parent_id(pool: &SqlitePool, id: i64) -> anyhow::Result<i64> {
+pub async fn chara_card_parent_id(pool: &DbPool, id: i64) -> anyhow::Result<i64> {
     let Some(c) = crate::db::avatar::chara_card(pool, id).await? else {
         anyhow::bail!("undefined method `parent_id' for nil:NilClass (CharaCard {id})")
     };
@@ -18,7 +18,7 @@ pub async fn chara_card_parent_id(pool: &SqlitePool, id: i64) -> anyhow::Result<
 }
 
 /// `None` is a NULL content: the nil raises where a send method packs it.
-async fn content(pool: &SqlitePool, dialogue_id: Option<i64>) -> anyhow::Result<Option<String>> {
+async fn content(pool: &DbPool, dialogue_id: Option<i64>) -> anyhow::Result<Option<String>> {
     // `Dialogue[id].content`
     let c: Option<Option<String>> = match dialogue_id {
         Some(id) => crate::db::model_cache::col(pool, &crate::db::model_cache::DIALOGUE, id, "content").await?,
@@ -32,7 +32,7 @@ async fn content(pool: &SqlitePool, dialogue_id: Option<i64>) -> anyhow::Result<
 
 /// `DialogueWeight::quest_start_dialogue(chara_id, other_id, map_id, land_id)`.
 pub async fn quest_start_dialogue(
-    pool: &SqlitePool,
+    pool: &DbPool,
     chara_id: i64,
     other_id: i64,
     map_id: i64,
@@ -40,7 +40,7 @@ pub async fn quest_start_dialogue(
 ) -> anyhow::Result<Option<String>> {
     let q = "SELECT dialogue_id FROM dialogue_weights WHERE dialogue_type = ? AND chara_id = ? AND other_chara_id = ? \
              AND weight = ? AND level IS ? LIMIT 1";
-    let mut dw: Option<Option<i64>> = sqlx::query_scalar(q)
+    let mut dw: Option<Option<i64>> = crate::db::sql::query_scalar(q)
         .bind(DLG_QUEST_START_CHARA)
         .bind(chara_id)
         .bind(other_id)
@@ -49,7 +49,7 @@ pub async fn quest_start_dialogue(
         .fetch_optional(pool)
         .await?;
     if dw.is_none() {
-        dw = sqlx::query_scalar(q)
+        dw = crate::db::sql::query_scalar(q)
             .bind(DLG_QUEST_START_CHARA)
             .bind(chara_id)
             .bind(chara_id)
@@ -65,8 +65,8 @@ pub async fn quest_start_dialogue(
 }
 
 /// `DialogueWeight::quest_clear_dialogue(chara_id, map_no)`: `[content, id, type]`.
-pub async fn quest_clear_dialogue(pool: &SqlitePool, chara_id: Option<i64>, map_no: Option<i64>) -> anyhow::Result<Vec<(Option<String>, i64, i64)>> {
-    let rows: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+pub async fn quest_clear_dialogue(pool: &DbPool, chara_id: Option<i64>, map_no: Option<i64>) -> anyhow::Result<Vec<(Option<String>, i64, i64)>> {
+    let rows: Vec<(i64, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
         "SELECT id, dialogue_id, dialogue_type FROM dialogue_weights WHERE chara_id IS ? AND level IS ? \
          AND dialogue_type BETWEEN ? AND ? ORDER BY weight",
     )
@@ -117,7 +117,7 @@ enum Slot {
 
 /// `DialogueWeight::default_dialogue(parent_id, chara_id, type, level)`.
 async fn default_dialogue(
-    pool: &SqlitePool,
+    pool: &DbPool,
     w: &mut crate::rule::World,
     parent_id: i64,
     chara_id: i64,
@@ -129,7 +129,7 @@ async fn default_dialogue(
     let mut ret = vec![Slot::Zero; level as usize];
     let q = "SELECT id, weight, level FROM dialogue_weights WHERE chara_id = ? AND other_chara_id = ? AND dialogue_type = ? \
              AND CAST(level AS varchar(255)) <= ?";
-    let rows = |c: i64| sqlx::query_as::<_, (i64, Option<i64>, Option<i64>)>(q).bind(c).bind(c).bind(DLG_DUEL_START).bind(level);
+    let rows = |c: i64| crate::db::sql::query_as::<(i64, Option<i64>, Option<i64>)>(q).bind(c).bind(c).bind(DLG_DUEL_START).bind(level.to_string());
     if parent_id != chara_id {
         for (id, weight, lv) in rows(chara_id).fetch_all(pool).await? {
             let Some(lv) = lv else { anyhow::bail!("undefined method `-' for nil:NilClass") };
@@ -170,13 +170,13 @@ async fn default_dialogue(
 /// `CharaCard::duel_start_dialogue(chara_id_str, other_id_str)`:
 /// `[dialogue id, content]`, `[0, ""]` without one.
 pub async fn duel_start_dialogue(
-    pool: &SqlitePool,
+    pool: &DbPool,
     w: &mut crate::rule::World,
     chara_id_str: &str,
     other_id_str: &str,
 ) -> anyhow::Result<(i64, Option<String>)> {
     // `CharaCard[str.split(",")[0]]`: the pk is the String itself.
-    async fn card(pool: &SqlitePool, s: &str) -> anyhow::Result<(crate::db::avatar::CharaCardRow, i64, Option<i64>, Option<i64>)> {
+    async fn card(pool: &DbPool, s: &str) -> anyhow::Result<(crate::db::avatar::CharaCardRow, i64, Option<i64>, Option<i64>)> {
         let first = crate::db::achievement::ruby_split(s, ",").first().map(|x| x.to_string());
         let r = match first {
             Some(pk) => crate::db::model_cache::lookup_str(pool, &crate::db::model_cache::CHARA_CARD, &pk).await?,
@@ -206,7 +206,7 @@ pub async fn duel_start_dialogue(
     // A nil level matches no row (`level <= NULL`), and `Array.new(nil, 0)` in default_dialogue raises.
     let Some(level) = level else { anyhow::bail!("no implicit conversion from nil to integer") };
     let (ap, bp) = (n(a.0.parent(pool).await?), n(b.0.parent(pool).await?));
-    let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
+    let rows: Vec<(i64, Option<i64>)> = crate::db::sql::query_as(
         "SELECT id, weight FROM dialogue_weights WHERE dialogue_type = ? AND chara_id IN (?, ?) AND other_chara_id IN (?, ?) \
          AND CAST(level AS varchar(255)) <= ? ORDER BY chara_id, other_chara_id",
     )
@@ -215,7 +215,9 @@ pub async fn duel_start_dialogue(
     .bind(a.3)
     .bind(bp)
     .bind(b.3)
-    .bind(level)
+    // `CAST(level AS varchar(255)) <= ?` compares text (SQLite applies the cast's TEXT affinity to the
+    // value); bound as text, MySQL and PostgreSQL compare the same way.
+    .bind(level.to_string())
     .fetch_all(pool)
     .await?;
     let id = if rows.is_empty() {
@@ -225,7 +227,7 @@ pub async fn duel_start_dialogue(
     };
     // DialogueWeight[id].dialogue
     let d: Option<Option<i64>> = match id {
-        Some(id) => sqlx::query_scalar("SELECT dialogue_id FROM dialogue_weights WHERE id = ?").bind(id).fetch_optional(pool).await?,
+        Some(id) => crate::db::sql::query_scalar("SELECT dialogue_id FROM dialogue_weights WHERE id = ?").bind(id).fetch_optional(pool).await?,
         None => None,
     };
     // `d.dialogue` (`Dialogue[dialogue_id]`)

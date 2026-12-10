@@ -6,8 +6,9 @@ use unlight_server::{db, scripts};
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// Original SQLite database (app/server/data/game_dev2.db).
-    #[arg(long)]
+    /// The database: a SQLite file (app/server/data/game_dev2.db), or a `sqlite://`, `mysql://`,
+    /// `postgres://` or `supabase://` URL.
+    #[arg(long, env = "UNLIGHT_DB")]
     db: String,
     #[command(subcommand)]
     script: Script,
@@ -53,6 +54,18 @@ enum Script {
     ResetModel { model: Option<String> },
     /// `script/update_const_keys.rb`: write new client keys (does not open the database).
     UpdateConstKeys,
+    /// Not an original script: copy the SQLite database FROM (tables, rows, indexes, AUTOINCREMENT
+    /// counters) into the empty database `--db` (MySQL, PostgreSQL, Supabase or SQLite).
+    CopyDb {
+        #[arg(long)]
+        from: String,
+    },
+    /// Not an original script: print every table of `--db` in a fixed form, to compare two databases.
+    DumpDb {
+        /// Tables to leave out.
+        #[arg(long)]
+        skip: Vec<String>,
+    },
 }
 
 #[tokio::main]
@@ -63,6 +76,17 @@ async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     if let Script::UpdateConstKeys = args.script {
         return scripts::update_const_keys();
+    }
+    if let Script::CopyDb { from } = &args.script {
+        let src = db::connect(from).await?;
+        let dst = db::connect(&args.db).await?;
+        return db::copy::copy_db(&src, &dst).await;
+    }
+    if let Script::DumpDb { skip } = &args.script {
+        let pool = db::connect(&args.db).await?;
+        let skip: Vec<&str> = skip.iter().map(String::as_str).collect();
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        return db::copy::dump_db(&pool, &mut out, &skip).await;
     }
     let pool = db::connect(&args.db).await?;
     // Every script requires `unlight`, which loads the models like a server does.
@@ -87,7 +111,7 @@ async fn main() -> anyhow::Result<()> {
         Script::EventRankingReward => scripts::event_ranking_reward()?,
         Script::RankingEventReward => scripts::ranking_event_reward(&pool).await?,
         Script::ResetModel { model } => scripts::reset_model(&pool, model.as_deref()).await?,
-        Script::UpdateConstKeys => unreachable!(),
+        Script::UpdateConstKeys | Script::CopyDb { .. } | Script::DumpDb { .. } => unreachable!(),
     }
     Ok(())
 }

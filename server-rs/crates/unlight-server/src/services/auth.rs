@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use chrono::Timelike;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::auth::{send, Request};
 use unlight_protocol::Inbound;
 use unlight_srp::Srp;
@@ -42,7 +42,7 @@ struct Shared {
 }
 
 pub struct AuthServer {
-    pool: SqlitePool,
+    pool: DbPool,
     srp: Srp,
     shared: Mutex<Shared>,
     /// `SERVER_USER_LIMIT`; 0 disables the limit.
@@ -61,11 +61,11 @@ pub struct AuthConn {
 
 impl AuthServer {
     /// `AuthServer.setup`: clears auth flags left by a previous run.
-    pub async fn new(pool: SqlitePool) -> anyhow::Result<Arc<Self>> {
+    pub async fn new(pool: DbPool) -> anyhow::Result<Arc<Self>> {
         Self::with_user_limit(pool, SERVER_USER_LIMIT).await
     }
 
-    pub async fn with_user_limit(pool: SqlitePool, user_limit: usize) -> anyhow::Result<Arc<Self>> {
+    pub async fn with_user_limit(pool: DbPool, user_limit: usize) -> anyhow::Result<Arc<Self>> {
         Player::auth_off_all(&pool).await?;
         Ok(Arc::new(Self { pool, srp: Srp::new(), shared: Mutex::new(Shared::default()), user_limit }))
     }

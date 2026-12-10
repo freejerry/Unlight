@@ -19,10 +19,10 @@ async fn recv(client: &mut Client) -> anyhow::Result<Response> {
 async fn noncombat_land_preserves_the_next_quest_draw() -> anyhow::Result<()> {
     // This test owns its process and database, including the shared quest RNG.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await?;
+    let pool = unlight_server::db::fresh_db(":memory:", 1).await?;
     db::create_schema(&pool).await?;
     db::cache::ensure(&pool).await?;
-    sqlx::raw_sql(include_str!("fixtures/quest-empty-land.sql")).execute(&pool).await?;
+    unlight_server::db::sql::raw_sql(include_str!("fixtures/quest-empty-land.sql")).execute(&pool).await?;
     db::duel_load::initialize_cpu_decks(&pool).await?;
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -64,7 +64,7 @@ async fn noncombat_land_preserves_the_next_quest_draw() -> anyhow::Result<()> {
     );
 
     let rows: Vec<(i64, i64, i64, i64)> =
-        sqlx::query_as("SELECT id, quest_id, status, progress FROM avatar_quest_inventories ORDER BY id")
+        unlight_server::db::sql::query_as("SELECT id, quest_id, status, progress FROM avatar_quest_inventories ORDER BY id")
             .fetch_all(&pool)
             .await?;
     assert_eq!(rows, [(1, 1, 2, 9), (2, 2, 0, 0), (3, 4, 0, 0)]);

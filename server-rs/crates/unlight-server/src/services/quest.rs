@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::quest::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -43,7 +43,7 @@ pub enum Control {
 }
 
 pub struct QuestServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     /// `CACHE "quest_sent_ip_check:#{a_id}"`.
@@ -85,9 +85,9 @@ pub struct QuestConn {
 
 /// Loads `@player.current_avatar` of a Player object whose avatar is not
 /// `@avatar` (the Player's own cached avatar, with no listeners).
-async fn ensure_player_avatar(pool: &SqlitePool, pid: i64, pa: &mut Option<LiveAvatar>) -> anyhow::Result<()> {
+async fn ensure_player_avatar(pool: &DbPool, pid: i64, pa: &mut Option<LiveAvatar>) -> anyhow::Result<()> {
     if pa.is_none() {
-        let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        let first: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(pid)
             .fetch_optional(pool)
             .await?;
@@ -107,7 +107,7 @@ async fn ensure_player_avatar(pool: &SqlitePool, pid: i64, pa: &mut Option<LiveA
 /// without `@player`. A player without avatars gets `Avatar.new(name: player.name)`
 /// (no decks, `current_deck` default 1).
 async fn current_avatar_info(
-    pool: &SqlitePool,
+    pool: &DbPool,
     player: Option<&crate::db::player::Player>,
     av: &LiveAvatar,
     is_current: bool,
@@ -134,7 +134,7 @@ impl QuestConn {
 }
 
 impl QuestServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self {
             pool,
             keys,
@@ -244,7 +244,7 @@ impl QuestServer {
     /// `do_login`.
     async fn do_login(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else { return Ok(()) };
-        let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        let first: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player.id)
             .fetch_optional(&self.pool)
             .await?;
@@ -267,7 +267,7 @@ impl QuestServer {
         av.quest_listener = true;
         av.listen = crate::db::live_avatar::listen_quest;
         av.ach.chain.server = crate::db::ev_chain::EvServer::Quest;
-        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM action_cards").fetch_one(&self.pool).await?;
+        let (count,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM action_cards").fetch_one(&self.pool).await?;
         ctx.send(send::sc_actioncard_length(count as u32));
         av.resend_quest_inventory().await?;
         Ok(())
@@ -770,7 +770,7 @@ impl QuestServer {
         base_exp: f64,
         exp_bonus: f64,
         bonus_on: bool,
-        pool: &SqlitePool,
+        pool: &DbPool,
     ) -> anyhow::Result<()> {
         if bonus_on {
             w.set_reward(0, 0);
@@ -944,7 +944,7 @@ impl QuestServer {
         if e > 0 {
             Self::reply(ctx, av, send::sc_error_no(e as u32));
         } else {
-            let item: Option<Option<i64>> = sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+            let item: Option<Option<i64>> = crate::db::sql::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
                 .bind(inv_id)
                 .fetch_optional(&self.pool)
                 .await?;
@@ -1172,7 +1172,7 @@ impl Service for QuestServer {
                         Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
                         None => {
                             let l: Vec<i64> =
-                                sqlx::query_scalar("SELECT id FROM quest_maps WHERE region IS NULL").fetch_all(pool).await?;
+                                crate::db::sql::query_scalar("SELECT id FROM quest_maps WHERE region IS NULL").fetch_all(pool).await?;
                             crate::db::cache::set(pool, key, &serde_json::json!(l), 0).await?;
                             l
                         }
@@ -1189,7 +1189,7 @@ impl Service for QuestServer {
                         Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
                         None => {
                             let l: Vec<i64> =
-                                sqlx::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
+                                crate::db::sql::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
                             crate::db::cache::set(pool, &key, &serde_json::json!(l), 0).await?;
                             l
                         }

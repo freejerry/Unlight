@@ -17,7 +17,7 @@ const T: Duration = Duration::from_secs(3);
 struct Stack {
     auth: String,
     data: String,
-    pool: Option<sqlx::SqlitePool>,
+    pool: Option<unlight_server::db::sql::DbPool>,
     _dir: tempfile::TempDir,
 }
 
@@ -33,7 +33,7 @@ async fn start() -> Stack {
     std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
@@ -193,7 +193,7 @@ async fn existing_avatar_gets_avatar_info() {
          INSERT INTO part_inventories (id, avatar_id, avatar_part_id, used) VALUES (5, 7, 1, 1);
          INSERT INTO avatar_parts (id, name, power_type, power) VALUES (1, 'p', 3, 20);"
     );
-    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(&pool).await.unwrap();
     let mut d = data_login(&s.data, uid, &strong).await;
     recv(&mut d).await;
     // With no achievement master rows the record checks still report two empty updates.
@@ -214,7 +214,7 @@ async fn existing_avatar_gets_avatar_info() {
     assert_eq!(part_used, b"1".to_vec());
     assert_eq!((event_quest_flag, tutorial_quest_flag, chara_vote_quest_flag), (3026, 2008, 5006));
     assert_eq!(quest_ba_name, Vec::<u8>::new());
-    let n: (i64,) = sqlx::query_as("SELECT count(*) FROM event_quest_flag_inventories WHERE avatar_id = 7").fetch_one(&pool).await.unwrap();
+    let n: (i64,) = unlight_server::db::sql::query_as("SELECT count(*) FROM event_quest_flag_inventories WHERE avatar_id = 7").fetch_one(&pool).await.unwrap();
     assert_eq!(n.0, 3);
 }
 
@@ -235,7 +235,7 @@ async fn first_login_clears_and_unlocks_records() {
          INSERT INTO avatars (id, name, player_id, gems, level, energy, energy_max) VALUES (8, '{user}', {uid}, 100, 1, 5, 5);
          INSERT INTO chara_card_decks (id, name, avatar_id) VALUES (20, 'Binder', 8), (21, 'Deck 1', 8);"
     );
-    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(&pool).await.unwrap();
     let mut d = data_login(&s.data, uid, &strong).await;
     assert!(matches!(recv(&mut d).await, data::Response::ScDataVersionInfo { .. }));
     use data::Response::*;
@@ -264,7 +264,7 @@ async fn first_login_clears_and_unlocks_records() {
         panic!("expected sc_achievement_info")
     };
     assert_eq!((achievements, achievements_state, achievements_progress), (b"1,2".to_vec(), b"1,0".to_vec(), b"1_1".to_vec()));
-    let (items,): (i64,) = sqlx::query_as("SELECT count(*) FROM item_inventories WHERE avatar_id = 8 AND avatar_item_id = 9")
+    let (items,): (i64,) = unlight_server::db::sql::query_as("SELECT count(*) FROM item_inventories WHERE avatar_id = 8 AND avatar_item_id = 9")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -289,7 +289,7 @@ async fn friend_list_and_weekly_ranking() {
          INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type) VALUES
            (900,'A',30,3,0),(902,'C',20,1,0),(9,'me',10,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(901,'B',5,2,0),(0,'',0,0,0);"
     );
-    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(&pool).await.unwrap();
     let mut d = data_login(&s.data, uid, &strong).await;
     // Skip the login replies up to sc_achievement_info.
     while !matches!(recv(&mut d).await, data::Response::ScAchievementInfo { .. }) {}

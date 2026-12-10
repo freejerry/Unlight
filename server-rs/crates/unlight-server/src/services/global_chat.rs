@@ -15,7 +15,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::global_chat::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -82,12 +82,12 @@ fn help_key(key: &str) -> String {
 }
 
 /// `get_help_cache(key)`.
-async fn get_help(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<String>> {
+async fn get_help(pool: &DbPool, key: &str) -> anyhow::Result<Option<String>> {
     Ok(crate::db::cache::get(pool, &help_key(key)).await?.and_then(|v| v.as_str().map(String::from)))
 }
 
 /// `set_help_cache(key, data)`.
-async fn set_help(pool: &SqlitePool, key: &str, data: &str) -> anyhow::Result<()> {
+async fn set_help(pool: &DbPool, key: &str, data: &str) -> anyhow::Result<()> {
     // the command's String argument: a slice of the received data (ASCII-8BIT)
     let v = crate::db::rmarshal::RVal::Str(unlight_protocol::rawstr::decode(data.as_bytes()).into_owned(), crate::db::rmarshal::Enc::Binary);
     crate::db::cache::set_r(pool, &help_key(key), &v, HELP_CACHE_TTL).await
@@ -108,7 +108,7 @@ impl HelpState {
 }
 
 pub struct GlobalChatServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     state: Mutex<HelpState>,
@@ -123,7 +123,7 @@ pub struct GlobalChatConn {
 }
 
 impl GlobalChatServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self { pool, keys, online: OnlineList::default(), state: Mutex::default(), gate: tokio::sync::Mutex::new(()) })
     }
 
@@ -198,7 +198,7 @@ impl GlobalChatServer {
     /// original goes on with an unsaved `Avatar.new` (no id).
     async fn prf_owner_avatar(&self, owner: &Player) -> anyhow::Result<Option<LiveAvatar>> {
         let aid: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(owner.id).fetch_optional(&self.pool).await?;
+            crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(owner.id).fetch_optional(&self.pool).await?;
         let Some(aid) = aid else { return Ok(None) };
         let mut a = LiveAvatar::load(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `get_prf_inv_num' for nil:NilClass"))?;
         a.ach.no_event = true;
@@ -373,10 +373,10 @@ impl GlobalChatServer {
         }
         let owner_id = ruby_to_i(&key);
         let owner: Option<(Option<i64>, Option<String>)> =
-            sqlx::query_as("SELECT server_type, name FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
+            crate::db::sql::query_as("SELECT server_type, name FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
         let Some((owner_st, player_name)) = owner else { return Ok(()) };
         let name: Option<(crate::db::RawText,)> =
-            sqlx::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+            crate::db::sql::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                 .bind(owner_id)
                 .fetch_optional(&self.pool)
                 .await?;
@@ -418,7 +418,7 @@ impl GlobalChatServer {
                 continue;
             }
             // FriendLink::is_blocked(owner, recipient): one query per recipient.
-            let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            let blocked: Vec<(Option<i64>, Option<i64>)> = crate::db::sql::query_as(
                 "SELECT relating_player_id, related_player_id FROM friend_links \
                  WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type IS ?",
             )

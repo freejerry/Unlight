@@ -21,7 +21,7 @@ const T: Duration = Duration::from_secs(3);
 struct Stack {
     auth: String,
     lobby: String,
-    pool: sqlx::SqlitePool,
+    pool: unlight_server::db::sql::DbPool,
     _dir: tempfile::TempDir,
 }
 
@@ -41,7 +41,7 @@ async fn start() -> Stack {
     std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
@@ -97,7 +97,7 @@ async fn recv(c: &mut Client, t: Duration) -> Option<lobby::Response> {
 }
 
 /// Give the player an avatar with a binder and one deck, last seen two days ago.
-async fn make_avatar(pool: &sqlx::SqlitePool, uid: u32, name: &str) {
+async fn make_avatar(pool: &unlight_server::db::sql::DbPool, uid: u32, name: &str) {
     let sql = format!(
         "UPDATE players SET login_at = datetime('now', '-2 days') WHERE id = {uid};
          INSERT INTO avatars (name, player_id, server_type, energy, energy_max, current_deck, free_duel_count, friend_max)
@@ -106,7 +106,7 @@ async fn make_avatar(pool: &sqlx::SqlitePool, uid: u32, name: &str) {
          INSERT INTO chara_card_decks (avatar_id, name)
            SELECT avatar_id, 'Deck 1' FROM chara_card_decks WHERE id = last_insert_rowid();"
     );
-    sqlx::raw_sql(&sql).execute(pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(pool).await.unwrap();
 }
 
 /// Negotiate and log in to the Lobby; returns every reply up to the first quiet moment.
@@ -133,7 +133,7 @@ fn names(rs: &[lobby::Response]) -> Vec<&'static str> {
 async fn daily_login_bonus_and_update_check() {
     let s = start().await;
     // The weekly records' master rows: `inv.achievement.get_progress` raises without them.
-    sqlx::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)").execute(&s.pool).await.unwrap();
+    unlight_server::db::sql::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)").execute(&s.pool).await.unwrap();
     let user = uniq("lobby");
     let (_a, uid, strong) = login(&s.auth, &user).await;
     make_avatar(&s.pool, uid, &format!("L{uid}")).await;
@@ -171,7 +171,7 @@ async fn friend_apply_confirm_and_block() {
     assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScErrorNo { error_type: 60 })));
     c.send(&lobby::Request::CsBlockApply { id: other }.encode()).await.unwrap();
     assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScFriendBlockSuccess { id }) if id == other));
-    let (kind,): (i64,) = sqlx::query_as(&format!(
+    let (kind,): (i64,) = unlight_server::db::sql::query_as(&format!(
         "SELECT friend_type FROM friend_links WHERE relating_player_id = {me} AND related_player_id = {other}"
     ))
     .fetch_one(&s.pool)
@@ -204,7 +204,7 @@ async fn friend_capacity_items_refresh_recipient_but_not_warm_requester() {
     make_avatar(&s.pool, requester, &format!("SlotSender{requester}")).await;
     make_avatar(&s.pool, recipient, &format!("SlotReceiver{recipient}")).await;
     make_avatar(&s.pool, contact, &format!("SlotContact{contact}")).await;
-    sqlx::raw_sql(&format!(
+    unlight_server::db::sql::raw_sql(&format!(
         "UPDATE avatars SET friend_max = 1 WHERE player_id IN ({requester}, {recipient});
          INSERT INTO friend_links (relating_player_id, related_player_id, friend_type)
            VALUES ({requester}, {contact}, 0), ({contact}, {recipient}, 0);
@@ -231,7 +231,7 @@ async fn friend_capacity_items_refresh_recipient_but_not_warm_requester() {
 
     receiver.send(&lobby::Request::CsFriendConfirm { id: requester }.encode()).await.unwrap();
     assert_eq!(recv(&mut receiver, T).await, Some(lobby::Response::ScFriendConfirmSuccess { id: requester }));
-    let relation: i64 = sqlx::query_scalar(
+    let relation: i64 = unlight_server::db::sql::query_scalar(
         "SELECT friend_type FROM friend_links WHERE relating_player_id = ? AND related_player_id = ?",
     )
     .bind(requester)
@@ -246,23 +246,23 @@ async fn friend_capacity_items_refresh_recipient_but_not_warm_requester() {
 #[tokio::test]
 async fn newly_acquired_deck_can_be_selected_and_renamed() {
     let s = start().await;
-    sqlx::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)")
+    unlight_server::db::sql::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)")
         .execute(&s.pool)
         .await
         .unwrap();
     let (_auth, uid, strong) = login(&s.auth, &uniq("deck")).await;
     make_avatar(&s.pool, uid, &format!("D{uid}")).await;
-    let avatar_id: i64 = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ?")
+    let avatar_id: i64 = unlight_server::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ?")
         .bind(uid)
         .fetch_one(&s.pool)
         .await
         .unwrap();
     // The shipped Book of Cards Lv1 has inventory item id 85 and effect number 84.
-    sqlx::query("INSERT OR IGNORE INTO avatar_items (id, item_no, duration) VALUES (85, 84, 0)")
+    unlight_server::db::sql::query("INSERT OR IGNORE INTO avatar_items (id, item_no, duration) VALUES (85, 84, 0)")
         .execute(&s.pool)
         .await
         .unwrap();
-    let inventory_id = sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id) VALUES (?, 85)")
+    let inventory_id = unlight_server::db::sql::query("INSERT INTO item_inventories (avatar_id, avatar_item_id) VALUES (?, 85)")
         .bind(avatar_id)
         .execute(&s.pool)
         .await
@@ -294,14 +294,14 @@ async fn newly_acquired_deck_can_be_selected_and_renamed() {
     c.send(&select).await.unwrap();
     assert_eq!(recv(&mut c, T).await, Some(lobby::Response::ScUpdateCurrentDeckIndex { index: 2 }));
 
-    let decks: Vec<String> = sqlx::query_scalar("SELECT name FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+    let decks: Vec<String> = unlight_server::db::sql::query_scalar("SELECT name FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
         .bind(avatar_id)
         .fetch_all(&s.pool)
         .await
         .unwrap();
     assert_eq!(decks, ["Binder", "Deck 1", "New deck"]);
     let (current, item_state): (i64, i64) =
-        sqlx::query_as("SELECT a.current_deck, i.state FROM avatars a JOIN item_inventories i ON i.avatar_id = a.id WHERE i.id = ?")
+        unlight_server::db::sql::query_as("SELECT a.current_deck, i.state FROM avatars a JOIN item_inventories i ON i.avatar_id = a.id WHERE i.id = ?")
             .bind(inventory_id)
             .fetch_one(&s.pool)
             .await

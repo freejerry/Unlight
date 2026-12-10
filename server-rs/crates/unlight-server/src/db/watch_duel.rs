@@ -9,7 +9,7 @@
 
 use crate::db::rmarshal::RVal;
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::cache;
 
@@ -35,7 +35,7 @@ fn func(v: &Value) -> Option<&str> {
 
 impl WatchDuel {
     /// `WatchDuel.new(match_uid, false, pl_id, foe_id)`.
-    pub async fn new_record(pool: &SqlitePool, key: &str, pl_id: i64, foe_id: i64) -> anyhow::Result<Self> {
+    pub async fn new_record(pool: &DbPool, key: &str, pl_id: i64, foe_id: i64) -> anyhow::Result<Self> {
         let w = Self { key: key.to_string(), act_command: Vec::new() };
         let data = RVal::Hash(vec![(RVal::sym("pl_id"), RVal::int(pl_id)), (RVal::sym("foe_id"), RVal::int(foe_id))]);
         cache::set_r(pool, &format!("watch_duel:{}", w.key), &data, WATCH_DATA_CACHE_TIME).await?;
@@ -45,7 +45,7 @@ impl WatchDuel {
     }
 
     /// `get_cache_duel_data`: `(pl_id, foe_id)`.
-    pub async fn get_cache_duel_data(&self, pool: &SqlitePool) -> anyhow::Result<Option<(Option<i64>, Option<i64>)>> {
+    pub async fn get_cache_duel_data(&self, pool: &DbPool) -> anyhow::Result<Option<(Option<i64>, Option<i64>)>> {
         Ok(cache::get(pool, &format!("watch_duel:{}", self.key))
             .await?
             .map(|v| (v.get("pl_id").and_then(Value::as_i64), v.get("foe_id").and_then(Value::as_i64))))
@@ -70,7 +70,7 @@ impl WatchDuel {
         }
     }
 
-    async fn store(&self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn store(&self, pool: &DbPool) -> anyhow::Result<()> {
         cache::set_r(pool, &format!("watch_duel_command:{}", self.key), &self.commands_r(), COMMAND_CACHE_TIME).await
     }
 
@@ -96,30 +96,30 @@ impl WatchDuel {
     }
 
     /// `set_cache_act_command(args, method)`.
-    pub async fn set_cache_act_command(&mut self, pool: &SqlitePool, method: &str, args: Value) -> anyhow::Result<()> {
+    pub async fn set_cache_act_command(&mut self, pool: &DbPool, method: &str, args: Value) -> anyhow::Result<()> {
         self.make_set_act_command(method, args);
         self.store(pool).await
     }
 
     /// `set_cache_finish_command(winner)`.
-    pub async fn set_cache_finish_command(&mut self, pool: &SqlitePool, winner: &str) -> anyhow::Result<()> {
+    pub async fn set_cache_finish_command(&mut self, pool: &DbPool, winner: &str) -> anyhow::Result<()> {
         self.make_set_act_command(DUEL_FINISH_FUNC_STR, json!([winner]));
         self.store(pool).await
     }
 
     /// `set_cache_abort_command`.
-    pub async fn set_cache_abort_command(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn set_cache_abort_command(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         self.act_command = vec![json!({"func": DUEL_ABORT_FUNC_STR, "args": null})];
         self.store(pool).await
     }
 
     /// `clear_duel_data`.
-    pub async fn clear_duel_data(&self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn clear_duel_data(&self, pool: &DbPool) -> anyhow::Result<()> {
         cache::set(pool, &format!("watch_duel:{}", self.key), &Value::Null, 1).await
     }
 
     /// `all_clear_add_command`.
-    pub async fn all_clear_add_command(&self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn all_clear_add_command(&self, pool: &DbPool) -> anyhow::Result<()> {
         cache::set(pool, &format!("watch_duel_command:{}", self.key), &Value::Null, 1).await
     }
 }

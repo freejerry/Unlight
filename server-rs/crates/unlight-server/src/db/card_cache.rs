@@ -3,7 +3,7 @@
 //! model cache of the rows themselves (`db::model_cache`).
 
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use super::cache;
 use super::model_cache::Row;
@@ -11,7 +11,7 @@ use crate::db::achievement::{ruby_split, ruby_to_i};
 use crate::db::live_avatar::CHARA_GROUP_MEMBERS;
 
 /// `WeaponCard#restriction_charas` ("weapon_card:restricrt:#{id}").
-pub async fn weapon_restriction_charas(pool: &SqlitePool, w: &Row) -> anyhow::Result<Vec<i64>> {
+pub async fn weapon_restriction_charas(pool: &DbPool, w: &Row) -> anyhow::Result<Vec<i64>> {
     let key = format!("weapon_card:restricrt:{}", w.i64("id")?);
     if let Some(v) = cache::get(pool, &key).await? {
         return Ok(serde_json::from_value(v)?);
@@ -29,7 +29,7 @@ pub async fn weapon_restriction_charas(pool: &SqlitePool, w: &Row) -> anyhow::Re
 }
 
 /// `WeaponCard#check_using_chara(chara_no)`.
-pub async fn weapon_check_using_chara(pool: &SqlitePool, w: &Row, chara_no: Option<i64>) -> anyhow::Result<bool> {
+pub async fn weapon_check_using_chara(pool: &DbPool, w: &Row, chara_no: Option<i64>) -> anyhow::Result<bool> {
     if !weapon_restriction_charas(pool, w).await?.is_empty() {
         let r = weapon_restriction_charas(pool, w).await?;
         return Ok(chara_no.is_some_and(|c| r.contains(&c)));
@@ -39,7 +39,7 @@ pub async fn weapon_check_using_chara(pool: &SqlitePool, w: &Row, chara_no: Opti
 
 /// `EquipCard#restriction_charas` / `EventCard#restriction_charas`: the split
 /// strings ("equip_card:restricrt:#{id}", "event_card:restricrt:#{id}").
-pub async fn string_restriction_charas(pool: &SqlitePool, table: &str, c: &Row) -> anyhow::Result<Vec<String>> {
+pub async fn string_restriction_charas(pool: &DbPool, table: &str, c: &Row) -> anyhow::Result<Vec<String>> {
     let prefix = if table == "equip_cards" { "equip_card" } else { "event_card" };
     let key = format!("{prefix}:restricrt:{}", c.i64("id")?);
     if let Some(v) = cache::get(pool, &key).await? {
@@ -58,7 +58,7 @@ pub async fn string_restriction_charas(pool: &SqlitePool, table: &str, c: &Row) 
 
 /// `check_using_chara(chara_no)` of an EquipCard / EventCard: the
 /// restriction holds strings, so a non-empty one never includes the Integer.
-pub async fn string_check_using_chara(pool: &SqlitePool, table: &str, c: &Row) -> anyhow::Result<bool> {
+pub async fn string_check_using_chara(pool: &DbPool, table: &str, c: &Row) -> anyhow::Result<bool> {
     if !string_restriction_charas(pool, table, c).await?.is_empty() {
         string_restriction_charas(pool, table, c).await?;
         return Ok(false);
@@ -69,7 +69,7 @@ pub async fn string_check_using_chara(pool: &SqlitePool, table: &str, c: &Row) -
 /// `CharaCard#slot_color_num(color_no)` ("CharaCard:color_num:#{id}"): the
 /// characters of `slot` compared with an Integer never match, so it is 0,
 /// and once set the entry stays.
-pub async fn chara_slot_color_num(pool: &SqlitePool, cc_id: i64) -> anyhow::Result<i64> {
+pub async fn chara_slot_color_num(pool: &DbPool, cc_id: i64) -> anyhow::Result<i64> {
     let key = format!("CharaCard:color_num:{cc_id}");
     if let Some(v) = cache::get(pool, &key).await? {
         return Ok(v.as_i64().unwrap_or(0));
@@ -79,7 +79,7 @@ pub async fn chara_slot_color_num(pool: &SqlitePool, cc_id: i64) -> anyhow::Resu
 }
 
 /// `WeaponCard#get_passive_id` ("weapon_card:passive_id:#{id}").
-pub async fn weapon_passive_id(pool: &SqlitePool, w: &Row) -> anyhow::Result<Vec<i64>> {
+pub async fn weapon_passive_id(pool: &DbPool, w: &Row) -> anyhow::Result<Vec<i64>> {
     let key = format!("weapon_card:passive_id:{}", w.i64("id")?);
     if let Some(v) = cache::get(pool, &key).await? {
         if !v.is_null() && v != Value::Bool(false) {

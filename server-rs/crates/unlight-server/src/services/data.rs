@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::data::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -36,7 +36,7 @@ pub enum Control {
 }
 
 pub struct DataServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
 }
@@ -56,9 +56,9 @@ pub struct DataConn {
     live: Option<LiveAvatar>,
 }
 
-async fn rank_points(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<(Option<i64>, Option<i64>)> {
+async fn rank_points(pool: &DbPool, avatar_id: i64) -> crate::db::sql::Result<(Option<i64>, Option<i64>)> {
     let row: Option<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT point, quest_point FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
+        crate::db::sql::query_as("SELECT point, quest_point FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
     Ok(row.unwrap_or((Some(0), Some(0))))
 }
 
@@ -67,7 +67,7 @@ fn join(v: &[u32]) -> String {
 }
 
 impl DataServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self {
             pool,
             keys,
@@ -166,7 +166,7 @@ impl DataServer {
     }
 
     /// `@avatar` with the four events this controller listens to.
-    async fn live(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Option<LiveAvatar>> {
+    async fn live(pool: &DbPool, avatar_id: i64) -> anyhow::Result<Option<LiveAvatar>> {
         let mut av = LiveAvatar::load(pool, avatar_id).await?;
         if let Some(av) = av.as_mut() {
             av.ach.chain.server = crate::db::ev_chain::EvServer::Data;

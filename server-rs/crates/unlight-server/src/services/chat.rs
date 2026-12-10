@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::chat::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -113,7 +113,7 @@ impl Lists {
 }
 
 pub struct ChatServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     lists: Mutex<Lists>,
@@ -131,7 +131,7 @@ fn no_method(m: &str, on: &str) -> anyhow::Error {
 }
 
 impl ChatServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         let lists = Lists { channels: (0..CHANNEL_NUM).map(|_| Vec::new()).collect(), ..Lists::default() };
         Arc::new(Self { pool, keys, online: OnlineList::default(), lists: Mutex::new(lists) })
     }

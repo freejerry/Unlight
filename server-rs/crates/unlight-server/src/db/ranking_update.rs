@@ -5,7 +5,7 @@
 
 use chrono::{Datelike, Duration, NaiveDateTime};
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::cache;
 use crate::db::live_avatar_items::update_total_ranking;
@@ -62,7 +62,7 @@ fn create_arrow(old_id_set: &[Value], id: i64, i: usize) -> i64 {
 }
 
 /// A `weekly_duel_rankings` row as `update_ranking` loads it.
-#[derive(Clone, sqlx::FromRow)]
+#[derive(Clone, crate::db::sql::FromRow)]
 struct WeeklyRow {
     id: i64,
     avatar_id: Option<i64>,
@@ -70,16 +70,16 @@ struct WeeklyRow {
     point: Option<i64>,
     arrow: Option<i64>,
     server_type: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     created_at: Option<String>,
 }
 
 impl WeeklyRow {
     /// `save` of a loaded row: every column is written, and `before_update`
     /// deletes the cached row first.
-    async fn save(&self, pool: &SqlitePool, now: &str) -> anyhow::Result<()> {
+    async fn save(&self, pool: &DbPool, now: &str) -> anyhow::Result<()> {
         crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, self.id).await?;
-        crate::db::require_one(sqlx::query(
+        crate::db::require_one(crate::db::sql::query(
             "UPDATE weekly_duel_rankings SET avatar_id = ?, name = ?, point = ?, arrow = ?, server_type = ?, created_at = ?, updated_at = ? WHERE id = ?",
         )
         .bind(self.avatar_id)
@@ -97,14 +97,14 @@ impl WeeklyRow {
 }
 
 /// `WeeklyDuelRanking::update_ranking(server_type)`.
-pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+pub async fn update_weekly_duel_ranking(pool: &DbPool, server_type: i64) -> anyhow::Result<()> {
     // get_order_ranking_id
     let id_key = format!("weekly_duel_ranking:all_id_{server_type}");
     let before = match cache::get(pool, &id_key).await? {
         Some(v) => v,
         None => {
-            let ids: Vec<(Option<i64>,)> = sqlx::query_as(
-                "SELECT avatar_id FROM weekly_duel_rankings WHERE server_type = ? AND CAST(id AS varchar(255)) <= 100",
+            let ids: Vec<(Option<i64>,)> = crate::db::sql::query_as(
+                "SELECT avatar_id FROM weekly_duel_rankings WHERE server_type = ? AND CAST(id AS varchar(255)) <= '100'",
             )
             .bind(server_type)
             .fetch_all(pool)
@@ -120,7 +120,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     let sunday = today - Duration::days(today.weekday().num_days_from_sunday() as i64);
     let st = time::format(sunday.and_hms_opt(0, 0, 0).unwrap());
     let logs: Vec<(i64, Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT id, winner_avatar_id, get_bp FROM match_logs WHERE server_type = ? AND finish_at > ?")
+        crate::db::sql::query_as("SELECT id, winner_avatar_id, get_bp FROM match_logs WHERE server_type = ? AND finish_at > ?")
             .bind(server_type)
             .bind(&st)
             .fetch_all(pool)
@@ -140,7 +140,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     ranking.sort_by(|a, b| b.1.cmp(&a.1));
 
     // The rows as loaded here; `w.save` writes every column of the loaded row.
-    let weekly: Vec<WeeklyRow> = sqlx::query_as(
+    let weekly: Vec<WeeklyRow> = crate::db::sql::query_as(
         "SELECT id, avatar_id, name, point, arrow, server_type, created_at FROM weekly_duel_rankings WHERE server_type = ? ORDER BY id ASC",
     )
     .bind(server_type)
@@ -149,11 +149,11 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     crate::db::times_ok(pool, "weekly_duel_rankings", &weekly.iter().map(|w| w.id).collect::<Vec<_>>()).await?;
     let avatar_name = |id: i64| async move {
         // `Avatar[id].name if Avatar[id]` (a whole-row load)
-        let r = sqlx::query_as::<_, (crate::db::RawText,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        let r = crate::db::sql::query_as::<(crate::db::RawText,)>("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
         if r.is_some() {
             crate::db::times_ok(pool, "avatars", &[id]).await?;
         }
-        Ok::<_, sqlx::Error>(r.map(|r| (r.0 .0,)))
+        Ok::<_, crate::db::sql::Error>(r.map(|r| (r.0 .0,)))
     };
     for i in 0..100usize {
         let now = time::format(time::now());
@@ -173,7 +173,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 let arrow = create_arrow(&before, a_id, i);
                 let name = avatar_name(a_id).await?.map_or(Some(String::new()), |n| n.0);
                 let (st_c, st_u) = crate::time::save_stamps();
-                sqlx::query(
+                crate::db::sql::query(
                     "INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(a_id)
@@ -196,7 +196,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
             }
             (None, None) => {
                 let (st_c, st_u) = crate::time::save_stamps();
-                sqlx::query(
+                crate::db::sql::query(
                     "INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type, created_at, updated_at) VALUES (0, '', 0, 0, ?, ?, ?)",
                 )
                 .bind(server_type)
@@ -224,7 +224,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 }
                 None => {
                     let (st_c, st_u) = crate::time::save_stamps();
-                    sqlx::query(
+                    crate::db::sql::query(
                         "INSERT INTO weekly_duel_rankings (avatar_id, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                     )
                     .bind(a_id)
@@ -245,7 +245,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
 }
 
 /// `EstimationRanking::reset_table`.
-async fn reset_table(pool: &SqlitePool) -> anyhow::Result<()> {
+async fn reset_table(pool: &DbPool) -> anyhow::Result<()> {
     let mut cnt = 0i64;
     for server_type in USE_DB_TYPE {
         for rank_type in [RANK_TYPE_TD, RANK_TYPE_TQ, RANK_TYPE_TE] {
@@ -254,7 +254,7 @@ async fn reset_table(pool: &SqlitePool) -> anyhow::Result<()> {
                 let found = crate::db::model_cache::lookup(pool, &crate::db::model_cache::ESTIMATION_RANKING, cnt + 1).await?;
                 if found.is_none() {
                     let (st_c, st_u) = crate::time::save_stamps();
-                    sqlx::query("INSERT INTO estimation_rankings (rank_type, server_type, created_at, updated_at) VALUES (?, ?, ?, ?)")
+                    crate::db::sql::query("INSERT INTO estimation_rankings (rank_type, server_type, created_at, updated_at) VALUES (?, ?, ?, ?)")
                         .bind(rank_type)
                         .bind(server_type)
                         .bind(&st_c)
@@ -310,15 +310,15 @@ fn create_user_num(avatars: &[(i64, i64)], step_sets: &[i64]) -> Vec<i64> {
 }
 
 /// `EstimationRanking::update_total_duel_ranking(server_type)`.
-pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
-    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM estimation_rankings").fetch_one(pool).await?;
+pub async fn update_estimation_total_duel(pool: &DbPool, server_type: i64) -> anyhow::Result<()> {
+    let (n,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM estimation_rankings").fetch_one(pool).await?;
     if n == 0 {
         reset_table(pool).await?;
     }
     let step_sets = create_step(ranking::TOTAL_DUEL.last_ranking(pool, server_type).await?, 0);
     // TotalDuelRanking::point_avatars
     let st = time::format(midnight_days_ago(30));
-    let rows: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, point FROM avatars WHERE server_type = ? AND updated_at > ?")
+    let rows: Vec<(i64, Option<i64>)> = crate::db::sql::query_as("SELECT id, point FROM avatars WHERE server_type = ? AND updated_at > ?")
         .bind(server_type)
         .bind(&st)
         .fetch_all(pool)
@@ -331,7 +331,7 @@ pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -
     let step_unum_sets: Vec<(i64, i64)> =
         (0..BASE_RANKING_NUM).filter(|i| user_num_sets[*i] != 0).map(|i| (step_sets[i], user_num_sets[i])).collect();
     type Row = (i64, Option<i64>, Option<i64>, Option<f64>, Option<i64>);
-    let list: Vec<Row> = sqlx::query_as(
+    let list: Vec<Row> = crate::db::sql::query_as(
         "SELECT id, ranking, point, user_num, rank_index FROM estimation_rankings WHERE rank_type = ? AND server_type = ? ORDER BY id ASC",
     )
     .bind(RANK_TYPE_TD)
@@ -373,7 +373,7 @@ pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -
             // An instance save: `before_update` deletes the cached row.
             crate::db::model_cache::delete(pool, &crate::db::model_cache::ESTIMATION_RANKING, id).await?;
             let sql = format!("UPDATE estimation_rankings SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-            let mut q = sqlx::query(&sql);
+            let mut q = crate::db::sql::query(&sql);
             for (c, v) in set.iter().zip(&vals) {
                 // Integer columns get integers; user_num is a double.
                 q = if c.starts_with("user_num") { q.bind(*v) } else { q.bind(*v as i64) };
@@ -386,9 +386,9 @@ pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -
 
 /// `TotalEventRanking::start_up(server_type)` with the shipped flags
 /// (`TOTAL_EVENT_RANKING_TYPE_PRF_ALL_DMG`): `start_up_prf_all_dmg`.
-pub async fn start_up_total_event(pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+pub async fn start_up_total_event(pool: &DbPool, server_type: i64) -> anyhow::Result<()> {
     let mut set_damage = Some(0i64);
-    let ids: Vec<(i64,)> = sqlx::query_as(&format!(
+    let ids: Vec<(i64,)> = crate::db::sql::query_as(&format!(
         "SELECT id FROM profounds WHERE state IN ({PRF_ST_FINISH}, {PRF_ST_VANISH}, 4) AND server_type = ? AND created_at > ?"
     ))
     .bind(server_type)
@@ -398,7 +398,7 @@ pub async fn start_up_total_event(pool: &SqlitePool, server_type: i64) -> anyhow
     if !ids.is_empty() {
         let list = ids.iter().map(|i| i.0.to_string()).collect::<Vec<_>>().join(", ");
         // An aggregate without a group always yields one row; its sum is nil when nothing matches.
-        let (sum,): (Option<i64>,) = sqlx::query_as(&format!(
+        let (sum,): (Option<i64>,) = crate::db::sql::query_as(&format!(
             "SELECT sum(damage_count) FROM profound_inventories WHERE profound_id IN ({list}) AND state = {PRF_INV_ST_SOLVED} AND score > 0"
         ))
         .fetch_one(pool)
@@ -410,7 +410,7 @@ pub async fn start_up_total_event(pool: &SqlitePool, server_type: i64) -> anyhow
 }
 
 /// `script/update_ranking.rb`.
-pub async fn update_ranking(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn update_ranking(pool: &DbPool) -> anyhow::Result<()> {
     const SERVER_SB: i64 = 0;
     update_weekly_duel_ranking(pool, SERVER_SB).await?;
     update_estimation_total_duel(pool, SERVER_SB).await?;

@@ -5,7 +5,7 @@
 use crate::rule::num::Num;
 use crate::rule::rng::RubyRandom;
 use crate::db::rmarshal::RVal;
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 use crate::db::achievement::{ruby_to_i, AchEvent};
 use crate::db::live_avatar::{n, LiveAvatar, CHARA_GROUP_MEMBERS};
@@ -186,16 +186,16 @@ enum Val {
 }
 
 /// `chara_card_slot_inventories` of a deck, as the association loads them.
-pub(crate) async fn deck_slot_full_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<SlotRow>> {
-    sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id"))
+pub(crate) async fn deck_slot_full_rows(pool: &DbPool, deck_id: i64) -> crate::db::sql::Result<Vec<SlotRow>> {
+    crate::db::sql::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id"))
         .bind(deck_id)
         .fetch_all(pool)
         .await
 }
 
 /// One slot inventory row, as an object loads it.
-pub(crate) async fn slot_full_row(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<SlotRow>> {
-    sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?")).bind(id).fetch_optional(pool).await
+pub(crate) async fn slot_full_row(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<SlotRow>> {
+    crate::db::sql::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?")).bind(id).fetch_optional(pool).await
 }
 
 const SLOT_COLS: &str = "id, chara_card_deck_id, kind, card_id, combine_param1_str, combine_param2, combine_param3, \
@@ -216,8 +216,8 @@ pub struct Slot {
 }
 
 impl Slot {
-    pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
-        let r: Option<SlotRow> = sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
+    pub async fn load(pool: &DbPool, id: i64) -> anyhow::Result<Option<Self>> {
+        let r: Option<SlotRow> = crate::db::sql::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
             .bind(id)
             .fetch_optional(pool)
             .await?;
@@ -227,13 +227,13 @@ impl Slot {
         }
     }
 
-    pub async fn from_row(_pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
+    pub async fn from_row(_pool: &DbPool, row: SlotRow) -> anyhow::Result<Self> {
         Ok(Self { orig: row.clone(), row, modified: false, card_id_changed: false, memo: [None; 17] })
     }
 
     /// `card`: `WeaponCard[card_id]` / `EquipCard[card_id]` / `EventCard[card_id]`,
     /// read through the model cache at every call as Ruby does.
-    pub async fn card(&self, pool: &SqlitePool) -> anyhow::Result<Option<mc::Row>> {
+    pub async fn card(&self, pool: &DbPool) -> anyhow::Result<Option<mc::Row>> {
         let m = match self.row.kind {
             Some(SCT_WEAPON) => &mc::WEAPON_CARD,
             Some(SCT_EQUIP) => &mc::EQUIP_CARD,
@@ -244,7 +244,7 @@ impl Slot {
     }
 
     /// `card.restriction`.
-    async fn restriction(&self, pool: &SqlitePool) -> anyhow::Result<Option<String>> {
+    async fn restriction(&self, pool: &DbPool) -> anyhow::Result<Option<String>> {
         match self.card(pool).await? {
             Some(c) => c.get("restriction"),
             None => anyhow::bail!("undefined method `restriction' for nil:NilClass"),
@@ -252,7 +252,7 @@ impl Slot {
     }
 
     /// `card.get_passive_id` (WeaponCard only).
-    async fn card_passive_id(&self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    async fn card_passive_id(&self, pool: &DbPool) -> anyhow::Result<Vec<i64>> {
         let Some(c) = self.card(pool).await? else { anyhow::bail!("undefined method `get_passive_id' for nil:NilClass") };
         if self.row.kind != Some(SCT_WEAPON) {
             anyhow::bail!("undefined method `get_passive_id'");
@@ -261,13 +261,13 @@ impl Slot {
     }
 
     /// `get_passive_id(ai)` outside a quest or raid: `card.get_passive_id`.
-    pub async fn card_passive_ids(&self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    pub async fn card_passive_ids(&self, pool: &DbPool) -> anyhow::Result<Vec<i64>> {
         self.card_passive_id(pool).await
     }
 
     /// `write_log(pl_id, after)`: only its reads (the card, the memoised
     /// getters) remain.
-    async fn write_log(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn write_log(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         self.restriction(pool).await?;
         self.get(F::BaseMax);
         self.restriction_add_param(pool).await?;
@@ -358,7 +358,7 @@ impl Slot {
         self.exp() > 0
     }
 
-    async fn restriction_add_param(&self, pool: &SqlitePool) -> anyhow::Result<i64> {
+    async fn restriction_add_param(&self, pool: &DbPool) -> anyhow::Result<i64> {
         Ok(if self.restriction(pool).await?.as_deref() != Some("") { COMB_ADD_PARAM_REST_SET } else { 0 })
     }
 
@@ -417,7 +417,7 @@ impl Slot {
     }
 
     /// `get_all_passive_id`.
-    pub async fn all_passive_id(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    pub async fn all_passive_id(&mut self, pool: &DbPool) -> anyhow::Result<Vec<i64>> {
         let mut ret = self.card_passive_id(pool).await?;
         for i in 0..self.get(F::PsvNumMax).max(0) as usize {
             if self.cnt(i)? > 0 {
@@ -428,7 +428,7 @@ impl Slot {
     }
 
     /// `have_exp`.
-    async fn have_exp(&self, pool: &SqlitePool) -> anyhow::Result<i64> {
+    async fn have_exp(&self, pool: &DbPool) -> anyhow::Result<i64> {
         let mut ret = 0;
         if self.combined() && self.exp() > 0 {
             ret = self.exp().div_euclid(COMB_SEND_EXP_COEFFICIENT);
@@ -449,7 +449,7 @@ impl Slot {
     }
 
     /// `update_exp(sci_list, false)`.
-    async fn update_exp(&mut self, pool: &SqlitePool, list: &[Slot]) -> anyhow::Result<()> {
+    async fn update_exp(&mut self, pool: &DbPool, list: &[Slot]) -> anyhow::Result<()> {
         let mut add = 0;
         for s in list {
             add += s.have_exp(pool).await?;
@@ -481,7 +481,7 @@ impl Slot {
     /// `save_changes`: nothing unless a column or memoised field changed;
     /// then `before_save` folds the memos in and only the changed columns
     /// (plus `updated_at`) are written.
-    pub async fn save(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn save(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         if !self.modified && !self.card_id_changed && self.row == self.orig {
             return Ok(());
         }
@@ -536,7 +536,7 @@ impl Slot {
         sets.push("updated_at = ?");
         vals.push(Val::S(Some(time::format(time::now()))));
         let sql = format!("UPDATE chara_card_slot_inventories SET {} WHERE id = ?", sets.join(", "));
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for v in vals {
             q = match v {
                 Val::I(i) => q.bind(i),
@@ -561,12 +561,12 @@ impl Slot {
         }
     }
 
-    async fn add_limit(&self, pool: &SqlitePool, v: Num) -> anyhow::Result<Num> {
+    async fn add_limit(&self, pool: &DbPool, v: Num) -> anyhow::Result<Num> {
         Ok(Self::limit(v, self.level() + self.restriction_add_param(pool).await?, COMB_ADD_PARAM_MIN))
     }
 
     /// `combine_update(result)`.
-    async fn combine_update(&mut self, pool: &SqlitePool, result: &[(String, Num)]) -> anyhow::Result<()> {
+    async fn combine_update(&mut self, pool: &DbPool, result: &[(String, Num)]) -> anyhow::Result<()> {
         let mut incre: Vec<F> = Vec::new();
         for (k, v) in result {
             let field = match k.as_str() {
@@ -657,7 +657,7 @@ impl Slot {
     }
 
     /// `normal_combine_id_check`: the weapon type follows the highest base points.
-    async fn normal_combine_id_check(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn normal_combine_id_check(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         if self.restriction(pool).await?.as_deref() != Some("") {
             return Ok(());
         }
@@ -707,7 +707,7 @@ impl Slot {
     }
 
     /// `change_restriction_act`.
-    async fn change_restriction_act(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn change_restriction_act(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         let add = self.restriction_add_param(pool).await?;
         for f in [F::AddSap, F::AddSdp, F::AddAap, F::AddAdp] {
             let a = self.getn(f);
@@ -720,14 +720,14 @@ impl Slot {
     }
 
     /// `delete_from_deck`.
-    async fn delete_from_deck(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+    async fn delete_from_deck(&mut self, pool: &DbPool) -> anyhow::Result<()> {
         self.row.before_deck_id = self.row.chara_card_deck_id;
         self.row.chara_card_deck_id = Some(0);
         self.save(pool).await
     }
 
     /// `use_combine_passive`: one use of every passive; the ids that ran out.
-    pub async fn use_combine_passive(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    pub async fn use_combine_passive(&mut self, pool: &DbPool) -> anyhow::Result<Vec<i64>> {
         let mut vani = Vec::new();
         // combine_passive_num.times
         for i in 0..self.passive_set_idx()? {
@@ -767,7 +767,7 @@ impl Slot {
     }
 
     /// The values of `update_combine_weapon_data_event`.
-    pub async fn weapon_data(&mut self, pool: &SqlitePool, vanish: &str) -> anyhow::Result<AchEvent> {
+    pub async fn weapon_data(&mut self, pool: &DbPool, vanish: &str) -> anyhow::Result<AchEvent> {
         let ids: Vec<String> = self.all_passive_id(pool).await?.iter().map(|i| i.to_string()).collect();
         let restriction = self.restriction(pool).await?.unwrap_or_default();
         let pass: Vec<String> = self.passive_pass_set_n()?.iter().map(|i| i.to_string()).collect();
@@ -964,7 +964,7 @@ impl Case {
     /// `condition`: `{:base=>[], :add=>[[]]}` merged with the requirement,
     /// kept in `combine_case:cond:#{id}` (no expiry). A miss resets this
     /// case's memoised procs, as the original's does.
-    async fn condition(&self, pool: &SqlitePool) -> anyhow::Result<(Lit, Lit)> {
+    async fn condition(&self, pool: &DbPool) -> anyhow::Result<(Lit, Lit)> {
         let key = format!("combine_case:cond:{}", self.id);
         if let Some(v) = crate::db::cache::get_r(pool, &key).await? {
             if *v.inner() != RVal::False {
@@ -1006,7 +1006,7 @@ impl Case {
 
     /// `get_condition_base_proc` / `get_condition_add_proc`: the process
     /// memoises both per case id; only a missing one reads `condition`.
-    async fn procs(&self, pool: &SqlitePool) -> anyhow::Result<(Vec<Lit>, Vec<Vec<Lit>>)> {
+    async fn procs(&self, pool: &DbPool) -> anyhow::Result<(Vec<Lit>, Vec<Vec<Lit>>)> {
         let memo = COND_PROCS.lock().unwrap().get(&self.id).cloned().unwrap_or((None, None));
         // `c.each`: an Array or a Range iterates (a Range as one judge), anything else raises.
         let each = |l: Lit| -> anyhow::Result<Vec<Lit>> {
@@ -1319,11 +1319,11 @@ impl LiveAvatar {
         if synthesis.is_none() && dedicated.is_none() {
             return Ok(CombineRandom::Kernel);
         }
-        let name: Option<String> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?").bind(self.row.player_id).fetch_optional(&self.pool).await?.flatten();
+        let name: Option<String> = crate::db::sql::query_scalar("SELECT name FROM players WHERE id = ?").bind(self.row.player_id).fetch_optional(&self.pool).await?.flatten();
         let stock = |order: &'static str| {
             let pool = self.pool.clone();
             async move {
-                sqlx::query_as::<_, SlotRow>(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY {order}"))
+                crate::db::sql::query_as::<SlotRow>(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY {order}"))
                     .bind(binder)
                     .fetch_all(&pool)
                     .await
@@ -1354,7 +1354,7 @@ impl LiveAvatar {
             let b = &rows[0];
             if request[0] != b.id.to_string()
                 || !base.combined()
-                || sqlx::query_scalar::<_, Option<String>>("SELECT restriction FROM weapon_cards WHERE id = ?")
+                || crate::db::sql::query_scalar::<Option<String>>("SELECT restriction FROM weapon_cards WHERE id = ?")
                     .bind(base.row.card_id)
                     .fetch_optional(&self.pool)
                     .await?
@@ -1439,7 +1439,7 @@ impl LiveAvatar {
         // `WHERE id = '<text>'`: SQLite's affinity turns any well-formed number
         // ("12", " 12 ", "12.0", "1.2e1") into the integer key.
         let base_id: Option<i64> = match base_id {
-            Some(b) => sqlx::query_scalar("SELECT id FROM chara_card_slot_inventories WHERE id = ?").bind(b).fetch_optional(&pool).await?,
+            Some(b) => crate::db::sql::query_scalar("SELECT id FROM chara_card_slot_inventories WHERE id = ?").bind(b).fetch_optional(&pool).await?,
             None => None,
         };
         let base = match base_id {
@@ -1460,7 +1460,7 @@ impl LiveAvatar {
             if c.row.kind != Some(SCT_WEAPON) {
                 anyhow::bail!("undefined method `combine_cases'");
             }
-            let cs: Vec<Case> = sqlx::query_as(
+            let cs: Vec<Case> = crate::db::sql::query_as(
                 "SELECT id, requirement, mod_type, mod_args, limited, priority, combined_w_id, pow FROM combine_cases \
                  WHERE weapon_card_id = ? ORDER BY id",
             )
@@ -1506,7 +1506,7 @@ impl LiveAvatar {
         if success {
             // binder.refresh_inventory(base_sci.id)
             let fresh: Option<SlotRow> =
-                sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
+                crate::db::sql::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
                     .bind(base.row.id)
                     .fetch_optional(&pool)
                     .await?;
@@ -1549,7 +1549,7 @@ impl LiveAvatar {
         let deck = self.duel_deck().await?.id;
         // duel_deck.check_use_combine_passive
         let rows: Vec<SlotRow> =
-            sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ?"))
+            crate::db::sql::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ?"))
                 .bind(deck)
                 .fetch_all(&pool)
                 .await?;

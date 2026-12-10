@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::raid_data::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -27,7 +27,7 @@ pub enum Control {
 }
 
 pub struct RaidDataServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
 }
@@ -41,7 +41,7 @@ pub struct RaidDataConn {
 }
 
 impl RaidDataServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self { pool, keys, online: OnlineList::default() })
     }
 
@@ -115,7 +115,7 @@ impl RaidDataServer {
     /// `do_login`.
     async fn do_login(&self, conn: &mut RaidDataConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player_id) = conn.session.player.as_ref().map(|p| p.id) else { return Ok(()) };
-        let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        let first: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -153,7 +153,7 @@ impl RaidDataServer {
                     Self::reply(ctx, av, send::sc_error_no(e as u32));
                 } else {
                     let item: Option<Option<i64>> =
-                        sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                        crate::db::sql::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
                             .bind(inv_id as i64)
                             .fetch_optional(pool)
                             .await?;

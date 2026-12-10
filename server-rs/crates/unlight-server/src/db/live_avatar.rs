@@ -6,7 +6,7 @@
 //! Every event the Ruby model fires (`@event.*_event`) is pushed to
 //! `ach.events` so the server sends them in the original order.
 
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 use crate::db::model_cache as mc;
 use crate::db::achievement::{AchEvent, Achievements};
@@ -44,11 +44,11 @@ const PAYMENT_LOG_STATE_PAYED: i64 = 1;
 #[derive(Debug, Clone, FromRow)]
 pub struct Row {
     pub id: i64,
-    #[sqlx(try_from = "crate::db::RawText")]
+    #[db(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub player_id: Option<i64>,
     /// A Bignum after a purchase at an absurd negative price (`Integer` in Ruby).
-    #[sqlx(try_from = "crate::db::BigInt")]
+    #[db(try_from = "crate::db::BigInt")]
     pub gems: Option<i128>,
     pub exp: Option<i64>,
     pub level: Option<i64>,
@@ -72,13 +72,13 @@ pub struct Row {
     pub friend_max: Option<i64>,
     pub part_inventory_max: Option<i64>,
     pub sale_type: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub sale_limit_at: Option<String>,
     pub favorite_chara_id: Option<i64>,
     pub server_type: Option<i64>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub last_recovery_at: Option<String>,
-    #[sqlx(try_from = "crate::db::DbTime")]
+    #[db(try_from = "crate::db::DbTime")]
     pub created_at: Option<String>,
 }
 
@@ -103,21 +103,21 @@ pub(crate) fn apply_deck_reload(decks: Option<&mut Vec<DeckRow>>, r: DeckRow) {
 #[derive(Debug, Clone, FromRow)]
 pub struct DeckRow {
     pub id: i64,
-    #[sqlx(try_from = "crate::db::RawText")]
+    #[db(try_from = "crate::db::RawText")]
     pub name: Option<String>,
     pub level: Option<i64>,
     pub exp: Option<i64>,
     /// The deck object's `status` as loaded (or last saved through it).
     pub status: Option<i64>,
     /// `card_inventories` of this deck object (cached).
-    #[sqlx(skip)]
+    #[db(skip)]
     pub cards: Option<Vec<CardRow>>,
     /// `chara_card_slot_inventories` of this deck object (cached).
-    #[sqlx(skip)]
+    #[db(skip)]
     pub(crate) slots: Option<Vec<crate::db::combine::SlotRow>>,
     /// The cached name is a packet's ASCII-8BIT String (not the UTF-8 one
     /// Sequel read): a non-ASCII name only equals one of the same encoding.
-    #[sqlx(skip)]
+    #[db(skip)]
     pub name_bin: bool,
 }
 
@@ -189,7 +189,7 @@ fn notice_type(mes: &str) -> i64 {
 }
 
 pub struct LiveAvatar {
-    pub(crate) pool: SqlitePool,
+    pub(crate) pool: DbPool,
     pub row: Row,
     pub(crate) decks: Option<Vec<DeckRow>>,
     /// Deck cost of the associated Player's current avatar for quest treasures.
@@ -254,7 +254,7 @@ pub fn listen_quest(e: Ev) -> bool {
 }
 
 impl LiveAvatar {
-    pub async fn load(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Option<Self>> {
+    pub async fn load(pool: &DbPool, avatar_id: i64) -> anyhow::Result<Option<Self>> {
         let Some(row) = Self::fetch(pool, avatar_id).await? else { return Ok(None) };
         let ach = Achievements::new(pool, avatar_id).await?;
         Ok(Some(Self {
@@ -277,8 +277,8 @@ impl LiveAvatar {
         }))
     }
 
-    async fn fetch(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Row>> {
-        let r: Option<Row> = sqlx::query_as(&format!("SELECT {COLS} FROM avatars WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+    async fn fetch(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<Row>> {
+        let r: Option<Row> = crate::db::sql::query_as(&format!("SELECT {COLS} FROM avatars WHERE id = ?")).bind(id).fetch_optional(pool).await?;
         if let Some(r) = &r {
             crate::db::times_ok(pool, "avatars", &[r.id]).await?;
         }
@@ -297,7 +297,7 @@ impl LiveAvatar {
     }
 
     /// The row `refresh` reloads (Sequel raises when it is gone).
-    pub async fn refreshed_row(pool: &SqlitePool, id: i64) -> anyhow::Result<Row> {
+    pub async fn refreshed_row(pool: &DbPool, id: i64) -> anyhow::Result<Row> {
         Self::fetch(pool, id).await?.ok_or_else(|| anyhow::anyhow!("Record not found"))
     }
 
@@ -389,7 +389,7 @@ impl LiveAvatar {
         crate::db::avatar_validate(&self.pool, self.row.id, self.row.name.as_deref()).await?;
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
         let sql = format!("UPDATE avatars SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-        let mut q = sqlx::query(&sql);
+        let mut q = crate::db::sql::query(&sql);
         for (_, v) in cols {
             q = match v {
                 Val::I(i) => q.bind(*i),
@@ -430,7 +430,7 @@ impl LiveAvatar {
         // A refresh inside the achievement engine dropped this association too.
         Box::pin(self.sync()).await?;
         if self.decks.is_none() {
-            let d = sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            let d = crate::db::sql::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
                 .bind(self.row.id)
                 .fetch_all(&self.pool)
                 .await?;
@@ -478,7 +478,7 @@ impl LiveAvatar {
             if !same {
                 d.name = Some(name.to_string());
                 d.name_bin = true;
-                crate::db::require_one(sqlx::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
+                crate::db::require_one(crate::db::sql::query("UPDATE chara_card_decks SET name = CAST(? AS TEXT), updated_at = ? WHERE id = ?")
                     .bind(crate::db::raw(name))
                     .bind(time::format(time::now()))
                     .bind(d.id)
@@ -511,7 +511,7 @@ impl LiveAvatar {
     /// `CharaCardDeck#cards` does first): its columns are read again and its
     /// associations dropped; a deleted row raises.
     pub async fn refresh_deck(&mut self, id: i64) -> anyhow::Result<()> {
-        let r: Option<DeckRow> = sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE id = ?")
+        let r: Option<DeckRow> = crate::db::sql::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE id = ?")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -529,7 +529,7 @@ impl LiveAvatar {
     pub async fn get_all_deck_num_include_payment_log(&mut self) -> anyhow::Result<i64> {
         let now = self.decks_num().await?;
         let rm = RM_ITEM_DECK_ID.map(|i| i.to_string()).join(",");
-        let nums: Vec<Option<i64>> = sqlx::query_scalar(&format!(
+        let nums: Vec<Option<i64>> = crate::db::sql::query_scalar(&format!(
             "SELECT num FROM payment_logs WHERE player_id = ? AND result = ? AND real_money_item_id IN ({rm})"
         ))
         .bind(self.row.player_id)
@@ -542,7 +542,7 @@ impl LiveAvatar {
         }
         let paid: Option<i64> = (!nums.is_empty()).then(|| nums.iter().flatten().sum());
         let di = DECK_ITEM_ID.map(|i| i.to_string()).join(",");
-        let (items,): (i64,) = sqlx::query_as(&format!(
+        let (items,): (i64,) = crate::db::sql::query_as(&format!(
             "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id IN ({di}) AND state = ?"
         ))
         .bind(self.row.id)
@@ -775,7 +775,7 @@ impl LiveAvatar {
         }
         if self.notice.is_none() {
             let r: Option<(i64, Option<String>)> =
-                sqlx::query_as("SELECT id, body FROM avatar_notices WHERE avatar_id = ? ORDER BY id LIMIT 1")
+                crate::db::sql::query_as("SELECT id, body FROM avatar_notices WHERE avatar_id = ? ORDER BY id LIMIT 1")
                     .bind(self.row.id)
                     .fetch_optional(&self.pool)
                     .await?;
@@ -787,7 +787,7 @@ impl LiveAvatar {
     /// `AvatarNotice#refresh` of the cached notice, then its body.
     async fn notice_reload(&mut self, id: i64) -> anyhow::Result<String> {
         let r: Option<(Option<String>,)> =
-            sqlx::query_as("SELECT body FROM avatar_notices WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
+            crate::db::sql::query_as("SELECT body FROM avatar_notices WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
         // `refresh` raises when the row is gone; every caller splits the body, and a NULL body raises there.
         let Some(r) = r else { anyhow::bail!("Record not found") };
         let Some(body) = r.0 else { anyhow::bail!("undefined method `split' for nil:NilClass") };
@@ -799,7 +799,7 @@ impl LiveAvatar {
         if old != body {
             // An instance `save_changes`: `before_update` deletes the cached row.
             crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
-            crate::db::require_one(sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(crate::db::sql::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                 .bind(&body)
                 .bind(time::format(time::now()))
                 .bind(id)
@@ -920,7 +920,7 @@ impl LiveAvatar {
 /// the binder; its slot cards keep pointing at the deleted deck, as in the original.
 /// `destroy` runs `before_destroy` and the DELETE in one transaction: a card
 /// or the deck gone meanwhile raises and rolls the moves back.
-async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64, cards: &[i64]) -> anyhow::Result<()> {
+async fn destroy_deck(pool: &DbPool, deck_id: i64, binder_id: i64, cards: &[i64]) -> anyhow::Result<()> {
     let began = crate::db::transaction_begin(pool).await?;
     let r = async {
         let now = time::format(time::now());
@@ -928,18 +928,18 @@ async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64, cards: &[
             if deck_id == binder_id {
                 continue;
             }
-            let q = sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+            let q = crate::db::sql::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
                 .bind(binder_id)
                 .bind(&now)
                 .bind(c);
             crate::db::exec_one(pool, q, "update").await?;
         }
         // `refresh`
-        let here: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck_id).fetch_optional(pool).await?;
+        let here: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE id = ?").bind(deck_id).fetch_optional(pool).await?;
         if here.is_none() {
             anyhow::bail!("Record not found");
         }
-        crate::db::exec_one(pool, sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id), "delete").await
+        crate::db::exec_one(pool, crate::db::sql::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id), "delete").await
     }
     .await;
     crate::db::transaction_end(pool, began, r).await
@@ -947,8 +947,8 @@ async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64, cards: &[
 
 pub(crate) type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;
 
-async fn deck_card_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<CardRow>> {
-    sqlx::query_as(
+async fn deck_card_rows(pool: &DbPool, deck_id: i64) -> crate::db::sql::Result<Vec<CardRow>> {
+    crate::db::sql::query_as(
         "SELECT id, chara_card_deck_id, chara_card_id, position FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id",
     )
     .bind(deck_id)
@@ -959,8 +959,8 @@ async fn deck_card_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<Car
 /// `(id, deck_id, deck_position, card_position, kind, card_id, exp)` of a slot inventory.
 pub(crate) type SlotRow = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
 
-async fn deck_slot_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<SlotRow>> {
-    sqlx::query_as(
+async fn deck_slot_rows(pool: &DbPool, deck_id: i64) -> crate::db::sql::Result<Vec<SlotRow>> {
+    crate::db::sql::query_as(
         "SELECT id, chara_card_deck_id, deck_position, card_position, kind, card_id, exp FROM chara_card_slot_inventories \
          WHERE chara_card_deck_id = ? ORDER BY id",
     )
@@ -974,7 +974,7 @@ async fn deck_slot_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<Slo
 /// the end), slots taken in card_position order, each card read through the
 /// model cache as Ruby reads it (`X[id] if X[id]` reads twice; a combined
 /// weapon pushes the slot after one read).
-pub(crate) async fn slot_cards(pool: &SqlitePool, slots: &[SlotRow], kind: i64) -> anyhow::Result<[Vec<mc::Row>; 3]> {
+pub(crate) async fn slot_cards(pool: &DbPool, slots: &[SlotRow], kind: i64) -> anyhow::Result<[Vec<mc::Row>; 3]> {
     // The sort raises when a nil card_position meets an Integer one.
     let some = slots.iter().filter(|s| s.3.is_some()).count();
     if some != 0 && some != slots.len() {
@@ -1012,9 +1012,9 @@ pub(crate) async fn slot_cards(pool: &SqlitePool, slots: &[SlotRow], kind: i64) 
 }
 
 #[allow(dead_code)]
-async fn exists(pool: &SqlitePool, table: &str, id: i64) -> sqlx::Result<bool> {
+async fn exists(pool: &DbPool, table: &str, id: i64) -> crate::db::sql::Result<bool> {
     let r: Option<(i64,)> =
-        sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+        crate::db::sql::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
     Ok(r.is_some())
 }
 
@@ -1067,7 +1067,7 @@ impl LiveAvatar {
             if self.deck_cards(di).await?.len() > CHARA_CARD_DECK_MAX && index > 0 {
                 return Ok(ERROR_DECK_MAX);
             }
-            let a: Option<CardRow> = sqlx::query_as(
+            let a: Option<CardRow> = crate::db::sql::query_as(
                 "SELECT id, chara_card_deck_id, chara_card_id, position FROM card_inventories WHERE id = ?",
             )
             .bind(inv_id)
@@ -1097,7 +1097,7 @@ impl LiveAvatar {
                 }
             }
             if old_deck != Some(target) || a.position != position {
-                crate::db::require_one(sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
+                crate::db::require_one(crate::db::sql::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
                     .bind(target)
                     .bind(position)
                     .bind(time::format(time::now()))
@@ -1143,7 +1143,7 @@ impl LiveAvatar {
         if ruby_index(len, index).is_none() {
             anyhow::bail!("undefined method `[]' for nil");
         }
-        let a: Option<SlotRow> = sqlx::query_as(
+        let a: Option<SlotRow> = crate::db::sql::query_as(
             "SELECT id, chara_card_deck_id, deck_position, card_position, kind, card_id, exp FROM chara_card_slot_inventories WHERE id = ?",
         )
         .bind(inv_id)
@@ -1189,14 +1189,14 @@ impl LiveAvatar {
             if !cols.is_empty() {
                 let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
                 let sql = format!("UPDATE chara_card_slot_inventories SET {}, updated_at = ? WHERE id = ?", set.join(", "));
-                let mut q = sqlx::query(&sql);
+                let mut q = crate::db::sql::query(&sql);
                 for (_, v) in &cols {
                     q = q.bind(*v);
                 }
                 crate::db::require_one(q.bind(&now).bind(a.0).execute(&self.pool).await?.rows_affected(), "update")?;
             }
         } else if a.1 != Some(decks[0]) {
-            crate::db::require_one(sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+            crate::db::require_one(crate::db::sql::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
                 .bind(decks[0])
                 .bind(&now)
                 .bind(a.0)

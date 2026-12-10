@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use chrono::{NaiveDateTime, Timelike};
 use serde_json::json;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::r#match::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -328,7 +328,7 @@ impl Out {
 }
 
 pub struct MatchServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     port: u16,
     online: OnlineList<Control>,
@@ -345,18 +345,18 @@ pub struct MatchConn {
     last_connect: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-async fn penalty(pool: &SqlitePool, uid: i64) -> anyhow::Result<bool> {
+async fn penalty(pool: &DbPool, uid: i64) -> anyhow::Result<bool> {
     Ok(cache::get(pool, &format!("penalty_id:{uid}")).await?.is_some_and(|v| v != json!(false)))
 }
 
 /// `@player.current_avatar` (the first avatar).
-async fn current_avatar_id(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<i64>> {
-    Ok(sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
+async fn current_avatar_id(pool: &DbPool, pid: i64) -> anyhow::Result<Option<i64>> {
+    Ok(crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
 }
 
-async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<AvatarSnap>> {
+async fn avatar_snap(pool: &DbPool, aid: i64) -> anyhow::Result<Option<AvatarSnap>> {
     let r: Option<(i64, crate::db::RawText, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT id, name, level, point, win, lose, draw FROM avatars WHERE id = ?")
+        crate::db::sql::query_as("SELECT id, name, level, point, win, lose, draw FROM avatars WHERE id = ?")
             .bind(aid)
             .fetch_optional(pool)
             .await?;
@@ -364,22 +364,22 @@ async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<Avata
 }
 
 /// `chara_card_decks[current_deck]` of a freshly read avatar.
-async fn duel_deck_id(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<i64>> {
-    let cd: Option<Option<i64>> = sqlx::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
+async fn duel_deck_id(pool: &DbPool, aid: i64) -> anyhow::Result<Option<i64>> {
+    let cd: Option<Option<i64>> = crate::db::sql::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
     // `chara_card_decks[nil]` raises.
     let cd = match cd {
         Some(c) => c.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?,
         None => 0,
     };
     let decks: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(aid).fetch_all(pool).await?;
+        crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(aid).fetch_all(pool).await?;
     Ok(ruby_index(decks.len(), cd).map(|i| decks[i]))
 }
 
 /// `deck.cards.size` (inventories whose CharaCard exists).
-async fn deck_cards_size(pool: &SqlitePool, deck: i64) -> anyhow::Result<i64> {
+async fn deck_cards_size(pool: &DbPool, deck: i64) -> anyhow::Result<i64> {
     let rows: Vec<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ?")
+        crate::db::sql::query_as("SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ?")
             .bind(deck)
             .fetch_all(pool)
             .await?;
@@ -394,10 +394,10 @@ async fn deck_cards_size(pool: &SqlitePool, deck: i64) -> anyhow::Result<i64> {
 }
 
 /// `chara_card_decks[current_deck].card_inventories` chara card ids, as `current_cards_ids`.
-async fn current_cards_ids(pool: &SqlitePool, aid: i64) -> anyhow::Result<String> {
+async fn current_cards_ids(pool: &DbPool, aid: i64) -> anyhow::Result<String> {
     let mut ret: Vec<String> = vec!["-1".into(); 3];
     if let Some(deck) = duel_deck_id(pool, aid).await? {
-        let ids: Vec<Option<i64>> = sqlx::query_scalar("SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
+        let ids: Vec<Option<i64>> = crate::db::sql::query_scalar("SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
             .bind(deck)
             .fetch_all(pool)
             .await?;
@@ -414,7 +414,7 @@ async fn current_cards_ids(pool: &SqlitePool, aid: i64) -> anyhow::Result<String
 }
 
 /// `CpuCardData#current_cards_ids`.
-async fn cpu_current_cards_ids(pool: &SqlitePool, id: Option<i64>) -> anyhow::Result<String> {
+async fn cpu_current_cards_ids(pool: &DbPool, id: Option<i64>) -> anyhow::Result<String> {
     // `CpuCardData[nil]` is nil.
     let Some(id) = id else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
     // `CpuCardData[cpu_card_data_id]`
@@ -441,16 +441,16 @@ fn ap_of(table: &[i64; 2], rule: i64) -> Option<i64> {
     ruby_index(2, rule).map(|i| table[i])
 }
 
-async fn player_role_ip(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
-    Ok(sqlx::query_as("SELECT role, last_ip FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?)
+async fn player_role_ip(pool: &DbPool, pid: i64) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
+    Ok(crate::db::sql::query_as("SELECT role, last_ip FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?)
 }
 
-async fn player_ref(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<PlayerRef>> {
+async fn player_ref(pool: &DbPool, pid: i64) -> anyhow::Result<Option<PlayerRef>> {
     Ok(player_role_ip(pool, pid).await?.map(|_| PlayerRef { id: pid, avatar: None }))
 }
 
 impl MatchServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys, port: u16) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys, port: u16) -> Arc<Self> {
         Arc::new(Self { pool, keys, port, online: OnlineList::default(), st: tokio::sync::Mutex::new(State::default()) })
     }
 
@@ -510,7 +510,7 @@ impl MatchServer {
         if st.channel.is_none() {
             let host = std::env::var("UNLIGHT_SV_IP").unwrap_or_else(|_| "0.0.0.0".into());
             let r: Option<(i64, Option<i64>, Option<i64>)> =
-                sqlx::query_as("SELECT id, count, state FROM channels WHERE host = ? AND port = ? ORDER BY id LIMIT 1")
+                crate::db::sql::query_as("SELECT id, count, state FROM channels WHERE host = ? AND port = ? ORDER BY id LIMIT 1")
                     .bind(host)
                     .bind(self.port as i64)
                     .fetch_optional(&self.pool)
@@ -529,7 +529,7 @@ impl MatchServer {
                     let now = time::format(time::now());
                     let sql = format!("UPDATE channels SET {}, updated_at = ? WHERE id = ?", set.join(", "));
                     crate::db::require_one(
-                        sqlx::query(&sql).bind(&now).bind(id).execute(&self.pool).await?.rows_affected(),
+                        crate::db::sql::query(&sql).bind(&now).bind(id).execute(&self.pool).await?.rows_affected(),
                         "update",
                     )?;
                 }
@@ -543,7 +543,7 @@ impl MatchServer {
     async fn load_channel(&self, id: i64) -> anyhow::Result<Option<ChannelRow>> {
         #[allow(clippy::type_complexity)]
         let r: Option<(i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<i64>)> =
-            sqlx::query_as(
+            crate::db::sql::query_as(
                 "SELECT id, rule, max, state, count, \"order\", watch_mode, cpu_matching_type, cpu_matching_condition, server_type \
                  FROM channels WHERE id = ?",
             )
@@ -572,7 +572,7 @@ impl MatchServer {
         }
         let now = time::format(time::now());
         crate::db::require_one(
-            sqlx::query(&format!("UPDATE channels SET {col} = ?, updated_at = ? WHERE id = ?"))
+            crate::db::sql::query(&format!("UPDATE channels SET {col} = ?, updated_at = ? WHERE id = ?"))
                 .bind(v)
                 .bind(now)
                 .bind(id)
@@ -593,7 +593,7 @@ impl MatchServer {
             st.channel = Some(ch.clone());
             // before_channel
             let cs: Vec<(i64,)> =
-                sqlx::query_as("SELECT id FROM channels WHERE rule IS ? AND server_type IS ? ORDER BY \"order\"")
+                crate::db::sql::query_as("SELECT id FROM channels WHERE rule IS ? AND server_type IS ? ORDER BY \"order\"")
                     .bind(ch.rule)
                     .bind(ch.server_type)
                     .fetch_all(&self.pool)
@@ -693,7 +693,7 @@ impl MatchServer {
                             // `current_avatar` of a player without avatars: an unsaved
                             // Avatar.new with the player's name; Sequel 4 sets no column defaults, so the rest is nil.
                             None => {
-                                let name: Option<Option<String>> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?")
+                                let name: Option<Option<String>> = crate::db::sql::query_scalar("SELECT name FROM players WHERE id = ?")
                                     .bind(p.id)
                                     .fetch_optional(&self.pool)
                                     .await?;
@@ -977,7 +977,7 @@ impl MatchServer {
     async fn duel_deck(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<Option<i64>> {
         self.refresh_avatar(st, pid, aid).await?;
         let list: Vec<crate::db::live_avatar::DeckRow> =
-            sqlx::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            crate::db::sql::query_as("SELECT id, name, level, exp, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
                 .bind(aid)
                 .fetch_all(&self.pool)
                 .await?;
@@ -1073,7 +1073,7 @@ impl MatchServer {
         }
         let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
         let check_val = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
-        let bp: Option<i64> = sqlx::query_scalar("SELECT point FROM avatars WHERE id = ?").bind(aid).fetch_one(&self.pool).await?;
+        let bp: Option<i64> = crate::db::sql::query_scalar("SELECT point FROM avatars WHERE id = ?").bind(aid).fetch_one(&self.pool).await?;
         // `MATCHING_TIME_LIMIT[rand(MATCHING_TIME_LIMIT.size)]` over (60..120).to_a.
         let limit = 60 + crate::rule::rng::kernel_below(61) as i64;
         st.waiting.push((
@@ -1616,7 +1616,7 @@ impl MatchServer {
             }
             anyhow::bail!("undefined method `level' for Array");
         }
-        let rs: Vec<Row> = sqlx::query_as("SELECT level, name, rule, cpu_card_data_no FROM cpu_room_datas WHERE level BETWEEN 1 AND 99")
+        let rs: Vec<Row> = crate::db::sql::query_as("SELECT level, name, rule, cpu_card_data_no FROM cpu_room_datas WHERE level BETWEEN 1 AND 99")
             .fetch_all(&self.pool)
             .await?;
         if !rs.is_empty() {
@@ -1823,7 +1823,7 @@ impl MatchServer {
                         async move {
                             if aid > 0 {
                                 let p: Option<Option<i64>> =
-                                    sqlx::query_scalar("SELECT player_id FROM avatars WHERE id = ?").bind(aid).fetch_optional(&pool).await?;
+                                    crate::db::sql::query_scalar("SELECT player_id FROM avatars WHERE id = ?").bind(aid).fetch_optional(&pool).await?;
                                 let Some(p) = p else { anyhow::bail!("undefined method `player_id' for nil:NilClass") };
                                 Ok(crate::db::social::is_friend(&pool, me, p, stp).await?)
                             } else {

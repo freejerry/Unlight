@@ -22,7 +22,7 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use sqlx::{Column, Row as _, SqlitePool, TypeInfo, ValueRef};
+use crate::db::sql::DbPool;
 
 use super::cache;
 use super::rmarshal::{self, RVal};
@@ -142,7 +142,7 @@ pub fn key(m: &Model, pk: &str) -> String {
 }
 
 /// `cache_op(meth, ck)`: with `ignore_exceptions`, a failure is nil.
-async fn op_get(pool: &SqlitePool, m: &Model, k: &str) -> anyhow::Result<Option<RVal>> {
+async fn op_get(pool: &DbPool, m: &Model, k: &str) -> anyhow::Result<Option<RVal>> {
     match cache::get_r(pool, k).await {
         Err(_) if m.ignore_exceptions => Ok(None),
         r => r,
@@ -150,11 +150,11 @@ async fn op_get(pool: &SqlitePool, m: &Model, k: &str) -> anyhow::Result<Option<
 }
 
 /// The model instance with this id, as `fast_pk_lookup_sql` loads it.
-async fn select(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option<RVal>> {
+async fn select(pool: &DbPool, m: &Model, pk: &str) -> anyhow::Result<Option<RVal>> {
     // `literal_append(sql, pk)`: an Integer is a number, a String a quoted
     // string, which SQLite turns back into the integer for an integer column.
     let sql = format!("SELECT * FROM {} WHERE id = ? LIMIT 1", m.table);
-    let q = sqlx::query(&sql);
+    let q = crate::db::sql::query(&sql);
     let q = match pk.parse::<i64>() {
         Ok(n) if n.to_string() == pk => q.bind(n),
         _ => q.bind(pk.to_string()),
@@ -166,16 +166,16 @@ async fn select(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option
 /// The model instances (`class`) Sequel loads from `rows` of `table`: each
 /// an object whose only ivar is `@values`, the columns in their order,
 /// typed by the sqlite adapter's conversion procs.
-pub async fn objs(pool: &SqlitePool, class: &str, table: &str, rows: &[sqlx::sqlite::SqliteRow]) -> anyhow::Result<Vec<RVal>> {
+pub async fn objs(pool: &DbPool, class: &str, table: &str, rows: &[crate::db::sql::Row]) -> anyhow::Result<Vec<RVal>> {
     let decls = if rows.is_empty() { Default::default() } else { decl_types(pool, table).await? };
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
         // the adapter fails the load on a datetime it cannot read
         to_row(r)?;
         let mut vals = Vec::new();
-        for (i, c) in r.columns().iter().enumerate() {
-            let decl = decls.get(c.name()).map(String::as_str).unwrap_or("");
-            vals.push((RVal::sym(c.name()), sequel_value(r, i, decl)?));
+        for (i, c) in r.column_names().iter().enumerate() {
+            let decl = decls.get(c.as_str()).map(String::as_str).unwrap_or("");
+            vals.push((RVal::sym(c.as_str()), sequel_value(r, i, decl)?));
         }
         out.push(RVal::Obj(class.to_string(), vec![("@values".into(), RVal::Hash(vals))]));
     }
@@ -184,8 +184,8 @@ pub async fn objs(pool: &SqlitePool, class: &str, table: &str, rows: &[sqlx::sql
 
 /// `CACHE.set(key, obj)` of the model instance `class` with this id (the
 /// row as loaded now; nothing is stored when it is gone).
-pub async fn set_obj(pool: &SqlitePool, key: &str, class: &str, table: &str, id: i64, ttl: i64) -> anyhow::Result<()> {
-    let r = sqlx::query(&format!("SELECT * FROM {table} WHERE id = ? LIMIT 1")).bind(id).fetch_optional(pool).await?;
+pub async fn set_obj(pool: &DbPool, key: &str, class: &str, table: &str, id: i64, ttl: i64) -> anyhow::Result<()> {
+    let r = crate::db::sql::query(&format!("SELECT * FROM {table} WHERE id = ? LIMIT 1")).bind(id).fetch_optional(pool).await?;
     if let Some(r) = r {
         let o = objs(pool, class, table, std::slice::from_ref(&r)).await?.pop().unwrap_or(RVal::Nil);
         cache::set_r(pool, key, &o, ttl).await?;
@@ -196,7 +196,7 @@ pub async fn set_obj(pool: &SqlitePool, key: &str, class: &str, table: &str, id:
 /// A model instance made by `Model.create` and then `save`d again, as
 /// Sequel 4.49 leaves its ivars: the refreshed `row`, with the columns the
 /// later save set in memory (`set`) replaced.
-pub async fn saved_obj(pool: &SqlitePool, class: &str, table: &str, row: &sqlx::sqlite::SqliteRow, set: &[(&str, RVal)]) -> anyhow::Result<RVal> {
+pub async fn saved_obj(pool: &DbPool, class: &str, table: &str, row: &crate::db::sql::Row, set: &[(&str, RVal)]) -> anyhow::Result<RVal> {
     let o = objs(pool, class, table, std::slice::from_ref(row)).await?.pop().unwrap_or(RVal::Nil);
     let RVal::Obj(_, mut iv) = o else { return Ok(o) };
     if let Some((_, RVal::Hash(h))) = iv.first_mut() {
@@ -258,7 +258,7 @@ pub fn set_value(o: &mut RVal, col: &str, v: RVal) {
 }
 
 /// The id of a cached model instance (`CACHE.get(key).id`).
-pub async fn cached_id(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<i64>> {
+pub async fn cached_id(pool: &DbPool, key: &str) -> anyhow::Result<Option<i64>> {
     Ok(cache::get_r(pool, key).await?.and_then(|v| match v.ivar_value("id").map(RVal::inner) {
         Some(RVal::Int(n)) => n.to_i64(),
         _ => None,
@@ -275,26 +275,26 @@ pub fn rows_of(v: &RVal) -> Option<Vec<Row>> {
 }
 
 /// The declared column types of `table` (`PRAGMA table_info`).
-async fn decl_types(pool: &SqlitePool, table: &str) -> anyhow::Result<std::collections::HashMap<String, String>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(&format!("SELECT name, type FROM pragma_table_info('{table}')")).fetch_all(pool).await?;
+async fn decl_types(pool: &DbPool, table: &str) -> anyhow::Result<std::collections::HashMap<String, String>> {
+    let rows = crate::db::columns(pool, table).await?;
     Ok(rows.into_iter().collect())
 }
 
 /// One column as the sqlite adapter's `fetch_rows` hands it over: the
 /// conversion proc of the declared type's base name, on a non-nil value.
-fn sequel_value(r: &sqlx::sqlite::SqliteRow, i: usize, decl: &str) -> anyhow::Result<RVal> {
-    let raw = r.try_get_raw(i)?;
+fn sequel_value(r: &crate::db::sql::Row, i: usize, decl: &str) -> anyhow::Result<RVal> {
+    let raw = r.raw(i)?;
     if raw.is_null() {
         return Ok(RVal::Nil);
     }
-    let storage = raw.type_info().name().to_string();
+    let storage = raw.type_name().to_string();
     let base = decl.split('(').next().unwrap_or("").to_ascii_lowercase();
-    let text = || -> anyhow::Result<Vec<u8>> { Ok(r.try_get_unchecked::<Vec<u8>, _>(i)?) };
+    let text = || -> anyhow::Result<Vec<u8>> { Ok(r.try_get_unchecked::<Vec<u8>, usize>(i)?) };
     // what the sqlite3 gem returns
     let plain = || -> anyhow::Result<RVal> {
         Ok(match storage.as_str() {
-            "INTEGER" => RVal::int(r.try_get_unchecked::<i64, _>(i)?),
-            "REAL" => RVal::Float(r.try_get_unchecked::<f64, _>(i)?),
+            "INTEGER" => RVal::int(r.try_get_unchecked::<i64, usize>(i)?),
+            "REAL" => RVal::Float(r.try_get_unchecked::<f64, usize>(i)?),
             "BLOB" => RVal::Str(text()?, rmarshal::Enc::Binary),
             _ => RVal::Str(text()?, rmarshal::Enc::Utf8),
         })
@@ -320,7 +320,7 @@ fn sequel_value(r: &sqlx::sqlite::SqliteRow, i: usize, decl: &str) -> anyhow::Re
             v => v,
         },
         "datetime" | "timestamp" => {
-            let t = r.try_get::<crate::db::DbTime, _>(i)?.0.and_then(|t| crate::time::parse_wide(&t));
+            let t = r.try_get::<crate::db::DbTime, usize>(i)?.0.and_then(|t| crate::time::parse_wide(&t));
             t.map_or(RVal::Nil, RVal::Time)
         }
         _ => plain()?,
@@ -351,43 +351,43 @@ pub fn row_of(v: &RVal) -> Option<Row> {
 }
 
 /// A fetched row as the cache keeps it.
-pub fn to_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> {
+pub fn to_row(r: &crate::db::sql::Row) -> anyhow::Result<Row> {
     let mut map = Map::new();
-    for (i, c) in r.columns().iter().enumerate() {
-        let raw = r.try_get_raw(i)?;
+    for (i, c) in r.column_names().iter().enumerate() {
+        let raw = r.raw(i)?;
         // the adapter converts a declared datetime column (and fails the load
         // on one it cannot read); an Integer or Float becomes the time's text
-        if !raw.is_null() && c.type_info().name() == "DATETIME" {
-            let t = r.try_get::<crate::db::DbTime, _>(i)?;
-            if raw.type_info().name() != "TEXT" {
-                map.insert(c.name().to_string(), Value::from(t.0));
+        if !raw.is_null() && r.decl_type(i) == "DATETIME" {
+            let t = r.try_get::<crate::db::DbTime, usize>(i)?;
+            if raw.type_name() != "TEXT" {
+                map.insert(c.as_str().to_string(), Value::from(t.0));
                 continue;
             }
         }
         let v = if raw.is_null() {
             Value::Null
         } else {
-            match raw.type_info().name() {
-                "INTEGER" => Value::from(r.try_get_unchecked::<i64, _>(i)?),
-                "REAL" => serde_json::Number::from_f64(r.try_get_unchecked::<f64, _>(i)?).map_or(Value::Null, Value::Number),
+            match raw.type_name() {
+                "INTEGER" => Value::from(r.try_get_unchecked::<i64, usize>(i)?),
+                "REAL" => serde_json::Number::from_f64(r.try_get_unchecked::<f64, usize>(i)?).map_or(Value::Null, Value::Number),
                 // Ruby's adapter returns the stored bytes as they are; bytes that are
                 // not UTF-8 keep their raw form (`rawstr`).
-                _ => Value::from(r.try_get_unchecked::<crate::db::RawText, _>(i)?.0.unwrap_or_default()),
+                _ => Value::from(r.try_get_unchecked::<crate::db::RawText, usize>(i)?.0.unwrap_or_default()),
             }
         };
-        map.insert(c.name().to_string(), v);
+        map.insert(c.as_str().to_string(), v);
     }
     Ok(Row(map))
 }
 
 /// Every row of a query (`Model.all`, a dataset), uncached.
-pub async fn select_rows(pool: &SqlitePool, sql: &str) -> anyhow::Result<Vec<Row>> {
-    sqlx::query(sql).fetch_all(pool).await?.iter().map(to_row).collect()
+pub async fn select_rows(pool: &DbPool, sql: &str) -> anyhow::Result<Vec<Row>> {
+    crate::db::sql::query(sql).fetch_all(pool).await?.iter().map(to_row).collect()
 }
 
 /// `Model[pk]` (and `with_pk`, and a `many_to_one` load) by its text: the key
 /// is `"#{self}:#{pk}"`, so `CharaCard["5"]` and `CharaCard[5]` share one entry.
-pub async fn lookup_str(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Result<Option<Row>> {
+pub async fn lookup_str(pool: &DbPool, m: &Model, pk: &str) -> anyhow::Result<Option<Row>> {
     let k = key(m, pk);
     if let Some(v) = op_get(pool, m, &k).await? {
         if let Some(row) = row_of(&v) {
@@ -400,12 +400,12 @@ pub async fn lookup_str(pool: &SqlitePool, m: &Model, pk: &str) -> anyhow::Resul
 }
 
 /// `Model[pk]` for an Integer pk.
-pub async fn lookup(pool: &SqlitePool, m: &Model, pk: i64) -> anyhow::Result<Option<Row>> {
+pub async fn lookup(pool: &DbPool, m: &Model, pk: i64) -> anyhow::Result<Option<Row>> {
     lookup_str(pool, m, &pk.to_string()).await
 }
 
 /// `Model[pk]` for a pk that may be nil: nil reads nothing.
-pub async fn lookup_opt(pool: &SqlitePool, m: &Model, pk: Option<i64>) -> anyhow::Result<Option<Row>> {
+pub async fn lookup_opt(pool: &DbPool, m: &Model, pk: Option<i64>) -> anyhow::Result<Option<Row>> {
     match pk {
         Some(pk) => lookup(pool, m, pk).await,
         None => Ok(None),
@@ -414,7 +414,7 @@ pub async fn lookup_opt(pool: &SqlitePool, m: &Model, pk: Option<i64>) -> anyhow
 
 /// `Model[pk]` read as a tuple of columns, like a
 /// `SELECT cols FROM table WHERE id = ?` with `query_as`.
-pub async fn cols<T: DeserializeOwned>(pool: &SqlitePool, m: &Model, pk: i64, cols: &[&str]) -> anyhow::Result<Option<T>> {
+pub async fn cols<T: DeserializeOwned>(pool: &DbPool, m: &Model, pk: i64, cols: &[&str]) -> anyhow::Result<Option<T>> {
     match lookup(pool, m, pk).await? {
         Some(r) => Ok(Some(r.tuple(cols)?)),
         None => Ok(None),
@@ -422,7 +422,7 @@ pub async fn cols<T: DeserializeOwned>(pool: &SqlitePool, m: &Model, pk: i64, co
 }
 
 /// `Model[pk].col`, None for a missing row.
-pub async fn col<T: DeserializeOwned>(pool: &SqlitePool, m: &Model, pk: i64, col: &str) -> anyhow::Result<Option<T>> {
+pub async fn col<T: DeserializeOwned>(pool: &DbPool, m: &Model, pk: i64, col: &str) -> anyhow::Result<Option<T>> {
     match lookup(pool, m, pk).await? {
         Some(r) => Ok(Some(r.get(col)?)),
         None => Ok(None),
@@ -431,7 +431,7 @@ pub async fn col<T: DeserializeOwned>(pool: &SqlitePool, m: &Model, pk: i64, col
 
 /// The instance `cache_delete` of `before_update` and `delete`: an instance
 /// save of an existing record, or its delete/destroy.
-pub async fn delete(pool: &SqlitePool, m: &Model, pk: i64) -> anyhow::Result<()> {
+pub async fn delete(pool: &DbPool, m: &Model, pk: i64) -> anyhow::Result<()> {
     match cache::delete(pool, &key(m, &pk.to_string())).await {
         Err(_) if m.ignore_exceptions => Ok(()),
         r => r,
@@ -440,7 +440,7 @@ pub async fn delete(pool: &SqlitePool, m: &Model, pk: i64) -> anyhow::Result<()>
 
 /// `delete` for a table that may have the plugin (instance saves written by
 /// table name).
-pub async fn delete_table(pool: &SqlitePool, table: &str, pk: i64) -> anyhow::Result<()> {
+pub async fn delete_table(pool: &DbPool, table: &str, pk: i64) -> anyhow::Result<()> {
     match by_table(table) {
         Some(m) => delete(pool, m, pk).await,
         None => Ok(()),

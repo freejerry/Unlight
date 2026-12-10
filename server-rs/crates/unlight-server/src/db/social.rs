@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use sqlx::{FromRow, SqlitePool};
+use crate::db::sql::{FromRow, DbPool};
 
 use crate::constants::ST_LOGIN;
 use crate::time;
@@ -54,8 +54,8 @@ impl FriendLink {
 const LINK_COLS: &str = "id, relating_player_id, related_player_id, friend_type";
 const EITHER_SIDE: &str = "(relating_player_id = ? OR related_player_id = ?)";
 
-async fn count(pool: &SqlitePool, sql: &str, binds: &[Option<i64>]) -> sqlx::Result<i64> {
-    let mut q = sqlx::query_as::<_, (i64,)>(sql);
+async fn count(pool: &DbPool, sql: &str, binds: &[Option<i64>]) -> crate::db::sql::Result<i64> {
+    let mut q = crate::db::sql::query_as::<(i64,)>(sql);
     for b in binds {
         q = q.bind(b);
     }
@@ -75,13 +75,13 @@ pub struct FriendList {
 
 /// `Player#get_friend_list_offset_str(type, offset, count)`.
 pub async fn friend_list(
-    pool: &SqlitePool,
+    pool: &DbPool,
     me: i64,
     server_type: Option<i64>,
     kind: i64,
     offset: i64,
     count_: Option<i64>,
-) -> sqlx::Result<Option<FriendList>> {
+) -> crate::db::sql::Result<Option<FriendList>> {
     let fl_num = count(
         pool,
         &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ?"),
@@ -103,13 +103,13 @@ pub async fn friend_list(
     let links: Vec<FriendLink> = if matches!(kind, TYPE_FRIEND | TYPE_CONFIRM | TYPE_BLOCK) {
         // Sequel's `limit(0, offset)` raises; `limit(nil, offset)` has no limit.
         if count_.is_some_and(|c| c < 1) {
-            return Err(sqlx::Error::Protocol("Limits must be greater than or equal to 1".into()));
+            return Err(crate::db::sql::Error::Protocol("Limits must be greater than or equal to 1".into()));
         }
         if offset < 0 {
-            return Err(sqlx::Error::Protocol("Offsets must be greater than or equal to 0".into()));
+            return Err(crate::db::sql::Error::Protocol("Offsets must be greater than or equal to 0".into()));
         }
         let count_ = count_.unwrap_or(-1);
-        sqlx::query_as(&format!(
+        crate::db::sql::query_as(&format!(
             "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ? \
              ORDER BY id LIMIT ? OFFSET ?"
         ))
@@ -129,12 +129,12 @@ pub async fn friend_list(
         let other = f.other_id(me);
         // The name's bytes as stored (not necessarily UTF-8).
         let pl: Option<(crate::db::RawText, Option<i64>)> =
-            sqlx::query_as("SELECT name, state FROM players WHERE id = ?").bind(other).fetch_optional(pool).await?;
+            crate::db::sql::query_as("SELECT name, state FROM players WHERE id = ?").bind(other).fetch_optional(pool).await?;
         let Some((name, state)) = pl else { continue };
         let name = name.0;
         // ava_cache keeps the last avatar of each player.
         let av: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id DESC LIMIT 1")
+            crate::db::sql::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id DESC LIMIT 1")
                 .bind(other)
                 .fetch_optional(pool)
                 .await?;
@@ -142,7 +142,7 @@ pub async fn friend_list(
         let av_id = av.map_or(0, |(a,)| a);
         ids.push(other.to_string());
         // `status` refreshes the link first: a deleted one gives 0.
-        let fresh: Option<FriendLink> = sqlx::query_as(&format!("SELECT {LINK_COLS} FROM friend_links WHERE id = ?"))
+        let fresh: Option<FriendLink> = crate::db::sql::query_as(&format!("SELECT {LINK_COLS} FROM friend_links WHERE id = ?"))
             .bind(f.id)
             .fetch_optional(pool)
             .await?;
@@ -173,11 +173,11 @@ pub async fn friend_list(
 }
 
 /// `InviteLog::invite(pid, uid, true)`.
-pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
+pub async fn invite(pool: &DbPool, pid: i64, uid: &str) -> crate::db::sql::Result<bool> {
     let player: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 1").bind(crate::db::raw(uid)).fetch_optional(pool).await?;
+        crate::db::sql::query_as("SELECT id FROM players WHERE name = CAST(? AS TEXT) LIMIT 1").bind(crate::db::raw(uid)).fetch_optional(pool).await?;
     let exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM invite_logs WHERE invite_player_id = ? AND invited_user_id = CAST(? AS TEXT) LIMIT 1")
+        crate::db::sql::query_as("SELECT id FROM invite_logs WHERE invite_player_id = ? AND invited_user_id = CAST(? AS TEXT) LIMIT 1")
             .bind(pid)
             .bind(crate::db::raw(uid))
             .fetch_optional(pool)
@@ -186,7 +186,7 @@ pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool
         return Ok(false);
     }
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
+    crate::db::sql::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(pid)
         .bind(crate::db::raw(uid))
         .bind(&st_c)
@@ -197,9 +197,9 @@ pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool
 }
 
 /// `ComebackLog::comeback(pid, uid)`.
-pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
+pub async fn comeback(pool: &DbPool, pid: i64, uid: &str) -> crate::db::sql::Result<bool> {
     let exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = CAST(? AS TEXT) LIMIT 1")
+        crate::db::sql::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = CAST(? AS TEXT) LIMIT 1")
             .bind(pid)
             .bind(crate::db::raw(uid))
             .fetch_optional(pool)
@@ -208,7 +208,7 @@ pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bo
         return Ok(false);
     }
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query(
+    crate::db::sql::query(
         "INSERT INTO comeback_logs (send_player_id, comebacked_player_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)",
     )
     .bind(pid)
@@ -262,14 +262,14 @@ impl OtherAvatar {
     }
 }
 
-pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<OtherAvatar>> {
+pub async fn other_avatar_info(pool: &DbPool, id: i64) -> crate::db::sql::Result<Option<OtherAvatar>> {
     type Row = (i64, crate::db::RawText, Option<i64>, Option<i64>);
     let row: Option<Row> =
-        sqlx::query_as("SELECT id, name, level, point FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        crate::db::sql::query_as("SELECT id, name, level, point FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
     let Some((id, name, level, point)) = row else { return Ok(None) };
     let name = name.0;
     let parts: Vec<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id")
+        crate::db::sql::query_as("SELECT avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id")
             .bind(id)
             .fetch_all(pool)
             .await?;
@@ -289,7 +289,7 @@ pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Optio
 
 /// `Channel::get_channel_list_info(server_type)`: the 19 comma lists of
 /// `sc_channel_list_info`, in the command's field order.
-pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<([String; 19], crate::db::rmarshal::RVal)> {
+pub async fn channel_list_info(pool: &DbPool, server_type: Option<i64>) -> crate::db::sql::Result<([String; 19], crate::db::rmarshal::RVal)> {
     #[derive(FromRow)]
     struct Ch {
         id: i64,
@@ -312,7 +312,7 @@ pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> s
         cost_limit_max: Option<i64>,
         watch_mode: Option<i64>,
     }
-    let rows: Vec<Ch> = sqlx::query_as(
+    let rows: Vec<Ch> = crate::db::sql::query_as(
         "SELECT id, name, rule, max, host, port, chat_host, chat_port, duel_host, duel_port, watch_host, watch_port, \
          state, caption, count, penalty_type, cost_limit_min, cost_limit_max, watch_mode FROM channels \
          WHERE server_type IS ? ORDER BY `order`, id",
@@ -384,23 +384,23 @@ const MAX_BLOCK_NUM: i64 = 10;
 
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
 /// `b` nil (a nil field) filters `IS NULL` like Sequel.
-pub(crate) async fn existing_links(pool: &SqlitePool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+pub(crate) async fn existing_links(pool: &DbPool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> crate::db::sql::Result<Vec<(i64, Option<i64>)>> {
     Ok(existing_links_dir(pool, a, b, st).await?.0)
 }
 
 /// `existing_links` and whether they were found the other way round
 /// (relating `b`, related `a`).
-async fn existing_links_dir(pool: &SqlitePool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> sqlx::Result<(Vec<(i64, Option<i64>)>, bool)> {
+async fn existing_links_dir(pool: &DbPool, a: Option<i64>, b: Option<i64>, st: Option<i64>) -> crate::db::sql::Result<(Vec<(i64, Option<i64>)>, bool)> {
     let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type IS ? ORDER BY id";
-    let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
+    let links: Vec<(i64, Option<i64>)> = crate::db::sql::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {
         return Ok((links, false));
     }
-    Ok((sqlx::query_as(q).bind(b).bind(a).bind(st).fetch_all(pool).await?, true))
+    Ok((crate::db::sql::query_as(q).bind(b).bind(a).bind(st).fetch_all(pool).await?, true))
 }
 
 /// `CACHE.delete("friend_link_get:#{a}")` then `(...#{b})`.
-async fn delete_link_cache(pool: &SqlitePool, a: Option<i64>, b: Option<i64>) -> anyhow::Result<()> {
+async fn delete_link_cache(pool: &DbPool, a: Option<i64>, b: Option<i64>) -> anyhow::Result<()> {
     for p in [a, b] {
         let key = match p {
             Some(p) => format!("friend_link_get:{p}"),
@@ -413,7 +413,7 @@ async fn delete_link_cache(pool: &SqlitePool, a: Option<i64>, b: Option<i64>) ->
 
 /// The read of `friend_link_get:#{p_id}` in `FriendLink::get_link`, whose
 /// value is never used (the query always runs, the entry is never set).
-pub async fn get_link_cache(pool: &SqlitePool, p: Option<i64>) -> anyhow::Result<()> {
+pub async fn get_link_cache(pool: &DbPool, p: Option<i64>) -> anyhow::Result<()> {
     let key = match p {
         Some(p) => format!("friend_link_get:{p}"),
         None => "friend_link_get:".to_string(),
@@ -423,9 +423,9 @@ pub async fn get_link_cache(pool: &SqlitePool, p: Option<i64>) -> anyhow::Result
 }
 
 /// `FriendLink::get_link(p).size`.
-async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> anyhow::Result<i64> {
+async fn link_num(pool: &DbPool, p: Option<i64>, st: Option<i64>) -> anyhow::Result<i64> {
     get_link_cache(pool, p).await?;
-    let (c,): (i64,) = sqlx::query_as(&format!(
+    let (c,): (i64,) = crate::db::sql::query_as(&format!(
         "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id IS ? OR related_player_id IS ?) \
          AND friend_type != {TYPE_BLOCK} AND server_type IS ?"
     ))
@@ -437,18 +437,18 @@ async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> anyhow:
     Ok(c)
 }
 
-pub(crate) async fn friend_capacity(pool: &SqlitePool, player_id: i64) -> sqlx::Result<i64> {
+pub(crate) async fn friend_capacity(pool: &DbPool, player_id: i64) -> crate::db::sql::Result<i64> {
     let capacity: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT friend_max FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        crate::db::sql::query_scalar("SELECT friend_max FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player_id)
             .fetch_optional(pool)
             .await?;
     Ok(capacity.flatten().unwrap_or(10))
 }
 
-async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: Option<i64>) -> sqlx::Result<()> {
+async fn insert_link(pool: &DbPool, a: i64, b: Option<i64>, kind: Option<i64>, st: Option<i64>) -> crate::db::sql::Result<()> {
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query(
+    crate::db::sql::query(
         "INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?)",
     )
@@ -466,14 +466,14 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64
 /// `Player#create_friend_link(o_id)`: 0 or an error number.
 /// `other` is None for a nil id: `Player[nil]` is nil and the links filter `IS NULL`.
 pub async fn create_friend_link(
-    pool: &SqlitePool,
+    pool: &DbPool,
     me: i64,
     other: Option<i64>,
     st: Option<i64>,
     own_capacity: i64,
 ) -> anyhow::Result<u32> {
     let other_exists: Option<(i64,)> = match other {
-        Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
+        Some(o) => crate::db::sql::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
         None => None,
     };
     let o_num = match other_exists {
@@ -495,7 +495,7 @@ pub async fn create_friend_link(
 }
 
 /// `Player#confirm_friend_link(o_id)`.
-pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
+pub async fn confirm_friend_link(pool: &DbPool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
     if Some(me) == other {
         return Ok(false);
     }
@@ -503,7 +503,7 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>,
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
             // `change_type`: save_changes raises when the link is gone.
-            let q = sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
+            let q = crate::db::sql::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
                 .bind(TYPE_FRIEND)
                 .bind(time::format(time::now()))
                 .bind(id);
@@ -517,14 +517,14 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>,
 }
 
 /// `FriendLink::delete_link`.
-pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
+pub async fn delete_friend_link(pool: &DbPool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
     if Some(me) == other {
         return Ok(false);
     }
     let links = existing_links(pool, Some(me), other, st).await?;
     for (id, _) in &links {
         // `li.destroy` raises when the link is already gone.
-        crate::db::exec_one(pool, sqlx::query("DELETE FROM friend_links WHERE id = ?").bind(id), "delete").await?;
+        crate::db::exec_one(pool, crate::db::sql::query("DELETE FROM friend_links WHERE id = ?").bind(id), "delete").await?;
     }
     if !links.is_empty() {
         delete_link_cache(pool, Some(me), other).await?;
@@ -534,7 +534,7 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
 
 /// `FriendLink::create_block_link`: `Ok(0)` or an error number.
 /// `other` is nil when the client sent no id (Sequel compares with IS NULL).
-pub async fn create_block_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<u32> {
+pub async fn create_block_link(pool: &DbPool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<u32> {
     let blocked = count(
         pool,
         &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id IS ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
@@ -560,9 +560,9 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: Option<i64>, s
 }
 
 /// `Player#friend?(f_id)`: a friend link (not a block) between the players.
-pub async fn is_friend(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
+pub async fn is_friend(pool: &DbPool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
     get_link_cache(pool, Some(me)).await?;
-    let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+    let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
          WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type IS NOT ? AND server_type IS ?",
     )

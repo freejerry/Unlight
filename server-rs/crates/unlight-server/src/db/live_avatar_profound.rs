@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 
 use serde_json::json;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::achievement::AchEvent;
 use crate::db::cache;
@@ -103,7 +103,7 @@ pub struct StartSetUp {
 }
 
 impl LiveAvatar {
-    fn pool_c(&self) -> SqlitePool {
+    fn pool_c(&self) -> DbPool {
         self.pool.clone()
     }
 
@@ -252,7 +252,7 @@ impl LiveAvatar {
             let found = AvatarBrief::get(&pool, prf.found_avatar_id).await?.ok_or_else(|| nil("player_id"))?;
             let me = self.row.player_id;
             // FriendLink::is_blocked(found.player_id, self.player_id, self.server_type)
-            let black: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            let black: Vec<(Option<i64>, Option<i64>)> = crate::db::sql::query_as(
                 "SELECT relating_player_id, related_player_id FROM friend_links \
                  WHERE (relating_player_id IS ? OR related_player_id IS ?) AND friend_type = ? AND server_type IS ?",
             )
@@ -366,7 +366,7 @@ impl LiveAvatar {
             let Some(other) = other else { continue };
             // `Player[other_id]`: no player row, no entry. A player without avatars gives an
             // unsaved `Avatar.new`, whose nil id makes the key `get_friend_prf:`.
-            let player: Option<i64> = sqlx::query_scalar("SELECT id FROM players WHERE id = ?").bind(other).fetch_optional(&pool).await?;
+            let player: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM players WHERE id = ?").bind(other).fetch_optional(&pool).await?;
             if player.is_none() {
                 continue;
             }
@@ -445,7 +445,7 @@ impl LiveAvatar {
         }
         let avatar_deck = self.duel_deck().await?.id;
         // `duel_deck.card_inventories.size > 0`: the inventory rows, whatever they point to.
-        let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM card_inventories WHERE chara_card_deck_id = ?")
+        let (rows,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM card_inventories WHERE chara_card_deck_id = ?")
             .bind(avatar_deck)
             .fetch_one(&pool)
             .await?;
@@ -519,7 +519,7 @@ impl LiveAvatar {
         let playing = match cached {
             Some(h) => h,
             None => {
-                let st: Option<(Option<i64>,)> = sqlx::query_as("SELECT server_type FROM players WHERE id IS ?")
+                let st: Option<(Option<i64>,)> = crate::db::sql::query_as("SELECT server_type FROM players WHERE id IS ?")
                     .bind(self.row.player_id)
                     .fetch_optional(&pool)
                     .await?;
@@ -550,7 +550,7 @@ impl LiveAvatar {
             border.format("%Y-%m-%d %H:%M:%S")
         );
         let avatars: Vec<(i64, Option<String>)> =
-            sqlx::query_as::<_, (i64, crate::db::RawText)>(&sql).fetch_all(&pool).await?.into_iter().map(|(i, n)| (i, n.0)).collect();
+            crate::db::sql::query_as::<(i64, crate::db::RawText)>(&sql).fetch_all(&pool).await?.into_iter().map(|(i, n)| (i, n.0)).collect();
         if avatars.is_empty() {
             return Ok(ret);
         }

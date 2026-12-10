@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use chrono::Timelike;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::player::Player;
 use crate::net::ConnCtx;
@@ -165,7 +165,7 @@ pub enum LoginStep {
 impl Session {
     /// `negotiation(id)`. Returns the sign to send in `nego_cert`, or `None`
     /// when the connection was closed.
-    pub async fn negotiation<C>(&mut self, pool: &SqlitePool, ctx: &mut ConnCtx<C>, id: u32) -> anyhow::Result<Option<String>> {
+    pub async fn negotiation<C>(&mut self, pool: &DbPool, ctx: &mut ConnCtx<C>, id: u32) -> anyhow::Result<Option<String>> {
         let id = id as i64;
         let player = Player::find(pool, id).await?;
         match player {

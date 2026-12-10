@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 
 use serde_json::Value;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 use crate::db::achievement::{ruby_to_i, Achievements};
 use crate::db::avatar::AvatarState;
@@ -41,9 +41,9 @@ fn subset_unique(a: &[i64], allowed: &[i64]) -> bool {
     a.iter().enumerate().all(|(i, x)| allowed.contains(x) && !a[..i].contains(x))
 }
 
-async fn insert_deck(pool: &SqlitePool, avatar_id: i64, name: &str) -> anyhow::Result<i64> {
+async fn insert_deck(pool: &DbPool, avatar_id: i64, name: &str) -> anyhow::Result<i64> {
     let (st_c, st_u) = crate::time::save_stamps();
-    Ok(sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+    Ok(crate::db::sql::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
         .bind(name)
         .bind(avatar_id)
         .bind(&st_c)
@@ -54,7 +54,7 @@ async fn insert_deck(pool: &SqlitePool, avatar_id: i64, name: &str) -> anyhow::R
 }
 
 /// `PartInventory.new { avatar_id; avatar_part_id; equip }`.
-async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
+async fn insert_equipped_part(pool: &DbPool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
     // `activate`: `self.avatar_part` (`AvatarPart[part_id]`).
     let part = crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_PART, part_id).await?;
     let duration: Option<(Option<i64>,)> = part.as_ref().map(|r| r.get("duration")).transpose()?.map(|d| (d,));
@@ -70,7 +70,7 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
     }
     crate::db::live_avatar_parts::attach_registered_part(pool, avatar_id, part.as_ref()).await?;
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query(
+    crate::db::sql::query(
         "INSERT INTO part_inventories (avatar_id, avatar_part_id, used, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(avatar_id)
@@ -85,9 +85,9 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
 }
 
 /// `InviteLog::invite(pid, name, false)`.
-pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Result<()> {
+pub async fn invite(pool: &DbPool, inviter: i64, name: &str) -> anyhow::Result<()> {
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
+    crate::db::sql::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, CAST(? AS TEXT), ?, ?)")
         .bind(inviter)
         .bind(crate::db::raw(name))
         .bind(&st_c)
@@ -98,17 +98,17 @@ pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Resu
 }
 
 /// Pending `InviteLog`s of a player name (`check_invited?`).
-async fn invited(pool: &SqlitePool, player_name: &str) -> anyhow::Result<Vec<(i64, i64)>> {
+async fn invited(pool: &DbPool, player_name: &str) -> anyhow::Result<Vec<(i64, i64)>> {
     let rows: Vec<(i64, Option<i64>)> =
-        sqlx::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = CAST(? AS TEXT) AND invited = 0 ORDER BY id")
+        crate::db::sql::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = CAST(? AS TEXT) AND invited = 0 ORDER BY id")
             .bind(crate::db::raw(player_name))
             .fetch_all(pool)
             .await?;
     Ok(rows.into_iter().map(|(i, p)| (i, p.unwrap_or(0))).collect())
 }
 
-async fn first_avatar(pool: &SqlitePool, player_id: i64) -> anyhow::Result<Option<i64>> {
-    let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+async fn first_avatar(pool: &DbPool, player_id: i64) -> anyhow::Result<Option<i64>> {
+    let r: Option<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
         .bind(player_id)
         .fetch_optional(pool)
         .await?;
@@ -117,12 +117,12 @@ async fn first_avatar(pool: &SqlitePool, player_id: i64) -> anyhow::Result<Optio
 
 /// `Player#invite_succeed(my_name)` for the new player `player_name`:
 /// presents to the current avatar of each inviter (no events reach anyone).
-pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> anyhow::Result<()> {
+pub(crate) async fn invite_succeed(pool: &DbPool, player_name: &str, my_name: &str) -> anyhow::Result<()> {
     let presents = ints("INVITE_PRESENTS");
     let mut counter = 0;
     for (log_id, inviter) in invited(pool, player_name).await? {
         // `Player[id]`: a missing inviter is skipped.
-        let exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(inviter).fetch_optional(pool).await?;
+        let exists: Option<(i64,)> = crate::db::sql::query_as("SELECT id FROM players WHERE id = ?").bind(inviter).fetch_optional(pool).await?;
         if exists.is_none() {
             continue;
         }
@@ -139,7 +139,7 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
                             .await?
                             .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
                         let (st_c, st_u) = crate::time::save_stamps();
-                        sqlx::query(
+                        crate::db::sql::query(
                             "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
                              VALUES (NULL, ?, 0, NULL, ?, ?)",
                         )
@@ -153,7 +153,7 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
                 anyhow::bail!("Record not found");
             }
             counter += 1;
-            crate::db::require_one(sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+            crate::db::require_one(crate::db::sql::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
                 .bind(time::format(time::now()))
                 .bind(log_id)
                 .execute(pool)
@@ -178,7 +178,7 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
             ach.write_notice(int("NOTICE_TYPE_INVITE_SUCC"), &notice).await?;
         }
         counter += 1;
-        crate::db::require_one(sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+        crate::db::require_one(crate::db::sql::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
             .bind(time::format(time::now()))
             .bind(log_id)
             .execute(pool)
@@ -191,7 +191,7 @@ pub(crate) async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name
 /// `Avatar.regist(name, pid, parts, cards, server_type)`: the new avatar's
 /// id, or `None` when the parts, cards or name are refused.
 pub async fn regist(
-    pool: &SqlitePool,
+    pool: &DbPool,
     name: &str,
     player_id: i64,
     player_name: &str,
@@ -209,7 +209,7 @@ pub async fn regist(
     };
     let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
     // validates uniqueness_of :name
-    let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)").bind(crate::db::raw(name)).fetch_one(pool).await?;
+    let (taken,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)").bind(crate::db::raw(name)).fetch_one(pool).await?;
     if taken > 0 {
         return Ok(None);
     }
@@ -217,7 +217,7 @@ pub async fn regist(
     let began = crate::db::transaction_begin(pool).await?;
     let r = async {
     let (st_c, st_u) = crate::time::save_stamps();
-    let id = sqlx::query(
+    let id = crate::db::sql::query(
         "INSERT INTO avatars (name, player_id, energy, energy_max, gems, current_deck, server_type, favorite_chara_id, \
          part_inventory_max, recovery_interval, created_at, updated_at) VALUES (CAST(? AS TEXT), ?, 5, 5, 100, 1, ?, ?, ?, ?, ?, ?)",
     )
@@ -234,7 +234,7 @@ pub async fn regist(
     .last_insert_rowid();
     // after_create: the binder, `if chara_card_decks.size == 0` (rows a deleted avatar left
     // under this id count).
-    let left: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ?").bind(id).fetch_all(pool).await?;
+    let left: Vec<i64> = crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ?").bind(id).fetch_all(pool).await?;
     crate::db::times_ok(pool, "chara_card_decks", &left).await?;
     if left.is_empty() {
         insert_deck(pool, id, "Binder").await?;
@@ -247,7 +247,7 @@ pub async fn regist(
     insert_deck(pool, id, "Deck 2").await?;
     insert_deck(pool, id, "Deck 3").await?;
     let (st_c, st_u) = crate::time::save_stamps();
-    sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)")
+    crate::db::sql::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)")
         .bind(deck)
         .bind(cards[0])
         .bind(&st_c)

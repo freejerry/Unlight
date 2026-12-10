@@ -23,7 +23,7 @@ const T: Duration = Duration::from_secs(3);
 struct Stack {
     auth: String,
     chat: String,
-    pool: sqlx::SqlitePool,
+    pool: unlight_server::db::sql::DbPool,
     _dir: tempfile::TempDir,
 }
 
@@ -43,7 +43,7 @@ async fn start() -> Stack {
     std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
@@ -165,7 +165,7 @@ async fn scripted_session_matches_the_original_server() {
     let sql = format!(
         "INSERT INTO avatars (name, player_id, server_type) VALUES ('NA{ua}', {ua}, 0), ('NB{ub}', {ub}, 0), ('NC{uc}', {uc}, 0);"
     );
-    sqlx::raw_sql(&sql).execute(&s.pool).await.unwrap();
+    unlight_server::db::sql::raw_sql(&sql).execute(&s.pool).await.unwrap();
     // Longest aliases first: an avatar name contains the player id.
     let names = vec![
         (format!("NA{ua}"), "<A>"),

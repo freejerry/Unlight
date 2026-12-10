@@ -24,10 +24,10 @@ async fn unavailable_event_detector_preserves_the_next_vortex_draw() -> anyhow::
         std::env::set_var("TZ", "UTC");
     }
     time::set_test_clock(Some(1_700_000_000_000_000));
-    let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await?;
+    let pool = unlight_server::db::fresh_db(":memory:", 1).await?;
     db::create_schema(&pool).await?;
     db::cache::ensure(&pool).await?;
-    sqlx::raw_sql(include_str!("fixtures/raid-detectors.sql")).execute(&pool).await?;
+    unlight_server::db::sql::raw_sql(include_str!("fixtures/raid-detectors.sql")).execute(&pool).await?;
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let mut client = Client::connect(&listener.local_addr()?.to_string()).await?;
@@ -75,10 +75,10 @@ async fn unavailable_event_detector_preserves_the_next_vortex_draw() -> anyhow::
     assert_eq!(recv(&mut client).await?, Response::ScResendProfoundInventoryFinish);
     assert_eq!(recv(&mut client).await?, Response::ScUseItem { inv_id: 2 });
 
-    let items: Vec<(i64, i64)> = sqlx::query_as("SELECT id, state FROM item_inventories ORDER BY id").fetch_all(&pool).await?;
+    let items: Vec<(i64, i64)> = unlight_server::db::sql::query_as("SELECT id, state FROM item_inventories ORDER BY id").fetch_all(&pool).await?;
     assert_eq!(items, [(1, 0), (2, 2)]);
     let profounds: Vec<(i64, i64, i64, String)> =
-        sqlx::query_as("SELECT data_id, map_id, pos_idx, profound_hash FROM profounds ORDER BY id").fetch_all(&pool).await?;
+        unlight_server::db::sql::query_as("SELECT data_id, map_id, pos_idx, profound_hash FROM profounds ORDER BY id").fetch_all(&pool).await?;
     assert_eq!(profounds, [(1016, 7, 8, "9c7da999027".into())]);
     server.abort();
     Ok(())

@@ -44,8 +44,11 @@ struct Args {
     /// Service to run.
     #[arg(long, value_enum)]
     service: ServiceKind,
-    /// Original SQLite database (app/server/data/game_dev2.db).
-    #[arg(long)]
+    /// The database: a SQLite file (the original app/server/data/game_dev2.db), or a URL
+    /// `sqlite://PATH`, `mysql://USER:PASS@HOST/DB`, `postgres://USER:PASS@HOST/DB` or
+    /// `supabase://USER:PASS@HOST:PORT/DB` (PostgreSQL over TLS without cached statements, for
+    /// Supabase's pooler). The URL can also come from `UNLIGHT_DB` so that a password stays out of `ps`.
+    #[arg(long, env = "UNLIGHT_DB")]
     db: String,
     /// TCP port; defaults to the original port for the service (`-p` in Ruby).
     #[arg(short = 'p', long)]
@@ -53,7 +56,8 @@ struct Args {
     /// Address to bind (Ruby listened on 0.0.0.0).
     #[arg(long, default_value = "0.0.0.0")]
     bind: String,
-    /// Create the original schema when the database file does not exist yet.
+    /// Create the original schema when the database file does not exist yet (MySQL, PostgreSQL:
+    /// when the database has no tables).
     #[arg(long)]
     init_schema: bool,
     /// Auth: maximum online players (`SERVER_USER_LIMIT`), 0 for no limit.
@@ -71,9 +75,20 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let args = Args::parse();
     unlight_server::net::spawn_signal_watch();
-    if args.init_schema && !std::path::Path::new(&args.db).exists() {
-        std::fs::File::create(&args.db)?;
-        db::create_schema(&db::connect(&args.db).await?).await?;
+    if args.init_schema {
+        if db::sql::DbUrl::parse(&args.db).backend == db::sql::Backend::Sqlite {
+            let path = db::sql::DbUrl::parse(&args.db).url;
+            if !std::path::Path::new(&path).exists() {
+                std::fs::File::create(&path)?;
+                db::create_schema(&db::connect(&args.db).await?).await?;
+            }
+        } else {
+            let p = db::connect(&args.db).await?;
+            if !db::table_exists(&p, "players").await? {
+                db::create_schema(&p).await?;
+            }
+            p.close().await;
+        }
     }
     let pool = db::connect_server(&args.db).await?;
     // `EM.set_descriptor_table_size(10000)` before `EM.run` in every server's entry file.

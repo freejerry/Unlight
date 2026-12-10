@@ -34,7 +34,7 @@ use std::time::Duration;
 
 use chrono::Timelike;
 use serde_json::json;
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::game::{send, Request, SEND_TABLE};
 use unlight_protocol::wire::encode_named;
 use unlight_protocol::Inbound;
@@ -184,7 +184,7 @@ impl State {
 }
 
 pub struct GameServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     st: tokio::sync::Mutex<State>,
@@ -289,10 +289,10 @@ fn join(v: &[i64]) -> String {
 }
 
 /// `chara_card_decks[current_deck]` of an avatar (after `refresh`).
-async fn duel_deck_id(pool: &SqlitePool, av: &mut LiveAvatar) -> anyhow::Result<Option<i64>> {
+async fn duel_deck_id(pool: &DbPool, av: &mut LiveAvatar) -> anyhow::Result<Option<i64>> {
     av.refresh().await?;
     let decks: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(av.id()).fetch_all(pool).await?;
+        crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(av.id()).fetch_all(pool).await?;
     // `chara_card_decks[nil]` raises.
     let cd = av.row.current_deck.ok_or_else(|| anyhow::anyhow!("no implicit conversion from nil to integer"))?;
     Ok(ruby_index(decks.len(), cd).map(|i| decks[i]))
@@ -304,7 +304,7 @@ fn mask(ids: &[i64]) -> Vec<i64> {
 }
 
 /// `current_avatar.duel_deck` of connection `c`: (deck id, avatar name).
-async fn side_deck(pool: &SqlitePool, st: &mut State, c: u64) -> anyhow::Result<(i64, String)> {
+async fn side_deck(pool: &DbPool, st: &mut State, c: u64) -> anyhow::Result<(i64, String)> {
     let av = st.sides.get_mut(&c).and_then(|s| s.avatar.as_mut());
     let Some(av) = av else { anyhow::bail!("undefined method `duel_deck' for nil:NilClass") };
     let Some(d) = duel_deck_id(pool, av).await? else { anyhow::bail!("undefined method `cards' for nil:NilClass") };
@@ -312,7 +312,7 @@ async fn side_deck(pool: &SqlitePool, st: &mut State, c: u64) -> anyhow::Result<
 }
 
 /// `duel_deck.cards_id` (3 vs 3) or `duel_deck_cards_id_str` (1 vs 1) of connection `c`.
-async fn side_card_ids(pool: &SqlitePool, st: &mut State, c: u64, multi: bool) -> anyhow::Result<Vec<i64>> {
+async fn side_card_ids(pool: &DbPool, st: &mut State, c: u64, multi: bool) -> anyhow::Result<Vec<i64>> {
     let av = st.sides.get_mut(&c).and_then(|s| s.avatar.as_mut());
     let Some(av) = av else { anyhow::bail!("undefined method `duel_deck' for nil:NilClass") };
     match duel_deck_id(pool, av).await? {
@@ -323,8 +323,8 @@ async fn side_card_ids(pool: &SqlitePool, st: &mut State, c: u64, multi: bool) -
 }
 
 impl GameServer {
-    pub async fn new(pool: SqlitePool, keys: ClientKeys) -> anyhow::Result<Arc<Self>> {
-        let rows: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, penalty_type FROM channels").fetch_all(&pool).await?;
+    pub async fn new(pool: DbPool, keys: ClientKeys) -> anyhow::Result<Arc<Self>> {
+        let rows: Vec<(i64, Option<i64>)> = crate::db::sql::query_as("SELECT id, penalty_type FROM channels").fetch_all(&pool).await?;
         Ok(Arc::new(Self {
             pool,
             keys,
@@ -734,7 +734,7 @@ impl GameServer {
                 match pid {
                     Some(pid) => {
                         let r: Option<crate::db::RawText> =
-                            sqlx::query_scalar("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+                            crate::db::sql::query_scalar("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                                 .bind(pid)
                                 .fetch_optional(pool)
                                 .await?;
@@ -903,7 +903,7 @@ impl GameServer {
         }
         let ml = st.logs[&ml_id].ml.clone();
         // @match_log.b_avatar.player_id
-        let b_pid: Option<Option<i64>> = sqlx::query_scalar("SELECT player_id FROM avatars WHERE id = ?")
+        let b_pid: Option<Option<i64>> = crate::db::sql::query_scalar("SELECT player_id FROM avatars WHERE id = ?")
             .bind(ml.b_avatar_id)
             .fetch_optional(pool)
             .await?;
@@ -1390,7 +1390,7 @@ impl GameServer {
                             send_to(st, me, send::sc_error_no(e as u32));
                         } else {
                             let item: Option<Option<i64>> =
-                                sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                                crate::db::sql::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
                                     .bind(inv_id)
                                     .fetch_optional(pool)
                                     .await?;
@@ -1658,7 +1658,7 @@ impl Service for GameServer {
                             return Ok(());
                         }
                     }
-                    let first: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+                    let first: Option<i64> = crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                         .bind(player.id)
                         .fetch_optional(&self.pool)
                         .await?;
@@ -1815,7 +1815,7 @@ impl GameServer {
 }
 
 /// `ActionCard[id]||ActionCard[1]` and the `a.id` the call's arguments read.
-async fn actioncard_lookup(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
+async fn actioncard_lookup(pool: &DbPool, id: i64) -> anyhow::Result<()> {
     use crate::db::model_cache as mc;
     if mc::lookup(pool, &mc::ACTION_CARD, id).await?.is_none() && mc::lookup(pool, &mc::ACTION_CARD, 1).await?.is_none() {
         anyhow::bail!("undefined method `id' for nil:NilClass");

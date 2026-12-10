@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use unlight_server::db::sql::DbPool;
 use tokio::net::TcpListener;
 use unlight_protocol::auth::{send, Request, Response};
 use unlight_server::client::Client;
@@ -15,7 +15,7 @@ const T: Duration = Duration::from_secs(3);
 
 struct Harness {
     addr: String,
-    pool: SqlitePool,
+    pool: DbPool,
     _dir: tempfile::TempDir,
 }
 
@@ -42,7 +42,7 @@ async fn start() -> Harness {
     std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
@@ -100,8 +100,8 @@ impl Login {
     }
 }
 
-async fn player_row(pool: &SqlitePool, name: &str) -> (i64, i64, i64, Option<String>, Option<String>) {
-    sqlx::query_as("SELECT id, state, penalty, session_key, logout_at FROM players WHERE name = ?")
+async fn player_row(pool: &DbPool, name: &str) -> (i64, i64, i64, Option<String>, Option<String>) {
+    unlight_server::db::sql::query_as("SELECT id, state, penalty, session_key, logout_at FROM players WHERE name = ?")
         .bind(name)
         .fetch_one(pool)
         .await

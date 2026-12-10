@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::lobby::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -53,7 +53,7 @@ pub enum Control {
 }
 
 pub struct LobbyServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     /// Fixed login bonus index for comparisons with the Ruby server
@@ -75,7 +75,7 @@ pub struct LobbyConn {
 }
 
 impl LobbyServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         let bonus_index = std::env::var("UNLIGHT_LOGIN_BONUS_INDEX").ok().and_then(|v| v.parse().ok());
         Arc::new(Self {
             pool,
@@ -321,7 +321,7 @@ impl LobbyServer {
     /// than a day ago). Always moves `login_at` to now.
     async fn login_bonus_set(&self, player_id: i64) -> anyhow::Result<bool> {
         let r: Option<(crate::db::DbTime,)> =
-            sqlx::query_as("SELECT login_at FROM players WHERE id = ?").bind(player_id).fetch_optional(&self.pool).await?;
+            crate::db::sql::query_as("SELECT login_at FROM players WHERE id = ?").bind(player_id).fetch_optional(&self.pool).await?;
         // `refresh` converts every datetime column of the row
         if r.is_some() {
             crate::db::times_ok(&self.pool, "players", &[player_id]).await?;
@@ -338,7 +338,7 @@ impl LobbyServer {
             p.validate(&self.pool).await?;
         }
         let u = time::format(time::now());
-        crate::db::require_one(sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
+        crate::db::require_one(crate::db::sql::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
             .bind(&s)
             .bind(&u)
             .bind(player_id)
@@ -351,7 +351,7 @@ impl LobbyServer {
     async fn do_login(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else { return Ok(()) };
         // `@player.avatars`: every avatar row of the player is loaded
-        let all: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id")
+        let all: Vec<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id")
             .bind(player.id)
             .fetch_all(&self.pool)
             .await?;
@@ -426,7 +426,7 @@ impl LobbyServer {
             return Ok(NAME_CANT_USE);
         }
         // The uniqueness validation compares the socket's bytes.
-        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)")
+        let (n,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM avatars WHERE name = CAST(? AS TEXT)")
             .bind(crate::db::raw(name))
             .fetch_one(&self.pool)
             .await?;
@@ -436,12 +436,12 @@ impl LobbyServer {
     /// `set_result_image(id, image_no)`.
     async fn set_result_image(&self, av: &mut LiveAvatar, id: u32, image_no: Option<u32>) -> anyhow::Result<()> {
         av.refresh().await?;
-        let item: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatar_items WHERE cond = ? LIMIT 1")
+        let item: Option<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatar_items WHERE cond = ? LIMIT 1")
             .bind(id.to_string())
             .fetch_optional(&self.pool)
             .await?;
         let Some((item_id,)) = item else { anyhow::bail!("set_result_image: no item for {id}") };
-        sqlx::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ? AND state = ?")
+        crate::db::sql::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ? AND state = ?")
             .bind(ITEM_STATE_NOT_USE)
             .bind(av.id())
             .bind(item_id)
@@ -450,7 +450,7 @@ impl LobbyServer {
             .await?;
         let Some(image_no) = image_no else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         if image_no > 0 {
-            sqlx::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ?")
+            crate::db::sql::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ?")
                 .bind(ITEM_STATE_USING)
                 .bind(av.id())
                 .bind(item_id)
@@ -830,7 +830,7 @@ impl LobbyServer {
         let player = conn.session.player.clone();
         if let Some(p) = &player {
             let inviter: Option<(i64, Option<i64>)> =
-                sqlx::query_as("SELECT id, server_type FROM players WHERE id = ?").bind(invite_code).fetch_optional(pool).await?;
+                crate::db::sql::query_as("SELECT id, server_type FROM players WHERE id = ?").bind(invite_code).fetch_optional(pool).await?;
             if let Some((iid, st)) = inviter {
                 if st == p.server_type {
                     regist::invite(pool, iid, p.name.as_deref().unwrap_or_default()).await?;
@@ -851,7 +851,7 @@ impl LobbyServer {
             return Ok(());
         }
         let player = player.unwrap();
-        let first: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        let first: Option<(i64,)> = crate::db::sql::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(player.id)
             .fetch_optional(pool)
             .await?;
@@ -1054,7 +1054,7 @@ impl LobbyServer {
                 let e = av.use_item(inv_id as i64).await?;
                 crate::db::live_avatar_items::check_use_item_false(e)?;
                 if e <= 0 {
-                    let it: Option<(Option<i64>,)> = sqlx::query_as("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                    let it: Option<(Option<i64>,)> = crate::db::sql::query_as("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
                         .bind(inv_id as i64)
                         .fetch_optional(&self.pool)
                         .await?;
@@ -1217,6 +1217,6 @@ impl LobbyServer {
 }
 
 /// `CharaCard[id]`.
-async fn card_exists(pool: &SqlitePool, id: i64) -> anyhow::Result<bool> {
+async fn card_exists(pool: &DbPool, id: i64) -> anyhow::Result<bool> {
     Ok(crate::db::model_cache::lookup(pool, &crate::db::model_cache::CHARA_CARD, id).await?.is_some())
 }

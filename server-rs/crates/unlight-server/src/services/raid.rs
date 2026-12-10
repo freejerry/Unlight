@@ -14,7 +14,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::raid::{send, Request, SEND_TABLE};
 use unlight_protocol::wire::{encode_named, Value};
 use unlight_protocol::Inbound;
@@ -78,7 +78,7 @@ pub enum Control {
 }
 
 pub struct RaidServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     /// The duel engine's master data, read on the first duel.
@@ -91,7 +91,7 @@ pub struct RaidServer {
 /// The controller's instance variables the raid listeners use. It moves
 /// into the World (`ext_data`) while the World runs.
 struct RaidSt {
-    pool: SqlitePool,
+    pool: DbPool,
     /// `@avatar`, only while the World runs.
     av: Option<LiveAvatar>,
     /// `@prf_inv`
@@ -652,7 +652,7 @@ fn run_held(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> (anyhow::Result<
 }
 
 impl RaidServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self { pool, keys, online: OnlineList::default(), master: tokio::sync::OnceCell::new(), ticks: ticks::shared(), ticker: std::sync::Once::new() })
     }
 
@@ -1075,7 +1075,7 @@ impl RaidServer {
                     Self::reply(ctx, av, send::sc_error_no(e as u32));
                 } else {
                     let item: Option<Option<i64>> =
-                        sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                        crate::db::sql::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
                             .bind(inv_id as i64)
                             .fetch_optional(pool)
                             .await?;
@@ -1303,7 +1303,7 @@ impl Service for RaidServer {
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                     // do_login: `@avatar = @player.avatars[0]`
                     let first: Option<i64> =
-                        sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+                        crate::db::sql::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                             .bind(id)
                             .fetch_optional(pool)
                             .await?;

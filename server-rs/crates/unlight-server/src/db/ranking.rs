@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 
 use crate::db::cache;
 
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 
 pub const RANK_TYPE_WD: i64 = 0;
 pub const RANK_TYPE_TD: i64 = 1;
@@ -101,8 +101,8 @@ impl Total {
     }
 
     /// The model instances `ranking_data.filter(...).order(Sequel.desc(:point)).limit(RANKING_COUNT_NUM).all` loads.
-    async fn load_objs(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<RVal>> {
-        let rows = sqlx::query(&format!("SELECT * FROM {} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}", self.table))
+    async fn load_objs(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<Vec<RVal>> {
+        let rows = crate::db::sql::query(&format!("SELECT * FROM {} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}", self.table))
             .bind(st_sql(server_type))
             .fetch_all(pool)
             .await?;
@@ -120,7 +120,7 @@ impl Total {
             .collect()
     }
 
-    async fn load(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
+    async fn load(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<Vec<Value>> {
         Self::triples(&self.load_objs(pool, server_type).await?)
     }
 
@@ -129,7 +129,7 @@ impl Total {
     }
 
     /// `get_order_ranking(server_type)` before the `[st_i..end_i]` slice.
-    pub async fn order_ranking(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
+    pub async fn order_ranking(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<Vec<Value>> {
         if let Some(RVal::Array(objs)) = cache::get_r(pool, &self.key("all", server_type)).await?.map(|v| v.inner().clone()) {
             return Self::triples(&objs);
         }
@@ -142,7 +142,7 @@ impl Total {
     }
 
     /// `create_arrow(server_type)`.
-    async fn create_arrow(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+    async fn create_arrow(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<()> {
         let arrow_set = match cache::get(pool, &self.key("all_id_before", server_type)).await? {
             Some(before) => {
                 let a_id_set = match cache::get(pool, &self.key("all_id", server_type)).await? {
@@ -158,7 +158,7 @@ impl Total {
     }
 
     /// `get_arrow_set(server_type)`.
-    async fn arrow_set(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Value> {
+    async fn arrow_set(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<Value> {
         if let Some(ret) = cache::get(pool, &self.key("arrow", server_type)).await? {
             return Ok(ret);
         }
@@ -169,7 +169,7 @@ impl Total {
     }
 
     /// `get_order_ranking_id(server_type)`.
-    async fn order_ranking_id(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Value> {
+    async fn order_ranking_id(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<Value> {
         if let Some(ret) = cache::get(pool, &self.key("all_id", server_type)).await? {
             return Ok(ret);
         }
@@ -180,7 +180,7 @@ impl Total {
     }
 
     /// `all_cache_delete(server_type)`.
-    pub async fn all_cache_delete(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+    pub async fn all_cache_delete(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<()> {
         let before_key = self.key("all_id_before", server_type);
         let b = cache::get(pool, &before_key).await?;
         if !b.as_ref().and_then(|b| b.as_array()).is_some_and(|b| !b.is_empty()) {
@@ -198,13 +198,13 @@ impl Total {
     }
 
     /// `last_ranking(server_type)`.
-    pub async fn last_ranking(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<i64> {
+    pub async fn last_ranking(&self, pool: &DbPool, server_type: i64) -> anyhow::Result<i64> {
         Ok(last_ranking(pool, self.table, server_type).await?)
     }
 
     /// `ranking_data.get_ranking(a_id, server_type, point)[:rank]` of the duel,
     /// quest and event rankings.
-    pub async fn get_ranking(&self, pool: &SqlitePool, kind: i64, avatar_id: i64, server_type: i64, point: Option<i64>) -> anyhow::Result<i64> {
+    pub async fn get_ranking(&self, pool: &DbPool, kind: i64, avatar_id: i64, server_type: i64, point: Option<i64>) -> anyhow::Result<i64> {
         let index = index_of(&self.order_ranking_id(pool, server_type).await?, &json!(avatar_id));
         let lr = self.last_ranking(pool, server_type).await?;
         // `lr >= point` with a nil point
@@ -228,7 +228,7 @@ impl Total {
 
     /// `get_ranking_str(server_type, st_i, end_i, cache)`: `cache` false skips only the read of the
     /// cached string.
-    pub async fn ranking_str(&self, pool: &SqlitePool, server_type: i64, st: i64, en: i64, use_cache: bool) -> anyhow::Result<String> {
+    pub async fn ranking_str(&self, pool: &DbPool, server_type: i64, st: i64, en: i64, use_cache: bool) -> anyhow::Result<String> {
         let key = format!("total_{}_ranking:{st}_{en}_{}_str", self.data_type, st_key(server_type));
         if use_cache {
             if let Some(Value::String(ret)) = cache::get(pool, &key).await? {
@@ -263,11 +263,11 @@ impl Total {
 
 /// `initialize_ranking` of the four `TotalRanking` models, which every
 /// original server process runs while it loads its models.
-pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
+pub async fn initialize(pool: &DbPool) -> anyhow::Result<()> {
     cache::ensure(pool).await?;
     // Load order of unlight.rb. event_card.rb: `initialize_event_card` reads
     // `EventCard[1]` when no card is a filler.
-    let (fillers,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM event_cards WHERE filler = 1").fetch_one(pool).await?;
+    let (fillers,): (i64,) = crate::db::sql::query_as("SELECT COUNT(*) FROM event_cards WHERE filler = 1").fetch_one(pool).await?;
     if fillers == 0 {
         crate::db::model_cache::lookup(pool, &crate::db::model_cache::EVENT_CARD, 1).await?;
     }
@@ -305,22 +305,22 @@ fn total_table(kind: i64) -> Option<&'static str> {
 fn weekly_table(kind: i64) -> Option<(&'static str, &'static str)> {
     // Weekly duel compares the id as a string (see the module comment).
     match kind {
-        RANK_TYPE_WD => Some(("weekly_duel_rankings", "CAST(id AS varchar(255)) <= 100")),
+        RANK_TYPE_WD => Some(("weekly_duel_rankings", "CAST(id AS varchar(255)) <= '100'")),
         RANK_TYPE_WQ => Some(("weekly_quest_rankings", "id <= 100")),
         _ => None,
     }
 }
 
 /// `last_ranking`.
-async fn last_ranking(pool: &SqlitePool, table: &str, server_type: i64) -> sqlx::Result<i64> {
-    let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type IS ?"))
+async fn last_ranking(pool: &DbPool, table: &str, server_type: i64) -> crate::db::sql::Result<i64> {
+    let (n,): (i64,) = crate::db::sql::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type IS ?"))
         .bind(st_sql(server_type))
         .fetch_one(pool)
         .await?;
     if n < RANKING_COUNT_NUM {
         return Ok(0);
     }
-    let (m,): (Option<i64>,) = sqlx::query_as(&format!("SELECT MIN(point) FROM {table} WHERE server_type IS ?"))
+    let (m,): (Option<i64>,) = crate::db::sql::query_as(&format!("SELECT MIN(point) FROM {table} WHERE server_type IS ?"))
         .bind(st_sql(server_type))
         .fetch_one(pool)
         .await?;
@@ -328,18 +328,19 @@ async fn last_ranking(pool: &SqlitePool, table: &str, server_type: i64) -> sqlx:
 }
 
 /// `EstimationRanking::get_ranking(t, stype, p)`.
-pub async fn estimation(pool: &SqlitePool, kind: i64, server_type: i64, p: i64) -> anyhow::Result<i64> {
+pub async fn estimation(pool: &DbPool, kind: i64, server_type: i64, p: i64) -> anyhow::Result<i64> {
     if p <= 0 {
         return Ok(0);
     }
     type Row = (i64, Option<i64>, Option<i64>, Option<f64>, Option<i64>);
-    let er: Option<Row> = sqlx::query_as(
+    let er: Option<Row> = crate::db::sql::query_as(
         "SELECT id, point, ranking, user_num, rank_index FROM estimation_rankings WHERE rank_type = ? AND server_type IS ? \
-         AND CAST(point AS varchar(255)) <= ? AND CAST(point AS varchar(255)) > 0 ORDER BY rank_index LIMIT 1",
+         AND CAST(point AS varchar(255)) <= ? AND CAST(point AS varchar(255)) > '0' ORDER BY rank_index LIMIT 1",
     )
     .bind(kind)
     .bind(st_sql(server_type))
-    .bind(p)
+    // a text comparison in SQLite (the cast's TEXT affinity reaches the value): bound as text
+    .bind(p.to_string())
     .fetch_optional(pool)
     .await?;
     let Some((id, point, ranking, user_num, rank_index)) = er else { return Ok(0) };
@@ -395,7 +396,7 @@ pub fn st_of(st: Option<i64>) -> i64 {
 }
 
 pub async fn rank_of(
-    pool: &SqlitePool,
+    pool: &DbPool,
     kind: i64,
     server_type: i64,
     avatar_id: i64,
@@ -418,7 +419,7 @@ pub async fn rank_of(
         let obj = match cache::get_r(pool, &key).await? {
             Some(v) => Some(v),
             None => {
-                let rows = sqlx::query(&format!("SELECT * FROM {table} WHERE avatar_id = ? AND server_type IS ?"))
+                let rows = crate::db::sql::query(&format!("SELECT * FROM {table} WHERE avatar_id = ? AND server_type IS ?"))
                     .bind(avatar_id)
                     .bind(st_sql(server_type))
                     .fetch_all(pool)
@@ -446,7 +447,7 @@ pub async fn rank_of(
 }
 
 /// `Weekly*Ranking::get_order_ranking(server_type)` before the slice: rows of `[avatar_id, name, arrow, point]`.
-async fn weekly_order_ranking(pool: &SqlitePool, kind: i64, server_type: i64) -> anyhow::Result<Vec<Value>> {
+async fn weekly_order_ranking(pool: &DbPool, kind: i64, server_type: i64) -> anyhow::Result<Vec<Value>> {
     let (table, cond) = weekly_table(kind).unwrap();
     let prefix = weekly_prefix(kind);
     let stk = st_key(server_type);
@@ -461,7 +462,7 @@ async fn weekly_order_ranking(pool: &SqlitePool, kind: i64, server_type: i64) ->
     if let Some(RVal::Array(objs)) = cache::get_r(pool, &format!("{prefix}:all_{stk}")).await?.map(|v| v.inner().clone()) {
         return quads(&objs);
     }
-    let rows = sqlx::query(&format!("SELECT * FROM {table} WHERE server_type IS ? AND {cond}")).bind(st_sql(server_type)).fetch_all(pool).await?;
+    let rows = crate::db::sql::query(&format!("SELECT * FROM {table} WHERE server_type IS ? AND {cond}")).bind(st_sql(server_type)).fetch_all(pool).await?;
     let m = model_cache::by_table(table).expect("weekly model");
     let objs = model_cache::objs(pool, m.name, table, &rows).await?;
     let ret = quads(&objs)?;
@@ -487,7 +488,7 @@ fn ruby_range<T>(v: &[T], st: i64, en: i64) -> Option<&[T]> {
 
 /// `get_ranking_str(server_type, offset, offset + count - 1)`:
 /// `name,arrow,point,...` joined by commas.
-pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
+pub async fn ranking_str(pool: &DbPool, kind: i64, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
     if let Some(total) = Total::of(kind) {
         return total.ranking_str(pool, server_type, st, en, true).await;
     }
@@ -533,13 +534,13 @@ mod tests {
 /// `RareCardLot::initialize_percent`'s `@@rarity`: per lot kind and rarity,
 /// the rarity's share (with the shares of empty rarities below it) split
 /// among its lots; Integer 0 where nothing was set.
-async fn lot_percent(pool: &SqlitePool) -> anyhow::Result<RVal> {
+async fn lot_percent(pool: &DbPool) -> anyhow::Result<RVal> {
     use crate::db::live_avatar::ruby_index;
     use crate::db::live_avatar_items::{LOT_REALITY, LOT_REALITY_NUM};
     let pct: Vec<f64> = (0..10)
         .map(|i| if i < 9 { (LOT_REALITY[i] - LOT_REALITY[i + 1]) as f64 / LOT_REALITY_NUM as f64 } else { LOT_REALITY[9] as f64 / LOT_REALITY_NUM as f64 })
         .collect();
-    let lots: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as("SELECT lot_kind, rarity FROM rare_card_lots").fetch_all(pool).await?;
+    let lots: Vec<(Option<i64>, Option<i64>)> = crate::db::sql::query_as("SELECT lot_kind, rarity FROM rare_card_lots").fetch_all(pool).await?;
     let mut num = [[0i64; 10]; 10];
     for (k, r) in lots {
         let (Some(k), Some(r)) = (k, r) else { continue };

@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::bail;
 use serde_json::{json, Value as J};
-use sqlx::SqlitePool;
+use crate::db::sql::DbPool;
 use unlight_protocol::watch::{send, Request, SEND_TABLE};
 use unlight_protocol::wire::{Side, Writer};
 use unlight_protocol::Inbound;
@@ -890,7 +890,7 @@ struct Reader {
     real_duel_data: Option<RealDuel>,
 }
 
-async fn get_cache_act_command(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<J>> {
+async fn get_cache_act_command(pool: &DbPool, key: &str) -> anyhow::Result<Option<J>> {
     cache::get(pool, &format!("watch_duel_command:{key}")).await
 }
 
@@ -908,7 +908,7 @@ impl Reader {
     }
 
     /// `get_next_act_command(UPDATE_COMMAND_MAX)`.
-    async fn get_next_act_command(&mut self, pool: &SqlitePool) -> anyhow::Result<Option<Vec<J>>> {
+    async fn get_next_act_command(&mut self, pool: &DbPool) -> anyhow::Result<Option<Vec<J>>> {
         self.act_command = match get_cache_act_command(pool, &self.key).await? {
             Some(J::Array(a)) => Some(a),
             Some(other) => bail!("unexpected watch command list {other}"),
@@ -1365,7 +1365,7 @@ impl State {
     }
 
     /// `duel_update` of connection `cid`.
-    async fn duel_update(&mut self, pool: &SqlitePool, cid: u64, out: &mut Vec<Vec<u8>>) -> anyhow::Result<()> {
+    async fn duel_update(&mut self, pool: &DbPool, cid: u64, out: &mut Vec<Vec<u8>>) -> anyhow::Result<()> {
         let Some(v) = self.viewers.get_mut(&cid) else { return Ok(()) };
         let Some(w) = v.watch.as_mut() else { return Ok(()) };
         if !(w.watch_start && !w.watch_finish && !w.update_wait_count()) {
@@ -1391,7 +1391,7 @@ impl State {
 }
 
 pub struct WatchServer {
-    pool: SqlitePool,
+    pool: DbPool,
     keys: ClientKeys,
     online: OnlineList<Control>,
     st: tokio::sync::Mutex<State>,
@@ -1406,9 +1406,9 @@ pub struct WatchConn {
 }
 
 /// `Player[id].current_avatar`: (avatar id, name, current_deck).
-async fn current_avatar(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<(i64, String, Option<i64>)>> {
+async fn current_avatar(pool: &DbPool, pid: i64) -> anyhow::Result<Option<(i64, String, Option<i64>)>> {
     let r: Option<(i64, crate::db::RawText, Option<i64>)> =
-        sqlx::query_as("SELECT id, name, current_deck FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        crate::db::sql::query_as("SELECT id, name, current_deck FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
             .bind(pid)
             .fetch_optional(pool)
             .await?;
@@ -1416,21 +1416,21 @@ async fn current_avatar(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<(i
 }
 
 /// `avatar.duel_deck`: `chara_card_decks[current_deck]`.
-async fn duel_deck(pool: &SqlitePool, avatar_id: i64, current_deck: Option<i64>) -> anyhow::Result<Option<i64>> {
+async fn duel_deck(pool: &DbPool, avatar_id: i64, current_deck: Option<i64>) -> anyhow::Result<Option<i64>> {
     let decks: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(avatar_id).fetch_all(pool).await?;
+        crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(avatar_id).fetch_all(pool).await?;
     let Some(i) = current_deck else { bail!("no implicit conversion from nil to integer") };
     Ok(ruby_index(decks.len(), i).map(|k| decks[k]))
 }
 
 /// `mask_cards_id.join(",")`.
-async fn mask_str(pool: &SqlitePool, deck: i64) -> anyhow::Result<String> {
+async fn mask_str(pool: &DbPool, deck: i64) -> anyhow::Result<String> {
     let ids = duel_load::deck_card_ids(pool, deck).await?;
     Ok(ids.iter().enumerate().map(|(i, &c)| if i == 0 { c } else { 0 }.to_string()).collect::<Vec<_>>().join(","))
 }
 
 impl WatchServer {
-    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+    pub fn new(pool: DbPool, keys: ClientKeys) -> Arc<Self> {
         Arc::new(Self {
             pool,
             keys,
@@ -1517,7 +1517,7 @@ impl WatchServer {
         let pl_id = watch_data.as_ref().and_then(|d| d.get("pl_id")).and_then(J::as_i64);
         let foe_id = watch_data.as_ref().and_then(|d| d.get("foe_id")).and_then(J::as_i64);
         let player_a = match pl_id {
-            Some(id) => sqlx::query_scalar::<_, i64>("SELECT id FROM players WHERE id = ?").bind(id).fetch_optional(pool).await?,
+            Some(id) => crate::db::sql::query_scalar::<i64>("SELECT id FROM players WHERE id = ?").bind(id).fetch_optional(pool).await?,
             None => None,
         };
         let (Some(player_a), Some(ml)) = (player_a, match_log) else { return Ok(()) };
@@ -1530,7 +1530,7 @@ impl WatchServer {
             v.duel = None;
         }
         let player_b = match foe_id {
-            Some(id) => sqlx::query_scalar::<_, i64>("SELECT id FROM players WHERE id = ?").bind(id).fetch_optional(pool).await?,
+            Some(id) => crate::db::sql::query_scalar::<i64>("SELECT id FROM players WHERE id = ?").bind(id).fetch_optional(pool).await?,
             None => None,
         };
         tracing::info!("<UID:{uid}>WatchServer: [cs_match_start] player_a:{player_a} player_b:{player_b:?}");
@@ -1568,7 +1568,7 @@ impl WatchServer {
                     // `current_avatar` without avatars: `Avatar.new(:name => self.name, ..)`,
                     // unsaved, so no id and a nil current_deck.
                     let name: Option<(crate::db::RawText,)> =
-                        sqlx::query_as("SELECT name FROM players WHERE id = ?").bind(cpu_pid).fetch_optional(pool).await?;
+                        crate::db::sql::query_as("SELECT name FROM players WHERE id = ?").bind(cpu_pid).fetch_optional(pool).await?;
                     let Some((name,)) = name else { bail!("undefined method `current_avatar' for nil:NilClass") };
                     (0, name.0.unwrap_or_default(), None)
                 }
