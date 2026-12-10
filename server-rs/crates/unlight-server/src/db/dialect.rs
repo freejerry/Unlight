@@ -478,6 +478,9 @@ fn rewrite(b: Backend, toks: &[Tok]) -> String {
                     out.push_str("id");
                 } else if up == "GLOB" && b == Backend::Postgres {
                     out.push_str("SIMILAR TO");
+                } else if b == Backend::MySql && (up == "CONDITION" || up == "LOOP") {
+                    // columns of the schema (feats.condition, achievements.loop) that MySQL reserves
+                    out.push_str(&quote_ident(b, w));
                 } else {
                     out.push_str(w);
                 }

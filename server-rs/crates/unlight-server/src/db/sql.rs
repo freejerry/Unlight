@@ -968,6 +968,11 @@ fn exec_conn_inner(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
                 c.pool.schema_changed();
             }
             let C::MySql(conn) = &mut c.c else { unreachable!() };
+            if q.args.is_empty() && mysql_text_only(&tr.sql) {
+                // BEGIN and friends are refused by the prepared statement protocol (error 1295).
+                let r = sqlx::Executor::execute(&mut **conn, tr.sql.as_str()).await?;
+                return Ok(Done { rows: r.rows_affected(), last_id: r.last_insert_id() as i64 });
+            }
             let mut sq = sqlx::query(&tr.sql).persistent(persistent);
             for a in &q.args {
                 sq = bind_mysql(sq, a);
@@ -1046,6 +1051,13 @@ fn fetch_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Vec<Row>>> {
 })
 }
 
+/// Statements MySQL runs only through the text protocol: the prepared statement protocol
+/// answers error 1295 for transaction control.
+fn mysql_text_only(sql: &str) -> bool {
+    let w = sql.trim_start().split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("").to_ascii_uppercase();
+    matches!(w.as_str(), "BEGIN" | "START" | "COMMIT" | "ROLLBACK" | "SAVEPOINT" | "RELEASE")
+}
+
 fn run_fetch<'a>(
     c: &'a mut C,
     backend: Backend,
@@ -1066,6 +1078,10 @@ fn run_fetch<'a>(
         }
         C::MySql(conn) => {
             let tr = crate::db::dialect::translate(backend, sql);
+            if args.is_empty() && mysql_text_only(&tr.sql) {
+                let rows = sqlx::Executor::fetch_all(&mut **conn, tr.sql.as_str()).await?;
+                return rows_from(&rows, mysql_val);
+            }
             let mut sq = sqlx::query(&tr.sql).persistent(persistent);
             for a in args {
                 sq = bind_mysql(sq, a);
