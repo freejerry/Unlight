@@ -81,3 +81,14 @@ Results 2026-12-10 (32773b1b):
 - Found and fixed on the way: combine `base_id` text = bigint (PostgreSQL), integer columns given text
   (`match_logs.warn`, PostgreSQL), reserved column names `condition`/`loop` and BEGIN through the prepared
   protocol (MySQL).
+
+Acceptance 2026-12-10 (fd94b6f7 / 32773b1b, frontend bcf58a68), each backend a full run of A–D, then every
+failing case alone on the same backend:
+- PostgreSQL, MySQL, Supabase mode (PgBouncer), SQLite: all 145 cases pass except `forced-change-before-dice`,
+  which fails on all four and also on the pre-change closeout binary 5b6f6cce (frontend/checker timing at this
+  frontend revision, not the database).
+- Running four streams at once on the 4-core container gave many timeouts (and OOM once: MySQL's buffer pool
+  plus hundreds of per-stage memcached processes); two streams at a time is the limit. "did not end during 3
+  turns" (terminal-defeat, next-land2) is an unseeded duel and passes on a rerun.
+- rust-up.sh now waits until every service listens: through the pooler Quest needs about 8 s to start (the
+  original CPU deck load, ~11k statements), and a client that came earlier saw an Error dialog.
