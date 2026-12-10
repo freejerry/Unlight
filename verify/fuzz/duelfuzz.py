@@ -404,6 +404,8 @@ def pick(rng, v, noise):
         g = feat_plan(v) if os.environ.get('FZ_FEAT_PLAN') else feat_greedy(v)
         if g:
             return g
+    if getattr(v, 'items', None) and v.phase in ('move', 'battle') and rng.random() < 0.08:
+        return 'cs_avatar_use_item', ([v.items.pop(), 0] if SVC == 'quest' else [v.items.pop()])
     if os.environ.get('FZ_GREEDY') and rng.random() > noise:
         g = greedy(v)
         if g:
@@ -531,6 +533,11 @@ def run_player(user, steps, seed, q, mon, inv, out, noise):
         do('cs_quest_start', [iid, 1])
         do('cs_quest_next_land', [iid, 1, rng.choice(pos)])
     v = View()
+    if os.environ.get('FZ_USE_ITEMS'):  # FZ_USE_ITEMS=DB: now and then use one of the player's unused items mid-duel
+        # kind 4 (profound finders) draw from Kernel#rand, which the original shares with the seeded duel dice
+        idb = sqlite3.connect(os.environ['FZ_USE_ITEMS'])
+        v.items = [r[0] for r in idb.execute("select i.id from item_inventories i join avatars a on a.id=i.avatar_id join players p on p.id=a.player_id join avatar_items ai on ai.id=i.avatar_item_id where p.name=? and i.state=0 and ai.kind<>4 order by i.id", (user,))]
+        random.Random(seed).shuffle(v.items)
     if os.environ.get('FZ_FEATS'):  # feat-driven play against the CPU too (mk_lowhp_db.py snapshots)
         v.feat_req = feat_reqs(sqlite3.connect(os.environ['FZ_FEATS']), 'av' + user[2:])
     v.feed(st[0].stream)

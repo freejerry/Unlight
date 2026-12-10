@@ -847,6 +847,15 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - PvP 觀戰（`pvpwatch_alt.sh`，`FZ_LOGIC`、`FZ_GREEDY`，8 對 300 步）：對戰與觀戰者訊息全部一致。資料庫只差 free_duel_count（兩人背靠背關閉未打完的對戰，D43 類，已歸極端）。
 - 待確認（已轉給改寫討論串）：CPU 對戰的觀戰者在第一回合中途加入時，兩場（`cq-50-4` fz0108、`cq-40-8` fz0115）原版的觀戰訊息沒有 CPU 第一回合的攻擊階段（`sc_duel_attack_card_drop_phase_start`、兩次 `point_update`、`attack_card_drop_phase_finish` 等 6 則），直接從回合開始跳到防禦階段；Rust 會補上這 6 則。兩份原版一致，其他 54 場觀戰一致。可能取決於觀戰者的 `cs_watch_start` 落在 AI 攻擊階段的哪個時點，尚未在固定時點重現。資料：`/mnt/project-files/fuzz-r38/`。
 
+第三十九輪（a5fe92eb）：遊戲邏輯模式擴大覆蓋，沒有新的邏輯差異
+
+- 多服務 100 步含 Match（`logic2.sh`、`logic2b.sh`，`FZ_LOGIC`、`FZ_KERNEL_SRAND=7`）：0 差異。只有頻道人數在 60 秒計時器那一刻不同（時序）。
+- 多服務 lms1（rich_nb，lobby、quest、data、match、raid-data，30 人 60 步）與 lms2（seed4_nb，lobby、quest、data、raid-data、raid-rank）：步驟 0 差異、資料庫 0 差異。
+- 1vs1 PvP 加觀戰（`pvp1v1.db`：fz0100–0170 目前牌組只留一張，rule 0）：8 對一致，含對戰獎勵。
+- Raid 用道具（17 人）與共享頭目（`raid_shared.db`，17 人）：一致。
+- 任務對戰中用道具（`duelfuzz.py` 的 `FZ_USE_ITEMS=DB`，移動與戰鬥階段以 8% 機率送 `cs_avatar_use_item`）：25 場一致、資料庫一致。尋寶類道具（avatar_items kind 4，探測棒、渦探知機）會抽原版共用的 Kernel#rand 使骰子位移，所以排除（測試工具限制，非差異）。
+- 排名快速比賽 PvP（`pvpfuzz.py` 的 `PVP_QM=1`：A 先 `cs_add_quickmatch_list`，1 秒後 B 加入，兩人收到 `sc_match_join_ok`／`sc_quickmatch_join_ok` 後由 A 開始）。原版的舞台是 Match 的 5 秒配對計時器裡 `rand(STAGE_GATE)`，所以新增 `stack.sh` 的 `FZ_KERNEL_SRAND_ONLY=match`：只有 Match 每個命令前 srand，舞台固定，Game 的骰子仍照 `FZ_DUEL_SEED`。lqm4（106–115）與 lqm5（116–139）共 17 對：配成的 6 對打完排名戰，BP（±16）、勝敗、對戰訊息與資料庫三方一致；其餘因牌組花費條件沒有配對，三方同樣沒有配對。
+
 ## 沒有涵蓋
 
 - 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。

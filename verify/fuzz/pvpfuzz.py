@@ -77,6 +77,8 @@ class Stack:
         A, B = self.s
         if not (A.login() is True and B.login() is True):
             return 'login'
+        if os.environ.get('PVP_QM'):   # PVP_QM=1: ranked quick match (FZ_CH_RULE=4); A registers 1 s before B so A creates
+            return self.setup_qm(rule)
         A.m.send_named('cs_create_room', 'fz', 0, rule, 0, 0)
         fr = A.m.collect(quiet=0.8, maxwait=4)
         msgs = [decode_reply('match', x[0], x[1]) for x in fr]
@@ -89,6 +91,30 @@ class Stack:
         for side in (A, B):
             fr = side.m.collect(quiet=0.8, maxwait=4)
             side.match_stream += [norm_fields(*decode_reply('match', x[0], x[1])) for x in fr]
+        if self.wt and self.wt.login() is not True:
+            return 'watch login'
+        A.g.send_named('cs_match_start', self.rid)
+        self.collect()
+        return 'ok'
+
+    def setup_qm(self, rule):
+        A, B = self.s
+        A.m.send_named('cs_add_quickmatch_list', rule)
+        time.sleep(1.0)
+        B.m.send_named('cs_add_quickmatch_list', rule)
+        got = {0: [], 1: []}
+        t0 = time.time()
+        ok = lambda k: any(n in ('sc_match_join_ok', 'sc_quickmatch_join_ok') for n, f in got[k])
+        while time.time() - t0 < 20 and not (ok(0) and ok(1)):
+            for k, side in enumerate((A, B)):
+                fr = side.m.collect(quiet=0.2, maxwait=0.5)
+                msgs = [decode_reply('match', x[0], x[1]) for x in fr]
+                got[k] += msgs
+                side.match_stream += [norm_fields(*x) for x in msgs]
+        rid = [dict(f).get('id') for n, f in got[0] if n == 'sc_create_room_id']
+        if not rid or not ok(1):
+            return 'no qm: %s / %s' % ([n for n, f in got[0]], [n for n, f in got[1]])
+        self.rid = rid[0]
         if self.wt and self.wt.login() is not True:
             return 'watch login'
         A.g.send_named('cs_match_start', self.rid)

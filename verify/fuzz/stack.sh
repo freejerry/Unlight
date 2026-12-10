@@ -37,7 +37,9 @@ if [ "${side#rust}" = "$side" ]; then
   rm -f $RSTAGE/bin/pids/*.log $RSTAGE/data/*_mysqldb.log*
   cd $RSTAGE/bin
   for s in $SVCS; do IFS=: read n o f <<<"$s"
-    env $FTENV nohup bundle exec ruby -rbundler/setup -roptparse -r/tmp/fz/blank.rb -r/tmp/fz/seedduel.rb $RSTAGE/src/$f -p $((RBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
+    # FZ_KERNEL_SRAND_ONLY=SERVICE: the per-command srand only in that service (Match quick-match stage) so duels keep their seed
+    KSU=""; [ -n "${FZ_KERNEL_SRAND_ONLY:-}" ] && [ "$n" != "$FZ_KERNEL_SRAND_ONLY" ] && KSU="-u FZ_KERNEL_SRAND"
+    env $KSU $FTENV nohup bundle exec ruby -rbundler/setup -roptparse -r/tmp/fz/blank.rb -r/tmp/fz/seedduel.rb $RSTAGE/src/$f -p $((RBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
   done
   base=$RBASE
 else
@@ -45,7 +47,8 @@ else
   if [ -z "${FZ_NO_MC:-}" ]; then pgrep -f "memcached .*-p $RSMC " >/dev/null || memcached -u root -p $RSMC -d; [ -n "${FZ_KEEP_DB:-}" ] || printf "flush_all\r\nquit\r\n" | nc -q1 127.0.0.1 $RSMC >/dev/null; fi
   mkdir -p $RSDIR; [ -n "${FZ_KEEP_DB:-}" ] || { cp "$snap" $RSDIR/game.db; chan $RSDIR/game.db $RSBASE ${FZ_RS_CH_HOST:-0.0.0.0}; }
   for s in $SVCS; do IFS=: read n o f <<<"$s"
-    env $FTENV ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} ${FZ_KERNEL_SRAND:+UNLIGHT_KERNEL_SRAND=$FZ_KERNEL_SRAND} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
+    KS="${FZ_KERNEL_SRAND:-}"; [ -n "${FZ_KERNEL_SRAND_ONLY:-}" ] && [ "$n" != "$FZ_KERNEL_SRAND_ONLY" ] && KS=""
+    env $FTENV ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} ${KS:+UNLIGHT_KERNEL_SRAND=$KS} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
       nohup $RSBIN --service $n --db $RSDIR/game.db -p $((RSBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
   done
   base=$RSBASE
