@@ -56,6 +56,20 @@
 | 實體高 DPI 螢幕、多種瀏覽器、實體觸控與 GPU、實際喇叭的混音 | 雲端環境只有 Chromium 軟體渲染、模擬觸控與無音訊裝置，需要實體設備驗收。 |
 | 以真正 Adobe Flash Player 逐格比對毫秒級時序 | 雲端只有 Ruffle，每秒 2 至 3 格；且依上述決定不再要求逐格。 |
 
+### 5. 靜態部署（2026-12-10）
+
+使用者要把新版前端放在 Cloudflare Pages，閘道與後端放在 Render，素材全部放 Pages（不買網域、不開公開 R2）。`tools/legacy-web/build_static.py` 從 `serve.py` 的路由逐一匯出靜態檔，`/api` 目錄改由頁面讀 `static-api/*.json`；`serve.py --gateway-only --allow-origin` 只提供閘道。做法與指令見 [部署說明](../../../deploy/cloudflare-render/README.md)。
+
+驗收：`check_static_api.py` 的 5,432 個 `/api` 查詢（含 39 個錯誤輸入）與 `serve.py` 完全相同。在隔離原版 Ruby 上，34 個既有案例（reg A 戰鬥 9、B 任務與大廳 10、C 圖書館、成長、合成與展廳 15）以 `serve.py` 版和靜態版（`preview_static.py` 加 gateway-only 閘道）各跑一次：靜態版 33 項通過；`q3ach` 兩版在同一行失敗（原本就會在 Ruby 失敗的項目）；`next-land` 只有 `serve.py` 版因未固定亂數的對戰沒在三回合內結束而失敗。Raid 與快速配對（閘道加 `--match-channel --raid`）：
+
+| 案例 | serve.py 版 | 靜態版 |
+| --- | --- | --- |
+| raid-basic、raid-duel、raid-give、qbuffs-42、quick-cpu | 通過 | 通過 |
+| quick-pvp | 等待按鈕穩定時逾時 | 通過 |
+
+靜態版沒有一個頁面請求繞過 `static-api/` 直接讀 `/api`（預覽伺服器的紀錄為空）。
+
+
 ## PR #1 驗收腳本複查
 
 PR #1 的四項涵蓋卡面插圖路徑、武器合成後的 Binder 順位、大廳素材與入口、五材料色階。修正在 `c77b34c`，館舍腳本的入口滑鼠移出在 `cb91293`。以 `958a4c5` 的六支已提交腳本，搭配原版 Ruby `015d92e` 和 Chromium 156.0.8078.79 實跑，六支均成功。PR 已關閉、未合併，其 head 僅新增舊追蹤文件。 [逐項驗收及重跑方式](/workspace/shared/unlight-web-port/flash-parity/pr1-qa/recheck-958a4c5/README.md) · [PR #1](https://github.com/freejerry/Unlight/pull/1)
