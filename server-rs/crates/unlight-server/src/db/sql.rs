@@ -54,6 +54,8 @@ struct Inner {
     persistent: bool,
     /// Tables with an `id` column: a PostgreSQL INSERT into one returns it (`last_insert_rowid`).
     id_tables: std::sync::RwLock<Option<std::collections::HashSet<String>>>,
+    /// Declared column types per table, as Sequel keeps `db.schema(table)` once loaded.
+    decl_types: std::sync::RwLock<std::collections::HashMap<String, Arc<Vec<(String, String)>>>>,
 }
 
 /// A connection pool of one of the three servers.
@@ -100,17 +102,17 @@ impl Pool {
 
     pub fn from_sqlite(p: sqlx::SqlitePool) -> Pool {
         let max = p.options().get_max_connections();
-        Pool(Arc::new(Inner { kind: Kind::Sqlite(p), max, persistent: true, id_tables: Default::default() }))
+        Pool(Arc::new(Inner { kind: Kind::Sqlite(p), max, persistent: true, id_tables: Default::default(), decl_types: Default::default() }))
     }
 
     pub fn from_mysql(p: sqlx::MySqlPool) -> Pool {
         let max = p.options().get_max_connections();
-        Pool(Arc::new(Inner { kind: Kind::MySql(p), max, persistent: true, id_tables: Default::default() }))
+        Pool(Arc::new(Inner { kind: Kind::MySql(p), max, persistent: true, id_tables: Default::default(), decl_types: Default::default() }))
     }
 
     pub fn from_pg(p: sqlx::PgPool, persistent: bool) -> Pool {
         let max = p.options().get_max_connections();
-        Pool(Arc::new(Inner { kind: Kind::Pg(p), max, persistent, id_tables: Default::default() }))
+        Pool(Arc::new(Inner { kind: Kind::Pg(p), max, persistent, id_tables: Default::default(), decl_types: Default::default() }))
     }
 
     pub fn sqlite(&self) -> Option<&sqlx::SqlitePool> {
@@ -150,6 +152,20 @@ impl Pool {
     /// Forget the cached table list (after DDL).
     pub fn schema_changed(&self) {
         *self.0.id_tables.write().unwrap() = None;
+        self.0.decl_types.write().unwrap().clear();
+    }
+
+    /// `crate::db::columns(table)` kept until the next DDL: a model's schema is read once per
+    /// process, not at every row conversion (thousands of round trips at a server start).
+    pub async fn columns_cached(&self, table: &str) -> Result<Arc<Vec<(String, String)>>> {
+        if let Some(c) = self.0.decl_types.read().unwrap().get(table) {
+            return Ok(c.clone());
+        }
+        let cols = Arc::new(crate::db::columns(self, table).await?);
+        if !cols.is_empty() {
+            self.0.decl_types.write().unwrap().insert(table.to_string(), cols.clone());
+        }
+        Ok(cols)
     }
 
     async fn has_id(&self, conn: &mut C, table: &str) -> Result<bool> {

@@ -276,8 +276,8 @@ pub fn rows_of(v: &RVal) -> Option<Vec<Row>> {
 
 /// The declared column types of `table` (`PRAGMA table_info`).
 async fn decl_types(pool: &DbPool, table: &str) -> anyhow::Result<std::collections::HashMap<String, String>> {
-    let rows = crate::db::columns(pool, table).await?;
-    Ok(rows.into_iter().collect())
+    let rows = pool.columns_cached(table).await?;
+    Ok(rows.iter().cloned().collect())
 }
 
 /// One column as the sqlite adapter's `fetch_rows` hands it over: the
