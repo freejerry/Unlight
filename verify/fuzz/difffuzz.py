@@ -170,7 +170,7 @@ class Gen:
 
 # ------------------------------------------------------------------ normalisation
 TIME_FIELDS = re.compile(r'(remain_time|rest_time|_at$|time$|end_at|find_time|crypted_sign|server_pub_key|limit_rest)')
-RID = re.compile(r'\b(?=[0-9a-f]*[a-f])[0-9a-f]{10,11}\b')
+RID = re.compile(r'\b(?:(?=[0-9a-f]*[a-f])[0-9a-f]{10,11}|[0-9]{11})\b')  # room ids are hex; an all-digit one is 11 digits
 PORTS = re.compile(r'\b(13|14|15|16|17|18)0(\d\d)\b')
 DT = re.compile(r'\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(\.\d+)?( ?(UTC|\+0000|Z))?')
 

@@ -856,6 +856,31 @@ FZ_KA_STOP=25 FZ_END=260 ./clockjump.sh -600 fz0050 match game lobby
 - 任務對戰中用道具（`duelfuzz.py` 的 `FZ_USE_ITEMS=DB`，移動與戰鬥階段以 8% 機率送 `cs_avatar_use_item`）：25 場一致、資料庫一致。尋寶類道具（avatar_items kind 4，探測棒、渦探知機）會抽原版共用的 Kernel#rand 使骰子位移，所以排除（測試工具限制，非差異）。
 - 排名快速比賽 PvP（`pvpfuzz.py` 的 `PVP_QM=1`：A 先 `cs_add_quickmatch_list`，1 秒後 B 加入，兩人收到 `sc_match_join_ok`／`sc_quickmatch_join_ok` 後由 A 開始）。原版的舞台是 Match 的 5 秒配對計時器裡 `rand(STAGE_GATE)`，所以新增 `stack.sh` 的 `FZ_KERNEL_SRAND_ONLY=match`：只有 Match 每個命令前 srand，舞台固定，Game 的骰子仍照 `FZ_DUEL_SEED`。lqm4（106–115）與 lqm5（116–139）共 17 對：配成的 6 對打完排名戰，BP（±16）、勝敗、對戰訊息與資料庫三方一致；其餘因牌組花費條件沒有配對，三方同樣沒有配對。
 
+第四十輪（a5fe92eb）：遊戲邏輯模式最後一批，沒有新的邏輯差異
+
+- 多服務（`multisvc_alt.sh`／新增 `multisvc_main.sh`，`FZ_LOGIC`、`FZ_KERNEL_SRAND=7`，各 30 人）：
+  - lms3（rich_nb，lobby、chat、global-chat、raid-chat、raid-data、data）：0 差異。
+  - lms4（rich_nb，lobby、quest、match、data、raid-data，集中交換、合成、好友、商店購買、送任務）：0 差異；卡片 +529、道具 +234、好友 +25 列等實際變動三方一致。
+  - lms5（seed4_nb，lobby、quest、raid、raid-data、raid-chat，80 步）：0 差異，成就 +27 列一致。
+  - lms6（rich_nb，lobby、match、chat、data、global-chat，集中房間、頻道、牌組）：只有 `cs_request_channel_list_info` 的人數（原版 1、Rust 0），那是 Match 60 秒計時器 `update_login_count` 寫入的時點，兩邊程序啟動時間不同（時序）。
+- 技能覆蓋對戰在 a5fe92eb 重跑（`covchain.sh`，cover0、2a、5a、7a、10a、12a、15a 共 159 場，其餘 5 份快照因收工未跑）：遊戲訊息全部一致。6 場只在 Match 標成不同：2 場是工具沒有正規化全數字的房間編號（`difffuzz.py` 的 `RID` 已修），4 場是 Match 計時器多送的 `sc_keep_alive`（時序）。
+
+## 收尾摘要（2026-12-10）
+
+與協調者（使用者同意由雙方共同判斷）確認收工。理由：自 2026-12-09 改成只測遊戲邏輯後，第 38–40 輪都沒有新的邏輯差異；D1–D43 全部已修或歸為極端狀況；盲審在每次後端推送後重查，可當安全網。
+
+測過的遊戲邏輯範圍（以最新的 a5fe92eb 為準）：
+- 13 個服務每個命令（第十八輪起的命令覆蓋），以及多服務同一角色同時連線的 8 組以上組合（交換、合成、好友、商店、房間、頻道、牌組、任務、Raid、排名、成就）。
+- 對戰：PvP 3vs3、1vs1（含觀戰、對戰獎勵、中途斷線重連）、排名快速比賽、CPU 快速比賽（8 個房間約 80 場）、全部 436 個技能（第六至八輪，第四十輪在最新版重跑 159 場）。
+- 任務：124 張任務地圖、強制結果（和局、時間到、變身、移動中擊倒）、頭目通關、對戰中用道具。
+- Raid：單人、共享頭目、觀戰、用道具、排名與獎勵分配。
+- 劇本（Lobby scenarios）、快取（memcache 46 種資料）、時間邊界（固定時鐘）。
+
+未覆蓋的範圍與原因：
+- 依賴亂數的路徑無法逐筆比：原版整個程序共用一個 Kernel#rand（對戰、抽獎、登入獎勵、任務稀有度、渦的發現、武器合成、尋寶道具都抽同一個），所以改比分布（第十二、二十四輪），其餘只比格式。
+- 原版的 MySQL 設定：兩邊都用 SQLite。
+- 極端狀況（不正常的封包、客戶端不會送的值、NULL 或壞資料、訊號、資料庫鎖、毫秒級競態、同時斷線、Ruby 執行環境特性）：依使用者 2026-12-09 決定不算差異，不再回報。
+
 ## 沒有涵蓋
 
 - 依賴亂數的路徑逐筆內容無法比（原版整個程序共用一個亂數）；抽獎、登入獎勵、任務稀有度改比分布（第十二輪），渦的發現與武器合成在第二十四輪改比分布；其他亂數路徑（Raid 分數加減、gem 男的選擇、首領地圖抽選）只比格式。
