@@ -163,6 +163,7 @@ impl Pool {
             conn,
             self.backend(),
             self.0.persistent,
+            !self.0.persistent,
             "SELECT CAST(table_name AS TEXT) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'id'",
             &[],
         )
@@ -883,7 +884,7 @@ fn raw_native_box<'a>(c: &'a mut C, sql: &'a str) -> BoxFut<'a, Result<()>> {
                 sqlx::Executor::execute(&mut **conn, sql).await?;
             }
             C::Pg(conn) => {
-                sqlx::query(sql).persistent(false).fetch_all(&mut **conn).await?;
+                sqlx::Executor::fetch_all(&mut **conn, sql).await?;
             }
         }
         Ok(())
@@ -992,7 +993,24 @@ fn exec_conn_inner(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
             if returning {
                 tr.sql = format!("{} RETURNING id", tr.sql.trim_end().trim_end_matches(';'));
             }
+            let inline = !c.pool.0.persistent;
             let C::Pg(conn) = &mut c.c else { unreachable!() };
+            if inline {
+                let text = pg_inline(&tr.sql, &q.args);
+                if returning {
+                    let rows = sqlx::Executor::fetch_all(&mut **conn, text.as_str()).await?;
+                    let last_id = rows.last().map(|r| r.try_get::<i64, usize>(0)).transpose()?.unwrap_or(0);
+                    if tr.explicit_id {
+                        pg_bump_id(&mut **conn, tr.insert_into.as_deref().unwrap_or_default()).await?;
+                    }
+                    return Ok(Done { rows: rows.len() as u64, last_id });
+                }
+                let r = sqlx::Executor::execute(&mut **conn, text.as_str()).await?;
+                for a in &tr.after {
+                    sqlx::Executor::execute(&mut **conn, a.as_str()).await?;
+                }
+                return Ok(Done { rows: r.rows_affected(), last_id: 0 });
+            }
             let mut sq = sqlx::query(&tr.sql).persistent(persistent);
             for a in &q.args {
                 sq = bind_pg(sq, a);
@@ -1021,13 +1039,20 @@ fn fetch_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Vec<Row>>> {
     log_sql(&q.sql);
     let backend = c.backend;
     let persistent = q.persistent && c.pool.0.persistent;
-    let r = run_fetch(&mut c.c, backend, persistent, &q.sql, &q.args).await;
+    let r = run_fetch(&mut c.c, backend, persistent, !c.pool.0.persistent, &q.sql, &q.args).await;
     log_err(SQL_LOG.as_ref().map(|_| q.sql.clone()), &r);
     r
 })
 }
 
-fn run_fetch<'a>(c: &'a mut C, backend: Backend, persistent: bool, sql: &'a str, args: &'a [Arg]) -> BoxFut<'a, Result<Vec<Row>>> {
+fn run_fetch<'a>(
+    c: &'a mut C,
+    backend: Backend,
+    persistent: bool,
+    inline: bool,
+    sql: &'a str,
+    args: &'a [Arg],
+) -> BoxFut<'a, Result<Vec<Row>>> {
     Box::pin(async move {
     match c {
         C::Sqlite(conn) => {
@@ -1049,6 +1074,11 @@ fn run_fetch<'a>(c: &'a mut C, backend: Backend, persistent: bool, sql: &'a str,
         }
         C::Pg(conn) => {
             let tr = crate::db::dialect::translate(backend, sql);
+            if inline {
+                let text = pg_inline(&tr.sql, args);
+                let rows = sqlx::Executor::fetch_all(&mut **conn, text.as_str()).await?;
+                return rows_from(&rows, pg_val);
+            }
             let mut sq = sqlx::query(&tr.sql).persistent(persistent);
             for a in args {
                 sq = bind_pg(sq, a);
@@ -1068,19 +1098,69 @@ async fn pg_bump_id(conn: &mut sqlx::PgConnection, table: &str) -> Result<()> {
         "SELECT setval(pg_get_serial_sequence('\"{t}\"', 'id'), m) FROM (SELECT max(id) AS m FROM \"{t}\") x \
          WHERE m > COALESCE(pg_sequence_last_value(CAST(pg_get_serial_sequence('\"{t}\"', 'id') AS regclass)), 0)"
     );
-    sqlx::query(&q).persistent(false).execute(conn).await?;
+    sqlx::Executor::execute(conn, q.as_str()).await?;
     Ok(())
 }
 
 async fn pg_has_id(conn: &mut sqlx::PgConnection, table: &str) -> Result<bool> {
-    let r: Option<(i32,)> = sqlx::query_as(
-        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'id'",
-    )
-    .bind(table)
-    .persistent(false)
-    .fetch_optional(conn)
-    .await?;
-    Ok(r.is_some())
+    let q = format!(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '{}' AND column_name = 'id'",
+        table.replace('\'', "''")
+    );
+    Ok(!sqlx::Executor::fetch_all(conn, q.as_str()).await?.is_empty())
+}
+
+/// A PostgreSQL statement with its `$n` parameters written in as literals of the types they are
+/// bound as (bigint, double precision, text, NULL of unknown type), for the simple query protocol.
+pub(crate) fn pg_inline(sql: &str, args: &[Arg]) -> String {
+    let b = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len() + 16 * args.len());
+    let mut i = 0;
+    let mut start = 0;
+    while i < b.len() {
+        match b[i] {
+            q @ (b'\'' | b'"') => {
+                i += 1;
+                while i < b.len() {
+                    if b[i] == q {
+                        if i + 1 < b.len() && b[i + 1] == q {
+                            i += 2;
+                            continue;
+                        }
+                        break;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            b'-' if b.get(i + 1) == Some(&b'-') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'$' if b.get(i + 1).is_some_and(|c| c.is_ascii_digit()) && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) => {
+                let mut j = i + 1;
+                while j < b.len() && b[j].is_ascii_digit() {
+                    j += 1;
+                }
+                let n: usize = sql[i + 1..j].parse().unwrap_or(0);
+                out.push_str(&sql[start..i]);
+                out.push_str(&match args.get(n.wrapping_sub(1)) {
+                    None | Some(Arg::Null) => "NULL".to_string(),
+                    Some(Arg::Int(v)) => format!("CAST({v} AS BIGINT)"),
+                    Some(Arg::Real(f)) if f.is_finite() => format!("CAST('{f:?}' AS DOUBLE PRECISION)"),
+                    Some(Arg::Real(f)) => format!("CAST('{}' AS DOUBLE PRECISION)", if f.is_nan() { "NaN" } else if *f > 0.0 { "Infinity" } else { "-Infinity" }),
+                    Some(Arg::Text(s)) => format!("CAST('{}' AS TEXT)", store_text(s.as_bytes()).replace('\'', "''")),
+                    Some(Arg::Blob(v)) => format!("CAST('{}' AS TEXT)", store_text(v).replace('\'', "''")),
+                });
+                i = j;
+                start = j;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&sql[start..]);
+    out
 }
 
 fn run_multi<'a>(c: &'a mut C, backend: Backend, sql: &'a str) -> BoxFut<'a, Result<Done>> {
@@ -1101,14 +1181,14 @@ fn run_multi<'a>(c: &'a mut C, backend: Backend, sql: &'a str) -> BoxFut<'a, Res
                     }
                 }
                 C::Pg(conn) => {
-                    done.rows += sqlx::query(&tr.sql).persistent(false).execute(&mut **conn).await?.rows_affected();
+                    done.rows += sqlx::Executor::execute(&mut **conn, tr.sql.as_str()).await?.rows_affected();
                     if let (true, Some(t)) = (tr.explicit_id, tr.insert_into.as_deref()) {
                         if pg_has_id(&mut **conn, t).await? {
                             pg_bump_id(&mut **conn, t).await?;
                         }
                     }
                     for a in &tr.after {
-                        sqlx::query(a).persistent(false).execute(&mut **conn).await?;
+                        sqlx::Executor::execute(&mut **conn, a.as_str()).await?;
                     }
                 }
             }

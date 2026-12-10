@@ -13,7 +13,7 @@ use std::io::Write;
 /// columns text. A value that has no such form (text in an integer column that is not a number)
 /// is an error naming the cell; SQLite's empty text in a numeric column (CSV imports leave those)
 /// becomes NULL, which reads the same everywhere the server reads numbers (`NULLIF(x, '')`).
-fn convert(decl: &str, v: Val, table: &str, col: &str, id: &str) -> anyhow::Result<Val> {
+pub(crate) fn convert(decl: &str, v: Val, table: &str, col: &str, id: &str) -> anyhow::Result<Val> {
     let base = decl.split('(').next().unwrap_or("").trim().to_ascii_lowercase();
     let int = matches!(
         base.as_str(),
@@ -81,17 +81,30 @@ pub async fn copy_db(src: &DbPool, dst: &DbPool) -> anyhow::Result<()> {
     } else {
         Vec::new()
     };
+    // A table that is there already (a schema built beforehand, for example on Supabase from its
+    // SQL editor) must be empty and is filled as it is; its indexes are taken as built too.
+    let mut existing = Vec::new();
     for (t, _) in &tables {
-        anyhow::ensure!(!super::table_exists(dst, t).await?, "table {t} already exists in the target database");
+        if super::table_exists(dst, t).await? {
+            let n: i64 = sql::query_scalar(&format!("SELECT count(*) FROM `{t}`")).fetch_one(dst).await?;
+            anyhow::ensure!(n == 0, "table {t} already exists in the target database and has rows");
+            existing.push(t.clone());
+        }
     }
     let mut conn = dst.acquire().await?;
     for (table, ddl) in &tables {
-        sql::query(ddl).execute(&mut conn).await?;
+        if !existing.contains(table) {
+            sql::query(ddl).execute(&mut conn).await?;
+        }
         let n = copy_rows(src, &mut conn, table).await?;
         println!("{table}: {n} rows");
     }
+    let on_table = regex::Regex::new(r#"(?i)\sON\s+[`"]?(\w+)"#).unwrap();
     for (idx,) in &indexes {
-        sql::query(idx).execute(&mut conn).await?;
+        let t = on_table.captures(idx).map(|c| c[1].to_string()).unwrap_or_default();
+        if !existing.contains(&t) {
+            sql::query(idx).execute(&mut conn).await?;
+        }
     }
     // AUTOINCREMENT: the next id is one past the largest ever used (sqlite_sequence), not past
     // the largest left, so a deleted last row's id is not used again.

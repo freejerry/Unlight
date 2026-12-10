@@ -30,6 +30,7 @@ pub mod watch_duel;
 pub mod sql;
 pub mod dialect;
 pub mod copy;
+pub mod mirror;
 pub use sql::DbPool;
 
 use crate::db::sql::{Backend, Executor, Val};

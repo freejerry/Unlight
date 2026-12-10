@@ -66,6 +66,20 @@ enum Script {
         #[arg(long)]
         skip: Vec<String>,
     },
+    /// Not an original script: run SQLite-dialect statements (JSON lines on stdin) on `--db`.
+    SqlBridge,
+    /// Not an original script: run one SQLite-dialect statement on `--db`, printing rows as `a|b|c`.
+    Sql { statement: String },
+    /// Not an original script: overwrite the rows of a SQLite file with the rows of `--db`.
+    PullSqlite {
+        #[arg(long)]
+        into: String,
+    },
+    /// Not an original script: write the rows of a SQLite file that differ into `--db`.
+    PushSqlite {
+        #[arg(long)]
+        from: String,
+    },
 }
 
 #[tokio::main]
@@ -87,6 +101,36 @@ async fn main() -> anyhow::Result<()> {
         let skip: Vec<&str> = skip.iter().map(String::as_str).collect();
         let mut out = std::io::BufWriter::new(std::io::stdout().lock());
         return db::copy::dump_db(&pool, &mut out, &skip).await;
+    }
+    match &args.script {
+        Script::SqlBridge => return db::mirror::bridge(&db::connect(&args.db).await?).await,
+        Script::Sql { statement } => {
+            let pool = db::connect(&args.db).await?;
+            let rows = db::sql::query(statement).fetch_all(&pool).await?;
+            for r in rows {
+                let cells: Vec<String> = r
+                    .values()
+                    .iter()
+                    .map(|v| match v {
+                        db::sql::Val::Null => String::new(),
+                        db::sql::Val::Int(i) => i.to_string(),
+                        db::sql::Val::Real(f) => db::sql::sqlite_real_text(*f),
+                        db::sql::Val::Text(b) | db::sql::Val::Blob(b) => String::from_utf8_lossy(b).into_owned(),
+                    })
+                    .collect();
+                println!("{}", cells.join("|"));
+            }
+            return Ok(());
+        }
+        Script::PullSqlite { into } => {
+            return db::mirror::pull_sqlite(&db::connect(&args.db).await?, &db::connect_with(into, 1).await?).await;
+        }
+        Script::PushSqlite { from } => {
+            let n = db::mirror::push_sqlite(&db::connect_with(from, 1).await?, &db::connect(&args.db).await?).await?;
+            eprintln!("{n} rows changed");
+            return Ok(());
+        }
+        _ => {}
     }
     let pool = db::connect(&args.db).await?;
     // Every script requires `unlight`, which loads the models like a server does.
@@ -111,7 +155,13 @@ async fn main() -> anyhow::Result<()> {
         Script::EventRankingReward => scripts::event_ranking_reward()?,
         Script::RankingEventReward => scripts::ranking_event_reward(&pool).await?,
         Script::ResetModel { model } => scripts::reset_model(&pool, model.as_deref()).await?,
-        Script::UpdateConstKeys | Script::CopyDb { .. } | Script::DumpDb { .. } => unreachable!(),
+        Script::UpdateConstKeys
+        | Script::CopyDb { .. }
+        | Script::DumpDb { .. }
+        | Script::SqlBridge
+        | Script::Sql { .. }
+        | Script::PullSqlite { .. }
+        | Script::PushSqlite { .. } => unreachable!(),
     }
     Ok(())
 }
