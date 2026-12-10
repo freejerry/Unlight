@@ -163,7 +163,7 @@ impl Pool {
             conn,
             self.backend(),
             self.0.persistent,
-            !self.0.persistent,
+            true,
             "SELECT CAST(table_name AS TEXT) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'id'",
             &[],
         )
@@ -993,7 +993,8 @@ fn exec_conn_inner(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Done>> {
             if returning {
                 tr.sql = format!("{} RETURNING id", tr.sql.trim_end().trim_end_matches(';'));
             }
-            let inline = !c.pool.0.persistent;
+            // Always: parameters are written into the statement (see `pg_inline`).
+            let inline = true;
             let C::Pg(conn) = &mut c.c else { unreachable!() };
             if inline {
                 let text = pg_inline(&tr.sql, &q.args);
@@ -1039,7 +1040,7 @@ fn fetch_conn(c: &mut Conn, q: Query) -> BoxFut<'_, Result<Vec<Row>>> {
     log_sql(&q.sql);
     let backend = c.backend;
     let persistent = q.persistent && c.pool.0.persistent;
-    let r = run_fetch(&mut c.c, backend, persistent, !c.pool.0.persistent, &q.sql, &q.args).await;
+    let r = run_fetch(&mut c.c, backend, persistent, true, &q.sql, &q.args).await;
     log_err(SQL_LOG.as_ref().map(|_| q.sql.clone()), &r);
     r
 })
@@ -1110,8 +1111,21 @@ async fn pg_has_id(conn: &mut sqlx::PgConnection, table: &str) -> Result<bool> {
     Ok(!sqlx::Executor::fetch_all(conn, q.as_str()).await?.is_empty())
 }
 
-/// A PostgreSQL statement with its `$n` parameters written in as literals of the types they are
-/// bound as (bigint, double precision, text, NULL of unknown type), for the simple query protocol.
+/// A string literal that reads the same whatever `standard_conforming_strings` is.
+fn pg_string(s: &str) -> String {
+    if s.contains('\\') {
+        format!("E'{}'", s.replace('\\', "\\\\").replace('\'', "''"))
+    } else {
+        format!("'{}'", s.replace('\'', "''"))
+    }
+}
+
+/// A PostgreSQL statement with its `$n` parameters written in as literals, run by the simple
+/// query protocol. Integers are bigint and floats double precision, as bound values would be;
+/// text is an untyped literal, so it takes the type of the column it is stored in or compared
+/// with, as SQLite's column affinity turns `'12'` into 12 for an INTEGER column (the servers bind
+/// some numbers as text, as Sequel hands them over). It also keeps a transaction pooler
+/// (Supabase) working: no statement outlives its message.
 pub(crate) fn pg_inline(sql: &str, args: &[Arg]) -> String {
     let b = sql.as_bytes();
     let mut out = String::with_capacity(sql.len() + 16 * args.len());
@@ -1150,8 +1164,8 @@ pub(crate) fn pg_inline(sql: &str, args: &[Arg]) -> String {
                     Some(Arg::Int(v)) => format!("CAST({v} AS BIGINT)"),
                     Some(Arg::Real(f)) if f.is_finite() => format!("CAST('{f:?}' AS DOUBLE PRECISION)"),
                     Some(Arg::Real(f)) => format!("CAST('{}' AS DOUBLE PRECISION)", if f.is_nan() { "NaN" } else if *f > 0.0 { "Infinity" } else { "-Infinity" }),
-                    Some(Arg::Text(s)) => format!("CAST('{}' AS TEXT)", store_text(s.as_bytes()).replace('\'', "''")),
-                    Some(Arg::Blob(v)) => format!("CAST('{}' AS TEXT)", store_text(v).replace('\'', "''")),
+                    Some(Arg::Text(s)) => pg_string(&store_text(s.as_bytes())),
+                    Some(Arg::Blob(v)) => pg_string(&store_text(v)),
                 });
                 i = j;
                 start = j;
@@ -1452,5 +1466,20 @@ pub async fn connect_url(u: &DbUrl, max: u32) -> anyhow::Result<Pool> {
                 .await?;
             Ok(Pool::from_pg(pool, !u.supabase))
         }
+    }
+}
+
+#[cfg(test)]
+mod inline_tests {
+    use super::{pg_inline, Arg};
+
+    #[test]
+    fn literals() {
+        let q = "SELECT '$1', \"a$1\", $1, $2, $3, $4 -- $1\n, $10";
+        let args = [Arg::Text("it's \\ok".into()), Arg::Int(-5), Arg::Real(1.5), Arg::Null];
+        assert_eq!(
+            pg_inline(q, &args),
+            "SELECT '$1', \"a$1\", E'it''s \\\\ok', CAST(-5 AS BIGINT), CAST('1.5' AS DOUBLE PRECISION), NULL -- $1\n, NULL"
+        );
     }
 }

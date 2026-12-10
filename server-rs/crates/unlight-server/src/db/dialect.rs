@@ -198,11 +198,34 @@ static STORAGE_TESTS: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> = s
     ]
 });
 
+/// SQLite's Unix-time functions (only the acceptance checkers use them, through the SQL bridge):
+/// `strftime('%s', x)` is the seconds as text, `unixepoch()` the current seconds.
+static TIME_FUNCS: std::sync::LazyLock<[(regex::Regex, &'static str, &'static str); 2]> = std::sync::LazyLock::new(|| {
+    [
+        (
+            regex::Regex::new(r"strftime\('%s',\s*([\w.]+)\)").unwrap(),
+            "CAST(FLOOR(EXTRACT(EPOCH FROM CAST($1 AS TIMESTAMP))) AS TEXT)",
+            "CAST(FLOOR(UNIX_TIMESTAMP($1)) AS CHAR)",
+        ),
+        (
+            regex::Regex::new(r"unixepoch\(\)").unwrap(),
+            "CAST(FLOOR(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)) AS BIGINT)",
+            "UNIX_TIMESTAMP()",
+        ),
+    ]
+});
+
 fn translate_uncached(b: Backend, sql: &str) -> Translated {
     let mut sql = std::borrow::Cow::Borrowed(sql);
     for (re, rep) in STORAGE_TESTS.iter() {
         if re.is_match(&sql) {
             sql = std::borrow::Cow::Owned(re.replace_all(&sql, *rep).into_owned());
+        }
+    }
+    for (re, pg, my) in TIME_FUNCS.iter() {
+        if re.is_match(&sql) {
+            let rep = if b == Backend::Postgres { *pg } else { *my };
+            sql = std::borrow::Cow::Owned(re.replace_all(&sql, rep).into_owned());
         }
     }
     let toks = tokenize(&sql);

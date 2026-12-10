@@ -491,3 +491,41 @@ mod db_time_tests {
         assert!(super::times_ok(&pool, "t", &[3]).await.is_ok());
     }
 }
+
+/// The integer a text compared with an INTEGER column stands for in SQLite (numeric affinity):
+/// a well-formed integer or real literal, spaces around it allowed, whose value is a whole number
+/// in range. Any other text equals no integer.
+pub fn sqlite_integer_key(s: &str) -> Option<i64> {
+    let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c' | '\x0b'));
+    let body = t.strip_prefix(['+', '-']).unwrap_or(t);
+    if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-')) {
+        return None;
+    }
+    if body.bytes().all(|c| c.is_ascii_digit()) {
+        if let Ok(i) = t.parse::<i64>() {
+            return Some(i);
+        }
+    }
+    let f: f64 = t.parse().ok()?;
+    (f.is_finite() && f.fract() == 0.0 && f >= -9.223372036854776e18 && f < 9.223372036854776e18).then_some(f as i64)
+}
+
+#[cfg(test)]
+mod integer_key_tests {
+    #[test]
+    fn like_sqlite() {
+        use super::sqlite_integer_key as k;
+        assert_eq!(k("12"), Some(12));
+        assert_eq!(k(" 12 "), Some(12));
+        assert_eq!(k("12.0"), Some(12));
+        assert_eq!(k("1.2e1"), Some(12));
+        assert_eq!(k("+7"), Some(7));
+        assert_eq!(k("12.5"), None);
+        assert_eq!(k("12abc"), None);
+        assert_eq!(k("inf"), None);
+        assert_eq!(k(""), None);
+        assert_eq!(k("0x10"), None);
+        assert_eq!(k(".12e2"), Some(12));
+        assert_eq!(k("12."), Some(12));
+    }
+}

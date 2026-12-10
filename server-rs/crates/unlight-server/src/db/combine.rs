@@ -1439,7 +1439,13 @@ impl LiveAvatar {
         // `WHERE id = '<text>'`: SQLite's affinity turns any well-formed number
         // ("12", " 12 ", "12.0", "1.2e1") into the integer key.
         let base_id: Option<i64> = match base_id {
-            Some(b) => crate::db::sql::query_scalar("SELECT id FROM chara_card_slot_inventories WHERE id = ?").bind(b).fetch_optional(&pool).await?,
+            // The conversion is done here, so MySQL and PostgreSQL read the same key.
+            Some(b) => match crate::db::sqlite_integer_key(b) {
+                Some(k) => {
+                    crate::db::sql::query_scalar("SELECT id FROM chara_card_slot_inventories WHERE id = ?").bind(k).fetch_optional(&pool).await?
+                }
+                None => None,
+            },
             None => None,
         };
         let base = match base_id {
