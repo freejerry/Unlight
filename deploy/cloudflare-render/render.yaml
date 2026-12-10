@@ -1,0 +1,16 @@
+# Render Blueprint for the gateway (not applied; deployment waits for the project owner).
+services:
+  - type: web
+    name: unlight-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/cloudflare-render/Dockerfile.gateway
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: ALLOWED_ORIGIN
+        sync: false  # https://<project>.pages.dev
+      - key: SERVER_OFFSET
+        value: "0"
+      - key: BACKEND_HOST
+        value: 127.0.0.1

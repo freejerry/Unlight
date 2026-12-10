@@ -40,6 +40,10 @@ ruffle --tcp-connections deny \
 
 Codex 雲端桌面實測使用 Mesa lavapipe 和 `ruffle --graphics vulkan`。驗收當時的雲端桌面缺少音訊裝置。
 
+## 靜態部署
+
+`build_static.py` 把新版前端匯出成靜態網站（Cloudflare Pages），`serve.py --gateway-only --allow-origin <頁面來源>` 只提供 WebSocket 閘道（Render）。`preview_static.py` 在本機依 Pages 的方式預覽，`check_static_api.py` 比對靜態目錄與 `serve.py` 的 `/api` 回答。[部署說明](../../deploy/cloudflare-render/README.md)
+
 ## 驗收
 
 `check_boot.py` 檢查 SWF、設定與標題音樂。瀏覽器模式下，`check_relay.py` 檢查六個 Ruby 服務的 KeepAlive。另安裝 Playwright 與 Chromium 後，`check_browser.py` 確認實際使用 WGPU WebGL、標題動畫有進展、原版 BGM 有回應且 Web Audio 收到非零波形。它也驗證沒有 WebGL 2 時的提示和重試，並檢查桌面與窄視窗中的播放器外框是否維持原版比例。

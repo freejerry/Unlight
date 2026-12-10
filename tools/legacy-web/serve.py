@@ -963,6 +963,29 @@ def match_channel_player(server_offset, match_channel=True, raid=False):
     return source.replace(socket_proxy, socket_proxy.removesuffix(",") + additional_proxies, 1).encode("utf-8")
 
 
+def page_origin(value):
+    try:
+        url = URL(value)
+        if url.scheme in ("https", "http") and url.host and url.user is None and url.path in ("", "/") \
+                and not url.query_string and not url.fragment:
+            return str(url.origin())
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use the page's origin, such as https://unlight.pages.dev")
+
+
+def gateway_relay_ports(server_offset, match_channel=False, raid=False):
+    """The ports the relay forwards: the six services, and the Match channel and Raid services when enabled."""
+    ports = set(PORTS)
+    if match_channel:
+        ports.update(MATCH_CHANNEL_SOURCE_HOSTS)
+    if raid:
+        ports.update(RAID_PORTS)
+    if any(not 0 < port + server_offset <= 65535 for port in ports):
+        raise ValueError("ports must be between 1 and 65535")
+    return ports
+
+
 def https_origin(value):
     try:
         url = URL(value)
@@ -983,74 +1006,8 @@ def validate_news(path):
     return path.resolve()
 
 
-def create_app(
-    client, assets, ruffle, listen_port, server_offset,
-    preview_origin=None, direct_sockets=False, *, native=False, news=None,
-    tcn_device_font=None, source_login_wasm=None, match_channel=False, raid=False, config_file=None,
-):
-    if config_file is not None:
-        client_config(server_offset, direct_sockets, config_file)
-    relay_ports = set(PORTS)
-    if raid:
-        if direct_sockets or preview_origin:
-            raise ValueError("--raid requires a loopback WebSocket gateway")
-        relay_ports.update(RAID_PORTS)
-    if match_channel:
-        if direct_sockets or preview_origin:
-            raise ValueError("--match-channel requires a loopback WebSocket gateway")
-        relay_ports.update(MATCH_CHANNEL_SOURCE_HOSTS)
-        if any(not 0 < port + server_offset <= 65535 for port in relay_ports):
-            raise ValueError("ports must be between 1 and 65535")
-    if native and (preview_origin or direct_sockets):
-        raise ValueError("native mode uses loopback WebSocket clients")
-    if native and tcn_device_font is not None:
-        raise ValueError("--tcn-device-font is only available in Ruffle mode")
-    if source_login_wasm is not None:
-        if not native:
-            raise ValueError("--source-login-wasm requires --native")
-        source_login_wasm = validate_source_login_wasm(source_login_wasm)
-        if news is None:
-            # The same file the Flash client reads, so both lobbies open on the same update information.
-            news = PUBLIC_CONFIG / "news.xml.orig"
-    if news is not None:
-        news = validate_news(news)
-    origins = {f"http://{HOST}:{listen_port}"}
-    socket_sources = [f"ws://{HOST}:{listen_port}"]
-    if preview_origin:
-        origins.add(preview_origin)
-        socket_sources.append("wss://" + URL(preview_origin).host_port_subcomponent)
-    csp = "; ".join((
-        "default-src 'self'",
-        "script-src 'self'" if native else "script-src 'self' 'wasm-unsafe-eval'",
-        "style-src 'self'" if native else "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "media-src 'self' blob:",
-        "worker-src 'self' blob:",
-        "connect-src 'self' " + " ".join(socket_sources),
-        "object-src 'none'",
-        "base-uri 'none'",
-        "frame-ancestors 'none'",
-    ))
-
-    async def add_headers(request, response):
-        policy = csp
-        if source_login_wasm is not None and request.path == "/source-login/":
-            policy = csp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
-        response.headers["Content-Security-Policy"] = policy
-        response.headers["X-Content-Type-Options"] = "nosniff"
-
-    async def static_asset(request):
-        filename = (assets / request.match_info["filename"]).resolve()
-        if not filename.is_relative_to(assets):
-            raise web.HTTPNotFound()
-        if filename.suffix.lower() == ".swf" and not filename.stem.endswith("_ch"):
-            chinese = filename.with_stem(f"{filename.stem}_ch").resolve()
-            if chinese.is_relative_to(assets) and chinese.is_file():
-                filename = chinese
-        if not filename.is_file():
-            raise web.HTTPNotFound()
-        return web.FileResponse(filename)
-
+def relay_handler(relay_ports, origins, server_offset, backend_host=HOST):
+    """The WebSocket to TCP relay of /socket/{port}: one browser socket per backend connection."""
     async def relay(request):
         port = int(request.match_info["port"])
         if port not in relay_ports:
@@ -1063,7 +1020,7 @@ def create_app(
             raise web.HTTPBadRequest()
         try:
             reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(HOST, port + server_offset), timeout=3
+                asyncio.open_connection(backend_host, port + server_offset), timeout=3
             )
         except (OSError, TimeoutError) as error:
             raise web.HTTPServiceUnavailable() from error
@@ -1102,6 +1059,90 @@ def create_app(
             with suppress(OSError):
                 await writer.wait_closed()
         return socket
+    return relay
+
+
+def create_gateway_app(relay_ports, origins, server_offset, backend_host=HOST):
+    """Only the relay, for a deployment whose pages are on a static host (see build_static.py)."""
+    async def health(_request):
+        return web.Response(text="ok", headers={"Cache-Control": "no-store"})
+
+    app = web.Application()
+    app.router.add_get(r"/socket/{port:\d+}", relay_handler(relay_ports, origins, server_offset, backend_host))
+    app.router.add_get("/healthz", health)
+    return app
+
+
+def create_app(
+    client, assets, ruffle, listen_port, server_offset,
+    preview_origin=None, direct_sockets=False, *, native=False, news=None,
+    tcn_device_font=None, source_login_wasm=None, match_channel=False, raid=False, config_file=None,
+    allowed_origins=(),
+):
+    if config_file is not None:
+        client_config(server_offset, direct_sockets, config_file)
+    relay_ports = set(PORTS)
+    if raid:
+        if direct_sockets or preview_origin:
+            raise ValueError("--raid requires a loopback WebSocket gateway")
+        relay_ports.update(RAID_PORTS)
+    if match_channel:
+        if direct_sockets or preview_origin:
+            raise ValueError("--match-channel requires a loopback WebSocket gateway")
+        relay_ports.update(MATCH_CHANNEL_SOURCE_HOSTS)
+        if any(not 0 < port + server_offset <= 65535 for port in relay_ports):
+            raise ValueError("ports must be between 1 and 65535")
+    if native and (preview_origin or direct_sockets):
+        raise ValueError("native mode uses loopback WebSocket clients")
+    if native and tcn_device_font is not None:
+        raise ValueError("--tcn-device-font is only available in Ruffle mode")
+    if source_login_wasm is not None:
+        if not native:
+            raise ValueError("--source-login-wasm requires --native")
+        source_login_wasm = validate_source_login_wasm(source_login_wasm)
+        if news is None:
+            # The same file the Flash client reads, so both lobbies open on the same update information.
+            news = PUBLIC_CONFIG / "news.xml.orig"
+    if news is not None:
+        news = validate_news(news)
+    origins = {f"http://{HOST}:{listen_port}", *allowed_origins}
+    socket_sources = [f"ws://{HOST}:{listen_port}"]
+    if preview_origin:
+        origins.add(preview_origin)
+        socket_sources.append("wss://" + URL(preview_origin).host_port_subcomponent)
+    csp = "; ".join((
+        "default-src 'self'",
+        "script-src 'self'" if native else "script-src 'self' 'wasm-unsafe-eval'",
+        "style-src 'self'" if native else "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "media-src 'self' blob:",
+        "worker-src 'self' blob:",
+        "connect-src 'self' " + " ".join(socket_sources),
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+    ))
+
+    async def add_headers(request, response):
+        policy = csp
+        if source_login_wasm is not None and request.path == "/source-login/":
+            policy = csp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
+        response.headers["Content-Security-Policy"] = policy
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+    async def static_asset(request):
+        filename = (assets / request.match_info["filename"]).resolve()
+        if not filename.is_relative_to(assets):
+            raise web.HTTPNotFound()
+        if filename.suffix.lower() == ".swf" and not filename.stem.endswith("_ch"):
+            chinese = filename.with_stem(f"{filename.stem}_ch").resolve()
+            if chinese.is_relative_to(assets) and chinese.is_file():
+                filename = chinese
+        if not filename.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(filename)
+
+    relay = relay_handler(relay_ports, origins, server_offset)
 
     def serve_file(path, headers=None):
         async def handle_file(_request):
@@ -1142,7 +1183,7 @@ def create_app(
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
             "friend-data.js", "friend-search-order.js", "lobby-ranking.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-watch-data.js", "raid-data.js", "duel-message.js", "operation-clock.js", "match-duel-reward.js",
-            "replay.js", "replay-model.js", "replay.css", "news.js",
+            "replay.js", "replay-model.js", "replay.css", "news.js", "deploy.js", "static-api.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
 
@@ -1709,7 +1750,30 @@ def main():
     modes.add_argument("--native", action="store_true", help="Serve loopback native diagnostics")
     parser.add_argument("--match-channel", action="store_true", help="Proxy the isolated Match channel over loopback WebSockets")
     parser.add_argument("--raid", action="store_true", help="Proxy the four Raid services over loopback WebSockets")
+    parser.add_argument("--allow-origin", type=page_origin, action="append", default=[],
+                        help="Also accept WebSockets from this page origin (repeatable)")
+    parser.add_argument("--gateway-only", action="store_true",
+                        help="Serve only the WebSocket relay, for pages built by build_static.py")
+    parser.add_argument("--host", help="Listen address (default 127.0.0.1)")
+    parser.add_argument("--backend-host", default=HOST, help="Host of the backend's TCP services (gateway only)")
     args = parser.parse_args()
+    if args.gateway_only:
+        if (args.client or args.ruffle or args.native or args.direct_sockets or args.preview_origin
+                or args.source_login_wasm or args.news or args.tcn_device_font or args.client_config or args.assets):
+            parser.error("--gateway-only serves the relay alone")
+        if not args.allow_origin:
+            parser.error("--gateway-only needs --allow-origin for the page that connects")
+        if not 0 < args.port <= 65535:
+            parser.error("ports must be between 1 and 65535")
+        try:
+            ports = gateway_relay_ports(args.server_offset, args.match_channel, args.raid)
+        except ValueError as error:
+            parser.error(str(error))
+        app = create_gateway_app(ports, set(args.allow_origin), args.server_offset, args.backend_host)
+        web.run_app(app, host=args.host or HOST, port=args.port)
+        return
+    if args.backend_host != HOST:
+        parser.error("--backend-host is for --gateway-only")
     if args.preview_origin and args.direct_sockets:
         parser.error("--direct-sockets is for a loopback Ruffle Desktop session")
     if args.match_channel and (args.preview_origin or args.direct_sockets):
@@ -1726,7 +1790,7 @@ def main():
                 None, args.assets, None, args.port, args.server_offset,
                 native=True, news=args.news, tcn_device_font=args.tcn_device_font,
                 source_login_wasm=args.source_login_wasm, match_channel=args.match_channel, raid=args.raid,
-                config_file=args.client_config,
+                config_file=args.client_config, allowed_origins=args.allow_origin,
             )
         except ValueError as error:
             parser.error(str(error))
@@ -1747,11 +1811,11 @@ def main():
                 args.client.resolve(), args.assets.resolve(), args.ruffle.resolve(),
                 args.port, args.server_offset, args.preview_origin, args.direct_sockets,
                 news=args.news, tcn_device_font=args.tcn_device_font, match_channel=args.match_channel, raid=args.raid,
-                config_file=args.client_config,
+                config_file=args.client_config, allowed_origins=args.allow_origin,
             )
         except ValueError as error:
             parser.error(str(error))
-    web.run_app(app, host="0.0.0.0" if args.preview_origin else HOST, port=args.port)
+    web.run_app(app, host=args.host or ("0.0.0.0" if args.preview_origin else HOST), port=args.port)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import { socketUrl } from './deploy.js';
 import { createAuthExchange, createRegistrationVerifier } from './srp.js';
 import { applySessionKey, createFrameParser, encodeCommand, readReply, signedByte } from './wire.js';
 import { DATA_RANK_INFO_REQUEST, DATA_RANK_LIST_REQUEST, DATA_RANK_REPLY, DATA_RANK_LIST_REPLIES, RANKING_LIST, RANK_TYPE_TV,
@@ -612,8 +613,7 @@ class SessionSocket {
   constructor(port, onStartupFailure, onPushedReply) {
     this.#onStartupFailure = onStartupFailure;
     this.#onPushedReply = onPushedReply;
-    const address = new URL(`/socket/${port}`, location.href);
-    address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
+    const address = socketUrl(port);
     try {
       this.#socket = new WebSocket(address);
     } catch {
