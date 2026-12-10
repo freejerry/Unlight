@@ -1,0 +1,14 @@
+#!/bin/bash
+# Acceptance on MySQL/PostgreSQL: a Ruby fixture works on the stage's SQLite file, so the file
+# first gets the server database's rows and the rows it changed go back afterwards.
+REAL=/usr/local/bin/ruby
+. /tmp/accept/acc-db.sh
+[ "$ACC_DB" = sqlite ] && exec $REAL "$@"
+N=$(printf '%s\n' "$UNLIGHT_LEGACY_STAGE" "$PWD" "$@" | sed -n 's#.*/tmp/accept/\([^/ ]*\)\(/.*\)\?$#\1#p' | grep -v '^\(rbshim\|pyshim\|proof\|regD\)$' | head -1)
+F=/tmp/accept/$N/app/server/data/game_dev2.db
+if [ -z "$N" ] || [ ! -f "$F" ] || ! pgrep -f "unlight-accept --service .*/tmp/accept/$N/" > /dev/null; then exec $REAL "$@"; fi
+U=$(acc_db_url $N)
+$ACC_ADMIN --db "$U" pull-sqlite --into "$F" >> /tmp/accept/$N-mirror.log 2>&1
+$REAL "$@"; rc=$?
+$ACC_ADMIN --db "$U" push-sqlite --from "$F" >> /tmp/accept/$N-mirror.log 2>&1
+exit $rc

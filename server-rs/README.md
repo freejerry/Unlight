@@ -41,6 +41,34 @@ cargo run --release -- --service global-chat --db /path/to/game_dev2.db       # 
 cargo run --release --bin unlight-flashpolicy -- --file ../app/server/script/flashpolicy.xml   # 預設埠 11999
 ```
 
+## 資料庫
+
+`--db`（或環境變數 `UNLIGHT_DB`，密碼才不會出現在 `ps`）可選四種資料庫，遊戲邏輯在四種上完全一樣：
+
+| 寫法 | 說明 |
+| --- | --- |
+| `/path/game_dev2.db` 或 `sqlite://...` | 原版 SQLite，預設。 |
+| `mysql://user:pass@host:3306/db` | MySQL 8（原版正式環境用 MySQL）。 |
+| `postgres://user:pass@host:5432/db` | PostgreSQL 14 以上。 |
+| `supabase://postgres.<ref>:pass@aws-0-<region>.pooler.supabase.com:6543/postgres` | Supabase：強制 TLS，不用具名 prepared statement，可接 transaction pooler（6543）或直連（5432）。 |
+
+- 抽象層在 `src/db/sql.rs`（連線、型別、執行）、`src/db/dialect.rs`（把原版的 SQLite 寫法翻成 MySQL／PostgreSQL）與 `src/db/copy.rs`。遊戲程式只寫一種 SQL，型別一律照 SQLite 的儲存類別回傳。
+- PostgreSQL 的參數一律內嵌成字面值，文字用無型別字面值，所以 `'5'` 寫進整數欄位或和整數比較，都和 SQLite 的欄位親和性一樣；這也讓 Supabase transaction pooler 可用。
+- MySQL 連線使用 `utf8mb4_0900_bin`（區分大小寫與位元組順序，和 SQLite 的比較一致）。
+- 建立資料庫與搬資料：
+
+  ```bash
+  # 把原版 SQLite 整份搬到另一種資料庫（表、索引、資料、自動編號都搬）
+  UNLIGHT_DB='postgres://...' cargo run --release --bin unlight-admin -- copy-db --from /path/game_dev2.db
+  # 檢查兩邊內容相同（輸出每一列的正規化文字，可直接 md5 比對）
+  cargo run --release --bin unlight-admin -- --db /path/game_dev2.db dump-db | md5sum
+  UNLIGHT_DB='postgres://...' cargo run --release --bin unlight-admin -- dump-db | md5sum
+  ```
+
+  已建好空結構的資料庫（例如 Supabase 專案）也可以用 `copy-db`：表已存在且是空的就只搬資料。
+- 測試：`UNLIGHT_TEST_DB=postgres://user:pass@host`（或 `mysql://`、`supabase://`）讓 `cargo test` 在該伺服器上為每個測試建新資料庫。
+- 驗收與四種資料庫的種子比對方法見 `tools/compare/regression/README.md` 的「多資料庫」。
+
 ## 驗證
 
 ```bash
