@@ -38,6 +38,24 @@
 
 提交前核對暫存差異。客戶端移植用 `git diff --exit-code 015d92e -- app/server` 核對 Ruby 原版程式。交付時列出提交雜湊及所在分支。推送完成後以 `git ls-remote` 核對遠端指向，再附 GitHub 提交連結。提供試玩或介面操作指引時，以已核實的網址、可達入口及目前介面文字為準。 [歷史提交與回歸檢驗](sop-audit.md)
 
+### 4. 收尾摘要（2026-12-10）
+
+使用者與協調者同意前端收工，下列為交付時的狀態。工作分支 `codex/unlight-source-login`，`app/server` 與原版 `015d92e` 無差異。
+
+**完成範圍。** 進度矩陣（[flash-parity.md](../flash-parity.md)「完成狀態」）七列都已實跑：標題、註冊、建角、教學與大廳；共用渲染、字型與音訊；大廳功能、選項、社交、商店、暗房、牌組、合成與成長；任務、探索、PvE 與報酬；圖書館及故事；多人對戰（1vs1、3vs3、快速配對、觀戰）與襲擊；環境與測例。各項以隔離原版 Ruby 實跑，並在 Flash（Ruffle）同場對照。對戰動畫的先後順序以 Flash 命令佇列紀錄逐段對照。新版也在 Rust 後端跑完整套驗收（A 30、B 32、C 67、D 16 項）。
+
+**動畫的對齊標準（使用者 2026-12-09 決定）。** 只要求位移、總時長、緩動、先後順序及看得到的狀態與 Flash 一致，不追逐格時序。先前依 libspark Thread 步數補上的畫格空檔都已移除（bdf41b7d、1ca45a8d），保留排隊順序與時長參數。詳見 [command-frames.md](command-frames.md)。
+
+**刻意不同於 Flash 的地方（使用者要求）。** 九宮格面板、大廳狀態列字級、好友邀請窗 260×180、大廳公告的正常排版。
+
+**無法完成的項目與原因。**
+
+| 項目 | 原因 |
+| --- | --- |
+| 82 個卡面 SWF（124 張卡，多為一般流程拿不到的轉生 Lv2–5 與角色專用武器）、185 支技能特寫（183 支 EX）、劇情 5 與 8 號、4 個語音檔 | 原版素材鏡像與已查的公開來源都沒有這些檔案，無從移植。見 [missing-card-art.md](missing-card-art.md)、[renderer.md](renderer.md)、[multiplayer.md](multiplayer.md)。 |
+| 實體高 DPI 螢幕、多種瀏覽器、實體觸控與 GPU、實際喇叭的混音 | 雲端環境只有 Chromium 軟體渲染、模擬觸控與無音訊裝置，需要實體設備驗收。 |
+| 以真正 Adobe Flash Player 逐格比對毫秒級時序 | 雲端只有 Ruffle，每秒 2 至 3 格；且依上述決定不再要求逐格。 |
+
 ## PR #1 驗收腳本複查
 
 PR #1 的四項涵蓋卡面插圖路徑、武器合成後的 Binder 順位、大廳素材與入口、五材料色階。修正在 `c77b34c`，館舍腳本的入口滑鼠移出在 `cb91293`。以 `958a4c5` 的六支已提交腳本，搭配原版 Ruby `015d92e` 和 Chromium 156.0.8078.79 實跑，六支均成功。PR 已關閉、未合併，其 head 僅新增舊追蹤文件。 [逐項驗收及重跑方式](/workspace/shared/unlight-web-port/flash-parity/pr1-qa/recheck-958a4c5/README.md) · [PR #1](https://github.com/freejerry/Unlight/pull/1)
