@@ -1,0 +1,941 @@
+@font-face {
+  font-family: "Unlight Device";
+  src: url("/source-login/fonts/device.woff") format("woff");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bradley Gratis";
+  src: url("/source-login/fonts/bradley-gratis.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  color: #eef3fb;
+  background: #080808;
+  --viewport-height: 100vh;
+  --stage-top: max(0px, calc((var(--viewport-height) - 680px) / 2));
+  /* Flex text without a fontFamily is device text, cwTeX Ming in the Traditional Chinese build: device.woff is
+     cwming.ttf cut to the client's and the master data's characters (tools/legacy-web/extract_device_font.py). */
+  --interface-font: "Unlight Device", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-family: var(--interface-font);
+}
+
+@supports (height: 100dvh) {
+  :root { --viewport-height: 100dvh; }
+}
+
+*, *::before { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* Flash draws the SWF's 1x bitmaps without smoothing, so on a HiDPI screen each source pixel stays a sharp block.
+   The browser's default bilinear upscale made the same art look soft next to the original. */
+body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); image-rendering: pixelated; }
+
+#stage {
+  --source-stage-gutter: linear-gradient(
+    #0f0f0f 0 3px,
+    #0e0e0e 3px 48px,
+    #0d0d0d 48px 93px,
+    #0c0c0c 93px 138px,
+    #0b0b0b 138px 183px,
+    #0a0a0a 183px 228px,
+    #090909 228px 274px,
+    #080808 274px 319px,
+    #070707 319px 364px,
+    #060606 364px 409px,
+    #050505 409px 454px,
+    #040404 454px 499px,
+    #030303 499px 545px,
+    #020202 545px 590px,
+    #010101 590px 635px,
+    #000000 635px
+  );
+  position: relative;
+  isolation: isolate;
+  inline-size: 780px;
+  block-size: 680px;
+  margin-inline: auto;
+  overflow: hidden;
+  background: #15202c;
+}
+
+/* F12 full screen (MainView fullScreenSourceRect 0,0,760,680): the page is zoomed so the 760x680 art fills the
+   screen's shorter side, centred on black, and the 20 px gutter at the stage's right is cut off. */
+:root[data-fullscreen] { zoom: var(--fullscreen-zoom); overflow: hidden; background: #000; }
+:root[data-fullscreen] body { min-inline-size: 0; padding: 0; }
+:root[data-fullscreen] #stage { margin: var(--fullscreen-top) 0 0 var(--fullscreen-left); clip-path: inset(0 20px 0 0); }
+
+#stage-background {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 780px;
+  block-size: 680px;
+  pointer-events: none;
+}
+
+#stage-background-status {
+  position: absolute;
+  inset: 12px auto auto 15px;
+  margin: 0;
+  font-size: .8125rem;
+}
+
+#post-login { position: absolute; inset: 0; }
+#stage:is([data-option-transition], [data-item-transition], [data-lobby-transition], [data-quest-transition],
+    [data-screen="quest-pending"], [data-screen="quest-exiting"]) {
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+#quest-pending-view { position: absolute; inset: 0; }
+#quest-pending-back {
+  position: absolute;
+  top: 0;
+  left: 712px;
+  width: 48px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: #18232f;
+  cursor: pointer;
+}
+#quest-pending-back img { position: absolute; inset: 0; }
+#quest-pending-back .quest-pending-back-over { visibility: hidden; }
+#quest-pending-back:is(:hover, :focus-visible, :active) .quest-pending-back-over { visibility: visible; }
+#quest-pending-back:disabled { cursor: default; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #stage[data-login-transition="revealing"] > #post-login {
+    animation: login-destination-in 470.588ms ease-out both;
+    /* Sample the original 0.8 / Unlight.SPEED sine-out curve. */
+    animation-timing-function: linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1);
+  }
+}
+
+@keyframes login-destination-in { from { opacity: 0; } }
+
+#stage:not([data-screen="title"]) > :is(#stage-background-status, #login, #news, #title-copyright),
+#stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
+#stage[data-login-transition="rose"] > :is(#stage-background-status, #login, #news, #title-copyright) {
+  display: none;
+}
+
+#stage[data-screen="title"][data-login-transition="rose"] + .attribution { visibility: hidden; }
+
+#title-music-start {
+  display: none;
+  position: absolute;
+  inset: auto 25px 14px auto;
+  padding: 5px 10px;
+  border: 1px solid #b5bfce;
+  border-radius: 3px;
+  background: #181c25;
+  color: #f7f8fa;
+  font: 12px var(--interface-font);
+  cursor: pointer;
+}
+
+#stage[data-screen="title"][data-music-state="blocked"]:not([data-login-transition]) > #title-music-start { display: block; }
+#title-music-start:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
+
+.stage-panel {
+  position: absolute;
+  isolation: isolate;
+}
+
+#login {
+  inset-block-start: 20px;
+  inset-inline-start: 500px;
+  inline-size: 220px;
+  min-block-size: 215px;
+}
+
+#login[data-mode="register"] { min-block-size: 300px; }
+
+.LoginPanel { font-family: "Bradley Gratis", Georgia, serif; }
+
+.stage-panel::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  image-rendering: pixelated;
+}
+
+.stage-panel:has(> .stage-panel-skin)::before { content: none; }
+
+.stage-panel-skin {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.stage-panel-title {
+  min-block-size: 38px;
+  margin: 0;
+  padding: 7px 12px 8px;
+  color: #171e2a;
+  font: 700 10px/1.3 Verdana, Arial, sans-serif;
+}
+
+#login-title { font-size: 9px; letter-spacing: 2px; }
+
+.login-body { padding: 17px 14px 6px; }
+
+/* The maintenance VBox adds a second child to the original, fixed-height Flex panel. */
+#login[data-server-state="0"] #login-title { min-block-size: 31px; }
+
+#login[data-server-state="0"] .login-body {
+  max-block-size: 184px;
+  margin-inline-end: 16px;
+  padding-block-start: 24px;
+  padding-inline-end: 8px;
+  overflow: hidden;
+  background: linear-gradient(#fff, #fff) 10px 24px / calc(100% - 15px) calc(100% - 29px) no-repeat local;
+}
+
+#login[data-mode="register"][data-server-state="0"] .login-body { max-block-size: 269px; }
+
+#login-maintenance-scrollbar {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 16px;
+  user-select: none;
+  background:
+    linear-gradient(#b5b5b5, #5c5c5c) left / 1px 100% no-repeat,
+    linear-gradient(#b5b5b5, #5c5c5c) right / 1px 100% no-repeat,
+    linear-gradient(90deg, #999, #e7e7e7);
+}
+
+#login-maintenance-scrollbar > span {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-color: #b5b5b5 #999 #8a8a8a;
+  background: linear-gradient(#fff 12%, #ebebeb 85%);
+}
+
+#login-maintenance-scrollbar > span:hover { background: linear-gradient(#fff, #dadada); }
+#login-maintenance-scrollbar > span:active { background: linear-gradient(#d1d1d1, #eee); }
+
+#login-maintenance-scrollbar .flex-scrollbar-thumb {
+  inset-inline-start: 1px;
+  width: 14px;
+  border-color: #b7b7b7 #aaa #777;
+  box-shadow: inset -1px 0 1px #aaa, 1px 1px 2px #8a8a8a;
+  background: linear-gradient(#fff, #ebebeb 92%);
+}
+
+#login-maintenance-scrollbar .flex-scrollbar-thumb::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 6px;
+  height: 9px;
+  background: repeating-linear-gradient(#aaa 0 1px, #fff 1px 2px, transparent 2px 3px);
+  transform: translate(-50%, -50%);
+  content: "";
+}
+
+#login-maintenance-scrollbar :is(.flex-scrollbar-up, .flex-scrollbar-down)::after {
+  position: absolute;
+  inset: 5px auto auto 4px;
+  border: solid transparent;
+  border-width: 0 3px 4px;
+  border-bottom-color: #111;
+  content: "";
+}
+
+#login-maintenance-scrollbar .flex-scrollbar-down::after { transform: rotate(180deg); }
+
+/* LoginPanel's VBox (paddingTop 10) of HBoxes: a 50 px LoginLabel, an 8 px gap and a 130 px TextInput (percentWidth
+   65 of the 200 px content), then the 80×22 Button and the 170 px "RegistCB" LinkButton. The rows are placed where
+   the original Flex layout puts them (measured in the original client, panel-relative: inputs at x 68, y 55 / 87 for
+   Login and y 55 / 92 / 123 / 158 for Register; the button at (74, 119) / (74, 193)). The fieldset starts at
+   panel (14, 55). Its height keeps the maintenance form's original scroll range (25 px from Login, 4 px from
+   Register). */
+#login-fields {
+  position: relative;
+  display: block;
+  block-size: 132px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#login[data-mode="register"] #login-fields { block-size: 196px; }
+
+#login-fields > :is(.LoginLabel, #login-submit, #account-mode) { position: absolute; margin: 0; }
+
+.LoginLabel {
+  display: grid;
+  grid-template-columns: 50px 130px;
+  column-gap: 8px;
+  align-items: start;
+  inset-inline-start: -4px;
+  color: #fff;
+  font-size: 16px;
+  letter-spacing: 1px;
+  line-height: 1;
+  text-align: center;
+}
+
+.LoginLabel[hidden] { display: none; }
+.LoginLabel > span { padding-block-start: 5px; }
+.LoginLabel[for="username"] { inset-block-start: 0; }
+.LoginLabel[for="password"] { inset-block-start: 32px; }
+#login[data-mode="register"] .LoginLabel[for="email"] { inset-block-start: 37px; }
+#login[data-mode="register"] .LoginLabel[for="password"] { inset-block-start: 68px; }
+#login[data-mode="register"] .LoginLabel[for="confirm-password"] { inset-block-start: 103px; }
+
+/* _emailLabel has no LoginLabel styleName of its own: it inherits the HBox's font but not its paddingTop 4. */
+.LoginLabel[for="email"] > span { padding-block-start: 3px; }
+/* 確認 asks for minchoB 15, which the TCN build lacks for these glyphs, so Flash draws the device font. */
+.LoginLabel[for="confirm-password"] { font-family: "Unlight Device", var(--interface-font); font-size: 15px; }
+.LoginLabel[for="confirm-password"] > span { padding-block-start: 6px; }
+
+/* Halo TextInput: 22 px high, a 1 px grey inset border, white, 12 px Arial (LoginText). */
+#login input {
+  box-sizing: border-box;
+  inline-size: 130px;
+  block-size: 22px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 1px 2px;
+  border: 1px solid;
+  border-color: #6e7273 #aab3b3 #c5ccd0;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  font: 12px Arial, sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+#login-submit, #login-alert-ok {
+  padding: 2px 6px;
+  border: 1px solid #656565;
+  border-radius: 3px;
+  background: linear-gradient(#d9dbe0, #818894 52%, #666e7b);
+  color: #000;
+  font: 700 12px/1.3 Palatino, "Palatino Linotype", Georgia, serif;
+  letter-spacing: 1px;
+  cursor: default;
+}
+
+#login-submit {
+  inset-block-start: 64px;
+  inset-inline-start: 60px;
+  box-sizing: border-box;
+  inline-size: 80px;
+  block-size: 22px;
+  padding-block: 0;
+  line-height: 20px;
+}
+
+#login[data-mode="register"] #login-submit { inset-block-start: 138px; }
+
+#login-alert-ok {
+  inline-size: 65px;
+  min-block-size: 22px;
+  color: #0b333c;
+}
+
+/* The LinkButton's font (bradley, bold) is not embedded in bold, so Flash draws it in the device serif; the
+   LoginPanel's letterSpacing 2 does not reach it (RegistCB sets none), the measured advance is 1 px. */
+#account-mode {
+  inset-block-start: 103px;
+  inset-inline-start: 15px;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  inline-size: 170px;
+  block-size: 18px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  font: 12px/1 "Unlight Device", serif;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+#login[data-mode="register"] #account-mode { inset-block-start: 183px; }
+
+#login-submit:hover:not(:disabled), #login-alert-ok:hover { background: #fff; }
+/* LinkButton rollover, measured in the original: a 170×18 rgb(209,178,178) box. */
+#account-mode:hover:not(:disabled) { background: rgb(209 178 178); }
+/* LoginPanel.panelEditable(false) only stops typing: the panel looks the same while a request is out. */
+#login-fields:disabled button { cursor: default; }
+
+#login-status, #login noscript p {
+  margin: 6px 0 0;
+  color: #e5edf9;
+  font-family: var(--interface-font);
+  font-size: .8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+#login-server-notice {
+  margin: 22px 0 0;
+  padding-block-start: 4px;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+#login-status:empty { margin: 0; }
+#login-status[data-state="success"] { color: #a8efe0; }
+#login-status[data-state="error"] { color: #ffd1ca; }
+
+#login :focus-visible, #login-alert-ok:focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
+  outline: 2px solid #ffdf9c;
+  outline-offset: 2px;
+}
+
+#news {
+  inset-inline-start: 15px;
+  inset-block-start: 480px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  inline-size: 220px;
+  block-size: 200px;
+}
+
+#news-title { letter-spacing: 4px; }
+
+/* TitleView._copyRight: a 490×30 Label at (260,645) in FeatInfoLabel (#C0C0C0 minchoB 15, centred), fading with the
+   background. The text is "ver" + Main.VERSION + "_d" of the build (Version.as "Community 1." + "." + "Test"), which
+   the Label truncates to fit (stage.js). */
+#title-copyright {
+  position: absolute;
+  inset-block-start: 645px;
+  inset-inline-start: 260px;
+  inline-size: 490px;
+  block-size: 30px;
+  margin: 0;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 15px/1 "Unlight Dialogue Mincho", var(--interface-font);
+  color: #c0c0c0;
+  text-align: center;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.news-body {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  padding: 3px 14px 10px;
+  color: #f5f6fa;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+#news-status { margin: 0; }
+#news[data-state="error"] #news-status { color: #ffd1ca; }
+
+#news-content {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
+#news-content :is(p, ol, ul) { margin-block: 0 .45rem; }
+#news-content :is(ol, ul) { padding-inline-start: 1.2em; }
+#news-content li + li { margin-block-start: .48rem; }
+
+/* The Flex ConfirmPanel positions children directly on its 150px frame. */
+#lobby-friend-confirm {
+  inset: auto;
+  inset-block-start: calc(var(--stage-top) + 280px);
+  inset-inline-start: max(380px, calc(50% - 10px));
+  inline-size: max-content;
+  min-inline-size: 140px;
+  max-inline-size: none;
+  block-size: 150px;
+  margin: 0;
+  padding: 0;
+  transform: translateX(-50%);
+  border: 0;
+  background: transparent;
+  color: #000;
+}
+
+/* Flash scales the bitmap as a single plate here; the user asked for the proper nine-slice (2026-12-02). */
+
+#lobby-friend-confirm > .stage-panel-skin { display: none; }
+
+#lobby-friend-confirm::backdrop {
+  clip-path: inset(var(--stage-top) calc(max(0px, (100vw - 780px) / 2) + 20px)
+    max(0px, calc(100vh - 680px - var(--stage-top))) max(0px, calc((100vw - 780px) / 2)));
+  background: rgb(51 51 51 / 50%);
+}
+
+/* ConfirmPanel uses non-selectable Flex Labels for the title and message. */
+#lobby-friend-confirm :is(h2, p) {
+  cursor: default;
+  user-select: none;
+}
+
+#lobby-friend-confirm-title {
+  position: absolute;
+  inset: 6px auto auto 10px;
+  margin: 0;
+  font: 12px/16px Verdana, 'Unlight Friend Ming', serif;
+}
+
+#lobby-friend-confirm-message {
+  position: relative;
+  inset-block-start: 70px;
+  margin: 0;
+  padding-inline: 30px;
+  transform: translateY(-50%);
+  color: #fff;
+  font: 12px/16px 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: pre;
+}
+
+#lobby-friend-confirm form {
+  position: absolute;
+  inset: 100px 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+#lobby-friend-confirm button {
+  width: 60px;
+  height: 23px;
+  padding: 2px;
+  border: 1px solid;
+  border-color: #666 #555 #333;
+  border-radius: 3px;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
+  color: #000;
+  font: 12px/1 Palatino, Georgia, serif;
+  letter-spacing: 1px;
+  cursor: default;
+}
+
+#lobby-friend-confirm button:hover {
+  border-color: #600 #500 #4c0000;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
+  color: #fff;
+}
+
+#lobby-friend-confirm button:active {
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
+  color: #600;
+}
+
+#lobby-friend-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
+
+#login-alert {
+  inset: auto;
+  inset-block-start: calc(var(--stage-top) + 340px);
+  inset-inline-start: max(390px, 50%);
+  inline-size: 174px;
+  min-block-size: 100px;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+#login-alert::backdrop { background: transparent; }
+#login-alert-title { font-size: 12px; }
+
+.login-alert-body {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 5px 12px 8px;
+  font-size: .8125rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+#login-alert-message { margin: 0; overflow-wrap: anywhere; }
+/* Flex Alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for the
+   focus rectangle). Measured on「登錄完畢」, the login「Error」, the 150px registration「Error」, the quest「AP不足」warning
+   and the 198px wide opponent-quit alert: the panel is as wide as the message plus 11px a side (174px at least), the message block is
+   centred between y 38 and the button with its lines left-aligned, and the 64×22 button ends 10px above the foot. */
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) {
+  --alert-height: 100px;
+  inline-size: max-content;
+  min-inline-size: 174px;
+  max-inline-size: 376px;
+  min-block-size: var(--alert-height);
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-title { padding-block-start: 3px; }
+#login-alert[data-kind="registration-success"] #login-alert-title {
+  padding-block-start: 2px;
+  color: #000;
+  font-family: var(--interface-font);
+  font-weight: 400;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) .login-alert-body {
+  box-sizing: border-box;
+  min-block-size: calc(var(--alert-height) - 48px);
+  grid-template-rows: 1fr 22px;
+  align-items: center;
+  gap: 0;
+  margin-block-end: 10px;
+  padding: 0 11px;
+  color: #999;
+  font-size: 11px;
+  line-height: 13.33px;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-message {
+  inline-size: max-content;
+  max-inline-size: 354px;
+  text-align: left;
+  white-space: pre-line;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-ok {
+  inline-size: 64px;
+  padding: 1px 5px;
+  border-width: 2px;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-ok:focus {
+  border-color: #650000 #640000 #4d0000;
+  outline: none;
+}
+/* Alerter.showWithSize(…, 150) for a rejected registration and (…, 110) for the idle warnings. */
+#login-alert[data-kind="registration-error"] { --alert-height: 150px; }
+#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind="double-login"]) { --alert-height: 110px; }
+
+/* Compact Flex alerts: Flash stretches one plate; the user asked for the proper nine-slice (2026-12-02). */
+
+#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
+    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) > .stage-panel-skin { display: none; }
+
+#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
+    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) #login-alert-ok {
+  position: absolute;
+  top: 68px;
+  left: 55px;
+  width: 64px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #656565;
+  border-radius: 3px;
+  background: linear-gradient(#d2d5d9, #8b919c 47%, #6c7380);
+  color: #0b333c;
+  font: 12px/1.3 Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
+    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) #login-alert-ok:focus {
+  border-color: #650000 #640000 #4d0000;
+  outline: none;
+}
+
+#stage:has(#login-alert[open]:not(:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])))::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+  background: rgb(221 221 221 / 50%);
+  backdrop-filter: blur(3px);
+  animation: login-scrim-in 100ms ease-out both;
+}
+
+#stage:has(#login-alert[open]:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"],
+    [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"], [data-kind="error"],
+    [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"],
+    [data-kind="no-operation-closed"], [data-kind^="quest-search-"], [data-kind="quest-error"],
+    [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"], [data-kind="quest-land-rejected"],
+    [data-kind="match-duel-aborted"]))::after {
+  backdrop-filter: blur(1px);
+}
+
+#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])::backdrop {
+  clip-path: inset(var(--stage-top) max(0px, calc((100vw - 780px) / 2))
+    max(0px, calc(100vh - 680px - var(--stage-top))));
+  background: rgb(221 221 221 / 50%);
+  backdrop-filter: blur(1px);
+  animation: login-scrim-in 100ms ease-out both;
+}
+
+#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) #login-alert-title {
+  padding-block-start: 2px;
+  color: #000;
+  /* friend-mincho is a cwTeXMing subset; Unlight Device is the full cwTeXMing for every other message. */
+  font: 12px/1.3 'Unlight Friend Ming', var(--interface-font);
+}
+
+/* Alerter.showWithSize centres the message between the 38px header and the OK button at y68. */
+#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body {
+  box-sizing: border-box;
+  min-block-size: 30px;
+  align-content: center;
+  padding-block: 0;
+  color: #999;
+  font: 11px/1.3 'Unlight Friend Ming', var(--interface-font);
+}
+#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body > form { display: contents; }
+
+#login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) {
+  inline-size: max-content;
+  min-inline-size: 174px;
+  max-inline-size: 376px;
+}
+
+#login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
+
+/* Measured with the message line top at y47, 1px under the centred default. */
+#login-alert:is([data-kind="lobby-deck-combine-rejected"], [data-kind="lobby-deck-duplicate-character"]) .login-alert-body { padding-block-start: 2px; }
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"]) {
+  inline-size: 174px;
+  block-size: 150px;
+}
+
+#login-alert[data-kind="lobby-deck-combine-level-parameter-notice"] { inline-size: 176px; }
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"])::before {
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  background: none;
+}
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"]):has(> .stage-panel-skin)::before { content: none; }
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"]) > .stage-panel-skin { display: block; }
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-message {
+  position: absolute;
+  inset-block-start: 79px;
+  inset-inline: 23px 12px;
+  transform: translateY(-50%);
+  font: 11px/13px 'Unlight Synthesis Ming', 'Unlight Card Description Mincho', serif;
+  text-align: left;
+  white-space: pre-line;
+}
+
+#login-alert:is([data-kind="lobby-deck-combine-parameter-notice"], [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-message {
+  inset-inline: 21px 10px;
+  font-size: 10px;
+  white-space: pre;
+}
+
+#login-alert[data-kind="lobby-deck-combine-level-parameter-notice"] #login-alert-title { white-space: nowrap; }
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
+    [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-ok { top: 118px; }
+
+#login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
+
+#login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) .login-alert-body {
+  padding-block-start: 2px;
+  font-family: 'Unlight Card Description Mincho', 'Noto Serif TC', serif;
+}
+
+#login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) #login-alert-ok {
+  left: calc(50% - 32.5px);
+  width: 65px;
+  font-family: 'Unlight Card Description Mincho', serif;
+}
+
+#login-alert[data-kind="lobby-main-item-used"] #login-alert-title {
+  padding-block-start: 4px;
+  color: #000;
+  font: 12px/1.3 'Unlight Main Item Title', serif;
+}
+
+#login-alert[data-kind="lobby-main-item-used"] .login-alert-body {
+  color: #999;
+  font: 11px/1.3 'Unlight Main Item Detail', serif;
+}
+
+/* Flash's message line sits 3px lower and 1px further left than the shared body (measured 2026-12-04). */
+#login-alert[data-kind="lobby-main-item-used"] #login-alert-message { position: relative; top: 3px; left: -1px; }
+
+#login-alert[data-kind="lobby-main-item-used"] #login-alert-ok {
+  width: 65px;
+  font-family: 'Unlight Main Item Detail', serif;
+}
+
+@keyframes login-scrim-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #stage:has(#login-alert[open])::after,
+  #login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])::backdrop { animation: none; }
+}
+
+[data-entry="loading"] > .stage-panel,
+[data-entry="loading"] + .attribution { visibility: hidden; }
+[data-entry="entering"] > .stage-panel,
+[data-entry="entering"] + .attribution { opacity: 0; }
+
+.attribution {
+  inline-size: 780px;
+  margin-inline: auto;
+  padding: 8px 12px;
+  color: #d4dce9;
+  font-size: .75rem;
+  line-height: 1.5;
+  text-align: end;
+}
+
+.attribution a { color: inherit; text-underline-offset: .15em; }
+
+#login[data-server-state="0"] #login-status[data-state="working"],
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* flex-scrollbar.js: the Flex VScrollBar skinned by UL.css GameChatScrollBar. */
+.flex-scrollbar { background: #000; pointer-events: auto; }
+.flex-scrollbar > span { position: absolute; left: 0; width: 10px; height: 10px; }
+.flex-scrollbar-up { top: 0; background: url("./quest-art/chat-scroll-up3.png"); }
+.flex-scrollbar-up:hover { background-image: url("./quest-art/chat-scroll-up2.png"); }
+.flex-scrollbar-up:active { background-image: url("./quest-art/chat-scroll-up1.png"); }
+.flex-scrollbar-down { bottom: 0; background: url("./quest-art/chat-scroll-down3.png"); }
+.flex-scrollbar-down:hover { background-image: url("./quest-art/chat-scroll-down2.png"); }
+.flex-scrollbar-down:active { background-image: url("./quest-art/chat-scroll-down1.png"); }
+.flex-scrollbar > .flex-scrollbar-thumb {
+  left: 1px;
+  width: 8px;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 3px 3px 3px 2px;
+  border-image: url("./quest-art/chat-scroll-cursor3.png") 3 3 3 2 fill;
+}
+.flex-scrollbar > .flex-scrollbar-thumb:hover { border-image-source: url("./quest-art/chat-scroll-cursor2.png"); }
+/* The default Halo track as the duel log shows it: 16 px, a 1 px grey frame around a #1a1a1a track, skins centred. */
+.flex-scrollbar-halo {
+  background:
+    linear-gradient(#7f7f7f, #7f7f7f) top / 100% 1px no-repeat,
+    linear-gradient(#616161, #616161) bottom / 100% 1px no-repeat,
+    linear-gradient(#7f7f7f, #616161) left / 1px 100% no-repeat,
+    linear-gradient(#7f7f7f, #616161) right / 1px 100% no-repeat,
+    #1a1a1a;
+}
+.flex-scrollbar-halo > span { left: 3px; }
+.flex-scrollbar-halo > .flex-scrollbar-thumb { left: 4px; }
+.flex-scrollbar > .flex-scrollbar-thumb:active { border-image-source: url("./quest-art/chat-scroll-cursor1.png"); }
+
+/* flex-select-list.js: the Flex ComboBox dropdown and its Halo scroll bar, sampled from the Flash frame
+   (themeColor #ff0000 gives the #ff7f7f selection). */
+.flex-combobox-list {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #b7babc;
+  background: #fff;
+  cursor: default;
+  user-select: none;
+  pointer-events: auto;
+}
+.flex-combobox-row {
+  display: block;
+  height: var(--flex-combobox-row);
+  box-sizing: border-box;
+  padding: 3px 0 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.flex-combobox-list[data-scrollable='true'] > .flex-combobox-row { margin-right: 16px; }
+.flex-combobox-row:hover { background: #ffcccc; }
+.flex-combobox-row[data-selected] { background: #ff7f7f; }
+.flex-combobox-bar {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 16px;
+  height: 100%;
+  box-sizing: border-box;
+  border: solid transparent;
+  border-width: 0 1px;
+  background: linear-gradient(90deg, #979c9e, #e7e7e7 85%) padding-box, linear-gradient(#b5b8ba, #5c5e5f) border-box;
+}
+.flex-combobox-bar > span { position: absolute; left: 0; width: 14px; box-sizing: border-box; }
+.flex-combobox-up,
+.flex-combobox-down {
+  --arrow: linear-gradient(#111, #111);
+  height: 16px;
+  border: solid transparent;
+  border-width: 1px 0;
+}
+.flex-combobox-up {
+  top: 0;
+  background:
+    var(--arrow) 6px 6px / 2px 1px no-repeat border-box, var(--arrow) 5px 7px / 4px 2px no-repeat border-box,
+    var(--arrow) 4px 9px / 6px 1px no-repeat border-box,
+    linear-gradient(#fefefe, #ebebeb) padding-box, linear-gradient(#b5b8ba, #8a8c8e) border-box;
+}
+.flex-combobox-down {
+  bottom: 0;
+  background:
+    var(--arrow) 4px 6px / 6px 1px no-repeat border-box, var(--arrow) 5px 7px / 4px 2px no-repeat border-box,
+    var(--arrow) 6px 9px / 2px 1px no-repeat border-box,
+    linear-gradient(#fefefe, #ebebeb) padding-box, linear-gradient(#87898b, #5c5e5f) border-box;
+}
+.flex-combobox-bar > .flex-combobox-thumb {
+  width: 12px;
+  border: solid;
+  border-width: 1px 1px 1px 0;
+  border-color: #b5b8ba #8b8d8f #5c5e5f;
+  background:
+    repeating-linear-gradient(#939393 0 1px, transparent 1px 2px) 3px 50% / 5px 9px no-repeat,
+    linear-gradient(#fff, #ebebeb);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 25%);
+}
+
+.flex-combobox-list .flex-combobox-thumb { touch-action: none; }

@@ -1,0 +1,1274 @@
+import { registerAccount, SessionError, startSession } from '/session.js';
+import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
+import { mountLobby, playLobbyExit } from './lobby.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
+import { mountLobbyDarkroom } from './lobby-darkroom.js';
+import { mountLobbyDeck } from './lobby-deck.js';
+import { loadItemInventoryData } from './item-inventory-data.js';
+import { mountLobbyLibrary } from './lobby-library.js';
+import { mountLobbyMainItem } from './lobby-main-item.js';
+import { mountLobbyShop } from './lobby-shop.js';
+import { mountLobbyTutorial } from './lobby-tutorial.js';
+import { mountMatch } from './match.js';
+import { prepareMatchOpening } from './match-duel.js';
+import { mountOnboarding } from './onboarding.js';
+import { mountOptions } from './options.js';
+import { mountRaid } from './raid.js';
+import { mountRaidHelp } from './raid-help.js';
+import { prepareRaidOpening } from './raid-duel.js';
+import { mountQuestMap } from './quest-map.js';
+import { startLoginTransition } from './stage.js';
+import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
+import { startAnnounce } from './announce.js';
+import { listenNewsChange } from './news-feed.js';
+import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
+import { stageRect } from './stage-zoom.js';
+import { ERROR_STRINGS } from './error-strings.js';
+
+const stage = document.querySelector('#stage');
+// The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
+// constructor runs Announce.init.
+listenNewsChange();
+startAnnounce(stage);
+const postLogin = document.querySelector('#post-login');
+const form = document.querySelector('#login');
+const fields = document.querySelector('#login-fields');
+const title = document.querySelector('#login-title');
+const submit = document.querySelector('#login-submit');
+const accountMode = document.querySelector('#account-mode');
+const username = document.querySelector('#username');
+const password = document.querySelector('#password');
+const confirmation = document.querySelector('#confirm-password');
+const email = document.querySelector('#email');
+const status = document.querySelector('#login-status');
+const serverNotice = document.querySelector('#login-server-notice');
+const loginScroll = document.querySelector('.login-body');
+mountFlexScrollBar(document.querySelector('#login-maintenance-scrollbar'), loginScroll, {
+  line: 5, arrowHeight: 16, minimumThumb: 10, container: true,
+  retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, repeatTrack: true,
+});
+const titleServerState = fetch('/public/config.xml', { cache: 'no-store', signal: AbortSignal.timeout(3500) })
+  .then(async response => {
+    if (!response.ok) return '1';
+    const root = new DOMParser().parseFromString(await response.text(), 'application/xml').documentElement;
+    const state = root.querySelector(':scope > host > state')?.textContent.trim();
+    return root.tagName === 'XML' && root.querySelector(':scope > version')?.textContent === 'multi_servers_111003'
+      && (state === '0' || state === '2') ? state : '1';
+  }).catch(() => '1');
+const loginAlert = document.querySelector('#login-alert');
+const loginAlertTitle = document.querySelector('#login-alert-title');
+const loginAlertMessage = document.querySelector('#login-alert-message');
+const loginAlertOK = document.querySelector('#login-alert-ok');
+const friendConfirm = document.querySelector('#lobby-friend-confirm');
+const friendConfirmForm = friendConfirm.querySelector('form');
+const friendConfirmMessage = document.querySelector('#lobby-friend-confirm-message');
+const friendConfirmTitle = document.querySelector('#lobby-friend-confirm-title');
+const friendConfirmNo = document.querySelector('#lobby-friend-confirm-no');
+
+const failureMessages = {
+  credentials: '認證失敗',
+  network: '無法連線至遊戲服務。請稍後再試。',
+  timeout: '遊戲服務未及時回覆。請再試一次。',
+  protocol: '無法驗證遊戲服務的回覆。請再試一次。',
+  cancelled: '登入已取消。',
+  expired: '工作階段已逾時。請重新登入。',
+  // AuthServer.scErrorNo(8) (ERROR_LOCK_ACOUNT, players.penalty has PN_LOCK): Const.ERROR_STR[8] under "Error".
+  locked: ERROR_STRINGS[8],
+};
+
+const registrationFailures = {
+  ...failureMessages,
+  cancelled: '建立帳號已取消。',
+  'account-register-invalid': '請確認帳號和密碼的格式。',
+  'account-name-taken': '此帳號名稱已有人使用。',
+  'account-register-rejected': '遊戲服務未接受這次建立帳號。',
+  'account-register-uncertain': '尚未確認帳號是否已建立。請先嘗試登入。',
+};
+const registrationRejectionDetails = [
+  '「名字無效」',
+  '「郵件地址無效」',
+  '無法與伺服器連線。請按下更新鈕,重新登錄。',
+];
+
+const friendPrompts = {
+  apply: name => `要向${name}\n申請成為朋友嗎？`,
+  accept: name => `要同意${name}\n成為您的朋友嗎？`,
+  remove: (name, status) => status === 3 ? `要解除對${name}的封鎖嗎？` : `要把${name}\n從朋友名單中刪除嗎？`,
+  block: name => `確定要封鎖 ${name} 嗎？`,
+};
+
+// BaseCtrl.errorAlert uses the Traditional Chinese Const.ERROR_STR values directly.
+const friendWarnings = {
+  60: '無法向此玩家申請好友',
+  61: '玩家拒絕您的申請',
+  62: '無法刪除此玩家',
+  63: '朋友數已到達最大值,無法再申請了(包含等待認證中的)',
+  64: '對方好友數已達到最大值無法申請',
+  65: '無法封鎖此玩家',
+  66: '已達到最大封鎖人數',
+};
+
+const deckSlotWarnings = {
+  11: '牌組裡沒有合適顏色的空格',
+  12: '這個人物無法裝備此卡片',
+  13: '以超過此卡在牌組中所能放的數量',
+  14: '已裝備',
+  15: '牌組裡沒有角色卡',
+};
+
+let currentAttempt = null;
+let alertReturnFocus = null;
+let activeSession = null;
+let cleanupScreen;
+let optionExit;
+let itemRoute;
+let lobbyRoute;
+let questRoute;
+let raidHelp;
+let raidHelpHash = '';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const lobbyFadeMs = 800 / 1.7;
+const lobbyScenes = {
+  darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房', soundscape: 'darkroom' },
+  deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
+  library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
+  shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
+  match: { mount: mountMatch, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '對戰', soundscape: 'match' },
+  // RaidView plays the Match BGM (RaidCtrl.playMatchBGM) and fades both containers out over 0.8 s / SPEED.
+  raid: { mount: mountRaid, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '襲擊', soundscape: 'match' },
+  tutorial: { mount: mountLobbyTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
+    name: '遊戲教學', soundscape: 'tutorial' },
+};
+const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
+  ? 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)'
+  : 'cubic-bezier(.39, .575, .565, 1)';
+
+function showStatus(state, message = '', kind) {
+  const authenticating = state === 'working' && form.dataset.mode === 'login';
+  status.dataset.state = state;
+  status.textContent = message;
+  status.classList.toggle('sr-only', authenticating);
+  status.ariaLabel = authenticating ? '正在登入' : null;
+  if (kind) status.dataset.errorKind = kind;
+  else delete status.dataset.errorKind;
+}
+
+function openAlert(kind, heading, message, field = null, layout = '') {
+  loginAlert.dataset.kind = kind;
+  loginAlert.dataset.layout = layout;
+  loginAlertTitle.textContent = heading;
+  loginAlertTitle.lang = heading === 'Error' ? 'en' : 'zh-Hant-TW';
+  loginAlertMessage.textContent = message;
+  alertReturnFocus = field;
+  loginAlert.style.removeProperty('inline-size');
+  loginAlert.showModal();
+  // A max-content alert is centred with translate(-50%): keep it a whole, even width so the nine-slice
+  // border-image lands on device pixels instead of leaving hairline seams between its slices.
+  const width = stageRect(loginAlert).width;
+  const even = Math.ceil(width / 2) * 2;
+  if (width && even !== width) loginAlert.style.inlineSize = `${even}px`;
+  playTitleAlert();
+}
+
+// Main.as counts every click on the client as an operation.
+document.addEventListener('click', noteOperation, true);
+
+// Host#_DISSCONET_NO_OPERATION and GameServer#_DISSCONET_NO_OP_ALERT, CONFIG::LOCALE_TCN.
+const NO_OPERATION_CLOSED = '因長時間無操作的關係與伺服器的連線中斷。';
+const NO_OPERATION_WARNING = '暫時無法確認您的操作。\n若持續這樣的狀態，對戰將會被中斷。';
+
+/** Alerter.forceOff, then an alert whose OK runs Alerter.reloadWindow, as after an idle disconnect. */
+function showNoOperationClosed() {
+  if (loginAlert.open && loginAlert.dataset.kind === 'no-operation-closed') return;
+  if (loginAlert.open) loginAlert.close();
+  openAlert('no-operation-closed', '警告', NO_OPERATION_CLOSED);
+  loginAlertOK.focus({ preventScroll: true });
+  // Closing an earlier alert queues its own close event; only a close that leaves this alert shut reloads.
+  loginAlert.addEventListener('close', function reload() {
+    if (loginAlert.open) return;
+    loginAlert.removeEventListener('close', reload);
+    window.location.reload();
+  });
+}
+
+/** GameServer#checkMouseOperation: warn after five idle minutes, leave the Duel after eight. */
+function checkDuelOperation(session) {
+  if (idleLongerThan(DUEL_NO_OP_CLOSE_TIME)) {
+    showNoOperationClosed();
+    void session.leaveMatchChannel?.().catch(() => {});
+  } else if (idleLongerThan(DUEL_NO_OP_ALERT_TIME) && !loginAlert.open) {
+    openAlert('no-operation-warning', '警告', NO_OPERATION_WARNING);
+    loginAlertOK.focus({ preventScroll: true });
+  }
+}
+
+// CONFIG::LOCALE_TCN: AuthServer._TRANS_DOUBLE and TitleCtrl._TRANS_MSG_CUTOUT.
+const RELOAD_ALERTS = {
+  'double-login': '您重覆登入了。無法使用另一瀏覽器或是從其他電腦登入',
+  disconnected: '與伺服器連線中斷,請重新連線',
+};
+
+/**
+ * Alerts whose OK runs Alerter.reloadWindow, over the current view:
+ * - double-login, AuthServer.scErrorNo(7): another login pushed this one out; Flash exits every server and shows
+ *   Alerter.showWithSize(_TRANS_DOUBLE, 'Error', 4, null, Alerter.reloadWindow, 110).
+ * - disconnected, TitleCtrl.getServerDisconnectedHandler: the Auth connection is lost; Alerter.showWithSize(
+ *   _TRANS_MSG_CUTOUT, 'Error', 4, null, Alerter.reloadWindow, 100).
+ * When an alert is already up, Alerter shows nothing new but keeps reloadWindow as the close handler of the one showing.
+ */
+function showReloadAlert(kind) {
+  const reloadOnClose = () => {
+    loginAlert.addEventListener('close', function reload() {
+      if (loginAlert.open) return;
+      loginAlert.removeEventListener('close', reload);
+      window.location.reload();
+    });
+  };
+  if (loginAlert.open || friendConfirm.open) {
+    reloadOnClose();
+    return;
+  }
+  openAlert(kind, 'Error', RELOAD_ALERTS[kind]);
+  loginAlertOK.focus({ preventScroll: true });
+  reloadOnClose();
+}
+
+function showError(kind, message, field, alertKind = 'error') {
+  showStatus('error', '', kind);
+  openAlert(alertKind, 'Error', message, field);
+}
+
+function showScopedAlert(kind, heading, message, field, signal, layout) {
+  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
+  openAlert(kind, heading, message, field, layout);
+  loginAlertOK.focus({ preventScroll: true });
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(acknowledged) {
+      listeners.abort();
+      resolve(acknowledged);
+    }
+    loginAlert.addEventListener('close', () => {
+      if (!loginAlert.open) finish(true);
+    }, { signal: listeners.signal });
+    signal.addEventListener('abort', () => {
+      finish(false);
+      if (loginAlert.open && loginAlert.dataset.kind === kind) {
+        alertReturnFocus = null;
+        loginAlert.close();
+      }
+    }, { once: true, signal: listeners.signal });
+  });
+}
+
+function showFriendSearchError(field, signal) {
+  showScopedAlert('lobby-friend-search-error', 'Error', '最少需要3個字', field, signal);
+}
+
+function showFriendWarning(code, { focus, signal }) {
+  if (Number.isInteger(code) && Object.hasOwn(friendWarnings, code)) {
+    showScopedAlert('lobby-friend-warning', '警告', friendWarnings[code], focus, signal);
+  }
+}
+
+function confirmLobbyFriend(action, { name, status, focus, signal }) {
+  if (signal.aborted || loginAlert.open || friendConfirm.open || !Object.hasOwn(friendPrompts, action) ||
+      typeof name !== 'string' || !name) return Promise.resolve(false);
+  return askConfirmPanel(action, '確認', friendPrompts[action](name, status), { focus, signal });
+}
+
+/** ConfirmPanel.show(title, text, …): the shared 250×150 YES/NO plate. */
+function askConfirmPanel(action, heading, message, { focus, signal }) {
+  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
+  friendConfirm.dataset.action = action;
+  friendConfirmTitle.textContent = heading;
+  friendConfirmMessage.textContent = message;
+  friendConfirm.showModal();
+  friendConfirmNo.focus({ preventScroll: true });
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(answer, clicked) {
+      listeners.abort();
+      friendConfirm.close();
+      delete friendConfirm.dataset.action;
+      friendConfirmMessage.textContent = '';
+      if (clicked) playBackClick();
+      if (!signal.aborted && focus?.isConnected) focus.focus({ preventScroll: true });
+      resolve(answer && !signal.aborted);
+    }
+    friendConfirmForm.addEventListener('submit', event => {
+      event.preventDefault();
+      finish(event.submitter?.value === 'yes', true);
+    }, { signal: listeners.signal });
+    friendConfirm.addEventListener('cancel', event => {
+      event.preventDefault();
+      finish(false, true);
+    }, { signal: listeners.signal });
+    friendConfirm.addEventListener('close', () => {
+      if (!friendConfirm.open) finish(false, false);
+    }, { signal: listeners.signal });
+    signal.addEventListener('abort', () => finish(false, false), { once: true, signal: listeners.signal });
+  });
+}
+
+function confirmLobbyReward({ name }, signal) {
+  if (signal.aborted || loginAlert.open) return Promise.resolve();
+  openAlert('lobby-selectable-reward', '情報', `獲得了${name}。`);
+  loginAlertOK.focus({ preventScroll: true });
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish() {
+      listeners.abort();
+      resolve();
+    }
+    loginAlert.addEventListener('close', finish, { once: true, signal: listeners.signal });
+    signal.addEventListener('abort', () => {
+      if (loginAlert.dataset.kind === 'lobby-selectable-reward') loginAlert.close();
+      finish();
+    }, { once: true, signal: listeners.signal });
+  });
+}
+
+function confirmRegistration(signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  showStatus('success');
+  openAlert('registration-success', '登錄完畢', '登錄成功');
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(confirmed) {
+      listeners.abort();
+      resolve(confirmed);
+    }
+    function acknowledge(event) {
+      event.preventDefault();
+      finish(true);
+      loginAlert.close();
+    }
+    loginAlertOK.addEventListener('click', acknowledge, { signal: listeners.signal });
+    // An OK-only Flex Alert calls the original completion handler on Escape too.
+    loginAlert.addEventListener('cancel', acknowledge, { signal: listeners.signal });
+    loginAlert.addEventListener('close', () => finish(false), { signal: listeners.signal });
+    signal.addEventListener('abort', () => finish(false), { signal: listeners.signal });
+  });
+}
+
+function showInputError(registering) {
+  if (!username.validity.valid) {
+    if (username.validity.valueMissing) showError('name-required', '請輸入名字。', username);
+    else showError('name-invalid', '請確認帳號格式。', username);
+    return true;
+  }
+  if (!password.validity.valid) {
+    const kind = password.validity.valueMissing ? 'password-required' : 'password-invalid';
+    const message = registering ? '請確認密碼欄位。' : failureMessages.credentials;
+    showError(kind, message, password);
+    return true;
+  }
+  if (registering && !email.validity.valid) {
+    if (email.validity.valueMissing) showError('email-required', '請輸入 Email。', email);
+    else showError('email-invalid', '請確認 Email 格式。', email);
+    return true;
+  }
+  if (registering && confirmation.value !== password.value) {
+    showError('password-mismatch', '兩次輸入的密碼不一致。', confirmation);
+    return true;
+  }
+  return false;
+}
+
+function clearPasswords() {
+  password.value = '';
+  confirmation.value = '';
+}
+
+// LoginPanel.stateChange only swaps which rows are on the panel: the four inputs keep their text.
+function setMode(mode) {
+  const registering = mode === 'register';
+  form.dataset.mode = mode;
+  title.textContent = registering ? 'Register' : 'Login';
+  submit.textContent = title.textContent;
+  accountMode.textContent = registering ? 'Login Form' : 'Create New Account';
+  password.autocomplete = registering ? 'new-password' : 'current-password';
+  for (const field of [email, confirmation]) {
+    field.closest('label').hidden = !registering;
+    field.disabled = !registering;
+    field.required = registering;
+  }
+}
+
+function applyConnectedTitleState(state) {
+  if (state === '0') {
+    form.dataset.serverState = state;
+    title.textContent = '維護';
+    title.lang = 'zh-Hant';
+    serverNotice.hidden = false;
+  } else if (state === '2') {
+    form.dataset.serverState = state;
+    setMode('register');
+  }
+}
+
+function resetConnectedTitleState() {
+  if (!form.dataset.serverState) return;
+  delete form.dataset.serverState;
+  serverNotice.hidden = true;
+  title.lang = 'en';
+  setMode('login');
+}
+
+function closeSession(attempt) {
+  if (!attempt.session) return Promise.resolve();
+  attempt.closing ??= Promise.resolve().then(() => attempt.session.close());
+  return attempt.closing;
+}
+
+function changeSoundscape(soundscape) {
+  stage.dataset.soundscape = soundscape;
+  stage.dispatchEvent(new Event('game-screen-change'));
+}
+
+// RaidHelpView.isUpdate as the views set it: on in the Lobby and the views opened from it, off in a duel.
+const raidHelpScreens = new Set(['lobby', 'options', 'main-item', 'quest-map', 'darkroom', 'deck', 'library', 'shop',
+  'match', 'raid', 'tutorial']);
+
+function updateRaidHelp() {
+  const route = lobbyRoute;
+  // QuestView: a shown quest map switches the view off, and a quest started in this visit keeps it off.
+  if (questRoute && postLogin.querySelector('[data-adventure-state]')) questRoute.helpStop = true;
+  // DeckEditView's requirements and combine views, BuySendPanel and LotView's draw switch it off while they show;
+  // MatchView.setMouseEnabled does while it connects or shows the create and watch panels.
+  const busy = postLogin.querySelector(raidHelpBusy)
+    || (stage.dataset.screen === 'match' && !raidHelpMatchPhases.has(postLogin.querySelector('#lobby-match')?.dataset.phase));
+  raidHelp?.setUpdate(raidHelpScreens.has(stage.dataset.screen) && route?.helpUpdate !== false && !questRoute?.helpStop
+    && !busy);
+}
+
+const raidHelpBusy = '[data-growth-open], [data-combine-open], [data-purchase-state="confirming"], '
+  + '[data-draw-state="awaiting-result"], [data-draw-state="revealing"]';
+const raidHelpMatchPhases = new Set(['channels', 'rooms', 'hosting', 'cancelling', 'quick-wait', 'joining', 'guest-wait', 'watching',
+  'watch-cancelling', 'error']);
+new MutationObserver(updateRaidHelp).observe(postLogin, { subtree: true, attributes: true, attributeFilter: [
+  'data-adventure-state', 'data-growth-open', 'data-combine-open', 'data-purchase-state', 'data-draw-state', 'data-phase'] });
+
+// GlobalChatCtrl.acceptHelp: RaidView asks for the vortex itself; every other view goes back to the Lobby, whose
+// checkRaid then enters the Raid view with the hash.
+function acceptRaidHelp(session, { hash }) {
+  if (activeSession !== session) return;
+  const route = lobbyRoute;
+  if (route?.name === 'raid') {
+    if (!route.leaving) route.scene?.acceptHelp(hash);
+    return;
+  }
+  raidHelpHash = hash;
+  if (route) void route.back?.();
+  else if (itemRoute) void switchMainItem(session, false);
+  else if (questRoute) void leaveQuest(questRoute);
+  else if (stage.dataset.screen === 'options') void switchOptions(session, false);
+  else if (stage.dataset.screen === 'lobby') void openLobbyScene(session, 'raid');
+}
+
+function setScreen(screen, soundscape) {
+  postLogin.hidden = screen === 'title';
+  postLogin.dataset.screen = screen;
+  stage.dataset.screen = screen;
+  updateRaidHelp();
+  changeSoundscape(soundscape);
+}
+
+function changeScreen(screen, soundscape = screen) {
+  optionExit?.cancel();
+  optionExit = undefined;
+  delete stage.dataset.optionTransition;
+  delete stage.dataset.itemTransition;
+  delete stage.dataset.lobbyTransition;
+  delete stage.dataset.questTransition;
+  cleanupScreen?.();
+  cleanupScreen = undefined;
+  postLogin.replaceChildren();
+  setScreen(screen, soundscape);
+}
+
+function returnToTitle(session, reason, focus = true) {
+  if (activeSession !== session) return;
+  activeSession = null;
+  raidHelpHash = '';
+  itemRoute?.controller.abort();
+  itemRoute?.animation?.cancel();
+  itemRoute = undefined;
+  lobbyRoute?.controller.abort();
+  lobbyRoute?.animation?.cancel();
+  lobbyRoute = undefined;
+  questRoute?.controller.abort();
+  questRoute?.animation?.cancel();
+  questRoute = undefined;
+  currentAttempt?.transition?.cancel();
+  currentAttempt?.restoreTitleMusic?.();
+  changeScreen('title');
+  setStageRate(BASE_FPS);
+  // TitleView.show builds a new LobbyView, with one more NoticePanel listening for news changes and one more Announce.
+  listenNewsChange();
+  startAnnounce(stage);
+  showStatus('idle');
+  if (reason && reason !== 'closed') {
+    resetConnectedTitleState();
+    // AuthServer.scErrorNo(8) after login: an Error alert with Const.ERROR_STR[8] (Ruby only sends it before login).
+    const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
+    showError(kind, failureMessages[kind], username);
+  } else if (focus) {
+    username.focus({ preventScroll: true });
+  }
+}
+
+function showLobby(session, returnFocus) {
+  if (activeSession !== session || !session.initialData?.avatar) return;
+  // Leaving QuestView, GameView or RaidView: their finalize sets the stage back to 24 fps.
+  setStageRate(BASE_FPS);
+  changeScreen('lobby');
+  const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
+  cleanupScreen = mountLobby(postLogin, {
+    session,
+    fadeIn,
+    returnFocus,
+    onOptions: () => switchOptions(session, true),
+    onMainItem: () => switchMainItem(session, true),
+    onShop: () => openLobbyScene(session, 'shop'),
+    onDarkroom: () => openLobbyScene(session, 'darkroom'),
+    onDeck: () => openLobbyScene(session, 'deck'),
+    onLibrary: () => openLobbyScene(session, 'library'),
+    onTutorial: () => openLobbyScene(session, 'tutorial'),
+    onMatch: () => openLobbyScene(session, 'match'),
+    onRaid: () => openLobbyScene(session, 'raid'),
+    onQuest: () => openQuest(session),
+    onSelectableClaimed: confirmLobbyReward,
+    onFriendSearchInvalid: showFriendSearchError,
+    onFriendConfirm: confirmLobbyFriend,
+    onFriendError: showFriendWarning,
+    onSerialResult(heading, message, { focus, signal }) {
+      showScopedAlert('lobby-serial-result', heading, message, focus, signal, 'lobby-message');
+    },
+  });
+  // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
+  if (raidHelpHash) void openLobbyScene(session, 'raid');
+}
+
+async function switchOptions(session, opening) {
+  const current = opening ? 'lobby' : 'options';
+  const view = postLogin.firstElementChild;
+  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || itemRoute || lobbyRoute || questRoute) return;
+  if (opening) session.refreshLobbyAvatar?.();
+
+  if (!reducedMotion.matches) {
+    view.inert = true;
+    stage.dataset.optionTransition = opening ? 'to-options' : 'to-lobby';
+    const duration = opening ? lobbyFadeMs : 1000;
+    // OptionView.hide2 removes the avatar after the scene has faded to black.
+    const total = duration + (opening ? 0 : 500 / 1.7);
+    const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: duration / total }];
+    if (!opening) frames.push({ opacity: 0 });
+    const animation = opening ? playLobbyExit(view) : view.animate(frames, { duration: total, fill: 'forwards' });
+    optionExit = animation;
+    await animation.finished.catch(() => {});
+    if (optionExit !== animation || activeSession !== session) return;
+  }
+
+  if (opening) {
+    changeScreen('options', 'lobby');
+    cleanupScreen = mountOptions(postLogin, {
+      session,
+      onBack: () => switchOptions(session, false),
+      onFriendSearchInvalid: showFriendSearchError,
+      onFriendConfirm: confirmLobbyFriend,
+      onFriendError: showFriendWarning,
+    });
+  } else {
+    showLobby(session, '#lobby-option-open');
+  }
+}
+
+async function switchMainItem(session, opening) {
+  const current = opening ? 'lobby' : 'main-item';
+  const view = postLogin.firstElementChild;
+  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || lobbyRoute || questRoute) return;
+  if (opening ? Boolean(itemRoute) : !itemRoute || itemRoute.leaving) return;
+
+  if (opening) {
+    itemRoute = { controller: new AbortController() };
+    playLobbyClick();
+    session.checkLobbyItemEntry({ signal: itemRoute.controller.signal });
+  } else {
+    itemRoute.leaving = true;
+  }
+  const route = itemRoute;
+  const { signal } = route.controller;
+  view.inert = true;
+  stage.dataset.itemTransition = opening ? 'to-item' : 'from-item';
+  if (!reducedMotion.matches) {
+    const duration = lobbyFadeMs + (opening ? 0 : 500 / 1.7);
+    const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: lobbyFadeMs / duration }];
+    // The ItemView exits through the AvatarView hide thread while the container is already black.
+    if (!opening) frames.push({ opacity: 0 });
+    route.animation = opening ? playLobbyExit(view) : view.animate(frames, { duration, fill: 'forwards' });
+    await route.animation.finished.catch(() => {});
+    if (itemRoute !== route || signal.aborted) return;
+  }
+  if (!opening) {
+    itemRoute = undefined;
+    route.controller.abort();
+    showLobby(session, '#lobby-main-item-open');
+    return;
+  }
+
+  changeScreen('main-item', 'lobby');
+  stage.dataset.itemTransition = 'joining';
+  const scene = mountLobbyMainItem(postLogin, {
+    session,
+    signal,
+    onBack: () => switchMainItem(session, false),
+    onItemUsed({ name }, focus) {
+      showScopedAlert('lobby-main-item-used', '訊息', `使用了${name}`, focus, signal);
+    },
+    onPartAlert(heading, message, focus) {
+      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal, 'lobby-message');
+    },
+    confirmPart: (heading, message, { focus, signal: viewSignal }) =>
+      askConfirmPanel('main-item-part', heading, message, { focus, signal: AbortSignal.any([signal, viewSignal]) }),
+  });
+  cleanupScreen = scene.dispose;
+  const itemView = postLogin.firstElementChild;
+  itemView.inert = true;
+  if (!reducedMotion.matches) {
+    // ItemView joins the avatar and the title animations before attaching its container to the stage.
+    const joinMs = (0.2 + 1.5 + 0.8) * 1000 / 1.7;
+    route.animation = itemView.animate([{ opacity: 0 }, { opacity: 0 }], { duration: joinMs, fill: 'both' });
+  }
+  await Promise.allSettled([scene.ready, route.animation?.finished]);
+  if (itemRoute !== route || signal.aborted) return;
+  route.animation?.cancel();
+  route.animation = undefined;
+  itemView.inert = false;
+  delete stage.dataset.itemTransition;
+  itemView.querySelector('h1[tabindex="-1"]')?.focus({ preventScroll: true });
+}
+
+async function animateLobbyScene(route, view, frames, duration) {
+  if (reducedMotion.matches || !duration) return;
+  route.animation = view.animate(frames, { duration, easing: sineOut, fill: 'both' });
+  await route.animation.finished.catch(() => {});
+}
+
+async function openLobbyScene(session, name) {
+  const lobby = postLogin.firstElementChild;
+  if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
+  const config = lobbyScenes[name];
+  const route = { controller: new AbortController(), leaving: false, name };
+  const { signal } = route.controller;
+  const returnFocus = `#lobby-${name}-open`;
+  const helpHash = name === 'raid' ? raidHelpHash : '';
+  raidHelpHash = '';
+  // LobbyView.raid builds a RaidView, whose NoticePanel also waits for the next news change.
+  if (name === 'raid') listenNewsChange();
+  lobbyRoute = route;
+  lobby.inert = true;
+  stage.dataset.lobbyTransition = 'out';
+  if (name === 'tutorial') session.refreshLobbyAvatar();
+  playLobbyClick();
+  if (name === 'deck' || name === 'match' || name === 'raid') session.refreshLobbyAvatar();
+  else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
+  // LobbyView stops the lobby audio before mounting a scene with its own BGM.
+  if (config.soundscape) changeSoundscape('silent');
+  if (!reducedMotion.matches) {
+    route.animation = playLobbyExit(lobby);
+    await route.animation.finished;
+  }
+  if (signal.aborted) return;
+
+  function restoreLobby() {
+    if (signal.aborted) return;
+    lobbyRoute = undefined;
+    route.controller.abort();
+    route.animation?.cancel();
+    showLobby(session, returnFocus);
+  }
+
+  async function onBack() {
+    const view = postLogin.firstElementChild;
+    if (!view || route.leaving || signal.aborted) return;
+    route.leaving = true;
+    view.inert = true;
+    playBackClick();
+    if (name === 'match' || name === 'raid') changeSoundscape('silent');
+    stage.dataset.lobbyTransition = 'out';
+    const fadeOutMs = config.fadeOutMs ?? lobbyFadeMs;
+    const frames = [{ opacity: 1 }, { opacity: 0, offset: fadeOutMs / config.leaveMs }];
+    // LotView and LibraryView join their remaining hide threads after fading to black.
+    if (config.leaveMs > fadeOutMs) frames.push({ opacity: 0 });
+    await animateLobbyScene(route, view, frames, config.leaveMs);
+    restoreLobby();
+  }
+
+  route.back = onBack;
+  changeScreen(name, config.soundscape ?? 'lobby');
+  stage.dataset.lobbyTransition = 'in';
+  try {
+    const scene = config.mount(postLogin, {
+      session, signal, onBack, helpHash,
+      onRaidHelpUpdate(flag) {
+        route.helpUpdate = flag;
+        if (lobbyRoute === route) updateRaidHelp();
+      },
+      onStoryMusic(reading) {
+        if (lobbyRoute === route && !route.leaving && !signal.aborted) changeSoundscape(reading ? 'story' : 'lobby');
+      },
+      onFriendSearchInvalid: showFriendSearchError,
+      onFriendConfirm: confirmLobbyFriend,
+      onFriendError: showFriendWarning,
+      // Alerter.showWithSize and BaseCtrl.errorAlert over DeckEditView.
+      onDeckMessage(kind, heading, message, focus) {
+        if (lobbyRoute === route && !route.leaving) void showScopedAlert(kind, heading, message, focus, signal, 'lobby-message');
+      },
+      onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
+        return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
+      },
+      async onMatchDuel(receipt, connectionSignal, restoreMatchRooms) {
+        const match = postLogin.querySelector('#lobby-match');
+        const duelScope = new AbortController();
+        const openingSignal = AbortSignal.any([signal, connectionSignal, duelScope.signal]);
+        if (!match || route.leaving || openingSignal.aborted || lobbyRoute !== route) return;
+        const view = document.createElement('section');
+        view.className = 'source-quest-map';
+        view.id = 'lobby-match-duel';
+        async function returnFromBattle() {
+          if (openingSignal.aborted || lobbyRoute !== route) return false;
+          const restored = await restoreMatchRooms(async () => {
+            view.inert = true;
+            stage.dataset.lobbyTransition = 'out';
+            await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+            openingSignal.throwIfAborted();
+            route.animation?.cancel();
+            duelScope.abort();
+            view.remove();
+            match.hidden = false;
+            match.inert = false;
+            setScreen('match', 'match');
+            stage.dataset.lobbyTransition = 'in';
+            await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+            if (signal.aborted || lobbyRoute !== route) return;
+            route.animation?.cancel();
+            route.animation = undefined;
+            delete stage.dataset.lobbyTransition;
+            connectionSignal.throwIfAborted();
+            match.querySelector('#lobby-match-cancel-entry')?.focus({ preventScroll: true });
+          });
+          if (restored && !connectionSignal.aborted && lobbyRoute === route) {
+            match.querySelector('#lobby-match-room-title')?.focus({ preventScroll: true });
+          }
+          return restored;
+        }
+        receipt.play?.subscribeOperationChecks?.(() => {
+          if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
+        }, { signal: openingSignal });
+        const prepare = prepareMatchOpening(receipt, {
+          document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
+          onBattleFinish() {
+            if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
+          },
+          onBattleSound(cue) {
+            if (openingSignal.aborted || lobbyRoute !== route) return;
+            if (cue === 'confirm') playBackClick();
+            else playQuestBattleEffect(cue, openingSignal);
+          },
+          onAlert(kind, message) {
+            // BaseCtrl#errorAlert: Const.ERROR_STR under the「警告」title.
+            // Flex Alert as elsewhere in the lobby: one line of text sets the width. It outlives the duel view.
+            if (lobbyRoute === route) void showScopedAlert(kind, '警告', message, null, signal, 'lobby-message');
+          },
+          returnFromBattle,
+        });
+        match.inert = true;
+        changeSoundscape('silent');
+        try {
+          const [open] = await Promise.all([prepare,
+            animateLobbyScene(route, match, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs),
+          ]);
+          if (openingSignal.aborted) return;
+          match.hidden = true;
+          route.animation?.cancel();
+          route.animation = undefined;
+          postLogin.append(view);
+          selectQuestDuelMusic(receipt.opening.stage, false);
+          setScreen('match-duel', 'match-duel');
+          await open(view);
+        } catch (error) {
+          if (openingSignal.aborted) return;
+          duelScope.abort();
+          route.animation?.cancel();
+          route.animation = undefined;
+          view.remove();
+          match.hidden = false;
+          match.inert = false;
+          setScreen('match', 'match');
+          throw error;
+        }
+      },
+      // RaidView.loading … exitGame: the Raid scene burns away to the boss duel and fades back in after its result.
+      async onRaidDuel(receipt, { raidView, sourceAvatar, restore, raidHud }) {
+        const duelScope = new AbortController();
+        const openingSignal = AbortSignal.any([signal, duelScope.signal]);
+        if (route.leaving || openingSignal.aborted || lobbyRoute !== route) return;
+        const view = document.createElement('section');
+        view.className = 'source-quest-map';
+        view.id = 'lobby-raid-duel';
+        async function returnFromBattle() {
+          if (openingSignal.aborted || lobbyRoute !== route) return false;
+          view.inert = true;
+          stage.dataset.lobbyTransition = 'out';
+          await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+          if (signal.aborted || lobbyRoute !== route) return false;
+          route.animation?.cancel();
+          duelScope.abort();
+          view.remove();
+          raidView.hidden = false;
+          raidView.inert = false;
+          restore();
+          setScreen('raid', 'match');
+          stage.dataset.lobbyTransition = 'in';
+          await animateLobbyScene(route, raidView, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+          if (signal.aborted || lobbyRoute !== route) return true;
+          route.animation?.cancel();
+          route.animation = undefined;
+          delete stage.dataset.lobbyTransition;
+          return true;
+        }
+        receipt.play.subscribeOperationChecks?.(() => {
+          if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
+        }, { signal: openingSignal });
+        const open = await prepareRaidOpening(receipt, {
+          raidView, sourceAvatar, signal: openingSignal, session,
+          onBattleFinish() {
+            if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
+          },
+          onBattleSound(cue) {
+            if (openingSignal.aborted || lobbyRoute !== route) return;
+            if (cue === 'confirm') playBackClick();
+            else playQuestBattleEffect(cue, openingSignal);
+          },
+          returnFromBattle, raidHud,
+        });
+        if (openingSignal.aborted) return;
+        // The duel sits under the Raid scene while the burn mask eats the scene away.
+        postLogin.insertBefore(view, raidView);
+        selectQuestDuelMusic(receipt.opening.stage, false);
+        setScreen('raid-duel', 'match-duel');
+        void open(view).catch(() => {});
+      },
+      onMonsterFirst(focus) {
+        showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
+      },
+      onDeckDuplicateCharacter(focus, serverRejected = false) {
+        const message = serverRejected ? '牌組裡已有同樣的角色卡' : '無法放入相同的角色';
+        showScopedAlert('lobby-deck-duplicate-character', '警告', message, focus, signal, 'lobby-message');
+      },
+      onDeckSlotRejected({ code, focus }) {
+        if (Number.isInteger(code) && Object.hasOwn(deckSlotWarnings, code)) {
+          showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal, 'lobby-message');
+        }
+      },
+      onDeckGrowthRejected(focus, scope) {
+        showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal, 'lobby-message');
+      },
+      onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false, parameterUp = false } = {}) {
+        const kind = parameterUp && levelUp ? 'lobby-deck-combine-level-parameter-notice'
+          : parameterUp ? 'lobby-deck-combine-parameter-notice'
+          : levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
+        return showScopedAlert(kind, title, message, focus, scope ?? signal, 'lobby-message');
+      },
+      onPurchaseSuccess({ message, focus }) {
+        showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');
+      },
+      onPurchaseError({ message, focus }) {
+        showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal, 'lobby-message');
+      },
+      onItemUsed({ name, focus }) {
+        showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal, 'lobby-message');
+      },
+      onRejected(focus) {
+        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal, 'lobby-message');
+      },
+    });
+    route.scene = scene;
+    cleanupScreen = scene.dispose;
+    const view = postLogin.firstElementChild;
+    view.inert = true;
+    await Promise.all([scene.ready, animateLobbyScene(route, view, [{ opacity: 0 }, { opacity: 1 }], config.enterMs)]);
+    if (signal.aborted) return;
+    route.animation?.cancel();
+    route.animation = undefined;
+    delete stage.dataset.lobbyTransition;
+    view.inert = false;
+    view.querySelector('h1[tabindex="-1"]')?.focus({ preventScroll: true });
+  } catch (error) {
+    if (signal.aborted) return;
+    console.warn(`Failed to mount ${name}`, error);
+    restoreLobby();
+    showError('network', `無法開啟${config.name}。請稍後再試。`, postLogin.querySelector(returnFocus));
+  }
+}
+
+async function fadeQuestRoute(route, transition) {
+  const view = postLogin.firstElementChild;
+  if (!view) return;
+  view.inert = true;
+  stage.dataset.questTransition = transition;
+  if (reducedMotion.matches) return;
+  route.animation = transition === 'to-quest' ? playLobbyExit(view) : view.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: lobbyFadeMs, easing: sineOut, fill: 'forwards',
+  });
+  await route.animation.finished.catch(() => {});
+  route.animation = undefined;
+}
+
+function mountQuestWait(route) {
+  const view = document.createElement('section');
+  view.id = 'quest-pending-view';
+  view.innerHTML = `
+    <p class="sr-only" role="status">正在連線至任務。</p>
+    <button id="quest-pending-back" type="button" aria-label="返回大廳">
+      <img src="/source-login/option-art/back.png" width="48" height="32" alt="">
+      <img class="quest-pending-back-over" src="/source-login/option-art/back-over.png" width="48" height="32" alt="">
+    </button>`;
+  const back = view.querySelector('button');
+  back.addEventListener('click', () => {
+    back.disabled = true;
+    playBackClick();
+    route.controller.abort();
+  }, { once: true });
+  view.addEventListener('keydown', event => {
+    if (event.key === 'Escape') back.click();
+  });
+  postLogin.append(view);
+  back.focus({ preventScroll: true });
+  return () => view.remove();
+}
+
+function returnFromQuest(route, message = '') {
+  if (questRoute !== route) return;
+  questRoute = undefined;
+  route.controller.abort();
+  showLobby(route.session, '#lobby-quest-load');
+  if (message) openAlert('quest-error', 'Error', message, postLogin.querySelector('#lobby-quest-load'));
+}
+
+async function leaveQuest(route) {
+  if (questRoute !== route || route.leaving) return;
+  route.leaving = true;
+  await fadeQuestRoute(route, 'to-lobby');
+  if (questRoute !== route) return;
+  changeScreen('quest-exiting', 'silent');
+  try {
+    await route.scene.close();
+    returnFromQuest(route);
+  } catch {
+    returnFromQuest(route, '無法確認任務連線已關閉。請重新整理並登入後再試。');
+  }
+}
+
+async function openQuest(session) {
+  if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute || lobbyRoute) return;
+  const route = { session, controller: new AbortController() };
+  const { signal } = route.controller;
+  questRoute = route;
+  session.refreshLobbyAvatar?.();
+  playLobbyClick();
+  changeSoundscape('silent');
+  await fadeQuestRoute(route, 'to-quest');
+  if (questRoute !== route) return;
+  changeScreen('quest-pending', 'quest');
+  cleanupScreen = mountQuestWait(route);
+  try {
+    route.scene = await session.openQuestScene({ signal });
+    if (questRoute !== route || signal.aborted) {
+      await route.scene.close();
+      returnFromQuest(route);
+      return;
+    }
+    changeScreen('quest-map', 'quest');
+    setStageRate(BATTLE_FPS); // QuestView#show
+    cleanupScreen = mountQuestMap(postLogin, {
+      session,
+      snapshot: route.scene.snapshot,
+      scene: route.scene,
+      onBack: () => leaveQuest(route),
+      // QuestCommandImage and QuestItem ask through the shared ConfirmPanel.
+      onConfirm: (kind, message, focus) => (questRoute !== route || route.leaving ? Promise.resolve(false)
+        : askConfirmPanel(kind, '確認', message, { focus, signal })),
+      onEncounter({ stage: duelStage, isBoss = false }) {
+        if (questRoute !== route || route.leaving || stage.dataset.soundscape === 'quest-duel') return;
+        selectQuestDuelMusic(duelStage, isBoss);
+        changeSoundscape('quest-duel');
+      },
+      onBattleFinish() {
+        if (questRoute === route && !route.leaving) changeSoundscape('silent');
+      },
+      onBattleReturn(kind) {
+        if (questRoute !== route || route.leaving) return;
+        if (kind !== 'story-end') session.refreshLobbyAvatar?.();
+        changeSoundscape(kind === 'story' ? 'quest-story' : 'quest');
+      },
+      onBattleSound(cue) {
+        if (questRoute !== route || route.leaving) return;
+        if (cue === 'confirm') playBackClick();
+        else playQuestBattleEffect(cue, signal);
+      },
+      onAlert(kind, message, focus) {
+        if (questRoute !== route || route.leaving || loginAlert.open) return;
+        const warning = ['quest-search-rejected', 'quest-empty-deck', 'quest-start-rejected', 'quest-land-rejected',
+          'quest-reward-item-rejected', 'quest-item-rejected', 'quest-present-rejected'];
+        let heading = warning.includes(kind) ? '警告' : 'Error';
+        const usedItem = kind === 'quest-reward-item-used' || kind === 'quest-item-used';
+        const drawerMessage = kind === 'quest-item-used' || kind === 'quest-item-rejected';
+        if (usedItem) heading = '信息';
+        openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'),
+          drawerMessage ? 'lobby-message' : '');
+        if (usedItem || drawerMessage) loginAlertOK.focus({ preventScroll: true });
+      },
+    });
+    void route.scene.closed.then(() => {
+      if (!route.leaving) returnFromQuest(route, '任務連線已中斷。請重新整理並登入後再試。');
+    });
+  } catch (error) {
+    try {
+      await route.scene?.close();
+    } catch (closeError) {
+      error = closeError;
+    }
+    const message = error?.kind === 'quest-return-uncertain'
+      ? '無法確認任務連線已關閉。請重新整理並登入後再試。'
+      : signal.aborted ? '' : '任務連線未完成。請再試一次。';
+    returnFromQuest(route, message);
+  }
+}
+
+function showPostLogin(session) {
+  if (session.initialData.avatar) {
+    showLobby(session);
+  } else if (session.initialData.registration) {
+    changeScreen('onboarding');
+    cleanupScreen = mountOnboarding(postLogin, {
+      session,
+      onTutorialStart: () => {
+        if (activeSession === session) changeSoundscape('tutorial');
+      },
+      onTutorialFinish: playBackClick,
+      onComplete: () => showLobby(session),
+      // Alerter.showWithSize over RegistView.
+      onAlert: (kind, heading, message, focus) => {
+        if (activeSession !== session || loginAlert.open) return;
+        openAlert(kind, heading, message, focus?.isConnected ? focus : null);
+        loginAlertOK.focus({ preventScroll: true });
+      },
+    });
+  } else {
+    throw new SessionError('protocol');
+  }
+}
+
+accountMode.addEventListener('click', () => {
+  if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
+  const restoreFocus = document.activeElement === accountMode;
+  setMode(form.dataset.mode === 'register' ? 'login' : 'register');
+  showStatus('idle');
+  if (restoreFocus) username.focus({ preventScroll: true });
+});
+
+loginAlert.addEventListener('close', () => {
+  if (loginAlert.open) return;
+  delete loginAlert.dataset.kind;
+  alertReturnFocus?.focus({ preventScroll: true });
+  alertReturnFocus = null;
+});
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
+
+  let registering = form.dataset.mode === 'register';
+  if (showInputError(registering)) return;
+  const accountName = username.value;
+  let secret = password.value;
+
+  const attempt = { controller: new AbortController(), session: null, closing: null, transition: null };
+  const forgetSecret = () => { secret = ''; };
+  attempt.controller.signal.addEventListener('abort', forgetSecret, { once: true });
+  currentAttempt = attempt;
+  const restoreFocus = form.contains(document.activeElement);
+  let target = password;
+  let failure;
+  let focusAfterDismissal = false;
+  fields.disabled = true;
+  accountMode.disabled = true;
+  showStatus('working', registering ? '正在建立帳號…' : '');
+  if (restoreFocus) status.focus({ preventScroll: true });
+
+  try {
+    const state = await titleServerState;
+    if (currentAttempt !== attempt) return;
+    const options = {
+      signal: attempt.controller.signal,
+      onAuthSent: () => {
+        if (currentAttempt === attempt) applyConnectedTitleState(state);
+      },
+    };
+    if (registering) {
+      try {
+        await registerAccount(accountName, secret, options);
+      } catch (error) {
+        if (state === '1' && currentAttempt === attempt && error instanceof SessionError
+            && ['account-name-taken', 'account-register-rejected', 'account-register-uncertain'].includes(error.kind)) {
+          setMode('login');
+        }
+        throw error;
+      }
+      if (currentAttempt !== attempt) return;
+      if (state === '1') setMode('login');
+      const confirmed = await confirmRegistration(options.signal);
+      if (currentAttempt !== attempt) return;
+      if (!confirmed) {
+        forgetSecret();
+        showStatus('idle');
+        focusAfterDismissal = true;
+        return;
+      }
+      registering = false;
+      showStatus('working');
+    }
+
+    const authentication = startSession(accountName, secret, {
+      ...options,
+      onAuthenticated() {
+        if (currentAttempt === attempt && !attempt.transition) {
+          attempt.restoreTitleMusic = fadeTitleMusic();
+          attempt.transition = startLoginTransition(options);
+        }
+      },
+    });
+    forgetSecret();
+    const session = await authentication;
+    attempt.session = session;
+    if (currentAttempt !== attempt) return;
+    if (!Number.isSafeInteger(session?.playerId) || session.playerId < 1 || !session.initialData
+        || session.lobbyVerified !== true || session.dataVerified !== true || session.chatVerified !== true) {
+      throw new SessionError('protocol');
+    }
+    activeSession = session;
+    const helpScope = new AbortController();
+    raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
+    updateRaidHelp();
+    void session.closed.finally(() => helpScope.abort()).catch(() => {});
+    // LobbyServer.scVanishPart: Alerter.showWithSize(「效果時間結束，」 + part name + 「的效果消失了」) with no title,
+    // skipped while another Alerter is up, over whichever view is showing.
+    session.subscribeLobbyAchievementEvents?.(event => {
+      if (event.kind !== 'part-expired' || activeSession !== session) return;
+      void loadItemInventoryData(helpScope.signal).then(data => {
+        if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
+        openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`, null, 'lobby-message');
+        loginAlertOK.focus({ preventScroll: true });
+      }, () => {});
+    }, { signal: helpScope.signal });
+    void session.closed.then(reason => {
+      if (!Object.hasOwn(RELOAD_ALERTS, reason)) {
+        returnToTitle(session, reason);
+      } else if (activeSession === session) {
+        // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
+        activeSession = null;
+        showReloadAlert(reason);
+      }
+    }, () => returnToTitle(session, 'network'));
+    // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
+    const idleWatch = setInterval(() => {
+      if (activeSession !== session) clearInterval(idleWatch);
+      else if (idleLongerThan(DISCONNECT_TIME)) {
+        clearInterval(idleWatch);
+        showNoOperationClosed();
+        void session.close().catch(() => {});
+      }
+    }, 180_000);
+    try {
+      if (attempt.transition) {
+        const revealed = await attempt.transition.reveal(() => {
+          if (currentAttempt === attempt && activeSession === session) showPostLogin(session);
+        });
+        if (!revealed || currentAttempt !== attempt || activeSession !== session) return;
+      } else {
+        showPostLogin(session);
+      }
+    } catch (error) {
+      returnToTitle(session, null, false);
+      throw error;
+    }
+    attempt.session = null;
+    username.value = '';
+    clearPasswords();
+    email.value = '';
+    showStatus('idle');
+  } catch (error) {
+    if (currentAttempt !== attempt) return;
+    const messages = registering ? registrationFailures : failureMessages;
+    const kind = error instanceof SessionError && Object.hasOwn(messages, error.kind) ? error.kind : 'network';
+    if (kind === 'account-name-taken') target = username;
+    let message = messages[kind];
+    let alertKind = 'error';
+    if ((kind === 'account-name-taken' || kind === 'account-register-rejected')
+        && Number.isInteger(error.code) && error.code > 0 && error.code <= 7) {
+      const details = registrationRejectionDetails.filter((_, index) => error.code & (1 << index));
+      message = ['在以下的註冊項目裏有錯誤', ...details].join('\n');
+      alertKind = 'registration-error';
+    }
+    attempt.transition?.cancel();
+    attempt.restoreTitleMusic?.();
+    failure = { kind, message, alertKind };
+  } finally {
+    forgetSecret();
+    attempt.controller.signal.removeEventListener('abort', forgetSecret);
+    await closeSession(attempt).catch(() => {});
+    if (currentAttempt === attempt) {
+      currentAttempt = null;
+      // LoginPanel.panelEditable(true) only runs on AUTH_FAILED: after AuthServer.scErrorNo(8) the form stays locked
+      // until the page reloads, while Create New Account still switches the form.
+      fields.disabled = false;
+      accountMode.disabled = false;
+      if (failure?.kind === 'locked') {
+        for (const input of fields.querySelectorAll('input')) input.readOnly = true;
+        fields.querySelector('#login-submit').disabled = true;
+      }
+      if (failure) {
+        showError(failure.kind, failure.message, target, failure.alertKind);
+      } else if (focusAfterDismissal || (restoreFocus && document.activeElement === status)) {
+        target.focus({ preventScroll: true });
+      }
+    }
+  }
+});
+
+window.addEventListener('pagehide', () => {
+  const attempt = currentAttempt;
+  currentAttempt = null;
+  if (attempt) {
+    attempt.controller.abort();
+    void closeSession(attempt).catch(() => {});
+  }
+  const session = activeSession;
+  if (session) {
+    returnToTitle(session, null, false);
+    if (attempt?.session !== session) void session.close().catch(() => {});
+  }
+  alertReturnFocus = null;
+  if (loginAlert.open) loginAlert.close();
+  loginAlertMessage.textContent = '';
+  clearPasswords();
+  email.value = '';
+  fields.disabled = false;
+  accountMode.disabled = false;
+  showStatus('idle');
+});
+
+fields.disabled = false;

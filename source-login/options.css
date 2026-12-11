@@ -1,0 +1,284 @@
+/* HelpPanel's CheckBox labels: minchoB (wt004.ttf), cut by extract_lobby_hint_font.py --option. */
+@font-face {
+  font-family: "Unlight Option Mincho";
+  src: url("./option-art/help-mincho.woff") format("woff");
+  font-display: swap;
+}
+
+.source-options {
+  --box-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b7babc' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%235b5d5e' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-up-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b7babc' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%235b5d5e' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --box-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-over-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0ZM1 1V13H13V1Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --box-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3C/svg%3E");
+  --box-down-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f00' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23bf0000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M0 0H14V14H0Z'/%3E%3Crect x='1' y='1' width='12' height='12' fill='url(%23f)'/%3E%3Crect x='1' y='1' width='12' height='6' fill='url(%23h)'/%3E%3Cpath fill='%232b333c' d='M3 5L5 10L7 10L12 2L13 1L11 1L6.5 7L5 5Z'/%3E%3C/svg%3E");
+  --thumb-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23919999' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23484c4c' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: hidden;
+  background:
+    url("./option-art/background.jpg") left top no-repeat,
+    var(--source-stage-gutter) right top / 20px 100% no-repeat,
+    #000;
+  color: #eef3fb;
+  font: 14px/1.35 var(--interface-font);
+}
+
+.source-options::before {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 760px;
+  height: 32px;
+  background: url("./lobby-art/header.png") left top no-repeat;
+  pointer-events: none;
+  content: "";
+}
+
+#options-title {
+  position: absolute;
+  top: 5px;
+  left: 15px;
+  margin: 0;
+  padding-left: 2px; /* the TextField gutter, as the other page titles have */
+  color: #fff;
+  font: 24px/1.2 "Bradley Gratis", Georgia, serif;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+
+.options-title-tcn {
+  position: absolute;
+  top: 7px;
+  left: 85px;
+  color: #151719;
+  font: 10px/1.3 Verdana, var(--interface-font);
+  white-space: nowrap;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+
+#options-help, #options-sound {
+  left: 230px;
+  width: 300px;
+}
+
+#options-help { top: 100px; height: 100px; }
+#options-sound { top: 210px; height: 275px; }
+
+.source-options .stage-panel-title {
+  padding: 5px 12px 8px;
+  font: 12px/1.3 Georgia, serif;
+  color: #16191f;
+}
+
+.options-help-fields {
+  position: absolute;
+  top: 46px;
+  left: 60px;
+  display: grid;
+  gap: 4px;
+}
+
+/* CheckBox with styleName LoginLabel (white, letterSpacing 1) and fontSize 12 / minchoB set in HelpPanel. The
+   Button type selector of UL.css also reaches CheckBox: the label turns #660000 while pressed (textSelectedColor) and
+   stays white on roll-over (textRollOverColor). */
+.options-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 16px;
+  padding-top: 1px;
+  color: #fff;
+  font: 12px/10px "Unlight Option Mincho", var(--interface-font);
+  letter-spacing: 1px;
+  /* Halo CheckBox and HSlider leave the arrow cursor (no buttonMode); Ruffle's cursor scan agrees. */
+  cursor: default;
+}
+
+.options-check:active { color: #660000; }
+
+/* mx.skins.halo.CheckBoxIcon (14 x 14), from tools/legacy-web/halo_skins.py: global borderColor #B7BABC,
+   fillColors and fillAlphas, highlightAlphas 0.3/0,
+   iconColor #2B333C; roll-over and press use the Application themeColor #FF0000. The fills are translucent, so the
+   panel shows through as in Flash. */
+.options-check input {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 1px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--box-up);
+  cursor: default;
+}
+
+.options-check input:checked { background: var(--box-up-on); }
+.options-check:hover input { background: var(--box-over); }
+.options-check:hover input:checked { background: var(--box-over-on); }
+.options-check:active input { background: var(--box-down); }
+.options-check:active input:checked { background: var(--box-down-on); }
+
+.options-volume-fields {
+  position: absolute;
+  top: 53px;
+  left: 50px;
+  width: 200px;
+}
+
+.option-volume { position: relative; height: 70px; }
+.option-volume label {
+  display: block;
+  position: relative;
+  top: -4px;
+  color: #fff;
+  font: 16px/1.3 "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.option-scale {
+  position: absolute;
+  top: 18px;
+  left: 6px;
+  right: 6px;
+  /* Slider labels keep the Flex default: black device text, hard to see on the navy panel in Flash as well. */
+  color: #000;
+  font: 12px/1.3 var(--interface-font);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.option-scale span { position: absolute; left: 0; transform: translateX(-50%); }
+.option-scale span:nth-child(2) { left: 50%; }
+.option-scale span:last-child { left: 100%; }
+
+.option-ticks, .option-rail {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  pointer-events: none;
+}
+
+.option-ticks {
+  top: 38px;
+  height: 3px;
+  border-right: 1px solid #6f7777;
+  background: repeating-linear-gradient(to right, #6f7777 0 1px, transparent 1px 10%);
+}
+
+/* SliderTrackSkin: a #484C4C (borderColor -50) top edge that runs one pixel past the right end, a trackColors row at
+   alpha 0.1 and a #919999 bottom row. SliderHighlightSkin paints themeColor at 0.7 and 0.4 over the middle row and
+   solid on the bottom one. */
+.option-rail {
+  top: 45px;
+  right: 5px;
+  height: 3px;
+  background:
+    linear-gradient(#f00, #f00) 0 2px / var(--option-volume, 50%) 1px no-repeat,
+    linear-gradient(rgb(255 0 0 / .82), rgb(255 0 0 / .82)) 0 1px / var(--option-volume, 50%) 1px no-repeat,
+    linear-gradient(#919999, #919999) 0 2px / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(rgb(231 231 231 / .1), rgb(231 231 231 / .1)) 0 1px / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(#484c4c, #484c4c) 1px 0 / calc(100% - 1px) 1px no-repeat,
+    linear-gradient(#484c4c, #484c4c) 100% 1px / 1px 1px no-repeat;
+}
+
+.option-volume input {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  appearance: none;
+  width: 200px;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.option-volume input::-webkit-slider-runnable-track { height: 24px; }
+/* SliderThumbSkin.drawThumbState (12 x 12, tools/legacy-web/halo_skins.py): white backing at 0.6, a #919999 to
+   #484C4C border ring and the
+   translucent fill; roll-over and press take the red theme colours. */
+.option-volume input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 10px;
+  background: var(--thumb-up);
+}
+
+.option-volume input:hover::-webkit-slider-thumb { background: var(--thumb-over); }
+.option-volume input:active::-webkit-slider-thumb { background: var(--thumb-down); }
+
+.option-volume input::-moz-range-track { height: 24px; background: transparent; }
+.option-volume input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--thumb-up);
+  transform: translateY(4px);
+}
+
+.option-volume input:hover::-moz-range-thumb { background: var(--thumb-over); }
+.option-volume input:active::-moz-range-thumb { background: var(--thumb-down); }
+
+#options-back {
+  position: absolute;
+  top: 0;
+  left: 712px;
+  display: grid;
+  place-content: center;
+  width: 48px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: #18232f;
+  color: #fff;
+  cursor: pointer;
+}
+
+#options-back img { position: absolute; inset: 0; }
+#options-back .options-back-over { visibility: hidden; }
+#options-back:is(:hover, :focus-visible, :active) .options-back-over { visibility: visible; }
+#options-back:disabled { cursor: default; }
+.source-options :is(button, input):focus-visible { outline: 2px solid #ffdf9c; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #options-title,
+  .source-options::before,
+  .source-options > .avatar-layer,
+  #options-back {
+    animation: option-enter 470.588ms ease-out both;
+    animation-timing-function: linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1);
+  }
+
+  /* AvatarView.getShowThread moves the authored HUD in separately from the title. */
+  .source-options::before,
+  .source-options > .avatar-layer,
+  #options-back {
+    animation-duration: 882.353ms;
+    animation-delay: 117.647ms;
+  }
+}
+
+@keyframes option-enter { from { opacity: 0; } }
+
+@media (forced-colors: active) {
+  .options-check input, .option-volume input { appearance: auto; }
+  .option-ticks, .option-rail { display: none; }
+}
+
+/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
+   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
+.source-options .options-title-tcn {
+  padding: 0 0 0 2px;
+  color: #000;
+  font-size: 10px;
+  line-height: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}

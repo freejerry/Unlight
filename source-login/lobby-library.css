@@ -1,0 +1,179 @@
+#lobby-library-view {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: clip;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+.lobby-library-plane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#lobby-library-avatar-layer {
+  color: #fff;
+  font: 12px/1.3 'Unlight Library Ming', var(--interface-font, serif);
+  pointer-events: none;
+}
+
+.lobby-library-art, .lobby-library-button, .lobby-library-card-field,
+.lobby-library-row-name, .lobby-library-story-title {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.lobby-library-art {
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+
+#lobby-library-view [hidden] { display: none; }
+
+.lobby-library-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.lobby-library-button:disabled,
+.lobby-library-navigation .lobby-library-button[aria-pressed='true'] {
+  pointer-events: none;
+}
+
+.lobby-library-button:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 1px;
+}
+
+.lobby-library-button > :is([data-skin='over'], [data-skin='down']) { display: none; }
+
+.lobby-library-button:has(> [data-skin='over']):is(:hover, :focus-visible) > [data-skin='up'],
+.lobby-library-button:has(> [data-skin='down']):active > :is([data-skin='up'], [data-skin='over']) {
+  display: none;
+}
+
+.lobby-library-button:is(:hover, :focus-visible) > [data-skin='over'],
+.lobby-library-button:active > [data-skin='down'] {
+  display: block;
+}
+
+.lobby-library-navigation .lobby-library-button[aria-pressed='true'] > .lobby-library-art { visibility: hidden; }
+.lobby-library-mirrored { transform: scaleX(-1); }
+.lobby-library-dim { filter: brightness(.3); }
+
+#lobby-library-title, #lobby-library-subtitle {
+  position: absolute;
+  width: 150px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  pointer-events: none;
+}
+
+#lobby-library-title {
+  left: 15px;
+  top: 5px;
+  color: #fff;
+  font: 24px/25px 'Bradley Gratis', serif;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+}
+
+#lobby-library-title:focus { outline: none; }
+
+#lobby-library-subtitle {
+  left: 95px;
+  top: 12px;
+  color: #000;
+  font: 10px/15px 'Unlight Library Ming', 'Unlight Record Ming', serif;
+  text-shadow: 0 0 1px #fff, 0 0 2px #fff;
+}
+
+.lobby-library-row-name, .lobby-library-story-title {
+  padding: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lobby-library-row-name {
+  color: #fff;
+  font: 12px/14px 'Unlight Library Mincho', 'Unlight Card Mincho', serif;
+  letter-spacing: 1px;
+  text-shadow: 0 0 1px #111, 0 0 2px #111, 0 0 2px #111;
+}
+
+.lobby-library-story-title {
+  color: #000;
+  font: 10px/16px 'Unlight Library Ming', 'Unlight Record Ming', serif;
+}
+
+#lobby-library-preview {
+  position: absolute;
+  left: 580px;
+  top: 38px;
+  width: 168px;
+  height: 240px;
+}
+
+.lobby-library-card-face { display: block; width: 168px; height: 240px; }
+
+.lobby-library-card-field {
+  /* LibraryDataArea extends the deck's DataArea: UL.css EditCharaCardParam, device text of size 10. */
+  padding: 1px 2px;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px var(--interface-font, serif);
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.lobby-library-small-field { font-size: 9px; }
+/* A TextField does not count the last letter's spacing against the line width. */
+#lobby-library-card-caption { white-space: pre-wrap; padding-right: 1px; }
+
+@keyframes lobby-library-enter { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  #lobby-library-view[data-state='ready'] :is(#lobby-library-title, #lobby-library-subtitle) {
+    animation: lobby-library-enter 470.588ms cubic-bezier(.39, .575, .565, 1) both;
+  }
+
+  #lobby-library-view[data-state='ready'] :is(#lobby-library-back, #lobby-library-avatar-layer) {
+    animation: lobby-library-enter 882.353ms 117.647ms cubic-bezier(.39, .575, .565, 1) both;
+  }
+
+  #lobby-library-view[data-state='ready'] .lobby-library-detail {
+    animation: lobby-library-enter 470.588ms 1000ms cubic-bezier(.39, .575, .565, 1) both;
+  }
+}
+@font-face {
+  font-family: 'Unlight Library Mincho';
+  src: url('./lobby-library-art/library-rows.woff') format('woff');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Unlight Library Ming';
+  src: url('./lobby-library-art/library-story.woff') format('woff');
+  font-display: swap;
+}
+
+/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
+   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
+#lobby-library-subtitle {
+  padding: 0 0 0 2px;
+  color: #000;
+  font-size: 10px;
+  line-height: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}

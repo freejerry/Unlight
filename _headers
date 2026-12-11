@@ -1,0 +1,95 @@
+/*
+  X-Content-Type-Options: nosniff
+
+/source-login/
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://unlight-gateway.onrender.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+/source-login/index.html
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://unlight-gateway.onrender.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+/source-login/assets/starter-cards/1
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/101
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/111
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/21
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/31
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/1
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/10
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/11
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/12
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/15
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/16
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/17
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/2
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/24
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/25
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/26
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/27
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/28
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/29
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/3
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/32
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/33
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/34
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/37
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/38
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/39
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/5
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/6
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/7
+  Content-Type: image/jpeg

@@ -1,0 +1,125 @@
+@font-face {
+  font-family: 'Unlight Tutorial Labels';
+  src: url('./lobby-tutorial-art/tutorial-labels.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Unlight Tutorial Title';
+  src: url('./lobby-tutorial-art/tutorial-title-tcn.woff') format('woff');
+}
+
+#lobby-tutorial {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: hidden;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+  color: #fff;
+}
+
+#lobby-tutorial .lobby-tutorial-menu,
+#lobby-tutorial .lobby-tutorial-backdrop,
+#lobby-tutorial .lobby-tutorial-topics,
+#lobby-tutorial .lobby-tutorial-movies { position: absolute; inset: 0; }
+
+#lobby-tutorial .lobby-tutorial-menu::before {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto auto 0;
+  width: 760px;
+  height: 32px;
+  pointer-events: none;
+  background: url('./lobby-art/header.png') no-repeat;
+  content: '';
+}
+
+#lobby-tutorial .lobby-tutorial-backdrop { pointer-events: none; }
+#lobby-tutorial .lobby-tutorial-topics { z-index: 1; pointer-events: none; }
+#lobby-tutorial .avatar-layer { z-index: 2; pointer-events: none; }
+#lobby-tutorial .avatar-portrait { left: 525px; }
+#lobby-tutorial .lobby-tutorial-menu :is(.source-record-open, .source-friend-open, .source-item-open) { z-index: 3; }
+#lobby-tutorial .lobby-tutorial-movies { z-index: 4; pointer-events: none; }
+#lobby-tutorial .lobby-tutorial-movies > #onboarding-tutorial { pointer-events: auto; }
+
+.lobby-tutorial-backdrop img,
+.lobby-tutorial-topic,
+.lobby-tutorial-topic-art,
+.lobby-tutorial-topic-art img,
+.lobby-tutorial-topic-label,
+#lobby-tutorial-title,
+#lobby-tutorial-subtitle,
+#lobby-tutorial-back,
+.lobby-tutorial-status { position: absolute; }
+
+#lobby-tutorial-title, #lobby-tutorial-subtitle {
+  z-index: 3;
+  margin: 0;
+  padding: 2px;
+  animation: lobby-tutorial-title-in 588.235ms cubic-bezier(.39, .575, .565, 1) both;
+}
+
+#lobby-tutorial-title {
+  font: 24px/25px 'Bradley Gratis', serif;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+
+#lobby-tutorial-subtitle {
+  color: #000;
+  font: 10px/14px 'Unlight Tutorial Title', var(--interface-font, serif);
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+
+@keyframes lobby-tutorial-title-in { from { opacity: 0; } to { opacity: 1; } }
+
+#lobby-tutorial-back {
+  z-index: 3;
+  top: 0;
+  left: 712px;
+  width: 48px;
+  height: 32px;
+  background: url('./option-art/back.png') no-repeat;
+}
+
+#lobby-tutorial-back:is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+
+#lobby-tutorial-back, .lobby-tutorial-topic { padding: 0; border: 0; cursor: pointer; }
+.lobby-tutorial-topic { background: transparent; pointer-events: auto; }
+#lobby-tutorial-back:disabled { cursor: default; }
+.lobby-tutorial-topic-art, .lobby-tutorial-topic-label { pointer-events: none; }
+
+.lobby-tutorial-topic-art img,
+.lobby-tutorial-topic:is(:hover, :focus-visible) + .lobby-tutorial-topic-art
+  img[data-button-state='up'] { visibility: hidden; }
+
+.lobby-tutorial-topic-art img[data-button-state='up'],
+.lobby-tutorial-topic:is(:hover, :focus-visible):not(:active) + .lobby-tutorial-topic-art
+  img[data-button-state='over'],
+.lobby-tutorial-topic:active + .lobby-tutorial-topic-art
+  img[data-button-state='down'] { visibility: visible; }
+
+.lobby-tutorial-topic-label {
+  font: 12px/16px 'Unlight Tutorial Labels', var(--interface-font, serif);
+  text-align: center;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+}
+
+.lobby-tutorial-status { z-index: 3; top: 34px; left: 17px; margin: 0; font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #lobby-tutorial-title, #lobby-tutorial-subtitle { animation: none; }
+}
+
+/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
+   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
+#lobby-tutorial-subtitle {
+  padding: 0 0 0 2px;
+  color: #000;
+  font-size: 10px;
+  line-height: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}

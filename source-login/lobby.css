@@ -1,0 +1,549 @@
+/* AvatarView's Gem and Exp labels use the same cwTeX Ming device fallback in TCN. */
+@font-face {
+  font-family: 'Unlight Status Digits';
+  src: url('./lobby-art/status-digits.woff') format('woff');
+  font-display: swap;
+  unicode-range: U+002D, U+002F-0039;
+}
+
+.source-lobby {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: hidden;
+  /* The 760px artwork leaves the original Flex Halo background visible at right. */
+  background:
+    url("./lobby-art/header.png") left top no-repeat,
+    var(--source-stage-gutter) right top / 20px 100% no-repeat,
+    #000;
+  color: #e6ebf2;
+  font: 14px/1.35 var(--interface-font);
+}
+
+.lobby-backdrop,
+.source-lobby .art-slot,
+.source-lobby .entrance-layer,
+.source-lobby .top-entries,
+.source-lobby .play-entries li,
+.source-lobby .utility-entries li,
+.source-lobby .lower-slot,
+.avatar-layer,
+.avatar-layer .avatar,
+.avatar-layer .side-entries,
+.avatar-layer .avatar-status,
+.avatar-layer .avatar-status > div { position: absolute; }
+
+/* EntranceBG's bitmap is placed at (0, 160) in the 760-wide authored scene. */
+.lobby-backdrop {
+  top: 160px;
+  left: 0;
+  width: 760px;
+  height: 496px;
+  background: #202a36 url("./lobby-art/background.png") no-repeat;
+}
+
+.avatar-layer, .source-lobby .entrance-layer { inset: 0; }
+.avatar-layer:is([data-avatar-mode="options"], [data-avatar-mode="quest-map"], [data-avatar-mode="lobby-main-item"]) {
+  pointer-events: none;
+}
+.avatar-layer:is([data-avatar-mode="options"], [data-avatar-mode="quest-map"]) :is(.avatar-status, .side-entries > li),
+.avatar-layer[data-avatar-mode="lobby-main-item"] .avatar-status { pointer-events: auto; }
+.source-lobby .entrance-layer { pointer-events: none; }
+.source-lobby .entrance-layer button { pointer-events: auto; }
+
+.source-lobby .entrance-layer ul, .avatar-layer .side-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-lobby .standing-character { inset: 0; pointer-events: none; }
+.source-lobby .standing-character img { position: absolute; }
+
+.avatar-layer .avatar { left: 537px; top: 307px; width: 151px; height: 340px; }
+.avatar-layer .avatar-portrait { position: absolute; left: 489px; top: 230px; width: 290px; height: 450px; pointer-events: none; }
+/* AvatarView uses (785 - 260) for both Match and Quest modes. */
+.avatar-layer:is([data-avatar-mode="options"], [data-avatar-mode="quest-map"],
+    [data-avatar-mode="lobby-main-item"]) .avatar-portrait { left: 525px; }
+
+.source-lobby .entrance-art { position: absolute; top: 0; left: 0; display: block; }
+.source-lobby .top-entries {
+  inset: 32px auto auto 0;
+  width: 760px;
+  height: 112px;
+  display: grid;
+  grid-template-columns: 208px 216px repeat(3, 112px);
+}
+.source-lobby .top-entries > li { position: relative; }
+
+/* These named SWF placement origins are at the center of each tile. */
+.source-lobby .play-entries li {
+  width: 156px;
+  height: 156px;
+  translate: -50% -50%;
+}
+.source-lobby .duel { left: 272px; top: 240px; }
+.source-lobby .quest { left: 464px; top: 240px; }
+.source-lobby .raid { left: 368px; top: 368px; }
+
+.source-lobby-quest-entry, .source-lobby-option-entry, .source-lobby-hall-entry {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+:is(.source-lobby-option-entry, .source-lobby-hall-entry):disabled { cursor: default; }
+
+.source-lobby .utility-entries li { height: 27px; }
+.source-lobby .options { left: 536px; top: 160px; width: 104px; }
+.source-lobby .tutorial { left: 640.05px; top: 159.95px; width: 119.95px; }
+/* entrance.swf hitTest records (EntranceSet). Only the buttons take the pointer, so each one is its own hit shape:
+   btn_f/btn_b/btn_k hit a 160 px circle (shape 20, radius 1600 twips; btn_k scaled 1.0006) round the placement;
+   Chrome pixel-snaps hit boxes, so the twentieth-pixel offsets are rounded to whole pixels here;
+   btn_e adds a 124x124 square (shape 77) to its 112 px tile, reaching y 156; btn_j is 208 wide; btn_h is
+   104x32 at (536.05, 160); btn_d is 120x32 at (640.05, 159.95); btn_serial is 103.95x23.95. */
+.source-lobby .play-entries button { position: absolute; inset: -2px auto auto -2px; width: 160px; height: 160px; border-radius: 50%; }
+#lobby-main-item-open { position: absolute; inset: 0 auto auto 0; width: 124px; height: 124px; }
+#lobby-darkroom-open { width: 208px; }
+#lobby-option-open { position: absolute; inset: 0 auto auto 0; width: 104px; height: 32px; }
+#lobby-tutorial-open { position: absolute; inset: .0625px auto auto -.05px; width: 120px; height: 32px; }
+#lobby-serial-open { width: 104px; height: 24px; }
+.source-lobby .serial { left: 652px; top: 200px; width: 108px; }
+
+.avatar-layer .side-entries {
+  left: 713px;
+  top: 480px;
+  width: 44px;
+}
+.avatar-layer .side-entries > li { position: absolute; left: -1px; width: 48px; }
+.avatar-layer .side-entries > [data-symbol="record"] { top: 0; height: 32px; }
+.avatar-layer .side-entries > [data-symbol="friend"] { top: 43px; height: 37px; }
+.avatar-layer .side-entries > [data-symbol="item"] { top: 96px; height: 32px; }
+.avatar-layer .side-entries :is(.record-art, .friend-art, .item-art) {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) :is(.lobby-art-up, .lobby-art-over) {
+  position: absolute;
+  pointer-events: none;
+}
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-up { display: var(--lobby-art-up, block); }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-over { display: var(--lobby-art-over, none); overflow: hidden; }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-still { display: block; }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-motion { display: none; }
+.source-lobby [data-symbol]:has(> button:focus-visible) { --lobby-art-up: none; --lobby-art-over: block; }
+@media (any-hover: hover) {
+  :is(.source-lobby, .source-options) [data-symbol]:hover { --lobby-art-up: none; --lobby-art-over: block; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-over:has(> .lobby-art-motion) > .lobby-art-still { display: none; }
+  :is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-motion {
+    display: block;
+    animation-name: lobby-art-over-frames;
+    animation-fill-mode: both;
+  }
+}
+@keyframes lobby-art-over-intro {
+  to { transform: translateY(var(--lobby-art-motion-start)); }
+}
+@keyframes lobby-art-over-frames {
+  from { transform: translateY(var(--lobby-art-motion-start)); }
+  to { transform: translateY(var(--lobby-art-motion-end)); }
+}
+
+.source-lobby .ranking { left: 0; top: 445px; width: 258px; height: 211px; }
+.source-lobby .ranking::before {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 256px;
+  height: 216px;
+  background: url("./lobby-art/ranking.png") no-repeat;
+  content: "";
+}
+.source-lobby .chat { left: 262px; top: 567px; width: 247px; height: 89px; pointer-events: none; }
+
+/* AvatarView's status sits at the lower edge. */
+.avatar-layer .avatar-status { top: 660px; width: 760px; height: 20px; margin: 0; isolation: isolate; }
+.avatar-layer .avatar-status::before {
+  position: absolute;
+  z-index: -1;
+  inset: -4px 0 0;
+  background: #263243 url("./lobby-art/status.png") no-repeat;
+  content: "";
+}
+.avatar-layer .avatar-status > div {
+  top: 0;
+  min-height: 20px;
+  padding-inline: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.avatar-layer .avatar-status dd { margin: 0; }
+/* Flash sets the name at 10 px and Gem and Exp at 12 px, all top-aligned. The three fields here share one size and sit
+   on the field's vertical centre, as the user asked on 2026-12-02. */
+.avatar-layer .avatar-status .name { left: 0; width: 185px; }
+.avatar-layer .avatar-status :is(.name, .gem, .exp) dd {
+  color: #fff;
+  font: 12px/20px 'Unlight Status Digits', 'Noto Serif TC', 'Noto Serif CJK TC', 'Songti TC', PMingLiU, Palatino, serif;
+  translate: 0 -1px;
+}
+.avatar-layer .avatar-status .name dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar-layer .avatar-status :is(.gem, .exp) {
+  width: 170px;
+  padding-inline: 2px;
+}
+.avatar-layer .avatar-status .gem { left: 189px; }
+.avatar-layer .avatar-status .exp { left: 419px; }
+.avatar-layer .avatar-status :is(.gem, .exp) dd {
+  text-align: right;
+  white-space: nowrap;
+}
+/* social_ap's visible pixels begin at (-46, -31) from its (705, 646) origin. */
+.avatar-layer .avatar-status .ap {
+  left: 659px;
+  top: -45px;
+  width: 90px;
+  height: 65px;
+  padding-inline: 0;
+  isolation: isolate;
+  pointer-events: none;
+  background: url("./lobby-art/ap.png") no-repeat;
+}
+.avatar-layer .avatar-status .ap::after,
+.avatar-layer .lobby-ap-liquid,
+.avatar-layer .lobby-ap-liquid::before {
+  position: absolute;
+  inset: 0;
+}
+.avatar-layer .avatar-status .ap::after {
+  background: url("./lobby-art/ap-frame.png") no-repeat;
+  content: "";
+}
+.avatar-layer .lobby-ap-liquid {
+  mask: url("./lobby-art/ap-mask.png") no-repeat;
+}
+.avatar-layer .lobby-ap-liquid::before {
+  background: url("./lobby-art/ap-fill.png") no-repeat;
+  transform: scaleY(var(--lobby-ap-ratio, 0));
+  transform-origin: 46px 59.5px;
+  content: "";
+}
+.avatar-layer .avatar-energy {
+  position: absolute;
+  z-index: 1;
+  top: 18px;
+  left: 3px;
+  width: 90px;
+  color: white;
+  text-align: center;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000;
+  font: 28px/1 "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+}
+.avatar-layer .avatar-status .free-duel {
+  top: 4px;
+  left: 717px;
+  min-height: 0;
+  padding: 0;
+}
+.avatar-layer .avatar-free-duel-stars { display: block; }
+
+#lobby-ap-gauge {
+  position: absolute;
+  left: 659px;
+  top: 615px;
+  width: 90px;
+  height: 65px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  /* AvatarView shows FreeDuelCountScene at depth 100, above the AP gauge at 99: the stars keep their own roll-over. */
+  clip-path: polygon(0 0, 100% 0, 100% 49px, 58px 49px, 58px 62px, 100% 62px, 100% 100%, 0 100%);
+}
+
+#lobby-ap-gauge:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
+
+:is(.source-record-open, .source-friend-open, .source-item-open) {
+  position: absolute;
+  left: 712px;
+  width: 48px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.source-record-open { top: 480px; }
+.source-friend-open { top: 528px; }
+.source-item-open { top: 576px; }
+:is(.source-record-open, .source-friend-open, .source-item-open):disabled { cursor: default; }
+
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-record-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="record"],
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-friend-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="friend"],
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="item"] {
+  --lobby-art-up: none;
+  --lobby-art-over: block;
+}
+
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-friend-open[data-pending="true"]) [data-symbol="friend"] {
+  visibility: hidden;
+}
+
+.source-friend-open[data-pending="true"]::before {
+  position: absolute;
+  top: -7px;
+  left: 0;
+  width: 48px;
+  height: 39px;
+  background: url("./lobby-friend-art/entry-alert-up.png") no-repeat;
+  content: "";
+  pointer-events: none;
+}
+
+.source-friend-open[data-pending="true"]:not(:disabled):is(:hover, :focus-visible)::before {
+  background-image: url("./lobby-friend-art/entry-alert-over.png");
+}
+
+.source-lobby-button {
+  min-block-size: 28px;
+  padding: 3px 11px;
+  border: 1px solid #656565;
+  border-radius: 3px;
+  background: linear-gradient(#d9dbe0, #b0b9c5 52%, #8593a6);
+  color: #121720;
+  font: 600 13px var(--interface-font);
+  cursor: pointer;
+}
+
+.source-lobby-button:hover:not(:disabled) { background: #d9dbe0; }
+.source-lobby-button:disabled { opacity: .66; cursor: default; }
+
+.source-lobby :is(button, .source-lobby-scroll):focus-visible {
+  outline: 2px solid #ffdf9c;
+  outline-offset: 2px;
+}
+
+/* LoginInfoPanel: Fade(0.1, 0.5) over the 760 px scene, info_login.swf at its authored place, the LoginInfoTitle label
+   at (310, 166) and the LoginMessageArea TextArea at (260, 200), 350 by 288. */
+#lobby-news {
+  position: fixed;
+  inset: auto;
+  inset-block-start: var(--stage-top);
+  inset-inline-start: max(0px, calc(50% - 390px));
+  inline-size: 780px;
+  block-size: 680px;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: clip;
+  background: transparent;
+  color: #000;
+}
+#lobby-news::backdrop { background: transparent; }
+.lobby-news-stage { position: absolute; inset: 0 20px 0 0; background: rgb(0 0 0 / 50%); }
+.lobby-news-stage > :is(img, h2, p, div), #lobby-news-close { position: absolute; margin: 0; }
+.lobby-news-stage > img { max-width: none; pointer-events: none; }
+.lobby-news-panel { left: 116px; top: 144px; }
+.lobby-news-portrait { left: 147px; top: 264px; }
+#lobby-news-title {
+  left: 310px;
+  top: 166px;
+  width: 145px;
+  height: 30px;
+  padding: 2px;
+  box-sizing: border-box;
+  color: #fff;
+  font: 16px/20px "Unlight Lobby Hint Ming", serif;
+  text-align: center;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
+}
+#lobby-news-status, #lobby-news-content {
+  left: 260px;
+  top: 200px;
+  width: 350px;
+  box-sizing: border-box;
+  padding: 2px 2px 2px 3px;
+  /* LoginMessageArea has no fontFamily: device text, 12 px on a 14 px pitch. news-device.woff is cwming.ttf cut to
+     the default news.xml (extract_lobby_hint_font.py --device --news); other text falls back to a system Ming. */
+  font: 12px/14px "Unlight Lobby News Device", "Unlight Device", PMingLiU, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", serif;
+  letter-spacing: 1px;
+  overflow-wrap: anywhere;
+}
+@font-face {
+  font-family: "Unlight Lobby News Device";
+  src: url("./lobby-art/news-device.woff") format("woff");
+  font-display: block;
+}
+#lobby-news-content > div { white-space: pre-line; }
+#lobby-news-content { height: 288px; overflow: hidden scroll; scrollbar-width: none; }
+#lobby-news-content::-webkit-scrollbar { display: none; }
+#lobby-news-content[data-scrollable="true"] { padding-right: 12px; }
+#lobby-news-content:focus-visible { outline: none; }
+#lobby-news[data-state="error"] #lobby-news-status { color: #a00000; }
+#lobby-news-content :is(p, ol, ul) { margin-block: 0; }
+#lobby-news-content :is(ol, ul) { padding-inline-start: 1.6em; }
+#lobby-news-content .lobby-news-bullet { display: list-item; margin-inline-start: 1.6em; }
+#lobby-news-scroll { position: absolute; left: 600px; top: 200px; width: 10px; height: 288px; }
+#lobby-news-close {
+  left: 308px;
+  top: 529px;
+  width: 144px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: url("./lobby-achievement-art/ok-up.png") 0 0 / 144px 24px no-repeat;
+  cursor: pointer;
+}
+#lobby-news-close:is(:hover, :active) { background-image: url("./lobby-achievement-art/ok-over.png"); }
+#lobby-news-close:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
+
+/* The Flex ToolTip that Entrance and FreeDuelCountScene create on ROLL_OVER: see .quest-battle-buff-tooltip.
+   hint.woff is minchoB (wt004.ttf), the LoginInfoTitle font. UL.css gives ToolTip no fontFamily, so Flash draws it
+   as device text: hint-device.woff is cwming.ttf cut to the tip strings (extract_lobby_hint_font.py --device). */
+@font-face {
+  font-family: "Unlight Lobby Hint Ming";
+  src: url("./lobby-art/hint.woff") format("woff");
+  font-display: block;
+}
+@font-face {
+  font-family: "Unlight Lobby Hint Device";
+  src: url("./lobby-art/hint-device.woff") format("woff");
+  font-display: block;
+}
+.flex-tooltip {
+  position: absolute;
+  z-index: 70;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 294px;
+  white-space: pre-line;
+  /* The device font's lines are 14 px apart. This box is ToolTipBorder's visible face, which Flash draws 22 px high
+     for one line with the text 2 px under its top (measured on the lobby Option tip, 2026-12-05). */
+  padding: 1.5px 5px 4.5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
+  background: rgb(0 0 0 / 95%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
+  color: #fff;
+  font: 12px/14px "Unlight Lobby Hint Device", var(--interface-font, serif);
+  pointer-events: none;
+}
+
+/* An Entrance tip left over a later scene (Flex's tool tip layer is above every scene and pop-up). Its TextField
+   takes the mouse there, so the arrow shows and a click on it does not reach the button underneath (Tutorial's
+   second-column buttons, 2026-12-05). */
+.flex-tooltip.flex-tooltip-held { z-index: 1000; pointer-events: auto; cursor: default; }
+
+/* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
+.source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
+
+/* RankingArea: the panel's children use Flash stage coordinates; the slot starts at (0, 445). */
+.source-lobby .ranking[data-live]::before { content: none; }
+.lobby-ranking { position: absolute; left: 0; top: -445px; width: 0; height: 0; }
+.lobby-ranking > *, .lobby-ranking-button > img { position: absolute; margin: 0; max-width: none; }
+.lobby-ranking-art { pointer-events: none; user-select: none; }
+.lobby-ranking-button { padding: 0; border: 0; background: none; cursor: pointer; }
+.lobby-ranking-button:disabled { cursor: default; pointer-events: none; }
+.lobby-ranking-button > img:not([data-state="up"]), .lobby-ranking-button:hover > img[data-state="up"],
+.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
+.lobby-ranking-button:hover > img[data-state="over"], .lobby-ranking-button:active > img[data-state="down"] { visibility: visible; }
+.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
+/* RankingLabel (bradley 16 px, centred) under GlowFilter(white, 1.5, strength 16). */
+.lobby-ranking-rank {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 16px/18px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+/* Plain Flex Labels in #CCCCCC; the point shares the name's box, right-aligned. */
+.lobby-ranking-name, .lobby-ranking-point, .lobby-ranking-my-point {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #ccc;
+  font: 10px/12px Verdana, var(--interface-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lobby-ranking-point { text-align: right; }
+.lobby-ranking-my-point { font-size: 12px; line-height: 14px; text-align: center; }
+/* MyRankLabel (bradley 18 px, centred, letter spacing 1) under GlowFilter(white, 1.8, strength 16). */
+.lobby-ranking-my-rank {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 18px/20px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-align: center;
+  -webkit-text-stroke: 2.4px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+/* Entrance sale: sprite 148 at (8.05,146.05), depth 84 above the hall buttons' art. */
+@font-face {
+  font-family: "Unlight Sale Mincho";
+  src: url("./lobby-art/sale-mincho.woff") format("woff");
+  font-display: swap;
+}
+.source-lobby .lobby-sale { position: absolute; inset: 0; pointer-events: none; }
+.source-lobby .lobby-sale[hidden] { display: none; }
+.lobby-sale-ribbon { position: absolute; left: 8.05px; top: 146.05px; display: block; }
+/* _saleDiscountLabel: (35,143) 40×40, white bradley 20, centred, letterSpacing 1, 1 px black glow. */
+.lobby-sale-discount {
+  position: absolute; left: 35px; top: 143px; width: 40px; height: 40px; box-sizing: border-box; padding: 2px;
+  color: #fff; font: 20px/23px "Bradley Gratis", Georgia, serif; letter-spacing: 1px; text-align: center;
+  white-space: nowrap; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 1px #000;
+}
+/* _saleRestTimeLabel: (85,147) 90×20, ApRemainArea (white minchoB 9, letterSpacing 1), right aligned; the Label
+   and its UITextField each keep a 2 px gutter, so the text starts 4 px in. */
+.lobby-sale-rest {
+  position: absolute; left: 85px; top: 147px; width: 90px; height: 20px; box-sizing: border-box; padding: 2px 4px;
+  overflow: hidden; color: #fff; font: 9px/12px "Unlight Sale Mincho", serif; font-kerning: normal;
+  letter-spacing: 1px; text-align: right; white-space: nowrap;
+}
+
+/* Announce: the maintenance ticker over every scene (Unlight.INS.topContainer.parent). The band is white at half
+   alpha; the label is AnnounceLabel (black, 24 px) at y 5 on the global Palatino. */
+.source-announce {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3000;
+  width: 760px;
+  height: 50px;
+  background: rgb(255 255 255 / 50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.source-announce > span {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  translate: 760px 0;
+  color: #000;
+  font: bold 24px/1.2 Palatino, var(--interface-font, serif);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}

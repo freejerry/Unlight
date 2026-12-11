@@ -1,0 +1,361 @@
+{
+  "assetRepository": "https://github.com/ni-light/Unlight-Images",
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "assetLicense": "CC-BY-ND-4.0",
+  "stage": [
+    760,
+    680
+  ],
+  "layers": {
+    "frame": {
+      "file": "frame.png",
+      "x": 20.0,
+      "y": 64.0,
+      "width": 720,
+      "height": 544
+    },
+    "logo": {
+      "file": "logo.png",
+      "x": 321.55,
+      "y": 84.0,
+      "width": 117,
+      "height": 34
+    },
+    "readMark": {
+      "file": "read-mark.png",
+      "x": 15,
+      "y": -23,
+      "width": 26,
+      "height": 29,
+      "coordinateSpace": "readEnd"
+    }
+  },
+  "buttons": {
+    "exit": {
+      "up": {
+        "file": "exit-up.png",
+        "x": 712.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "over": {
+        "file": "exit-over.png",
+        "x": 712.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "down": {
+        "file": "exit-down.png",
+        "x": 712.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "hit": [
+        712.0,
+        68.0,
+        23.95,
+        23.95
+      ]
+    },
+    "back": {
+      "up": {
+        "file": "back-up.png",
+        "x": 644.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "over": {
+        "file": "back-over.png",
+        "x": 644.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "down": {
+        "file": "back-down.png",
+        "x": 644.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "hit": [
+        644.0,
+        68.0,
+        23.95,
+        23.95
+      ]
+    },
+    "next": {
+      "up": {
+        "file": "next-up.png",
+        "x": 676.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "over": {
+        "file": "next-over.png",
+        "x": 676.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "down": {
+        "file": "next-down.png",
+        "x": 676.0,
+        "y": 68.0,
+        "width": 24,
+        "height": 24
+      },
+      "hit": [
+        676.0,
+        68.0,
+        23.95,
+        23.95
+      ]
+    }
+  },
+  "fonts": {
+    "title": "story-title.woff",
+    "body": "story-body.woff"
+  },
+  "files": {
+    "frame.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 3,
+      "sourceSymbol": 1,
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sha256": "b02f699500f4b7b721359dc8918f1fcac3314451ab7abd9179de98510513fd55"
+    },
+    "logo.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 4,
+      "sourceSymbol": 3,
+      "sourceShapes": [
+        3
+      ],
+      "sourceBitmaps": [
+        2
+      ],
+      "sha256": "46af9eab9d2e786dc393c12791c6ced4191a1b2e0d658b580f9f8d5d06644b69"
+    },
+    "read-mark.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 12,
+      "sourceSymbol": 29,
+      "sourceShapes": [
+        27
+      ],
+      "sourceBitmaps": [],
+      "sourceInstance": "readmark",
+      "bitmapDrawOffset": [
+        14,
+        15
+      ],
+      "sha256": "b9d3d91f103ea3c43547b2e27a88de4cc3287874b460f118d74f9af74f19af17"
+    },
+    "exit-up.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 5,
+      "sourceSymbol": 10,
+      "sourceShapes": [
+        5
+      ],
+      "sourceBitmaps": [
+        4
+      ],
+      "sourceInstance": "exit",
+      "sourceState": "up",
+      "sha256": "40905ec82501c7c1068181c976276bcb8d78d73bcbeb559525cf404e16dfe890"
+    },
+    "exit-over.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 5,
+      "sourceSymbol": 10,
+      "sourceShapes": [
+        7
+      ],
+      "sourceBitmaps": [
+        6
+      ],
+      "sourceInstance": "exit",
+      "sourceState": "over",
+      "sha256": "9e165ee9d30fd44a3a7a44027414ba37c2d898e4203c5ce6700c926c7443e740"
+    },
+    "exit-down.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 5,
+      "sourceSymbol": 10,
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceInstance": "exit",
+      "sourceState": "down",
+      "sha256": "191154f917135e9dc602bd4b7341bd3a9c84633ac7894839604c4ed922dbdbb3"
+    },
+    "back-up.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 9,
+      "sourceSymbol": 24,
+      "sourceShapes": [
+        19
+      ],
+      "sourceBitmaps": [
+        18
+      ],
+      "sourceInstance": "back",
+      "sourceState": "up",
+      "sha256": "d92b9fc23cacf5682a336460d58d7cd05c68318e61ba4f13cba344ce5bae0b59"
+    },
+    "back-over.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 9,
+      "sourceSymbol": 24,
+      "sourceShapes": [
+        21
+      ],
+      "sourceBitmaps": [
+        20
+      ],
+      "sourceInstance": "back",
+      "sourceState": "over",
+      "sha256": "667b160ae715e780bf31f88602d44612bb5bfdfec1dd9a93143167e4cd43b181"
+    },
+    "back-down.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 9,
+      "sourceSymbol": 24,
+      "sourceShapes": [
+        23
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "back",
+      "sourceState": "down",
+      "sha256": "4b0f311c4f090abacee80257aeaebd95949616beac177b2f1bb5c33105c1365d"
+    },
+    "next-up.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 7,
+      "sourceSymbol": 17,
+      "sourceShapes": [
+        12
+      ],
+      "sourceBitmaps": [
+        11
+      ],
+      "sourceInstance": "next",
+      "sourceState": "up",
+      "sha256": "9efddc22c2ac938b4339c73ce19a8a56a806cab924f1f8651167c16c878f4c61"
+    },
+    "next-over.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 7,
+      "sourceSymbol": 17,
+      "sourceShapes": [
+        14
+      ],
+      "sourceBitmaps": [
+        13
+      ],
+      "sourceInstance": "next",
+      "sourceState": "over",
+      "sha256": "1f23b6cdaafb5e806066e61324e9bf796f32750c9aab48a284b137205cc65f76"
+    },
+    "next-down.png": {
+      "source": "data/image/story/story.swf",
+      "sourceSha256": "f68c97faddacbbdb165ce556b5d41a704f334b91c97f82df9f3513ae13db6212",
+      "sourceFrame": 1,
+      "sourceDepth": 7,
+      "sourceSymbol": 17,
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceInstance": "next",
+      "sourceState": "down",
+      "sha256": "6450e0f1f8fcef860a49549299141bbeb0527d19be4cc032c47a6bf0067674e8"
+    },
+    "story-title.woff": {
+      "file": "story-title.woff",
+      "source": "res/data/wt004.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+      "sha256": "ec4efcea0742050eae98545434b1c9e27bcd8b38889af57a3af9f611832a3480",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 483,
+      "missingGlyphs": "",
+      "textSources": [
+        {
+          "source": "app/server/data/csv/tcn/CharaCardStories.csv",
+          "sourceSha256": "499cba9e212bd01ced6b5e087129df73caee1826d8417ad3c16dbc118ea78586",
+          "fields": [
+            "title"
+          ],
+          "rows": 302
+        }
+      ]
+    },
+    "story-body.woff": {
+      "file": "story-body.woff",
+      "source": "res/data/cwming.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+      "sha256": "42f3c8c61347ad4680f0ab7f1b5d1551dbab32af5693282ddec8c2aa83fd9524",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 3353,
+      "missingGlyphs": "",
+      "textSources": [
+        {
+          "source": "app/server/data/csv/tcn/CharaCardStories.csv",
+          "sourceSha256": "499cba9e212bd01ced6b5e087129df73caee1826d8417ad3c16dbc118ea78586",
+          "fields": [
+            "content"
+          ],
+          "rows": 302
+        }
+      ]
+    }
+  }
+}

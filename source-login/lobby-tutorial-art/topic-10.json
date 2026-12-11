@@ -1,0 +1,3136 @@
+{
+  "source": "public/image/tutorial/tut_deck_ch.swf",
+  "sourceSha256": "6274ecd3e6c95ca75ec941c370e0115d5fc575c5654bf43b04d9c803d1d58019",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 1187,
+  "labels": {
+    "deck_outline": 1,
+    "root": 202,
+    "deck_binder": 212,
+    "deck_deck": 487,
+    "deck_card": 815,
+    "deck_ｌｖ": 916
+  },
+  "startLabel": "deck_outline",
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 31,
+      "motion": {
+        "file": "deck-tutorial-play-1-31.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-31.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37
+    },
+    {
+      "startFrame": 32,
+      "stopFrame": 50,
+      "motion": {
+        "file": "deck-tutorial-play-32-50.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-32-50.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37
+    },
+    {
+      "startFrame": 51,
+      "stopFrame": 75,
+      "motion": {
+        "file": "deck-tutorial-play-51-75.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-75.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-75.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-46-75.webp",
+          "width": 382,
+          "height": 298,
+          "sheet": {
+            "columns": 5,
+            "frames": 40,
+            "phase": 24
+          },
+          "x": 8,
+          "y": 40,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 76,
+      "stopFrame": 98,
+      "motion": {
+        "file": "deck-tutorial-play-76-98.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-98.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-98.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-52-98.webp",
+          "width": 130,
+          "height": 390,
+          "sheet": {
+            "columns": 15,
+            "frames": 40,
+            "phase": 22
+          },
+          "x": 390,
+          "y": 40,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 99,
+      "stopFrame": 113,
+      "motion": {
+        "file": "deck-tutorial-play-99-113.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-113.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-113.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-52-113.webp",
+          "width": 130,
+          "height": 390,
+          "sheet": {
+            "columns": 15,
+            "frames": 40,
+            "phase": 37
+          },
+          "x": 390,
+          "y": 40,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 114,
+      "stopFrame": 134,
+      "motion": {
+        "file": "deck-tutorial-play-114-134.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-134.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-134.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-60-134.webp",
+          "width": 44,
+          "height": 39,
+          "sheet": {
+            "columns": 40,
+            "frames": 40,
+            "phase": 20
+          },
+          "x": 401,
+          "y": 441,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 135,
+      "stopFrame": 156,
+      "motion": {
+        "file": "deck-tutorial-play-135-156.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-156.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-156.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-66-156.webp",
+          "width": 382,
+          "height": 155,
+          "sheet": {
+            "columns": 5,
+            "frames": 40,
+            "phase": 21
+          },
+          "x": 8,
+          "y": 338,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 157,
+      "stopFrame": 192,
+      "motion": {
+        "file": "deck-tutorial-play-157-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cue": false,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-192.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-60-192.webp",
+          "width": 44,
+          "height": 40,
+          "sheet": {
+            "columns": 40,
+            "frames": 40,
+            "phase": 27
+          },
+          "x": 401,
+          "y": 440,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 193,
+      "stopFrame": 211,
+      "motion": {
+        "file": "deck-tutorial-play-193-211.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-211.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "binder",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 212
+        },
+        {
+          "button": "card",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 815
+        },
+        {
+          "button": "deck",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 487
+        },
+        {
+          "button": "level",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 916
+        }
+      ]
+    },
+    {
+      "startFrame": 212,
+      "stopFrame": 229,
+      "motion": {
+        "file": "deck-tutorial-play-212-229.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-229.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-229.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-106-229.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 28,
+          "y": 42,
+          "depth": 15
+        }
+      ]
+    },
+    {
+      "startFrame": 230,
+      "stopFrame": 253,
+      "motion": {
+        "file": "deck-tutorial-play-230-253.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-253.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-253.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-106-253.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 28,
+          "y": 42,
+          "depth": 15
+        }
+      ]
+    },
+    {
+      "startFrame": 254,
+      "stopFrame": 274,
+      "motion": {
+        "file": "deck-tutorial-play-254-274.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-274.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-274.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-111-274-15.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 197,
+          "y": 410,
+          "depth": 15
+        },
+        {
+          "file": "deck-tutorial-hold-111-274-19.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 339,
+          "y": 410,
+          "depth": 19
+        }
+      ]
+    },
+    {
+      "startFrame": 275,
+      "stopFrame": 312,
+      "motion": {
+        "file": "deck-tutorial-play-275-312.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-312.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-312.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-114-312.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 1
+          },
+          "x": 26,
+          "y": 411,
+          "depth": 19
+        }
+      ]
+    },
+    {
+      "startFrame": 313,
+      "stopFrame": 336,
+      "motion": {
+        "file": "deck-tutorial-play-313-336.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-336.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-336.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-121-336.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 8,
+          "y": 19,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 337,
+      "stopFrame": 468,
+      "motion": {
+        "file": "deck-tutorial-play-337-468.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-468.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-468.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-121-468.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 8,
+          "y": 19,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 469,
+      "stopFrame": 486,
+      "motion": {
+        "file": "deck-tutorial-play-469-486.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-486.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 202,
+        "label": "返回牌組編輯教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-486.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-121-486.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 17
+          },
+          "x": 8,
+          "y": 19,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 487,
+      "stopFrame": 511,
+      "motion": {
+        "file": "deck-tutorial-play-487-511.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-511.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-511.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-149-511.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 18
+          },
+          "x": 123,
+          "y": 451,
+          "depth": 15
+        }
+      ]
+    },
+    {
+      "startFrame": 512,
+      "stopFrame": 531,
+      "motion": {
+        "file": "deck-tutorial-play-512-531.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-531.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 37
+    },
+    {
+      "startFrame": 532,
+      "stopFrame": 604,
+      "motion": {
+        "file": "deck-tutorial-play-532-604.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-604.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 605,
+      "stopFrame": 624,
+      "motion": {
+        "file": "deck-tutorial-play-605-624.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-624.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-624.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-624.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 9
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 625,
+      "stopFrame": 640,
+      "motion": {
+        "file": "deck-tutorial-play-625-640.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-640.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-640.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-640.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 1
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 641,
+      "stopFrame": 665,
+      "motion": {
+        "file": "deck-tutorial-play-641-665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-665.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-665.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 2
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 666,
+      "stopFrame": 681,
+      "motion": {
+        "file": "deck-tutorial-play-666-681.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-681.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-681.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-681.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 18
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 682,
+      "stopFrame": 695,
+      "motion": {
+        "file": "deck-tutorial-play-682-695.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-695.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-695.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-695.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 8
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 696,
+      "stopFrame": 708,
+      "motion": {
+        "file": "deck-tutorial-play-696-708.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-708.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-708.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-155-708.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 21
+          },
+          "x": 412,
+          "y": 450,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 709,
+      "stopFrame": 728,
+      "motion": {
+        "file": "deck-tutorial-play-709-728.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-728.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-728.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-169-728.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 219,
+          "y": 623,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 729,
+      "stopFrame": 750,
+      "motion": {
+        "file": "deck-tutorial-play-729-750.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-750.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-750.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-172-750.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 21
+          },
+          "x": 8,
+          "y": 623,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 751,
+      "stopFrame": 767,
+      "motion": {
+        "file": "deck-tutorial-play-751-767.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-767.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-767.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-114-767-17.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 12,
+          "y": 451,
+          "depth": 17
+        },
+        {
+          "file": "deck-tutorial-hold-114-767-21.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 464,
+          "y": 451,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 768,
+      "stopFrame": 782,
+      "motion": {
+        "file": "deck-tutorial-play-768-782.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-782.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-782.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-177-782.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 10
+          },
+          "x": 8,
+          "y": 617,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 783,
+      "stopFrame": 799,
+      "motion": {
+        "file": "deck-tutorial-play-783-799.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-783-799.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 800,
+      "stopFrame": 814,
+      "motion": {
+        "file": "deck-tutorial-play-800-814.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-800-814.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 202,
+        "label": "返回牌組編輯教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        384.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 815,
+      "stopFrame": 832,
+      "motion": {
+        "file": "deck-tutorial-play-815-832.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-832.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 833,
+      "stopFrame": 853,
+      "motion": {
+        "file": "deck-tutorial-play-833-853.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-853.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-853.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-182-853.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 20
+          },
+          "x": 28,
+          "y": 42,
+          "depth": 15
+        },
+        {
+          "file": "deck-tutorial-hold-187-853.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 1
+          },
+          "x": 52,
+          "y": 91,
+          "depth": 19
+        }
+      ]
+    },
+    {
+      "startFrame": 854,
+      "stopFrame": 872,
+      "motion": {
+        "file": "deck-tutorial-play-854-872.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-872.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-872.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-189-872.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 18
+          },
+          "x": 584,
+          "y": 35,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 873,
+      "stopFrame": 898,
+      "motion": {
+        "file": "deck-tutorial-play-873-898.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-898.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 899,
+      "stopFrame": 915,
+      "motion": {
+        "file": "deck-tutorial-play-899-915.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-899-915.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 202,
+        "label": "返回牌組編輯教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 916,
+      "stopFrame": 934,
+      "motion": {
+        "file": "deck-tutorial-play-916-934.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-934.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 935,
+      "stopFrame": 949,
+      "motion": {
+        "file": "deck-tutorial-play-935-949.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-935-949.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 950,
+      "stopFrame": 965,
+      "motion": {
+        "file": "deck-tutorial-play-950-965.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-950-965.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 966,
+      "stopFrame": 982,
+      "motion": {
+        "file": "deck-tutorial-play-966-982.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-982.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-982.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-210-982.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 595,
+          "y": 277,
+          "depth": 17
+        },
+        {
+          "file": "deck-tutorial-hold-187-982.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 2
+          },
+          "x": 655,
+          "y": 258,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 983,
+      "stopFrame": 1007,
+      "motion": {
+        "file": "deck-tutorial-play-983-1007.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1007.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 1008,
+      "stopFrame": 1025,
+      "motion": {
+        "file": "deck-tutorial-play-1008-1025.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1025.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1025.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-222-1025.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 9
+          },
+          "x": 272,
+          "y": 41,
+          "depth": 29
+        }
+      ]
+    },
+    {
+      "startFrame": 1026,
+      "stopFrame": 1044,
+      "motion": {
+        "file": "deck-tutorial-play-1026-1044.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1044.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1044.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-187-1044.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 278,
+          "y": 157,
+          "depth": 29
+        }
+      ]
+    },
+    {
+      "startFrame": 1045,
+      "stopFrame": 1073,
+      "motion": {
+        "file": "deck-tutorial-play-1045-1073.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1073.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        64.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1073.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-240-1073.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 6
+          },
+          "x": 28,
+          "y": 355,
+          "depth": 29
+        }
+      ]
+    },
+    {
+      "startFrame": 1074,
+      "stopFrame": 1090,
+      "motion": {
+        "file": "deck-tutorial-play-1074-1090.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1090.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        64.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1090.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-243-1090.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 7
+          },
+          "x": 445,
+          "y": 572,
+          "depth": 29
+        }
+      ]
+    },
+    {
+      "startFrame": 1091,
+      "stopFrame": 1107,
+      "motion": {
+        "file": "deck-tutorial-play-1091-1107.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-1091-1107.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        64.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 1108,
+      "stopFrame": 1124,
+      "motion": {
+        "file": "deck-tutorial-play-1108-1124.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1124.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        64.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1124.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-247-1124.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 7
+          },
+          "x": 616,
+          "y": 299,
+          "depth": 29
+        },
+        {
+          "file": "deck-tutorial-hold-187-1124.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 4
+          },
+          "x": 655,
+          "y": 288,
+          "depth": 33
+        }
+      ]
+    },
+    {
+      "startFrame": 1125,
+      "stopFrame": 1156,
+      "motion": {
+        "file": "deck-tutorial-play-1125-1156.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-1156.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40,
+      "holdLayers": [
+        {
+          "file": "deck-tutorial-stop-1156.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "deck-tutorial-hold-182-1156.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 116,
+          "y": 42,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 1157,
+      "stopFrame": 1172,
+      "motion": {
+        "file": "deck-tutorial-play-1157-1172.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-1157-1172.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 1173,
+      "stopFrame": 1187,
+      "motion": {
+        "file": "deck-tutorial-play-1173-1187.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-play-1173-1187.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 55,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 202,
+        "label": "返回牌組編輯教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 40
+    },
+    {
+      "startFrame": 202,
+      "stopFrame": 211,
+      "motion": {
+        "file": "deck-tutorial-play-202-211.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "deck-tutorial-stop-211.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "binder",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 212
+        },
+        {
+          "button": "card",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 815
+        },
+        {
+          "button": "deck",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 487
+        },
+        {
+          "button": "level",
+          "fromFrame": 202,
+          "enabledFromFrame": 209,
+          "pointerBeforeEnabled": true,
+          "targetFrame": 916
+        }
+      ]
+    }
+  ],
+  "buttons": {
+    "binder": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "收藏夾，看更詳細的說明",
+      "hit": [
+        568.05,
+        107,
+        161.95,
+        18.95
+      ],
+      "depth": 37
+    },
+    "card": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "卡片的詳細，看更詳細的說明",
+      "hit": [
+        568.05,
+        203,
+        161.95,
+        18.95
+      ],
+      "depth": 40
+    },
+    "deck": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "牌組，看更詳細的說明",
+      "hit": [
+        568.05,
+        315,
+        161.95,
+        18.95
+      ],
+      "depth": 43
+    },
+    "level": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "提升等級，看更詳細的說明",
+      "hit": [
+        568.05,
+        427,
+        161.95,
+        18.95
+      ],
+      "depth": 46
+    }
+  },
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      784.1,
+      577.1,
+      80.4,
+      80.4
+    ],
+    "depth": 49,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "deck-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "deck-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "deck-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "deck-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 202,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ]
+    },
+    {
+      "frame": 212,
+      "hit": [
+        784.1,
+        577.1,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "entrance-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 98,
+      "throughFrame": 113,
+      "holdFiles": [
+        "deck-tutorial-hold-52-98.webp",
+        "deck-tutorial-hold-52-113.webp"
+      ]
+    },
+    {
+      "fromFrame": 229,
+      "throughFrame": 253,
+      "holdFiles": [
+        "deck-tutorial-hold-106-229.webp",
+        "deck-tutorial-hold-106-253.webp"
+      ]
+    },
+    {
+      "fromFrame": 336,
+      "throughFrame": 486,
+      "holdFiles": [
+        "deck-tutorial-hold-121-336.webp",
+        "deck-tutorial-hold-121-468.webp",
+        "deck-tutorial-hold-121-486.webp"
+      ]
+    },
+    {
+      "fromFrame": 624,
+      "throughFrame": 708,
+      "holdFiles": [
+        "deck-tutorial-hold-155-624.webp",
+        "deck-tutorial-hold-155-640.webp",
+        "deck-tutorial-hold-155-665.webp",
+        "deck-tutorial-hold-155-681.webp",
+        "deck-tutorial-hold-155-695.webp",
+        "deck-tutorial-hold-155-708.webp"
+      ]
+    }
+  ],
+  "prefetchChoices": true,
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "deck-exit-over.png": "7d889a0a28893b0a68a6e403753b78996e02e4f7c5170b6248ed8c5e177a71c7",
+    "deck-exit-pulse.png": "f062e1b789e374363054e2ffdba713e1ebef69141248a6eb54812b49ad82fc42",
+    "deck-exit-pulse.webp": "59ded2300c579b7756f88b5c8df5cd150d4d1ea76159c8b7d608bd81e281ed71",
+    "entrance-continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "quest-menu-over.png": "b994f2d94a0ac11d021660971675d3b480aa114c51e46572f3b20ee41291d0dd",
+    "quest-menu-up.png": "84f1e527d0fc0731c6c4d3824a77ce02fe8efe8dac073e0511338d7d07554f3b",
+    "quest-menu-pulse.png": "9fa7d95df0104b3a8c58612e59a462fd5ae6ae3f5a4f8fd269e14021e7521461",
+    "comp-menu-pulse-atlas.webp": "1f9adc2e94b8b9435e0de4b2ca815db1f9f051fbdfcfd48c67d838e4887629c5",
+    "deck-tutorial-play-1-31.webp": "325c03569a8452922e26ff0b105e5745fde0df3a60db57f7ec236355d71e53f4",
+    "deck-tutorial-stop-31.webp": "68ed07a5736d2922290a958eeaee2e16d373693086762b100ddcf1b55ed71792",
+    "deck-tutorial-play-32-50.webp": "850e9236810580689bb5c10e49cfafa8b2e92840520e410266c4513a76bcd043",
+    "deck-tutorial-play-51-75.webp": "31dfe27769a1514953c1938265853058f4b70830481ed618127d548968793498",
+    "deck-tutorial-stop-75.webp": "f4aae3062f4cdcfb83532584c7106c9c94a14fbd777e1d3e34f8e53b6c4f96e4",
+    "deck-tutorial-hold-46-75.webp": "6d3b37e0cd54be5f1ca3f233bc83b2062b1cdca65351a35cd07b4ea865afda46",
+    "deck-tutorial-play-76-98.webp": "72b827ba89be152141bb577c7ca11820ea0c73eeaf2825726d2f126619ceb97f",
+    "deck-tutorial-stop-98.webp": "6d876466b6221a12f8a5e365ba6751f1b4cc2724e87b3055dc9f6eae89b7e042",
+    "deck-tutorial-hold-52-98.webp": "eb7da64f7effcc7cfb43d9fd0988f6dfac8760e5814a80ad8052d04f45a687ab",
+    "deck-tutorial-play-99-113.webp": "6a5014380cab8350c975fe563a55a600b7b9a18d262053b41c02f7903bdf2a60",
+    "deck-tutorial-stop-113.webp": "28a88b9faf69a661fa5973ab91197df27849af80d44d820ba54bbb31ef624fbc",
+    "deck-tutorial-hold-52-113.webp": "eb7da64f7effcc7cfb43d9fd0988f6dfac8760e5814a80ad8052d04f45a687ab",
+    "deck-tutorial-play-114-134.webp": "d127caa4134337a3386c65c1d254dbb2f0a55c2ce76fe39d55fe333eb12b8ba4",
+    "deck-tutorial-stop-134.webp": "ecb8f1efd67ede3a4289b815fabf2005fbd1175d052935025b31f53d195e56fb",
+    "deck-tutorial-hold-60-134.webp": "741b6facaccb384e0eb681b1b4ea19cdc89c78eaefb3bacefb91210ed3ba0b2a",
+    "deck-tutorial-play-135-156.webp": "142e553353089c9277e4a9a94f6c01bcfd26e9e7c42010a8403548a985f1ee44",
+    "deck-tutorial-stop-156.webp": "405f3d65a644bba393002669966469454095256b1371c6b2c35954c9a5c12ada",
+    "deck-tutorial-hold-66-156.webp": "1903255a9346a3a1ade0c7d35693edfa81c3a3c63cfa8afed0e9239d9b436f86",
+    "deck-tutorial-play-157-192.webp": "3c9ceca9656033835fdb4b0cf06deca858fffcf154cf6b2637a9cc4c871c62f9",
+    "deck-tutorial-stop-192.webp": "cbad610d627b959cb3ecc709df364074cda95b309595c8abf35004782cd68323",
+    "deck-tutorial-hold-60-192.webp": "92bd0865eb3cdbd84c27cd1fd64fdf985f4cfd3c08b775525a8c8ca0abfbdf8b",
+    "deck-tutorial-play-193-211.webp": "a53e8c85c7c168fa10345d668d84203783179d7f84e8fd8125cfba542a509540",
+    "deck-tutorial-play-202-211.webp": "a6965f0878cab5dcf54bd2ba0e29146495094c34d3990219cf754d275539e74e",
+    "deck-tutorial-stop-211.webp": "b3b0607e4b9655d00b117ec4dbf98d652b9e4ca58d9a51ced5e307c778a31811",
+    "deck-tutorial-play-212-229.webp": "a60c960af205bbf58cc7321c4e691a522b3b36a8664b4bb7c5aec48325de4c25",
+    "deck-tutorial-stop-229.webp": "70c39b00658b91f6abf53b9bbd3c0c04674faf3f7711ad0598b3a7be520832ae",
+    "deck-tutorial-hold-106-229.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-230-253.webp": "611723f5b177db19b5c89e574ae17a8a8ce9a86c2d7cb59d6ccae675e8455b0b",
+    "deck-tutorial-stop-253.webp": "20b86e4be08171a01520b1edd8992bf12f6883acc002f2900bb6fd0b5c608ede",
+    "deck-tutorial-hold-106-253.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-254-274.webp": "55f3f894e0dedf81a999a6badd23eaac8a72d9c34aeac34a58fd09fb2f43cfa6",
+    "deck-tutorial-stop-274.webp": "abb56bd199f3978aec7074034bee88d3b9288fb61c6a56889f06e88c67599102",
+    "deck-tutorial-hold-111-274-15.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-hold-111-274-19.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-275-312.webp": "5b60f0d3373625edae59ddf2cafc7bbb91042773ac1e9b93909fb7ac255106c6",
+    "deck-tutorial-stop-312.webp": "eb0eda55c21e09d2a7aabbb6767dd61e7302d0fd1a7fe7dd64f419dbfecb485a",
+    "deck-tutorial-hold-114-312.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-313-336.webp": "5fb855027f462a93db86893f081bbc1566c174279a4c45f8a3addd4f58af6a2f",
+    "deck-tutorial-stop-336.webp": "389806d667d6e055a099564a043540a41b4c09ae8c0dc2e96db6fadc453015ca",
+    "deck-tutorial-hold-121-336.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-337-468.webp": "e957b8e59a223c47881a42aa845964b4b67db59b781dd24506539066e94f8bca",
+    "deck-tutorial-stop-468.webp": "560d29d0bbee33a43ee7635d5aa76461af44c0b8b2b40b6c9bc5de54375e56f8",
+    "deck-tutorial-hold-121-468.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-469-486.webp": "4e6b6bb5f7142e93b2fcde634e35d251590eee5a668926c5f6ca1beba75e1a4c",
+    "deck-tutorial-stop-486.webp": "e2377530f7fca50f711a91a6ab40961e6ff86328d0e4b02ec945cc89d144c4dd",
+    "deck-tutorial-hold-121-486.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-487-511.webp": "ec32104e818ccdcf2987d8b9a65ee2028c1e8a881a768395295d2b9391efda43",
+    "deck-tutorial-stop-511.webp": "afd20cfb255c7e7173d82c0d2ee1754e5b26f19e313b460ae9e50ffe51dd4227",
+    "deck-tutorial-hold-149-511.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-512-531.webp": "d9487f674ef6f4d4b977fbea5d6376f475061f21b64289798d058c44e48862b1",
+    "deck-tutorial-stop-531.webp": "a7b541817b89a4b885c2a36057a2a1dfa528cb29b4033d2df6f76cd72aeeee12",
+    "deck-tutorial-play-532-604.webp": "7331e746bc04d95338cda03c3a91423787bc55cdecdce3fafa1232f6e72fd3f2",
+    "deck-tutorial-stop-604.webp": "b08a1830689fe875aefa132c79111ab584eaa0e3310b2f12f7fc8769908d4355",
+    "deck-tutorial-play-605-624.webp": "eec0198175e9cee651c8d4b17b3320f594fe82a08b17878e217615beec122c53",
+    "deck-tutorial-stop-624.webp": "46f729e1a397517226eab2bda3d0145653cc295a3025882efd8094aa73b05fab",
+    "deck-tutorial-hold-155-624.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-625-640.webp": "9225cf6887d19bec7c322b513388082b29e4bc5a27a87e0796b4ca0d581ec50a",
+    "deck-tutorial-stop-640.webp": "02ed045456f539d8130b56951bc0b0f501d0180245fd645df3936bfea65270a9",
+    "deck-tutorial-hold-155-640.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-641-665.webp": "3744e27cb63b9bace493db91a603239d0501a296e29a25ccf3f9a8dd306da344",
+    "deck-tutorial-stop-665.webp": "bb90d826149cf0c81bcf6e9425bc9fcca0df00127c8cdd2ad0f439f017bfb54b",
+    "deck-tutorial-hold-155-665.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-666-681.webp": "633491e38cc0fb0a8025f020c4e4a2efbe8db2fb7606584c669df52caa682ab4",
+    "deck-tutorial-stop-681.webp": "2a900246f116e5721856ec0e07d11d3f1f6c0fff759b86632999df697af662d2",
+    "deck-tutorial-hold-155-681.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-682-695.webp": "aca7a9ce295ca2763f462ee5217067acd836dc3b3733959385841d7e37d7f748",
+    "deck-tutorial-stop-695.webp": "c3d624d6c410832e213b93f1b9bc405039881a96f44a37ecca4f4f632773b987",
+    "deck-tutorial-hold-155-695.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-696-708.webp": "e1dcb92826b9885870aa1cbe70bfab25809ab9f7de834065784c0037695000a6",
+    "deck-tutorial-stop-708.webp": "53fde455553ba056fb37f6b0cccbf12574899e118dcbdedb6d1244f2a355073a",
+    "deck-tutorial-hold-155-708.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-709-728.webp": "8a6adaae28662996a51d3a7c818a24e0ebedc2e481c37314fed72e8be0bfda0a",
+    "deck-tutorial-stop-728.webp": "ea76b8b1399d8248333cf67b0f2f515e86f22c71e48f01f5eb1452c73c53e084",
+    "deck-tutorial-hold-169-728.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-729-750.webp": "66522ef84c0ce3f4eac8a29e918e9f6742c1a0f7a04451676ab645300df3fc11",
+    "deck-tutorial-stop-750.webp": "d3209174edf3c736847b256acb5d9b2d57e7907d0ee61944a5521c6cd595815e",
+    "deck-tutorial-hold-172-750.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-751-767.webp": "646a6d45de5949fb0da9fa9c0e08e20246da6965e346127e7f89ea2a9c15e46e",
+    "deck-tutorial-stop-767.webp": "a16b11d34596917e8c402865385c6bcdba8a407b970dbce5828e29a1cb6627dc",
+    "deck-tutorial-hold-114-767-17.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-hold-114-767-21.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-768-782.webp": "30a3ced00fdd12088cc4d418f7923f6b7f6197ca524b7c79f9a851d7663d1b43",
+    "deck-tutorial-stop-782.webp": "63ca47b67c088fccad25a158d1caa2a9d21f09f0ec81c872705831aefb3d9773",
+    "deck-tutorial-hold-177-782.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-783-799.webp": "36dd87e9773fb915799196477dec0456266794d7d651de04fa1fc34205d88a21",
+    "deck-tutorial-play-800-814.webp": "74313809a3f00be07e2008e7d736341923aaf91a9488cea0450dbfbbce41b6f7",
+    "deck-tutorial-play-815-832.webp": "050e9c249f6f901aeea8290adf406ee2518e82545ed23f674d13a0ce8abe4869",
+    "deck-tutorial-stop-832.webp": "8e747e6356e66c486294aaaa370437c7fc59c2364c8af2ae9f07065c4863b680",
+    "deck-tutorial-play-833-853.webp": "8ba9e5c14d2d252727c6a03296b33cee7fd124c15eee509fa680a137a7cb28c8",
+    "deck-tutorial-stop-853.webp": "e9e9faa18d58affa71f071346ca1e5ae8aba9001c5ed1f93e0722e07d7f2e80f",
+    "deck-tutorial-hold-182-853.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-hold-187-853.webp": "389d30ccebd4f848d26e48f268df4e66fff0299c4fc8f7d34e2e3ae463b8d6f1",
+    "deck-tutorial-play-854-872.webp": "6e416516398cceb2dec98ef82b63d282f79323a99cdad946ff345bcf3d4aeb69",
+    "deck-tutorial-stop-872.webp": "48dc1964accc06d07b6f6281d88f8d063b875911b2a5415eddefc36becfae4e5",
+    "deck-tutorial-hold-189-872.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-873-898.webp": "58d9531cb350e1fefe45a8cd9d830041577628b92fc5249fe32138f36a991570",
+    "deck-tutorial-stop-898.webp": "f5d5d174ed6b5c9f6e9c71c8d697024ab681fd09ccc95b1a7467797d47641213",
+    "deck-tutorial-play-899-915.webp": "dd8d3df8929bc967c4700b59cc5f5e6f3136f7577eac3dee6dffdcb2f63adb9b",
+    "deck-tutorial-play-916-934.webp": "7b2872b402d82ababd1baeb91f3f24fe93f3f9fcc453d91d46733a83c268744e",
+    "deck-tutorial-stop-934.webp": "e6192358b10dc3d29840975c1660c2ff285f00bf19ed112fdcc808829b95bc71",
+    "deck-tutorial-play-935-949.webp": "c5976e7861d37e869cadcb1153e8370b0cc22c8a5f88f2a6b26304078358a712",
+    "deck-tutorial-play-950-965.webp": "733eb81fbd0a7289699824117ff8a8099a1e99c3a0431fd5eb8a5bf14147e43a",
+    "deck-tutorial-play-966-982.webp": "76e3abdc54be6d2550f4e9116a634e34fd862959631f6201ad4c514c1c861660",
+    "deck-tutorial-stop-982.webp": "15064ea418e73bff287512dbe18999af86642e2cb36a7c953f6db9f3d92f0923",
+    "deck-tutorial-hold-210-982.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-hold-187-982.webp": "a7a16e2db379b0aa6bf31b95401aadff1ee519e04f9213ec67bbb8ac1b55c0fe",
+    "deck-tutorial-play-983-1007.webp": "8309ec8ec40e2a8b04316308978c3515b7f1bfa8088ba013fa8151364d5ba0a4",
+    "deck-tutorial-stop-1007.webp": "b8017400c53d2a9ccfd18c3357d23f55e8b019e5db14fd9bcf16d4e687e5988e",
+    "deck-tutorial-play-1008-1025.webp": "a416e11c9c90bb8bf6d157ab1f0cd5421882cfaf7e7d0264f76091cd28d0b1f2",
+    "deck-tutorial-stop-1025.webp": "cbb364368def99dc9550e4ce91c3ff875e7948ff829909fa4cdf3c0b664f6d26",
+    "deck-tutorial-hold-222-1025.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-1026-1044.webp": "f280a5c816c0c97f059875b2cf21a869a3459f8eaa1326a6a35407ec4449b0c3",
+    "deck-tutorial-stop-1044.webp": "c3d4661823573f53bca91b7b2321ae08aa839102e2cdef6eee0a4f6fc120db57",
+    "deck-tutorial-hold-187-1044.webp": "4dd3b3a6e2a81152a4c9c2231691fa30bee62a7d34532e4b12883b633169f136",
+    "deck-tutorial-play-1045-1073.webp": "8b1cd9206a4c9299f79d8e6bfb70e610cd21cf0ef1e3fefa5d5d5458fc2618e1",
+    "deck-tutorial-stop-1073.webp": "b9b0e22a3b41b40c4d6217cfbb4ab243b17c4f609d23137af24b7c60840a9f9c",
+    "deck-tutorial-hold-240-1073.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-1074-1090.webp": "09fcf95b0f63275064b6fdc189470c4125608719fa3b2d62672afc6e7d24980e",
+    "deck-tutorial-stop-1090.webp": "3a5a2aeba9eb31b387fc1b5a9d0bf9aced54dd4c935ad5ecbdec6d612251e1a7",
+    "deck-tutorial-hold-243-1090.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-1091-1107.webp": "7fb969acc5d5224f4adec07c859a1c9c6fcd4c5fb3d6e486dc547abb0642118f",
+    "deck-tutorial-play-1108-1124.webp": "07a3cedcebe52eaf601636c50e171dd6023490f3bd5a426ef6ede56067be9992",
+    "deck-tutorial-stop-1124.webp": "aaa440559276945ebf742337cc88f0d4e61af9fb73eaaabf5d3976e0245c9560",
+    "deck-tutorial-hold-247-1124.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-hold-187-1124.webp": "22fc09ad91541efa9ab5128b7cf4e8b8e0182e6ff19ced6b3702a230b2eef001",
+    "deck-tutorial-play-1125-1156.webp": "665ee9e3a81d6af39ae9e59674aac963008a3201906185452d04f04fe13ab6b1",
+    "deck-tutorial-stop-1156.webp": "c7f65495126f684282ccb9fa8ec353d74bad6143127656871e501aafaaa9536e",
+    "deck-tutorial-hold-182-1156.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "deck-tutorial-play-1157-1172.webp": "fe65a983f86d5c1709844b44fe6e80d16cc90914e7e033aff27288c8de700ebc",
+    "deck-tutorial-play-1173-1187.webp": "60361ffda45db41eb926092f9156b591bcffcd3b0b37fcb7f0e2404310790fac"
+  }
+}

@@ -1,0 +1,660 @@
+#lobby-raid {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: clip;
+  color: #fff;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+/* RaidView is added only once Raid, RaidChat, RaidData and RaidRank have connected: until then the stage is black. */
+#lobby-raid:is([data-phase='loading'], [data-phase='unreachable'])::after {
+  position: absolute;
+  z-index: 100;
+  inset: 0 20px 0 0;
+  background: #000;
+  content: "";
+}
+
+#lobby-raid :is(.raid-map, .raid-list, .raid-list-art, .raid-floor, .raid-chat-window, .raid-chat-plate, .raid-chat-blur,
+  .raid-count-art, .raid-deck, .raid-deck-clip, .raid-deck-case, .raid-deck-cards, .raid-deck-controls, .raid-deck-icon) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#lobby-raid :is(.raid-art, .raid-art-button, .raid-chat-mask, .raid-deck-cards canvas, #lobby-raid-list, #lobby-raid-count,
+  #lobby-raid-active-deck-name, #lobby-raid-back, .raid-item-art, .raid-status) { position: absolute; }
+
+#lobby-raid :is(.raid-art-button, #lobby-raid-back) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#lobby-raid :is(button:disabled, button[aria-disabled='true']) { cursor: default; }
+#lobby-raid .raid-art { pointer-events: none; }
+
+.raid-art-button > [data-button-state] { visibility: hidden; }
+.raid-art-button > [data-button-state='up'] { visibility: visible; }
+.raid-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible) > [data-button-state='up'],
+.raid-art-button:not(:disabled, [aria-disabled='true']):active > [data-button-state='over'] { visibility: hidden; }
+.raid-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible):not(:active) > [data-button-state='over'],
+.raid-art-button:not(:disabled, [aria-disabled='true']):active > [data-button-state='down'] { visibility: visible; }
+
+/* RaidView.show2 child order: bg 0, map 1, vortices 2, avatar 3, deck 4, list 5, info 6, chat 16, item 17, mini info 18. */
+#lobby-raid .raid-floor { z-index: 0; }
+#lobby-raid .raid-chat-window { z-index: 0; translate: var(--raid-chat-x, -368px) 0; }
+#lobby-raid .raid-chat-mask { overflow: hidden; }
+#lobby-raid .raid-chat-blur { translate: calc(-1 * var(--raid-chat-x, -368px)) 0; }
+#lobby-raid .raid-count-art, #lobby-raid #lobby-raid-count { z-index: 0; }
+#lobby-raid .raid-map { z-index: 1; }
+#lobby-raid :is(#lobby-raid-code, #lobby-raid-chat-open, #lobby-raid-chat-close) { z-index: 1; }
+#lobby-raid .avatar-layer { z-index: 3; pointer-events: none; }
+#lobby-raid .avatar-portrait { left: 525px; }
+#lobby-raid .avatar-status { pointer-events: auto; }
+#lobby-raid .raid-deck { z-index: 4; }
+#lobby-raid .raid-list { z-index: 5; }
+#lobby-raid .raid-item-art { z-index: 17; top: 576px; left: 712px; pointer-events: none; }
+#lobby-raid .raid-item-over { display: none; }
+#lobby-raid:has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) .raid-item-over { display: block; }
+#lobby-raid > .source-item-open { z-index: 18; }
+#lobby-raid #lobby-raid-back { z-index: 18; }
+#lobby-raid .raid-status { z-index: 19; }
+
+.raid-map::after {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 760px;
+  height: 32px;
+  background: url('./lobby-art/header.png') no-repeat;
+  content: '';
+}
+
+#lobby-raid #lobby-raid-list { inset: 0; margin: 0; padding: 0; list-style: none; }
+
+#lobby-raid #lobby-raid-count {
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font: 40px/40px 'Bradley Gratis', serif;
+  letter-spacing: 2px;
+  text-align: right;
+  white-space: nowrap;
+  /* GlowFilter(0x000000, 1, 1.5, 1.5, 16, 1): strength 16 saturates the blur into an outline. */
+  -webkit-text-stroke: 2px #000;
+  padding-top: 1px;
+  box-sizing: border-box;
+  paint-order: stroke fill;
+}
+
+#lobby-raid .raid-deck-clip {
+  transform-origin: 0 0;
+  translate: var(--raid-deck-x) var(--raid-deck-y);
+  transition: translate var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1),
+    scale var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1);
+}
+/* The DeckCase tabs at (305, 10/57/102) of the case drawn at x -100. */
+#lobby-raid :is(.raid-deck-case > img, .raid-deck-cards > canvas) { pointer-events: auto; }
+#lobby-raid .raid-deck-tab { position: absolute; z-index: 1; left: 205px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+#lobby-raid .raid-deck-tab[data-tab='character'] { top: 10px; height: 47px; }
+#lobby-raid .raid-deck-tab[data-tab='weapon'] { top: 57px; height: 45px; }
+#lobby-raid .raid-deck-tab[data-tab='event'] { top: 102px; height: 47px; }
+#lobby-raid .raid-deck-tab > img { position: absolute; inset: 0; visibility: hidden; }
+#lobby-raid .raid-deck-tab:is(:hover, :active) > img { visibility: visible; }
+#lobby-raid[data-chat='open'] .raid-deck-clip { translate: var(--raid-deck-half-x) var(--raid-deck-half-y); scale: .5; }
+#lobby-raid .raid-deck-cards canvas { display: block; }
+
+#lobby-raid #lobby-raid-active-deck-name {
+  /* The Label's y plus the TextField gutter the device font leaves above the glyphs (2026-12-05 capture). */
+  top: calc(var(--raid-deck-name-y) + 2px);
+  left: 0;
+  width: 160px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 2px;
+  color: #f00;
+  /* CurrentQuestDeckNameLabel under GlowFilter(0xffffff, 1, 2, 2, 16, 1). */
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+  font-size: 10px;
+  translate: var(--raid-deck-name-x) 0;
+  transition: translate var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1);
+}
+#lobby-raid[data-chat='open'] #lobby-raid-active-deck-name { translate: var(--raid-deck-name-half-x) 0; }
+
+#lobby-raid #lobby-raid-back {
+  left: 712px;
+  top: 0;
+  width: 48px;
+  height: 32px;
+  background: url('./option-art/back.png') no-repeat;
+}
+#lobby-raid #lobby-raid-back:not(:disabled):is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+
+#lobby-raid .raid-status {
+  left: 230px;
+  top: 300px;
+  width: 300px;
+  margin: 0;
+  padding: 8px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lobby-raid .raid-deck-clip, #lobby-raid #lobby-raid-active-deck-name { transition: none; }
+}
+
+/* Vortices: ProfoundScene places a vortex movie at its cell; only the button's hit box takes the pointer. */
+#lobby-raid .raid-vortices { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+#lobby-raid .raid-vortex { position: absolute; width: 0; height: 0; outline: none; }
+#lobby-raid .raid-vortex > span { position: absolute; left: 0; top: 0; pointer-events: none; }
+#lobby-raid .raid-vortex-swirl { position: absolute; left: 0; top: 0; }
+#lobby-raid .raid-vortex > .raid-vortex-hit { cursor: pointer; pointer-events: auto; }
+#lobby-raid:not([data-phase='ready']) .raid-vortex-hit { cursor: default; }
+#lobby-raid .raid-vortex > :is(.raid-vortex-live, .raid-vortex-live-selected, .raid-vortex-finished, .raid-vortex-finished-selected) {
+  visibility: hidden;
+}
+#lobby-raid .raid-vortex[data-state='live'][data-selected='false'] > .raid-vortex-live,
+#lobby-raid .raid-vortex[data-state='live'][data-selected='true'] > .raid-vortex-live-selected,
+#lobby-raid .raid-vortex[data-state='finished'][data-selected='false'] > .raid-vortex-finished,
+#lobby-raid .raid-vortex[data-state='finished'][data-selected='true'] > .raid-vortex-finished-selected { visibility: inherit; }
+#lobby-raid .raid-vortex:focus-visible > .raid-vortex-hit { outline: 1px dotted #fff; }
+/* Sprite 20 holds each of its eight bitmaps for two frames at 24 FPS. */
+#lobby-raid .raid-vortex-swirl > img { visibility: hidden; animation: raid-vortex-swirl steps(1, end) infinite; }
+@keyframes raid-vortex-swirl {
+  0% { visibility: inherit; }
+  12.5%, 100% { visibility: hidden; }
+}
+
+/* RaidPanelListScene: Flex Labels in the default 10 px black text, right-aligned except the finder. */
+#lobby-raid #lobby-raid-list > li > * { position: absolute; }
+#lobby-raid .raid-list-select { visibility: hidden; }
+#lobby-raid #lobby-raid-list > li[data-selected='true'] > .raid-list-select,
+#lobby-raid:not([data-selected]) #lobby-raid-list > li:is(:hover, :focus-within) > .raid-list-select { visibility: visible; }
+#lobby-raid .raid-list-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 10px/12px Verdana, var(--interface-font);
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#lobby-raid .raid-list-finder { text-align: left; }
+#lobby-raid .raid-list-gauge, #lobby-raid .raid-mini-gauge { background: #f00; transform-origin: 0 0; pointer-events: none; }
+#lobby-raid .raid-list-open { padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+#lobby-raid[data-selected] .raid-list-open { cursor: default; }
+#lobby-raid .raid-list-open:focus-visible { outline: 1px dotted #000; outline-offset: -1px; }
+#lobby-raid :is(#lobby-raid-sort-time, #lobby-raid-sort-name, #lobby-raid-sort-rare, #lobby-raid-list-back, #lobby-raid-list-next) {
+  pointer-events: auto;
+}
+#lobby-raid .raid-map { pointer-events: auto; }
+#lobby-raid .raid-map-hover-hit { position: absolute; cursor: pointer; }
+#lobby-raid .raid-map-hover-art { visibility: hidden; }
+#lobby-raid .raid-map-hover-hit:hover + .raid-map-hover-art { visibility: visible; }
+
+#lobby-raid .raid-mini-info { position: absolute; z-index: 18; width: 128px; height: 48px; pointer-events: none; }
+#lobby-raid .raid-mini-info > * { position: absolute; }
+#lobby-raid .raid-mini-art { inset: 0; }
+#lobby-raid :is(.raid-mini-name, .raid-mini-hp-label, .raid-mini-hp) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  white-space: nowrap;
+}
+#lobby-raid .raid-mini-hp-label { color: #000; }
+#lobby-raid .raid-mini-hp { text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  #lobby-raid .raid-vortex-swirl > img { animation: none; }
+  #lobby-raid .raid-vortex-swirl > img:first-child { visibility: inherit; }
+}
+
+/* RaidInfo: the detail panel lies over the list at y 32 and takes the pointer from it. */
+#lobby-raid .raid-info { position: absolute; left: 0; z-index: 6; width: 760px; height: 96px; margin: 0; pointer-events: auto; }
+#lobby-raid .raid-info[hidden] { display: none; }
+#lobby-raid .raid-info :is(p, ol, li) { margin: 0; list-style: none; }
+#lobby-raid .raid-info :is(ol, li) { padding: 0; }
+#lobby-raid .raid-info > :not(button), #lobby-raid .raid-info-ranking li > * { position: absolute; pointer-events: none; }
+#lobby-raid .raid-info-art, #lobby-raid .raid-info-ranking { inset: 0; }
+#lobby-raid .raid-info-limit > span { position: absolute; inset: 0; }
+#lobby-raid .raid-info-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  text-align: right;
+  white-space: nowrap;
+}
+#lobby-raid .raid-info-boss { font-weight: bold; }
+#lobby-raid :is(.raid-info-items, .raid-rank-name) { text-align: left; }
+#lobby-raid .raid-info-caption {
+  box-sizing: border-box;
+  padding: 2px;
+  overflow: hidden;
+  color: #fff;
+  font: 12px/14px 'Times New Roman', Times, serif;
+  overflow-wrap: anywhere;
+}
+#lobby-raid .raid-info-gauge { transform-origin: 0 0; }
+#lobby-raid .raid-info-hp-gauge { background: #0f0; }
+#lobby-raid .raid-info-time-gauge { background: #00f; scale: 0 1; transition: scale 100ms cubic-bezier(.39, .575, .565, 1); }
+/* RankingLabel (bradley 16 px, centred) under GlowFilter(white, 1.5, strength 16). */
+#lobby-raid .raid-rank-number {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 16px/18px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+#lobby-raid :is(.raid-info-my-rank, .raid-info-my-point) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 18px/20px Verdana, var(--interface-font);
+  white-space: nowrap;
+  -webkit-text-stroke: 2.4px #fff;
+  paint-order: stroke fill;
+}
+#lobby-raid .raid-info-my-point { font-size: 14px; line-height: 16px; text-align: center; -webkit-text-stroke-width: 2px; }
+
+/* RaidView._frontContainer: the Flex panels above the scene. The scene below is inert while one is open. */
+#lobby-raid .raid-front { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+#lobby-raid .raid-front > section { position: absolute; pointer-events: auto; }
+#lobby-raid .raid-front > section[hidden] { display: none; }
+/* Panel in UL.css: panel_gene.png with its scale-9 grid (42, 78, 60, 64). Flash stretches the whole bitmap over these
+   panels, which enlarges the title bar and the corner ornaments; the user asked for the proper nine-slice instead. */
+#lobby-raid .raid-flex-panel {
+  top: 230px;
+  left: 255px;
+  width: 250px;
+  height: 150px;
+  isolation: isolate;
+  color: #000;
+}
+#lobby-raid .raid-flex-panel::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  image-rendering: pixelated;
+}
+#lobby-raid .raid-flex-panel > *, #lobby-raid .raid-copy-owner > *, #lobby-raid #lobby-raid-start-panel > * {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+#lobby-raid .raid-panel-title { inset: 6px auto auto 10px; font: 12px/16px Verdana, 'Unlight Friend Ming', serif; }
+/* BuySendPanelLabel: white bold 12 px mincho, centred. */
+#lobby-raid .raid-panel-label {
+  padding: 2px;
+  color: #fff;
+  font: bold 12px/16px 'Unlight Friend Ming', serif;
+  text-align: center;
+  white-space: nowrap;
+}
+/* A plain TextField: device font, 12 px, wrapped in its box. */
+#lobby-raid .raid-panel-text {
+  padding: 2px;
+  overflow: hidden;
+  color: #fff;
+  font: 12px/14px 'Times New Roman', Times, serif;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+  pointer-events: auto;
+}
+#lobby-raid .raid-panel-dim { opacity: .5; }
+#lobby-raid .raid-flex-button {
+  height: 23px;
+  padding: 2px;
+  border: 1px solid;
+  border-color: #666 #555 #333;
+  border-radius: 3px;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
+  color: #000;
+  font: bold 12px/1 Palatino, 'Unlight Friend Ming', Georgia, serif;
+  cursor: default;
+}
+#lobby-raid .raid-flex-button:hover {
+  border-color: #600 #500 #4c0000;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
+  color: #fff;
+}
+#lobby-raid .raid-flex-button:active {
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
+  color: #600;
+}
+#lobby-raid .raid-flex-button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
+#lobby-raid #lobby-raid-code-input {
+  top: 60px;
+  left: 50px;
+  width: 160px;
+  height: 21px;
+  padding: 1px 2px;
+  border: 1px solid #b7babc;
+  border-radius: 0;
+  background: #fff;
+  color: #0b333c;
+  font: 12px/16px Verdana, var(--interface-font);
+  outline: none;
+}
+#lobby-raid :is(.match-create-picker, .match-create-options) { position: absolute; box-sizing: border-box; }
+#lobby-raid .match-create-picker {
+  border: 1px solid #656565;
+  border-bottom-color: #343434;
+  color: #27282b;
+  background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
+  background-clip: padding-box;
+  cursor: default;
+}
+#lobby-raid .match-create-picker:active { background: linear-gradient(#ab8e94, #77767d); background-clip: padding-box; }
+#lobby-raid #lobby-raid-start-turn { padding: 0 20px 0 5px; font-size: 10px; line-height: 16px; }
+#lobby-raid #lobby-raid-start-turn::after { top: 6px; }
+#lobby-raid .raid-start-art { inset: 0; }
+#lobby-raid :is(#lobby-raid-start-ok, #lobby-raid-start-close) { padding: 0; border: 0; background: transparent; cursor: pointer; }
+/* GetSendPanelMapApLabel (bradley 20 px, centred) under a two-pixel glow: white, or black when the AP falls short. */
+#lobby-raid :is(#lobby-raid-start-ap, #lobby-raid-start-use-ap) {
+  padding-top: 2px;
+  color: #000;
+  font: 20px/24px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 2px #fff, 0 0 2px rgb(255 255 255 / 60%);
+}
+#lobby-raid #lobby-raid-start-use-ap[data-short='true'] { color: #f00; text-shadow: 0 0 2px #000, 0 0 2px rgb(0 0 0 / 60%); }
+/* RaidCodeCopyPanel: 250×150 for other avatars, 250×380 from y 190 for the finder (CONFIG::RAID_NEW_CONFIG_ON). */
+#lobby-raid #lobby-raid-copy-panel { top: 190px; }
+#lobby-raid #lobby-raid-copy-panel[data-owner='true'] { height: 380px; }
+#lobby-raid #lobby-raid-copy-panel[data-owner='false'] .raid-copy-owner { display: none; }
+#lobby-raid .raid-copy-owner { inset: 0; pointer-events: none; }
+#lobby-raid .raid-copy-owner > :is(button, div) { pointer-events: auto; }
+#lobby-raid #lobby-raid-copy-close {
+  top: 8px;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(45deg, transparent 42%, #000 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, #000 42% 58%, transparent 58%);
+  cursor: default;
+}
+
+/* RaidScoreNum (.RaidScoreLabel) and RaidDuelTime (.ResultLabel / .FeatInfoLabel) over the boss duel. */
+.raid-battle-score {
+  padding: 2px;
+  color: #444;
+  font: 28px/34px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 2px;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff, 1px 2px 1px rgb(0 0 0 / 70%);
+}
+.raid-battle-time {
+  color: #e0e0e0;
+  font: 24px/30px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 2px;
+  text-align: center;
+  text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 1px #000, 0 0 1px #000, 1px 1px 1px rgb(0 0 0 / 50%);
+  pointer-events: auto;
+}
+.raid-battle-time[data-finished="true"] { font-size: 14px; }
+
+/* RaidBossBuffPanel on the boss's card: the status clip, the rest time and TimeGauge. */
+.raid-boss-buff-panel { position: absolute; width: 0; height: 0; }
+.raid-boss-buff-limit {
+  position: absolute;
+  width: 160px;
+  height: 20px;
+  color: #000;
+  font: 11px/18px Verdana, sans-serif;
+  text-align: center;
+  text-shadow: -1px 0 #fff, 1px 0 #fff, 0 -1px #fff, 0 1px #fff, -1px -1px #fff, 1px 1px #fff, -1px 1px #fff, 1px -1px #fff,
+    0 0 2px #fff;
+  pointer-events: none;
+}
+.raid-boss-buff-gauge { position: absolute; width: 100px; height: 3px; background: #000; box-shadow: 0 0 0 .5px #000; pointer-events: none; }
+.raid-boss-buff-gauge > span {
+  position: absolute;
+  inset: 0;
+  background: #0f0;
+  transform-origin: left center;
+  transition: transform 100ms ease-out;
+}
+
+/* ProfoundDamageThread's Label: MyRankLabel at 14 px, left-aligned, in a 20 x 30 box that Flex truncates with "...". */
+#lobby-raid .raid-vortex-damage {
+  position: absolute;
+  overflow: hidden;
+  width: 20px;
+  height: 30px;
+  color: #000;
+  font: 14px/18px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-shadow: 0 0 1px #fff, 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff, 1px 1px #fff, -1px -1px #fff, 1px -1px #fff, -1px 1px #fff;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* RaidChatArea: three 363 x 158 Boxes at (1, 498), each a text area over a text input, and the type box at (8, 481). */
+#lobby-raid .raid-chat-area { position: absolute; inset: 0; z-index: 1; margin: 0; pointer-events: none; }
+#lobby-raid .raid-chat-box {
+  position: absolute;
+  left: 1px;
+  top: 498px;
+  width: 363px;
+  height: 158px;
+  visibility: hidden;
+  translate: -401px 0;
+  transition: translate 200ms cubic-bezier(.39, .575, .565, 1);
+  pointer-events: auto;
+}
+#lobby-raid :is(#lobby-raid-chat-type, #lobby-raid-chat-types) {
+  translate: -408px 0;
+  transition: translate 200ms cubic-bezier(.39, .575, .565, 1);
+  pointer-events: auto;
+}
+#lobby-raid[data-chat='open'] :is(.raid-chat-box, #lobby-raid-chat-type, #lobby-raid-chat-types) { translate: 0 0; }
+#lobby-raid .raid-chat-area[data-type='0'] .raid-chat-box[data-type='0'],
+#lobby-raid .raid-chat-area[data-type='1'] .raid-chat-box[data-type='1'],
+#lobby-raid .raid-chat-area[data-type='2'] .raid-chat-box[data-type='2'] { visibility: inherit; }
+#lobby-raid .raid-chat-log {
+  position: absolute;
+  inset: 0 0 28px;
+  overflow: hidden auto;
+  box-sizing: border-box;
+  padding: 1px 3px 3px;
+  color: #fff;
+  /* RaidChatArea uses the same fixed cwTeX Ming device font as the Match chat. */
+  font: 12px/14px 'Unlight Match Chat', var(--interface-font);
+  outline: none;
+  user-select: text;
+}
+/* RaidChatScrollBar: Halo's 16 px arrows and thumb with the original scale-9 insets. */
+#lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log { right: 16px; scrollbar-width: none; }
+#lobby-raid .raid-chat-scroll:not([hidden]) + .raid-chat-log::-webkit-scrollbar { display: none; }
+#lobby-raid .raid-chat-scroll {
+  position: absolute;
+  inset: 0 0 28px auto;
+  width: 16px;
+  background: url(/source-login/raid-art/chat-scroll-guide.png) 0 0 / 100% 100% no-repeat;
+  user-select: none;
+}
+#lobby-raid .raid-chat-scroll > span { position: absolute; left: 0; width: 16px; height: 16px; }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-up { background-image: url(/source-login/raid-art/chat-scroll-up0.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-up:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-up1.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-down { background-image: url(/source-login/raid-art/chat-scroll-dn0.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-down:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-dn1.png); }
+#lobby-raid .raid-chat-scroll .flex-scrollbar-thumb {
+  box-sizing: border-box;
+  border-style: solid; border-width: 3px 11px 7px 2px;
+  border-image: url(/source-login/raid-art/chat-scroll-bar0.png) 3 11 7 2 fill stretch;
+}
+#lobby-raid .raid-chat-scroll .flex-scrollbar-thumb:is(:hover, :active) { border-image-source: url(/source-login/raid-art/chat-scroll-bar1.png); }
+#lobby-raid .raid-chat-log > p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+#lobby-raid .raid-chat-log > p[data-comment='true'] { color: #ff0; }
+#lobby-raid .raid-chat-input {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 2px 3px;
+  border: 0;
+  color: #000;
+  background: transparent;
+  font: 10px/18px Verdana, var(--interface-font);
+  outline: none;
+}
+#lobby-raid #lobby-raid-chat-type {
+  left: 8px;
+  top: 481px;
+  width: 48px;
+  height: 14px;
+  padding: 0 0 3px;
+  border: 1px solid #505050;
+  border-radius: 0;
+  color: #1c1c1c;
+  background: linear-gradient(#f7f7f7, #d1d1cc);
+  font: bold 9px/9px 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+}
+#lobby-raid #lobby-raid-chat-type:active { background: linear-gradient(#d1d1cc, #f7f7f7); }
+/* At 48 x 14 the Flex arrow skin has no room: the box shows its label alone. */
+#lobby-raid #lobby-raid-chat-type::before, #lobby-raid #lobby-raid-chat-type::after { content: none; }
+/* The list inherits RaidChatChannelDropBox (minchoB 9, #000, centred, letterSpacing 1) inside the Halo #B7BABC frame. */
+#lobby-raid #lobby-raid-chat-types {
+  left: 8px;
+  top: 495px;
+  width: 95px;
+  height: 62px;
+  box-sizing: border-box;
+  border: 1px solid #b7babc;
+  color: #000;
+  font: 9px/20px 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+}
+#lobby-raid #lobby-raid-chat-types [role='option'] { padding: 0 0 2px; line-height: 18px; }
+@media (prefers-reduced-motion: reduce) {
+  #lobby-raid :is(.raid-chat-box, #lobby-raid-chat-type, #lobby-raid-chat-types) { transition: none; }
+}
+
+/* ProfoundNoticePanel: above every scene layer, at (100, 140) for raid_win.swf and (0, 0) for the Lobby's panel. */
+#lobby-raid .raid-notice { position: absolute; top: 0; z-index: 30; width: 760px; height: 680px; pointer-events: none; }
+#lobby-raid .raid-notice[hidden], #lobby-raid .raid-notice [hidden] { display: none; }
+#lobby-raid .raid-notice-pane, #lobby-raid .raid-notice-card-stage { position: absolute; inset: 0; }
+#lobby-raid .raid-notice-pane > *, #lobby-raid .raid-notice-card, #lobby-raid .raid-notice-card > *,
+#lobby-raid .raid-notice-card-face > *, #lobby-raid .raid-notice .raid-art-button > img { position: absolute; margin: 0; }
+#lobby-raid .raid-notice img { max-width: none; user-select: none; }
+#lobby-raid .raid-notice .raid-art-button { pointer-events: auto; }
+/* RaidInfoLabel: white, left, one pixel between letters, in the device font. */
+#lobby-raid .raid-notice-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+#lobby-raid .raid-notice-message { font-size: 13px; line-height: 18px; white-space: pre-wrap; }
+/* RankingLabelSet: plain white Labels, and the rank in RankingLabel under GlowFilter(white, 1.5, strength 16). */
+#lobby-raid .raid-notice-plain { padding-top: 3px; letter-spacing: 0; text-overflow: ellipsis; }
+#lobby-raid .raid-notice-damage { text-align: right; }
+#lobby-raid .raid-notice-rank {
+  padding-top: 1px;
+  overflow: visible;
+  color: #000;
+  font: 16px/16px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 0;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+/* TreasureCardClip turns about its clip origin, 80 px from the card's left edge. */
+#lobby-raid .raid-notice-card { transform-origin: 80px 50%; }
+#lobby-raid .raid-notice-card-face { top: 0; left: 0; width: 168px; height: 240px; }
+/* ResultNameLabel and ResultTextLabel under GlowFilter(white, 2, strength 16). */
+:is(.treasure-card-name, .treasure-card-caption) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 12px/14px 'Unlight Lobby Item Mincho', 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+.treasure-card-name { white-space: nowrap; }
+/* The quest treasure panel shows the same faces. */
+.treasure-card-face > * { position: absolute; margin: 0; max-width: none; }
+.treasure-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }
+/* ResultCardNumLabel: "x" in 24 px Bradley and the count in 32 px mincho, under GlowFilter(black, 2, strength 16). */
+#lobby-raid .raid-notice-number {
+  box-sizing: border-box;
+  padding: 2px;
+  color: #fff;
+  font: 24px/36px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-align: right;
+  white-space: nowrap;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+#lobby-raid .raid-notice-number > span { font: 32px 'Unlight Friend Ming', serif; }
+/* LoginInfoTitle under GlowFilter(black, 2, strength 16) and LoginInfoLabel at 16 px. */
+#lobby-raid .raid-notice-lobby-title {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  padding-top: 1px;
+  color: #fff;
+  font: 16px/16px 'Unlight Friend Ming', serif;
+  word-spacing: 6px;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
+}
+#lobby-raid .raid-notice-lobby-message {
+  box-sizing: border-box;
+  padding: 2px;
+  overflow: hidden;
+  color: #000;
+  font: 16px/22px Verdana, var(--interface-font);
+  letter-spacing: 1px;
+  white-space: pre-wrap;
+}
+
+/* RaidHelpPanel: a 300 x 40 TextArea (style ApRemainArea) at x 200 of the stage, sliding down from y -100. */
+.raid-help-banner {
+  position: absolute; left: 200px; top: 0; z-index: 900; width: 300px; height: 40px; margin: 0; padding: 0;
+  box-sizing: border-box; border: 1px solid #b7babc; border-radius: 0; background: #000; color: #fff;
+  font: 10px/12px Palatino, 'Palatino Linotype', 'Book Antiqua', serif; letter-spacing: 1px; text-align: center;
+  cursor: default; translate: 0 -100px; appearance: none; display: block; overflow: hidden;
+}
+.raid-help-banner > span { position: absolute; left: 2px; right: 2px; top: 3px; white-space: nowrap; }
+.raid-help-banner[hidden], .raid-help-banner[data-update="false"] { display: none; }

@@ -1,0 +1,989 @@
+.source-quest-map {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: hidden;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+  color: #f7f0e4;
+  font: 12px/1.3 Verdana, var(--interface-font);
+}
+
+.quest-map-board, #quest-map-battle {
+  position: absolute;
+  inset: 0;
+}
+
+.quest-map-board {
+  z-index: 2;
+  isolation: isolate;
+  background: inherit;
+  mask-size: 760px 680px;
+  mask-repeat: no-repeat;
+}
+
+#quest-map-battle { z-index: 1; width: 760px; overflow: clip; }
+:is(#quest-map-battle, .quest-battle-layer) > img {
+  position: absolute;
+  pointer-events: none;
+}
+
+.quest-battle-layer { position: absolute; inset: 0; pointer-events: none; }
+.quest-battle-layer :is(canvas, output, button, ol, li, .quest-battle-time-gauge, .quest-battle-opening-name) {
+  position: absolute;
+}
+.quest-battle-layer button { padding: 0; border: 0; background: none; }
+.quest-battle-layer button img { position: absolute; }
+#quest-battle-intro .quest-battle-avatar { z-index: 7; transform-origin: left top; }
+#quest-battle-intro .quest-battle-character-card { z-index: 9; }
+.quest-battle-hp, .quest-battle-deck-count, .quest-battle-opening-name {
+  color: #fff;
+  text-shadow: 0 0 2px #111, 0 0 2px #111;
+}
+.quest-battle-hp { width: 150px; color: #aaa; font: 18px/40px "Bradley Gratis", Georgia, serif; }
+.quest-battle-hp strong { color: #fff; font-size: 36px; font-weight: normal; }
+#quest-battle-opponent-hp { text-align: right; }
+.quest-battle-deck-count { width: 163px; text-align: center; font: 28px/40px "Bradley Gratis", Georgia, serif; }
+.quest-battle-bonus {
+  text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000, 0 0 2px #000;
+  font-family: "Bradley Gratis", Georgia, serif;
+  line-height: 23px;
+}
+#quest-battle-bonus { position: absolute; inset: 0; pointer-events: none; outline: none; }
+#quest-battle-bonus img { max-width: none; pointer-events: none; }
+#quest-battle-bonus :is(.quest-battle-bonus-controls, #quest-battle-bonus-item-panel) button {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+#quest-battle-bonus :is(.quest-battle-bonus-controls, #quest-battle-bonus-item-panel) button:not(:disabled) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#quest-battle-bonus button:focus-visible, #quest-battle-result-ok:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
+#quest-battle-bonus .quest-battle-bonus-controls .quest-battle-bonus-fallback-button { background: #222; color: #fff; }
+#quest-battle-bonus [data-skin]:not([data-skin="up"]) { visibility: hidden; }
+#quest-battle-bonus button:not(:disabled):is(:hover, :focus-visible) > [data-skin="up"],
+#quest-battle-bonus button:not(:disabled):active > [data-skin="over"] { visibility: hidden; }
+#quest-battle-bonus button:not(:disabled):is(:hover, :focus-visible) > [data-skin="over"],
+#quest-battle-bonus button:not(:disabled):active > [data-skin="down"] { visibility: visible; }
+#quest-battle-bonus #quest-battle-bonus-item-panel button[aria-pressed="true"] > [data-skin] { visibility: hidden; }
+#quest-battle-bonus #quest-battle-bonus-item-panel button[aria-pressed="true"] > [data-skin="selected"] { visibility: visible; }
+@font-face {
+  font-family: "Unlight Reward Item Mincho";
+  src: url("./quest-result-art/bonus-item-panel-mincho.woff") format("woff");
+  font-display: swap;
+}
+#quest-battle-bonus-item-panel {
+  color: #000;
+  font: 12px/1.3 "Unlight Reward Item Mincho", var(--interface-font, serif);
+}
+#quest-battle-bonus-item-name { color: #fff; font-weight: bold; font-size: 14px; letter-spacing: 1px; }
+:is(#quest-battle-bonus-item-count, #quest-battle-bonus-item-time, #quest-battle-bonus-item-page,
+    .quest-battle-bonus-item-row-count) { text-align: right; }
+#quest-battle-bonus-item-page { color: #fff; font-family: Verdana, var(--interface-font); }
+.quest-battle-bonus-item-row-count {
+  color: #fff;
+  font: 12px/1.3 "Unlight Reward Item Mincho", var(--interface-font, serif);
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+#quest-battle-bonus #quest-battle-bonus-decision { pointer-events: auto; }
+#quest-battle-bonus-decision:hover { opacity: .2; }
+#quest-battle-bonus-dice { pointer-events: none; }
+#quest-battle-result-ok { z-index: 1; }
+.quest-battle-bonus-numeric {
+  position: absolute;
+  left: 559px;
+  top: 62px;
+  color: #fff;
+  font: 40px "Bradley Gratis", Georgia, serif;
+}
+.quest-battle-bonus-card, .quest-battle-bonus-quantity { position: absolute; left: 0; top: 0; }
+.quest-battle-bonus-card { width: 168px; height: 240px; transform-origin: left top; }
+.quest-battle-bonus-card-face { position: absolute; inset: 0; }
+.quest-battle-bonus-card-caption, .quest-battle-bonus-card-title {
+  display: block;
+  color: #000;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px #fff;
+  white-space: nowrap;
+}
+.quest-battle-bonus-card-caption { position: absolute; top: 190px; left: 8px; font: 24px "Bradley Gratis", Georgia, serif; text-align: right; }
+@font-face {
+  font-family: "Unlight Bonus Mincho";
+  src: url("./quest-result-art/bonus-card-name.woff") format("woff");
+  font-display: swap;
+}
+.quest-battle-bonus-card-title { font: 12px "Unlight Bonus Mincho", "Noto Serif TC", Georgia, serif; text-align: center; }
+.quest-battle-bonus-card-caption, .quest-battle-bonus-card-title, .quest-battle-bonus-quantity { letter-spacing: 1px; }
+.quest-battle-bonus-item-caption { font: 9px "Unlight Bonus Mincho", "Noto Serif TC", Georgia, serif; text-align: center; white-space: pre-wrap; }
+.quest-battle-bonus-quantity {
+  width: 170px;
+  height: 40px;
+  color: #fff;
+  text-align: right;
+  font: 24px "Bradley Gratis", Georgia, serif;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+.quest-battle-opening-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 220px;
+  padding-inline: 3px;
+  font: 700 12px/16px "Noto Serif TC", Georgia, serif;
+}
+.quest-battle-opening-name small { color: #d0c0b0; font: inherit; }
+.quest-battle-chat-log { position: absolute; }
+.quest-battle-game-log { overflow: hidden scroll; scrollbar-width: none; padding: 1px 2px 0; box-sizing: border-box; color: #fff; font: 10px/12px Verdana, var(--interface-font), sans-serif; pointer-events: auto; }
+.quest-battle-game-log::-webkit-scrollbar { display: none; }
+.quest-battle-game-log[data-scrollable='true'] { padding-right: 18px; }
+.quest-battle-game-log-bar { pointer-events: auto; }
+.quest-battle-chat-tab-button { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.quest-battle-chat-tab[hidden], .quest-battle-game-log[hidden] { display: none; }
+.quest-battle-game-log-line { margin: 0; text-indent: 1px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* ChatArea shows one TextArea per tab: All (every line), Chat (MATCH_LOG in yellow) and Game (GAME_LOG). */
+.quest-battle-game-log-line[data-kind='chat'] { color: #ff0; }
+.quest-battle-game-log[data-tab='chat'] .quest-battle-game-log-line:not([data-kind='chat']),
+.quest-battle-game-log[data-tab='game'] .quest-battle-game-log-line:not([data-kind='game']) { display: none; }
+/* GameChatInput: white, transparent, no border, textIndent 1, paddingTop -1, 64 characters. */
+.quest-battle-chat-input {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 2px 1px 3px;
+  border: 0;
+  outline: none;
+  color: #fff;
+  background: transparent;
+  font: 10px/18px Verdana, var(--interface-font), sans-serif;
+  caret-color: #fff;
+  pointer-events: auto;
+}
+.quest-battle-chat-label, .quest-battle-skill-name { position: absolute; text-align: center; }
+/* ChatTab and SelectedChatTab: bradley 14 with letterSpacing 2. */
+/* ChatArea tab labels: ChatTab (bradley 14, letterSpacing 2) under GlowFilter(0xffffff, 1, 2, 2, 16). */
+.quest-battle-chat-label {
+  font: 14px/18px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 2px;
+  text-shadow: 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff, 1px 1px #fff, -1px 1px #fff, 1px -1px #fff, -1px -1px #fff;
+}
+.quest-battle-skill-name {
+  overflow: hidden;
+  color: #c0c0c0;
+  font: 15px/18px "Noto Serif TC", Georgia, serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quest-battle-skill-name[tabindex] { pointer-events: auto; }
+.quest-battle-skill-name[data-ready="true"] { color: #ffff30; font-size: 16px; font-weight: bold; }
+#quest-battle-skill-detail {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 8px;
+  color: white;
+  background: rgb(0 0 0 / 80%);
+  font: 12px/14px Arial, var(--interface-font), sans-serif;
+  opacity: 1;
+  transition: opacity 100ms ease-out;
+}
+#quest-battle-skill-detail[data-side="player"] { transform: translateY(-100%); }
+#quest-battle-skill-detail[aria-hidden="true"] { opacity: 0; transition-duration: 50ms; }
+#quest-battle-skill-detail dl { display: grid; grid-template-columns: 50px 1fr; margin: 0; }
+#quest-battle-skill-detail dd { margin: 0; }
+.quest-battle-skill-effect { color: #ffff00; white-space: pre-line; }
+.quest-battle-skill-effect strong { display: block; }
+.quest-battle-passive-row { position: absolute; inset: 0; pointer-events: none; }
+.quest-battle-passive-bar { position: absolute; pointer-events: none; }
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-bar { transform: scaleX(-1); }
+.quest-battle-passives .quest-battle-passive-name {
+  box-sizing: border-box;
+  padding: 0 2px;
+  color: white;
+  text-align: left;
+  font: 11px/20px "Unlight Card Mincho", "Noto Serif TC", serif;
+  font-kerning: normal;
+  letter-spacing: 1px;
+  text-shadow: -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000, 1px 1px 1px #000, 0 0 2px #000;
+  pointer-events: auto;
+}
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-name { text-align: right; }
+.quest-battle-passive-name-text { position: relative; top: -2px; pointer-events: none; }
+.quest-battle-passive-tooltip {
+  position: absolute;
+  z-index: 1;
+  left: 85px;
+  width: max-content;
+  box-sizing: border-box;
+  height: 20px;
+  padding-inline: 6.5px;
+  border: 1px solid #fff;
+  background: #000;
+  color: #bbb;
+  font: 12px/18px "Unlight Card Description Mincho", "Noto Serif TC", serif;
+  white-space: pre;
+  opacity: .8;
+  visibility: hidden;
+}
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-tooltip {
+  left: auto;
+  right: 85px;
+  padding-inline: 11.5px;
+}
+.quest-battle-passive-tooltip[data-passive-state="on"] {
+  color: #fff;
+  border-color: #4ce1ff;
+}
+.quest-battle-passives:not([inert]) .quest-battle-passive-name:is(:hover, :focus-visible) + .quest-battle-passive-tooltip {
+  visibility: visible;
+}
+.quest-battle-character-inspect, .quest-battle-character-review { position: absolute; }
+.quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
+.quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }
+.quest-battle-character-review { pointer-events: none; }
+.quest-battle-weapon-modifiers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.quest-battle-weapon-modifiers > span {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+.quest-battle-weapon-glyph-layer {
+  position: absolute;
+  inset: 0;
+  background-image: inherit;
+  background-repeat: no-repeat;
+}
+.quest-battle-character-card[hidden] + .quest-battle-weapon-modifiers { display: none; }
+.quest-battle-layer :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+@font-face {
+  font-family: "Unlight Card Description Mincho";
+  src: url("./card-art/card-feat-description.woff") format("woff");
+  font-display: swap;
+}
+.quest-battle-character-inspect :is(.quest-battle-character-feat, .quest-battle-character-reverse-control) {
+  color: white;
+  overflow: visible;
+}
+.quest-battle-character-feat-name {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  padding: var(--quest-card-feat-name-top, 2px) 0 0 2px;
+  color: inherit;
+  text-align: left;
+  font: var(--quest-card-feat-name-size, 11px)/calc(var(--quest-card-feat-name-size, 11px) + 2px)
+    "Unlight Card Mincho", "Noto Serif TC", serif;
+  font-synthesis: none;
+  letter-spacing: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
+.quest-battle-character-passive-name { --quest-card-feat-name-size: 14px; }
+.quest-battle-character-reverse-control [data-art-state] { visibility: hidden; }
+.quest-battle-character-reverse-control:not([aria-pressed="true"]) [data-art-state="up"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):is(:hover, :focus-visible) [data-art-state="over"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):active [data-art-state="down"],
+.quest-battle-character-reverse-control[aria-pressed="true"] [data-art-state="selected"] {
+  visibility: visible;
+}
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):is(:hover, :focus-visible, :active) [data-art-state="up"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):active [data-art-state="over"] {
+  visibility: hidden;
+}
+.quest-battle-character-chip { position: absolute; pointer-events: none; }
+.quest-battle-character-review img, .quest-battle-character-description, .quest-battle-character-requirements {
+  position: absolute;
+  pointer-events: none;
+}
+.quest-battle-character-description, .quest-battle-character-requirements {
+  margin: 0;
+  color: white;
+  white-space: pre-line;
+  font: 10px/12px var(--interface-font), serif;
+}
+.quest-battle-character-description {
+  box-sizing: border-box;
+  padding: 2px;
+  font: 10px/10px "Unlight Card Description Mincho", "Noto Serif TC", serif;
+  font-synthesis: none;
+  letter-spacing: 1px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.quest-battle-hands ol { inset: 0; margin: 0; padding: 0; list-style: none; }
+.quest-battle-hand-card, .quest-battle-dealt-back {
+  position: absolute;
+  width: 56px;
+  height: 86px;
+  margin: -43px 0 0 -28px;
+  transform-origin: center;
+}
+.quest-battle-hand-card canvas { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The large back frame is a 172x242 view with the 56x86 card at its centre. */
+.quest-battle-hand-card canvas.quest-battle-card-full-back { inset: -78px auto auto -58px; width: 172px; height: 242px; }
+.quest-battle-card-primary { inset: 0; width: 100%; height: 100%; }
+.quest-battle-layer :is([data-move-command], [data-combat-command], .quest-battle-card-primary, .quest-battle-card-rotate):not(:disabled) {
+  pointer-events: auto;
+}
+.quest-battle-layer button[aria-disabled="false"] { cursor: pointer; }
+.quest-battle-layer button:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
+.quest-battle-control-art { position: absolute; pointer-events: none; }
+.quest-battle-control-art:not(.quest-battle-art-up, .quest-battle-card-arrow) { visibility: hidden; }
+.quest-battle-layer button:disabled:has(.quest-battle-art-disabled) .quest-battle-art-up,
+.quest-battle-layer button[aria-disabled="false"]:is(:hover, :focus-visible):has(.quest-battle-art-over) .quest-battle-art-up,
+.quest-battle-layer button[aria-disabled="false"]:active:has(.quest-battle-art-down) :is(.quest-battle-art-up, .quest-battle-art-over) {
+  visibility: hidden;
+}
+.quest-battle-layer button:disabled .quest-battle-art-disabled,
+.quest-battle-layer button[aria-disabled="false"]:is(:hover, :focus-visible) .quest-battle-art-over,
+.quest-battle-layer button[aria-disabled="false"]:active .quest-battle-art-down { visibility: visible; }
+.quest-battle-card-rotate, .quest-battle-card-hint { opacity: 0; }
+.quest-battle-card-hint { position: absolute; inset: 0; pointer-events: none; }
+.quest-battle-hand-card:is(:hover, :focus-within):has(.quest-battle-card-primary[aria-disabled="false"]) :is(.quest-battle-card-rotate, .quest-battle-card-hint) {
+  opacity: 1;
+}
+.quest-battle-hand-card:is([data-zone="table"], [data-zone="combat"]) :is(.quest-battle-card-rotate, .quest-battle-card-hint) { transform: rotate(180deg); }
+.quest-battle-hand-card[data-zone="hand"][data-move-hint="true"]:not(:hover, :focus-within):has(.quest-battle-card-primary[aria-disabled="false"]) .quest-battle-card-hint {
+  opacity: .8;
+  animation: quest-battle-arrow-idle .8s infinite alternate ease-in-out;
+}
+@keyframes quest-battle-arrow-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-battle-hand-card[data-move-hint="true"] .quest-battle-card-hint { animation: none !important; }
+}
+.quest-battle-status {
+  width: 404px;
+  padding: 6px 10px;
+  color: #fff;
+  background: rgb(0 0 0 / 80%);
+  text-align: center;
+}
+.quest-battle-table-loop {
+  position: absolute;
+  overflow: clip;
+  pointer-events: none;
+}
+.quest-battle-table-loop > img { position: absolute; }
+.quest-battle-dice-roll { position: absolute; inset: 0; z-index: 34; width: 780px; height: 680px; pointer-events: none; }
+.quest-battle-point-line { position: absolute; inset: 0; }
+.quest-battle-point-line > img { position: absolute; }
+#quest-battle-opponent-points { filter: invert(1); }
+.quest-battle-damage-number {
+  position: absolute;
+  color: #000;
+  font: 120px/120px "Bradley Gratis", Georgia, serif;
+  text-align: right;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+  transform-origin: right top;
+}
+
+.quest-map-world,
+.quest-map-world img,
+.quest-map-landmark-hit,
+.quest-map-frame,
+.quest-map-art-button,
+.quest-map-item-art,
+#quest-map-progress,
+.quest-map-list,
+.quest-map-list-art,
+#quest-map-inventory,
+#quest-map-capacity,
+.quest-map-pages > *,
+#quest-map-deck,
+.quest-map-deck-case,
+#quest-map-active-deck-name,
+#quest-map-deck-cards > li,
+#quest-map-status,
+#quest-map-back {
+  position: absolute;
+}
+
+.quest-map-world { inset: 0 auto 0 0; z-index: 0; width: 760px; }
+.source-quest-map[data-detail-open] .quest-map-world:not([data-flag-redraw]),
+.source-quest-map[data-detail-open] .quest-map-world[data-flag-redraw] > #quest-map-progress { filter: brightness(.3); }
+.quest-map-frame { inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
+#quest-map-deck-previous, #quest-map-deck-next { top: 632px; z-index: 2; width: 16px; height: 24px; }
+#quest-map-deck-previous { left: 8px; }
+#quest-map-deck-next { left: 40px; }
+.quest-map-item-art { top: 576px; left: 712px; z-index: 8; pointer-events: none; }
+.quest-map-item-over { display: none; }
+.quest-map-board:has(> #quest-map-item-open:not(:disabled):is(:hover, :focus-visible)) .quest-map-item-over { display: block; }
+.quest-map-board > #quest-map-item-open { z-index: 8; }
+.quest-map-world img { pointer-events: none; }
+.quest-map-landmark-hit, .quest-map-art-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.quest-map-art-button:disabled, .quest-map-landmark-hit:disabled { cursor: default; }
+.quest-map-landmark-over { visibility: hidden; }
+.quest-map-landmark:has(.quest-map-landmark-hit:not(:disabled):is(:hover, :focus-visible, :active)) .quest-map-landmark-up { visibility: hidden; }
+.quest-map-landmark:has(.quest-map-landmark-hit:not(:disabled):is(:hover, :focus-visible, :active)) .quest-map-landmark-over { visibility: visible; }
+
+#quest-map-progress { z-index: 100; pointer-events: none; }
+/* QuestClearGauge sits over the region ribbons: its gauge and 60x30 _numLabel take the pointer, so the ribbon under
+   "0/3" neither lights nor opens there (Flash cursor scan: arrow at x 330-370, y 350). */
+#quest-map-progress > :is(span, progress) { pointer-events: auto; cursor: default; }
+#quest-map-progress > span { height: 30px; }
+
+#quest-map-progress progress,
+#quest-map-progress::before {
+  display: block;
+  position: absolute;
+  top: 5px;
+  left: -26px;
+  width: 64px;
+  height: 6px;
+}
+
+/* QuestGauge draws an 80% black track with a 1px stroke centered on its edges. */
+#quest-map-progress::before {
+  background: rgb(0 0 0 / 80%);
+  box-shadow: 0 0 0 1px rgb(221 0 0 / 50%), inset 0 0 0 1px rgb(221 0 0 / 50%);
+  content: "";
+}
+
+#quest-map-progress progress {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: transparent;
+}
+
+#quest-map-progress progress::-webkit-progress-bar { background: transparent; }
+#quest-map-progress progress::-webkit-progress-value { background: #f00; }
+#quest-map-progress progress::-moz-progress-bar { background: #f00; }
+
+#quest-map-progress > span {
+  position: absolute;
+  top: 9px;
+  left: -20px;
+  width: 60px;
+  color: #ff1010;
+  /* QuestClearGauge._numLabel: GlowFilter(0x000000, 1, 4, 4, 3, 1), the same stack as the detail heading. */
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
+  font: 24px/30px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+.quest-map-board > .avatar-layer { z-index: 3; }
+.quest-map-list { top: 36px; left: 464px; width: 296px; height: 216px; z-index: 4; }
+.source-quest-map[data-adventure-state] .quest-map-list { filter: brightness(.5); }
+.quest-map-list-art { inset: 0 auto auto 0; pointer-events: none; }
+
+#quest-map-inventory {
+  top: 8px;
+  width: 296px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* QuestItem sets its labels to #AAAAAA; a Flex Label draws its text 2px inside its box. */
+  font: 10px/14px Verdana, var(--interface-font);
+  color: #aaa;
+}
+
+#quest-map-inventory > li {
+  position: relative;
+  height: 16px;
+  pointer-events: none;
+}
+
+/* QuestItem's mouse area is its row art (from x 24) and its 20 px Labels, so it starts right of the state icon and
+   reaches 4 px into the next row; a later row lies on top of the one before. */
+#quest-map-inventory > li::before {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 0;
+  right: 0;
+  height: 21px; /* Flash's hit test takes the Label's bottom edge too */
+  pointer-events: auto;
+}
+
+#quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:focus-visible)) {
+  background: url("./quest-art/quest-row-selected.png") 24px top no-repeat;
+}
+
+#quest-map-inventory > li > :not(.sr-only) {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.quest-map-row-state { top: 0; left: 5px; width: 16px; height: 16px; }
+.quest-map-row-kind { top: 0; left: 24px; width: 16px; height: 16px; }
+.quest-map-row-rarity-art { top: 0; left: 224px; width: 16px; height: 16px; }
+.quest-map-row-ap-art { top: 0; left: 256px; width: 16px; height: 16px; }
+.quest-map-row-level { left: 40px; width: 34px; font-size: 8px; }
+.quest-map-row-name { left: 74px; width: 148px; overflow: hidden; text-overflow: ellipsis; }
+.quest-map-row-rarity { left: 235px; width: 20px; text-align: center; }
+.quest-map-row-ap { left: 272px; width: 24px; }
+.quest-map-row-timer { left: 100px; width: 100px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+.quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: default; pointer-events: auto; }
+
+#quest-map-capacity {
+  top: 174px;
+  left: 246px;
+  width: 50px;
+  color: #fff;
+  font: 12px/16px "Unlight Reward Item Mincho", serif;
+  font-kerning: normal;
+  text-align: center;
+  text-shadow: 0 0 1px rgb(0 0 0 / 70%), 0 0 1px rgb(0 0 0 / 70%);
+}
+
+#quest-map-capacity.quest-map-capacity-full { color: #f00; }
+.quest-map-pages > * { top: 176px; }
+/* QuestList._pageNo (560,210 60x20): PageLabel, the Flex default 10px device font in #000 under
+   GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); drawn like the binder page number, whose label y is its glyph box top. */
+#quest-map-list-page {
+  top: 174px;
+  left: 96px;
+  width: 60px;
+  color: #000;
+  font: 10px/14px var(--interface-font);
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+.quest-map-pages > button { width: 16px; height: 16px; padding: 0; border: 0; cursor: pointer; }
+.quest-map-page-prev { left: 24px; background: url("./quest-art/quest-list-page-back.png") no-repeat; }
+.quest-map-page-next { left: 216px; background: url("./quest-art/quest-list-page-next.png") no-repeat; }
+
+#quest-map-deck { inset: 0; z-index: 5; pointer-events: none; }
+.quest-map-deck-case { top: 475px; left: 25px; }
+/* DeckCase tabs at (305, 10/57/102) of the case: SimpleButtons that only change to their over skin here. */
+.quest-map-deck-tab { position: absolute; left: 330px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+.quest-map-deck-tab[data-tab='character'] { top: 485px; height: 47px; }
+.quest-map-deck-tab[data-tab='weapon'] { top: 532px; height: 45px; }
+.quest-map-deck-tab[data-tab='event'] { top: 577px; height: 47px; }
+.quest-map-deck-tab > img { position: absolute; inset: 0; visibility: hidden; }
+.quest-map-deck-tab:is(:hover, :active) > img { visibility: visible; }
+#quest-map-active-deck-name {
+  top: 636px; /* the label's y 635 plus the TextField gutter the device font leaves above the glyphs */
+  left: 65px;
+  width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 2px;
+  color: #f00;
+  /* CurrentQuestDeckNameLabel under GlowFilter(0xffffff, 1, 2, 2, 16, 1): strength 16 turns the blur into an outline. */
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+  font-size: 10px;
+}
+
+#quest-map-deck-cards { margin: 0; padding: 0; list-style: none; }
+#quest-map-deck-cards > li {
+  width: 84px;
+  padding: 4px 2px;
+  color: #111;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+#quest-map-deck-cards > li:has(.quest-map-card-face) { padding: 0; }
+.quest-map-card-face { display: block; width: 84px; height: 120px; }
+
+#quest-map-status {
+  z-index: 6;
+  top: 5px;
+  left: 16px;
+  width: 680px;
+  margin: 0;
+  color: #fff4d7;
+  line-height: 22px;
+}
+
+#quest-map-back {
+  z-index: 6;
+  top: 0;
+  left: 712px;
+  width: 48px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#quest-map-back img { position: absolute; inset: 0; }
+.quest-map-back-over { visibility: hidden; }
+#quest-map-back:is(:hover, :focus-visible, :active) .quest-map-back-over { visibility: visible; }
+#quest-map-back:disabled { cursor: default; }
+
+.source-quest-map :is(button, input, [tabindex]):focus-visible {
+  outline: 2px solid #ffdf9c;
+  outline-offset: -2px;
+}
+
+.quest-map-detail-copy,
+#quest-map-detail,
+.quest-map-detail-heading,
+#quest-map-detail-caption,
+#quest-map-detail-sender,
+.quest-map-detail-sprite,
+.quest-map-detail-land,
+#quest-map-detail-land-name,
+#quest-map-detail-land-caption {
+  position: absolute;
+}
+
+.quest-map-detail-copy, #quest-map-detail { inset: 0; pointer-events: none; }
+.quest-map-detail-copy { z-index: 2; color: #fff; }
+#quest-map-detail { z-index: 7; }
+.quest-map-detail-land, #quest-map-detail-back { pointer-events: auto; }
+.quest-map-detail-commands > :enabled { pointer-events: auto; }
+.quest-map-detail-sprite { pointer-events: none; }
+.quest-map-detail-loop { background-repeat: no-repeat; }
+#quest-map-detail-back { left: 8px; top: 40px; width: 88px; height: 24px; color: #fff; }
+
+button.quest-map-detail-land {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.quest-map-terrain-over { visibility: hidden; }
+.quest-map-terrain-cell:has(> button.quest-map-detail-land:is(:hover, :focus-visible, :active))
+  :is(.quest-map-terrain-up, .quest-map-terrain-pulse) { visibility: hidden; }
+.quest-map-terrain-cell:has(> button.quest-map-detail-land:is(:hover, :focus-visible, :active))
+  .quest-map-terrain-over { visibility: visible; }
+
+#quest-map-detail-pawn {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(.445, .05, .55, .95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #quest-map-detail-pawn { transition: none; }
+}
+
+/* QuestCaptionTitleLabel and QuestCaptionLabel: embedded minchoB (wt004.ttf) at its own weight; the subset is
+   quest-caption-mincho.woff (extract_quest_caption_font.py), and other glyphs fall to the device font. */
+@font-face {
+  font-family: "Unlight Quest Caption Mincho";
+  src: url("./fonts/quest-caption-mincho.woff") format("woff");
+  font-display: swap;
+}
+
+.quest-map-detail-heading {
+  top: 33px;
+  left: 201px;
+  width: 250px;
+  padding-inline: 3px;
+  font: 10px/1.35 "Unlight Quest Caption Mincho", var(--interface-font);
+  text-align: right;
+  letter-spacing: 2px;
+  /* GlowFilter(0x000000, 1, 4, 4, 3): a 4px box blur at three times the strength. */
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
+}
+
+.quest-map-detail-heading > *, :is(#quest-map-detail-caption, #quest-map-detail-sender) { margin: 0; font-weight: normal; }
+#quest-map-detail-title { font-size: 16px; }
+/* The 10px lines keep the 16px line's leading in Flash (the line break sits outside the FONT tag): measured 20px and 18px. */
+#quest-map-detail-region { margin-block-start: 2px; }
+#quest-map-detail-points { margin-block-start: 6px; }
+
+#quest-map-detail-caption, #quest-map-detail-sender {
+  left: 12px;
+  width: 400px;
+  font: 13px/1.3 "Unlight Quest Caption Mincho", var(--interface-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#quest-map-detail-caption { top: 447px; }
+#quest-map-detail-sender { top: 421px; }
+
+#quest-map-detail-land-name, #quest-map-detail-land-caption {
+  margin: 0;
+  color: #fff;
+  font: 10px/1.28 Palatino, "Palatino Linotype", var(--interface-font);
+}
+
+#quest-map-detail-land-name { left: 468px; top: 335px; width: 90px; }
+/* QuestDataClip._dataText is a selectable mx Text, 80x70: an I-beam over the whole box, even when empty. */
+#quest-map-detail-land-caption {
+  left: 473px; top: 412px; width: 80px; height: 70px; white-space: pre-wrap; overflow-wrap: anywhere;
+  pointer-events: auto; cursor: text; user-select: text;
+}
+
+#quest-map-deck-previous[aria-disabled="true"], #quest-map-deck-next[aria-disabled="true"] { cursor: default; }
+
+.quest-map-art-button > img { position: absolute; top: 0; left: 0; max-width: none; pointer-events: none; }
+.quest-map-art-over { visibility: hidden; }
+.quest-map-art-button:not(:disabled):is(:hover, :focus-visible, :active) > img:first-child { visibility: hidden; }
+.quest-map-art-button:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-art-over { visibility: visible; }
+
+#quest-map-region-open { top: 422px; left: 8px; z-index: 2; width: 40px; height: 44px; }
+#quest-map-region-open > img { top: -6px; left: -8px; }
+.source-quest-map:has(#quest-map-region-picker[open]) #quest-map-region-open { visibility: hidden; }
+
+.quest-map-dialog {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.quest-map-dialog::backdrop { background: transparent; }
+.quest-map-dialog > img:first-of-type { position: absolute; top: 0; left: 0; pointer-events: none; }
+
+#quest-map-settlement { width: 760px; height: 680px; }
+#quest-map-settlement[data-interactive-map] { z-index: 3; pointer-events: none; }
+#quest-map-settlement[data-interactive-map] > :is(img, button) { pointer-events: auto; }
+#quest-map-settlement[data-art="unavailable"] { padding: 184px 48px 0; }
+#quest-map-settlement[data-art="unavailable"] > button { position: static; padding: 4px 16px; color: inherit; background: #252525; }
+
+#quest-map-treasure[data-art="unavailable"] { width: 224px; height: 152px; padding: 39px 12px 12px; text-align: center; }
+#quest-map-treasure[data-art="unavailable"] p { position: relative; margin: 0 0 5px; }
+#quest-map-treasure[data-art="unavailable"] button { position: relative; min-width: 60px; }
+
+#quest-map-region-picker { width: 384px; height: 384px; }
+#quest-map-region-close { top: 12px; left: 332px; width: 24px; height: 24px; }
+.quest-map-region-option > img { top: -8px; left: -12px; width: 80px; height: 80px; }
+
+#quest-map-search-preview { width: 368px; height: 152px; }
+#quest-map-search-close { top: 4.5px; left: 344.5px; width: 23px; height: 23px; }
+#quest-map-search-close > img { top: -4.5px; left: -4.5px; }
+#quest-map-search-confirm { top: 112px; left: 104px; width: 160px; height: 40px; }
+#quest-map-search-confirm:disabled { opacity: .68; }
+.quest-map-landmark-hit[aria-disabled="true"] { cursor: progress; }
+
+#quest-map-search-result { width: 250px; height: 130px; }
+
+/* Flash stretches the full panel bitmap at this size; the user asked for the proper nine-slice (2026-12-02). */
+
+#quest-map-search-result :is(p, button) { position: absolute; margin: 0; }
+
+#quest-map-search-result :is(#quest-map-search-result-name, #quest-map-search-result-message) {
+  width: 200px;
+  color: #fff;
+  text-align: center;
+  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
+}
+
+#quest-map-search-result-name { top: 45px; left: 24px; }
+#quest-map-search-result-message { top: 60px; left: 28px; }
+
+#quest-map-search-result-ok {
+  top: 80px;
+  left: 95px;
+  width: 60px;
+  height: 23px;
+  padding: 2px 6px;
+  border: 1px solid #656565;
+  border-bottom-color: #343434;
+  border-radius: 3px;
+  background: linear-gradient(#dcdee2, #838994 50%, #646c79);
+  color: #000;
+  font: 12px/1.3 Arial, sans-serif;
+  letter-spacing: normal;
+  cursor: default;
+}
+
+#quest-map-search-result-ok:hover { background: #fff; }
+
+#quest-map-search-name,
+#quest-map-search-time-value {
+  position: absolute;
+  margin: 0;
+  color: #fff;
+  text-align: center;
+  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+
+#quest-map-search-name { top: 30px; left: 230px; width: 135px; }
+#quest-map-search-time-value { top: 43px; left: 25px; width: 200px; }
+#quest-map-search-thumbnail { position: absolute; top: 58px; left: 252px; }
+
+#quest-map-search-ap {
+  position: absolute;
+  top: 87px;
+  left: 100px;
+  width: 28px;
+  color: #000;
+  font: 20px/25px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  text-shadow: 0 0 2px #fff, 0 0 4px #fff;
+}
+
+#quest-map-search-time {
+  position: absolute;
+  top: 64px;
+  left: 23px;
+  appearance: none;
+  width: 200px;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.quest-map-search-ticks {
+  position: absolute;
+  /* Flex Slider ticks as Flash draws them: eleven soft 2 px marks centred on the thumb's stops. */
+  top: 69px;
+  left: 28px;
+  width: 190px;
+  height: 5px;
+  background: repeating-linear-gradient(to right, rgb(0 0 0 / 55%) 0 2px, transparent 2px 18.8px);
+  pointer-events: none;
+}
+
+#quest-map-search-time::-webkit-slider-runnable-track {
+  /* The thumb's centre travels x 299 to 487; the Halo track is drawn one pixel inside both ends. */
+  height: 3px;
+  background: linear-gradient(#dd0d0d 0 1px, #f00 1px 2px) 6px 1px / calc(var(--quest-time-complete, 0%) * .94) 2px no-repeat,
+    linear-gradient(#4b4b4b 0 1px, #444 1px 2px, #979797 2px 3px) 7px 0 / 187px 100% no-repeat;
+}
+
+/* SliderThumbSkin (12 x 12), from tools/legacy-web/halo_skins.py. */
+#quest-map-search-time {
+  --thumb-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23919999' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23484c4c' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23ccc' stop-opacity='0.4'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='1' stop-color='%23eee' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0ZM6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+  --thumb-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e60000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23b40000' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd8d8' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23f99' stop-opacity='1'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.6'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0.6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M6 0Q6 0 4 2L0 10Q0 10 2 12L10 12Q10 12 12 10L8 2Q8 2 6 0Z'/%3E%3Cpath fill='url(%23f)' d='M6 1Q6 0 5 2L1 11Q1 11 1 11L11 11Q11 11 11 10L7 2Q7 2 6 1Z'/%3E%3C/svg%3E");
+}
+
+#quest-map-search-time::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  background: var(--thumb-up);
+}
+
+#quest-map-search-time:hover::-webkit-slider-thumb { background: var(--thumb-over); }
+#quest-map-search-time:active::-webkit-slider-thumb { background: var(--thumb-down); }
+
+#quest-map-search-time::-moz-range-track { height: 2px; background: #a5a9a9; }
+#quest-map-search-time::-moz-range-progress { height: 2px; background: #d00; }
+#quest-map-search-time::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--thumb-up);
+  transform: translateY(7px);
+}
+
+#quest-map-search-time:hover::-moz-range-thumb { background: var(--thumb-over); }
+#quest-map-search-time:active::-moz-range-thumb { background: var(--thumb-down); }
+
+@media (forced-colors: active) {
+  #quest-map-search-time { appearance: auto; }
+}
+
+/* BuffImage: one 44x24 atlas cell for the status clip and one for its turn counter. */
+.quest-battle-buff { position: absolute; width: 44px; height: 24px; pointer-events: auto; }
+.quest-battle-buff > span {
+  position: absolute;
+  inset: 0;
+  background: var(--quest-buff-atlas) no-repeat;
+  pointer-events: none;
+}
+.quest-battle-card-buffs { position: absolute; width: 0; height: 0; }
+.quest-battle-character-inspect[data-face="back"] .quest-battle-card-buffs { display: none; }
+/* The Flex ToolTip of BaseScene#updateHelp. ToolTipBorder draws its face 3 px inside the left, right and bottom of the
+   ToolTip and 1 px inside its top: the #000 background at 95%, UL.css help.png stretched over it, and a shadow 2 px below.
+   The text field adds a 2 px gutter to the 4 px and 2 px paddings, and every line carries the 2 px Flex leading. */
+.quest-battle-buff-tooltip {
+  position: absolute;
+  z-index: 60;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 294px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
+  background: rgb(0 0 0 / 95%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
+  color: #fff;
+  font: 12px/14px var(--interface-font);
+  pointer-events: none;
+}
+
+/* QuestStoryScene: a black 1024×476 ground, QuestStoryBGImage's movie, the first character's opening stand and
+   QuestStoryDialogueImage's balloons, under the Quest frame, the MAP button and the avatar. */
+@font-face {
+  font-family: "Unlight Dialogue Mincho";
+  src: url("./fonts/dialogue-mincho.woff") format("woff");
+  font-display: swap;
+}
+
+#quest-story { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 760px; height: 680px; overflow: clip; }
+#quest-story > * { position: absolute; }
+.quest-story-black { inset: 0 auto auto 0; width: 760px; height: 476px; background: #000; }
+.quest-story-background, .quest-story-talk { inset: 0 auto auto 0; width: 760px; height: 680px; pointer-events: none; }
+.quest-story-stand { pointer-events: none; }
+/* DialogueTextField: minchoB 18 px, black, 2 px letter spacing, 5 px leading; OpeningPop sizes it 290 × 180,
+   QuestStoryDialogueImage 420 × 180 at (89, 377). */
+.dialogue-text {
+  position: absolute;
+  margin: 0;
+  width: 290px;
+  height: 180px;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 18px/23px "Unlight Dialogue Mincho", var(--interface-font);
+  letter-spacing: 2px;
+  color: #000;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.dialogue-glyph { filter: blur(1.5px); }
+.dialogue-unread { visibility: hidden; }
+.quest-story-dialogue { left: 89px; top: 377px; width: 420px; }
+.quest-story-caption-next, .quest-story-dialogue-next {
+  width: 64px;
+  height: 63px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.quest-story-caption-next { left: 656px; top: 104px; }
+.quest-story-dialogue-next { left: 504px; top: 400px; }
+
+/* OpeningPop: op_hukidashi's two balloons over the opening stands, each with a DialogueTextField. */
+#quest-battle-intro .opening-pop { position: absolute; inset: 0 auto auto 0; z-index: 10; width: 760px; height: 680px; pointer-events: none; }
+#quest-battle-intro .opening-pop > canvas { position: absolute; inset: 0 auto auto 0; width: 760px; height: 680px; }
+.opening-pop-player { left: 50px; top: 30px; }
+.opening-pop-foe { left: 435px; top: 30px; }

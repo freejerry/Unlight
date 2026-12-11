@@ -1,0 +1,2768 @@
+{
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "stage": [
+    780,
+    680
+  ],
+  "artStage": [
+    760,
+    680
+  ],
+  "layers": {
+    "lobby": {
+      "file": "lobby.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680
+    },
+    "rooms": {
+      "file": "rooms.png",
+      "x": 16.0,
+      "y": 418.0,
+      "width": 336,
+      "height": 32
+    },
+    "channel": {
+      "file": "channel-list.png",
+      "x": 1.0,
+      "y": 32.0,
+      "width": 366,
+      "height": 420
+    },
+    "deckVolume": [
+      {
+        "file": "deck-vol-1.png",
+        "x": 531.1001865000001,
+        "y": 638.0,
+        "width": 13,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-2.png",
+        "x": 518.1503730000001,
+        "y": 638.0,
+        "width": 26,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-3.png",
+        "x": 506.19669899999997,
+        "y": 638.0,
+        "width": 38,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-4.png",
+        "x": 494.24302500000005,
+        "y": 638.0,
+        "width": 50,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-5.png",
+        "x": 482.289351,
+        "y": 638.0,
+        "width": 62,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-6.png",
+        "x": 470.33567700000003,
+        "y": 638.0,
+        "width": 74,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-7.png",
+        "x": 458.382003,
+        "y": 638.0,
+        "width": 86,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-8.png",
+        "x": 446.428329,
+        "y": 638.0,
+        "width": 98,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-9.png",
+        "x": 434.474655,
+        "y": 638.0,
+        "width": 110,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-10.png",
+        "x": 422.520981,
+        "y": 638.0,
+        "width": 122,
+        "height": 13
+      }
+    ],
+    "deckPosition": [
+      {
+        "file": "deck-vol-posi-1.png",
+        "x": 531.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-2.png",
+        "x": 519.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-3.png",
+        "x": 507.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-4.png",
+        "x": 495.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-5.png",
+        "x": 483.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-6.png",
+        "x": 471.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-7.png",
+        "x": 459.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-8.png",
+        "x": 447.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-9.png",
+        "x": 435.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-10.png",
+        "x": 423.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      }
+    ],
+    "deckCase": {
+      "url": "/source-login/quest-art/quest-deck-case.png",
+      "x": 382,
+      "y": 543,
+      "width": 164.5,
+      "height": 78,
+      "source": "data/image/edit/deckcase.swf",
+      "sourceSha256": "c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586",
+      "sha256": "a7131e7529496e2c92b6737bc78959afe5f6f512d9a7659b5ba8990af7aa1ac8"
+    }
+  },
+  "buttons": {
+    "quick": {
+      "hit": [
+        217.0,
+        418.0,
+        134.95,
+        31.95
+      ],
+      "up": {
+        "file": "quick-up.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "over": {
+        "file": "quick-over.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "down": {
+        "file": "quick-over.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      }
+    },
+    "create": {
+      "hit": [
+        16.0,
+        418.0,
+        134.95,
+        31.95
+      ],
+      "up": {
+        "file": "create-up.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "over": {
+        "file": "create-over.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "down": {
+        "file": "create-over.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      }
+    },
+    "channelBack": {
+      "hit": [
+        331.0,
+        32.0,
+        35.95,
+        15.95
+      ],
+      "up": {
+        "file": "channel-back-up.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      },
+      "over": {
+        "file": "channel-back-over.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      },
+      "down": {
+        "file": "channel-back-over.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      }
+    },
+    "pageBack": {
+      "hit": [
+        329.0,
+        398.0,
+        18.95,
+        16.95
+      ],
+      "up": {
+        "file": "page-back-up.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "over": {
+        "file": "page-back-over.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "down": {
+        "file": "page-back-over.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      }
+    },
+    "pageNext": {
+      "hit": [
+        348.0,
+        398.0,
+        18.95,
+        16.95
+      ],
+      "up": {
+        "file": "page-next-up.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "over": {
+        "file": "page-next-over.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "down": {
+        "file": "page-next-over.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      }
+    },
+    "deckBack": {
+      "hit": [
+        334.05,
+        636.0,
+        17.95,
+        15.95
+      ],
+      "up": {
+        "file": "deck-back-up.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "over": {
+        "file": "deck-back-over.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "down": {
+        "file": "deck-back-over.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      }
+    },
+    "deckNext": {
+      "hit": [
+        352.0,
+        636.0,
+        17.95,
+        15.95
+      ],
+      "up": {
+        "file": "deck-next-up.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "over": {
+        "file": "deck-next-over.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "down": {
+        "file": "deck-next-over.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      }
+    },
+    "chatSend": {
+      "hit": [
+        338.0,
+        612.0,
+        22.95,
+        17.95
+      ],
+      "up": {
+        "file": "chat-send-up.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      },
+      "over": {
+        "file": "chat-send-over.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      },
+      "down": {
+        "file": "chat-send-down.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      }
+    },
+    "roomJoin": {
+      "hit": [
+        388.0,
+        280.0,
+        112.0,
+        28.0
+      ],
+      "up": {
+        "file": "room-join-up.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "over": {
+        "file": "room-join-over.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "down": {
+        "file": "room-join-over.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      }
+    },
+    "channel": {
+      "hit": [
+        0.0,
+        0.0,
+        162.0,
+        50.0
+      ],
+      "up": {
+        "file": "channel-up.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "over": {
+        "file": "channel-over.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "down": {
+        "file": "channel-over.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "disabled": {
+        "file": "channel-disabled.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 50
+      },
+      "capacity": [
+        {
+          "file": "capacity-1.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-2.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-3.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-4.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-5.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        }
+      ]
+    },
+    "roomWatch": {
+      "hit": [
+        388.05,
+        280.0,
+        127.95,
+        27.95
+      ],
+      "up": {
+        "file": "room-watch-up.png",
+        "x": 388.0,
+        "y": 280.05,
+        "width": 128,
+        "height": 28
+      },
+      "over": {
+        "file": "room-watch-over.png",
+        "x": 388.05,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "down": {
+        "file": "room-watch-over.png",
+        "x": 388.05,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      }
+    }
+  },
+  "fonts": {
+    "mincho": {
+      "file": "match-mincho.woff",
+      "sha256": "f93c91ffc64a155cb654d2c74e8320b5dce52881b501333a125f8f67d5a3416d"
+    },
+    "device": {
+      "file": "match-device.woff",
+      "sha256": "9647cf7fcc5208be016d5fc0e603ac8680b989026400fb5bf7837766b62e8adb"
+    },
+    "chat": {
+      "file": "match-chat-device.woff",
+      "sha256": "6f45e1b0055c1cccf8882b76dd01c7070e5137badcb75443a057dbb179565eb0"
+    },
+    "bradley": {
+      "url": "/source-login/fonts/bradley-gratis.ttf",
+      "sha256": "fd3f93f469227f2c796f60cf9984baa351f5ed13e1e7d86dedae0241efa83520"
+    }
+  },
+  "files": {
+    "lobby.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "531dcdf7cbbcc5cca54c943406da1d4a195a14206371164d8f15a442325a0249",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        2
+      ]
+    },
+    "rooms.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "8a617ad047368b504eeb88fbc2b809037bec5bc3f466ef679b483749415f3324",
+      "sourceShapes": [
+        4,
+        6
+      ],
+      "sourceBitmaps": [
+        3,
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        3,
+        4
+      ]
+    },
+    "channel-list.png": {
+      "source": "data/image/match/lobby_channel_ch.swf",
+      "sourceSha256": "fadfa75d9824343c1e897ae654f0063dd6b46454a20a3b84f3145f9899a5985e",
+      "sha256": "4574caa700746af645a009eefa2cdebe5f999c2003bde4c1f07b451174bb1492",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceSprite": 3
+    },
+    "quick-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "4b42a8cadaf701f8ad24f69a10e3f68b4c8d7f5733a6577147091728b788d4c2",
+      "sourceShapes": [
+        8
+      ],
+      "sourceBitmaps": [
+        7
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "quickmatch",
+      "sourceButton": 11,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "quick-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "0b09fcbd93c09e362b06d79d452a439574689ceea65f17040066fe4bdfdee863",
+      "sourceShapes": [
+        10
+      ],
+      "sourceBitmaps": [
+        9
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "quickmatch",
+      "sourceButton": 11,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "create-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "666c2dddf60280bddbf3b92dd4153f43713acc66f3bf4b00ba54aa854818d4bf",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "createroom",
+      "sourceButton": 16,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "create-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "78b4732af14368805dd6e4ce8baf4355e8aecbe5512fbec2dd3029512958be41",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "createroom",
+      "sourceButton": 16,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "channel-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "01e1367b9f8e71992cd15666f4edcd530b293593ddeb6fdd5e5a7040c916865a",
+      "sourceShapes": [
+        18
+      ],
+      "sourceBitmaps": [
+        17
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ch_back",
+      "sourceButton": 21,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "channel-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "5e1de7aa4d44d207e3e5b90e170550b24f137eb6b271e23c79f92bbd84efad62",
+      "sourceShapes": [
+        20
+      ],
+      "sourceBitmaps": [
+        19
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ch_back",
+      "sourceButton": 21,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "6ad4931ae94917fbf2da04630e231417c04f38f0d8bf56bfc21deee3c08ef7fd",
+      "sourceShapes": [
+        28
+      ],
+      "sourceBitmaps": [
+        27
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 31,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1c8fb084dda6749003617d0583653bccbc631c791346de15012e1e008c081ee7",
+      "sourceShapes": [
+        30
+      ],
+      "sourceBitmaps": [
+        29
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 31,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-next-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "8983df73a433bf3db2328ceb37d689752f12296e0c21e8337beeb14c075c37c9",
+      "sourceShapes": [
+        23
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 26,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-next-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "2ba0ebfcd7a9f7b410e88242f5517ffd08511bc407f257d1fb4f3e963b39fca1",
+      "sourceShapes": [
+        25
+      ],
+      "sourceBitmaps": [
+        24
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 26,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "deck-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "c3a88486ed07f4a782a0cab3ccfef8d3ca0f7f30d9cd13d2b519c648bae0744a",
+      "sourceShapes": [
+        33
+      ],
+      "sourceBitmaps": [
+        32
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "back",
+      "sourceButton": 36,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "deck-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "570f7f849af94c41dd6328ffc72ca4f0bf7abad3159642432efad7feb43b6842",
+      "sourceShapes": [
+        35
+      ],
+      "sourceBitmaps": [
+        34
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "back",
+      "sourceButton": 36,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "deck-next-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "9374c92b8b17549584b2efdd0e9abb4a5da550730409e973b6939ab3c12c2661",
+      "sourceShapes": [
+        38
+      ],
+      "sourceBitmaps": [
+        37
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "next",
+      "sourceButton": 41,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "deck-next-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "f08d55b6aa64d8a72c8bb24960fc4835c14e614e13925212a578142293503d1d",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "next",
+      "sourceButton": 41,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "chat-send-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "42bdae4d154726f0b068b0dfac5870c440bae704242ee056ac74c0e67057087c",
+      "sourceShapes": [
+        43
+      ],
+      "sourceBitmaps": [
+        42
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "chat-send-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "bada0f811d24fcbd9239a56f98892aeb667eda489c7d94299e66f3c0911daa20",
+      "sourceShapes": [
+        45
+      ],
+      "sourceBitmaps": [
+        44
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "chat-send-down.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "54461993e399b94daf52ec0e4f0f76377f7aa23f2c1307018b278a564d1ec63f",
+      "sourceShapes": [
+        47
+      ],
+      "sourceBitmaps": [
+        46
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "room-join-up.png": {
+      "source": "data/image/match/roomin_ch.swf",
+      "sourceSha256": "aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6",
+      "sha256": "10c880e8fabe3d86276c87db87b6e34d442d8805306c0c623f47db1457e094a6",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomin",
+      "sourceButton": 6,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "room-join-over.png": {
+      "source": "data/image/match/roomin_ch.swf",
+      "sourceSha256": "aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6",
+      "sha256": "f056dd1e680cc5b16d0dc0feb685f543eef720152545fd7547a305ba9fd30ddc",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomin",
+      "sourceButton": 6,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "deck-vol-1.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "35f6ab5fd2fe50349ac6ef3f68a611c07ad5ea7d9a8803719b8afb22ff6f5c47",
+      "sourceShapes": [
+        50
+      ],
+      "sourceBitmaps": [
+        49
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 1,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-2.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "b0f9d7af16f4e5335d3d9e37fbae51b00eeff43016fca439f2e412a13efd554d",
+      "sourceShapes": [
+        50,
+        52
+      ],
+      "sourceBitmaps": [
+        49,
+        51
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 2,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-3.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "2271def14c0cf14b3aeea1fa9a608bb4ec83619ba3106256e7ad1a8aef55f951",
+      "sourceShapes": [
+        50,
+        52,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 3,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-4.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "dbef25d1dc5b86e9494c28afbe8ea29db9e050b5bf73f59859d2dc665f082fb7",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 4,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-5.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "c23a02f9b3f20cd052c9dd198d850b9674f6d5d365b440f348a86144cedf70dd",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 5,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-6.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "594f1c1bf38f2ab1e386d1e2fc083868e65bd30d1814d95a1c25a65f0637dbfe",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 6,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-7.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1c3d0a480329cf822db88c23be6d85a412987adc7d94a94f9dcd51bd0fe0cbbe",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 7,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-8.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "0cc33d583e5534cc1cc244bd98c1914a19b66fb7ef9fe2c931d1c74168049a95",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 8,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-9.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "eec2a4257b3dd9a893d358e3e25c1685285179bf593c5fdfc469e1b2069cadb3",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 9,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-10.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1cfeec0d17843732f03af47b30674fd85e61515c43ce5629adab3302cac481ac",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 10,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-posi-1.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 1,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-2.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 2,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-3.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 3,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-4.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 4,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-5.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 5,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-6.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 6,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-7.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 7,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-8.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 8,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-9.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 9,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-10.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 10,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "channel-up.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "a1e83a01801dd08e3b92ab858318b37e76ce4b2af0c0ba525d1b851e518257af",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "channel",
+      "sourceButton": 5,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "channel-over.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "eb218724872e2c9f491a15d44124cbcb3a6180418bffd803c6fd501952439c0d",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "channel",
+      "sourceButton": 5,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "channel-disabled.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "1f9ac5a0cf2d4fab7c4f3d153e53994f64832522f8a50dd58c5d49803e09897a",
+      "sourceButton": 5,
+      "sourceFrame": 1,
+      "sourceColorMultiplier": [
+        0.3,
+        0.3,
+        0.3,
+        1
+      ]
+    },
+    "capacity-1.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "6df4c7e15df200f86b564b12bb12a0caf7f35afefc627e1e2153035cadf081ad",
+      "sourceSprite": 9,
+      "sourceFrame": 1,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-2.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "b00dc47403a52811f56f92746dee121290cc17833adde05549c9b9202ca29f23",
+      "sourceSprite": 9,
+      "sourceFrame": 2,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-3.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "6a94cb4ccd52fe4a85f5d3c61b08022e4981a0b2bad33be8e4ab3a809ec37fec",
+      "sourceSprite": 9,
+      "sourceFrame": 3,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-4.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "a146422a105ace40308b7f3befb6436cabd33454679c737babc7599d55c3c3c6",
+      "sourceSprite": 9,
+      "sourceFrame": 4,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-5.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "dfe0bfc9fb7235261614504983830638ba9822edc5123ac32aac7601fb3f9047",
+      "sourceSprite": 9,
+      "sourceFrame": 5,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "room-create-heart.png": {
+      "source": "data/image/match/hart.swf",
+      "sourceSha256": "97e9d2e9192fe5abeeb65d17d252bb49e302f22ec22c1bc406a34661dc7ef7e1",
+      "sha256": "d8c422c8de78b47e7451dfe14083f73889e620f3d80558cc320b675c86a9fcbc",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ]
+    },
+    "room-row.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "28a777461977e0a98a827aed346b8aa0a93edf53f6f3472534afe2b6c604ab82",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        3
+      ]
+    },
+    "room-row-full.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "45843d542f59a299ad44f3c47918fb4f204887ff4fdcc373b91027afa0427773",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceFrame": 4,
+      "sourceDepths": [
+        3
+      ],
+      "sourceLabel": "ch_full"
+    },
+    "room-row-selected.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "d3732ef68175484c881f969745d7d82298039f41f12775191d5e3843373f0cdf",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ],
+      "sourceInstance": "list_en"
+    },
+    "room-row-vs1.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "d3fab946bb71606848c8d79461882f871a50bf365ac29ccb6052176598f67b2d",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "vs1"
+    },
+    "room-row-vs3.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "2e1413739fbdb822f8946e72a60522117d40510ecbae91de14292407990ac853",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "vs3"
+    },
+    "room-row-friend.png": {
+      "source": "data/image/friend/lobby_list_friend.swf",
+      "sourceSha256": "74329f8ca07edead64bbcbdd3dfd0576d5a77eb63dfd615f69f7e1980149ba96",
+      "sha256": "9361980556683b241394ba1069c8a397c8cfcb1f5845ac534597a54fd8843a63",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ]
+    },
+    "room-preview-stage.png": {
+      "source": "data/image/match/b_lobby_list_detail_stage00.swf",
+      "sourceSha256": "4bda3fed27561421f67bafca2546486996c88d23589708071b55bdb8df7e0c2d",
+      "sha256": "578fe3999eeb8794906e003c14c6ae1ccdcb029085afbb3eec3341dac4a16f60",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "room-preview-frame.png": {
+      "source": "data/image/match/b_lobby_list_detail.swf",
+      "sourceSha256": "c7a55601349c2c3c2976fbe9537042209a34b49d6619e5ceca0daa8462262d29",
+      "sha256": "66ec5367eae2a9a440d3beb6d005588b1c69b5d9232845d351fcb7e784265b65",
+      "sourceShapes": [
+        1,
+        3,
+        4
+      ],
+      "sourceBitmaps": [
+        2
+      ],
+      "sourceFrame": 1
+    },
+    "match-mincho.woff": {
+      "file": "match-mincho.woff",
+      "source": "res/data/wt004.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+      "sha256": "f93c91ffc64a155cb654d2c74e8320b5dce52881b501333a125f8f67d5a3416d",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 238,
+      "missingGlyphs": "いきしせたでなにまめわんチネャルンー",
+      "textSources": [
+        {
+          "source": "app/client/src/view/MatchView.as",
+          "sourceSha256": "501bea9055f4be8f9fcea61c6650b54294564006c5ef31f118d5a8d24b1eb684"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChannelClip.as",
+          "sourceSha256": "d9a08b4272b1b4e53f5b240df3c46bea8b1f67bb59637e13c2164c2e8c6191e0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/RoomArea.as",
+          "sourceSha256": "53876ef6436876a2ae10e45fb1b0f39ec527f4d2df4e303178e854d09b6c209e"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChatArea.as",
+          "sourceSha256": "aa3fb2684432430e22086aec267189c211d161c4508ddc18952f33040b43f7c7"
+        },
+        {
+          "source": "tools/legacy-server/match-channel-fixture.rb",
+          "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        },
+        {
+          "source": "app/client/src/view/image/match/RoomCreatePanel.as",
+          "sourceSha256": "56435e8412e691e6b46d0088afa200c84735fda76642022018c9fdee1ee31c1e"
+        },
+        {
+          "source": "app/client/src/view/MatchWaitingView.as",
+          "sourceSha256": "3958c33295a000877cff5f4d26b4df9608ee2ece558432c1686dd7c0bc1fe644"
+        },
+        {
+          "source": "app/client/src/view/utils/WaitingPanel.as",
+          "sourceSha256": "a0e027c2f21c13edf00013c1f5f88e18dff9ae909bdf4a4d7641f4d957d2b4d0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/DataArea.as",
+          "sourceSha256": "0f9df5646ee8349a3360704022bc255d836ac02ca37c83599734a9d8f9f7be17"
+        },
+        {
+          "source": "app/client/data/css/UL.css.cn",
+          "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
+        },
+        {
+          "source": "app/client/src/view/image/match/WatchConfirmPanel.as",
+          "sourceSha256": "175082836234f6b530d61015fcd5ee3a8b82ce35af985520dca87a454f1f8417"
+        },
+        {
+          "source": "app/client/src/view/WatchWaitingView.as",
+          "sourceSha256": "823b6e281c96b8cfd34904330034b00e01069d13f322ef37aeb29e5ffef81c77"
+        }
+      ]
+    },
+    "match-device.woff": {
+      "file": "match-device.woff",
+      "source": "res/data/cwming.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+      "sha256": "9647cf7fcc5208be016d5fc0e603ac8680b989026400fb5bf7837766b62e8adb",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 440,
+      "missingGlyphs": "〄々〆〇〖〗〘〙〚〛〜〟〠〪〭〫〬〰〱〲〳〴〵〶〷〸〹〺〻〼〽〾〿぀ゔゕゖ゗゘゙゚゛゜ゝゞゟ゠ヷヸヹヺ・ーヽヾヿ",
+      "textSources": [
+        {
+          "source": "app/client/src/view/MatchView.as",
+          "sourceSha256": "501bea9055f4be8f9fcea61c6650b54294564006c5ef31f118d5a8d24b1eb684"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChannelClip.as",
+          "sourceSha256": "d9a08b4272b1b4e53f5b240df3c46bea8b1f67bb59637e13c2164c2e8c6191e0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/RoomArea.as",
+          "sourceSha256": "53876ef6436876a2ae10e45fb1b0f39ec527f4d2df4e303178e854d09b6c209e"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChatArea.as",
+          "sourceSha256": "aa3fb2684432430e22086aec267189c211d161c4508ddc18952f33040b43f7c7"
+        },
+        {
+          "source": "tools/legacy-server/match-channel-fixture.rb",
+          "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        },
+        {
+          "source": "app/client/src/view/image/match/RoomCreatePanel.as",
+          "sourceSha256": "56435e8412e691e6b46d0088afa200c84735fda76642022018c9fdee1ee31c1e"
+        },
+        {
+          "source": "app/client/src/view/MatchWaitingView.as",
+          "sourceSha256": "3958c33295a000877cff5f4d26b4df9608ee2ece558432c1686dd7c0bc1fe644"
+        },
+        {
+          "source": "app/client/src/view/utils/WaitingPanel.as",
+          "sourceSha256": "a0e027c2f21c13edf00013c1f5f88e18dff9ae909bdf4a4d7641f4d957d2b4d0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/DataArea.as",
+          "sourceSha256": "0f9df5646ee8349a3360704022bc255d836ac02ca37c83599734a9d8f9f7be17"
+        },
+        {
+          "source": "app/client/data/css/UL.css.cn",
+          "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
+        },
+        {
+          "source": "app/client/src/view/image/match/WatchConfirmPanel.as",
+          "sourceSha256": "175082836234f6b530d61015fcd5ee3a8b82ce35af985520dca87a454f1f8417"
+        },
+        {
+          "source": "app/client/src/view/WatchWaitingView.as",
+          "sourceSha256": "823b6e281c96b8cfd34904330034b00e01069d13f322ef37aeb29e5ffef81c77"
+        }
+      ]
+    },
+    "game-opening-down-10.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "985fd3f2476c421fe627bb24a8aad63ed73b40fe7e72b8dc4f6e735a0d99e615",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 10,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-11.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "4274a2b073ce2ac4cf85794eca34655054b8fcc9ddddd7ded624d259041e05a7",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 11,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-12.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "18f2b6e387aec96c9e42f8caddaec985d8ea199f02d27f73b7e5144ed45c926b",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 12,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-13.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "077b5933d93019d5e60525f088e61a4b94bff06d0de1bc0b88a8d771584dc710",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 13,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-14.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "24aa37c44fa225987e6afebf98851cfc01b3c3e7023ef3c9f4d4e9fed62eb9a1",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 14,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-15.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "dbdd7516303ba7d1d33f87fcc3a16833a19dec7a67c03b2caf0d7d94364f5ca5",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 15,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-16.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "7a7947bd335c0ba5c51e533c2737bc15272180a54bfb954d307cd170e6899a7a",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 16,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-17.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "005c5ddab823b4b2486416fc6e4c762dd2e6ac78ee6a494c8f777729e6568fb5",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 17,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-18.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "b3e044e2ee1aae6045b6d9cd5d4ef1a666f9304d581d375d0065c52d3238d389",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 18,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-19.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "c71ef454b66ee7ab5ee518bed5553fdde105d8bc7a66e0af145aee5c01696fc1",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 19,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "room-watch-up.png": {
+      "source": "data/image/match/watch_btl_ch.swf",
+      "sourceSha256": "9639d48f0b460c2b1230df044d3a2f914b2325634c081eea5ad05d0905fef420",
+      "sha256": "627e0bfdd33bae541ff4529bea7526a4f8ee3886940ff2d2e245cf0594f25391",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomout",
+      "sourceButton": 5,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "room-watch-over.png": {
+      "source": "data/image/match/watch_btl_ch.swf",
+      "sourceSha256": "9639d48f0b460c2b1230df044d3a2f914b2325634c081eea5ad05d0905fef420",
+      "sha256": "6f4cbb3b224c3a95c613c52dbba41b9c1a15a7d695dad7adf3a85d254ef87386",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomout",
+      "sourceButton": 5,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "match-chat-device.woff": {
+      "file": "match-chat-device.woff",
+      "sha256": "6f45e1b0055c1cccf8882b76dd01c7070e5137badcb75443a057dbb179565eb0",
+      "source": "res/data/cwming.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 26775,
+      "fontSize": 12,
+      "advanceRounding": "pixel"
+    },
+    "scl_chat_bar0.png": {
+      "source": "data/image/match/scl_chat_bar0.png",
+      "sourceSha256": "f66ef6cf2cde56a7c1fb27febde40675b512aa65e8bfb4605b492f7a4a9b5f17",
+      "sha256": "f66ef6cf2cde56a7c1fb27febde40675b512aa65e8bfb4605b492f7a4a9b5f17"
+    },
+    "scl_chat_bar1.png": {
+      "source": "data/image/match/scl_chat_bar1.png",
+      "sourceSha256": "f087cdfb9c2ff86723d0f4a4f04eca5931c16518f4879ff0996ef732802c1df0",
+      "sha256": "f087cdfb9c2ff86723d0f4a4f04eca5931c16518f4879ff0996ef732802c1df0"
+    },
+    "scl_chat_dn0.png": {
+      "source": "data/image/match/scl_chat_dn0.png",
+      "sourceSha256": "b69fc87f7fa0f043580c82d87a8aa94ae06900bb76c61113d1c81ec5f09859d2",
+      "sha256": "b69fc87f7fa0f043580c82d87a8aa94ae06900bb76c61113d1c81ec5f09859d2"
+    },
+    "scl_chat_dn1.png": {
+      "source": "data/image/match/scl_chat_dn1.png",
+      "sourceSha256": "b059dab480f5e77cac12c9b3d2d19a4bd1b6f171f3c4e3e9a8c48dc6907ac8f3",
+      "sha256": "b059dab480f5e77cac12c9b3d2d19a4bd1b6f171f3c4e3e9a8c48dc6907ac8f3"
+    },
+    "scl_chat_guide.png": {
+      "source": "data/image/match/scl_chat_guide.png",
+      "sourceSha256": "37a33f1a2f3d3cae907693ddbc2e6a91a1be2059d16609b133a33826ce091807",
+      "sha256": "37a33f1a2f3d3cae907693ddbc2e6a91a1be2059d16609b133a33826ce091807"
+    },
+    "scl_chat_up0.png": {
+      "source": "data/image/match/scl_chat_up0.png",
+      "sourceSha256": "1bad899da1f50bc1b43b07a219935daef9880d0d608ddc8e1b6fcf9bd01e0f6c",
+      "sha256": "1bad899da1f50bc1b43b07a219935daef9880d0d608ddc8e1b6fcf9bd01e0f6c"
+    },
+    "scl_chat_up1.png": {
+      "source": "data/image/match/scl_chat_up1.png",
+      "sourceSha256": "712f52f230dd6fd2b4b3355d8f06545cfd4b13555d922f12248f589568bb7fb8",
+      "sha256": "712f52f230dd6fd2b4b3355d8f06545cfd4b13555d922f12248f589568bb7fb8"
+    }
+  },
+  "channel": {
+    "columns": 2,
+    "rows": 7,
+    "x": 15,
+    "y": 55,
+    "stepX": 176,
+    "stepY": 55,
+    "capacityThresholds": [
+      0.4,
+      0.7,
+      0.9,
+      1
+    ]
+  },
+  "labels": {
+    "title": "MatchingLobby",
+    "titleTcn": "對戰大廳"
+  },
+  "room": {
+    "first": [
+      16,
+      56
+    ],
+    "stepY": 42,
+    "pageSize": 8,
+    "pageLabel": [
+      151,
+      398,
+      60,
+      20
+    ]
+  },
+  "chat": {
+    "disabledOverlay": [
+      0,
+      452,
+      367,
+      180
+    ],
+    "disabledOpacity": 0.7,
+    "input": [
+      7,
+      613,
+      329,
+      16
+    ],
+    "log": [
+      7,
+      468,
+      357,
+      141
+    ],
+    "channel": [
+      8,
+      455,
+      48,
+      14
+    ]
+  },
+  "deck": {
+    "origin": [
+      432,
+      543
+    ],
+    "scale": 0.5,
+    "firstCard": [
+      396,
+      553
+    ],
+    "stepX": 44.5,
+    "cardScale": 0.25
+  },
+  "entrance": {
+    "durationMs": 470.5882352941177,
+    "ease": "ease-out-sine"
+  },
+  "gameOpening": {
+    "down": {
+      "frames": [
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-01.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "7cbafc0cdbe864a7bbc88cdc47405778bd21fb66e9badae4d2a2b74c62ec56e3"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-02.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "02cf4024189a27a9a537f036566a841bbb6c6664c0f7cb592da3ddf3e4e6166f"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-03.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "b51b4578e0e63a277c8ad3c911b7328c1ca568463434ef2dfd5ab199ebe24c41"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-04.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "3a6cc55e37b0a82f84f20857ca5d26c311ed703d8210ca998afaa3551d34ca82"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-05.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "6f588b6a797333677ed97ca8c4cae749d50af6fa240d387266c86971bb08eded"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-06.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "26f25cbfd2c22d196f2092a392b941bf6fb937ca7b3adf796787cc10ba667083"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-07.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "a2d544163cd949bbf51b5d826b9d5dec8b5344ed950e9b48a05f862d87352ca0"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-08.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "15d65d8bc624a5141a79532ef0b479f238301c1b062bde62ee67151457978a49"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-09.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "9d642420b98b74472d25f837c5ffe034aa21eec01306fb6688f015696064ab99"
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-10.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-11.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-12.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-13.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-14.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-15.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-16.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-17.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-18.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        }
+      ],
+      "framesPerSecond": 40.8
+    }
+  },
+  "roomCreate": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        230,
+        200,
+        320,
+        225
+      ]
+    },
+    "labels": {
+      "title": "創建對戰房間"
+    },
+    "fields": {
+      "name": {
+        "box": [
+          120,
+          50,
+          150,
+          20
+        ],
+        "label": "房間名",
+        "labelAt": [
+          30,
+          50
+        ],
+        "initialValue": "請多關照",
+        "maxLength": 32
+      },
+      "stage": {
+        "box": [
+          120,
+          88,
+          120,
+          22
+        ],
+        "label": "對戰地點",
+        "labelAt": [
+          30,
+          90
+        ],
+        "dropdown": {
+          "rows": 5,
+          "rowHeight": 20,
+          "anchorY": 21
+        }
+      },
+      "rule": {
+        "box": [
+          120,
+          128,
+          66,
+          22
+        ],
+        "label": "對戰規則",
+        "labelAt": [
+          30,
+          130
+        ],
+        "dropdown": {
+          "rows": 2,
+          "rowHeight": 20,
+          "anchorY": 21
+        }
+      }
+    },
+    "stages": [
+      "雷德貝魯格城",
+      "誘惑森林",
+      "垃圾之街",
+      "冰封湖畔",
+      "人魂墓地",
+      "盡頭之村",
+      "風暴荒野",
+      "峰亥盧遺跡",
+      "魔都羅占布爾克",
+      "瘋狂山脈"
+    ],
+    "rules": [
+      {
+        "label": "1vs1",
+        "ap": 2
+      },
+      {
+        "label": "3vs3",
+        "ap": 5
+      }
+    ],
+    "buttons": {
+      "ok": {
+        "label": "ok",
+        "box": [
+          60,
+          180,
+          80,
+          20
+        ]
+      },
+      "cancel": {
+        "label": "cancel",
+        "box": [
+          160,
+          180,
+          80,
+          20
+        ]
+      }
+    },
+    "heartLabel": [
+      235,
+      131,
+      30,
+      20
+    ],
+    "heart": {
+      "file": "room-create-heart.png",
+      "x": 220.0,
+      "y": 133.0,
+      "width": 16,
+      "height": 15
+    }
+  },
+  "roomWaiting": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        270,
+        280,
+        250,
+        105
+      ]
+    },
+    "title": "Waiting...",
+    "text": "正在等待對手加入",
+    "textBox": [
+      44,
+      45,
+      200,
+      50
+    ],
+    "cancel": {
+      "label": "Cancel",
+      "box": [
+        90,
+        68,
+        60,
+        23
+      ]
+    },
+    "animation": {
+      "delayMs": 100,
+      "durationMs": 500,
+      "ease": "ease-out-sine"
+    }
+  },
+  "roomRow": {
+    "base": {
+      "file": "room-row.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 336,
+      "height": 40
+    },
+    "full": {
+      "file": "room-row-full.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 336,
+      "height": 40
+    },
+    "highlight": {
+      "file": "room-row-selected.png",
+      "x": -1.0,
+      "y": -1.0,
+      "width": 338,
+      "height": 42
+    },
+    "ruleBadges": [
+      {
+        "file": "room-row-vs1.png",
+        "x": 313.0,
+        "y": 2.0,
+        "width": 18,
+        "height": 18
+      },
+      {
+        "file": "room-row-vs3.png",
+        "x": 313.0,
+        "y": 2.0,
+        "width": 18,
+        "height": 18
+      }
+    ],
+    "friendMark": {
+      "file": "room-row-friend.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 14,
+      "height": 15
+    },
+    "friendMarkPositions": [
+      [
+        2,
+        22
+      ],
+      [
+        175,
+        22
+      ]
+    ],
+    "vs": {
+      "label": "VS",
+      "box": [
+        155,
+        20,
+        24,
+        18
+      ]
+    }
+  },
+  "roomPreview": {
+    "stage": {
+      "file": "room-preview-stage.png",
+      "x": 384.0,
+      "y": 32.0,
+      "width": 352,
+      "height": 245
+    },
+    "frame": {
+      "file": "room-preview-frame.png",
+      "x": 384.0,
+      "y": 32.0,
+      "width": 352,
+      "height": 280
+    }
+  },
+  "watchConfirm": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        255,
+        230,
+        250,
+        150
+      ]
+    },
+    "title": "觀戰",
+    "text": "要觀看對戰嗎？",
+    "textBox": [
+      13,
+      60,
+      228,
+      50
+    ],
+    "textStyle": "BuySendPanelLabel",
+    "buttons": {
+      "yes": {
+        "label": "Yes",
+        "box": [
+          40,
+          100,
+          60,
+          23
+        ]
+      },
+      "no": {
+        "label": "No",
+        "box": [
+          150,
+          100,
+          60,
+          23
+        ]
+      }
+    },
+    "waitingText": "進入觀戰模式"
+  }
+}
