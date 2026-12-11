@@ -13,17 +13,23 @@ memcached -u nobody -l $BIND -p 11211 -U 0 -m 64 &
 for i in $(seq 1 50); do (echo > /dev/tcp/$BIND/11211) 2>/dev/null && break; sleep 0.1; done
 
 # The ports of tools/legacy-server/run.py (SERVICES, MATCH_SERVICES, RAID_SERVICES) that serve.py relays.
-# One after another: every service empties memcached when it starts, like the original.
+# All start at once, as the original's Daemons launchers return at once; each empties memcached when it
+# starts, which can only cost a later cache miss.
+pids=()
 for spec in auth:12001 lobby:12002 data:12003 game:12004:1 quest:12005 global-chat:12020 \
             match:12016:1 chat:12010 watch:12080:1 raid:12050 raid-rank:12070 raid-chat:12090 raid-data:12100; do
   IFS=: read -r service port sid <<< "$spec"
   unlight-server --service "$service" -p "$port" --bind $BIND ${sid:+-i "$sid"} &
-  started=$(date +%s)
+  pids+=("$service:$port:$!")
+done
+started=$(date +%s)
+for entry in "${pids[@]}"; do
+  IFS=: read -r service port pid <<< "$entry"
   until (echo > /dev/tcp/$BIND/$port) 2>/dev/null; do
-    kill -0 $! 2>/dev/null || { echo "start.sh: $service exited during start" >&2; exit 1; }
+    kill -0 "$pid" 2>/dev/null || { echo "start.sh: $service exited during start" >&2; exit 1; }
     sleep 0.2
   done
-  echo "start.sh: $service listening on $port after $(( $(date +%s) - started )) s"
+  echo "start.sh: $service listening on $port ($(( $(date +%s) - started )) s)"
 done
 
 origins=()

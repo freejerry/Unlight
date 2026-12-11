@@ -188,6 +188,39 @@ pub async fn columns<'e, E: Executor<'e>>(e: E, table: &str) -> crate::db::sql::
     crate::db::sql::query_as(sql).bind(table).fetch_all(t).await
 }
 
+/// The column names of every table (relation) of the database, by table name.
+pub async fn all_columns<'e, E: Executor<'e>>(e: E) -> crate::db::sql::Result<std::collections::HashMap<String, Vec<String>>> {
+    let t = e.target();
+    let sql = match t.backend() {
+        Backend::Sqlite => "SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')",
+        Backend::Postgres => {
+            "SELECT CAST(c.relname AS TEXT), CAST(a.attname AS TEXT) FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid \
+             WHERE c.relnamespace = current_schema()::regnamespace AND a.attnum > 0 AND NOT a.attisdropped"
+        }
+        Backend::MySql => {
+            "SELECT CAST(table_name AS CHAR), CAST(column_name AS CHAR) FROM information_schema.columns WHERE table_schema = DATABASE()"
+        }
+    };
+    let rows: Vec<(String, String)> = crate::db::sql::query_as(sql).fetch_all(t).await?;
+    let mut out: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    for (table, col) in rows {
+        out.entry(table).or_default().push(col);
+    }
+    Ok(out)
+}
+
+/// Whether `ensure_models` would find every loaded model's table and added column present
+/// (and so run no statement), judged from `all_columns`.
+fn models_complete(cols: &std::collections::HashMap<String, Vec<String>>) -> bool {
+    MODEL_MIGRATIONS.as_array().unwrap().iter().filter(|m| m["loaded"] == true).all(|m| {
+        let Some(table) = m["table"].as_str() else { return true };
+        cols.get(table).is_some_and(|c| !c.is_empty())
+            && m["add"].as_array().unwrap().iter().all(|a| {
+                cols.get(a["table"].as_str().unwrap()).is_some_and(|c| c.iter().any(|n| n == a["column"].as_str().unwrap()))
+            })
+    })
+}
+
 /// `table_exists?`.
 pub async fn table_exists<'e, E: Executor<'e>>(e: E, table: &str) -> crate::db::sql::Result<bool> {
     Ok(!columns(e, table).await?.is_empty())
@@ -204,6 +237,12 @@ pub static MODEL_MIGRATIONS: std::sync::LazyLock<serde_json::Value> =
 pub async fn ensure_models(pool: &DbPool) -> anyhow::Result<()> {
     // One connection, so that every statement sees the schema the previous one left.
     let mut conn = pool.acquire().await?;
+    // Usually every table and column is already there and loading the models changes nothing:
+    // one catalogue read tells so, instead of one `columns` query per check (each a database
+    // round trip, which adds up to many seconds when the database is in another region).
+    if models_complete(&all_columns(&mut conn).await?) {
+        return Ok(());
+    }
     for m in MODEL_MIGRATIONS.as_array().unwrap() {
         if m["loaded"] == true {
             // `create_table unless table_exists?` and the `alter_table` adds, each statement on its
