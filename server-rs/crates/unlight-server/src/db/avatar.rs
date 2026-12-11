@@ -294,6 +294,34 @@ pub(crate) async fn deck_cards_of(pool: &DbPool, ids: Vec<Option<i64>>) -> anyho
     Ok(ret)
 }
 
+/// `deck_cards_of` with the `CharaCard` rows already read by `model_cache::prefetch`.
+pub(crate) async fn deck_cards_of_prefetched(
+    pool: &DbPool,
+    ids: Vec<Option<i64>>,
+    pre: &std::collections::HashMap<i64, crate::db::rmarshal::RVal>,
+) -> anyhow::Result<Vec<Option<CharaCardRow>>> {
+    let m = &crate::db::model_cache::CHARA_CARD;
+    let mut ret = Vec::new();
+    for id in ids {
+        let Some(id) = id else { continue };
+        // what `chara_card` returns, read through the prefetched rows
+        let got = match crate::db::model_cache::lookup_prefetched(pool, m, id, pre).await {
+            Ok(Some(r)) => CharaCardRow::from_row(r).map(Some),
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        };
+        match got {
+            Ok(Some(c)) => ret.push(Some(c)),
+            Ok(None) => {}
+            Err(e) => {
+                tracing::error!("CharaCardDeck: {e}");
+                ret.push(chara_card(pool, id).await?);
+            }
+        }
+    }
+    Ok(ret)
+}
+
 /// `WeaponCard[id]` / `EquipCard[id]` / `EventCard[id]`: its `card_cost`.
 async fn card_cost(pool: &DbPool, table: &str, id: i64) -> anyhow::Result<Option<i64>> {
     let m = crate::db::model_cache::by_table(table).unwrap();

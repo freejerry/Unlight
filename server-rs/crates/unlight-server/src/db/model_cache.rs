@@ -20,6 +20,8 @@
 //! JSON object (booleans as 0/1, times as text, like the database's
 //! integer booleans and datetime text) and read it with [`Row::get`].
 
+use std::collections::HashMap;
+
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use crate::db::sql::DbPool;
@@ -402,6 +404,47 @@ pub async fn lookup_str(pool: &DbPool, m: &Model, pk: &str) -> anyhow::Result<Op
 /// `Model[pk]` for an Integer pk.
 pub async fn lookup(pool: &DbPool, m: &Model, pk: i64) -> anyhow::Result<Option<Row>> {
     lookup_str(pool, m, &pk.to_string()).await
+}
+
+/// The instances of the rows of `ids` read in a few `id IN (...)` queries, by id: what
+/// `select` would read for each id. For `lookup_prefetched`, so a start-up walk over
+/// many records does not pay one database round trip per cache miss.
+pub async fn prefetch(pool: &DbPool, m: &Model, ids: &[i64]) -> anyhow::Result<HashMap<i64, RVal>> {
+    let mut ids = ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut out = HashMap::new();
+    for chunk in ids.chunks(500) {
+        let marks = vec!["?"; chunk.len()].join(", ");
+        let sql = format!("SELECT * FROM {} WHERE id IN ({marks})", m.table);
+        let mut q = crate::db::sql::query(&sql);
+        for id in chunk {
+            q = q.bind(*id);
+        }
+        let rows = q.fetch_all(pool).await?;
+        let objs = objs(pool, m.name, m.table, &rows).await?;
+        for (r, o) in rows.iter().zip(objs) {
+            let id: Option<i64> = r.try_get("id")?;
+            if let Some(id) = id {
+                out.insert(id, o);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `lookup` with the database read already done by `prefetch`: the cache is read and,
+/// on a miss, written exactly as `lookup` does; only the row comes from `pre`.
+pub async fn lookup_prefetched(pool: &DbPool, m: &Model, pk: i64, pre: &HashMap<i64, RVal>) -> anyhow::Result<Option<Row>> {
+    let k = key(m, &pk.to_string());
+    if let Some(v) = op_get(pool, m, &k).await? {
+        if let Some(row) = row_of(&v) {
+            return Ok(Some(row));
+        }
+    }
+    let Some(obj) = pre.get(&pk) else { return Ok(None) };
+    cache::set_r(pool, &k, obj, m.ttl).await?;
+    Ok(row_of(obj))
 }
 
 /// `Model[pk]` for a pk that may be nil: nil reads nothing.

@@ -66,7 +66,7 @@ cargo run --release --bin unlight-flashpolicy -- --file ../app/server/script/fla
   ```
 
   已建好空結構的資料庫（例如 Supabase 專案）也可以用 `copy-db`：表已存在且是空的就只搬資料。
-- 部署注意：Quest 與 Game 啟動時照原版載入所有 CPU 牌組，約 1.1 萬次查詢（本機 SQLite 3.5 秒、PostgreSQL 5.5 秒、經 transaction pooler 7.6 秒）。每次查詢都要一個來回，所以伺服器要和資料庫放在同一區域；跨區（數十毫秒來回）啟動會變成好幾分鐘。
+- 部署注意：Quest、Game、Raid、Watch 啟動時照原版檢查所有 CPU 牌組。原本逐筆查詢約 1.1 萬次，現在先用幾個批次查詢讀進牌組、卡片與欄位資料再逐一比對（`CpuDeckPreload`），寫入與快取內容和逐筆查詢相同，啟動約 200 次查詢。遊戲中的指令仍逐筆查詢，伺服器最好和資料庫放在同一區域。Render 的部署方式見 `deploy/render/README.md`。
 - 測試：`UNLIGHT_TEST_DB=postgres://user:pass@host`（或 `mysql://`、`supabase://`）讓 `cargo test` 在該伺服器上為每個測試建新資料庫。
 - 驗收與四種資料庫的種子比對方法見 `tools/compare/regression/README.md` 的「多資料庫」。
 

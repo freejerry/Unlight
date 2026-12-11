@@ -553,24 +553,34 @@ pub(crate) async fn deck_cards_id(pool: &DbPool, deck: i64) -> anyhow::Result<Ve
     .bind(deck)
     .fetch_all(pool)
     .await?;
+    let cards = crate::db::avatar::deck_cards_of(pool, deck_cards_order(rows)?).await?;
+    Ok(cards.into_iter().flatten().map(|c| c.id).collect())
+}
+
+/// The chara card ids of a deck's (position, chara_card_id) rows in `cards`' order.
+fn deck_cards_order(rows: Vec<(Option<i64>, Option<i64>)>) -> anyhow::Result<Vec<Option<i64>>> {
     // A nil position hits the `positon` typo in `cards`' sort, which compares only with two or more.
     if rows.len() > 1 && rows.iter().any(|r| r.0.is_none()) {
         anyhow::bail!("undefined method `positon=' for CardInventory");
     }
     let mut set: Vec<(Option<i64>, Option<i64>)> = rows;
     set.sort_by_key(|r| r.0);
-    let cards = crate::db::avatar::deck_cards_of(pool, set.into_iter().map(|r| r.1).collect()).await?;
-    Ok(cards.into_iter().flatten().map(|c| c.id).collect())
+    Ok(set.into_iter().map(|r| r.1).collect())
 }
 
 /// A deck's `weapon_cards_id` / `equip_cards_id` / `event_cards_id` (slot `kind`).
 async fn deck_slot_ids(pool: &DbPool, deck: i64, kind: i64) -> anyhow::Result<Vec<Vec<i64>>> {
-    let mut rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
+    let rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
         "SELECT card_position, deck_position, kind, card_id FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id",
     )
     .bind(deck)
     .fetch_all(pool)
     .await?;
+    slot_ids_of(rows, kind)
+}
+
+/// `deck_slot_ids` over a deck's (card_position, deck_position, kind, card_id) rows by id.
+fn slot_ids_of(mut rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)>, kind: i64) -> anyhow::Result<Vec<Vec<i64>>> {
     // `sort{ |a,b| a.card_position <=> b.card_position }`: nil against an Integer raises.
     let some = rows.iter().filter(|r| r.0.is_some()).count();
     if some != 0 && some != rows.len() {
@@ -642,16 +652,13 @@ pub async fn initialize_cpu_decks(pool: &DbPool) -> anyhow::Result<()> {
     )
     .fetch_all(pool)
     .await?;
+    let pre = CpuDeckPreload::load(pool, cpu).await?;
     for (id, cc, wc, qc, ec) in ccds {
         let s = |v: &Option<String>| -> anyhow::Result<String> {
             v.clone().ok_or_else(|| anyhow::anyhow!("undefined method `split' for nil:NilClass"))
         };
         let name = format!("Monster: {id}");
-        let decks: Vec<i64> = crate::db::sql::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id IS ? AND name = ? ORDER BY id")
-            .bind(cpu)
-            .bind(&name)
-            .fetch_all(pool)
-            .await?;
+        let decks: Vec<i64> = pre.decks.get(&name).cloned().unwrap_or_default();
         // `chara_cards_id` is the Integer 1001 for an empty field, never equal to a deck's list;
         // a nil field raises where it is first read (the check of an existing deck, or create_cpu_card).
         let chara_cards_id = || -> anyhow::Result<Option<Vec<i64>>> {
@@ -664,10 +671,10 @@ pub async fn initialize_cpu_decks(pool: &DbPool) -> anyhow::Result<()> {
             let cards = chara_cards_id()?;
             let same = match &cards {
                 Some(c) => {
-                    deck_cards_id(pool, first).await? == *c
-                        && deck_slot_ids(pool, first, SCT_EQUIP).await? == cpu_slot_ids(&s(&qc)?)?
-                        && deck_slot_ids(pool, first, SCT_WEAPON).await? == cpu_slot_ids(&s(&wc)?)?
-                        && deck_slot_ids(pool, first, SCT_EVENT).await? == cpu_slot_ids(&s(&ec)?)?
+                    pre.deck_cards_id(pool, first).await? == *c
+                        && pre.slot_ids(first, SCT_EQUIP)? == cpu_slot_ids(&s(&qc)?)?
+                        && pre.slot_ids(first, SCT_WEAPON)? == cpu_slot_ids(&s(&wc)?)?
+                        && pre.slot_ids(first, SCT_EVENT)? == cpu_slot_ids(&s(&ec)?)?
                 }
                 None => false,
             };
@@ -744,11 +751,88 @@ pub async fn initialize_cpu_decks(pool: &DbPool) -> anyhow::Result<()> {
         // `@@CPU_DECK[ccd.id] = ret`. A kept deck loaded its inventories in
         // `check_CPU_deck`; a created one loads them at its first `get_cpu_deck`.
         if let Some(d) = keep {
-            let invs = if created { None } else { Some(cpu_deck_inventories(pool, d).await?) };
+            let invs = if created { None } else { Some(pre.inventories(d)) };
             CPU_DECK.lock().unwrap().insert(id, CpuDeckEntry { deck: d, invs });
         }
     }
     Ok(())
+}
+
+/// The CPU avatar's decks with their card and slot inventories, read in a few queries
+/// before `initialize_cpu_decks` walks the CpuCardData. The walk reads a deck only
+/// before it changes anything of that deck (a destroyed deck is not read again, a
+/// created one is not read at all), so these rows are the ones the per-deck queries
+/// read; reading them at once saves about 11,000 database round trips at start.
+struct CpuDeckPreload {
+    /// `chara_card_decks` of the avatar by name, ids in order.
+    decks: HashMap<String, Vec<i64>>,
+    /// `card_inventories` by deck: (id, position, chara_card_id) by id.
+    cards: HashMap<i64, Vec<(i64, Option<i64>, Option<i64>)>>,
+    /// `chara_card_slot_inventories` by deck: (card_position, deck_position, kind, card_id) by id.
+    slots: HashMap<i64, Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)>>,
+    /// The `CharaCard` rows of those inventories.
+    chara_cards: HashMap<i64, crate::db::rmarshal::RVal>,
+}
+
+impl CpuDeckPreload {
+    async fn load(pool: &DbPool, cpu: Option<i64>) -> anyhow::Result<Self> {
+        let mut decks: HashMap<String, Vec<i64>> = HashMap::new();
+        let rows: Vec<(i64, Option<String>)> = crate::db::sql::query_as("SELECT id, name FROM chara_card_decks WHERE avatar_id IS ? ORDER BY id")
+            .bind(cpu)
+            .fetch_all(pool)
+            .await?;
+        for (id, name) in rows {
+            if let Some(name) = name {
+                decks.entry(name).or_default().push(id);
+            }
+        }
+        let mut cards: HashMap<i64, Vec<(i64, Option<i64>, Option<i64>)>> = HashMap::new();
+        let rows: Vec<(Option<i64>, i64, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
+            "SELECT ci.chara_card_deck_id, ci.id, ci.position, ci.chara_card_id FROM card_inventories ci \
+             WHERE ci.chara_card_deck_id IN (SELECT id FROM chara_card_decks WHERE avatar_id IS ?) ORDER BY ci.id",
+        )
+        .bind(cpu)
+        .fetch_all(pool)
+        .await?;
+        let mut card_ids = Vec::new();
+        for (deck, id, pos, cc) in rows {
+            let Some(deck) = deck else { continue };
+            card_ids.extend(cc);
+            cards.entry(deck).or_default().push((id, pos, cc));
+        }
+        let mut slots: HashMap<i64, Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)>> = HashMap::new();
+        let rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = crate::db::sql::query_as(
+            "SELECT chara_card_deck_id, card_position, deck_position, kind, card_id FROM chara_card_slot_inventories \
+             WHERE chara_card_deck_id IN (SELECT id FROM chara_card_decks WHERE avatar_id IS ?) ORDER BY id",
+        )
+        .bind(cpu)
+        .fetch_all(pool)
+        .await?;
+        for (deck, cp, dp, k, card) in rows {
+            let Some(deck) = deck else { continue };
+            slots.entry(deck).or_default().push((cp, dp, k, card));
+        }
+        let chara_cards = crate::db::model_cache::prefetch(pool, &crate::db::model_cache::CHARA_CARD, &card_ids).await?;
+        Ok(Self { decks, cards, slots, chara_cards })
+    }
+
+    /// `deck_cards_id` of a deck read from these rows.
+    async fn deck_cards_id(&self, pool: &DbPool, deck: i64) -> anyhow::Result<Vec<i64>> {
+        cpu_deck_cards_reload(pool, deck).await?;
+        let rows = self.cards.get(&deck).map(|v| v.iter().map(|&(_, pos, cc)| (pos, cc)).collect()).unwrap_or_default();
+        let cards = crate::db::avatar::deck_cards_of_prefetched(pool, deck_cards_order(rows)?, &self.chara_cards).await?;
+        Ok(cards.into_iter().flatten().map(|c| c.id).collect())
+    }
+
+    /// `deck_slot_ids` of a deck read from these rows.
+    fn slot_ids(&self, deck: i64, kind: i64) -> anyhow::Result<Vec<Vec<i64>>> {
+        slot_ids_of(self.slots.get(&deck).cloned().unwrap_or_default(), kind)
+    }
+
+    /// `cpu_deck_inventories` of a deck read from these rows.
+    fn inventories(&self, deck: i64) -> Vec<(i64, Option<i64>)> {
+        self.cards.get(&deck).map(|v| v.iter().map(|&(id, _, cc)| (id, cc)).collect()).unwrap_or_default()
+    }
 }
 
 /// An `@@CPU_DECK` object: the deck id and its `card_inventories` once loaded.
