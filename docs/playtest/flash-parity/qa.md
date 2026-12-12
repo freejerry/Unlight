@@ -70,6 +70,21 @@
 靜態版沒有一個頁面請求繞過 `static-api/` 直接讀 `/api`（預覽伺服器的紀錄為空）。
 
 
+### 6. 進場前預先載入（2026-12-12）
+
+使用者在正式網站發現對戰發完牌後卡面才出現，要求改成遊戲主機式的載入：進大廳、任務地圖和對戰前先載完該階段的素材，再顯示畫面。原版的做法：主程式 SWF（17.5 MB）內嵌了介面、卡面與戰鬥美術，由 Flex 預載器在標題前下載完；登入後 `Main.loadingStart` 的玫瑰一直顯示到大廳資料就緒（`LobbyView#initEntrance` 的 `loadingEnd`，再停 4 秒淡出）；`GameView#loading` 等每個圖層的 show thread 載入完才把對戰加到舞台。新版本來是各圖第一次用到才下載，所以補上同樣的階段：
+
+- 原則（使用者 2026-12-12 決定）：觸發哪個功能，就在那時一次載完該功能要用的全部資源，載完才顯示；不在背景預先抓還沒打開的功能，以控管流量。同一次遊玩中載過的檔案不再重抓。
+- `source-login/asset-preload.js` 依 `preload-manifest.json` 的分組載入，載入的圖片在整個頁面期間保留，之後場景用同一網址時直接取用記憶體。
+- 登入 → 大廳：送出登入時開始載入大廳素材（`lobby`，91 個檔），玫瑰等它載完才換到大廳；最多等 30 秒。
+- 任務 → 任務地圖：連線完成後，若地圖素材（`questMap`，61 個檔）還沒載完，顯示原版玫瑰等它。
+- 對戰（任務、Match、Raid 共用 `prepareOpeningArtwork`）：開場前一次載完對戰素材（`battle`，778 個檔、11.2 MB，含戰鬥特效與結算）、音效、雙方角色的立繪、移動特寫與角色卡、所有行動卡與事件卡卡面、卡表查詢；Raid 另載 `raid` 零件。超過 0.4 秒才顯示玫瑰，最多等 20 秒。
+- 刻意的差異：原版在任務地圖與對戰前沒有玫瑰（它的素材早已在主程式裡）。新版只在等素材超過 0.4 秒時才顯示同一朵玫瑰（`loading.swf`，黑底、1 秒淡入、0.3 秒淡出），這是使用者要求的載入畫面。
+- 清單由 `tools/legacy-web/capture_preload_scenes.py`（實際登入、進任務、發牌並記錄每個請求）和 `build_preload_manifest.py`（加上各戰鬥索引列出的全部檔案，`--check-origin` 確認閘道都提供）產生。換了場景素材後重跑兩者。
+- Cloudflare Pages 預設對每個檔案回 `max-age=0, must-revalidate`，第一次使用都要多一次往返。`build_static.py` 的 `_headers` 對素材、音效與 `static-api` 目錄改為 10 分鐘內直接用快取，之後先用快取、背景再確認（`stale-while-revalidate`）。模組與頁面維持預設，部署後立即生效。
+
+驗收（隔離原版 Ruby，Chromium 模擬每個請求加 200 ms、4 MB/s）：改前發牌後要再等 4.8 秒卡面才畫出，改後為 0；手牌卡面在發牌當下即完整。第一次進對戰要先載完 11 MB：本機 HTTP/1.1 只有 6 條連線，模擬下從點地格到發牌由 15 秒變 33 秒；Pages 走 HTTP/2，實際等待以正式網站量測為準。同一頁第二場起不再下載。`check_source_lobby.py` 帳號與大廳流程、`--quest-start-user` 的第一次交戰與下一回合、478 個 node 測試都通過。
+
 ## PR #1 驗收腳本複查
 
 PR #1 的四項涵蓋卡面插圖路徑、武器合成後的 Binder 順位、大廳素材與入口、五材料色階。修正在 `c77b34c`，館舍腳本的入口滑鼠移出在 `cb91293`。以 `958a4c5` 的六支已提交腳本，搭配原版 Ruby `015d92e` 和 Chromium 156.0.8078.79 實跑，六支均成功。PR 已關閉、未合併，其 head 僅新增舊追蹤文件。 [逐項驗收及重跑方式](/workspace/shared/unlight-web-port/flash-parity/pr1-qa/recheck-958a4c5/README.md) · [PR #1](https://github.com/freejerry/Unlight/pull/1)

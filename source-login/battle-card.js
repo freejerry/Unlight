@@ -176,6 +176,22 @@ function loadImage(file) {
   return images.get(file);
 }
 
+/** Decodes every action and event card face part before a duel deals, as Flash had them in the main SWF. */
+export async function prepareActionCardArt() {
+  try {
+    const index = await loadManifest();
+    const files = [
+      ...Object.values(index.actionFrames ?? {}), ...Object.values(index.actionValues ?? {}),
+      ...Object.values(index.eventValues ?? {}),
+      ...Object.values(index.actionValues ?? {}).flatMap(value => value.mark?.layers ?? []),
+    ].map(entry => entry?.file).filter(Boolean);
+    const loaded = await Promise.allSettled([...new Set(files)].map(loadImage));
+    return loaded.every(result => result.status === 'fulfilled');
+  } catch {
+    return false;
+  }
+}
+
 // ActionCardValue draws types 1-6 (0 is blank). An event face replaces both values, so its sides may carry other
 // types too, such as the focus card's FCS (7).
 function validateSide(side, eventFace = false) {

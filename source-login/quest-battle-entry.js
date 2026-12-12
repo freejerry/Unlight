@@ -2,7 +2,8 @@ import { createOpeningPop } from './opening-pop.js';
 import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
-import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard, withCardValues } from './battle-card.js';
+import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, prepareActionCardArt, renderActionCard, withCardValues } from './battle-card.js';
+import { preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
@@ -5339,16 +5340,52 @@ function createBattleElement(encounter, landSlot) {
   return { battle, title };
 }
 
-async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits) {
+// A file that never answers lets the duel go on after this long, loading the rest as it plays.
+const DUEL_PRELOAD_LIMIT_MS = 20_000;
+
+/**
+ * GameView#loading: all of the duel's art (the shared battle art with its effects and results, both sides' stands,
+ * cut-in faces and character cards, the action card faces and the catalogues the deal reads) is loaded at once
+ * before the opening starts, so nothing is drawn as a blank or fills in later.
+ */
+async function preloadDuelArt(assets, definitions, stands, raid) {
+  const cutIns = assets.hud?.movePresentation?.cutIns ?? {};
+  const files = [];
+  for (const [id, pose] of Object.entries(stands ?? {})) {
+    if (!definitions?.has?.(Number(id))) continue;
+    files.push(...standFiles(pose).map(file => BATTLE_CARD_ART + file));
+    const face = cutIns[id] ?? cutIns[pose?.sourceCardId];
+    if (face?.image?.file) files.push(new URL(face.image.file, art).href);
+  }
+  const cards = [...(definitions?.values?.() ?? [])].map(card => {
+    const canvas = document.createElement('canvas');
+    return renderCharacterCard(canvas, card).catch(() => false);
+  });
+  await Promise.all([
+    preloadGroup('battle'), preloadGroup('battleSounds'), raid && preloadGroup('raid'), preloadUrls(files), prepareActionCardArt(), ...cards,
+    // The deal and the skill rows read these catalogues (static-api tables on a static deploy).
+    ...['/api/action-card-catalog?id=1', '/api/quest-feat-catalog?ids=1', '/api/quest-passive-catalog?ids=1']
+      .map(url => fetch(url, { redirect: 'error' }).then(response => response.arrayBuffer(), () => null).catch(() => null)),
+  ]);
+}
+
+async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits, { raid = false } = {}) {
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  return Promise.all([
-    definitionsTask,
-    definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
-    battlePassiveBar(signal),
-    prepareQuestBattleStage([...openingLayers.values()]),
-  ]);
+  const loading = showLoadingRose(document.getElementById('stage'), { signal });
+  try {
+    const prepared = await Promise.all([
+      definitionsTask,
+      definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
+      battlePassiveBar(signal),
+      prepareQuestBattleStage([...openingLayers.values()]),
+    ]);
+    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid), DUEL_PRELOAD_LIMIT_MS, signal);
+    return prepared;
+  } finally {
+    loading.stop();
+  }
 }
 
 export async function mountMatchBattleOpening(view, {
@@ -5437,7 +5474,8 @@ export async function mountRaidBattleEntry(view, board, {
     board.hidden = true;
     battle.dataset.burn = 'settled';
   }
-  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal, undefined,
+    { raid: true });
   if (signal.aborted) return;
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal });
   if (signal.aborted) return;

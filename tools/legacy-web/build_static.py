@@ -234,6 +234,15 @@ def write_pages_config(out, base, types, gateway, r2_base):
     rules = [f"/*\n  X-Content-Type-Options: nosniff\n"]
     for path in (f"{base}source-login/", f"{base}source-login/index.html"):
         rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
+    # Art, sound and catalogue directories: Pages answers every file with max-age=0, must-revalidate by default, so
+    # each first use in a page cost a round trip even when cached. Fresh for ten minutes, then served from the
+    # browser cache while it revalidates in the background; modules and pages keep the default so a deploy shows.
+    site = out / base.strip("/")
+    cached = [f"{base}public/", f"{base}static-api/"]
+    if (site / "source-login").is_dir():
+        cached += [f"{base}source-login/{path.name}/" for path in sorted((site / "source-login").iterdir()) if path.is_dir()]
+    for path in cached:
+        rules.append(f"{path}*\n  Cache-Control: public, max-age=600, stale-while-revalidate=2592000\n")
     # Routes without a file extension (starter parts and portraits) keep the type serve.py sends.
     for path, content_type in sorted(types.items()):
         if not Path(path).suffix and not path.endswith("/"):

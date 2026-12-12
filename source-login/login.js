@@ -18,6 +18,7 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
+import { preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
@@ -64,6 +65,10 @@ const friendConfirmForm = friendConfirm.querySelector('form');
 const friendConfirmMessage = document.querySelector('#lobby-friend-confirm-message');
 const friendConfirmTitle = document.querySelector('#lobby-friend-confirm-title');
 const friendConfirmNo = document.querySelector('#lobby-friend-confirm-no');
+
+// A slow or failing file never holds the rose for good; the Lobby then loads the rest as it shows.
+const LOBBY_PRELOAD_LIMIT_MS = 30_000;
+const SCENE_PRELOAD_LIMIT_MS = 20_000;
 
 const failureMessages = {
   credentials: '認證失敗',
@@ -985,7 +990,14 @@ async function openQuest(session) {
   changeScreen('quest-pending', 'quest');
   cleanupScreen = mountQuestWait(route);
   try {
+    // QuestView#show: the map's art was embedded in Flash; here the map waits for it with the connection.
+    // Opening the Quest loads all of the map's art at once; the rose shows only while that art, not the server,
+    // keeps the map waiting.
+    const art = withinTime(preloadGroup('questMap'), SCENE_PRELOAD_LIMIT_MS, signal);
     route.scene = await session.openQuestScene({ signal });
+    const loading = showLoadingRose(stage, { signal });
+    await art;
+    loading.stop();
     if (questRoute !== route || signal.aborted) {
       await route.scene.close();
       returnFromQuest(route);
@@ -1093,6 +1105,8 @@ form.addEventListener('submit', async event => {
 
   let registering = form.dataset.mode === 'register';
   if (showInputError(registering)) return;
+  // Signing in opens the Lobby: its art starts loading now, while the servers answer.
+  void preloadGroup('lobby');
   const accountName = username.value;
   let secret = password.value;
 
@@ -1193,6 +1207,12 @@ form.addEventListener('submit', async event => {
       }
     }, 180_000);
     try {
+      // Main.loadingStart … LobbyView#initEntrance loadingEnd: the rose stays up until the Lobby's art is loaded as
+      // well as its data, so the Lobby opens complete (Flash had that art in the main SWF before the title).
+      const loading = attempt.transition ? null : showLoadingRose(stage, { signal: attempt.controller.signal });
+      await withinTime(preloadGroup('lobby'), LOBBY_PRELOAD_LIMIT_MS, attempt.controller.signal);
+      loading?.stop();
+      if (currentAttempt !== attempt || activeSession !== session) return;
       if (attempt.transition) {
         const revealed = await attempt.transition.reveal(() => {
           if (currentAttempt === attempt && activeSession === session) showPostLogin(session);

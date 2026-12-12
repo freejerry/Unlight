@@ -28,6 +28,8 @@ python3 -B tools/legacy-web/build_static.py --out /tmp/unlight-pages \
 - `--base-path /sub/` 讓網站放在子路徑。輸出目錄對應網址，所以檔案會在 `<out>/sub/`。Pages 的 `*.pages.dev` 本來就在根目錄，用預設 `/` 即可。
 - 建置會檢查 Pages 免費版限制（每站 2 萬個檔案、單檔 25 MiB），超過就失敗。
 - `_headers` 帶與 `serve.py` 相同的 CSP，`connect-src` 加上閘道來源。`_redirects` 把 `/` 導到 `/source-login/`。
+- `_headers` 讓素材、音效與 `static-api` 目錄 10 分鐘內直接用瀏覽器快取，之後先用快取再背景確認（Pages 預設每次都要確認）。模組與頁面維持預設，部署後立即生效。
+- 各階段預先載入的清單是 `source-login/preload-manifest.json`，做法見 [qa.md 6. 進場前預先載入](../../docs/playtest/flash-parity/qa.md#6-進場前預先載入2026-12-12)。
 
 素材預設全部放在 Pages，不需要 R2，也不需要自己的網域。
 
