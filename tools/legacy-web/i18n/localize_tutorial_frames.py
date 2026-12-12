@@ -291,7 +291,7 @@ def exported(ffdec, movie, kind, identifier, folder, frames=None):
 
 def button_entries(node):
     if isinstance(node, dict):
-        if isinstance(node.get("depth"), int) and any(isinstance(node.get(state), dict) and node[state].get("file")
+        if any(isinstance(node.get(state), dict) and node[state].get("file")
                                                       for state in ("up", "over", "down")):
             yield node
         for name, value in node.items():
@@ -322,6 +322,54 @@ def pairs_for(ffdec, ours, theirs, convert, depth, folder):
     return found
 
 
+def all_buttons(ffdec, movie, folder):
+    """Every button of a movie: id -> its exported state images (up, over, down), cached under folder."""
+    destination = folder / f"{movie.stem}-buttons"
+    if not (destination / ".done").exists():
+        destination.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["java", "-Djava.awt.headless=true", "-jar", str(ffdec), "-ignorebackground",
+                        "-format", "button:png", "-export", "button", str(destination), str(movie)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        (destination / ".done").write_text("")
+    buttons = {}
+    for state_dir in destination.iterdir():
+        if not state_dir.is_dir() or "_" not in state_dir.name:
+            continue
+        images = sorted((path for path in state_dir.glob("*.png") if "hittest" not in path.name),
+                        key=lambda path: path.name)
+        buttons[state_dir.name.rsplit("_", 1)[1]] = [np.asarray(Image.open(path).convert("RGBA"), dtype=np.int16)
+                                                      for path in images]
+    return buttons
+
+
+def closeness(a, b):
+    """Share of visible pixels that two same-sized images agree on (0 when the sizes differ)."""
+    if a.shape != b.shape:
+        return 0.0
+    visible = (a[..., 3] > 0) | (b[..., 3] > 0)
+    total = int(visible.sum())
+    return int((visible & (np.abs(a - b).max(axis=2) <= KEEP)).sum()) / total if total else 0.0
+
+
+def unplaced_pairs(ffdec, ours, theirs, folder, images):
+    """(TCN, localized) state images of the button the committed images were cut from, for a button the manifest
+    places without a depth (it sits inside a sprite): the TCN button whose states match the committed images, and
+    the localized button whose states are closest to it."""
+    mine_all, theirs_all = all_buttons(ffdec, ours.path, folder), all_buttons(ffdec, theirs.path, folder)
+
+    def score(states, targets):
+        return max((closeness(state, target) for state in states for target in targets), default=0.0)
+    ranked = sorted(mine_all.items(), key=lambda item: score(item[1], images), reverse=True)
+    if not ranked or score(ranked[0][1], images) < 0.9:
+        return []
+    mine = ranked[0][1]
+    other = max(theirs_all.values(), key=lambda states: sum(closeness(a, b) for a, b in zip(mine, states)),
+                default=None)
+    if other is None:
+        return []
+    return list(zip(mine, other))
+
+
 def best_patch(image, pairs):
     best, best_count = image, 0
     free = np.zeros(image.shape[:2], dtype=bool)
@@ -348,7 +396,12 @@ def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target
         files = [file for file in dict.fromkeys(files) if file not in done and (art / file).is_file()]
         if not files:
             continue
-        pairs = pairs_for(ffdec, ours, theirs, convert, entry["depth"], folder)
+        if isinstance(entry.get("depth"), int):
+            pairs = pairs_for(ffdec, ours, theirs, convert, entry["depth"], folder)
+        else:
+            committed = [np.asarray(Image.open(art / file).convert("RGBA"), dtype=np.int16) for file in files
+                         if file.endswith(".png")]
+            pairs = unplaced_pairs(ffdec, ours, theirs, folder, committed)
         for file in files:
             done.add(file)
             path = art / file
@@ -391,6 +444,17 @@ def save_motion(path, frames, loop):
                    method=3, minimize_size=True, loop=loop)
 
 
+def save_mapping(manifest_path, lang, updates):
+    """Add URL mappings to <lang>-art.json under a lock, re-reading it so parallel runs keep each other's rows."""
+    import fcntl
+    with open(Path("/tmp") / f"{manifest_path.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        current = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"lang": lang, "files": {}}
+        current["files"].update(updates)
+        manifest_path.write_text(json.dumps({"lang": lang, "files": dict(sorted(current["files"].items()))},
+                                            indent=0) + "\n")
+
+
 def localized_movie(assets, source, lang):
     stem = source.name.removesuffix("_ch.swf")
     for suffix in (["jp"] if lang == "ja" else ["en", "jp"]):
@@ -423,6 +487,7 @@ def main():
     parser.add_argument("--block", action="store_true",
                         help="never patch inside button and cue areas (the per-patch check already keeps detached art out)")
     parser.add_argument("--only", nargs="*", help="manifest names to process (default: every manifest with segments)")
+    parser.add_argument("--buttons-only", action="store_true", help="patch only the buttons (no full-frame renders)")
     args = parser.parse_args()
     art = args.art.resolve()
     # Kept apart from build_art_manifest.py, which rebuilds the folder named like the art folder.
@@ -442,12 +507,13 @@ def main():
         if localized is None:
             print(f"{path.name}: no {args.lang} build of {source.name}")
             continue
-        chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
-        theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
         convert = frame_map(source, localized)
-        blocked = blocked_areas(manifest) if args.block else np.zeros((680, 780), dtype=bool)
         written = 0
-        for file, first, last in files_of(manifest):
+        if not args.buttons_only:
+            chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
+            theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
+            blocked = blocked_areas(manifest) if args.block else np.zeros((680, 780), dtype=bool)
+        for file, first, last in ([] if args.buttons_only else files_of(manifest)):
             committed_path = art / file
             if not committed_path.is_file():
                 continue
@@ -479,7 +545,7 @@ def main():
         for file in buttons:
             mapped[f"/source-login/{art.name}/{file}"] = f"/source-login/i18n/{args.lang}/{art.name}-films/{file}"
         print(f"{path.name}: {written} film files, {len(buttons)} button files ({localized.name})", flush=True)
-        manifest_path.write_text(json.dumps({"lang": args.lang, "files": dict(sorted(mapped.items()))}, indent=0) + "\n")
+        save_mapping(manifest_path, args.lang, mapped)
 
 
 if __name__ == "__main__":
