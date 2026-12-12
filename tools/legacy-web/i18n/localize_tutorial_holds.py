@@ -27,6 +27,7 @@ from localize_tutorial_frames import (KEEP, OUT, Renders, frame_map, localized_m
                                      save_still)
 
 
+LOOKBACK = 24         # frames before a segment that a hold layer can still carry art from
 MATCH = 0.6           # a cell must show at least this share of a TCN frame before that frame patches it
 
 
@@ -105,7 +106,7 @@ def collect(manifest, art):
         start, stop = segment.get("startFrame"), segment.get("stopFrame")
         if start is None or stop is None:
             continue
-        window = range(start, stop + 1)
+        window = range(max(1, start - LOOKBACK), stop + 1)
         hold = segment.get("hold")
         if isinstance(hold, dict):
             add(hold.get("file"), hold.get("x", 0), hold.get("y", 0), hold["width"], hold["height"], window)
@@ -170,6 +171,33 @@ def localize(layers, chinese, theirs, convert):
     nearest the stop that shows the hold); a cell that matches no frame well is left alone.
     """
     frames = sorted(set().union(*(layer.windows for layer in layers))) if layers else []
+    touched = set()
+    # A single image (a hold base or a static layer) can carry art from several frames, such as a caption that
+    # stays from the stop before: patch it from every frame of its window, each pixel from the first frame whose
+    # patch reaches it.
+    singles = [index for index, layer in enumerate(layers) if len(layer.cells) == 1]
+    originals = {index: layers[index].cells[0].copy() for index in singles}
+    filled = {index: np.zeros(originals[index].shape[:2], dtype=bool) for index in singles}
+    for number in reversed(frames):
+        ch_frame, loc_frame = chinese[number], theirs[convert(number)]
+        if ch_frame is None or loc_frame is None:
+            continue
+        for index in singles:
+            layer = layers[index]
+            if number not in layer.windows:
+                continue
+            ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
+            if ch is None or loc is None:
+                continue
+            original = originals[index]
+            result, changed = patch(original, ch, loc, np.zeros(original.shape[:2], dtype=bool), own=True)
+            if not changed:
+                continue
+            new = (np.abs(result - original).max(axis=2) > 0) & ~filled[index]
+            if new.any():
+                layer.cells[0][new] = result[new]
+                filled[index] |= new
+                touched.add(index)
     best = {}
     for number in frames:
         ch_frame = chinese[number]
@@ -180,6 +208,8 @@ def localize(layers, chinese, theirs, convert):
                 continue
             ch = crop(ch_frame, layer)
             if ch is None:
+                continue
+            if index in singles:
                 continue
             for cell_index, cell in enumerate(layer.cells):
                 exact = layer.exact.get(cell_index)
@@ -192,7 +222,6 @@ def localize(layers, chinese, theirs, convert):
     by_frame = {}
     for key, (_, number) in best.items():
         by_frame.setdefault(number, []).append(key)
-    touched = set()
     for number in sorted(by_frame):
         ch_frame, loc_frame = chinese[number], theirs[convert(number)]
         if loc_frame is None:
@@ -201,7 +230,7 @@ def localize(layers, chinese, theirs, convert):
             layer = layers[index]
             ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
             blocked = np.zeros((layer.height, layer.width), dtype=bool)
-            result, changed = patch(layer.cells[cell_index], ch, loc, blocked)
+            result, changed = patch(layer.cells[cell_index], ch, loc, blocked, own=True)
             if changed:
                 layer.cells[cell_index] = result
                 touched.add(index)
