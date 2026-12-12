@@ -47,7 +47,7 @@ export function translateText(text) {
     const match = regex.exec(text);
     if (match) {
       const args = [];
-      names.forEach((name, index) => { args[name] = match[index + 1]; });
+      names.forEach((name, index) => { args[name] = translateText(match[index + 1]); });
       return fill(target, args);
     }
   }
@@ -55,3 +55,66 @@ export function translateText(text) {
 }
 
 export function currentLanguage() { return LANG; }
+
+const ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext', 'aria-roledescription'];
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+const KANA = /[\u3040-\u30ff]/;
+export const misses = new Set();
+const debug = new URLSearchParams(location.search).has('i18n-debug');
+
+function translateNode(node) {
+  const value = node.nodeValue;
+  if (!value || !CJK.test(value)) return;
+  const text = value.trim();
+  const translated = translateText(text);
+  if (translated !== text) node.nodeValue = value.replace(text, translated);
+  else if (debug && !KANA.test(text) && !node.parentElement?.closest('[data-i18n-skip]')) misses.add(text);
+}
+
+function translateAttributes(element) {
+  for (const name of ATTRIBUTES) {
+    const value = element.getAttribute(name);
+    if (!value || !CJK.test(value)) continue;
+    const translated = translateText(value);
+    if (translated !== value) element.setAttribute(name, translated);
+    else if (debug && !KANA.test(value)) misses.add(`@${name}: ${value}`);
+  }
+}
+
+function translateTree(root) {
+  if (root.nodeType === Node.TEXT_NODE) return translateNode(root);
+  if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+  if (root.nodeType === Node.ELEMENT_NODE) {
+    if (root.closest('[data-i18n-skip]')) return;
+    translateAttributes(root);
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) translateNode(node);
+    else {
+      if (node.hasAttribute('data-i18n-skip')) continue;
+      translateAttributes(node);
+      if (node.tagName === 'TEMPLATE') translateTree(node.content);
+    }
+  }
+}
+
+/**
+ * Translates everything already under root and every text node or label attribute added later. The port writes its
+ * Chinese text into the DOM; the observer swaps it before the next paint, so screens keep their Flash structure.
+ */
+export function observeTranslations(root) {
+  if (LANG === 'zh') return;
+  translateTree(root);
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'characterData') translateNode(record.target);
+      else if (record.type === 'attributes') translateAttributes(record.target);
+      else for (const node of record.addedNodes) translateTree(node);
+    }
+  });
+  observer.observe(root, {
+    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES,
+  });
+  if (debug) window.__i18nMisses = misses;
+}

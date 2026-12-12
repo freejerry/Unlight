@@ -2,7 +2,7 @@
 // interface languages. Choosing one starts the original entrance (loading rose, title fade) and, because the choice is
 // a user gesture, lets the title music start without a separate "enable music" button.
 import { chooseLanguage, languageChosen, rememberedLanguage } from './language.js';
-import { loadTranslations, translateText } from './i18n.js';
+import { loadTranslations, observeTranslations } from './i18n.js';
 
 const stage = document.getElementById('stage');
 const OPTIONS = [
@@ -10,20 +10,6 @@ const OPTIONS = [
   ['en', 'English'],
   ['ja', '日本語'],
 ];
-
-function translateStatic(root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.nodeValue.trim();
-    if (!text) continue;
-    const translated = translateText(text);
-    if (translated !== text) node.nodeValue = node.nodeValue.replace(text, translated);
-  }
-  for (const element of root.querySelectorAll('[aria-label]')) {
-    element.setAttribute('aria-label', translateText(element.getAttribute('aria-label')));
-  }
-  for (const template of root.querySelectorAll('template')) translateStatic(template.content);
-}
 
 function showGate() {
   const gate = document.createElement('div');
@@ -60,10 +46,6 @@ try {
 } catch (error) {
   console.warn('Interface translations unavailable', error);
 }
-if (lang !== 'zh') {
-  translateStatic(stage);
-  const footer = document.querySelector('.attribution');
-  if (footer) translateStatic(footer);
-}
+observeTranslations(document.body);
 await import('./login.js');
 await import('./news.js');
