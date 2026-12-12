@@ -77,7 +77,7 @@ export async function mountRaid(host, { signal, app }) {
     h('span.r-count', { title: '戰鬥中的渦' }, h('small', null, 'BATTLE'), count),
     h('span.spacer'),
     h('button.btn.ghost.r-chat-toggle', { type: 'button', on: { click: () => toggleChat() } }, '留言'),
-    h('button.btn.ghost.r-code', { type: 'button', on: { click: () => void enterCode() } }, h('span.r-long', null, '輸入'), '渦代碼'),
+    h('button.btn.ghost.r-code', { type: 'button', on: { click: () => void enterCode() } }, h('span', null, h('span.r-long', null, '輸入'), '渦代碼')),
     h('span.r-ap', null, h('small', null, 'AP'), h('b.r-ap-value')));
   const mapInner = h('div.r-map-inner');
   const map = h('div.r-map', null, mapInner);
