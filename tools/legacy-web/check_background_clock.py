@@ -35,7 +35,7 @@ def main():
         browser = playwright.chromium.launch(executable_path="/opt/pw-browsers/chromium")
         context = browser.new_context()
         page = context.new_page()
-        page.goto(f"http://127.0.0.1:{args.port}/source-login/")
+        page.goto(f"http://127.0.0.1:{args.port}/source-login/?lang=zh")
         page.evaluate(PROBE)
         page.wait_for_timeout(1000)
         visible = page.evaluate("window.probe.frames")

@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Make Japanese or English copies of the tutorial film frames by patching only what the localized movie changes.
+
+The tutorial extractors (extract_lobby_tutorial_*_art.py, extract_onboarding_tutorial_*_art.py) pin symbol ids and
+layer layouts of the Traditional Chinese `tut_*_ch.swf` builds, and the `_jp` / `_en` builds number their symbols
+differently, so the extractors cannot run on them. The films share one timeline across languages (same frame
+count and labels, except tut_deck, whose TCN build adds 9 frames before its `root` label), so this script:
+
+1. renders every frame of the TCN movie and of its localized build with the same FFDec flags the extractors use;
+2. for each motion strip (animated WebP) and stop still of a tutorial manifest, decodes the committed frames, and
+   replaces the pixels where the two renders differ (the tutorial text, captions and labels), but only where the
+   committed frame still matches the TCN render (layers the extractor detached, such as buttons, stay out);
+3. writes the patched files to source-login/i18n/<lang>/<art folder>/ and adds their URLs to <lang>-art.json.
+
+English falls back to the Japanese build where the mirror has no `_en` movie (the user's rule).
+
+    python3 -B tools/legacy-web/i18n/localize_tutorial_frames.py ASSETS --lang ja --ffdec FFDEC.jar \\
+        --renders /tmp/tutorial-renders --art source-login/lobby-tutorial-art
+"""
+import argparse
+import json
+import subprocess
+import zlib
+from bisect import bisect_right
+from pathlib import Path
+from struct import unpack_from
+
+import numpy as np
+from scipy import ndimage
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[3]
+OUT = ROOT / "source-login" / "i18n"
+FRAME_RATE = 24
+THRESHOLD = 24        # per-channel difference that counts as a localized change
+KEEP = 6              # committed pixels further than this from the TCN render were not drawn from it
+
+
+def labels(path):
+    data = path.read_bytes()
+    body = zlib.decompress(data[8:]) if data[:3] == b"CWS" else data[8:]
+    cursor = ((5 + 4 * (body[0] >> 3)) + 7) // 8 + 4
+    frame, found = 1, {}
+    while cursor < len(body):
+        header, = unpack_from("<H", body, cursor)
+        length, start = header & 0x3F, cursor + 2
+        if length == 0x3F:
+            length, = unpack_from("<I", body, start)
+            start += 4
+        code = header >> 6
+        if code == 1:
+            frame += 1
+        elif code == 43:
+            found[body[start:start + length].split(b"\0")[0].decode("utf-8")] = frame
+        cursor = start + length
+    return found
+
+
+class Bits:
+    def __init__(self, data, offset):
+        self.data, self.bit = data, offset * 8
+
+    def read(self, count, signed=False):
+        value = 0
+        for _ in range(count):
+            value = value << 1 | (self.data[self.bit >> 3] >> (7 - (self.bit & 7))) & 1
+            self.bit += 1
+        if signed and count and value & 1 << (count - 1):
+            value -= 1 << count
+        return value
+
+    def align(self):
+        self.bit = (self.bit + 7) & ~7
+        return self.bit >> 3
+
+
+def skip_matrix(bits):
+    if bits.read(1):
+        bits.read(bits.read(5) * 2)
+    if bits.read(1):
+        bits.read(bits.read(5) * 2)
+    bits.read(bits.read(5) * 2)
+    return bits.align()
+
+
+def skip_cxform_alpha(bits):
+    has_add, has_mult = bits.read(1), bits.read(1)
+    size = bits.read(4)
+    bits.read(size * 4 * (has_add + has_mult))
+    return bits.align()
+
+
+def movie_tags(path):
+    data = path.read_bytes()
+    body = zlib.decompress(data[8:]) if data[:3] == b"CWS" else data[8:]
+    cursor = ((5 + 4 * (body[0] >> 3)) + 7) // 8 + 4
+    while cursor < len(body):
+        header, = unpack_from("<H", body, cursor)
+        length, start = header & 0x3F, cursor + 2
+        if length == 0x3F:
+            length, = unpack_from("<I", body, start)
+            start += 4
+        yield header >> 6, body[start:start + length]
+        cursor = start + length
+
+
+class Movie:
+    """Root timeline (depth -> character per frame), buttons and their up-state characters, sprite frame counts."""
+
+    def __init__(self, path):
+        self.path, self.frames, self.buttons, self.sprites = path, [], {}, {}
+        display = {}
+        for code, payload in movie_tags(path):
+            if code == 1:
+                self.frames.append(dict(display))
+            elif code == 26:
+                flags, depth = payload[0], unpack_from("<H", payload, 1)[0]
+                if flags & 0x02:
+                    display[depth], = unpack_from("<H", payload, 3)
+            elif code == 70:
+                flags, more, depth = payload[0], payload[1], unpack_from("<H", payload, 2)[0]
+                cursor = 4
+                if more & 0x08 or (more & 0x10 and flags & 0x02):
+                    cursor = payload.index(b"\0", cursor) + 1
+                if flags & 0x02:
+                    display[depth], = unpack_from("<H", payload, cursor)
+            elif code == 28:
+                display.pop(unpack_from("<H", payload, 0)[0], None)
+            elif code == 34:
+                identifier, = unpack_from("<H", payload, 0)
+                cursor, records = 5, []
+                while payload[cursor]:
+                    flags = payload[cursor]
+                    character, _depth = unpack_from("<HH", payload, cursor + 1)
+                    bits = Bits(payload, cursor + 5)
+                    skip_matrix(bits)
+                    cursor = skip_cxform_alpha(bits)
+                    if flags & 0x10:
+                        raise ValueError("button filters are not handled")
+                    if flags & 0x20:
+                        cursor += 1
+                    records.append((flags, character))
+                self.buttons[identifier] = records
+            elif code == 39:
+                identifier, count = unpack_from("<HH", payload, 0)
+                self.sprites[identifier] = count
+
+    def at(self, frame, depth):
+        if 1 <= frame <= len(self.frames):
+            return self.frames[frame - 1].get(depth)
+        return None
+
+
+def frame_map(source, localized):
+    """Map a TCN frame to the localized frame through the nearest preceding shared label."""
+    ours, theirs = labels(source), labels(localized)
+    anchors = sorted((frame, theirs[name] - frame) for name, frame in ours.items() if name in theirs)
+    starts = [frame for frame, _ in anchors]
+
+    def convert(frame):
+        index = bisect_right(starts, frame) - 1
+        return frame + (anchors[index][1] if index >= 0 else 0)
+    return convert
+
+
+def render(ffdec, movie, folder):
+    if (folder / ".done").exists():
+        return folder
+    folder.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["java", "-Djava.awt.headless=true", "-Xmx1g", "-jar", str(ffdec), "-ignorebackground",
+                    "-format", "frame:png", "-export", "frame", str(folder), str(movie)],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    (folder / ".done").write_text("")
+    return folder
+
+
+class Renders:
+    def __init__(self, folder):
+        self.folder, self.cache = folder, {}
+
+    def __getitem__(self, frame):
+        if frame not in self.cache:
+            path = self.folder / f"{frame}.png"
+            if not path.exists():
+                return None
+            if len(self.cache) > 64:
+                self.cache.clear()
+            self.cache[frame] = np.asarray(Image.open(path).convert("RGBA"), dtype=np.int16)
+        return self.cache[frame]
+
+
+def decode(path, count):
+    """Committed animated WebP -> one RGBA array per source frame (coalesced frames repeat)."""
+    frames = []
+    with Image.open(path) as movie:
+        elapsed, emitted = 0, 0
+        for index in range(getattr(movie, "n_frames", 1)):
+            movie.seek(index)
+            actual = np.asarray(movie.convert("RGBA"), dtype=np.int16)
+            elapsed += movie.info.get("duration", 0) or 0
+            target = elapsed if index < movie.n_frames - 1 else float("inf")
+            while emitted < count and round(emitted * 1000 / FRAME_RATE) < target:
+                frames.append(actual)
+                emitted += 1
+        loop = movie.info.get("loop", 0)
+    if len(frames) != count:
+        raise ValueError(f"{path.name}: decoded {len(frames)} frames, expected {count}")
+    return frames, loop
+
+
+def patch(committed, chinese, localized, blocked):
+    """Copy the localized pixels where the two renders differ and the committed frame shows the TCN render.
+
+    A changed patch that the committed frame partly lacks (a layer the extractor detached, such as a button the page
+    draws itself) is skipped as a whole, so no half-copied text is left beside the detached layer.
+    """
+    if chinese is None or localized is None:
+        return committed, False
+    width = min(committed.shape[1], chinese.shape[1], localized.shape[1])
+    height = min(committed.shape[0], chinese.shape[0], localized.shape[0])
+    base = committed[:height, :width]
+    ch, loc = chinese[:height, :width], localized[:height, :width]
+    changed = np.abs(ch - loc).max(axis=2) > THRESHOLD
+    changed &= ~blocked[:height, :width]
+    if not changed.any():
+        return committed, False
+    grown = ndimage.binary_dilation(changed, iterations=2)
+    grown &= ~blocked[:height, :width]
+    drawn = np.abs(base - ch).max(axis=2) <= KEEP
+    regions, count = ndimage.label(ndimage.binary_dilation(grown, iterations=4))
+    if not count:
+        return committed, False
+    totals = ndimage.sum(changed, regions, index=np.arange(1, count + 1))
+    missing = ndimage.sum(changed & ~drawn, regions, index=np.arange(1, count + 1))
+    keep = np.concatenate([[False], missing <= totals * 0.05])
+    mask = grown & drawn & keep[regions]
+    if not mask.any():
+        return committed, False
+    result = committed.copy()
+    result[:height, :width][mask] = loc[mask]
+    return result, True
+
+
+def blocked_areas(manifest, shape=(680, 780)):
+    """Hit areas of the buttons and cues the page draws over the film; their art is localized separately."""
+    blocked = np.zeros(shape, dtype=bool)
+    stage = shape[0] * shape[1]
+
+    def block(x, y, w, h):
+        if w * h > stage / 4:
+            return
+        x0, y0 = max(0, int(x) - 3), max(0, int(y) - 3)
+        blocked[y0:int(y + h) + 4, x0:int(x + w) + 4] = True
+
+    def walk(node, key=None):
+        if isinstance(node, dict):
+            hit = node.get("hit")
+            if isinstance(hit, list) and len(hit) == 4 and key != "control":
+                block(*hit)
+            if key == "cue" and {"x", "y", "width", "height"} <= node.keys():
+                block(node["x"], node["y"], node["width"], node["height"])
+            for name, value in node.items():
+                if name not in ("segments", "files"):
+                    walk(value, name)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, key)
+    walk(manifest)
+    for segment in manifest.get("segments", []):
+        position = segment.get("cuePosition")
+        if isinstance(position, list) and len(position) == 4:
+            block(*position)
+    return blocked
+
+
+def exported(ffdec, movie, kind, identifier, folder, frames=None):
+    """FFDec button states or sprite frames of one character, cached under folder."""
+    destination = folder / f"{movie.stem}-{kind}-{identifier}"
+    if not (destination / ".done").exists():
+        destination.mkdir(parents=True, exist_ok=True)
+        selection = ["-selectid", str(identifier)]
+        if frames:
+            selection += ["-select", f"{identifier}:1-{frames}"]
+        subprocess.run(["java", "-Djava.awt.headless=true", "-jar", str(ffdec), "-ignorebackground", *selection,
+                        "-format", f"{kind}:png", "-export", kind, str(destination), str(movie)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        (destination / ".done").write_text("")
+    images = sorted(destination.rglob("*.png"), key=lambda path: (path.parent.name, len(path.name), path.name))
+    return [np.asarray(Image.open(path).convert("RGBA"), dtype=np.int16) for path in images]
+
+
+def button_entries(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("depth"), int) and any(isinstance(node.get(state), dict) and node[state].get("file")
+                                                      for state in ("up", "over", "down")):
+            yield node
+        for name, value in node.items():
+            if name not in ("segments", "files"):
+                yield from button_entries(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from button_entries(value)
+
+
+def pairs_for(ffdec, ours, theirs, convert, depth, folder):
+    """Matching (TCN, localized) images of the button placed at depth: its states and its animated up-state sprites."""
+    for frame in range(1, len(ours.frames) + 1):
+        mine = ours.at(frame, depth)
+        if mine in ours.buttons:
+            other = theirs.at(convert(frame), depth)
+            if other in theirs.buttons:
+                break
+    else:
+        return []
+    found = list(zip(exported(ffdec, ours.path, "button", mine, folder),
+                     exported(ffdec, theirs.path, "button", other, folder)))
+    sprites = [(a, b) for (_, a), (_, b) in zip(ours.buttons[mine], theirs.buttons[other])
+               if ours.sprites.get(a, 1) > 1 and theirs.sprites.get(b, 1) > 1]
+    for a, b in sprites:
+        found += list(zip(exported(ffdec, ours.path, "sprite", a, folder, ours.sprites[a]),
+                          exported(ffdec, theirs.path, "sprite", b, folder, theirs.sprites[b])))
+    return found
+
+
+def best_patch(image, pairs):
+    best, best_count = image, 0
+    free = np.zeros(image.shape[:2], dtype=bool)
+    for chinese, localized in pairs:
+        if chinese.shape != image.shape or localized.shape != image.shape:
+            continue
+        result, changed = patch(image, chinese, localized, free)
+        if changed:
+            count = int((result != image).any(axis=2).sum())
+            if count > best_count:
+                best, best_count = result, count
+    return best, best_count > 0
+
+
+def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target_dir, done):
+    """Patch the text of the buttons the page draws over the film (states, pulse stills and pulse motions)."""
+    written = []
+    for entry in button_entries(manifest):
+        files = [entry[state]["file"] for state in ("up", "over", "down") if isinstance(entry.get(state), dict)]
+        pulse = entry.get("pulse") or {}
+        for part in ("still", "motion"):
+            if isinstance(pulse.get(part), dict) and pulse[part].get("file"):
+                files.append(pulse[part]["file"])
+        files = [file for file in dict.fromkeys(files) if file not in done and (art / file).is_file()]
+        if not files:
+            continue
+        pairs = pairs_for(ffdec, ours, theirs, convert, entry["depth"], folder)
+        for file in files:
+            done.add(file)
+            path = art / file
+            with Image.open(path) as source:
+                count = getattr(source, "n_frames", 1)
+                frames, durations = [], []
+                for index in range(count):
+                    source.seek(index)
+                    frames.append(np.asarray(source.convert("RGBA"), dtype=np.int16))
+                    durations.append(source.info.get("duration", 0))
+                loop = source.info.get("loop", 0)
+            touched = False
+            for index, frame in enumerate(frames):
+                frames[index], changed = best_patch(frame, pairs)
+                touched |= changed
+            if not touched:
+                continue
+            target_dir.mkdir(parents=True, exist_ok=True)
+            images = [Image.fromarray(frame.astype(np.uint8), "RGBA") for frame in frames]
+            if count > 1:
+                images[0].save(target_dir / file, save_all=True, append_images=images[1:], duration=durations,
+                               lossless=True, quality=75, method=3, minimize_size=True, loop=loop)
+            elif file.endswith(".png"):
+                images[0].save(target_dir / file, optimize=True)
+            else:
+                images[0].save(target_dir / file, lossless=True, quality=75, method=3)
+            written.append(file)
+    return written
+
+
+def save_still(path, frame):
+    Image.fromarray(frame.astype(np.uint8), "RGBA").save(path, lossless=True, quality=75, method=3)
+
+
+def save_motion(path, frames, loop):
+    ticks = [round(frame * 1000 / FRAME_RATE) for frame in range(len(frames) + 1)]
+    duration = [end - start for start, end in zip(ticks, ticks[1:])]
+    images = [Image.fromarray(frame.astype(np.uint8), "RGBA") for frame in frames]
+    images[0].save(path, save_all=True, append_images=images[1:], duration=duration, lossless=True, quality=75,
+                   method=3, minimize_size=True, loop=loop)
+
+
+def localized_movie(assets, source, lang):
+    stem = source.name.removesuffix("_ch.swf")
+    for suffix in (["jp"] if lang == "ja" else ["en", "jp"]):
+        candidate = source.parent / f"{stem}_{suffix}.swf"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def files_of(manifest):
+    """(file, first frame, last frame) for every full-stage motion strip and stop still in a tutorial manifest."""
+    for segment in manifest.get("segments", []):
+        start, stop = segment.get("startFrame"), segment.get("stopFrame")
+        if start is None or stop is None:
+            continue
+        motion, still = segment.get("motion"), segment.get("still")
+        if isinstance(motion, dict) and motion.get("file"):
+            yield motion["file"], start, stop
+        if isinstance(still, dict) and still.get("file"):
+            yield still["file"], stop, stop
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("assets", type=Path, help="the original Unlight-Images mirror")
+    parser.add_argument("--lang", choices=("ja", "en"), required=True)
+    parser.add_argument("--ffdec", type=Path, required=True)
+    parser.add_argument("--renders", type=Path, required=True, help="cache folder for full-frame renders")
+    parser.add_argument("--art", type=Path, required=True, help="committed tutorial art folder")
+    parser.add_argument("--only", nargs="*", help="manifest names to process (default: every manifest with segments)")
+    args = parser.parse_args()
+    art = args.art.resolve()
+    # Kept apart from build_art_manifest.py, which rebuilds the folder named like the art folder.
+    target_dir = OUT / args.lang / f"{art.name}-films"
+    manifest_path = OUT / f"{args.lang}-art.json"
+    art_manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"lang": args.lang, "files": {}}
+    mapped = art_manifest["files"]
+    buttons_done = set()
+    for path in sorted(art.glob("*.json")):
+        if args.only and path.name not in args.only:
+            continue
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if not manifest.get("segments") or not str(manifest.get("source", "")).endswith("_ch.swf"):
+            continue
+        source = args.assets / manifest["source"]
+        localized = localized_movie(args.assets, source, args.lang)
+        if localized is None:
+            print(f"{path.name}: no {args.lang} build of {source.name}")
+            continue
+        chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
+        theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
+        convert = frame_map(source, localized)
+        blocked = blocked_areas(manifest)
+        written = 0
+        for file, first, last in files_of(manifest):
+            committed_path = art / file
+            if not committed_path.is_file():
+                continue
+            count = last - first + 1
+            if file.endswith(".webp") and count > 1:
+                frames, loop = decode(committed_path, count)
+            else:
+                frames, loop = [np.asarray(Image.open(committed_path).convert("RGBA"), dtype=np.int16)], None
+            touched = False
+            for index, frame in enumerate(frames):
+                number = first + index if count > 1 else last
+                frames[index], changed = patch(frame, chinese[number], theirs[convert(number)], blocked)
+                touched |= changed
+            if not touched:
+                continue
+            target_dir.mkdir(parents=True, exist_ok=True)
+            destination = target_dir / file
+            if loop is None:
+                if file.endswith(".png"):
+                    Image.fromarray(frames[0].astype(np.uint8), "RGBA").save(destination, optimize=True)
+                else:
+                    save_still(destination, frames[0])
+            else:
+                save_motion(destination, frames, loop)
+            mapped[f"/source-login/{art.name}/{file}"] = f"/source-login/i18n/{args.lang}/{art.name}-films/{file}"
+            written += 1
+        buttons = localize_buttons(manifest, Movie(source), Movie(localized), convert, args.ffdec,
+                                   args.renders / "parts", art, target_dir, buttons_done)
+        for file in buttons:
+            mapped[f"/source-login/{art.name}/{file}"] = f"/source-login/i18n/{args.lang}/{art.name}-films/{file}"
+        print(f"{path.name}: {written} film files, {len(buttons)} button files ({localized.name})", flush=True)
+        manifest_path.write_text(json.dumps({"lang": args.lang, "files": dict(sorted(mapped.items()))}, indent=0) + "\n")
+
+
+if __name__ == "__main__":
+    main()

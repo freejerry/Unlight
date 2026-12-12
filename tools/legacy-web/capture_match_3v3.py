@@ -16,7 +16,7 @@ from secrets import token_hex
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-ENTRY = "/source-login/"
+ENTRY = "/source-login/?lang=zh"
 TIMEOUT = 20000
 DIGITS = str.maketrans("0123456789abcdef", "零一二三四五六七八九甲乙丙丁戊己")
 

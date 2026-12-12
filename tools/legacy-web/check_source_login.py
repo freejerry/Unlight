@@ -17,7 +17,7 @@ SOUND_SHA256 = {
     CLICK: "2f67cac2f64df9a516984f9d2d579b2e3da26e58ae8545001ce0a34bdcfa6b51",
     ALERT: "a18e72cdaab4ba75d76dedbbe32ff08e460a45b5a28120da63e977c7dc5fe195",
 }
-ENTRY = "/source-login/"
+ENTRY = "/source-login/?lang=zh"
 CHROMIUM_GRAPHICS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 STRICT_AUTOPLAY = [
     "--autoplay-policy=document-user-activation-required",
@@ -79,14 +79,12 @@ OBSERVE_MUSIC = """(() => {
 })()"""
 READ_MUSIC = """(() => {
   const stage = document.querySelector('#stage');
-  const button = document.querySelector('#title-music-start');
   const audio = stage?.querySelector('audio');
   return {
     entry: stage?.dataset.entry ?? null,
     loadingFrame: stage?.querySelector('canvas')?.hasAttribute('data-loading-frame') ?? false,
     state: stage?.dataset.musicState ?? null,
     activated: navigator.userActivation.hasBeenActive,
-    buttonVisible: Boolean(button?.getClientRects().length),
     time: audio?.currentTime ?? 0,
     gain: window.musicGain(audio),
     volume: window.musicVolume(audio),
@@ -128,8 +126,17 @@ def check_music_activation(browser, origin, gesture):
     if gesture == "loading touch":
         page.route(origin + "/source-login/assets/event_title.swf", lambda route: delayed.append(route))
     try:
-        assert page.goto(origin + ENTRY, wait_until="domcontentloaded").ok
-        if gesture == "loading touch":
+        assert page.goto(origin + ("/source-login/" if gesture == "language" else ENTRY),
+                         wait_until="domcontentloaded").ok
+        if gesture == "language":
+            # The title language gate: the plain background waits under a veil, and the choice is the music gesture.
+            waiting = wait_music(page, cdp, lambda state: state["entry"] == "language")
+            assert not waiting["activated"] and not waiting["audible"]
+            gate = page.locator("#language-gate")
+            expect(gate.locator("button")).to_have_count(3)
+            gate.locator('[data-lang="zh"]').click()
+            expect(gate).to_have_count(0)
+        elif gesture == "loading touch":
             wait_music(page, cdp, lambda state: state["entry"] == "loading" and state["loadingFrame"] and delayed)
             assert not music_state(cdp)["activated"]
             cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 410, "y": 140}]})
@@ -137,12 +144,10 @@ def check_music_activation(browser, origin, gesture):
             cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
             during_load = wait_music(page, cdp, lambda state: state["activated"] and state["gain"] == 0)
             assert during_load["entry"] == "loading" and not during_load["audible"] and during_load["volume"] == 0
-            assert not during_load["buttonVisible"]
             assert any(attempt["entry"] == "loading" and attempt["gain"] == 0 for attempt in during_load["attempts"])
             delayed[0].continue_()
         elif gesture != "autoplay":
             blocked = wait_music(page, cdp, lambda state: state["entry"] == "ready" and state["state"] == "blocked")
-            assert blocked["buttonVisible"]
             assert not blocked["activated"] and not blocked["audible"] and blocked["time"] == 0
             assert any(attempt.get("result") == "NotAllowedError" and not attempt["activated"]
                        for attempt in blocked["attempts"])
@@ -154,15 +159,12 @@ def check_music_activation(browser, origin, gesture):
                 cdp.send("Runtime.evaluate", {"expression": "document.querySelector('#username').focus()",
                                               "userGesture": False})
                 page.keyboard.press("a")
-            elif gesture == "touch":
-                page.touchscreen.tap(410, 140)
             else:
-                page.locator("#title-music-start").click()
+                page.touchscreen.tap(410, 140)
 
         playing = wait_music(page, cdp, lambda state: (
             state["entry"] == "ready" and state["state"] == "playing" and state["audible"] and state["time"] > 0.2
         ))
-        assert not playing["buttonVisible"]
         assert playing["volume"] == 0.5
         assert playing["soundEffects"] == 0
         assert playing["activated"] == (gesture != "autoplay")
@@ -280,7 +282,7 @@ def main():
         if args.fullscreen:
             check_fullscreen(browser, origin, args.screenshot)
             return
-        for gesture in ("blank stage", "field", "keyboard", "touch", "button", "loading touch"):
+        for gesture in ("language", "blank stage", "field", "keyboard", "touch", "loading touch"):
             check_music_activation(browser, origin, gesture)
         page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
         page.emulate_media(reduced_motion="reduce")
@@ -303,7 +305,7 @@ def main():
         sockets, errors = [], []
         page.on("websocket", lambda socket: sockets.append(socket.url))
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(origin + "/source-login/", wait_until="domcontentloaded")
+        page.goto(origin + ENTRY, wait_until="domcontentloaded")
         stage = page.locator("#stage")
         expect(stage).to_have_attribute("data-entry", "ready")
         assert stage.evaluate("node => [node.offsetWidth, node.offsetHeight]") == [780, 680]
@@ -427,7 +429,7 @@ def main():
         expect(page.locator("#password")).to_be_focused()
         expect(page.locator("#password")).to_have_value("testonly")  # LoginPanel keeps its text
         assert len(sockets) == 1 and not errors, (sockets, errors)
-        assert page.url == origin + "/source-login/"
+        assert page.url == origin + ENTRY
         browser.close()
         browser = tool.chromium.launch(executable_path=args.chromium, args=[
             *CHROMIUM_GRAPHICS, "--autoplay-policy=no-user-gesture-required",

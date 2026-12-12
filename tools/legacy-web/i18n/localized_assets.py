@@ -12,8 +12,45 @@ run_localized.py can let the extractors' source pins accept the localized bytes.
 import argparse
 import json
 import os
+import struct
+import zlib
 from hashlib import sha256
 from pathlib import Path
+
+
+def separate_twin_bitmaps(data):
+    """Make two byte-identical JPEG bitmaps distinguishable for swfdump.
+
+    itemwindow_jp.swf defines symbols 29 and 31 with the same JPEG bytes. Flash Player accepts that, but the Flex
+    swfdump the extractors use stops with "symbol 29 redefined by identical tag". A zero byte after the JPEG end
+    marker of the later twin keeps every decoded pixel and lets swfdump read the file. Returns the data unchanged
+    when no twins exist.
+    """
+    if data[:3] != b"CWS":
+        return data
+    body = zlib.decompress(data[8:])
+    cursor = ((5 + 4 * (body[0] >> 3)) + 7) // 8 + 4
+    kept, seen, changed = [body[:cursor]], set(), False
+    while cursor < len(body):
+        header, = struct.unpack_from("<H", body, cursor)
+        length, start = header & 0x3F, cursor + 2
+        if length == 0x3F:
+            length, = struct.unpack_from("<I", body, start)
+            start += 4
+        code, payload = header >> 6, body[start + 2:start + length]
+        tag = body[cursor:start + length]
+        if code in (6, 21) and payload in seen:
+            longer = body[start:start + length] + b"\0"
+            tag = struct.pack("<HI", code << 6 | 0x3F, len(longer)) + longer
+            changed = True
+        elif code in (6, 21):
+            seen.add(payload)
+        kept.append(tag)
+        cursor = start + length
+    if not changed:
+        return data
+    body = b"".join(kept)
+    return b"CWS" + data[3:4] + struct.pack("<I", len(body) + 8) + zlib.compress(body)
 
 
 def main():
@@ -42,11 +79,17 @@ def main():
                     chosen = source.parent / name
                     break
             if chosen != source:
+                localized = chosen.read_bytes()
+                repaired = separate_twin_bitmaps(localized)
                 substitutions.append({
                     "path": relative.as_posix(), "localized": chosen.name,
                     "sha256": sha256(source.read_bytes()).hexdigest(),
-                    "localizedSha256": sha256(chosen.read_bytes()).hexdigest(),
+                    "localizedSha256": sha256(repaired).hexdigest(),
                 })
+                if repaired != localized:
+                    print(f"separated twin bitmaps in {chosen.name}")
+                    target.write_bytes(repaired)
+                    continue
             else:
                 print(f"no {args.lang} build of {relative}")
         os.symlink(chosen, target)

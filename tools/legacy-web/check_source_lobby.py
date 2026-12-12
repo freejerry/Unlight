@@ -23,7 +23,7 @@ from playwright.sync_api import expect, sync_playwright
 from check_native_browser import observe
 from check_native_session import command_ids, ensure_no_password, frames_for, verify_exchange
 
-ENTRY = "/source-login/"
+ENTRY = "/source-login/?lang=zh"
 SESSION_PORTS = {"/socket/12001", "/socket/12002", "/socket/12003", "/socket/12020"}
 QUEST_PORT = "/socket/12005"
 STARTER_CHOICES = ((1, 5, 24, 27), (2, 17, 26, 37))
