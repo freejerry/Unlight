@@ -1,0 +1,55 @@
+/* Tutorial: TutorialView's topics on the original diamond wallpaper (lobby-tutorial-art/background.png). */
+@font-face { font-family: 'Unlight Tutorial Labels'; src: url('/source-login/lobby-tutorial-art/tutorial-labels.woff') format('woff'); }
+.tutorial { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--tile, none) 0 0 / calc(var(--u) * 16 * 1.5) calc(var(--u) * 32 * 1.5) repeat, #c6c3bd; }
+.t-main { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(0, calc(var(--u) * 620)) 1fr;
+  align-items: end; gap: calc(var(--u) * 20); padding: calc(var(--u) * 24) calc(var(--safe-r) + var(--u) * 24) 0 calc(var(--safe-l) + var(--u) * 24); }
+.t-butler, .t-me { margin: 0; align-self: end; min-height: 0; height: 100%; display: flex; align-items: flex-end; }
+.t-butler { justify-content: flex-end; }
+/* The butler: background.png 24,44 122x488 lifted off the wallpaper (tutorial.js butler()). */
+.t-butler-art { display: block; height: min(100%, calc(var(--u) * 488 * 1.55)); aspect-ratio: 122 / 488;
+  background: var(--butler, none) center / 100% 100% no-repeat; filter: drop-shadow(calc(var(--u) * 8) calc(var(--u) * 6) 0 rgb(0 0 0 / .16)); }
+.t-me { justify-content: flex-start; }
+.t-avatar { height: min(100%, calc(var(--u) * 450 * 1.4)); aspect-ratio: 290 / 450; }
+.t-panel { align-self: center; display: grid; gap: calc(var(--u) * 18); padding-bottom: calc(var(--safe-b) + var(--u) * 24); }
+/* The welcome line: the speech box of background.png (0,560 760x96) as a bar with the butler's face. */
+.t-welcome { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 14); min-height: calc(var(--u) * 96);
+  padding: calc(var(--u) * 8) calc(var(--u) * 18) calc(var(--u) * 8) 0; border-top: 1px solid #3c3a37; border-bottom: 1px solid #3c3a37;
+  background: #dcdad5;
+  color: #111; font-size: calc(var(--u) * 15); line-height: 1.9; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
+.t-face { position: relative; flex: none; width: calc(var(--u) * 130); height: calc(var(--u) * 96); align-self: flex-end;
+  background: url('/source-login/lobby-tutorial-art/background.png') no-repeat; background-size: calc(760 / 130 * 100%) auto;
+  background-position: calc(10 / (760 - 130) * 100%) calc(560 / (680 - 96) * 100%); }
+.t-welcome p { position: relative; margin: 0; }
+.t-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 14) calc(var(--u) * 20); justify-items: center; }
+.t-topic { position: relative; width: calc(var(--u) * 160 * 1.5); max-width: 100%; aspect-ratio: 160 / 32; padding: 0; border: 0; background: none; cursor: pointer;
+  color: #fff; font: calc(var(--u) * 12 * 1.5) 'Unlight Tutorial Labels', var(--text); text-shadow: 0 0 2px #000; }
+.t-topic img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; }
+.t-topic .over { opacity: 0; }
+.t-topic:not(:disabled):is(:hover, :focus-visible) .over { opacity: 1; }
+.t-topic span { position: relative; }
+.t-topic:disabled { cursor: default; filter: grayscale(1) brightness(.75); }
+.t-topic:disabled span { opacity: .55; }
+.t-status { margin: 0; text-align: center; color: #5b1010; }
+.t-status[hidden] { display: none; }
+/* Film player: the authored 760x680 movie fitted to the window. */
+.t-player { position: absolute; inset: 0; z-index: 20; overflow: hidden;
+  background: linear-gradient(rgb(0 0 0 / .78), rgb(0 0 0 / .78)), var(--tile, none) 0 0 / calc(var(--u) * 24) calc(var(--u) * 48) repeat, #000; }
+.t-stage { box-shadow: 0 0 40px #000; }
+.t-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.t-close { position: absolute; z-index: 2; top: calc(var(--safe-t, 0px) + var(--u) * 10); right: calc(var(--safe-r) + var(--u) * 10); opacity: .85; }
+
+:root[data-layout="tall"] .t-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch; padding: calc(var(--u) * 12) calc(var(--u) * 12) 0; gap: 0 calc(var(--u) * 8); }
+:root[data-layout="tall"] .t-panel { grid-column: 1 / -1; grid-row: 2; gap: calc(var(--u) * 12); }
+:root[data-layout="tall"] .t-butler { grid-row: 1; grid-column: 1; justify-content: center; }
+:root[data-layout="tall"] .t-me { grid-row: 1; grid-column: 2; justify-content: center; }
+:root[data-layout="tall"] .t-topic { width: 100%; font-size: calc(var(--u) * 15); }
+:root[data-layout="tall"] .t-topics { gap: calc(var(--u) * 10); }
+:root[data-layout="tall"] .t-welcome { min-height: calc(var(--u) * 72); font-size: calc(var(--u) * 13); line-height: 1.6; }
+:root[data-layout="tall"] .t-face { width: calc(var(--u) * 97); height: calc(var(--u) * 72); }
+:root[data-layout="short"] .t-main { grid-template-columns: auto minmax(0, 1fr) auto; padding-top: calc(var(--u) * 10); gap: calc(var(--u) * 12); }
+:root[data-layout="short"] .t-topics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 8) calc(var(--u) * 10); }
+:root[data-layout="short"] .t-topic { width: 100%; font-size: calc(var(--u) * 14); }
+:root[data-layout="short"] .t-welcome { display: none; }
+:root[data-layout="short"] .t-panel { padding-bottom: calc(var(--safe-b) + var(--u) * 10); }

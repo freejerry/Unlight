@@ -21,6 +21,7 @@ const screens = {
   darkroom: async (host, signal, params) => (await import('./screens/darkroom.js')).mountDarkroom(host, { signal, app: api, ...params }),
   library: async (host, signal, params) => (await import('./screens/library.js')).mountLibrary(host, { signal, app: api, ...params }),
   options: async (host, signal, params) => (await import('./screens/options.js')).mountOptions(host, { signal, app: api, ...params }),
+  tutorial: async (host, signal, params) => (await import('./screens/tutorial.js')).mountTutorial(host, { signal, app: api, ...params }),
   record: async (host, signal, params) => (await import('./screens/record.js')).mountRecord(host, { signal, app: api, ...params }),
   friend: async (host, signal, params) => (await import('./screens/friend.js')).mountFriend(host, { signal, app: api, ...params }),
   raid: async (host, signal, params) => (await import('./screens/raid.js')).mountRaid(host, { signal, app: api, ...params }),
