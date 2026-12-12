@@ -19,14 +19,15 @@ function onlineNote(o) {
 }
 
 // The gems panel on the avatar page.
-function gemsPanel(o) {
+function gemsPanel(o, focus) {
   if (!canFix()) return null;
+  if (focus) setTimeout(() => { const el = document.getElementById("fix-panel"); if (el) el.scrollIntoView({ block: "start" }); }, 0);
   const a = o.avatar;
   const box = h("div");
   const gems = h("input", { type: "number", min: 0, value: a.gems, size: 10 });
   const reason = h("input", { placeholder: "原因（必填）", size: 22 });
   const confirm = h("input", { placeholder: `輸入角色名稱「${a.name}」確認`, size: 22, autocomplete: "off" });
-  return panel("資產修正", [
+  const p = panel("資產修正", [
     h("p", { class: "note" }, "直接修改資料庫；只在玩家離線時可以改。要補發東西請用「補償發獎」，那是遊戲自己會讀的入口。每次修改的前後值都記入稽核紀錄。"),
     onlineNote(o),
     h("form", { class: "row", onsubmit: async (e) => {
@@ -39,6 +40,8 @@ function gemsPanel(o) {
     } }, h("span", { class: "note" }, `寶石 ${fmtNum(a.gems)} →`), gems, reason, confirm, h("button", { type: "submit", class: "danger" }, "修改寶石")),
     box,
   ]);
+  p.id = "fix-panel";
+  return p;
 }
 
 // A section table with row checkboxes and a "take back" bar, for the sections M4 can fix.
@@ -168,4 +171,30 @@ function importPanel(table, t) {
     h("div", { class: "row" }, confirm, h("label", { class: "chk" }, later, "先不要排重新啟動"), doImport),
     box,
   ]);
+}
+
+// M4's own entry: find the player, then open the avatar page at its fix panels.
+async function viewAssets(q) {
+  renderNav("M4");
+  const params = { q: q.q || "", page: q.page || 1 };
+  const t = params.q ? await api("/players" + qs(params)) : null;
+  const input = h("input", { value: params.q, placeholder: "帳號名稱、角色名稱或 ID", size: 28 });
+  const box = h("div");
+  const form = h("form", { class: "filters", onsubmit: (e) => { e.preventDefault(); go("assets", { q: input.value.trim() }); } },
+    input, h("button", { type: "submit" }, "搜尋"));
+  const open = async (r) => {
+    try {
+      const d = await api("/players/" + r.id);
+      const rows = (d.avatars && d.avatars.rows) || [];
+      if (!rows.length) { msg(box, "這個帳號還沒有角色"); return; }
+      const first = rows[0];
+      const aid = Array.isArray(first) ? first[(d.avatars.columns || []).indexOf("id")] : first.id;
+      go(`avatar/${aid}/items`, { from: "assets" });
+    } catch (err) { msg(box, err.message); }
+  };
+  page("資產修正", "ASSETS", null,
+    panel("找要修正的角色", [form, box,
+      t ? dataTable(t, { section: "players", onRow: open }) : null,
+      t ? pager(t, (p) => go("assets", { ...params, page: p })) : h("div", { class: "empty" }, "輸入帳號名稱、角色名稱或 ID 搜尋，點選後會開啟該角色的資產修正（寶石、角色卡、武器／裝備／事件卡、道具、部件）。")]),
+    h("p", { class: "note" }, "修正只能在玩家離線時進行，每次修改的前後值都會記入稽核紀錄。要補發東西請用「補償發獎」。"));
 }
