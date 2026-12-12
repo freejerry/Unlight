@@ -60,7 +60,7 @@ const ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
 const KANA = /[\u3040-\u30ff]/;
 export const misses = new Set();
-const debug = new URLSearchParams(location.search).has('i18n-debug');
+const debug = typeof location !== 'undefined' && new URLSearchParams(location.search).has('i18n-debug');
 
 function translateNode(node) {
   const value = node.nodeValue;

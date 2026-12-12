@@ -41,10 +41,43 @@ if (preset && ['zh', 'en', 'ja'].includes(preset)) chooseLanguage(preset);
 else showGate();
 
 const lang = await languageChosen;
+
+// i18n-sw.js swaps the Traditional Chinese art for the chosen language. Wait for its answer so no art request of the
+// game modules goes out before the worker knows the language.
+async function tellArtWorker(lang) {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('/source-login/i18n-sw.js', { scope: '/' });
+    const registration = await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve => {
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+        setTimeout(resolve, 3000);
+      });
+    }
+    const worker = navigator.serviceWorker.controller ?? registration.active;
+    if (!worker) return;
+    await new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = resolve;
+      worker.postMessage({ type: 'unlight-language', lang }, [channel.port2]);
+      setTimeout(resolve, 5000);
+    });
+  } catch (error) {
+    console.warn('Localized art unavailable', error);
+  }
+}
+await tellArtWorker(lang);
 try {
   await loadTranslations();
 } catch (error) {
   console.warn('Interface translations unavailable', error);
+}
+if (lang !== 'zh') {
+  const fonts = document.createElement('link');
+  fonts.rel = 'stylesheet';
+  fonts.href = '/source-login/i18n/fonts.css';
+  document.head.append(fonts);
 }
 observeTranslations(document.body);
 await import('./login.js');

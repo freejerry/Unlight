@@ -1255,9 +1255,18 @@ def create_app(
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
                 "asset-preload.js", "preload-manifest.json",
-                "language.js", "i18n.js", "lang-gate.js", "i18n/ja.json", "i18n/en.json",
+                "language.js", "i18n.js", "lang-gate.js",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
+            # Interface languages (lang-gate.js): text tables, the art map and the art worker. The worker controls the
+            # whole origin so it can also swap /public SWFs; Service-Worker-Allowed lets a /source-login/ script do so.
+            app.router.add_get("/source-login/i18n-sw.js", serve_file(
+                SOURCE_LOGIN_ROOT / "i18n-sw.js", {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"}))
+            i18n_root = SOURCE_LOGIN_ROOT / "i18n"
+            for artifact in sorted(i18n_root.rglob("*")):
+                if artifact.is_file() and artifact.name != "manual.json":
+                    app.router.add_get(f"/source-login/i18n/{artifact.relative_to(i18n_root).as_posix()}",
+                                       serve_file(artifact))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/hint.woff",
@@ -1347,7 +1356,8 @@ def create_app(
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/quest-feat-art/{artifact.name}", serve_file(artifact))
             feat_clip_name = re.compile(r"cutin[0-9a-z_]+\.swf")
-            story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
+            story_clip_name = re.compile(
+                r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])(_jp|_en)?\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
             clip_headers = {"Content-Type": "application/x-shockwave-flash"}
 
             # FeatImage uses effect_image, with the TCN variant selected when the source has one.
@@ -1376,6 +1386,8 @@ def create_app(
                         original = assets.parent / "data" / "image" / "game" / "opening" / name
                     elif name == "quest_story_talk.swf":
                         original = assets.parent / "data" / "image" / "quest_story" / name
+                    elif name.endswith(("_jp.swf", "_en.swf")):
+                        original = assets / "image" / "quest_story" / name
                     else:
                         original = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"
                     if original.is_file():
