@@ -13,13 +13,13 @@
       "sha256": "97740558dd05b31b65c5ba68344fe77a07ca335440a001ccabc724656566958d"
     },
     "entrances.png": {
-      "source": "data/image/lobby/entrance_ch.swf",
-      "sourceSha256": "c55eb915e4faf6dee079b6f9c7a20503b06fa4fa4fa3052196c119d5fde3ddd9",
+      "source": "data/image/lobby/entrance_chblank.swf",
+      "sourceSha256": "b2ac7660eceec81454e4480e15bf9c930753096bb6260c0871ebd154b3b20f61",
       "x": 0,
       "y": 0,
       "width": 760,
       "height": 680,
-      "sha256": "128df888115e58837e8cedc6bae80c7b1ded8fea90fc9e2aaede84521b2cc082"
+      "sha256": "af4b7717fe7a280130f4fe9bfb8dce41fac399b2b17534900824eb1a4dbce7e8"
     },
     "favorite.png": {
       "source": "public/image/standchara/standchara01.swf",

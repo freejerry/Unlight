@@ -160,7 +160,7 @@ async function loadTitle(renderer) {
 function playLoading(renderer, movie, assets) {
   // Main.as retains the original loading layer for four seconds and fades it out.
   const start = performance.now();
-  const meter = titleProgress ? mountLoadingMeter(stage, titleProgress) : null;
+  const meter = titleProgress ? mountLoadingMeter(stage, titleProgress, { after: canvas }) : null;
   const finish = () => meter?.remove();
   let previous = -1;
   let frame;
@@ -209,19 +209,22 @@ function playLoading(renderer, movie, assets) {
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
 // asset-preload.js): the loading rose fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
 registerLoadingRose((parent, progress) => {
-  const overlay = document.createElement("canvas");
+  // One overlay element holds the rose's canvas and its meter, so both fade and leave together.
+  const overlay = document.createElement("div");
   overlay.className = "stage-loading-rose";
-  overlay.width = STAGE_WIDTH;
-  overlay.height = STAGE_HEIGHT;
   overlay.setAttribute("aria-hidden", "true");
+  const picture = document.createElement("canvas");
+  picture.width = STAGE_WIDTH;
+  picture.height = STAGE_HEIGHT;
+  overlay.append(picture);
   const status = document.createElement("p");
   status.className = "sr-only";
   status.setAttribute("role", "status");
   status.textContent = "Now Loading…";
   parent.append(overlay, status);
   // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
-  const meter = progress ? mountLoadingMeter(parent, progress) : null;
-  const context = overlay.getContext("2d");
+  const meter = progress ? mountLoadingMeter(overlay, progress) : null;
+  const context = picture.getContext("2d");
   const start = performance.now();
   let movie;
   let previous = -1;
@@ -233,7 +236,6 @@ registerLoadingRose((parent, progress) => {
     cancelAnimationFrame(request);
     overlay.remove();
     status.remove();
-    meter?.remove();
   }
   function draw(timestamp) {
     if (!overlay.isConnected) return remove();
@@ -250,11 +252,11 @@ registerLoadingRose((parent, progress) => {
           frame = null;
         }
         previous = index;
-        overlay.dataset.loadingFrame = String(index);
+        picture.dataset.loadingFrame = String(index);
       }
     }
     overlay.style.opacity = String(opacity * fade);
-    meter?.update(opacity * fade);
+    meter?.update();
     context.fillStyle = "#000";
     context.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
     if (frame) context.drawImage(frame.image, frame.x, frame.y, frame.width, frame.height);
@@ -410,7 +412,7 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
     /** Puts the meter of `progress` (asset-preload.js createLoadProgress) under the rose while the Lobby loads. */
     showProgress(progress) {
       if (!animating || meter || !progress) return;
-      meter = mountLoadingMeter(stage, progress);
+      meter = mountLoadingMeter(stage, progress, { after: canvas });
       meter.update(0);
     },
     cancel,
