@@ -1160,6 +1160,15 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 `python3 -B tools/legacy-web/capture_quest_buffs.py --port <閘道> --server <Ruby 工作目錄> --out <輸出> --map 23 --quest 580 --roster 131` 進漆黑的沼澤（舞台 12）。舞台 14 的格子都在深處：把 Ruby 主資料庫副本的 `quests.quest_land_id_0_1`（Quest 584）改成 20194 後以 `--master` 啟動新的工作目錄，閘道也要讀同樣改過的任務目錄（閘道從 `app/server/data/csv/{ja,tcn}/Quests.csv` 讀，用暫存副本並在包裝腳本設定 `serve.SERVER_CSV`，不要改程式庫內的 CSV），再用 `--quest 584`。只改資料庫或只改目錄時，新版會因首格舞台不符而顯示「無法確認地形移動結果」。
 
+### 重跑戰鬥介面修正（2026-12-12）
+
+- 對手名稱：Match 照 `ChatCtrl.foeName` 去掉第一個 `_rename`；Quest 的「Quest」放在 `match-battle-opponent` 層，結算前和 `BaseCardFrameScene` 一起淡出。
+- 點數緞帶：`ActionCardValue` 第 1 個子影片（`on_atk/on_bow/on_def/on_mov/on_str`）在 SC82 計入的場上卡持續閃爍，攻擊與防禦皆同。素材用 `extract_battle_card_art.py --action-marks` 重新匯出（`action-*-mark-{line,shine}.png`）。
+- 舞台 `user-select: none`，輸入框、可編輯區與聊天紀錄除外。
+- 升級文字：原版 `LevelUpInfoLabel` 只是白色 mincho（cwming.ttf）14px、無描邊，放在最上層；新版改用 `Unlight Device`（cwming 子集）後字形與位置和 Flash 一致。重現：`match-3v3-fixture.rb` 讀 `SEED_EXP=8` 先把經驗值設到升級前。
+- 移動結算：照原版先移動立繪（SC70）再跑箭頭結算（SC48），使用者確認不改。
+- 技能特寫：`swf-clip-player.js` 的方向模糊改成四通道一起累加，同一格裡同內容、同子像素偏移的濾鏡圖層只算一次（艾茵「九個靈魂」第 25–29 格在 Chromium 軟體渲染從約 150ms 降到 25–48ms，輸出像素雜湊不變）。曾試過背景預繪整格到額外畫布，反而更卡，已撤回。
+
 ## 重跑全螢幕
 
 `python3 -Bu tools/legacy-web/check_source_login.py --port 4390 --fullscreen` 從正式登入入口以 Chromium DPR 2 按 F12。在維持 2 倍縮放時分別改視窗寬與高，確認 760×680 內容重新置中且裁掉右側灰邊。另驗 1.25 倍縮放時，登入面板以 2.5 倍裝置像素繪製九宮格畫布，退出後恢復通常版面。此為瀏覽器虛擬高 DPI 驗收，實體螢幕待驗。 [DPR 2 畫面](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/fullscreen-fractional-dpr2.png)

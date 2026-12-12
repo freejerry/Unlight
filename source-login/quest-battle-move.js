@@ -60,9 +60,9 @@ function bounds(hit, art) {
   return [x, y, width, height];
 }
 
-function mountBowMark(parent, { framesPerSecond, layers }, bornAt, signal) {
+function mountValueMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   const mark = document.createElement('span');
-  mark.dataset.activeBowMark = '';
+  mark.dataset.activeValueMark = '';
   mark.setAttribute('aria-hidden', 'true');
   Object.assign(mark.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   parent.append(mark);
@@ -667,8 +667,10 @@ export function createQuestBattleMove({
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }
     const canRotate = typeof scene?.[combat ? 'rotateBattleCard' : 'rotateMoveCard'] === 'function';
-    const bowMark = cardArt?.bowMark;
-    const activePoints = bowMark && combatTurn() && snapshot.exchange.playerAttacks ? snapshot.exchange.activePlayerCardIds : null;
+    // Entrant point updates (SC82) activate the counted table cards: ActionCardClip.valueOn shows the ribbon of the
+    // face on top, in the attack and the defence drop alike, until the card is swept or the next update clears it.
+    const valueMarks = cardArt?.valueMarks;
+    const activePoints = valueMarks && combatTurn() ? snapshot.exchange.activePlayerCardIds : null;
     for (const record of cards.values()) {
       const { node, primary, rotate, entry } = record;
       const allowed = enabled && !dealState && entry.playable;
@@ -678,9 +680,17 @@ export function createQuestBattleMove({
       primary.setAttribute('aria-disabled', String(!allowed));
       rotate.setAttribute('aria-disabled', String(!allowed || !canRotate));
       rotate.hidden = !active || !entry.playable || !canRotate || !cardArt?.rotate?.up;
-      const activeBow = record.zone === 'table' && node.dataset.faceType === '2' && activePoints?.includes(entry.id);
-      if (activeBow) record.bowMark ??= mountBowMark(node, bowMark, record.bornAt, signal);
-      if (record.bowMark) record.bowMark.hidden = !activeBow;
+      const markType = record.zone === 'table' && !entry.event && activePoints?.includes(entry.id) ? node.dataset.faceType : '';
+      const markArt = markType ? valueMarks[markType] : null;
+      if (record.valueMark && record.valueMark.dataset.type !== markType && markArt) {
+        record.valueMark.remove();
+        record.valueMark = null;
+      }
+      if (markArt && !record.valueMark) {
+        record.valueMark = mountValueMark(node, markArt, record.bornAt, signal);
+        record.valueMark.dataset.type = markType;
+      }
+      if (record.valueMark) record.valueMark.hidden = !markArt;
     }
   }
 
