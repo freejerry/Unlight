@@ -2636,8 +2636,10 @@ function revealMoveCards(hands, result, signal, {
       if (painted) {
         card.replaceChildren(canvas);
         if (values) rememberPrintedCardFace(card, canvas, printed, { signal, reversed: !up });
-        const face = !locked && !definition?.event ? (up ? definition?.upper : definition?.lower) : null;
+        // ActionCardClip.valueOn picks the ribbon from the face on top, or the event movie's own (valueMarkKey).
+        const face = !locked ? (up ? definition?.upper : definition?.lower) : null;
         if (face) card.dataset.faceType = String(face.type);
+        if (!locked && definition?.image) card.dataset.eventImage = definition.image;
         parent.dispatchEvent(new Event('quest-cards-revealed'));
       } else if (!locked) card.textContent = `#${id}`;
       if (side && !reduced()) await wait(100, signal);

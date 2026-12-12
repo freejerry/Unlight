@@ -3202,6 +3202,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let opponentHeldCount = null;
   let opponentMoveCount = null;
   let movePoints = null;
+  let moveActiveCardIds = null;
   let publicMoveDistance = null;
   let moveSubmitted = false;
   // SC37 for this player without its own commit: Ruby marked the fallen side done as Move started.
@@ -3397,6 +3398,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           opponentMoveCount = 0;
         }
         movePoints = null;
+        moveActiveCardIds = null;
         publicMoveDistance = null;
         moveSubmitted = false;
         serverMoveDone = false;
@@ -3906,13 +3908,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveMovePoints(reply) {
-    const player = reply.byte();
-    reply.discardString(8192, true); // Active table IDs are unnecessary for the visible point total.
-    reply.uint();
-    const points = reply.int();
-    reply.done();
-    if (player !== 0 && player !== 1) throw new SessionError('protocol');
-    if (player && points !== movePoints) {
+    // Entrant#point_check(POINT_CHECK_MOVE) sends only the player's own update: mp_calc marks every table card with a
+    // move value (and the top focus card), and ActionCard.activate shows those cards' ribbons as in combat.
+    const { player, value: points, activeCards } = readCombatPoints(reply);
+    if (!player) return;
+    const ids = activeCards ? activeCards.ids.filter((_, index) => ((activeCards.mask >>> index) & 1) === 1) : null;
+    const changed = String(ids) !== String(moveActiveCardIds);
+    if (activeCards) moveActiveCardIds = ids;
+    if (points !== movePoints || (activeCards && changed)) {
       movePoints = points;
       onStateChange();
     }
@@ -5786,6 +5789,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           if (opponentMoveCount !== null && opponentMoveCount !== result.opponentCards.length) opponentHeldCount = null;
           opponentMoveCount = null;
           movePoints = null;
+          moveActiveCardIds = null;
           clearTimeout(settlementTimer);
           phase = 'moved';
           openExchange(1);
@@ -6088,6 +6092,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
+        moveActiveCardIds: phase === 'uncertain' || !moveActiveCardIds ? null : Object.freeze(moveActiveCardIds.slice()),
         moveHeals: Object.freeze(moveHeals.slice()),
         messages: Object.freeze(duelMessages.slice()),
         ...(opponentQuit ? { opponentQuit } : {}),

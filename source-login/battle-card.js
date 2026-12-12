@@ -141,16 +141,19 @@ export async function battlePassiveBar(signal) {
 export async function battleCardControls(signal) {
   if (signal?.aborted) return null;
   try {
-    const { actionControls, actionValues } = await loadManifest();
+    const { actionControls, actionValues, eventValues, eventValueMark } = await loadManifest();
     if (signal?.aborted || !actionControls) return null;
     // ActionCardValue's root child 1 (on_atk, on_bow, on_def, on_mov, on_str): the looping ribbon of a counted card.
+    // EventCardValue's on_mov (upright) and on_mov_u (turned) draw one event ribbon, keyed 'event'.
     const valueMarks = {};
-    for (const [type, value] of Object.entries(actionValues ?? {})) {
-      if (!Array.isArray(value?.mark?.layers)) continue;
-      valueMarks[type] = value.mark;
-      void Promise.all(value.mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
+    const marks = Object.entries(actionValues ?? {}).map(([type, value]) => [type, value?.mark]);
+    for (const [type, mark] of [...marks, ['event', eventValueMark]]) {
+      if (!Array.isArray(mark?.layers)) continue;
+      valueMarks[type] = mark;
+      void Promise.all(mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
     }
-    return Object.keys(valueMarks).length ? { ...actionControls, valueMarks } : actionControls;
+    const eventMarks = Object.fromEntries(Object.entries(eventValues ?? {}).map(([image, value]) => [image, value?.marks ?? []]));
+    return Object.keys(valueMarks).length ? { ...actionControls, valueMarks, eventMarks } : actionControls;
   } catch {
     return null;
   }
@@ -188,6 +191,7 @@ export async function prepareActionCardArt() {
       ...Object.values(index.actionFrames ?? {}), ...Object.values(index.actionValues ?? {}),
       ...Object.values(index.eventValues ?? {}),
       ...Object.values(index.actionValues ?? {}).flatMap(value => value.mark?.layers ?? []),
+      ...(index.eventValueMark?.layers ?? []),
     ].map(entry => entry?.file).filter(Boolean);
     const loaded = await Promise.allSettled([...new Set(files)].map(loadImage));
     return loaded.every(result => result.status === 'fulfilled');
@@ -260,6 +264,20 @@ function innerGlow(context, width, height, { size = 3, passes = 2, strength = 2,
     }
   }
   context.putImageData(pixels, 0, 0);
+}
+
+/**
+ * ActionCardClip.valueOn: the ribbon a counted card shows. An action card marks the value on top (ActionCardValue
+ * type 1-5; the chance face 6 has none); an event face marks EventCardValue's on_mov when upright, on_mov_u when
+ * turned, and nothing when its movie lacks that child. Returns the valueMarks key, or '' for none.
+ */
+export function valueMarkKey(node, controls) {
+  const marks = controls?.valueMarks;
+  if (!marks || node.dataset.locked === 'true') return '';
+  const image = node.dataset.eventImage;
+  if (image) return controls.eventMarks?.[image]?.includes(node.dataset.up === 'false' ? 'on_mov_u' : 'on_mov') && marks.event ? 'event' : '';
+  const type = node.dataset.faceType;
+  return type && marks[type] ? type : '';
 }
 
 /** ActionCardClip.updateCardValue: a skill's rewrite replaces both printed values of a card for as long as it lasts. */

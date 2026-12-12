@@ -660,14 +660,20 @@ ACTION_MARKS = {
     "4": ("mov", 31, 28),
     "5": ("str", 31, 28),
 }
+# EventCardValue shows the event movie's on_mov (upright card) or on_mov_u (turned card, the same sprite rotated
+# 180 degrees about the card centre, so it too sits on the top edge as seen). Every card_ev movie builds on_mov from
+# acmove's line #8 and shine #13 at the same offsets, but its holder #14 stops on frame 2 and both children loop
+# back to frame 1 from frame 30, as in acdef: 29 frames each. acmove's renderer keeps the shine inside the value
+# mask, which the event holder lacks; the unmasked shine reaches at most one pixel further.
+EVENT_MARK = ("ev", "4", 29, 29)
 
 
-def action_value_mark(args, save, key):
+def action_value_mark(args, save, key, mark=None):
     from extract_onboarding_tutorial_battle_hold_art import bits, encode_matrix
     from extract_quest_feat_art import render_frames, tag_bytes
 
     pin = VALUES[key]
-    name, line_count, shine_count = ACTION_MARKS[key]
+    name, line_count, shine_count = mark or ACTION_MARKS[key]
     source = checked_source(args.assets, pin)
     _, _, card_width, card_height = CARD_VIEW
     # Render the ordinary line and the intact masked shine side by side.
@@ -733,6 +739,11 @@ def action_value_mark(args, save, key):
 def action_value_marks(args, save, values):
     for key in ACTION_MARKS:
         values[key]["mark"] = action_value_mark(args, save, key)
+
+
+def event_value_mark(args, save):
+    name, key, line_count, shine_count = EVENT_MARK
+    return action_value_mark(args, save, key, (name, line_count, shine_count))
 
 
 def card_controls(movie, save):
@@ -926,8 +937,10 @@ def generate(args):
             # ActionCardClip selects the upper value. EventCardValue initially hides its marks.
             layers = list(timeline(movie.movie))
             picture, columns = atlas([render(movie, frame, CARD_VIEW, skip=MARKS) for frame in layers], CARD_VIEW)
+            # EventCardValue.onMark / onMarkUp find these by name; a movie without on_mov_u marks no turned card.
+            marks = sorted({placement.get("name") for frame in layers for placement in frame} & {"on_mov", "on_mov_u"})
             values[name] = {"file": save(filename, picture, pin, sourceFrames=len(layers)),
-                            "columns": columns, "frameCount": len(layers)}
+                            "columns": columns, "frameCount": len(layers), "marks": marks}
         return values
 
     if args.character_reverse:
@@ -942,6 +955,7 @@ def generate(args):
 
     if args.action_marks:
         action_value_marks(args, save, index["actionValues"])
+        index["eventValueMark"] = event_value_mark(args, save)
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -1080,6 +1094,7 @@ def generate(args):
         values[type_id] = {"file": save(f"value-{type_id}.png", picture, pin, sourceFrames=len(images)),
                            "columns": columns, "frameCount": len(images)}
     action_value_marks(args, save, values)
+    event_mark = event_value_mark(args, save)
 
     events = event_values(EVENTS)
     controls = card_controls(open_movie(CONTROLS), save)
@@ -1105,7 +1120,7 @@ def generate(args):
              "assetLicense": "CC-BY-ND-4.0", "stands": stands, "resultStands": result_stands(stands),
              "transformStands": transform_stands(stands),
              "actionFrames": action_frames,
-             "actionValues": values, "eventValues": events, "actionControls": controls,
+             "actionValues": values, "eventValueMark": event_mark, "eventValues": events, "actionControls": controls,
              "characterReverse": character_reverse(open_movie, save, args.assets),
              "passiveBar": passive_bar_art(open_movie, save),
              "exchange": {"diceResult": dice_result, "diceRoll": dice_roll, "damage": damage},
