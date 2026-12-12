@@ -1255,6 +1255,7 @@ def create_app(
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
                 "asset-preload.js", "preload-manifest.json",
+                "language.js", "i18n.js", "lang-gate.js", "i18n/ja.json", "i18n/en.json",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",

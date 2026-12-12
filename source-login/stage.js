@@ -2,6 +2,7 @@ import { decodeVectorMovie, parseVectorMovie } from "./swf-vector.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
 import { registerLoadingRose } from "./asset-preload.js";
+import { languageChosen } from "./language.js";
 
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
@@ -75,9 +76,18 @@ if (canvas) {
 }
 
 async function loadStage() {
-  stage.dataset.entry = "loading";
+  // lang-gate.js: until a language is chosen, only the plain background shows under the gate's veil.
+  stage.dataset.entry = "language";
   const renderer = createStageRenderer();
-  const assets = Promise.allSettled([loadBackground(renderer), loadTitle(renderer)]);
+  const backgroundLoad = loadBackground(renderer);
+  const assets = Promise.allSettled([backgroundLoad, loadTitle(renderer)]);
+  const chosen = languageChosen.then(() => true);
+  const plain = await Promise.race([backgroundLoad.then(texture => texture, () => null), chosen]);
+  if (plain !== true && plain) {
+    renderer.paint(drawLayer => drawLayer(plain, 0, 0, ART_WIDTH, ART_HEIGHT, 1));
+  }
+  await languageChosen;
+  stage.dataset.entry = "loading";
   if (!reduced.matches) {
     try {
       const movie = await loadLoadingMovie();

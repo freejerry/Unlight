@@ -123,21 +123,30 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #stage[data-screen="title"][data-login-transition="rose"] + .attribution { visibility: hidden; }
 
-#title-music-start {
-  display: none;
+/* Language gate (lang-gate.js): the plain title background under a translucent black veil, before any entrance. */
+#language-gate {
   position: absolute;
-  inset: auto 25px 14px auto;
-  padding: 5px 10px;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / .6);
+}
+.language-gate-options { display: grid; gap: 14px; }
+.language-gate-options button {
+  inline-size: 200px;
+  padding: 9px 0;
   border: 1px solid #b5bfce;
   border-radius: 3px;
-  background: #181c25;
+  background: rgb(24 28 37 / .85);
   color: #f7f8fa;
-  font: 12px var(--interface-font);
+  font: 16px "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Noto Sans TC", system-ui, sans-serif;
+  letter-spacing: .08em;
   cursor: pointer;
 }
-
-#stage[data-screen="title"][data-music-state="blocked"]:not([data-login-transition]) > #title-music-start { display: block; }
-#title-music-start:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
+.language-gate-options button:is(:hover, :focus-visible) { background: rgb(64 74 96 / .92); border-color: #f7f8fa; outline: none; }
+[data-entry="language"] > :is(.stage-panel, #title-copyright),
+[data-entry="language"] + .attribution { visibility: hidden; }
 
 .stage-panel {
   position: absolute;
