@@ -1171,11 +1171,13 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 ### 重跑 SWF 轉檔（2026-12-12）
 
-前端不再於執行期讀 SWF：技能特寫、通關劇情、對話與開場氣泡改播預先轉出的 MP4／PNG，標題改讀 JPEG 與逐格 SVG（做法見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。驗收紀錄：
+前端不再於執行期讀 SWF：技能特寫、通關劇情、對話與開場氣泡改讀預先轉出的動畫素材包（`.flm`：時間軸與向量資料＋原片點陣圖），由 `flash-movie.js` 以 WebGL 2 每格重繪；標題改讀 JPEG 與逐格 SVG（做法見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。同日稍早的 MP4 版因使用者認為影片播放吃資源而撤回。驗收紀錄：
 
-- `node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images> --every 4`：264 支特寫、26 部劇情、3 種開場氣泡逐格通過（格數、停頓點一致；疊在戰鬥底色上差 32 階以上的像素最多 1.82%，都在高彩度邊緣，來自 4:2:0 色度取樣），標題 4 份一致；另 140 支特寫在 `--all` 跑過。`--all` 全跑約 2.5 小時。
-- 實跑：標題背景、Logo、蝴蝶與載入玫瑰；技能特寫 56 格約 2.4 秒播完後移除（同 24 fps 舞台時鐘），對手側左右翻轉；劇情 eventstory_00_a 翻頁、next 滑過狀態、Skip；開場單側氣泡。
-- `build_static.py` 產出的靜態站不含任何 `.swf` 或 `.wasm`；圖書館插圖改由 `lobby-story-art/illustrations/<檔名>` 提供，不再掛 `.swf` 網址。
+- `node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images> --only stories,title --canvas`：26 部劇情（逐格、每個停頓點按下一頁）、對話框、開場氣泡三種顯示組合、標題 4 份全部通過；WebGL 2 最大差 0.14%（開場氣泡），Canvas 2D 後備 0%。
+- `--only feats --every 10`：106 支特寫逐格通過，最大 2.42%（cutinchara19_skl02ex 的背景條紋模糊，GPU 模糊先縮小再做造成）。另以抽樣腳本對 200 支特寫每 6–8 格比一次，最大約 1%。疊在戰鬥底色上差 32 階以上的像素算差異，上限 3%。
+- 效能（雲端容器無實體 GPU，Chromium 用 SwiftShader 軟體模擬，GPU 時間不可採信；主執行緒時間是只計 JS 與送出繪圖指令）：濾鏡最多的 cutinchara77_skl03，原 Canvas 2D 播放器每格平均 82 ms、最慢 147 ms（DPR 2 時平均 419 ms）；新版主執行緒每格平均 2 ms（DPR 2 時 12 ms，主要是形狀補間每格重畫）。一般特寫新版主執行緒 1–3 ms。紋理上限 128 MB，播完一支約留 6–30 MB，停播 5 秒全數釋放。
+- 實跑（直接掛 `source-login` 檔案的測試頁）：特寫播完後移除、對手側左右翻轉；劇情 quest_story 字卡停頓、next、Skip、對話框；開場單側氣泡；全程沒有 `.swf`／`.wasm` 請求。
+- `build_static.py` 產出的靜態站不含任何 `.swf`、`.wasm` 或 `.mp4`（8,938 個檔案）；圖書館插圖改由 `lobby-story-art/illustrations/<檔名>` 提供，不再掛 `.swf` 網址。
 
 ### 載入畫面進度（2026-12-12，刻意與 Flash 不同）
 

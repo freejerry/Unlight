@@ -1239,7 +1239,7 @@ def create_app(
                 "raid.js", "raid-notice.js", "raid-help.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
-                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js", "stacked-video.js",
+                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js", "flash-movie.js", "flash-gl.js", "flash-shape.js", "flash-canvas.js",
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
@@ -1337,11 +1337,13 @@ def create_app(
             for artifact in sorted(quest_feat_art.glob("*")):
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/quest-feat-art/{artifact.name}", serve_file(artifact))
-            # The feat cut-ins and the quest story movies, baked from their SWFs by bake_swf_art.mjs.
-            for directory in ("feat-movie", "story-movie"):
+            # The feat cut-ins and the quest story movies as movie packages converted from their SWFs by
+            # bake_swf_art.mjs, played by flash-movie.js.
+            for directory in ("feat-anim", "story-anim"):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
-                    if artifact.suffix in (".mp4", ".png") or artifact.name == "index.json":
-                        app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact))
+                    if artifact.suffix == ".flm" or artifact.name == "index.json":
+                        headers = {"Content-Type": "application/octet-stream"} if artifact.suffix == ".flm" else None
+                        app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
             card_art = SOURCE_LOGIN_ROOT / "card-art"
             app.router.add_get("/source-login/card-art/index.json", serve_file(card_art / "index.json"))
             for artifact in sorted(card_art.glob("*")):

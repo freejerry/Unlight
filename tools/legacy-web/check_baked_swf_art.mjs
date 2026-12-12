@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Checks the baked movies of bake_swf_art.mjs against the original SWFs played by the reference player
-// (swf-render/), through the client's own players (source-login/stacked-video.js, vector-art.js):
-// every frame of a cut-in or a story run, laid over the battle's flat colour, may differ by more than 32 levels in at
-// most --tolerance of its pixels; the frame counts and the stops must agree; the title's vector frames must match
+// Checks what bake_swf_art.mjs converted against the original SWFs played by the reference player (swf-render/),
+// through the client's own players: the movie packages with source-login/flash-movie.js (WebGL 2, and with --canvas
+// also its Canvas 2D fallback), the title's vector frames with vector-art.js. Every frame of a cut-in, and of a story
+// movie run through its stops, laid over the battle's flat colour, may differ by more than 32 levels in at most
+// --tolerance of its pixels, and the frame counts and stops must agree; the title's vector frames must match
 // swf-vector.js at scale 1 and at the logo's 0.7 × 2.
 //
-//   node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images checkout> [--all] [--names a.swf,b.swf]
+//   node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images checkout> [--all | --every N] [--names a.swf,b.swf]
+//     [--only feats,stories,title] [--canvas] [--scale 2]
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -20,8 +22,10 @@ const { values: args } = parseArgs({ options: {
   names: { type: 'string' },
   only: { type: 'string', default: 'feats,stories,title' },
   every: { type: 'string', default: '25' },
-  // 4:2:0 chroma blurs a saturated edge by a pixel (yellow against white): up to 2% of a frame's pixels.
-  tolerance: { type: 'string', default: '0.025' },
+  canvas: { type: 'boolean', default: false },
+  // The GPU blur reduces a wide blur by halves and shapes are drawn into textures at a quarter-octave scale step:
+  // edges and blurred streaks move by a pixel, up to about 3% of a frame.
+  tolerance: { type: 'string', default: '0.03' },
   chromium: { type: 'string', default: '/opt/pw-browsers/chromium' },
 } });
 if (!args.assets) throw new Error('--assets is required');
@@ -29,11 +33,12 @@ const assets = resolve(args.assets);
 const tolerance = Number(args.tolerance);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
   ?? join(execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim(), 'playwright/index.mjs'));
-const browser = await chromium.launch({ executablePath: existsSync(args.chromium) ? args.chromium : undefined });
+const browser = await chromium.launch({ executablePath: existsSync(args.chromium) ? args.chromium : undefined,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', error => errors.push(String(error)));
-const TYPES = { '.js': 'text/javascript', '.json': 'application/json', '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const TYPES = { '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
 await page.route('http://check.test/**', route => {
   const path = decodeURIComponent(new URL(route.request().url()).pathname);
   if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>baked art</title>' });
@@ -66,38 +71,39 @@ await page.evaluate(() => {
     context.fillRect(0, 0, 760, 680);
     context.globalCompositeOperation = 'source-over';
   };
-  // Plays `url` with the reference player along `path` ('step' or 'next' per frame after the first) and checks each
-  // frame against `runs`: [{ file, frames }] of the baked video placed at box.
-  window.checkMovie = async ({ url, hidden, runs, box, frameRate, base }) => {
+  // Plays the original at `url` with the reference player and the package at `packageUrl` with flash-movie.js side by
+  // side, frame by frame; at a stop both go on with nextFrame, as the story's next button does.
+  window.checkMovie = async ({ url, packageUrl, hidden, renderer }) => {
     const { createSwfClipInstance, loadSwfClip } = await import('/tools/legacy-web/swf-render/swf-clip-player.js');
-    const { createStackedVideo, loadStackedVideo } = await import('/source-login/stacked-video.js');
-    const instance = createSwfClipInstance(await loadSwfClip(url));
+    const { createFlashMovieInstance, loadFlashMovie, useRenderer } = await import('/source-login/flash-movie.js');
+    useRenderer(renderer);
+    const original = createSwfClipInstance(await loadSwfClip(url));
+    const converted = createFlashMovieInstance(await loadFlashMovie(packageUrl));
     const reference = window.surface();
-    const baked = window.surface();
-    let worst = 0, worstFrame = 0, frames = 0;
-    for (const [runIndex, run] of runs.entries()) {
-      if (runIndex) instance.nextFrame();
-      const player = createStackedVideo(await loadStackedVideo(base + run.file), { width: box[2], height: box[3], frameRate });
-      await player.ready;
-      const duration = player.video.duration * frameRate;
-      if (Math.abs(duration - run.frames) > 0.5) return { error: `${run.file} holds ${duration} frames, not ${run.frames}` };
-      for (let index = 0; index < run.frames; index += 1) {
-        if (index) instance.step();
-        for (const name of hidden) { const child = instance.child(name); if (child) child.visible = false; }
-        reference.clearRect(0, 0, 760, 680);
-        instance.draw(reference, 1);
-        window.flat(reference);
-        await player.seek(index);
-        baked.clearRect(0, 0, 760, 680);
-        baked.drawImage(player.canvas, box[0], box[1]);
-        window.flat(baked);
-        const share = window.compare(reference, baked);
-        frames += 1;
-        if (share > worst) { worst = share; worstFrame = frames; }
+    const ours = window.surface();
+    let worst = 0, worstFrame = 0, frames = 0, stops = 0;
+    for (let frame = 1; frame <= 2000; frame += 1) {
+      if (frame > 1) {
+        if (original.playing !== converted.playing || original.frame !== converted.frame) {
+          return { error: `frame ${frame}: the package is at ${converted.frame} (${converted.playing}), the original at ${original.frame} (${original.playing})` };
+        }
+        if (original.playing) { original.step(); converted.step(); }
+        else if (original.frame < original.frameCount) { original.nextFrame(); converted.nextFrame(); stops += 1; }
+        else break;
       }
-      player.dispose();
+      for (const instance of [original, converted]) for (const name of hidden) { const child = instance.child(name); if (child) child.visible = false; }
+      reference.clearRect(0, 0, 760, 680);
+      original.draw(reference, 1);
+      window.flat(reference);
+      converted.draw(ours, 1);
+      window.flat(ours);
+      const share = window.compare(reference, ours);
+      frames += 1;
+      if (share > worst) { worst = share; worstFrame = frames; }
+      if (frame >= original.frameCount && original.playing === false && original.frame === original.frameCount) break;
+      if (frame > original.frameCount && original.frame === original.frameCount) break;
     }
-    return { worst, worstFrame, frames, lastFrame: instance.frame, frameCount: instance.frameCount };
+    return { worst, worstFrame, frames, stops, lastFrame: converted.frame, frameCount: converted.frameCount, renderer: converted.renderer };
   };
 });
 
@@ -108,43 +114,33 @@ const report = (name, result, expect = {}) => {
   return line;
 };
 
-// Feat cut-ins.
-const featIndex = join(ROOT, 'source-login/feat-movie/index.json');
-const feats = existsSync(featIndex) ? JSON.parse(readFileSync(featIndex, 'utf8')) : { clips: {} };
 const picked = args.names ? new Set(args.names.split(',')) : null;
 const only = new Set(args.only.split(','));
-const names = !only.has('feats') ? [] : Object.keys(feats.clips)
-  .filter((name, index) => (picked ? picked.has(name) : args.all || index % Number(args.every) === 0));
-for (const name of names) {
-  const entry = feats.clips[name];
-  if (!entry.file) { console.log(`${name}: paints nothing in ${entry.frameCount} frames`); continue; }
-  const result = await page.evaluate(window_args => window.checkMovie(window_args), {
-    url: `/a/${entry.source}`, hidden: [], runs: [{ file: entry.file, frames: entry.frameCount }],
-    box: [entry.x, entry.y, entry.width, entry.height], frameRate: entry.frameRate, base: '/source-login/feat-movie/',
-  });
-  console.log(report(name, result, { frames: entry.frameCount }));
+const renderers = args.canvas ? ['webgl2', 'canvas'] : ['webgl2'];
+async function checkGroup(folder, pick, hiddenOf = () => [[]]) {
+  const index = JSON.parse(readFileSync(join(ROOT, `source-login/${folder}/index.json`), 'utf8'));
+  const names = Object.keys(index.clips).filter((name, position) => pick(name, position));
+  for (const name of names) {
+    const entry = index.clips[name];
+    for (const renderer of renderers) {
+      for (const hidden of hiddenOf(name)) {
+        const result = await page.evaluate(window_args => window.checkMovie(window_args), {
+          url: `/a/${entry.source}`, packageUrl: `/source-login/${folder}/${entry.file}`, hidden, renderer,
+        });
+        if (!result.error && result.renderer !== renderer) result.error = `drawn by ${result.renderer}, not ${renderer}`;
+        console.log(report(`${name} ${renderer}${hidden.length ? ` without ${hidden}` : ''}`, result, { frames: result.frames }));
+      }
+    }
+  }
 }
 
-// Story captions, runs up to each stop; the talk and opening balloons.
-const stories = JSON.parse(readFileSync(join(ROOT, 'source-login/story-movie/index.json'), 'utf8'));
-if (!picked && only.has('stories')) {
-  for (const [movie, entry] of Object.entries(stories.captions)) {
-    const result = await page.evaluate(window_args => window.checkMovie(window_args), {
-      url: `/a/${entry.source}`, hidden: ['btn_next', 'btn_skip', 'clic'],
-      runs: entry.segments.map(segment => ({ file: segment.file, frames: segment.last - segment.first + 1 })),
-      box: [entry.x, entry.y, entry.width, entry.height], frameRate: entry.frameRate, base: '/source-login/story-movie/',
-    });
-    console.log(report(movie, result, { frames: entry.frameCount, lastFrame: entry.frameCount }));
-  }
-  const pop = stories.openingPop;
-  for (const [variant, entry] of Object.entries(pop.variants)) {
-    const hidden = { p: ['hukidasi_e'], e: ['hukidasi_p'], pe: [] }[variant];
-    const result = await page.evaluate(window_args => window.checkMovie(window_args), {
-      url: `/a/${pop.source}`, hidden, runs: [{ file: entry.file, frames: entry.frameCount }],
-      box: [entry.x, entry.y, entry.width, entry.height], frameRate: pop.frameRate, base: '/source-login/story-movie/',
-    });
-    console.log(report(`op_hukidashi ${variant}`, result, { frames: 59 }));
-  }
+// Feat cut-ins; story captions through every stop (with their buttons, then without), the talk and opening balloons.
+if (only.has('feats')) {
+  await checkGroup('feat-anim', (name, position) => (picked ? picked.has(name) : args.all || position % Number(args.every) === 0));
+}
+if (only.has('stories')) {
+  await checkGroup('story-anim', name => !picked || picked.has(name),
+    name => (name === 'op_hukidashi.swf' ? [['hukidasi_e'], ['hukidasi_p'], []] : [[]]));
 }
 if (!picked && only.has('title')) {
   // Title: SVG frames against the vector reader, at one stage pixel and as the logo is drawn on a 2× screen.

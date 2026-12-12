@@ -1,6 +1,6 @@
 import { BATTLE_CARD_ART } from './battle-card.js';
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
-import { createStackedVideo, loadStackedVideo } from './stacked-video.js';
+import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
 
 // QuestStoryBGImage.BG_URL_SET, indexed by Quest#storyNo. The gaps (5, 8) name movies the client never had.
 const STORY_MOVIES = [
@@ -10,8 +10,7 @@ const STORY_MOVIES = [
   'eventstory_03_a', 'eventstory_03_b', 'eventstory_03_c', 'eventstory_04_a', 'eventstory_04_b', 'eventstory_04_c',
   'eventstory_05_a', 'eventstory_05_b', 'eventstory_06_a', 'eventstory_06_b', 'eventstory_06_c',
 ];
-const movies = new URL('./story-movie/', import.meta.url);
-let storyIndex;
+const clips = new URL('./story-anim/', import.meta.url);
 // QuestView#show sets the stage to 24 × SPEED frames a second, and the story movie plays at that rate.
 const frameMs = DIALOGUE_FRAME_MS;
 // Dialogue.QUEST_END_CHARA. QuestStoryDialogueImage swaps its two clip names, so this type lights hukidasi_ava.
@@ -44,42 +43,16 @@ function add(parent, type, className) {
   return node;
 }
 
-function loadStoryIndex() {
-  storyIndex ??= fetch(new URL('index.json', movies), { redirect: 'error', signal: AbortSignal.timeout(5000) })
-    .then(response => {
-      if (!response.ok) throw new Error('Story movies unavailable.');
-      return response.json();
-    }).catch(error => {
-      storyIndex = undefined;
-      throw error;
-    });
-  return storyIndex;
+/** One SWF drawn on a stage-sized canvas, stepped at the stage's frame rate. */
+function clipLayer(parent, loaded, className) {
+  const canvas = add(parent, 'canvas', className);
+  const scale = Math.min(2, Math.max(1, parent.ownerDocument.defaultView.devicePixelRatio || 1));
+  canvas.width = 760 * scale;
+  canvas.height = 680 * scale;
+  const context = canvas.getContext('2d');
+  const clip = createFlashMovieInstance(loaded);
+  return { canvas, clip, draw: () => clip.draw(context, scale) };
 }
-
-/** A baked still (bake_swf_art.mjs) placed on the stage; `states` maps a SimpleButton state to its picture. */
-function stillLayer(parent, states, className) {
-  if (!states?.[1]) return null;
-  const image = add(parent, 'img', className);
-  image.alt = '';
-  const show = state => {
-    const picture = states[state] ?? states[1];
-    image.src = new URL(picture.file, movies);
-    Object.assign(image.style, { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`,
-      height: `${picture.height}px` });
-  };
-  show(1);
-  let buttonState = 1;
-  let alphaValue = 1;
-  return {
-    image,
-    get buttonState() { return buttonState; },
-    set buttonState(state) { if (state !== buttonState) { buttonState = state; show(state); } },
-    get alpha() { return alphaValue; },
-    set alpha(value) { alphaValue = value; image.style.opacity = String(value); },
-  };
-}
-
-const inside = (box, x, y) => Boolean(box) && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3];
 
 /**
  * QuestView's boss story: after a won story Quest, QuestStoryScene plays QuestStoryBGImage's captions (each page
@@ -111,64 +84,17 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   let frame;
   let background;
   let talk;
-  let videos;
   try {
-    const index = await loadStoryIndex();
-    background = index.captions?.[movie];
-    talk = index.talk;
-    // QuestStoryBGImage's movie, baked as one video per run of frames up to each stop on btn_next.
-    videos = background && await Promise.all(background.segments.map(segment =>
-      loadStackedVideo(new URL(segment.file, movies), { signal })));
+    [background, talk] = await Promise.all([
+      loadFlashMovie(new URL(`${movie}.flm`, clips), { signal }),
+      loadFlashMovie(new URL('quest_story_talk.flm', clips), { signal }),
+    ]);
   } catch {
     background = null;
   }
-  if (!background || !videos || signal.aborted) return finish(false);
-  const bg = add(scene, 'div', 'quest-story-background');
-  bg.style.opacity = '0';
-  // The movie's place: its segment, whether that run has reached its stop, and the root frame shown.
-  let segment = 0;
-  let stopped = false;
-  let rootFrame = 1;
-  let player = null;
-  const rate = 1000 / background.frameRate / frameMs;
-  async function showSegment(number) {
-    const run = background.segments[number];
-    const next = createStackedVideo(videos[number], { width: background.width, height: background.height,
-      frameRate: background.frameRate, onFrame: shown => { if (segment === number) rootFrame = Math.min(run.last, run.first + shown); } });
-    Object.assign(next.canvas.style, { position: 'absolute', left: `${background.x}px`, top: `${background.y}px`,
-      width: `${background.width}px`, height: `${background.height}px` });
-    playbackSignal.addEventListener('abort', () => next.dispose(), { once: true });
-    await next.ready.catch(() => undefined);
-    if (playbackSignal.aborted) return next;
-    bg.prepend(next.canvas);
-    player?.canvas.remove();
-    player?.dispose();
-    player = next;
-    segment = number;
-    rootFrame = run.first;
-    stopped = run.first === run.last;
-    return next;
-  }
-  function playSegment() {
-    const run = background.segments[segment];
-    const current = player;
-    if (stopped) { reachStop(); return; }
-    void current.play(rate);
-    void current.ended.then(() => {
-      if (player !== current || playbackSignal.aborted) return;
-      rootFrame = run.last;
-      stopped = true;
-      reachStop();
-    });
-  }
-  // QuestStoryBGImage#test: the captions end when the root reaches its last frame.
-  function reachStop() {
-    if (rootFrame === background.frameCount && playing) { playing = false; captionsDone(); }
-  }
-  const skipButton = stillLayer(bg, background.buttons?.btn_skip, 'quest-story-button');
-  const captionButton = stillLayer(bg, background.buttons?.btn_next, 'quest-story-button');
-  const skipBox = () => background.skip?.find(range => rootFrame >= range.from && rootFrame <= range.to)?.hitBox ?? null;
-  const stopOf = () => (stopped ? background.segments[segment] : null);
+  if (!background || signal.aborted) return finish(false);
+  const bg = clipLayer(scene, background, 'quest-story-background');
+  bg.canvas.style.opacity = '0';
   let standImage;
   const part = stand?.opening;
   if (part?.file && Array.isArray(part.origin)) {
@@ -183,11 +109,11 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   const settled = part?.frames?.[part.settledFrame - 1];
   const pose = settled ? ` translate(${settled[2]}px,${settled[3]}px) scale(${settled[0]},${settled[1]})` : '';
   if (standImage) standImage.style.transform = `translateX(-500px)${pose}`;
-  const balloons = add(scene, 'div', 'quest-story-talk');
-  const avatarBalloon = stillLayer(balloons, talk?.layers?.hukidasi_ava, 'quest-story-button');
-  const charaBalloon = stillLayer(balloons, talk?.layers?.hukidasi_chara, 'quest-story-button');
-  const nextButton = stillLayer(balloons, talk?.layers?.btn_next, 'quest-story-button');
-  const alpha = (child, value) => { if (child) child.alpha = value; };
+  const balloons = clipLayer(scene, talk, 'quest-story-talk');
+  const avatarBalloon = balloons.clip.child('hukidasi_ava');
+  const charaBalloon = balloons.clip.child('hukidasi_chara');
+  const nextButton = balloons.clip.child('btn_next');
+  const alpha = (child, value) => { if (child) child.tint = [1, 1, 1, value, 0, 0, 0, 0]; };
   for (const child of [avatarBalloon, charaBalloon, nextButton]) alpha(child, 0);
   const text = createDialogueText(scene, 'quest-story-dialogue');
   const captionNext = add(scene, 'button', 'quest-story-caption-next');
@@ -211,6 +137,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   let resolveEnd;
   const ended = new Promise(resolve => { resolveEnd = resolve; });
   let playing = false;
+  let last = performance.now();
   function tick(now) {
     if (playbackSignal.aborted) return;
     tweening = tweening.filter(entry => {
@@ -219,7 +146,17 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
       if (t >= 1 && now >= entry.start) { entry.resolve(); return false; }
       return true;
     });
+    while (now - last >= frameMs) {
+      last += frameMs;
+      if (playing) {
+        bg.clip.step();
+        // QuestStoryBGImage#test: the captions end when the root reaches its last frame.
+        if (bg.clip.frame === bg.clip.frameCount) { playing = false; captionsDone(); }
+      }
+    }
     syncCaptionButton();
+    bg.draw();
+    balloons.draw();
     frame = view.requestAnimationFrame(tick);
   }
   playbackSignal.addEventListener('abort', () => {
@@ -233,8 +170,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
 
   // The caption pages stop on frames that place btn_next (and a stage-wide "clic"); either moves one frame on.
   function captionStopped() {
-    const stop = stopOf();
-    return playing && stop && (stop.next || stop.clic);
+    return playing && !bg.clip.playing && (bg.clip.child('btn_next') || bg.clip.child('clic'));
   }
   function syncCaptionButton() {
     const stopped = Boolean(captionStopped());
@@ -242,28 +178,22 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
       captionNext.hidden = !stopped;
       if (stopped && scene.contains(scene.ownerDocument.activeElement)) captionNext.focus({ preventScroll: true });
     }
-    if (captionButton) {
-      captionButton.image.hidden = !stopOf()?.next;
-      captionButton.buttonState = captionNext.matches(':hover, :focus-visible') ? 2 : 1;
-    }
-    if (skipButton) skipButton.image.hidden = !skipBox();
+    const button = bg.clip.child('btn_next');
+    if (button) button.buttonState = captionNext.matches(':hover, :focus-visible') ? 2 : 1;
   }
-  let advancing = false;
-  async function advanceCaption() {
-    if (!captionStopped() || advancing) return;
-    advancing = true;
-    await showSegment(segment + 1);
-    advancing = false;
-    if (!playbackSignal.aborted) playSegment();
+  function advanceCaption() {
+    if (!captionStopped()) return;
+    bg.clip.nextFrame();
+    if (bg.clip.frame === bg.clip.frameCount) { playing = false; captionsDone(); }
   }
   captionNext.addEventListener('click', advanceCaption);
   function stagePoint(event) {
-    const bounds = bg.getBoundingClientRect();
+    const bounds = bg.canvas.getBoundingClientRect();
     return [(event.clientX - bounds.left) * 760 / bounds.width, (event.clientY - bounds.top) * 680 / bounds.height];
   }
 
   function skipHit([x, y]) {
-    const box = skipBox();
+    const box = bg.clip.hitBox('btn_skip');
     // Flash's filled rectangle excludes its left edge and includes its top.
     return box && x > box[0] && x <= box[2] && y >= box[1] && y < box[3];
   }
@@ -271,7 +201,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   let skipPressed = false;
   function updateSkip(event, over = event && skipHit(stagePoint(event))) {
     if (playbackSignal.aborted) return;
-    const button = skipBox() && skipButton;
+    const button = bg.clip.child('btn_skip');
     if (button) {
       const down = over && skipPressed && (event.buttons & 1) !== 0;
       // Use the original SimpleButton states on the story canvas.
@@ -301,22 +231,21 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     if (skipHit(point)) {
       if (!pressed) return;
       updateSkip(null);
+      bg.draw();
       playback.abort();
       text.replaceChildren();
       return;
     }
     if (pressed || (event.target !== scene && !(event.target instanceof HTMLCanvasElement))) return;
-    const stop = stopOf();
-    if (inside(stop?.next, ...point) || inside(stop?.clic, ...point)) void advanceCaption();
+    if (bg.clip.hits('btn_next', ...point) || bg.clip.hits('clic', ...point)) advanceCaption();
   });
 
-  await showSegment(0);
   frame = view.requestAnimationFrame(tick);
   // QuestStoryScene#fadeInThread: the movie fades in over a second, then plays.
-  await tween(0, 1, 1000, 100, value => { bg.style.opacity = String(value); });
+  await tween(0, 1, 1000, 100, value => { bg.canvas.style.opacity = String(value); });
   if (playbackSignal.aborted) return finish(!signal.aborted);
+  last = performance.now();
   playing = true;
-  playSegment();
   await captionEnd;
   if (playbackSignal.aborted) return finish(!signal.aborted);
   captionNext.hidden = true;

@@ -183,7 +183,7 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 現在沒有烘焙圖的技能改由瀏覽器直接播放原版影片：`swf-clip.js` 解析 SWF（形狀、形狀漸變、JPEG／無損點陣圖、巢狀影片片段、濾鏡、混合模式、遮罩與影格腳本的 `stop()`），`swf-clip-player.js` 以 Canvas 2D 逐格繪製。閘道在 `/source-login/feat-clip/<檔名>` 提供影片（沿用 Flash 路徑的 `_ch` 替換規則），技能對應的檔名來自既有的 `/api/quest-feat-catalog`。影片以原始尺寸畫在 760×680 的戰鬥層，超出舞台的部分裁掉；播放以時間對齊 24 fps，慢的影格會跳過中間格但不拖長總長度。已烘焙的 14 個技能維持原樣。
 
-2026-12-12 起前端不再於瀏覽器解析 SWF：上述播放器移到 `tools/legacy-web/swf-render/`，只用來把 1,053 支特寫預先轉成 MP4（`source-login/feat-movie/`，見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。
+2026-12-12 起前端不再於瀏覽器解析 SWF：上述播放器移到 `tools/legacy-web/swf-render/`，只當逐格比對的基準。1,053 支特寫預先轉成動畫素材包（`source-login/feat-anim/`，時間軸與向量資料＋點陣圖），由 `flash-movie.js` 以 WebGL 2 重繪（見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。
 
 驗證：`check_feat_clips.py --assets <資產>/public` 把 11 支有烘焙圖的影片逐格與烘焙圖比對（格數、格率一致，單格差異像素最多 1.13%，來自邊緣取樣）；加 `--all` 會把 1238 支全部播到最後一格，沒有解析錯誤或解不出的點陣圖。濾鏡依 Flash 的做法先把物件畫在自己的圖層再套色彩轉換；橫向與縱向強度不同的模糊（動態模糊）以方框濾波處理。 [解析器](../../../source-login/swf-clip.js) · [播放器](../../../source-login/swf-clip-player.js) · [逐格比對](../../../tools/legacy-web/check_feat_clips.py) · [解析測例](../../../tools/legacy-web/check_swf_clip.mjs) · [Flash 載入方式](../../../app/client/src/view/image/game/FeatImage.as)
 

@@ -1,0 +1,320 @@
+{
+ "assetRepository": "https://github.com/ni-light/Unlight-Images",
+ "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+ "assetLicense": "CC-BY-ND-4.0",
+ "format": "movie packages (swf-render/flm-export.mjs) played by source-login/flash-movie.js; quest story captions, balloons, opening balloons",
+ "missing": {
+  "eventstory_01_a.swf": "public/image/quest_story/eventstory_01_a_ch.swf",
+  "quest_story_f.swf": "public/image/quest_story/quest_story_f_ch.swf"
+ },
+ "clips": {
+  "eventstory_00_a.swf": {
+   "source": "public/image/quest_story/eventstory_00_a_ch.swf",
+   "sha256": "3e8e1ecad144c874eaceee27df2cc2655100c773633fa34390faa1fa13580aef",
+   "file": "eventstory_00_a.flm",
+   "bytes": 148546,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 5
+   }
+  },
+  "eventstory_00_b.swf": {
+   "source": "public/image/quest_story/eventstory_00_b_ch.swf",
+   "sha256": "5c9d2df5e1a7394cb2e2f12e5021695187299afc518129e6cc41569f8d59fbd7",
+   "file": "eventstory_00_b.flm",
+   "bytes": 176249,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 5,
+    "webp": 3
+   }
+  },
+  "eventstory_00_c.swf": {
+   "source": "public/image/quest_story/eventstory_00_c_ch.swf",
+   "sha256": "73e3fd84bf7fe415e2796a50717f268a2762c22397abf631f0c2f2670434e46f",
+   "file": "eventstory_00_c.flm",
+   "bytes": 175711,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 6
+   }
+  },
+  "eventstory_01_b.swf": {
+   "source": "public/image/quest_story/eventstory_01_b_ch.swf",
+   "sha256": "57a327daa854c04ff02479647aeb003e28426134993353166ccaf5036a9eda31",
+   "file": "eventstory_01_b.flm",
+   "bytes": 166796,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 6,
+    "webp": 3
+   }
+  },
+  "eventstory_01_c.swf": {
+   "source": "public/image/quest_story/eventstory_01_c_ch.swf",
+   "sha256": "3c64d2900824fdbaf4dfc0cbf5d2c584ce610ef69944a002c19700cb286f7462",
+   "file": "eventstory_01_c.flm",
+   "bytes": 299871,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 4,
+    "webp": 8
+   }
+  },
+  "eventstory_01_d.swf": {
+   "source": "public/image/quest_story/eventstory_01_d_ch.swf",
+   "sha256": "f283ca5ec3bf436327d7cb8c4a96644af8bda0e11b0c5262afd74c04d4d75aec",
+   "file": "eventstory_01_d.flm",
+   "bytes": 189559,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_02_a.swf": {
+   "source": "public/image/quest_story/eventstory_02_a_ch.swf",
+   "sha256": "b7678bbcfb2d73a46c95324504edc6e73b19f1f1cdaf3d9b2b00caee518a1752",
+   "file": "eventstory_02_a.flm",
+   "bytes": 169960,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 5
+   }
+  },
+  "eventstory_02_b.swf": {
+   "source": "public/image/quest_story/eventstory_02_b_ch.swf",
+   "sha256": "c9c6dd7bf394729c822f77e2fd5116bddf2c62d8569d2892aa0ed4843ad1c6df",
+   "file": "eventstory_02_b.flm",
+   "bytes": 197559,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 6,
+    "webp": 3
+   }
+  },
+  "eventstory_02_c.swf": {
+   "source": "public/image/quest_story/eventstory_02_c_ch.swf",
+   "sha256": "238a071fd8c3683a13c91a8866922f32e321538838c08f74fcec1d89b53d460f",
+   "file": "eventstory_02_c.flm",
+   "bytes": 185564,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_03_a.swf": {
+   "source": "public/image/quest_story/eventstory_03_a_ch.swf",
+   "sha256": "4e08e7ddc3bf00822b4ad6b5ef565552a1a9e6769e761dd51c8834e448c61627",
+   "file": "eventstory_03_a.flm",
+   "bytes": 160495,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 6
+   }
+  },
+  "eventstory_03_b.swf": {
+   "source": "public/image/quest_story/eventstory_03_b_ch.swf",
+   "sha256": "2b1e4b00160bf7e6e1c4a30087691d7bf0491af6783a55388ad7044d57fec9b6",
+   "file": "eventstory_03_b.flm",
+   "bytes": 188617,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 6,
+    "webp": 3
+   }
+  },
+  "eventstory_03_c.swf": {
+   "source": "public/image/quest_story/eventstory_03_c_ch.swf",
+   "sha256": "7464dd9fc65aaeadc7e63d711babfd91a5f55a840a01cd3e53f57418a8ad3c79",
+   "file": "eventstory_03_c.flm",
+   "bytes": 197973,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_04_a.swf": {
+   "source": "public/image/quest_story/eventstory_04_a_ch.swf",
+   "sha256": "3d21f825fd845bd53ee7fca15727fa4fcbcbfe76e745f7cde4aa4f937f34eb87",
+   "file": "eventstory_04_a.flm",
+   "bytes": 175737,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_04_b.swf": {
+   "source": "public/image/quest_story/eventstory_04_b_ch.swf",
+   "sha256": "2f8655345f96792ea5e369a321d2e95baee3ce1a3e519aa5a21b84df906a4273",
+   "file": "eventstory_04_b.flm",
+   "bytes": 188540,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 6,
+    "webp": 3
+   }
+  },
+  "eventstory_04_c.swf": {
+   "source": "public/image/quest_story/eventstory_04_c_ch.swf",
+   "sha256": "c0d3ca32da5a4a359222542c230ae234eb09ecd6a655dd22dc18de389f30606c",
+   "file": "eventstory_04_c.flm",
+   "bytes": 178041,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_05_a.swf": {
+   "source": "public/image/quest_story/eventstory_05_a_ch.swf",
+   "sha256": "0ca3f6bd4ea3ec2c7b3969d227ff6a815f426da746d3a68b2e3cb1ca28ca0a20",
+   "file": "eventstory_05_a.flm",
+   "bytes": 169966,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_05_b.swf": {
+   "source": "public/image/quest_story/eventstory_05_b_ch.swf",
+   "sha256": "35f097d15d7566b9ca6f44227a4b5078b18416f8212675fd0c57a0c2fbc5fd7c",
+   "file": "eventstory_05_b.flm",
+   "bytes": 208695,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 8
+   }
+  },
+  "eventstory_06_a.swf": {
+   "source": "public/image/quest_story/eventstory_06_a_ch.swf",
+   "sha256": "83308acbb22d5a56bf7e69e816a87a9b28fc8db5f04e13955da54ca2683ecee8",
+   "file": "eventstory_06_a.flm",
+   "bytes": 172191,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "eventstory_06_b.swf": {
+   "source": "public/image/quest_story/eventstory_06_b_ch.swf",
+   "sha256": "cebb602f2dbebbd4c5092ac7798e87fd549b7422cc121733394017718e94990d",
+   "file": "eventstory_06_b.flm",
+   "bytes": 188625,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 6,
+    "webp": 3
+   }
+  },
+  "eventstory_06_c.swf": {
+   "source": "public/image/quest_story/eventstory_06_c_ch.swf",
+   "sha256": "942670ba8f29a5b52e5074da5ed423f585266ce22b3ea3242d78f373107e6cfd",
+   "file": "eventstory_06_c.flm",
+   "bytes": 177713,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 3,
+    "webp": 7
+   }
+  },
+  "op_hukidashi.swf": {
+   "source": "data/image/game/opening/op_hukidashi.swf",
+   "sha256": "c0b01b089a7063a6f16745856cfefff8cdb5db5ee884e73fa89753155f882dd8",
+   "file": "op_hukidashi.flm",
+   "bytes": 6555,
+   "bitmaps": {
+    "jpeg": 1,
+    "png": 0,
+    "webp": 0
+   }
+  },
+  "quest_story_a.swf": {
+   "source": "public/image/quest_story/quest_story_a_ch.swf",
+   "sha256": "1781bb0b87ef608cd9653a283fb135b82cda28528680c7f7a1e981ddbce80fad",
+   "file": "quest_story_a.flm",
+   "bytes": 310926,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 4,
+    "webp": 8
+   }
+  },
+  "quest_story_b.swf": {
+   "source": "public/image/quest_story/quest_story_b_ch.swf",
+   "sha256": "5d5eca6f05b6cd48fa5ff14339759747cfd77f62c64e333c5f901f93de03db8e",
+   "file": "quest_story_b.flm",
+   "bytes": 313689,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 4,
+    "webp": 4
+   }
+  },
+  "quest_story_c.swf": {
+   "source": "public/image/quest_story/quest_story_c_ch.swf",
+   "sha256": "7b39148d1b9689686db3cc453f54bb58bfd4da9efdcdd02172ea6364745d4d3b",
+   "file": "quest_story_c.flm",
+   "bytes": 405472,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 6,
+    "webp": 4
+   }
+  },
+  "quest_story_d.swf": {
+   "source": "public/image/quest_story/quest_story_d_ch.swf",
+   "sha256": "d98db96bdd0cac3bfade2dcde0d2235e97e228b99483c3fccb1f888624b19ec6",
+   "file": "quest_story_d.flm",
+   "bytes": 407132,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 6,
+    "webp": 4
+   }
+  },
+  "quest_story_e.swf": {
+   "source": "public/image/quest_story/quest_story_e_ch.swf",
+   "sha256": "06a223214ea3e83eca634e47f9ec1e162fba41986b866f2480797d6e2f43878a",
+   "file": "quest_story_e.flm",
+   "bytes": 388998,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 6,
+    "webp": 4
+   }
+  },
+  "quest_story_g.swf": {
+   "source": "public/image/quest_story/quest_story_g_ch.swf",
+   "sha256": "24ba7912fbc49913077bd1a2631c168ec7868fae72b3feca68640f76eef58458",
+   "file": "quest_story_g.flm",
+   "bytes": 294102,
+   "bitmaps": {
+    "jpeg": 2,
+    "png": 5,
+    "webp": 5
+   }
+  },
+  "quest_story_talk.swf": {
+   "source": "data/image/quest_story/quest_story_talk.swf",
+   "sha256": "2e0fb5cb8b64ee4c695ed37ba47e700e28ec14c9754a5e8d33ba42da94ea3007",
+   "file": "quest_story_talk.flm",
+   "bytes": 13838,
+   "bitmaps": {
+    "jpeg": 0,
+    "png": 1,
+    "webp": 1
+   }
+  }
+ }
+}

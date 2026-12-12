@@ -99,22 +99,30 @@ Logo 向量直接按原版舞台中的尺寸與位置光柵化。WebGL 在開啟
 
 ## SWF 轉檔
 
-客戶端執行期不再解析 SWF。`tools/legacy-web/bake_swf_art.mjs` 以固定版素材鏡像、用原本的參考播放器（`tools/legacy-web/swf-render/`，已與 FFDec 逐格比對）在 Chromium 以 1 舞台像素繪出每一格，再轉成網頁格式：
+客戶端執行期不再解析 SWF。`tools/legacy-web/bake_swf_art.mjs` 從固定版素材鏡像轉出網頁格式：
 
 | 原片 | 轉出 | 前端播放 |
 | --- | --- | --- |
-| 技能特寫 `cutin*.swf`（1,053 支） | `feat-movie/<名>.mp4` 與 `index.json`（格數、格率、在 760 × 680 舞台上的裁切框） | `stacked-video.js` |
-| 通關劇情字卡（26 部） | `story-movie/<名>-<段>.mp4`：每段播到一個 btn_next 停頓點；按鈕各狀態另存 PNG 與點擊範圍 | `quest-story.js` |
-| 劇情對話框 `quest_story_talk.swf`、開場對白 `op_hukidashi.swf` | 對話框各圖層 PNG；開場對白依顯示哪邊氣泡分三支 MP4 | `quest-story.js`、`opening-pop.js` |
+| 技能特寫 `cutin*.swf`（1,053 支） | `feat-anim/<名>.flm` 與 `index.json` | `flash-movie.js`（`quest-battle-feat.js`） |
+| 通關劇情字卡（26 部）、劇情對話框 `quest_story_talk.swf`、開場對白 `op_hukidashi.swf` | `story-anim/<名>.flm` 與 `index.json` | `flash-movie.js`（`quest-story.js`、`opening-pop.js`） |
 | 標題背景、Logo、蝴蝶、載入玫瑰 | `title-art/event_title.jpg`、`logo.json`、`ageha.json`、`loading.json`（每格一份 SVG） | `vector-art.js`、`stage.js` |
 
-有透明度的影片是 H.264 MP4，上半為預乘後的顏色、下半為透明度，`stacked-video.js` 以 WebGL 合成（無 WebGL 時退回 Canvas 2D）。選 H.264 是因所有主流瀏覽器（含 Safari）都能播；WebM/VP9 的透明通道 Safari 不支援。影片比原 SWF 略大（特寫共 111 MB、劇情 9.7 MB），但瀏覽器不必每格重算濾鏡，播放不再因模糊、光暈而掉格。特寫的播放速度仍跟隨戰鬥舞台時鐘（`stage-clock.js`），總長度與原本相同。
+`.flm` 是「動畫素材包」：原片的時間軸、向量圖形（邊與填色，含形狀補間）、按鈕與影格指令（stop、play、goto）存成 JSON（deflate 壓縮），原片的點陣圖另存成網頁圖檔附在後面：原本就是 JPEG 的保留原位元組，無損點陣圖轉 PNG（調色盤或 RGBA，像素相同），帶透明度的 JPEG 轉 WebP。格式見 `tools/legacy-web/swf-render/flm-export.mjs`。特寫共 69 MB、劇情 5.7 MB（原 SWF 共 72 MB）。主檔名仍是 master 資料裡的 SWF 名稱（`feats.effect_image` 等不改），前端只把 `.swf` 換成 `.flm` 去讀。
+
+播放時照 Flash 的時間軸執行（子影片在根停住時繼續播、影格指令、按鈕的 up/over/down/hit），每一格重新繪製：
+
+- 向量圖形用 Canvas 2D 路徑畫進紋理，依圖形、補間比例和四分之一八度的縮放級距快取，移動、旋轉、縮放時不必重畫；整片點陣圖填滿的矩形直接用原圖貼。
+- 其餘都在 GPU（`flash-gl.js`，WebGL 2）：色彩轉換、混色模式（一般、相加、相乘、濾色、變亮、變暗、差異、反相、覆蓋、強光）、遮罩，以及模糊、光暈、陰影與色彩矩陣濾鏡。模糊照 Flash 的盒狀濾波、每個品質等級跑一次；寬的模糊先對半縮小再做，每次最多讀 16 個像素，所以光暈再大也不會讓一格變慢。內容和位置沒變的濾鏡物件沿用上一格的結果。
+- 一份共用的 WebGL 畫布畫完再貼到呼叫端的 2D 畫布，所以同時播多支也只用一個 WebGL 環境。紋理上限 128 MB，4 秒沒用到就釋放，停播 5 秒後全部釋放。
+- 沒有 WebGL 2 的瀏覽器改用 `flash-canvas.js`（原 Canvas 2D 播放器的繪製部分，濾鏡在 CPU 上算）。
+
+特寫的播放速度仍跟隨戰鬥舞台時鐘（`stage-clock.js`），總長度與原本相同。
 
 ```bash
 python3 tools/legacy-web/package_source_story_and_feat_clips.py /path/to/Unlight-Images   # 更新來源清單
 node tools/legacy-web/bake_swf_art.mjs --assets /path/to/Unlight-Images [--only feats,stories,title] [--names a.swf]
-node tools/legacy-web/check_baked_swf_art.mjs --assets /path/to/Unlight-Images [--all]
+node tools/legacy-web/check_baked_swf_art.mjs --assets /path/to/Unlight-Images [--all | --every N] [--canvas]
 ```
 
-`check_baked_swf_art.mjs` 以前端的播放器逐格對照參考播放器（疊在戰鬥底色上，差 32 階以上的像素比例；4:2:0 色度取樣讓高彩度邊緣最多差約 2%），並核對格數、停頓點與標題向量。`--source-login-wasm` 仍是開啟 `/source-login/` 的閘道參數，但頁面已不再下載 WASM。
+`check_baked_swf_art.mjs` 以前端的播放器（預設 WebGL 2，加 `--canvas` 另驗 Canvas 2D 後備）逐格對照參考播放器，劇情在每個停頓點按下一頁繼續（疊在戰鬥底色上，差 32 階以上的像素比例，上限 3%：GPU 模糊的縮小與向量紋理的縮放級距會讓邊緣差一個像素），並核對格數、停頓點與標題向量。`--source-login-wasm` 仍是開啟 `/source-login/` 的閘道參數，但頁面已不再下載 WASM。
 

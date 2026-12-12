@@ -2,7 +2,7 @@
 """List the original story and cut-in movies the client shows, with their pinned sources.
 
 Writes source-login/story-and-feat-clip-sources.json, which bake_swf_art.mjs reads to bake the movies into
-source-login/feat-movie and source-login/story-movie. The SWFs themselves are not bundled: the client never reads them.
+source-login/feat-anim and source-login/story-anim. The SWFs themselves are not bundled: the client never reads them.
 """
 
 import argparse
