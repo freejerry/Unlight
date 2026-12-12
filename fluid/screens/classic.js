@@ -3,6 +3,11 @@
 // player back to the responsive Lobby when they return to the classic Lobby.
 import { h } from '../lib/dom.js';
 import { playScene } from '../lib/audio.js';
+import { layout, onLayout } from '../lib/layout.js';
+import { battleDock } from './classic-battle.js';
+
+// Classic screens that get responsive touch controls beside a cropped, enlarged view of their stage.
+const DOCKS = [battleDock];
 
 const STAGE_W = 780;
 const STAGE_H = 680;
@@ -44,7 +49,10 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
   const spinner = h('div.loading.classic-loading', { role: 'progressbar', 'aria-label': '載入中' }, h('i'));
   const backdrop = h('div.classic-backdrop', { 'aria-hidden': 'true' });
   const leave = h('button.btn.classic-leave', { type: 'button', hidden: true, on: { click: () => exit('button') } }, '返回大廳');
-  const root = h('section.screen.classic', { dataset: { state: 'loading' } }, backdrop, h('div.classic-stage', null, frame), leave, spinner);
+  const stageBox = h('div.classic-stage', null, frame);
+  const dockHost = h('aside.classic-dock', { hidden: true });
+  const root = h('section.screen.classic', { dataset: { state: 'loading' } }, backdrop,
+    h('div.classic-body', null, stageBox, dockHost), leave, spinner);
   host.append(root);
 
   let exited = false;
@@ -69,17 +77,53 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
     exit,
   };
 
+  // Docks: when a classic screen has responsive controls, the stage shows only the part they do not replace.
+  let dock = null;
+  let dockDef = null;
   const fit = () => {
     const width = innerWidth;
     const height = innerHeight;
-    // The art is 760 wide; the 20 px gutter at the stage's right may be cropped when width is tight.
-    const scale = Math.min(width / (STAGE_W - 20), height / STAGE_H);
+    const crop = dock?.crop() ?? null;
+    const view = crop ?? { x: 0, y: 0, w: STAGE_W - 20, h: STAGE_H };
+    let scale;
+    const mode = !dock ? 'none' : layout() === 'tall' ? 'below' : 'side';
+    if (mode === 'none') {
+      // The art is 760 wide; the 20 px gutter at the stage's right may be cropped when width is tight.
+      scale = Math.min(width / (STAGE_W - 20), height / STAGE_H);
+    } else if (mode === 'below') {
+      scale = Math.min(width / view.w, (height * (crop ? .42 : .5)) / view.h);
+    } else {
+      const side = layout() === 'short' ? Math.min(Math.max(width * .3, 220), 340) : Math.min(Math.max(width * .24, 300), 420);
+      scale = Math.min((width - side) / view.w, height / view.h);
+    }
+    root.dataset.dock = mode;
     root.style.setProperty('--classic-scale', String(scale));
+    root.style.setProperty('--view-w', `${view.w * scale}px`);
+    root.style.setProperty('--view-h', `${view.h * scale}px`);
+    root.style.setProperty('--view-x', `${-view.x * scale}px`);
+    root.style.setProperty('--view-y', `${-view.y * scale}px`);
   };
+  const watch = setInterval(() => {
+    let doc;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    if (!doc?.getElementById('stage')) return;
+    const next = DOCKS.find(entry => { try { return entry.match(doc); } catch { return false; } }) ?? null;
+    if (next !== dockDef) {
+      dock?.destroy();
+      dock = null;
+      dockDef = next;
+      dockHost.hidden = !next;
+      if (next) dock = next.mount(dockHost, doc, { onFullChange: () => fit() });
+      fit();
+    } else dock?.update();
+  }, 150);
+  onLayout(() => fit(), signal);
   fit();
   addEventListener('resize', fit);
   signal.addEventListener('abort', () => {
     removeEventListener('resize', fit);
+    clearInterval(watch);
+    dock?.destroy();
     frameScope.abort();
     if (globalThis.fluidClassicBridge?.target === target) delete globalThis.fluidClassicBridge;
     root.dataset.leaving = '';

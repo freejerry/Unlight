@@ -1,7 +1,81 @@
 .classic { display: grid; place-items: center; background: #000; overflow: hidden; }
 .classic-backdrop { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #15202c 0%, #000 70%); }
-.classic-stage { position: relative; width: calc(760px * var(--classic-scale)); height: calc(680px * var(--classic-scale)); overflow: hidden; }
+.classic-body { position: relative; display: contents; }
+.classic-stage { position: relative; flex: none; width: calc(760px * var(--classic-scale)); height: calc(680px * var(--classic-scale)); overflow: hidden; }
 .classic-frame { position: absolute; left: 0; top: 0; border: 0; width: 780px; height: 680px; background: #000;
   transform: scale(var(--classic-scale)); transform-origin: 0 0; opacity: 0; transition: opacity .4s; }
 .classic:not([data-state="loading"]) .classic-frame { opacity: 1; }
 .classic-leave { position: absolute; z-index: 3; top: calc(var(--safe-t) + 10px); right: calc(var(--safe-r) + 10px); }
+
+/* With a dock: the stage shows a view (a crop of the stage) and the dock fills the rest. */
+.classic:not([data-dock="none"]) { display: block; }
+.classic:not([data-dock="none"]) .classic-body { position: absolute; inset: 0; display: flex;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+.classic[data-dock="side"] .classic-body { flex-direction: row; align-items: center; }
+.classic[data-dock="below"] .classic-body { flex-direction: column; }
+.classic:not([data-dock="none"]) .classic-stage { width: var(--view-w); height: var(--view-h); }
+.classic:not([data-dock="none"]) .classic-frame { transform: translate(var(--view-x), var(--view-y)) scale(var(--classic-scale)); }
+.classic-dock { position: relative; flex: 1; min-width: 0; min-height: 0; align-self: stretch; }
+
+/* ---- Battle dock ---------------------------------------------------------------------------------------------- */
+.battle-dock { display: flex; flex-direction: column; gap: calc(var(--u) * 6); padding: calc(var(--u) * 6) calc(var(--u) * 8);
+  background: linear-gradient(180deg, var(--navy-2), var(--navy) 30%, var(--navy-3)); border-left: 1px solid #000;
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / .1); overflow: hidden; container-type: inline-size; }
+.classic[data-dock="below"] .battle-dock { border-left: 0; border-top: 1px solid #000; }
+.bd-head { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 8); min-height: calc(var(--u) * 32);
+  margin: calc(var(--u) * -6) calc(var(--u) * -8) 0; padding: 0 calc(var(--u) * 8);
+  background: #1b2430 var(--header-art) left bottom / auto 100% repeat-x; border-bottom: 1px solid #000; }
+.bd-head .spacer { flex: 1; }
+.bd-phase { font: 700 calc(var(--u) * 15) var(--text); color: #fff; text-shadow: 0 1px 2px #000; }
+.bd-turn { font-size: calc(var(--u) * 13); color: var(--ink-dim); }
+.bd-full { --h: calc(var(--u) * 26); font-size: calc(var(--u) * 12); padding: 0 .7em; }
+.bd-label { flex: none; writing-mode: vertical-rl; font: 700 calc(var(--u) * 11) var(--text); color: var(--ink-dim); letter-spacing: .2em; }
+.bd-table-wrap { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 6); min-height: calc(var(--u) * 52);
+  padding: calc(var(--u) * 3) calc(var(--u) * 6); background: rgb(0 0 0 / .3); border: 1px solid #000; border-radius: 3px; }
+.bd-table { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); }
+.bd-table .bd-card { width: calc(var(--u) * 30); }
+.bd-hand { flex: 1 1 auto; min-height: 0; display: grid; align-content: center; justify-content: center; gap: calc(var(--u) * 8);
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 64), calc(var(--u) * 92))); overflow-y: auto; }
+@container (max-width: 520px) { .bd-hand { grid-template-columns: repeat(3, minmax(0, calc(var(--u) * 112))); } }
+.bd-card { position: relative; display: grid; gap: calc(var(--u) * 4); justify-items: center; }
+.bd-card-face { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 2px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .6); transition: transform .12s var(--ease); }
+.bd-card-face canvas { display: block; width: 100%; height: auto; aspect-ratio: 56 / 86; image-rendering: pixelated; }
+.bd-card-face:active:not(:disabled) { transform: translateY(2px) scale(.97); }
+.bd-card[data-disabled="true"] .bd-card-face { filter: grayscale(.7) brightness(.55); cursor: default; }
+.bd-rotate { width: 100%; min-height: calc(var(--u) * 30); padding: 0; border: 1px solid #000; border-radius: 3px;
+  outline: 1px solid rgb(255 255 255 / .15); outline-offset: -2px;
+  background: linear-gradient(180deg, #34496b, #1f2d45); color: #fff; font-size: calc(var(--u) * 18); }
+.bd-actions { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.bd-moves { flex: 1; display: flex; gap: calc(var(--u) * 6); }
+.bd-moves:empty { display: none; }
+.bd-move { position: relative; flex: 1; height: calc(var(--u) * 54); padding: 0; border: 1px solid #000; border-radius: 3px;
+  background: #1a1424; outline: 1px solid rgb(255 255 255 / .15); outline-offset: -2px; overflow: hidden; }
+/* The classic art is 48 × 96 drawn 24 px above its 48 × 54 button: keep that window, scaled. */
+.bd-move img.frame { position: absolute; left: 50%; top: -44.44%; height: 177.78%; width: auto; translate: -50% 0; }
+.bd-move img.icon { position: absolute; left: 50%; top: 50%; height: 76%; width: auto; translate: -50% -50%; }
+.bd-move { background: #b04bd0; }
+.bd-move[aria-pressed="true"] { outline: 2px solid var(--teal); }
+.bd-move:disabled { opacity: .4; }
+.bd-ok { flex: 0 0 auto; --h: calc(var(--u) * 54); min-width: calc(var(--u) * 110); font: normal calc(var(--u) * 26) var(--display); }
+.bd-moves:empty + .bd-ok { flex: 1; }
+.bd-log-wrap { flex: none; position: relative; display: flex; gap: calc(var(--u) * 6); max-height: calc(var(--u) * 64);
+  padding: calc(var(--u) * 4) calc(var(--u) * 6); background: rgb(0 0 0 / .35); border: 1px solid #000; border-radius: 3px; }
+.battle-dock[data-log-open] .bd-log-wrap { max-height: 45%; }
+.bd-log-toggle { flex: none; align-self: start; padding: 2px 6px; border: 1px solid rgb(255 255 255 / .2); border-radius: 2px;
+  background: none; color: var(--ink-dim); font-size: calc(var(--u) * 11); }
+.bd-log { flex: 1; overflow-y: auto; font-size: calc(var(--u) * 12); line-height: 1.45; color: #dfe6ee; }
+.bd-log p { margin: 0; }
+
+/* Phone landscape: a narrow column; the move buttons stay on the enlarged field. */
+:root[data-layout="short"] .bd-moves { display: none; }
+:root[data-layout="short"] .bd-log-wrap { max-height: calc(var(--u) * 44); }
+:root[data-layout="short"] .bd-ok { flex: 1; --h: calc(var(--u) * 44); }
+:root[data-layout="short"] .bd-table-wrap { min-height: calc(var(--u) * 40); }
+:root[data-layout="short"] .bd-table .bd-card { width: calc(var(--u) * 22); }
+:root[data-layout="short"] .bd-hand { gap: calc(var(--u) * 6); align-content: stretch;
+  grid-template-columns: repeat(var(--cols, 3), auto); grid-auto-rows: minmax(0, 1fr); overflow: hidden; }
+:root[data-layout="short"] .bd-hand .bd-card, :root[data-layout="short"] .bd-hand .bd-card-face { display: block; height: 100%; min-height: 0; }
+:root[data-layout="short"] .bd-hand .bd-card-face canvas { height: 100%; width: auto; }
+:root[data-layout="short"] .bd-rotate { position: absolute; right: -4px; bottom: -4px; width: calc(var(--u) * 30); min-height: 0;
+  height: calc(var(--u) * 30); border-radius: 50%; font-size: calc(var(--u) * 15); }
