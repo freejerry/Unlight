@@ -236,10 +236,11 @@ function formatBytes(bytes) {
 }
 
 /**
- * The meter under "Now Loading...": a bar and "loaded / total · rate". `update()` reads `progress` again (call it per
- * frame; the text changes at most four times a second), `opacity` follows the rose's fade.
+ * The meter under "Now Loading...": a bar and "loaded / total · rate", a child of the rose's overlay (`parent`), or
+ * the next sibling of `after` when the rose is drawn on the stage canvas. `update()` reads `progress` again (call it
+ * per frame; the text changes at most four times a second), `opacity` follows the rose's fade.
  */
-export function mountLoadingMeter(parent, progress) {
+export function mountLoadingMeter(parent, progress, { after } = {}) {
   const meter = document.createElement('div');
   meter.className = 'stage-loading-meter';
   meter.setAttribute('aria-hidden', 'true');
@@ -251,7 +252,10 @@ export function mountLoadingMeter(parent, progress) {
   const text = document.createElement('div');
   text.className = 'stage-loading-meter-text';
   meter.append(bar, text);
-  parent.append(meter);
+  // Part of the rose: inside its overlay, or right after the canvas that paints it, so that whatever covers or
+  // replaces the rose covers or removes the meter with it.
+  if (after) after.after(meter);
+  else parent.append(meter);
   let written = 0;
   return {
     update(opacity = 1) {

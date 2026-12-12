@@ -958,6 +958,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   block-size: 680px;
   opacity: 0;
 }
+.stage-loading-rose > canvas { position: absolute; inset: 0; inline-size: 780px; block-size: 680px; }
 
 /* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
    centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */
@@ -965,7 +966,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   position: absolute;
   left: 228px;
   top: 404px;
-  z-index: 10001;
   inline-size: 300px;
   pointer-events: none;
   color: #a8a8a8;
