@@ -121,6 +121,10 @@ def main():
     quest_map = {path for path in recorded(capture, "screen:quest-pending", "click-land")
                  if not PER_DUEL.match(path) and not re.match(r"^/source-login/quest-art/map(0[2-9]|[1-9]\d)", path)}
     indexed_battle, raid = battle_files()
+    # Every Quest screen part (all maps, their landmarks, the land board's tiles and pawns, list and picker art) is
+    # common to that screen: hovering a land or switching the map must not fetch. Load them all on entering it.
+    quest_map |= {f"{PREFIX}quest-art/{image.name}" for image in (ROOT / "quest-art").iterdir()
+                  if IMAGE.search(image.name) and not image.name.startswith("quest-battle-")} - raid
     battle = indexed_battle | {path for path in recorded(capture, "click-land", None) if not PER_DUEL.match(path)}
     quest_map -= lobby
     battle -= lobby | quest_map | raid
