@@ -1128,6 +1128,8 @@ async function revealHandBatch(hands, step, signal, options) {
         node.dataset.faceType = String(face.type);
         node.dataset.faceValue = String(face.value);
       }
+      // ActionCardClip draws an event face (ac.image) with EventCardValue, whose own ribbon valueMarkKey picks.
+      if (definition.image) node.dataset.eventImage = definition.image;
       // ActionCardClip's help names an event card when the card has a caption or an event face.
       if (definition.caption || definition.upper?.type === 6) node.dataset.eventHelp = definition.caption ?? '';
       const canvas = document.createElement('canvas');
