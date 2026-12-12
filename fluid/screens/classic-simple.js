@@ -81,3 +81,30 @@ export const matchDock = simpleDock({
   ],
   groups: [['‹ 上一個牌組', '下一個牌組 ›'], ['紀錄', '好友', '道具']],
 });
+
+// Raid: the boss list and the world map stay on the enlarged stage; the rest becomes buttons.
+export const raidDock = simpleDock({
+  name: 'raid',
+  title: 'Raid',
+  root: '#lobby-raid',
+  exclude: ['#quest-map-battle'],
+  crop: { x: 0, y: 0, w: 760, h: 632 },
+  share: .45,
+  texts: [
+    { label: '牌組', selector: '#lobby-raid-active-deck-name' },
+    { label: '渦', selector: '#lobby-raid-count' },
+    { label: 'AP', selector: '#lobby-raid-energy' },
+  ],
+  buttons: [
+    { label: '‹ 大廳', selector: '#lobby-raid-back', back: true },
+    { label: '‹ 上一個牌組', selector: '#lobby-raid-deck-back' },
+    { label: '下一個牌組 ›', selector: '#lobby-raid-deck-next' },
+    { label: '剩餘時間', selector: '#lobby-raid-sort-time' },
+    { label: '發現者', selector: '#lobby-raid-sort-name' },
+    { label: '稀有度', selector: '#lobby-raid-sort-rare' },
+    { label: '輸入 Raid 代碼', selector: '#lobby-raid-code', primary: true },
+    { label: '聊天', selector: '#lobby-raid-chat-open' },
+    { label: '道具', selector: '#lobby-raid-item-open' },
+  ],
+  groups: [['輸入 Raid 代碼'], ['剩餘時間', '發現者', '稀有度'], ['‹ 上一個牌組', '下一個牌組 ›'], ['聊天', '道具']],
+});
