@@ -1165,6 +1165,7 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 - 對手名稱：Match 照 `ChatCtrl.foeName` 去掉第一個 `_rename`；Quest 的「Quest」放在 `match-battle-opponent` 層，結算前和 `BaseCardFrameScene` 一起淡出。
 - 點數緞帶：`ActionCardValue` 第 1 個子影片（`on_atk/on_bow/on_def/on_mov/on_str`）在 SC82 計入的場上卡持續閃爍，攻擊與防禦皆同。素材用 `extract_battle_card_art.py --action-marks` 重新匯出（`action-*-mark-{line,shine}.png`）。
 - 點數緞帶盤點（2026-12-13）：亮哪些卡全由 SC82 決定。自己這側每次 `point_check` 都會送（移動階段 `mp_calc` 也會標記有移動值的卡與焦點卡，技能用到的卡經 `feat_battle_table_on_list` 一起標記）；對手只在攻擊／防禦出牌階段開始與結束時送，所以對手的移動卡不亮、戰鬥卡在翻開後才亮。新版移動階段改讀自己的 SC82 清單。事件卡面（`ac.image`）沒有 `ActionCardValue`，改用 `EventCardValue` 的 `on_mov`（正向）或 `on_mov_u`（反向，只有部分事件影片有，沒有的反向不亮）：素材是 acmove 同一條線與光（`action-ev-mark-*.png`，兩者都 29 格循環），`eventValues[*].marks` 記錄各影片有哪幾個。閃爍速度：線 31 格、光 28 格（防禦 29/29），以戰鬥舞台 40.8 fps 播，一輪約 0.7–0.76 秒，與原版時間軸相同。
+- 點數緞帶修正（2026-12-13）：防禦卡的光（acdef #13）以前每隔一格是空的，閃起來像消失又出現。原因是 acdef 的外框 #14 只有兩格、靠腳本停在第 2 格，FFDec 不跑腳本，匯出時外框一直循環，光就隔格被拿掉。防禦卡的光和 acmove 的覆蓋範圍逐格相同，所以改用事件卡同一條 29 格的光（`share_def_shine`）。另外依使用者要求，彩帶刻意比原版慢一半（`VALUE_MARK_SLOWDOWN = 2`，每格停兩個舞台格）。
 - 舞台 `user-select: none`，輸入框、可編輯區與聊天紀錄除外。
 - 升級文字：原版 `LevelUpInfoLabel` 只是白色 mincho（cwming.ttf）14px、無描邊，放在最上層；新版改用 `Unlight Device`（cwming 子集）後字形與位置和 Flash 一致。重現：`match-3v3-fixture.rb` 讀 `SEED_EXP=8` 先把經驗值設到升級前。
 - 移動結算：照原版先移動立繪（SC70）再跑箭頭結算（SC48），使用者確認不改。

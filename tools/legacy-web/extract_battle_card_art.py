@@ -746,6 +746,15 @@ def event_value_mark(args, save):
     return action_value_mark(args, save, key, (name, line_count, shine_count))
 
 
+def share_def_shine(values, event_mark):
+    # acdef's holder #14 has two frames and stops on frame 2 by script, which FFDec does not run: its render loops
+    # the holder, dropping the shine every other frame. Its shine #13 is the same coverage as acmove's, which the
+    # event mark renders whole with the same 29-frame loop and box, so the defence ribbon uses that strip.
+    layers = values["3"]["mark"]["layers"]
+    shine = next(layer for layer in event_mark["layers"] if "shine" in layer["file"])
+    layers[[i for i, layer in enumerate(layers) if "shine" in layer["file"]][0]] = dict(shine)
+
+
 def card_controls(movie, save):
     root = {placement["name"]: placement for placement in movie.frame(movie.movie, 1)}
 
@@ -956,6 +965,7 @@ def generate(args):
     if args.action_marks:
         action_value_marks(args, save, index["actionValues"])
         index["eventValueMark"] = event_value_mark(args, save)
+        share_def_shine(index["actionValues"], index["eventValueMark"])
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -1095,6 +1105,7 @@ def generate(args):
                            "columns": columns, "frameCount": len(images)}
     action_value_marks(args, save, values)
     event_mark = event_value_mark(args, save)
+    share_def_shine(values, event_mark)
 
     events = event_values(EVENTS)
     controls = card_controls(open_movie(CONTROLS), save)

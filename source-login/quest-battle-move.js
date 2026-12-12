@@ -60,6 +60,8 @@ function bounds(hit, art) {
   return [x, y, width, height];
 }
 
+const VALUE_MARK_SLOWDOWN = 2;
+
 function mountValueMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   const mark = document.createElement('span');
   mark.dataset.activeValueMark = '';
@@ -68,7 +70,8 @@ function mountValueMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   parent.append(mark);
   const elapsed = stageMsBetween(bornAt, performance.now());
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const frameMs = 1000 / framesPerSecond;
+  // Deliberately slower than Flash (user request 2026-12-13): each ribbon frame holds two stage frames.
+  const frameMs = VALUE_MARK_SLOWDOWN * 1000 / framesPerSecond;
   for (const { file, x, y, width, height, columns, frameCount, blend, reducedFrame, delayFrames = 0 } of layers) {
     const strip = document.createElement('span');
     position(strip, x, y, width, height);
