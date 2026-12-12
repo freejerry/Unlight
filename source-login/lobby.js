@@ -366,7 +366,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     ['lobby-raid-open', 'Raid。可以多人一起挑戰強大的BOSS。', 0],
   ]) {
     attachFlexToolTip(view.querySelector(`#${id}`).parentElement, {
-      stage: view, text, place: (x, y) => [x - offsetX, y + 8], signal, holdKey: id,
+      stage: view, text, place: (x, y) => [x - offsetX, y + 8], signal,
     });
   }
   const waitingNotices = [];
