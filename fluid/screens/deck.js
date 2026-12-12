@@ -28,7 +28,18 @@ const SORTS = {
   character: [['id', 'ID'], ['level', '等級'], ['deckCost', 'COST'], ['hp', 'HP'], ['ap', '攻擊力'], ['dp', '防禦力'], ['rarity', '稀有度'], ['name', '名字']],
   slot: [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']],
 };
+let CASE_TABS = {};
 const COLOR_NAMES = ['無', '白', '黑', '紅', '綠', '藍', '黃', '紫'];
+
+function native(width, height, ...children) {
+  const inner = h('div.native-inner', null, ...children);
+  inner.style.width = `${width}px`;
+  inner.style.height = `${height}px`;
+  const outer = h('div.native', null, inner);
+  outer.style.setProperty('--w', String(width));
+  outer.style.setProperty('--h', String(height));
+  return { outer, inner };
+}
 
 const category = card => (MONSTER_KINDS.has(card?.kind) ? 'monster' : OTHER_KINDS.has(card?.kind) ? 'other' : 'character');
 
@@ -78,17 +89,13 @@ export function mountDeck(host, { signal, app }) {
   const deckName = h('input.deck-name-input', { type: 'text', maxlength: 23, spellcheck: false, autocomplete: 'off', 'aria-label': '牌組名稱' });
   const deckNumber = h('span.deck-number.display');
   const deckActive = h('span.deck-active', { hidden: true }, '使用中');
-  const deckCost = h('span.deck-cost');
-  const prevDeck = h('button.icon-btn', { type: 'button', 'aria-label': '上一個牌組', text: '‹', on: { click: () => switchDeck(-1) } });
-  const nextDeck = h('button.icon-btn', { type: 'button', 'aria-label': '下一個牌組', text: '›', on: { click: () => switchDeck(1) } });
+  const deckCost = h('span.deck-cost.display');
   const back = h('button.btn.ghost.deck-back', { type: 'button', on: { click: () => { sound('back'); app.go('lobby'); } } }, '‹ 大廳');
   const classic = h('button.btn.deck-classic', { type: 'button', title: '卡片成長、武器合成與複製卡片在原版畫面進行',
     on: { click: () => { sound('click'); app.go('classic', { target: 'deck', returnTo: 'deck' }); } } }, '成長・合成');
   const header = h('header.deck-head', null,
     back,
-    h('h1.deck-title.display', null, 'Deck Edit'),
-    h('div.deck-switch', null, prevDeck, deckNumber, deckName, deckActive, nextDeck),
-    h('span.chip.deck-total', null, h('b', null, 'Cost'), deckCost),
+    h('h1.deck-title.display', null, 'DeckEdit', h('small', null, '編輯牌組')),
     h('span.spacer'),
     classic);
   deckName.addEventListener('change', () => {
@@ -103,47 +110,74 @@ export function mountDeck(host, { signal, app }) {
     toast('牌組名稱已更新。');
   });
 
-  // ---- Party ------------------------------------------------------------------------------------------------
-  const partyRow = h('div.party-row');
+  // ---- Party: the original deck case (quest-deck-case.png) with the three cards at their authored places ----------
+  const ART = '/source-login/lobby-deck-art/';
+  const caseCards = h('div.case-cards');
+  const caseTabs = h('div.case-tabs');
+  const caseBox = native(329, 156, h('img.case-paper', { src: '/source-login/quest-art/quest-deck-case.png', alt: '', draggable: false }),
+    caseCards, caseTabs);
+  const partySlots = h('div.party-slots-row');
   const partyNote = h('p.party-note');
-  const party = h('section.deck-party.glass', { 'aria-label': '牌組' }, h('header', null, 'Deck', h('span.spacer'), partyNote), partyRow);
+  const arrow = (name, label, delta) => h('button.art-btn.deck-arrow', { type: 'button', 'aria-label': label, on: { click: () => switchDeck(delta) } },
+    h('img.up', { src: `${ART}${name}-up.png`, alt: '' }), h('img.over', { src: `${ART}${name}-over.png`, alt: '' }));
+  const party = h('section.deck-party', { 'aria-label': '牌組' },
+    h('div.party-head', null, arrow('previous', '上一個牌組', -1), deckNumber, deckName, deckActive, arrow('next', '下一個牌組', 1),
+      h('span.spacer'), h('span.deck-total', null, h('span.total-label', null, 'Total Cost'), deckCost)),
+    caseBox.outer, partySlots, partyNote);
 
-  // ---- Binder -----------------------------------------------------------------------------------------------
+  // ---- Binder: the original tab strip and slot cells ---------------------------------------------------------
   const tabs = h('div.binder-tabs', { role: 'tablist' });
   const sortSelect = h('select.binder-sort', { 'aria-label': '排序', on: { change: () => { state.sort = sortSelect.value; paintBinder(); } } });
   const search = h('input.binder-search', { type: 'search', placeholder: '搜尋名字', 'aria-label': '搜尋名字',
     on: { input: () => { state.query = search.value.trim(); paintBinder(); } } });
   const grid = h('div.binder-grid', { role: 'list' });
   const binderEmpty = h('p.binder-empty', { hidden: true });
-  const binder = h('section.deck-binder.glass', { 'aria-label': '卡冊' },
-    h('header', null, h('span.panel-title', null, 'Binder'), tabs, h('span.spacer'), search, sortSelect), grid, binderEmpty);
+  const binder = h('section.deck-binder', { 'aria-label': '卡冊' },
+    tabs, grid, binderEmpty, h('div.binder-foot', null, search, h('span.sort-label', null, '排列'), sortSelect));
 
-  // ---- Details ----------------------------------------------------------------------------------------------
+  // ---- Details: DataArea on the stone panel of edit_deck_base (EditCharaCardParam / slot parameters) -----------
   const detailCard = h('canvas.detail-card', { width: 168, height: 240 });
-  const detailFields = h('dl.detail-fields');
-  const detailCaption = h('p.detail-caption');
+  const plate = h('img.param-plate', { src: `${ART}character-parameters.png`, alt: '' });
+  const params = h('div.param-fields');
+  const stoneTop = native(192, 272, h('div.stone.stone-top'), detailCard);
+  const stoneBottom = native(192, 352, h('div.stone.stone-bottom'), plate, params);
   const detailActions = h('div.detail-actions');
-  const detailTitle = h('h2.detail-title');
-  const detail = h('section.deck-detail.glass', { 'aria-label': '卡片資料', 'aria-live': 'polite' },
-    h('header', null, 'Card'),
-    h('div.detail-body', null, detailCard, h('div.detail-text', null, detailTitle, detailFields, detailCaption)),
-    detailActions);
+  const detail = h('section.deck-detail', { 'aria-label': '卡片資料', 'aria-live': 'polite' },
+    h('div.stone-pair', null, stoneTop.outer, stoneBottom.outer), detailActions);
   const sheet = h('dialog.sheet.deck-sheet', { on: { click: event => { if (event.target === sheet) sheet.close(); }, close: () => dock() } },
     h('header', null, h('span', null, 'Card'), h('span.spacer'),
       h('button.icon-btn.small', { type: 'button', 'aria-label': '關閉', text: '×', on: { click: () => sheet.close() } })),
     h('div.sheet-body'));
-  const side = h('div.deck-side', null, party, detail);
-  function dock() { if (detail.parentNode !== side) side.append(detail); }
+  const main = h('div.deck-main', null, binder, party, detail);
+  function dock() { if (detail.parentNode !== main) main.append(detail); fitAll(); }
   function showDetail() {
     if (layout() === 'wide') { dock(); return; }
     sheet.querySelector('.sheet-body').append(detail);
     if (!sheet.open) sheet.showModal();
+    fitAll();
   }
 
   const loading = h('div.loading', null, h('i'));
   const root = h('section.screen.deck', { 'aria-label': '牌組編輯' },
-    h('div.deck-bg', { 'aria-hidden': 'true' }), header, h('div.deck-main', null, side, binder), sheet, loading);
+    h('div.deck-bg', { 'aria-hidden': 'true' }), header, main, sheet, loading);
   host.append(root);
+
+  // Native blocks keep the original pixel layout and scale uniformly (--k) to the space they get.
+  function fitAll() {
+    const wide = layout() === 'wide';
+    const caseK = Math.max(.4, Math.min((party.clientWidth - 20) / 329, (wide ? 1.7 : layout() === 'short' ? 1.5 : 1.25)) - .01);
+    caseBox.outer.style.setProperty('--k', String(caseK));
+    party.style.setProperty('--ck', String(caseK));
+    let k;
+    if (detail.parentNode === main) k = Math.max(.5, (detail.clientHeight - detailActions.offsetHeight - 4) / 624);
+    else if (layout() === 'short') k = Math.max(.5, Math.min((innerHeight - 130) / 352, (sheet.clientWidth - 24) / 384));
+    else k = Math.max(.5, Math.min((innerWidth - 28) / 384, 1.6));
+    detail.style.setProperty('--k', k.toFixed(4));
+  }
+  const resize = new ResizeObserver(() => fitAll());
+  resize.observe(party);
+  resize.observe(detail);
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 
   // ---- Rendering --------------------------------------------------------------------------------------------
   const drawn = new WeakMap();
@@ -180,8 +214,9 @@ export function mountDeck(host, { signal, app }) {
     deckActive.hidden = deck?.index !== session.initialData?.selectedDeck?.index;
     const cost = deck ? lobbyDeckDisplayedCost(deck, state.projection.slots, slotCatalog.get(0)) : null;
     deckCost.textContent = Number.isSafeInteger(cost) ? String(cost) : '-';
-    prevDeck.disabled = nextDeck.disabled = decks.length < 2;
+    for (const node of party.querySelectorAll('.deck-arrow')) node.disabled = decks.length < 2;
     partyNote.textContent = deck?.status === CDS_RAID ? '正在參與渦的戰鬥，無法變更' : '';
+    fitAll();
   }
 
   function equippedSlots(deck, position) {
@@ -192,19 +227,24 @@ export function mountDeck(host, { signal, app }) {
   function paintParty() {
     const deck = currentDeck();
     const slotTab = TABS.find(tab => tab.key === state.tab)?.slotKind;
-    const cells = [];
+    const cards = [];
+    const rows = [];
     for (let position = 0; position < 3; position += 1) {
       const row = deck?.cards.find(card => card.position === position);
       const definition = row ? catalog.get(row.cardId) : null;
-      const selected = state.selected?.where === 'party' && state.selected.inventoryId === row?.inventoryId;
+      if (row) {
+        const selected = state.selected?.where === 'party' && state.selected.inventoryId === row.inventoryId;
+        const button = h('button.case-card', { type: 'button', 'aria-pressed': String(selected), 'aria-label': definition?.name ?? '角色',
+          on: { click: () => select({ where: 'party', inventoryId: row.inventoryId, cardId: row.cardId, position }) } },
+        cardCanvas(definition, undefined, { eager: true }));
+        // BaseDeckClip: each member at (143 + 89 × position, 463) on a case drawn at (115, 443).
+        button.style.left = `${28 + 89 * position}px`;
+        cards.push(button);
+      }
       const slots = row ? equippedSlots(deck, position) : [];
       const target = row && slotTab !== undefined && state.selected?.where === 'binder' && state.selected.slotKind !== undefined;
-      cells.push(h('div.party-cell', { dataset: { position: String(position), filled: String(!!row) } },
-        h('button.party-card', {
-          type: 'button', 'aria-pressed': String(selected), 'aria-label': definition?.name ?? (row ? '角色' : `空位 ${position + 1}`),
-          disabled: !row, on: { click: () => select({ where: 'party', inventoryId: row.inventoryId, cardId: row.cardId, position }) },
-        }, row ? cardCanvas(definition, undefined, { eager: true }) : h('span.party-empty.display', null, String(position + 1))),
-        h('div.party-slots', null, slots.map(slot => {
+      rows.push(h('div.party-slots', { dataset: { position: String(position) } },
+        slots.map(slot => {
           const definitionOfSlot = slotCatalog.get(slot.kind)?.get(slot.cardId);
           const isSelected = state.selected?.where === 'slot' && state.selected.inventoryId === slot.inventoryId;
           return h('button.slot-chip', {
@@ -212,10 +252,22 @@ export function mountDeck(host, { signal, app }) {
             title: definitionOfSlot?.name ?? '', on: { click: () => select({ where: 'slot', inventoryId: slot.inventoryId, cardId: slot.cardId,
               slotKind: slot.kind, position, combined: slot.combined === true }) },
           }, h('span', null, slot.kind === 0 ? '武' : '事'), h('small', null, definitionOfSlot?.name ?? `#${slot.cardId}`));
-        })),
-        target ? h('button.btn.primary.equip-here', { type: 'button', on: { click: () => equip(position) } }, '裝備到這裡') : null));
+        }),
+        target ? h('button.btn.primary.equip-here', { type: 'button', on: { click: () => equip(position) } }, '裝備') : null));
     }
-    partyRow.replaceChildren(...cells);
+    caseCards.replaceChildren(...cards);
+    partySlots.replaceChildren(...rows);
+    // The case's own tabs (chara / equip / event) follow the binder category, as DeckArea's do.
+    const active = slotTab === 0 ? 'weapon' : slotTab === 2 ? 'event' : 'character';
+    caseTabs.replaceChildren(...['character', 'weapon', 'event'].filter(key => CASE_TABS[key]).map(key => {
+      const tab = CASE_TABS[key];
+      const node = h('button.case-tab', { type: 'button', 'aria-label': { character: '角色', weapon: '武器', event: '事件' }[key],
+        dataset: { active: String(key === active) },
+        on: { click: () => { state.tab = key; state.selected = null; paintTabs(); paintSort(); paintAll(); } } },
+      h('img', { src: `${ART}${key === active ? tab.file : tab.slot.up.file}`, alt: '' }));
+      Object.assign(node.style, { left: `${tab.x}px`, top: `${tab.y}px`, width: `${tab.width}px`, height: `${tab.height}px` });
+      return node;
+    }));
   }
 
   function binderRows() {
@@ -256,15 +308,33 @@ export function mountDeck(host, { signal, app }) {
         },
       }, cardCanvas(row.card, tab.slotKind), h('span.binder-count', null, `${free}/${row.total}`));
     }));
+    padBinder();
     binderEmpty.hidden = rows.length > 0;
     binderEmpty.textContent = state.query ? '沒有符合的卡片。' : '卡冊裡沒有這類卡片。';
   }
 
+  // Empty slot cells fill the visible page, as the original binder page always shows its cells.
+  function padBinder() {
+    for (const node of grid.querySelectorAll('.binder-slot')) node.remove();
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const first = grid.querySelector('.binder-card');
+    const count = grid.children.length;
+    const cell = first?.offsetHeight || (grid.clientWidth / columns) * 120 / 84;
+    const rows = Math.max(Math.ceil(count / columns), Math.floor(grid.clientHeight / Math.max(cell, 1)));
+    const pad = rows * columns - count;
+    for (let index = 0; index < pad; index += 1) grid.append(h('span.binder-slot', { 'aria-hidden': 'true' }));
+  }
+  const binderResize = new ResizeObserver(() => padBinder());
+  binderResize.observe(grid);
+  signal.addEventListener('abort', () => binderResize.disconnect(), { once: true });
+
   function paintTabs() {
-    tabs.replaceChildren(...TABS.map(tab => h('button.binder-tab', {
-      type: 'button', role: 'tab', 'aria-selected': String(tab.key === state.tab),
+    // DeckEditView's category buttons from edit_deck_base: the selected one shows its over state.
+    tabs.replaceChildren(...TABS.map((tab, index) => h('button.art-btn.binder-tab', {
+      type: 'button', role: 'tab', style: { '--tab': String(index) }, 'aria-selected': String(tab.key === state.tab), 'aria-label': tab.name,
       on: { click: () => { sound('choice'); state.tab = tab.key; state.selected = null; paintTabs(); paintSort(); paintAll(); } },
-    }, h('span.display', null, tab.label), h('small', null, tab.name))));
+    }, h('img.up', { src: `${ART}${tab.key}-up.png`, alt: '' }), h('img.over', { src: `${ART}${tab.key}-over.png`, alt: '' }))),
+    h('span.tab-fill'));
   }
   function paintSort() {
     const list = TABS.find(tab => tab.key === state.tab).slotKind === undefined ? SORTS.character : SORTS.slot;
@@ -272,35 +342,45 @@ export function mountDeck(host, { signal, app }) {
     sortSelect.replaceChildren(...list.map(([key, label]) => h('option', { value: key, selected: key === state.sort }, label)));
   }
 
-  function field(label, value) {
-    return value === undefined || value === null || value === '' ? [] : [h('dt', null, label), h('dd', null, String(value))];
+  // DataArea's fields on the parameter plate (EditCharaCardParam), in plate coordinates (origin 568, 304).
+  const CHARA_FIELDS = [
+    ['name', 54, 38, 125], ['nameEn', 54, 56, 125], ['abName', 54, 74, 125], ['voiceActor', 54, 92, 125],
+    ['level', 54, 114, 40], ['hp', 139, 114, 40], ['ap', 54, 132, 40], ['dp', 139, 132, 40],
+    ['rarity', 54, 150, 40], ['deckCost', 139, 150, 40], ['id', 62, 168, 112],
+  ];
+  const SLOT_FIELDS = [
+    ['name', 68, 38], ['color', 68, 56], ['cardCost', 68, 74], ['durability', 68, 92], ['restrictionLabel', 68, 110],
+    ['levelLimit', 68, 128],
+  ];
+  function paramField(text, x, y, width = 125, height = 16, className = 'param') {
+    const node = h(`span.${className}`, null, text === undefined || text === null ? '' : String(text));
+    Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+    return node;
   }
 
   function paintDetail() {
     const choice = state.selected;
     detailActions.replaceChildren();
+    const slot = choice?.slotKind !== undefined;
+    plate.src = `${ART}${slot ? 'slot' : 'character'}-parameters.png`;
     if (!choice) {
-      detailTitle.textContent = '';
-      detailFields.replaceChildren(h('dd.dim', null, '點選卡片查看資料。'));
-      detailCaption.textContent = '';
-      detailCard.hidden = true;
+      params.replaceChildren();
+      detailCard.getContext('2d').clearRect(0, 0, detailCard.width, detailCard.height);
+      detailActions.append(h('p.detail-hint', null, '點選卡片查看資料。'));
       return;
     }
-    const slot = choice.slotKind !== undefined;
     const card = slot ? slotCatalog.get(choice.slotKind)?.get(choice.cardId) : catalog.get(choice.cardId);
-    detailCard.hidden = false;
     if (card) void (slot ? renderDeckSlotCard(detailCard, card, { signal }) : renderCharacterCard(detailCard, card, { signal }));
-    detailTitle.replaceChildren(card?.name ?? `#${choice.cardId}`, card?.nameEn ? h('small', null, card.nameEn) : null);
-    detailFields.replaceChildren(...(slot ? [
-      ...field('COST', card?.cardCost),
-      ...field('顏色', choice.slotKind === 2 ? COLOR_NAMES[card?.color] : undefined),
-      ...field('限制', card?.restrictionLabel),
-      ...field('ID', choice.cardId),
-    ] : [
-      ...field('LEVEL', card?.level), ...field('HP', card?.hp), ...field('ATK', card?.ap), ...field('DEF', card?.dp),
-      ...field('RARITY', card?.rarity), ...field('COST', card?.deckCost), ...field('CV', card?.voiceActor), ...field('ID', choice.cardId),
-    ]));
-    detailCaption.textContent = (card?.caption ?? '').replace(/\|/g, '\n');
+    if (slot) {
+      const values = { name: card?.name, color: choice.slotKind === 2 ? COLOR_NAMES[card?.color] : '', cardCost: card?.cardCost,
+        durability: '', restrictionLabel: card?.restrictionLabel, levelLimit: '' };
+      params.replaceChildren(...SLOT_FIELDS.map(([key, x, y]) => paramField(values[key], x, y)),
+        paramField(card?.caption ?? '', 29, choice.slotKind === 2 ? 194 : 186, 136, 62, 'param.caption'));
+    } else {
+      const values = { ...card, id: choice.cardId, abName: card?.abName ?? '' };
+      params.replaceChildren(...CHARA_FIELDS.map(([key, x, y, width]) => paramField(values[key], x, y, width)),
+        paramField((card?.caption ?? '').replace(/\|/g, '\n'), 29, 204, 136, 62, 'param.caption'));
+    }
     const deck = currentDeck();
     const locked = deck?.status === CDS_RAID;
     const action = (label, run, primary = true) => h(`button.btn${primary ? '.primary' : ''}`, { type: 'button', disabled: state.busy || locked,
@@ -308,9 +388,8 @@ export function mountDeck(host, { signal, app }) {
     if (choice.where === 'binder' && !slot) {
       detailActions.append(action('放入牌組', append));
     } else if (choice.where === 'binder' && slot) {
-      const hint = h('p.dim.detail-hint', null, '選擇要裝備的角色：');
-      const buttons = (deck?.cards ?? []).map(row => action(`${row.position + 1}. ${catalog.get(row.cardId)?.name ?? ''}`, () => equip(row.position)));
-      detailActions.append(hint, ...buttons);
+      const buttons = (deck?.cards ?? []).map(row => action(`裝備到 ${row.position + 1}. ${catalog.get(row.cardId)?.name ?? ''}`, () => equip(row.position)));
+      detailActions.append(...(buttons.length ? buttons : [h('p.detail-hint', null, '牌組裡沒有角色可以裝備。')]));
     } else if (choice.where === 'party') {
       const row = deck?.cards.find(card => card.inventoryId === choice.inventoryId);
       detailActions.append(action('移回卡冊', remove));
@@ -321,6 +400,7 @@ export function mountDeck(host, { signal, app }) {
     } else if (choice.where === 'slot') {
       detailActions.append(action('卸下', unequip));
     }
+    if (locked) detailActions.append(h('p.detail-hint', null, '正在參與渦的戰鬥，無法變更。'));
   }
 
   function paintAll() {
@@ -451,6 +531,11 @@ export function mountDeck(host, { signal, app }) {
   }
   const equip = position => slotWrite(state.selected, position, 'equip');
   const unequip = () => slotWrite(state.selected, state.selected?.position, 'unequip');
+
+  void fetch('/source-login/lobby-deck-art/index.json').then(r => r.json()).then(index => {
+    CASE_TABS = index.caseTabs ?? {};
+    if (!signal.aborted) paintParty();
+  }).catch(() => {});
 
   // ---- Load -------------------------------------------------------------------------------------------------
   paintTabs();
