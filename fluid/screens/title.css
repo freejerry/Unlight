@@ -1,0 +1,65 @@
+.title { display: grid; }
+.title-art, .title-art > div { position: absolute; inset: 0; }
+.title-art { background: #000; }
+.title-art > div { background-repeat: no-repeat; opacity: 0; transition: opacity 1.2s var(--ease); }
+.title[data-art="ready"] .title-art > div { opacity: 1; }
+/* The blurred copy covers any window shape; the sharp copy keeps the whole 760x680 painting. */
+.title-art-fill { background-size: cover; background-position: center; filter: blur(calc(var(--u) * 28)) brightness(.5) saturate(.9); scale: 1.12; }
+.title-art-main { background-size: auto 125%; background-position: center 52%;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+          mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.title-art::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 60%, transparent 45%, rgb(0 0 0 / .65)); pointer-events: none; }
+
+.title-logo-wrap { position: absolute; left: 50%; top: 56%; width: min(78vw, calc(var(--u) * 760)); translate: -50% -50%;
+  pointer-events: none; }
+/* TitleView's glow: a pale band behind the logo, blurred vertically, that lets the dark lettering read. */
+.title-logo-wrap::before { content: ""; position: absolute; left: -60vw; right: -60vw; top: 30%; bottom: 22%;
+  background: rgb(255 255 255 / .62); filter: blur(calc(var(--u) * 34)); opacity: 0; transition: opacity 1.6s var(--ease); }
+.title[data-logo="ready"] .title-logo-wrap::before { opacity: 1; }
+.title-logo { position: relative; }
+.title-logo { display: block; width: 100%; height: auto; opacity: 0; transition: opacity 1.4s var(--ease) .2s, translate 1.4s var(--ease) .2s; translate: 0 calc(var(--u) * 12); }
+.title[data-logo="ready"] .title-logo { opacity: 1; translate: 0 0; }
+
+.title-login { position: absolute; z-index: 2; width: calc(var(--u) * 380);
+  right: calc(var(--safe-r) + var(--u) * 48); top: calc(var(--safe-t) + var(--u) * 48);
+  --s: var(--u); animation: panel-in .7s var(--ease) .3s backwards; }
+@keyframes panel-in { from { opacity: 0; translate: 0 calc(var(--u) * -14); } }
+.title-login .flex-panel-title { top: calc(var(--u) * -48); left: calc(var(--u) * -28); font-size: calc(var(--u) * 14); }
+.title-login .flex-panel-body { display: grid; gap: calc(var(--u) * 12); padding: calc(var(--u) * 4) 0 calc(var(--u) * 10); }
+.title-field { grid-template-columns: calc(var(--u) * 84) 1fr; align-items: center; }
+.title-field > span { color: #fff; font-size: calc(var(--u) * 20); }
+.title-actions { display: grid; justify-items: center; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 4); }
+.title-submit { min-width: calc(var(--u) * 150); }
+.title-toggle { border: 0; background: none; color: #e6e8ee; font-size: calc(var(--u) * 17); letter-spacing: .12em; padding: .3em .6em; }
+.title-toggle:hover { color: var(--gold-hi); }
+.title-status { margin: 0; min-height: 1.4em; text-align: center; color: #cfd6e6; font-size: .9em; }
+
+.title-news { position: absolute; z-index: 1; left: calc(var(--safe-l) + var(--u) * 40); bottom: calc(var(--safe-b) + var(--u) * 52);
+  width: calc(var(--u) * 340); max-height: calc(var(--u) * 300); display: flex; flex-direction: column; }
+.title-news-body { overflow: auto; padding: .6em 1em .9em; font-size: .92em; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+.title-news-body p { margin: 0 0 .4em; }
+.title-news[data-collapsed] .title-news-body { display: none; }
+.title-news-toggle { width: calc(var(--u) * 28); height: calc(var(--u) * 28); }
+.dim { color: var(--ink-dim); }
+
+.title-copyright { position: absolute; right: calc(var(--safe-r) + var(--u) * 20); bottom: calc(var(--safe-b) + var(--u) * 12); margin: 0;
+  font-family: var(--display); font-size: calc(var(--u) * 13); color: rgb(255 255 255 / .7); letter-spacing: .04em; }
+.title-copyright a { color: inherit; }
+
+/* Portrait: painting fills the screen, logo high, the form as a bottom sheet in thumb reach. */
+:root[data-layout="tall"] .title-art-main { background-size: cover; background-position: 38% center; -webkit-mask: none; mask: none; }
+:root[data-layout="tall"] .title-logo-wrap { top: calc(var(--safe-t) + var(--u) * 170); width: 92vw; }
+:root[data-layout="tall"] .title-login { left: 50%; right: auto; translate: -50% 0; top: auto; width: min(94vw, calc(var(--u) * 400));
+  bottom: calc(var(--safe-b) + var(--u) * 54); }
+:root[data-layout="tall"] .title-news { left: calc(var(--u) * 10); right: calc(var(--u) * 10); width: auto; top: calc(var(--safe-t) + var(--u) * 10); bottom: auto; max-height: 60vh; z-index: 3; }
+.title-news[data-collapsed] { width: auto !important; right: auto !important; }
+.title-news[data-collapsed] > header { border-bottom: 0; padding-block: calc(var(--u) * 4); }
+:root[data-layout="tall"] .title-copyright { left: 0; right: 0; text-align: center; font-size: calc(var(--u) * 11); }
+
+/* Phone landscape: painting left, form right, news folded. */
+:root[data-layout="short"] .title-art-main { background-position: 20% bottom; background-size: auto 112%; }
+:root[data-layout="short"] .title-logo-wrap { left: 29%; top: 60%; width: 50vw; }
+:root[data-layout="short"] .title-login { top: 50%; translate: 0 -50%; right: calc(var(--safe-r) + var(--u) * 24); width: calc(var(--u) * 360); }
+:root[data-layout="short"] .title-news { top: calc(var(--safe-t) + var(--u) * 12); bottom: auto; left: calc(var(--safe-l) + var(--u) * 12); width: calc(var(--u) * 380); max-height: 80vh; z-index: 3; }
+:root[data-layout="short"] .title-copyright { font-size: calc(var(--u) * 11); }

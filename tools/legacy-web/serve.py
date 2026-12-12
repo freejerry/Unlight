@@ -1,6 +1,7 @@
 """Serve the original Unlight client or native diagnostics with a loopback relay."""
 
 import argparse
+import base64
 import asyncio
 from contextlib import suppress
 from csv import DictReader
@@ -38,6 +39,10 @@ ROOT = Path(__file__).resolve().parent
 PUBLIC_CONFIG = ROOT.parents[1] / "app/client/public"
 NATIVE_ROOT = ROOT.parents[1] / "web-client"
 SOURCE_LOGIN_ROOT = ROOT.parents[1] / "source-login"
+FLUID_ROOT = ROOT.parents[1] / "fluid"  # The full-screen responsive client; it reuses the source-login routes.
+FLUID_TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
+               ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff": "font/woff",
+               ".woff2": "font/woff2", ".webp": "image/webp"}
 REPLAY_BASELINE = ROOT.parent / "legacy-server/fixtures/trace-2026.json"
 SERVER_CSV = ROOT.parents[1] / "app/server/data/csv"
 FLASH_CONSTANTS = ROOT.parents[1] / "app/client/lib/Const.as"
@@ -1123,10 +1128,18 @@ def create_app(
         "frame-ancestors 'none'",
     ))
 
+    fluid_classic_hashes = []
+
     async def add_headers(request, response):
         policy = csp
         if source_login_wasm is not None and request.path == "/source-login/":
             policy = csp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
+        elif source_login_wasm is not None and request.path.startswith("/fluid/"):
+            # The responsive client frames its own classic screens (same origin) and decodes SWF art too. The classic
+            # page's one inline script is the import map that hands it the shared session (fluid_classic_assets).
+            hashes = "".join(f" 'sha256-{digest}'" for digest in fluid_classic_hashes)
+            policy = csp.replace("script-src 'self'", f"script-src 'self' 'wasm-unsafe-eval'{hashes}").replace(
+                "frame-ancestors 'none'", "frame-ancestors 'self'")
         response.headers["Content-Security-Policy"] = policy
         response.headers["X-Content-Type-Options"] = "nosniff"
 
@@ -1466,6 +1479,24 @@ def create_app(
             app.router.add_get("/source-login/asset-decoder.wasm", serve_file(
                 source_login_wasm, {"Content-Type": "application/wasm"},
             ))
+            if FLUID_ROOT.is_dir():
+                fluid_root = FLUID_ROOT.resolve()
+
+                async def fluid_file(request):
+                    # Looked up per request, so files added while the gateway runs are served too.
+                    relative = request.match_info["path"] or "index.html"
+                    path = (fluid_root / relative).resolve()
+                    if (not path.is_relative_to(fluid_root) or path.suffix not in FLUID_TYPES
+                            or not path.is_file()):
+                        raise web.HTTPNotFound()
+                    return web.FileResponse(path, headers={"Content-Type": FLUID_TYPES[path.suffix],
+                                                           "Cache-Control": "no-cache"})
+
+                classic_page, classic_hash, classic_shim = fluid_classic_assets()
+                fluid_classic_hashes.append(classic_hash)
+                app.router.add_get("/fluid/classic.html", serve_bytes(classic_page, "text/html"))
+                app.router.add_get("/fluid/classic/session-shim.js", serve_bytes(classic_shim, "text/javascript"))
+                app.router.add_get("/fluid/{path:.*}", fluid_file)
 
         async def services(_request):
             return web.json_response({"services": [
@@ -1732,6 +1763,41 @@ def create_app(
     app.router.add_get("/public/{filename:.*}", static_asset)
     app.router.add_static("/ruffle/", ruffle)
     return app
+
+
+FLUID_CLASSIC_IMPORT_MAP = '{"imports":{"/session.js":"/fluid/classic/session-shim.js"}}'
+SESSION_EXPORT = re.compile(r"^export (?:async )?(?:function\*?|const|let|class) ([A-Za-z0-9_$]+)", re.M)
+
+
+def fluid_classic_assets():
+    """The classic (fixed-stage) client as the responsive client frames it for screens it has not redrawn yet.
+
+    The page is source-login/index.html with an import map in front of its modules, so every `/session.js` import
+    resolves to a shim that re-exports the framing page's own session module (one session, one SessionError class)
+    and a boot module that signs the classic client in with the session the framing page already holds.
+    """
+    page = (SOURCE_LOGIN_ROOT / "index.html").read_text(encoding="utf-8")
+    head = ('<script type="importmap">' + FLUID_CLASSIC_IMPORT_MAP + '</script>\n'
+            '    <link rel="stylesheet" href="/fluid/classic/classic-frame.css" />\n'
+            '    <script type="module" src="/fluid/classic/classic-boot.js"></script>\n    ')
+    marker = '<link rel="stylesheet" href="/source-login/style.css" />'
+    if marker not in page:
+        raise ValueError("source-login/index.html changed: cannot frame the classic client")
+    page = page.replace(marker, head + marker, 1)
+    digest = base64.b64encode(sha256(FLUID_CLASSIC_IMPORT_MAP.encode()).digest()).decode()
+    names = SESSION_EXPORT.findall((NATIVE_ROOT / "session.js").read_text(encoding="utf-8"))
+    own = {"startSession", "registerAccount"}
+    shared = [name for name in names if name not in own]
+    shim = (
+        "// Generated by serve.py: the framing page's session module, re-exported for the classic client.\n"
+        "import { classicStartSession, classicRegisterAccount } from '/fluid/classic/classic-session.js';\n"
+        "const shared = window.parent.fluidSessionModule;\n"
+        "if (!shared) throw new Error('The classic client must be framed by /fluid/.');\n"
+        f"export const {{ {', '.join(shared)} }} = shared;\n"
+        "export const startSession = classicStartSession;\n"
+        "export const registerAccount = classicRegisterAccount;\n"
+    )
+    return page.encode(), digest, shim.encode()
 
 
 def main():

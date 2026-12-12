@@ -1,0 +1,7 @@
+.classic { display: grid; place-items: center; background: #000; overflow: hidden; }
+.classic-backdrop { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #15202c 0%, #000 70%); }
+.classic-stage { position: relative; width: calc(760px * var(--classic-scale)); height: calc(680px * var(--classic-scale)); overflow: hidden; }
+.classic-frame { position: absolute; left: 0; top: 0; border: 0; width: 780px; height: 680px; background: #000;
+  transform: scale(var(--classic-scale)); transform-origin: 0 0; opacity: 0; transition: opacity .4s; }
+.classic:not([data-state="loading"]) .classic-frame { opacity: 1; }
+.classic-leave { position: absolute; z-index: 3; top: calc(var(--safe-t) + 10px); right: calc(var(--safe-r) + 10px); }
