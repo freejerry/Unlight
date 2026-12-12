@@ -33,7 +33,7 @@ IMAGE = re.compile(r"\.(png|jpg)$")
 # Duel art that depends on the characters, the stage or the boss: asset-preload.js picks it per duel.
 PER_DUEL = re.compile(
     r"^/source-login/(battle-card-art/stand-|quest-art/quest-battle-move-face-|quest-art/quest-battle-stage|"
-    r"card-art/|card-illustration/|quest-feat-art/|feat-clip/|avatar-wardrobe/|lobby-art/favorite-stands/)"
+    r"card-art/|card-illustration/|quest-feat-art/|feat-movie/|avatar-wardrobe/|lobby-art/favorite-stands/)"
 )
 # BGM.as/SE.as effects of a duel (source-login/bgm.js questCueFiles) and the result jingles.
 BATTLE_SOUNDS = [

@@ -1,7 +1,7 @@
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, SPEED } from './dialogue-text.js';
-import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { createStackedVideo, loadStackedVideo } from './stacked-video.js';
 
-const clip = new URL('./story-clip/op_hukidashi.swf', import.meta.url);
+const movies = new URL('./story-movie/', import.meta.url);
 // OpeningPop._DIALOGUE_WAIT and _DIALOGUE_DELAY, both slept through SleepThread.
 const DIALOGUE_WAIT = 300 / SPEED;
 const DIALOGUE_DELAY = 500 / SPEED;
@@ -25,45 +25,31 @@ export function createOpeningPop(parent, { player = '', foe = '', onPlayerLine, 
   pop.className = 'opening-pop';
   pop.hidden = true;
   parent.append(pop);
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(2, Math.max(1, document.defaultView.devicePixelRatio || 1));
-  canvas.width = 760 * scale;
-  canvas.height = 680 * scale;
-  pop.append(canvas);
   const texts = {
     player: player.length ? createDialogueText(pop, 'opening-pop-player') : null,
     foe: foe.length ? createDialogueText(pop, 'opening-pop-foe') : null,
   };
-  const loading = loadSwfClip(clip, { signal }).then(loaded => {
-    const instance = createSwfClipInstance(loaded);
-    // swfinit stops the root at its start and hides both balloons; getAnimeThread shows the ones with a line.
-    instance.child('hukidasi_p').visible = Boolean(texts.player);
-    instance.child('hukidasi_e').visible = Boolean(texts.foe);
-    return instance;
-  }, () => null);
+  // swfinit stops the root at its start and hides both balloons; getAnimeThread shows the ones with a line. The
+  // baked movie has one picture per pair of shown balloons (bake_swf_art.mjs).
+  const loading = fetch(new URL('index.json', movies), { redirect: 'error', signal }).then(async response => {
+    if (!response.ok) throw new Error('Story movies unavailable.');
+    const { openingPop } = await response.json();
+    const movie = openingPop.variants[`${texts.player ? 'p' : ''}${texts.foe ? 'e' : ''}`];
+    const player = createStackedVideo(await loadStackedVideo(new URL(movie.file, movies), { signal }),
+      { width: movie.width, height: movie.height, frameRate: openingPop.frameRate });
+    Object.assign(player.canvas.style, { left: `${movie.x}px`, top: `${movie.y}px`, width: `${movie.width}px`,
+      height: `${movie.height}px` });
+    pop.prepend(player.canvas);
+    signal.addEventListener('abort', () => player.dispose(), { once: true });
+    await player.ready;
+    return { player, rate: 1000 / openingPop.frameRate / DIALOGUE_FRAME_MS };
+  }).catch(() => null);
 
   async function play() {
-    const instance = await loading;
+    const movie = await loading;
     if (signal.aborted) return;
-    const context = canvas.getContext('2d');
     // GoToPlayThread: the root plays from frame 1 and stops one frame before its last, without being waited for.
-    let frame;
-    let last = performance.now();
-    const view = document.defaultView;
-    const tick = now => {
-      if (signal.aborted || !instance) return;
-      while (now - last >= DIALOGUE_FRAME_MS && instance.frame < instance.frameCount - 1) {
-        last += DIALOGUE_FRAME_MS;
-        instance.step();
-      }
-      instance.draw(context, scale);
-      if (instance.frame < instance.frameCount - 1) frame = view.requestAnimationFrame(tick);
-    };
-    if (instance) {
-      instance.draw(context, scale);
-      frame = view.requestAnimationFrame(tick);
-      signal.addEventListener('abort', () => view.cancelAnimationFrame(frame), { once: true });
-    }
+    void movie?.player.play(movie.rate);
     pop.hidden = false;
     const lines = [];
     if (texts.player) {

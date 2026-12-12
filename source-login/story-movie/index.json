@@ -1,0 +1,3219 @@
+{
+ "assetRepository": "https://github.com/ni-light/Unlight-Images",
+ "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+ "assetLicense": "CC-BY-ND-4.0",
+ "format": "H.264 MP4, premultiplied colour over alpha (stacked), cropped to x/y/width/height of the 760 × 680 stage; PNG stills",
+ "missing": {
+  "eventstory_01_a.swf": "public/image/quest_story/eventstory_01_a_ch.swf",
+  "quest_story_f.swf": "public/image/quest_story/quest_story_f_ch.swf"
+ },
+ "captions": {
+  "eventstory_00_a": {
+   "source": "public/image/quest_story/eventstory_00_a_ch.swf",
+   "frameCount": 121,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_00_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_00_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_00_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_00_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_00_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 120,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_00_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_a-3.mp4",
+     "first": 121,
+     "last": 121
+    }
+   ]
+  },
+  "eventstory_00_b": {
+   "source": "public/image/quest_story/eventstory_00_b_ch.swf",
+   "frameCount": 121,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_00_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_00_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_00_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_00_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_00_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 121,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_00_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_b-3.mp4",
+     "first": 121,
+     "last": 121
+    }
+   ]
+  },
+  "eventstory_00_c": {
+   "source": "public/image/quest_story/eventstory_00_c_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_00_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_00_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_00_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_00_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_00_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 181,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_00_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_c-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_00_c-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "eventstory_01_b": {
+   "source": "public/image/quest_story/eventstory_01_b_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_01_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_01_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_01_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_01_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_01_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 181,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_01_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_b-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_b-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "eventstory_01_c": {
+   "source": "public/image/quest_story/eventstory_01_c_ch.swf",
+   "frameCount": 301,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_01_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_01_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_01_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_01_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_01_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 301,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_01_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_c-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_c-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_c-5.mp4",
+     "first": 241,
+     "last": 300,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_c-6.mp4",
+     "first": 301,
+     "last": 301
+    }
+   ]
+  },
+  "eventstory_01_d": {
+   "source": "public/image/quest_story/eventstory_01_d_ch.swf",
+   "frameCount": 241,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_01_d-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_01_d-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_01_d-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_01_d-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_01_d-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 241,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_01_d-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_d-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_d-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_d-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_01_d-5.mp4",
+     "first": 241,
+     "last": 241
+    }
+   ]
+  },
+  "eventstory_02_a": {
+   "source": "public/image/quest_story/eventstory_02_a_ch.swf",
+   "frameCount": 121,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_02_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_02_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_02_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_02_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_02_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 120,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_02_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_a-3.mp4",
+     "first": 121,
+     "last": 121
+    }
+   ]
+  },
+  "eventstory_02_b": {
+   "source": "public/image/quest_story/eventstory_02_b_ch.swf",
+   "frameCount": 180,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_02_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_02_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_02_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_02_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_02_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 180,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_02_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_b-3.mp4",
+     "first": 121,
+     "last": 179,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_b-4.mp4",
+     "first": 180,
+     "last": 180
+    }
+   ]
+  },
+  "eventstory_02_c": {
+   "source": "public/image/quest_story/eventstory_02_c_ch.swf",
+   "frameCount": 240,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_02_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_02_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_02_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_02_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_02_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 240,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_02_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_c-3.mp4",
+     "first": 121,
+     "last": 181,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_c-4.mp4",
+     "first": 182,
+     "last": 239,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_02_c-5.mp4",
+     "first": 240,
+     "last": 240
+    }
+   ]
+  },
+  "eventstory_03_a": {
+   "source": "public/image/quest_story/eventstory_03_a_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_03_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_03_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_03_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_03_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_03_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 180,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_03_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_a-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_a-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "eventstory_03_b": {
+   "source": "public/image/quest_story/eventstory_03_b_ch.swf",
+   "frameCount": 180,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_03_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_03_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_03_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_03_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_03_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 180,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_03_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_b-3.mp4",
+     "first": 121,
+     "last": 179,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_b-4.mp4",
+     "first": 180,
+     "last": 180
+    }
+   ]
+  },
+  "eventstory_03_c": {
+   "source": "public/image/quest_story/eventstory_03_c_ch.swf",
+   "frameCount": 240,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_03_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_03_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_03_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_03_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_03_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 240,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_03_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_c-3.mp4",
+     "first": 121,
+     "last": 181,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_c-4.mp4",
+     "first": 182,
+     "last": 239,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_03_c-5.mp4",
+     "first": 240,
+     "last": 240
+    }
+   ]
+  },
+  "eventstory_04_a": {
+   "source": "public/image/quest_story/eventstory_04_a_ch.swf",
+   "frameCount": 241,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_04_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_04_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_04_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_04_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_04_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 241,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_04_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_a-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_a-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_a-5.mp4",
+     "first": 241,
+     "last": 241
+    }
+   ]
+  },
+  "eventstory_04_b": {
+   "source": "public/image/quest_story/eventstory_04_b_ch.swf",
+   "frameCount": 180,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_04_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_04_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_04_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_04_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_04_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 180,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_04_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_b-3.mp4",
+     "first": 121,
+     "last": 179,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_b-4.mp4",
+     "first": 180,
+     "last": 180
+    }
+   ]
+  },
+  "eventstory_04_c": {
+   "source": "public/image/quest_story/eventstory_04_c_ch.swf",
+   "frameCount": 240,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_04_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_04_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_04_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_04_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_04_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 240,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_04_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_c-3.mp4",
+     "first": 121,
+     "last": 181,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_c-4.mp4",
+     "first": 182,
+     "last": 239,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_04_c-5.mp4",
+     "first": 240,
+     "last": 240
+    }
+   ]
+  },
+  "eventstory_05_a": {
+   "source": "public/image/quest_story/eventstory_05_a_ch.swf",
+   "frameCount": 241,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_05_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_05_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_05_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_05_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_05_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 241,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_05_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_a-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_a-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_a-5.mp4",
+     "first": 241,
+     "last": 241
+    }
+   ]
+  },
+  "eventstory_05_b": {
+   "source": "public/image/quest_story/eventstory_05_b_ch.swf",
+   "frameCount": 301,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_05_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_05_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_05_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_05_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_05_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 301,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_05_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_b-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_b-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_b-5.mp4",
+     "first": 241,
+     "last": 300,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_05_b-6.mp4",
+     "first": 301,
+     "last": 301
+    }
+   ]
+  },
+  "eventstory_06_a": {
+   "source": "public/image/quest_story/eventstory_06_a_ch.swf",
+   "frameCount": 241,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_06_a-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_06_a-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_06_a-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_06_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_06_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 241,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_06_a-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_a-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_a-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_a-4.mp4",
+     "first": 181,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_a-5.mp4",
+     "first": 241,
+     "last": 241
+    }
+   ]
+  },
+  "eventstory_06_b": {
+   "source": "public/image/quest_story/eventstory_06_b_ch.swf",
+   "frameCount": 180,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_06_b-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_06_b-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_06_b-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_06_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_06_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 180,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_06_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_b-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_b-3.mp4",
+     "first": 121,
+     "last": 179,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_b-4.mp4",
+     "first": 180,
+     "last": 180
+    }
+   ]
+  },
+  "eventstory_06_c": {
+   "source": "public/image/quest_story/eventstory_06_c_ch.swf",
+   "frameCount": 240,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_skip": {
+     "1": {
+      "file": "eventstory_06_c-skip-1.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "2": {
+      "file": "eventstory_06_c-skip-2.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     },
+     "4": {
+      "file": "eventstory_06_c-skip-4.png",
+      "x": 57,
+      "y": 44,
+      "width": 79,
+      "height": 17
+     }
+    },
+    "btn_next": {
+     "1": {
+      "file": "eventstory_06_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "eventstory_06_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [
+    {
+     "from": 1,
+     "to": 240,
+     "hitBox": [
+      56,
+      40,
+      135.95,
+      63.95
+     ]
+    }
+   ],
+   "segments": [
+    {
+     "file": "eventstory_06_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_c-3.mp4",
+     "first": 121,
+     "last": 181,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_c-4.mp4",
+     "first": 182,
+     "last": 239,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "eventstory_06_c-5.mp4",
+     "first": 240,
+     "last": 240
+    }
+   ]
+  },
+  "quest_story_a": {
+   "source": "public/image/quest_story/quest_story_a_ch.swf",
+   "frameCount": 281,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_a-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_a-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_a-1.mp4",
+     "first": 1,
+     "last": 40,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-2.mp4",
+     "first": 41,
+     "last": 80,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-3.mp4",
+     "first": 81,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-4.mp4",
+     "first": 121,
+     "last": 160,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-5.mp4",
+     "first": 161,
+     "last": 200,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-6.mp4",
+     "first": 201,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_a-7.mp4",
+     "first": 241,
+     "last": 281,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": null
+    }
+   ]
+  },
+  "quest_story_b": {
+   "source": "public/image/quest_story/quest_story_b_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_b-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_b-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_b-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_b-2.mp4",
+     "first": 61,
+     "last": 121,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_b-3.mp4",
+     "first": 122,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_b-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "quest_story_c": {
+   "source": "public/image/quest_story/quest_story_c_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_c-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_c-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_c-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_c-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_c-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_c-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "quest_story_d": {
+   "source": "public/image/quest_story/quest_story_d_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_d-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_d-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_d-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_d-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_d-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_d-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "quest_story_e": {
+   "source": "public/image/quest_story/quest_story_e_ch.swf",
+   "frameCount": 181,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_e-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_e-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_e-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_e-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_e-3.mp4",
+     "first": 121,
+     "last": 180,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_e-4.mp4",
+     "first": 181,
+     "last": 181
+    }
+   ]
+  },
+  "quest_story_g": {
+   "source": "public/image/quest_story/quest_story_g_ch.swf",
+   "frameCount": 241,
+   "frameRate": 24,
+   "x": 0,
+   "y": 0,
+   "width": 760,
+   "height": 476,
+   "buttons": {
+    "btn_next": {
+     "1": {
+      "file": "quest_story_g-next-1.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     },
+     "2": {
+      "file": "quest_story_g-next-2.png",
+      "x": 657,
+      "y": 105,
+      "width": 62,
+      "height": 61
+     }
+    }
+   },
+   "skip": [],
+   "segments": [
+    {
+     "file": "quest_story_g-1.mp4",
+     "first": 1,
+     "last": 60,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_g-2.mp4",
+     "first": 61,
+     "last": 120,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_g-3.mp4",
+     "first": 121,
+     "last": 240,
+     "next": [
+      656,
+      104,
+      720,
+      167
+     ],
+     "clic": [
+      0,
+      0,
+      760,
+      680
+     ]
+    },
+    {
+     "file": "quest_story_g-4.mp4",
+     "first": 241,
+     "last": 241
+    }
+   ]
+  }
+ },
+ "openingPop": {
+  "source": "data/image/game/opening/op_hukidashi.swf",
+  "variants": {
+   "p": {
+    "file": "op_hukidashi-p.mp4",
+    "frameCount": 59,
+    "x": 14,
+    "y": 14,
+    "width": 348,
+    "height": 118
+   },
+   "e": {
+    "file": "op_hukidashi-e.mp4",
+    "frameCount": 59,
+    "x": 398,
+    "y": 14,
+    "width": 348,
+    "height": 118
+   },
+   "pe": {
+    "file": "op_hukidashi-pe.mp4",
+    "frameCount": 59,
+    "x": 14,
+    "y": 14,
+    "width": 732,
+    "height": 118
+   }
+  },
+  "frameRate": 24
+ },
+ "talk": {
+  "source": "data/image/quest_story/quest_story_talk.swf",
+  "layers": {
+   "base": null,
+   "hukidasi_ava": {
+    "1": {
+     "file": "talk-hukidasi_ava-1.png",
+     "x": 8,
+     "y": 361,
+     "width": 604,
+     "height": 109
+    }
+   },
+   "hukidasi_chara": {
+    "1": {
+     "file": "talk-hukidasi_chara-1.png",
+     "x": 8,
+     "y": 329,
+     "width": 585,
+     "height": 141
+    }
+   },
+   "btn_next": {
+    "1": {
+     "file": "talk-btn_next-1.png",
+     "x": 505,
+     "y": 401,
+     "width": 62,
+     "height": 61
+    },
+    "2": {
+     "file": "talk-btn_next-2.png",
+     "x": 505,
+     "y": 401,
+     "width": 62,
+     "height": 61
+    }
+   }
+  },
+  "hitBoxes": {
+   "btn_next": [
+    504,
+    400,
+    568,
+    463
+   ],
+   "hukidasi_ava": null,
+   "hukidasi_chara": null
+  }
+ }
+}

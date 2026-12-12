@@ -1,9 +1,10 @@
-import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { createStackedVideo, loadStackedVideo } from './stacked-video.js';
 import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-feat-art/', import.meta.url);
-const STAGE = { width: 760, height: 680 };
+const movies = new URL('./feat-movie/', import.meta.url);
 let catalog;
+let movieIndex;
 const loaded = new Map();
 const decodedFrames = new Map();
 
@@ -21,22 +22,35 @@ function loadCatalog() {
   return catalog;
 }
 
+function loadMovieIndex() {
+  movieIndex ??= fetch(new URL('index.json', movies), { redirect: 'error', signal: AbortSignal.timeout(5000) })
+    .then(response => {
+      if (!response.ok) throw new Error('Feat movies unavailable.');
+      return response.json();
+    }).catch(error => {
+      movieIndex = undefined;
+      throw error;
+    });
+  return movieIndex;
+}
+
 // FeatImage loads feats.effect_image as a movie and plays it from its first frame. A feat with no baked frames
-// plays that movie itself; a feat with no image, or whose image the asset tree lacks, shows nothing.
+// plays that movie, baked to video by bake_swf_art.mjs; a feat with no image, or whose image the asset tree lacks,
+// shows nothing.
 async function loadOriginal(id) {
-  const response = await fetch(`/api/quest-feat-catalog?ids=${id}`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  const [response, index] = await Promise.all([
+    fetch(`/api/quest-feat-catalog?ids=${id}`, { redirect: 'error', signal: AbortSignal.timeout(5000) }),
+    loadMovieIndex(),
+  ]);
   if (!response.ok) throw new Error('Feat catalogue unavailable.');
   const { feats } = await response.json();
   const name = feats?.find(item => item.id === id)?.effectImage;
-  if (!/^cutin[0-9a-z_]+\.swf$/.test(name ?? '')) return null;
-  let movie;
-  try {
-    movie = await loadSwfClip(new URL(`./feat-clip/${name}`, import.meta.url), { signal: AbortSignal.timeout(15000) });
-  } catch (error) {
-    if (error?.status === 404) return null;
-    throw error;
-  }
-  return { movie, source: name, frameCount: movie.movie.frames.length, framesPerSecond: movie.movie.frameRate };
+  const entry = /^cutin[0-9a-z_]+\.swf$/.test(name ?? '') ? index.clips?.[name] : null;
+  if (!entry) return null;
+  // A movie that never paints a pixel still takes its time on the stage.
+  const video = entry.file ? await loadStackedVideo(new URL(entry.file, movies), { signal: AbortSignal.timeout(15000) }) : null;
+  return { movie: entry, video, source: name, frameCount: entry.frameCount, framesPerSecond: entry.frameRate,
+    mirror: index.otherMirrorX ?? 760 };
 }
 
 function loadClip(id, kind) {
@@ -140,37 +154,37 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
     battle.append(node);
     const playMovie = async () => {
       // The opponent's movie is FeatImage at x = 760 with scaleX = -1; anything past the stage edge is cut off.
-      const scale = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
-      picture.width = Math.round(STAGE.width * scale);
-      picture.height = Math.round(STAGE.height * scale);
-      Object.assign(picture.style, {
-        left: '0', top: '0', width: `${STAGE.width}px`, height: `${STAGE.height}px`, transform: event.player ? '' : 'scaleX(-1)',
-      });
-      const context = picture.getContext('2d');
-      const instance = createSwfClipInstance(clip.movie);
-      const show = () => {
-        node.dataset.frame = String(instance.frame);
-        instance.draw(context, picture.width / STAGE.width);
-      };
-      const times = stageFrameTimes(performance.now(), clip.frameCount + 1, [...fpsDrops.values()]);
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        for (let frame = 1; frame < Math.ceil(clip.frameCount / 2); frame += 1) instance.step();
-        show();
-        await wait(times.at(-1) - performance.now(), signal);
-        return;
+      const { movie } = clip;
+      picture.hidden = true;
+      let player = null;
+      if (clip.video) {
+        player = createStackedVideo(clip.video, {
+          width: movie.width, height: movie.height, frameRate: movie.frameRate,
+          onFrame: frame => { node.dataset.frame = String(Math.min(clip.frameCount, frame + 1)); },
+        });
+        Object.assign(player.canvas.style, {
+          position: 'absolute', top: `${movie.y}px`, width: `${movie.width}px`, height: `${movie.height}px`,
+          left: `${event.player ? movie.x : clip.mirror - movie.x - movie.width}px`, transform: event.player ? '' : 'scaleX(-1)',
+        });
+        picture.replaceWith(player.canvas);
+        signal.addEventListener('abort', () => player.dispose(), { once: true });
       }
-      show();
-      for (let shown = 1; shown < clip.frameCount;) {
-        await wait(times[shown] - performance.now(), signal);
+      try {
+        node.dataset.frame = '1';
+        await player?.ready.catch(() => undefined);
         if (!live() || active.get(key) !== node) return;
-        // A slow frame is caught up by stepping the timelines without painting the frames in between.
-        const now = performance.now();
-        let due = shown + 1;
-        while (due < clip.frameCount && times[due] <= now) due += 1;
-        for (; shown < due; shown += 1) instance.step();
-        show();
+        // The movie plays one frame per stage frame (stage-clock.js), so its speed follows the stage's.
+        const times = stageFrameTimes(performance.now(), clip.frameCount + 1, [...fpsDrops.values()]);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          await player?.seek(Math.ceil(clip.frameCount / 2) - 1);
+        } else {
+          const natural = clip.frameCount * 1000 / clip.framesPerSecond;
+          await player?.play(natural / (times.at(-1) - times[0]));
+        }
+        await wait(times.at(-1) - performance.now(), signal);
+      } finally {
+        player?.dispose();
       }
-      await wait(times.at(-1) - performance.now(), signal);
     };
     const setFrame = (frame, index) => {
       node.dataset.frame = String(index + 1);

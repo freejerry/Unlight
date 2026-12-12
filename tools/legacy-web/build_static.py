@@ -31,8 +31,6 @@ TEXT_SUFFIXES = (".html", ".js", ".css", ".json", ".xml")
 # Diagnostics of the root page; the deployed site opens the source-login client.
 SKIPPED_ROUTES = ("/", "/replay/", "/api/replay-baseline")
 ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
-FEAT_CLIP = re.compile(r"cutin[0-9a-z_]+\.swf")
-STORY_CLIP = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
 
 
 def site_base(value):
@@ -120,20 +118,9 @@ QUERYLESS_TABLES = {
 }
 
 
-def clip_names(assets):
-    """Every name the feat and story clip routes accept that has a bundled or mirrored file."""
-    names = {path.name for path in (serve.SOURCE_LOGIN_ROOT / "feat-clip").glob("*.swf")}
-    names |= {path.name for path in (serve.SOURCE_LOGIN_ROOT / "story-clip").glob("*.swf")}
-    if assets is not None:
-        for directory in (assets / "image", assets / "image/quest_story", assets.parent / "data/image/game/opening",
-                          assets.parent / "data/image/quest_story"):
-            names |= {path.name.replace("_ch.swf", ".swf") for path in directory.glob("*.swf")}
-    return sorted(names)
-
-
 async def crawl(app, assets, out):
     """Saves every GET route of the gateway application. Returns {url path: content type}."""
-    plain, card_ids, clips = [], [], []
+    plain, card_ids = [], []
     for resource in app.router.resources():
         info = resource.get_info()
         methods = {route.method for route in resource}
@@ -147,16 +134,12 @@ async def crawl(app, assets, out):
             formatter = info["formatter"]
             if formatter == "/source-login/card-illustration/{card_id}.png":
                 card_ids = sorted(serve.native_card_illustration_refs())
-            elif formatter == "/source-login/feat-clip/{filename}":
-                clips += [f"/source-login/feat-clip/{name}" for name in clip_names(assets) if FEAT_CLIP.fullmatch(name)]
-            elif formatter == "/source-login/story-clip/{filename}":
-                clips += [f"/source-login/story-clip/{name}" for name in clip_names(assets) if STORY_CLIP.fullmatch(name)]
             elif formatter != r"/socket/{port}":
                 raise ValueError(f"No static export for the dynamic route {formatter}")
         else:
             raise ValueError(f"No static export for the route {info}")
 
-    targets = plain + [f"/source-login/card-illustration/{card_id}.png" for card_id in card_ids] + clips
+    targets = plain + [f"/source-login/card-illustration/{card_id}.png" for card_id in card_ids]
     types = {}
     async with TestClient(TestServer(app)) as client:
         semaphore = asyncio.Semaphore(16)
@@ -217,7 +200,7 @@ def content_security_policy(gateway, r2_base):
     assets = [str(URL(r2_base).origin())] if r2_base else []
     return "; ".join((
         "default-src 'self'",
-        "script-src 'self' 'wasm-unsafe-eval'",
+        "script-src 'self'",
         "style-src 'self'",
         " ".join(["img-src 'self' data: blob:", *assets]),
         " ".join(["media-src 'self' blob:", *assets]),

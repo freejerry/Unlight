@@ -1,4 +1,4 @@
-import { decodeVectorMovie, parseVectorMovie } from "./swf-vector.js";
+import { loadVectorArt, loadVectorFrames } from "./vector-art.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
 import { registerLoadingRose } from "./asset-preload.js";
@@ -95,26 +95,14 @@ async function loadStage() {
   showTitle(renderer, background.value, title.status === "fulfilled" ? title.value : null);
 }
 
-async function loadBackground(renderer) {
-  const [swf, decoder] = await Promise.all([
-    fetchBytes("/source-login/assets/event_title.swf"),
-    fetchBytes("/source-login/asset-decoder.wasm")
-      .then(bytes => WebAssembly.instantiate(bytes))
-      .then(({ instance }) => instance.exports),
-  ]);
-  const movie = await decompressSwf(swf, decoder.input_capacity());
-  const input = new Uint8Array(decoder.memory.buffer, decoder.input_ptr(), movie.length);
-  input.set(movie);
-  const range = decoder.find_jpeg(movie.length);
-  const offset = Number(range >> 32n);
-  const length = Number(range & 0xffffffffn);
-  if (!length || offset + length > movie.length) {
-    throw new Error("The original SWF does not contain a complete JPEG");
-  }
+// The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
+// rose are its vector movies as SVG frames (vector-art.js).
+const TITLE_ART = "/source-login/title-art/";
 
-  const bitmap = await createImageBitmap(new Blob([movie.subarray(offset, offset + length)], {
-    type: "image/jpeg",
-  }));
+async function loadBackground(renderer) {
+  const response = await fetch(`${TITLE_ART}event_title.jpg`, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error(`Unable to load the title background (${response.status})`);
+  const bitmap = await createImageBitmap(await response.blob());
   try {
     if (bitmap.width !== ART_WIDTH || bitmap.height !== ART_HEIGHT) {
       throw new Error("Unexpected background image dimensions");
@@ -125,13 +113,8 @@ async function loadBackground(renderer) {
   }
 }
 
-async function loadVector(filename) {
-  const source = await fetchBytes(`/source-login/assets/${filename}`);
-  return decompressSwf(source, 1024 * 1024);
-}
-
 function loadLoadingMovie() {
-  loadingMovie ??= loadVector("loading.swf").then(parseVectorMovie).catch(error => {
+  loadingMovie ??= loadVectorArt(`${TITLE_ART}loading.json`).catch(error => {
     loadingMovie = undefined;
     throw error;
   });
@@ -146,14 +129,14 @@ function roseFrame(elapsed) {
 
 async function loadTitle(renderer) {
   const loadFrames = async filename => {
-    const movie = await loadVector(filename);
-    return decodeVectorMovie(movie).frames.map(({ image, ...frame }) => ({
+    const movie = await loadVectorFrames(`${TITLE_ART}${filename}`);
+    return movie.frames.map(({ image, ...frame }) => ({
       ...frame,
       texture: renderer.upload(image),
     }));
   };
   const [logo, butterfly] = await Promise.all([
-    loadVector("logo.swf").then(parseVectorMovie), loadFrames("ageha.swf"),
+    loadVectorArt(`${TITLE_ART}logo.json`), loadFrames("ageha.json"),
   ]);
   if (logo.frameCount !== 1 || butterfly.length !== 4) throw new Error("Unexpected title asset timeline");
   // Antialias the vector directly in its authored stage position to avoid a second resampling.
@@ -217,7 +200,7 @@ function playLoading(renderer, movie, assets) {
 }
 
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
-// asset-preload.js): loading.swf fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
+// asset-preload.js): the loading rose fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
 registerLoadingRose(parent => {
   const overlay = document.createElement("canvas");
   overlay.className = "stage-loading-rose";
@@ -568,44 +551,6 @@ function flexGutter() {
     pixels.data.set([gray, gray, gray, 255], row * 4);
   }
   return pixels;
-}
-
-async function fetchBytes(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`Unable to load ${path} (${response.status})`);
-  return new Uint8Array(await response.arrayBuffer());
-}
-
-async function decompressSwf(swf, capacity) {
-  if (swf.length < 8 || swf.length > capacity ||
-      swf[0] !== 0x43 || swf[1] !== 0x57 || swf[2] !== 0x53) {
-    throw new Error("Invalid compressed SWF header");
-  }
-  const length = new DataView(swf.buffer).getUint32(4, true);
-  if (length < 8 || length > capacity) throw new Error("Invalid SWF length");
-
-  const movie = new Uint8Array(length);
-  movie.set(swf.subarray(0, 8));
-  movie[0] = 0x46; // FWS marks the decoded byte stream for the Rust tag reader.
-  const reader = new Blob([swf.subarray(8)]).stream()
-    .pipeThrough(new DecompressionStream("deflate")).getReader();
-  let offset = 8;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (offset + value.length > length) {
-        await reader.cancel();
-        throw new Error("Decompressed SWF exceeds the declared length");
-      }
-      movie.set(value, offset);
-      offset += value.length;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (offset !== length) throw new Error("Decompressed SWF is incomplete");
-  return movie;
 }
 
 function createStageRenderer() {
