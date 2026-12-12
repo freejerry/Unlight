@@ -1252,9 +1252,18 @@ def create_app(
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
                 "asset-preload.js", "preload-manifest.json", "cache-clear.js",
-                "language.js", "i18n.js", "lang-gate.js", "i18n/ja.json", "i18n/en.json",
+                "language.js", "i18n.js", "lang-gate.js",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
+            # Interface languages (lang-gate.js): text tables, the art map and the art worker. The worker controls the
+            # whole origin so it can also swap /public SWFs; Service-Worker-Allowed lets a /source-login/ script do so.
+            app.router.add_get("/source-login/i18n-sw.js", serve_file(
+                SOURCE_LOGIN_ROOT / "i18n-sw.js", {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"}))
+            i18n_root = SOURCE_LOGIN_ROOT / "i18n"
+            for artifact in sorted(i18n_root.rglob("*")):
+                if artifact.is_file() and artifact.name != "manual.json":
+                    app.router.add_get(f"/source-login/i18n/{artifact.relative_to(i18n_root).as_posix()}",
+                                       serve_file(artifact))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/hint.woff",
