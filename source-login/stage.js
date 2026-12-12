@@ -3,6 +3,9 @@ import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
 import { registerLoadingRose } from "./asset-preload.js";
 
+// The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
+// rose are their vector movies as SVG frames (vector-art.js).
+const TITLE_ART = "/source-login/title-art/";
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
 const ART_WIDTH = 760;
@@ -94,10 +97,6 @@ async function loadStage() {
   if (title.status === "rejected") reportStatus("標題動畫無法載入，仍可登入。", title.reason);
   showTitle(renderer, background.value, title.status === "fulfilled" ? title.value : null);
 }
-
-// The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
-// rose are its vector movies as SVG frames (vector-art.js).
-const TITLE_ART = "/source-login/title-art/";
 
 async function loadBackground(renderer) {
   const response = await fetch(`${TITLE_ART}event_title.jpg`, { signal: AbortSignal.timeout(10000) });

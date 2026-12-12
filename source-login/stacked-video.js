@@ -149,10 +149,15 @@ export function createStackedVideo(objectUrl, { width, height, frameRate = 24, o
       video.pause();
       const target = (index + 0.5) / frameRate;
       if (Math.abs(video.currentTime - target) > 0.25 / frameRate) {
+        // The sought frame is shown once it is presented, which can come a moment after "seeked".
+        const presented = video.requestVideoFrameCallback
+          ? new Promise(resolve => { video.requestVideoFrameCallback(() => resolve()); setTimeout(resolve, 250); })
+          : null;
         await new Promise(resolve => {
           video.addEventListener('seeked', resolve, { once: true });
           video.currentTime = target;
         });
+        await presented;
       }
       paint();
     },

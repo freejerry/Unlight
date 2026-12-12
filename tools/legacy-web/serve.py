@@ -1406,7 +1406,7 @@ def create_app(
                 story_images = loads((story_art / "illustration-sources.json").read_bytes()).get("images", {})
             for filename, image in story_images.items():
                 path = story_art / "illustrations" / image["file"]
-                app.router.add_get(f"/source-login/story-image/{filename}", serve_file(path))
+                app.router.add_get(f"/source-login/lobby-story-art/illustrations/{image['file']}", serve_file(path))
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
             app.router.add_get("/source-login/assets/panel_gene.png", serve_file(source_panel))

@@ -1169,6 +1169,14 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 - 移動結算：照原版先移動立繪（SC70）再跑箭頭結算（SC48），使用者確認不改。
 - 技能特寫：`swf-clip-player.js` 的方向模糊改成四通道一起累加，同一格裡同內容、同子像素偏移的濾鏡圖層只算一次（艾茵「九個靈魂」第 25–29 格在 Chromium 軟體渲染從約 150ms 降到 25–48ms，輸出像素雜湊不變）。曾試過背景預繪整格到額外畫布，反而更卡，已撤回。
 
+### 重跑 SWF 轉檔（2026-12-12）
+
+前端不再於執行期讀 SWF：技能特寫、通關劇情、對話與開場氣泡改播預先轉出的 MP4／PNG，標題改讀 JPEG 與逐格 SVG（做法見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。驗收紀錄：
+
+- `node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images> --every 4`：264 支特寫、26 部劇情、3 種開場氣泡逐格通過（格數、停頓點一致；疊在戰鬥底色上差 32 階以上的像素最多 1.82%，都在高彩度邊緣，來自 4:2:0 色度取樣），標題 4 份一致；另 140 支特寫在 `--all` 跑過。`--all` 全跑約 2.5 小時。
+- 實跑：標題背景、Logo、蝴蝶與載入玫瑰；技能特寫 56 格約 2.4 秒播完後移除（同 24 fps 舞台時鐘），對手側左右翻轉；劇情 eventstory_00_a 翻頁、next 滑過狀態、Skip；開場單側氣泡。
+- `build_static.py` 產出的靜態站不含任何 `.swf` 或 `.wasm`；圖書館插圖改由 `lobby-story-art/illustrations/<檔名>` 提供，不再掛 `.swf` 網址。
+
 ## 重跑全螢幕
 
 `python3 -Bu tools/legacy-web/check_source_login.py --port 4390 --fullscreen` 從正式登入入口以 Chromium DPR 2 按 F12。在維持 2 倍縮放時分別改視窗寬與高，確認 760×680 內容重新置中且裁掉右側灰邊。另驗 1.25 倍縮放時，登入面板以 2.5 倍裝置像素繪製九宮格畫布，退出後恢復通常版面。此為瀏覽器虛擬高 DPI 驗收，實體螢幕待驗。 [DPR 2 畫面](/workspace/shared/unlight-web-port/flash-parity/cursor-handoff/fullscreen-fractional-dpr2.png)
