@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""The frontend's gateway (serve.py --gateway-only) with two more routes, forwarded to the admin console's
-API (unlight-adminweb) on a loopback port of the same container: /admin/api/ (signed-in operators, through
-the console's Pages function) and GET /admin/public/news.xml (the published news file, read by the game
-site's news function).
+"""The frontend's gateway (serve.py --gateway-only) with the admin console's additions.
 
-serve.py is taken unchanged from the frontend branch at a pinned commit (see Dockerfile); this file only
-adds the route to the app serve.py builds, then runs serve.py's own main(). The game's WebSocket relay is
-not touched. Every admin request must still carry the console's token, which only the Cloudflare Pages
-function holds; this proxy adds nothing of its own.
+serve.py is taken unchanged from the frontend branch at a pinned commit (see Dockerfile); this file
+changes the app serve.py builds, then runs serve.py's own main():
+
+- /admin/api/ is forwarded to the console's API (unlight-adminweb) on a loopback port. Every call must
+  still carry the console's token, which only the console's Pages function holds; nothing is added here.
+- GET /admin/public/news.xml is forwarded too: the published news file, read by the game site.
+- The WebSocket relay (/socket/{port}) is the same as serve.py's, plus the console's blocking list
+  (decided 2026-12-12: players are blocked here, the game's logic is not changed). Every 30 seconds the
+  list is read from the API: a blocked IP gets no socket; a socket whose first command is a `negotiation`
+  (every service but Auth: `uid`, the player id, unencrypted) or whose Auth `auth_start` (the account
+  name, sent before any session key) names a blocked player is closed before the command reaches the
+  game; sockets of players blocked later are closed at the next read of the list. The player id and IP
+  of each negotiation are reported back, because behind this relay the game sees every player at
+  127.0.0.1.
 
     python3 admin_gateway.py <serve.py arguments> [--admin-api http://127.0.0.1:12300]
 """
 
+import asyncio
+import os
+import struct
 import sys
+import time
+from contextlib import suppress
 
-from aiohttp import ClientSession, ClientTimeout, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, WSCloseCode, WSMsgType, web
 
 import serve
 
@@ -22,6 +34,11 @@ ADMIN_API = "http://127.0.0.1:12300"
 FORWARD_REQUEST = ("Accept", "Content-Type", "X-Admin-Token", "X-Admin-Email")
 FORWARD_RESPONSE = ("Content-Type", "Content-Disposition")
 MAX_BODY = 1024 * 1024
+AUTH_PORT = 12001
+CMD_AUTH_START = 1
+CMD_NEGOTIATION = 0
+REFRESH_SECONDS = 30
+INSPECT_MAX = 64 * 1024
 
 
 def admin_proxy(base):
@@ -60,7 +77,207 @@ def news_proxy(base):
     return news
 
 
+def client_ip(request):
+    """The browser's address: Cloudflare's header in front of Render, else the first X-Forwarded-For."""
+    for header in ("CF-Connecting-IP", "True-Client-IP"):
+        value = request.headers.get(header, "").strip()
+        if value:
+            return value
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded.strip():
+        return forwarded.split(",")[0].strip()
+    return request.remote or ""
+
+
+class Frames:
+    """Client frames as the servers read them: u16 length, u16 command, body, '\\n'."""
+
+    def __init__(self):
+        self.buf = b""
+
+    def feed(self, data):
+        """Complete frames as (cmd, body, raw bytes); a partial frame stays in buf."""
+        self.buf += data
+        out = []
+        while len(self.buf) >= 2:
+            length = struct.unpack(">H", self.buf[:2])[0]
+            if len(self.buf) < length + 3:
+                break
+            raw, self.buf = self.buf[:length + 3], self.buf[length + 3:]
+            payload = raw[2:2 + length]
+            cmd = struct.unpack(">H", payload[:2])[0] if len(payload) >= 2 else None
+            out.append((cmd, payload[2:], raw))
+        return out
+
+    def overflow(self):
+        return len(self.buf) > INSPECT_MAX
+
+
+def auth_start_name(body):
+    """The `name` field of auth_start: u16 length, bytes."""
+    if len(body) < 2:
+        return None
+    n = struct.unpack(">H", body[:2])[0]
+    return body[2:2 + n] if len(body) >= 2 + n else None
+
+
+class Conn:
+    def __init__(self, ip, socket):
+        self.ip, self.socket, self.uid = ip, socket, None
+
+    async def kick(self):
+        with suppress(Exception):
+            await self.socket.close(code=WSCloseCode.POLICY_VIOLATION)
+
+
+class Guard:
+    """The blocking list, the open sockets, and the player ids seen per IP."""
+
+    def __init__(self, base, token):
+        self.base, self.token = base, token
+        self.ips, self.ids, self.names = set(), set(), set()
+        self.open = set()
+        self.seen = {}
+
+    def blocked(self, conn):
+        return conn.ip in self.ips or (conn.uid is not None and conn.uid in self.ids)
+
+    async def refresh(self):
+        headers = {"X-Admin-Token": self.token} if self.token else {}
+        seen, self.seen = self.seen, {}
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=10)) as session:
+                if seen:
+                    report = [{"player_id": uid, "ip": ip} for (uid, ip) in seen]
+                    async with session.post(self.base + "/admin/internal/seen", json=report, headers=headers) as r:
+                        await r.read()
+                async with session.get(self.base + "/admin/internal/bans", headers=headers) as r:
+                    if r.status != 200:
+                        return
+                    data = await r.json()
+        except (OSError, asyncio.TimeoutError, ValueError, ClientError):
+            return
+        self.ips = set(data.get("ips", []))
+        self.ids = {p["id"] for p in data.get("players", [])}
+        self.names = {p["name"].encode() for p in data.get("players", []) if p.get("name")}
+        for conn in list(self.open):
+            if self.blocked(conn):
+                await conn.kick()
+
+    async def loop(self):
+        while True:
+            try:
+                await self.refresh()
+            except Exception as error:  # keep the list; the game keeps running either way
+                print(f"admin guard: {error!r}", file=sys.stderr)
+            await asyncio.sleep(REFRESH_SECONDS)
+
+
+GUARD = None
+
+
+def guarded_relay_handler(relay_ports, origins, server_offset, backend_host=serve.HOST):
+    """serve.relay_handler with the blocking list: the same checks, relay and close handshake."""
+    async def relay(request):
+        port = int(request.match_info["port"])
+        if port not in relay_ports:
+            raise web.HTTPNotFound()
+        if request.headers.get("Origin") not in origins:
+            raise web.HTTPForbidden()
+        ip = client_ip(request)
+        if GUARD and ip in GUARD.ips:
+            raise web.HTTPForbidden()
+
+        socket = web.WebSocketResponse(max_msg_size=1024 * 1024)
+        if not socket.can_prepare(request).ok:
+            raise web.HTTPBadRequest()
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(backend_host, port + server_offset), timeout=3
+            )
+        except (OSError, TimeoutError) as error:
+            raise web.HTTPServiceUnavailable() from error
+
+        conn = Conn(ip, socket)
+        frames = Frames()
+        # Auth carries the account name in auth_start; the others start with negotiation(uid).
+        inspecting = True
+
+        def checked(data):
+            """The bytes to send upstream now, or None to close. Nothing of a frame is sent
+            before the whole frame has been checked, so splitting a frame cannot slip past."""
+            nonlocal inspecting
+            if not inspecting or GUARD is None:
+                return data
+            parsed = frames.feed(data)
+            if port != AUTH_PORT and parsed:
+                # The other services start with negotiation(uid): decide on it, then hand over
+                # everything held back and relay the rest unchecked.
+                cmd, body, _ = parsed[0]
+                inspecting = False
+                if cmd == CMD_NEGOTIATION and len(body) >= 4:
+                    conn.uid = struct.unpack(">i", body[:4])[0]
+                    GUARD.seen[(conn.uid, ip)] = time.time()
+                    if conn.uid in GUARD.ids:
+                        return None
+                rest, frames.buf = frames.buf, b""
+                return b"".join(raw for _, _, raw in parsed) + rest
+            out = b""
+            for cmd, body, raw in parsed:
+                if cmd == CMD_AUTH_START and auth_start_name(body) in GUARD.names:
+                    return None
+                out += raw
+            if frames.overflow():
+                return None
+            return out
+
+        async def forward_to_browser():
+            while data := await reader.read(65536):
+                await socket.send_bytes(data)
+
+        async def forward_to_upstream():
+            async for message in socket:
+                if message.type != WSMsgType.BINARY:
+                    break
+                data = checked(message.data)
+                if data is None:
+                    break
+                if data:
+                    writer.write(data)
+                    await writer.drain()
+
+        if GUARD:
+            GUARD.open.add(conn)
+        try:
+            await socket.prepare(request)
+            pipes = (asyncio.create_task(forward_to_browser()), asyncio.create_task(forward_to_upstream()))
+            close_code = WSCloseCode.OK
+            try:
+                await asyncio.wait(pipes, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for pipe in pipes:
+                    pipe.cancel()
+                for pipe in pipes:
+                    try:
+                        await pipe
+                    except asyncio.CancelledError:
+                        pass
+                    except OSError:
+                        close_code = WSCloseCode.INTERNAL_ERROR
+            # Stop both forwarding tasks before completing the WebSocket close handshake.
+            await socket.close(code=close_code)
+        finally:
+            if GUARD:
+                GUARD.open.discard(conn)
+            writer.close()
+            with suppress(OSError):
+                await writer.wait_closed()
+        return socket
+    return relay
+
+
 def main():
+    global GUARD
     base = ADMIN_API
     argv = sys.argv[1:]
     if "--admin-api" in argv:
@@ -68,14 +285,26 @@ def main():
         base = argv[i + 1].rstrip("/")
         del argv[i:i + 2]
     sys.argv[1:] = argv
+    GUARD = Guard(base, os.environ.get("ADMIN_TOKEN", ""))
     original = serve.create_gateway_app
+
+    async def start_guard(app):
+        app["guard"] = asyncio.create_task(GUARD.loop())
+
+    async def stop_guard(app):
+        app["guard"].cancel()
+        with suppress(asyncio.CancelledError):
+            await app["guard"]
 
     def create_gateway_app(*args, **kwargs):
         app = original(*args, **kwargs)
         app.router.add_route("*", "/admin/api/{tail:.*}", admin_proxy(base))
         app.router.add_get("/admin/public/news.xml", news_proxy(base))
+        app.on_startup.append(start_guard)
+        app.on_cleanup.append(stop_guard)
         return app
 
+    serve.relay_handler = guarded_relay_handler
     serve.create_gateway_app = create_gateway_app
     serve.main()
 

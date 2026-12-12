@@ -149,3 +149,15 @@ pre.out { background: #0a0f15; border: 1px solid #000; padding: 10px; max-height
 .form textarea { width: 100%; }
 .form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .form .row input { width: auto; }
+
+/* phase 3 */
+button.danger { background: linear-gradient(180deg, #9a3a3a, #6a2222); }
+button.danger:hover { background: linear-gradient(180deg, #b54646, #7c2929); }
+form.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; margin: 12px 0 6px; }
+.grid-form .field { display: grid; gap: 4px; }
+.grid-form .field > label:not(.chk) { color: var(--muted); font-size: 12px; }
+.grid-form .field.wide { grid-column: 1 / -1; }
+.grid-form .field input:not([type=checkbox]), .grid-form .field select { width: 100%; }
+.grid-form .field button { justify-self: start; min-width: 120px; }
+.mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 12px; word-break: break-all; }

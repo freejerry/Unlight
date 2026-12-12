@@ -1,12 +1,16 @@
-//! M2: players (accounts). Phase 1 only reads; the secret columns (SRP salt and verifier, the
-//! session key) are never returned.
+//! M2: players (accounts). The secret columns (SRP salt and verifier, the session key) are never
+//! returned. The one write is the admin role (`players.role` 0 or 1): the game reads it at each
+//! login (debug codes in duels, same-IP matching, event channels), and `players` is not a
+//! cached model, so the change applies from the player's next login.
 
 use axum::extract::{Path, Query, State as S};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use unlight_server::db::sql::Arg;
+use unlight_server::db::sql::{self, Arg};
+
+use crate::audit::{self, Entry};
 
 use crate::auth::{Operator, Tier};
 use crate::error::{ApiError, ApiResult};
@@ -20,7 +24,7 @@ const PLAYER_COLS: &str = "p.id, p.name, p.email, p.role, p.state, p.penalty, p.
 p.total_time, p.tutorial, p.server_type, p.data_ver, p.created_at, p.updated_at";
 
 pub fn routes() -> Router<State> {
-    Router::new().route("/players", get(list)).route("/players/{id}", get(detail))
+    Router::new().route("/players", get(list)).route("/players/{id}", get(detail)).route("/players/{id}/role", post(set_role))
 }
 
 #[derive(Deserialize)]
@@ -64,7 +68,9 @@ async fn list(st: S<State>, op: Operator, Query(q): Query<ListQ>) -> ApiResult<J
                 args.push(Arg::Text(like_contains(text)));
             }
             "ip" => {
-                conds.push("p.last_ip LIKE ? ESCAPE '!'".into());
+                // Behind the gateway the game records 127.0.0.1; the gateway's own record has the real one.
+                conds.push("(p.last_ip LIKE ? ESCAPE '!' OR p.id IN (SELECT player_id FROM admin_seen_ips WHERE ip LIKE ? ESCAPE '!'))".into());
+                args.push(Arg::Text(like_prefix(text)));
                 args.push(Arg::Text(like_prefix(text)));
             }
             "email" => {
@@ -141,11 +147,62 @@ async fn detail(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<Js
     )
     .await?;
     let friends = crate::rows::count(&st.pool, "SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ?", &[Arg::Int(id)]).await?;
+    let seen = fetch(&st.pool, "SELECT ip, first_at, last_at, times FROM admin_seen_ips WHERE player_id = ? ORDER BY last_at DESC LIMIT 20", &[Arg::Int(id)]).await?;
+    let bans = fetch(&st.pool, "SELECT id, at, reason FROM admin_bans WHERE kind = 'player' AND value = ? AND lifted_at IS NULL", &[Arg::Text(id.to_string())]).await?;
     Ok(Json(json!({
+        "seen_ips": table(&["ip", "first_at", "last_at", "times"], &seen),
+        "bans": bans.iter().map(|r| Value::Object(object(r))).collect::<Vec<_>>(),
         "player": player,
         "avatars": table(&["id", "name", "level", "exp", "gems", "energy", "energy_max", "point", "win", "lose", "draw", "created_at"], &avatars),
         "friend_links": friends,
     })))
+}
+
+#[derive(Deserialize)]
+struct RoleReq {
+    /// 0 (player) or 1 (admin).
+    role: i64,
+    /// The player's name typed again.
+    #[serde(default)]
+    confirm: String,
+}
+
+async fn set_role(st: S<State>, op: Operator, Path(id): Path<i64>, Json(r): Json<RoleReq>) -> ApiResult<Json<Value>> {
+    op.require(&st, "M2", Tier::Direct)?;
+    if r.role != 0 && r.role != 1 {
+        return Err(ApiError::bad("只能設成一般玩家或管理員"));
+    }
+    let rows = fetch(&st.pool, "SELECT name, role FROM players WHERE id = ?", &[Arg::Int(id)]).await?;
+    let p = rows.first().ok_or_else(|| ApiError::not_found("找不到這個玩家"))?;
+    let name = p.try_get::<Option<String>, _>("name").ok().flatten().unwrap_or_default();
+    let old = int(p, "role");
+    if old != 0 && old != 1 {
+        return Err(ApiError::bad(format!("這個帳號是{}，不能在這裡修改", role_name(old))));
+    }
+    if r.confirm.trim() != name {
+        return Err(ApiError::bad("請輸入玩家名稱確認"));
+    }
+    if old == r.role {
+        return Ok(Json(json!({ "changed": false })));
+    }
+    // a direct write like the original's console edits; `updated_at` as a Sequel save would set it
+    let n = sql::query("UPDATE players SET role = ?, updated_at = ? WHERE id = ? AND role = ?")
+        .bind(r.role)
+        .bind(unlight_server::time::format(unlight_server::time::now()))
+        .bind(id)
+        .bind(old)
+        .execute(&st.pool)
+        .await?
+        .rows_affected();
+    if n != 1 {
+        return Err(ApiError::bad("帳號剛被改過，請重新整理"));
+    }
+    audit::record(
+        &st.pool,
+        Entry { email: &op.email, module: "M2", action: "set_role", target: format!("玩家 #{id} {name}"), detail: json!({ "before": old, "after": r.role }), result: "ok" },
+    )
+    .await?;
+    Ok(Json(json!({ "changed": true })))
 }
 
 #[cfg(test)]

@@ -91,6 +91,7 @@ const QUEST_STATUS = { 0: "新規", 1: "未解決", 2: "進行中", 3: "已解�
 const ACHI_STATE = { 0: "進行中", 1: "達成", 2: "失敗" };
 const FRIEND = { 0: "等待對方確認", 1: "等待我方確認", 2: "好友", 3: "封鎖中", 4: "被封鎖", 5: "SNS 好友", 6: "好友（在線）" };
 const SLOT_KIND = { 0: "武器", 1: "裝備", 2: "事件" };
+const REISSUE_STATUS = { 0: "已申請", 1: "已寄信", 2: "已寄玩家 ID", 3: "輸入密碼中", 4: "密碼已補發", 5: "可重建帳號", 6: "已重建帳號", 99: "已逾時" };
 const PRF_STATE = { 0: "新規", 1: "未解決", 2: "進行中", 3: "已解決", 4: "未發現", 5: "失敗", 6: "已贈送", 7: "放棄" };
 
 const LABELS = {
@@ -116,9 +117,10 @@ const FORMAT = {
   role: (v) => ROLE[v] ?? v,
   state: (v, sec) => sec === "items" ? ITEM_STATE[v] ?? v : sec === "achievements" ? ACHI_STATE[v] ?? v
     : sec === "profounds" ? PRF_STATE[v] ?? v : sec === "players" ? ((v & 1) ? h("span", { class: "tag ok" }, "在線") : h("span", { class: "tag" }, "離線")) : v,
-  status: (v, sec) => sec === "quests" ? QUEST_STATUS[v] ?? v
+  status: (v, sec) => sec === "reissue" ? REISSUE_STATUS[v] ?? v : sec === "quests" ? QUEST_STATUS[v] ?? v
     : sec === "scripts" ? ({ running: "執行中", ok: "完成", failed: "失敗", timeout: "逾時" }[v] ?? v) : v,
   scope: (v) => ({ all: "全部玩家", list: "指定角色" }[v] ?? v),
+  limit_at: (v) => fmtTime(v),
   friend_type: (v) => FRIEND[v] ?? v,
   kind: (v, sec) => sec === "slots" ? SLOT_KIND[v] ?? v : v,
   used: (v) => (v ? "是" : "否"),
@@ -198,12 +200,12 @@ const NAV = [
   { group: "營運" },
   { id: "M7", path: "serials", title: "序號管理", en: "SERIALS", art: "item" },
   { id: "M8", path: "news", title: "公告編輯", en: "NEWS", art: "library" },
-  { id: "M9", title: "對戰頻道", en: "CHANNELS", art: "duel" },
+  { id: "M9", path: "channels", title: "對戰頻道", en: "CHANNELS", art: "duel" },
   { id: "M10", path: "scripts", title: "排行與腳本", en: "RANKING", art: "raid" },
   { id: "M11", title: "主資料", en: "MASTER DATA", art: "quest" },
   { group: "紀錄" },
   { id: "M12", path: "logs/lot", title: "紀錄查詢", en: "LOGS", art: "deck" },
-  { id: "M13", title: "客服與備份", en: "SUPPORT", art: "shop" },
+  { id: "M13", path: "support", title: "客服與備份", en: "SUPPORT", art: "shop" },
   { id: "M0", path: "audit", title: "稽核紀錄", en: "AUDIT", art: "darkroom" },
 ];
 
@@ -312,14 +314,14 @@ async function viewPlayers(q) {
   const t = await api("/players" + qs(params));
   const input = h("input", { name: "q", value: params.q, placeholder: "名稱、角色名稱、ID 或 IP", size: 28 });
   const by = h("select", { name: "by" },
-    [["", "自動"], ["name", "名稱"], ["id", "ID"], ["ip", "IP 開頭"], ["email", "電子郵件"]].map(([v, l]) => h("option", { value: v, selected: v === params.by }, l)));
+    [["", "自動"], ["name", "名稱"], ["id", "ID"], ["ip", "IP 開頭（含閘道紀錄）"], ["email", "電子郵件"]].map(([v, l]) => h("option", { value: v, selected: v === params.by }, l)));
   const online = h("input", { type: "checkbox", checked: params.online === "1" });
   const cpu = h("input", { type: "checkbox", checked: params.cpu === "1" });
   const form = h("form", { class: "filters", onsubmit: (e) => {
     e.preventDefault();
     go("players", { q: input.value.trim(), by: by.value, online: online.checked ? 1 : "", cpu: cpu.checked ? 1 : "" });
   } }, input, by, h("label", { class: "chk" }, online, "只看在線"), h("label", { class: "chk" }, cpu, "包含 CPU"), h("button", { type: "submit" }, "搜尋"));
-  page("玩家與角色", "PLAYERS", null,
+  page("玩家與角色", "PLAYERS", null, playersTabs("list"),
     panel("玩家列表", [form, dataTable(t, { section: "players", onRow: (r) => go("player/" + r.id) }),
       pager(t, (p) => go("players", { ...params, page: p }))]));
 }
@@ -328,11 +330,13 @@ async function viewPlayer(id) {
   renderNav("M2");
   const d = await api("/players/" + id);
   const p = d.player;
+  const extra = playerAdminPanels(d);
   page(p.name || `玩家 ${p.id}`, "PLAYER", h("span", {}, h("a", { href: "#/players" }, "玩家與角色"), " / 玩家"),
     h("div", { class: "grid two" },
       panel("帳號", h("dl", { class: "kv" },
         h("dt", {}, "玩家 ID"), h("dd", {}, p.id),
         h("dt", {}, "角色"), h("dd", {}, h("span", { class: p.role === 1 ? "tag teal" : "tag" }, p.role_name)),
+        h("dt", {}, "封鎖"), h("dd", {}, d.bans.length ? h("span", { class: "tag bad" }, "封鎖中") : "—"),
         h("dt", {}, "狀態"), h("dd", {}, p.online ? h("span", { class: "tag ok" }, "在線") : h("span", { class: "tag" }, "離線")),
         h("dt", {}, "電子郵件"), h("dd", {}, p.email || "—"),
         h("dt", {}, "最後 IP"), h("dd", {}, p.last_ip || "—"),
@@ -346,7 +350,9 @@ async function viewPlayer(id) {
           h("td", {}, h("span", { class: f.name === "PN_LOCK" ? "tag bad" : "tag warn" }, f.name)), h("td", { class: "wrap" }, f.note)))))
         : h("div", { class: "empty" }, "沒有任何旗標")),
     ),
-    panel("角色", dataTable(d.avatars, { onRow: (r) => go(`avatar/${r.id}/decks`) })));
+    panel("角色", dataTable(d.avatars, { onRow: (r) => go(`avatar/${r.id}/decks`) })),
+    h("div", { class: "grid two" }, extra.slice(0, 2)),
+    extra[2]);
 }
 
 async function viewAvatar(id, sec, q) {
@@ -420,7 +426,7 @@ async function viewAudit(q) {
     h("p", { class: "note" }, "每一筆寫入與匯出都會留下紀錄，後台無法修改或刪除。"));
 }
 
-// ---------------------------------------------------------------- phase 2 (in ops.js)
+// ---------------------------------------------------------------- phase 2 (ops.js) and phase 3 (ops3.js)
 
 // ---------------------------------------------------------------- start
 
@@ -439,6 +445,9 @@ async function render() {
     else if (parts[0] === "serials") await viewSerials(parts[1], q);
     else if (parts[0] === "news") await viewNews(q);
     else if (parts[0] === "scripts") await viewScripts(parts[1], q);
+    else if (parts[0] === "bans") await viewBans(q);
+    else if (parts[0] === "channels") await viewChannels();
+    else if (parts[0] === "support") await viewSupport(parts[1], q);
     else go("");
   } catch (e) {
     main.replaceChildren(errorBox(e));

@@ -11,7 +11,9 @@ use crate::error::ApiResult;
 use crate::State;
 
 mod avatars;
+mod bans;
 mod catalog;
+mod channels;
 mod compensation;
 mod core;
 mod dashboard;
@@ -19,8 +21,10 @@ mod logs;
 mod news;
 mod notices;
 mod players;
+pub mod restarts;
 mod scripts;
 mod serials;
+mod support;
 
 pub struct ModuleInfo {
     pub id: &'static str,
@@ -42,11 +46,11 @@ pub const MODULES: &[ModuleInfo] = &[
     ModuleInfo { id: "M6", name: "遊戲內通知", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M7", name: "序號管理", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M8", name: "公告編輯", level: "A", phase: 2, ready: true },
-    ModuleInfo { id: "M9", name: "對戰頻道", level: "B", phase: 3, ready: false },
+    ModuleInfo { id: "M9", name: "對戰頻道", level: "B", phase: 3, ready: true },
     ModuleInfo { id: "M10", name: "排行與營運腳本", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M11", name: "主資料檢視與更新", level: "B", phase: 4, ready: false },
     ModuleInfo { id: "M12", name: "紀錄查詢", level: "R", phase: 1, ready: true },
-    ModuleInfo { id: "M13", name: "客服與備份", level: "R、A", phase: 3, ready: false },
+    ModuleInfo { id: "M13", name: "客服與備份", level: "R、A", phase: 3, ready: true },
 ];
 
 pub fn router(st: State, ui_dir: Option<std::path::PathBuf>) -> Router {
@@ -63,12 +67,18 @@ pub fn router(st: State, ui_dir: Option<std::path::PathBuf>) -> Router {
         .merge(serials::routes())
         .merge(news::routes())
         .merge(scripts::routes())
+        .merge(bans::routes())
+        .merge(channels::routes())
+        .merge(restarts::routes())
+        .merge(support::routes())
         .fallback(|| async { crate::ApiError::not_found("沒有這個 API") })
         .layer(axum::middleware::from_fn(json_writes));
     let app = Router::new()
         .nest("/admin/api", api)
         // read by the game site's news function without signing in
         .route("/admin/public/news.xml", get(news::public_xml))
+        // the gateway's calls (ban list, where players connect from); not forwarded from outside
+        .merge(bans::internal_routes())
         .with_state(st);
     match ui_dir {
         Some(dir) => crate::ui::serve(app, dir),
@@ -353,6 +363,117 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[tokio::test]
+    async fn admin_role_needs_the_name_typed() {
+        let app = app(&[]).await;
+        let (s, b) = post(&app, "/admin/api/players/2/role", serde_json::json!({ "role": 1, "confirm": "bob" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+        let (s, b) = post(&app, "/admin/api/players/2/role", serde_json::json!({ "role": 1, "confirm": "alice" })).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let (_, b) = get(&app, "/admin/api/players/2", Some("view@example.com")).await;
+        assert!(b.contains("\"role\":1"), "{b}");
+        assert_eq!(post(&app, "/admin/api/players/1/role", serde_json::json!({ "role": 1, "confirm": "CPU" })).await.0, StatusCode::BAD_REQUEST, "CPU role stays");
+        assert_eq!(post(&app, "/admin/api/players/2/role", serde_json::json!({ "role": 2, "confirm": "alice" })).await.0, StatusCode::BAD_REQUEST);
+        let (_, b) = get(&app, "/admin/api/audit", Some("owner@example.com")).await;
+        assert!(b.contains("M2"), "{b}");
+    }
+
+    #[tokio::test]
+    async fn bans_reach_the_gateway_list() {
+        let app = app(&[]).await;
+        assert_eq!(post(&app, "/admin/api/bans", serde_json::json!({ "kind": "player", "value": "2", "reason": "" })).await.0, StatusCode::BAD_REQUEST, "reason needed");
+        assert_eq!(post(&app, "/admin/api/bans", serde_json::json!({ "kind": "player", "value": "1", "reason": "x" })).await.0, StatusCode::BAD_REQUEST, "not CPU");
+        assert_eq!(post(&app, "/admin/api/bans", serde_json::json!({ "kind": "ip", "value": "127.0.0.1", "reason": "x" })).await.0, StatusCode::BAD_REQUEST, "not loopback");
+        let (s, b) = post(&app, "/admin/api/bans", serde_json::json!({ "kind": "player", "value": "2", "reason": "外掛" })).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(post(&app, "/admin/api/bans", serde_json::json!({ "kind": "player", "value": "2", "reason": "again" })).await.0, StatusCode::BAD_REQUEST, "already banned");
+        assert_eq!(post(&app, "/admin/api/bans", serde_json::json!({ "kind": "ip", "value": "198.51.100.4", "reason": "x" })).await.0, StatusCode::OK);
+        // the gateway's view: only with the token
+        assert_ne!(get(&app, "/admin/internal/bans", None).await.0, StatusCode::OK);
+        let (s, b) = get(&app, "/admin/internal/bans", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("198.51.100.4") && b.contains("\"name\":\"alice\"") && b.contains("\"id\":2"), "{b}");
+        let seen = serde_json::json!([{ "player_id": 2, "ip": "198.51.100.9" }, { "player_id": 2, "ip": "not an ip" }]);
+        let (_, b) = post(&app, "/admin/internal/seen", seen.clone()).await;
+        assert!(b.contains("\"stored\":1"), "{b}");
+        post(&app, "/admin/internal/seen", seen).await;
+        let (_, b) = get(&app, "/admin/api/players/2", Some("view@example.com")).await;
+        assert!(b.contains("198.51.100.9") && b.contains("外掛"), "{b}");
+        let (_, b) = get(&app, "/admin/api/players?q=198.51.100&by=ip", Some("view@example.com")).await;
+        assert!(b.contains("\"total\":1"), "the gateway's IPs are searched: {b}");
+        assert_eq!(post(&app, "/admin/api/bans/1/lift", serde_json::json!({})).await.0, StatusCode::OK);
+        let (_, b) = get(&app, "/admin/internal/bans", Some("owner@example.com")).await;
+        assert!(b.contains("\"players\":[]"), "{b}");
+    }
+
+    #[tokio::test]
+    async fn channel_edit_schedules_one_restart() {
+        #[allow(unused_unsafe)]
+        unsafe {
+            std::env::set_var("ADMIN_RESTART_DRY", "1")
+        };
+        let (app, pool) = app_pool().await;
+        sql::raw_sql("INSERT INTO channels (id, name, rule, max, port) VALUES (1, 'free', 0, 2000, 12016)").execute(&pool).await.unwrap();
+        let (_, b) = get(&app, "/admin/api/channels", Some("owner@example.com")).await;
+        assert!(b.contains("\"pending_restart\":null") && b.contains("free"), "{b}");
+        let edit = |f: serde_json::Value| serde_json::json!({ "fields": f });
+        assert_eq!(post(&app, "/admin/api/channels/1", edit(serde_json::json!({ "host": "x" }))).await.0, StatusCode::BAD_REQUEST, "host is not editable");
+        assert_eq!(post(&app, "/admin/api/channels/1", edit(serde_json::json!({ "max": "many" }))).await.0, StatusCode::BAD_REQUEST);
+        let (s, b) = post(&app, "/admin/api/channels/1", edit(serde_json::json!({ "max": "1500", "watch_mode": 1, "order": 2, "name": "free" }))).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("\"changed\":3") && b.contains(" 20:00:00"), "next 04:00 Taipei: {b}");
+        let row = sql::query("SELECT max, watch_mode, \"order\" FROM channels WHERE id = 1").fetch_one(&pool).await.unwrap();
+        assert_eq!((row.try_get::<i64, _>("max").unwrap(), row.try_get::<i64, _>("watch_mode").unwrap(), row.try_get::<i64, _>("order").unwrap()), (1500, 1, 2));
+        post(&app, "/admin/api/channels/1", edit(serde_json::json!({ "max": 1600 }))).await;
+        let (_, b) = get(&app, "/admin/api/restarts", Some("owner@example.com")).await;
+        assert!(b.contains("\"total\":1"), "one pending restart for both edits: {b}");
+        assert_eq!(post(&app, "/admin/api/restarts", serde_json::json!({ "when": "now", "confirm": "x" })).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(post(&app, "/admin/api/restarts", serde_json::json!({ "when": "now", "confirm": "重新啟動" })).await.0, StatusCode::OK);
+        super::restarts::run_due(&pool).await;
+        let (_, b) = get(&app, "/admin/api/restarts", Some("owner@example.com")).await;
+        assert!(!b.contains("pending"), "a restart covers the scheduled one: {b}");
+        assert_eq!(post(&app, "/admin/api/restarts/1/cancel", serde_json::json!({})).await.0, StatusCode::BAD_REQUEST);
+        post(&app, "/admin/api/restarts", serde_json::json!({ "when": "scheduled", "reason": "x" })).await;
+        assert_eq!(post(&app, "/admin/api/restarts/3/cancel", serde_json::json!({})).await.0, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn backup_and_fingerprint() {
+        let (app, pool) = app_pool().await;
+        let (s, b) = get(&app, "/admin/api/backup/fingerprint", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        let tables = v["tables"].as_array().unwrap();
+        assert!(tables.iter().any(|t| t["table"] == "avatars" && t["rows"] == 1), "{b}");
+        assert!(!tables.iter().any(|t| t["table"].as_str().unwrap().starts_with("admin_")), "{b}");
+        // a change shows in the overall fingerprint
+        sql::raw_sql("UPDATE avatars SET gems = 301 WHERE id = 5").execute(&pool).await.unwrap();
+        let (_, b2) = get(&app, "/admin/api/backup/fingerprint", Some("owner@example.com")).await;
+        let v2: serde_json::Value = serde_json::from_str(&b2).unwrap();
+        assert_ne!(v["sha256"], v2["sha256"]);
+        let req = Request::get("/admin/api/backup/download")
+            .header("x-admin-token", TOKEN)
+            .header("x-admin-email", "owner@example.com")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let gz = res.into_body().collect().await.unwrap().to_bytes();
+        let mut raw = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&gz[..]), &mut raw).unwrap();
+        let path = std::env::temp_dir().join(format!("adminweb-backup-test-{}.db", std::process::id()));
+        std::fs::write(&path, &raw).unwrap();
+        let file = unlight_server::db::connect_with(&path.to_string_lossy(), 1).await.unwrap();
+        let row = sql::query("SELECT gems FROM avatars WHERE id = 5").fetch_one(&file).await.unwrap();
+        assert_eq!(row.try_get::<i64, _>("gems").unwrap(), 301);
+        let admin = sql::query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'admin!_%' ESCAPE '!'").fetch_one(&file).await.unwrap();
+        assert_eq!(admin.try_get::<i64, _>("n").unwrap(), 0, "console tables stay out");
+        file.close().await;
+        let _ = std::fs::remove_file(&path);
+        let (s, _) = get(&app, "/admin/api/support/reissue", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK);
     }
 
     #[tokio::test]

@@ -38,6 +38,7 @@ async fn main() -> anyhow::Result<()> {
     let pool = unlight_server::db::connect_with(&args.db, 2).await?;
     audit::ensure_table(&pool).await?;
     let state: State = Arc::new(AppState { pool, cfg, db_url: args.db.clone() });
+    modules::restarts::spawn_loop(state.clone());
     let app = modules::router(state.clone(), args.ui_dir.clone());
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
     tracing::info!("unlight-adminweb listening on {}", args.bind);

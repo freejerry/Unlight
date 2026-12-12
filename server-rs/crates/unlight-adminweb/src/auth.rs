@@ -130,6 +130,11 @@ impl Config {
         }
     }
 
+    /// The shared token, also checked on the gateway's internal calls.
+    pub fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
     pub fn module_on(&self, id: &str) -> bool {
         !self.modules_off.contains(id)
     }

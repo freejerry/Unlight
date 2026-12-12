@@ -7,7 +7,7 @@
 | 管理 API | `crates/unlight-adminweb`（`unlight-adminweb`） | Rust，沿用後端的資料庫層，SQLite／MySQL／PostgreSQL／Supabase 都能用 |
 | 管理網頁 | `admin-web/public` | 純 HTML／CSS／JavaScript，不需建置工具；美術直接取自遊戲網站 |
 | Pages 函式 | `admin-web/functions/admin/api/[[path]].js` | 再驗一次 Cloudflare Access 登入，帶上共用權杖轉給 Render |
-| 閘道路由 | `deploy/render/admin_gateway.py` | 原封不動執行前端的 `serve.py`，只多 `/admin/api/` 與 `/admin/public/news.xml` 兩條轉給 API |
+| 閘道路由 | `deploy/render/admin_gateway.py` | 執行前端的 `serve.py`，多 `/admin/api/` 與 `/admin/public/news.xml` 兩條轉給 API，並在 wss 轉送時執行封鎖名單 |
 | 遊戲網站公告函式 | `admin-web/game-site/functions/public/news.xml.js` | 放進遊戲網站，讓 `/public/news.xml` 讀後台發布的公告，讀不到時退回靜態檔 |
 
 ## 已完成的模組（階段 1，只看不改）
@@ -25,6 +25,12 @@
 - M7 序號管理：產生 `event_serials`（大寫英數、可加前綴與數字密碼，客戶端限制 20 字）、查詢、作廢與恢復（作廢＝狀態 2，原版只接受狀態 0，所以等同已使用）、依批次匯出 CSV。
 - M8 公告編輯：照原版 `news.xml` 格式編輯最新消息、維護跑馬燈、定期維護，含預覽、草稿、版本紀錄與重新發布。發布的版本由 `/admin/public/news.xml` 提供（不需登入、只讀）。
 - M10 營運腳本：執行原版 `update_ranking`、`extend_limit`、`bp_ranking_reward`（Rust 移植的 `unlight-admin`），由後台代填原本要手打的回答；一次一個，輸出完整保存。BP 發獎會重置資料，要輸入腳本名稱確認。另外三個原版腳本列出但不開放，並寫明原因。
+
+## 已完成的模組（階段 3）
+
+- M2 管理員與封鎖：在玩家頁把一般玩家設為管理員或取消（要輸入玩家名稱確認；原版登入時才讀角色，所以玩家重新登入才生效；只能在 0 與 1 之間切換）。封鎖玩家或 IP 由 wss 閘道執行，不改遊戲邏輯：Auth 連線的 `auth_start` 帶被封鎖的帳號名稱、或其他服務第一個 `negotiation` 帶被封鎖的玩家 ID 時，閘道關閉連線；被封鎖的 IP 連不上；已在線的連線最多 30 秒內斷開。閘道在整個封包到齊、檢查完之前不轉送任何位元組，拆成多段送也繞不過。閘道同時記下每個玩家 ID 的真實連線 IP（遊戲在閘道後面只看得到 127.0.0.1），玩家頁可看，IP 搜尋也會查這份紀錄。
+- M9 對戰頻道：修改既有頻道的名稱、說明、排序、規則、人數上限、斷線處理、觀戰、成本上下限、CPU 配對。對戰配對伺服器第一次使用時載入頻道、對戰伺服器啟動時讀斷線處理，所以修改後預設排在下一個台灣時間 04:00 重新啟動（`ADMIN_RESTART_HOUR` 可改）；也可以立刻重新啟動（要輸入「重新啟動」確認）或取消排程。重新啟動＝對 13 個遊戲服務送 TERM，`start.sh` 的 `wait -n` 結束後 Render 會把整個容器重新啟動；一次重新啟動會涵蓋所有排定的。不新增頻道、不改連線位址與埠號（需要另外啟動伺服器）。
+- M13 客服與備份：補發申請（`reissue_requests`，只有原版官網帳號頁會寫，通常是空的）。資料庫備份：整份匯出成原版格式的 SQLite（gzip），後台自己的 `admin_*` 表不包含；資料指紋逐表算筆數與 SHA-256，換資料庫或還原後比對用。
 
 寫入都會記入稽核紀錄；寫入一律要 JSON，其他網站的表單無法代為送出。測試 `the_game_gives_what_the_console_wrote` 直接呼叫遊戲自己的 `get_apology_items` 與 `EventSerial::check`，確認後台寫的資料由原版流程正確發放。
 
@@ -53,7 +59,7 @@ UNLIGHT_DB=/path/game.db ADMIN_GAME_ASSETS=/tmp/gameassets \
 1. **Render**：環境變數加上
    - `ADMIN_TOKEN`：至少 32 字元的亂數（例如 `openssl rand -hex 32`），只放 Render 與 Pages。
    - `ADMIN_USERS`：可登入的信箱，例如 `you@example.com`（未寫角色就是管理者）。
-   兩者都有時 `start.sh` 才會啟動 API；API 停止會自動重啟，不影響遊戲。
+   兩者都有時 `start.sh` 才會啟動 API；API 停止會自動重啟，不影響遊戲。閘道也用同一個 `ADMIN_TOKEN` 讀封鎖名單；沒有設定時閘道照常運作、不封鎖任何人。
 2. **Cloudflare Pages** 新專案（例如 `unlight-admin`）：
    ```bash
    python3 -B admin-web/build.py --out /tmp/unlight-admin --asset-base https://unlight-bmm.pages.dev/

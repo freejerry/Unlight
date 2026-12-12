@@ -39,6 +39,24 @@ const TABLES: &[(&str, &str)] = &[
         "id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, email TEXT NOT NULL, note TEXT NOT NULL, \
          fields TEXT NOT NULL, xml TEXT NOT NULL, published INTEGER NOT NULL",
     ),
+    // M0: restarts of the game (channels, master data), due at a local hour or at once.
+    (
+        "admin_restarts",
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, email TEXT NOT NULL, reason TEXT NOT NULL, \
+         due_at TEXT NOT NULL, state TEXT NOT NULL, done_at TEXT",
+    ),
+    // M2: players and IPs the gateway refuses.
+    (
+        "admin_bans",
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, email TEXT NOT NULL, kind TEXT NOT NULL, \
+         value TEXT NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, lifted_at TEXT",
+    ),
+    // M2: where each player connected from, as the gateway saw it.
+    (
+        "admin_seen_ips",
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, player_id INTEGER NOT NULL, ip TEXT NOT NULL, \
+         first_at TEXT NOT NULL, last_at TEXT NOT NULL, times INTEGER NOT NULL",
+    ),
 ];
 
 pub async fn ensure_table(pool: &DbPool) -> anyhow::Result<()> {
