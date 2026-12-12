@@ -20,6 +20,7 @@ const screens = {
   item: async (host, signal, params) => (await import('./screens/items.js')).mountItems(host, { signal, app: api, ...params }),
   darkroom: async (host, signal, params) => (await import('./screens/darkroom.js')).mountDarkroom(host, { signal, app: api, ...params }),
   library: async (host, signal, params) => (await import('./screens/library.js')).mountLibrary(host, { signal, app: api, ...params }),
+  options: async (host, signal, params) => (await import('./screens/options.js')).mountOptions(host, { signal, app: api, ...params }),
   raid: async (host, signal, params) => (await import('./screens/raid.js')).mountRaid(host, { signal, app: api, ...params }),
   classic: async (host, signal, params) => (await import('./screens/classic.js')).mountClassic(host, { signal, app: api, ...params }),
 };
