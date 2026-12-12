@@ -96,6 +96,7 @@ async function prepareHoverMotion(target, { file, frameCount, frameMs, loop, loo
 export async function prepareLobbyArt(view, signal) {
   try {
     const response = await fetch(hoverArtPath + 'index.json', {
+      cache: 'no-cache', // the art names change when the art does; the lobby-art cache rule would keep a stale list
       redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     });

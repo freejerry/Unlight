@@ -21,7 +21,7 @@ const layout = `
     <div class="art-slot standing-character"></div>
     <div class="avatar-layer"></div>
     <div id="lobby-entries" class="entrance-layer" role="group" aria-label="大廳入口">
-      <img class="entrance-art" src="/source-login/lobby-art/entrances.png" width="760" height="680" alt="" />
+      <img class="entrance-art" src="/source-login/lobby-art/entrances-blank.png" width="760" height="680" alt="" />
       <!-- Entrance.initSaleMC: the entrance SWF's sale ribbon with the discount and remaining-time Labels. -->
       <div class="lobby-sale" role="status" hidden>
         <img class="lobby-sale-ribbon" src="/source-login/lobby-art/sale.png" width="192" height="24" alt="" />

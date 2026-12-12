@@ -12,7 +12,7 @@
       "height": 496,
       "sha256": "97740558dd05b31b65c5ba68344fe77a07ca335440a001ccabc724656566958d"
     },
-    "entrances.png": {
+    "entrances-blank.png": {
       "source": "data/image/lobby/entrance_chblank.swf",
       "sourceSha256": "b2ac7660eceec81454e4480e15bf9c930753096bb6260c0871ebd154b3b20f61",
       "x": 0,
