@@ -111,11 +111,12 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
   const utilityButtons = UTILITIES.map(entry => h('button.icon-btn.utility', {
     type: 'button', title: entry.name, 'aria-label': entry.name, dataset: { target: entry.key },
     on: { click: event => open(entry.key, event) },
-  }, h('img', { src: `${ART}${entry.icon}.png`, alt: '' }), entry.key === 'friend' ? friendBadge : null));
+  }, h('img', { src: `${ART}${entry.icon}.png`, alt: '' }), h('span.utility-label', null, entry.name),
+    entry.key === 'friend' ? friendBadge : null));
 
   const rankButton = h('button.icon-btn.only-compact', { type: 'button', title: '排行榜', 'aria-label': '排行榜',
     on: { click: () => openSheet('ranking') } }, svg(ICONS.rank));
-  const infoButton = h('button.icon-btn.only-compact', { type: 'button', title: '最新消息', 'aria-label': '最新消息',
+  const infoButton = h('button.icon-btn.only-compact.info-btn', { type: 'button', title: '最新消息', 'aria-label': '最新消息',
     on: { click: () => openSheet('info') } }, svg(ICONS.info));
   const menuButton = h('button.icon-btn', { type: 'button', title: '選單', 'aria-label': '選單',
     on: { click: () => openSheet('menu') } }, svg(ICONS.menu));
@@ -268,9 +269,6 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     type: 'button', dataset: { target: entry.key }, on: { click: event => open(entry.key, event) },
   }, entry.symbol ? h('img.thumb', { src: `${HOVER}${entry.symbol}-over.png`, alt: '' })
     : entry.icon ? h('img', { src: `${ART}${entry.icon}.png`, alt: '' }) : h('span.menu-dot'), h('span', null, entry.name), extra);
-  const sideList = h('section.glass.lobby-panel.lobby-side', { 'aria-label': '輔助' },
-    ...UTILITIES.map(entry => menuEntry(entry)), ...MORE.map(entry => menuEntry(entry)));
-
   const menuBody = h('div.menu-body', null,
     h('div.menu-group.halls', null, h('h3.display', null, 'Hall'), ...[...HALLS, ...PLAYS].map(entry => menuEntry(entry))),
     h('div.menu-group', null, h('h3.display', null, 'Utility'), ...UTILITIES.map(entry => menuEntry(entry)), ...MORE.map(entry => menuEntry(entry))),
@@ -328,8 +326,7 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
   const main = h('div.lobby-main', null,
     h('div.lobby-hero', null, stand, avatarCanvas),
     playList, hallList,
-    h('div.lobby-column', null, rankingPanel, sideList),
-    infoPanel);
+    h('div.lobby-column', null, rankingPanel, infoPanel));
   const root = h('section.screen.lobby', { 'aria-label': '大廳' },
     h('div.lobby-bg', { 'aria-hidden': 'true' }),
     top, main, tabbar, sheet);
