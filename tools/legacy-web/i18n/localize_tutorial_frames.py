@@ -432,6 +432,40 @@ def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target
     return written
 
 
+def localize_cue(manifest, ours, theirs, ffdec, folder, art, target_dir, done):
+    """Patch the continue cue strip (the round icon with its 下一步 caption): one cell per frame of the cue sprite,
+    the only sprite of its frame count in each build."""
+    cue = manifest.get("cue") or {}
+    strip = cue.get("strip") or {}
+    file, height = strip.get("file"), cue.get("height")
+    if not file or not height or file in done or not (art / file).is_file():
+        return []
+    done.add(file)
+    image = np.asarray(Image.open(art / file).convert("RGBA"), dtype=np.int16)
+    count = image.shape[0] // int(height)
+    mine = [key for key, frames in ours.sprites.items() if frames == count]
+    other = [key for key, frames in theirs.sprites.items() if frames == count]
+    if len(mine) != 1 or len(other) != 1:
+        return []
+    pairs = list(zip(exported(ffdec, ours.path, "sprite", mine[0], folder, count),
+                     exported(ffdec, theirs.path, "sprite", other[0], folder, count)))
+    free = np.zeros((int(height), image.shape[1]), dtype=bool)
+    result, touched = image.copy(), False
+    for index in range(count):
+        cell = image[index * height:(index + 1) * height]
+        patched, changed = patch(cell, *pairs[index], free) if index < len(pairs) else (cell, False)
+        if not changed:
+            patched, changed = best_patch(cell, pairs)
+        if changed:
+            result[index * height:(index + 1) * height] = patched
+            touched = True
+    if not touched:
+        return []
+    target_dir.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(result.astype(np.uint8), "RGBA").save(target_dir / file, optimize=True)
+    return [file]
+
+
 def save_still(path, frame):
     Image.fromarray(frame.astype(np.uint8), "RGBA").save(path, lossless=True, quality=75, method=3)
 
@@ -542,6 +576,8 @@ def main():
             written += 1
         buttons = localize_buttons(manifest, Movie(source), Movie(localized), convert, args.ffdec,
                                    args.renders / "parts", art, target_dir, buttons_done)
+        buttons += localize_cue(manifest, Movie(source), Movie(localized), args.ffdec, args.renders / "parts", art,
+                                target_dir, buttons_done)
         for file in buttons:
             mapped[f"/source-login/{art.name}/{file}"] = f"/source-login/i18n/{args.lang}/{art.name}-films/{file}"
         print(f"{path.name}: {written} film files, {len(buttons)} button files ({localized.name})", flush=True)
