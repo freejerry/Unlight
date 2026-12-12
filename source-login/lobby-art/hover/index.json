@@ -1,7 +1,7 @@
 {
   "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
   "entrancesBase": "entrances-base.png",
-  "entrancesBaseSha256": "36c6494006c8f306a7013066aff8b38229f03c603c63aabb158aff090f2ec987",
+  "entrancesBaseSha256": "b8b119c4d11d19048d87a1efe6393c134423dacb5c5cbb26607102eadb30336f",
   "buttons": {
     "btn_k": {
       "x": 290,
