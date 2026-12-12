@@ -10,7 +10,7 @@ import { alertDialog, confirmDialog } from '../lib/dialog.js';
 
 const ART = '/source-login/lobby-art/';
 // Scenes with their own responsive screen; the rest open in the classic frame.
-const REDRAWN = new Set(['deck']);
+const REDRAWN = new Set(['deck', 'quest']);
 const HOVER = `${ART}hover/`;
 
 // Each entrance: the original button art (entrance_ch.swf symbols), its label and the scene it opens.
