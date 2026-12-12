@@ -108,3 +108,69 @@ export const raidDock = simpleDock({
   ],
   groups: [['輸入 Raid 代碼'], ['剩餘時間', '發現者', '稀有度'], ['‹ 上一個牌組', '下一個牌組 ›'], ['聊天', '道具']],
 });
+
+// Screens whose main panel is enough on a phone: the panel is cropped and enlarged, and every classic control left
+// outside the crop (back, record, friends, items, page buttons...) becomes a labelled dock button automatically.
+export function panelDock({ screen, title, crop: base, share = .62, wideOnShort = false }) {
+  // Phone landscape is height-bound: a screen can then keep its whole width (the avatar, the fitting room) for free.
+  const cropFor = () => (wideOnShort && layout() === 'short' ? { ...base, x: 0, w: 760 } : base);
+  return {
+    name: screen,
+    match(doc) {
+      if (layout() === 'wide') return false;
+      const stage = doc.getElementById('stage');
+      return stage?.dataset.screen === screen && !visible(doc.getElementById('quest-map-battle'));
+    },
+    mount(host, doc) {
+      host.classList.add('simple-dock');
+      const stage = doc.getElementById('stage');
+      const row = h('div.sd-row.sd-auto');
+      const backButton = h('button.btn.ghost.qd-back', { type: 'button' }, '‹ 返回');
+      host.replaceChildren(h('header.qd-head', null, backButton, h('span.qd-title.display', null, title), h('span.spacer')), row);
+      let key = '';
+      let back = null;
+      backButton.addEventListener('click', () => back?.click());
+      function outside(button) {
+        const crop = cropFor();
+        const origin = stage.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        const x = box.left - origin.left + box.width / 2;
+        const y = box.top - origin.top + box.height / 2;
+        return x < crop.x || x > crop.x + crop.w || y < crop.y || y > crop.y + crop.h;
+      }
+      function update() {
+        const all = [...stage.querySelectorAll('button')].filter(button => visible(button) && !button.closest('dialog') && button.getAttribute('aria-label'));
+        // The classic back button sits at the stage's top right (712, 0).
+        back = all.find(button => /返回大廳/.test(button.getAttribute('aria-label'))
+          && button.getBoundingClientRect().top - stage.getBoundingClientRect().top < 40) ?? null;
+        backButton.disabled = !back;
+        // The AP gauge only opens a tooltip.
+        const rest = all.filter(button => button !== back && outside(button) && !/^AP\b/.test(button.getAttribute('aria-label')));
+        const next = rest.map(button => `${button.getAttribute('aria-label')}:${button.disabled}:${button.getAttribute('aria-pressed')}`).join('|');
+        if (next === key) return;
+        key = next;
+        row.replaceChildren(...rest.map(button => h('button.btn.sd-btn', {
+          type: 'button', disabled: button.disabled || button.getAttribute('aria-disabled') === 'true',
+          'aria-pressed': button.getAttribute('aria-pressed') ?? undefined, on: { click: () => button.click() },
+        }, button.getAttribute('aria-label'))));
+      }
+      update();
+      return {
+        share,
+        // A narrow button column beside the panel on phone landscape, so the panel keeps the height.
+        side: (mode, width) => (mode === 'short' ? Math.min(170, width * .22) : Math.min(Math.max(width * .24, 300), 420)),
+        update,
+        crop: cropFor,
+        destroy() { host.classList.remove('simple-dock'); host.replaceChildren(); },
+      };
+    },
+  };
+}
+
+export const panelDocks = [
+  panelDock({ screen: 'shop', wideOnShort: true, title: 'Shop', crop: { x: 0, y: 0, w: 580, h: 656 } }),
+  panelDock({ screen: 'main-item', wideOnShort: true, title: 'Item', crop: { x: 0, y: 0, w: 580, h: 656 } }),
+  panelDock({ screen: 'darkroom', title: 'DarkRoom', crop: { x: 0, y: 0, w: 760, h: 656 }, share: .55 }),
+  panelDock({ screen: 'library', title: 'Library', crop: { x: 0, y: 0, w: 760, h: 660 }, share: .6 }),
+  panelDock({ screen: 'options', title: 'Option', crop: { x: 220, y: 88, w: 320, h: 400 }, share: .6 }),
+];

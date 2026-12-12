@@ -6,10 +6,10 @@ import { playScene } from '../lib/audio.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { battleDock } from './classic-battle.js';
 import { questDock } from './classic-quest.js';
-import { matchDock, raidDock } from './classic-simple.js';
+import { matchDock, raidDock, panelDocks } from './classic-simple.js';
 
 // Classic screens that get responsive touch controls beside a cropped, enlarged view of their stage.
-const DOCKS = [battleDock, questDock, matchDock, raidDock];
+const DOCKS = [battleDock, questDock, matchDock, raidDock, ...panelDocks];
 
 const STAGE_W = 780;
 const STAGE_H = 680;
@@ -97,7 +97,7 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
     } else if (mode === 'below') {
       scale = Math.min(width / view.w, (height * (crop ? dock.share ?? .42 : .5)) / view.h);
     } else {
-      const side = layout() === 'short' ? Math.min(Math.max(width * .3, 220), 340) : Math.min(Math.max(width * .24, 300), 420);
+      const side = dock.side ? dock.side(layout(), width) : layout() === 'short' ? Math.min(Math.max(width * .3, 220), 340) : Math.min(Math.max(width * .24, 300), 420);
       scale = Math.min((width - side) / view.w, height / view.h);
     }
     root.dataset.dock = mode;

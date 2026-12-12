@@ -128,3 +128,6 @@
 .sd-row { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
 .sd-row:not(:has(.sd-btn:not([hidden]))) { display: none; }
 .sd-btn { flex: 1 1 calc(var(--u) * 90); --h: calc(var(--u) * 42); font-size: calc(var(--u) * 14); white-space: nowrap; }
+
+:root[data-layout="short"] .simple-dock .sd-row { flex-direction: column; }
+:root[data-layout="short"] .simple-dock .sd-btn { flex: none; --h: calc(var(--u) * 36); }
