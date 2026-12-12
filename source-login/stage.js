@@ -2,6 +2,7 @@ import { loadVectorArt, loadVectorFrames } from "./vector-art.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
 import { createLoadProgress, mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
+import { languageChosen } from "./language.js";
 
 // The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
 // rose are their vector movies as SVG frames (vector-art.js).
@@ -80,10 +81,19 @@ if (canvas) {
 }
 
 async function loadStage() {
-  stage.dataset.entry = "loading";
+  // lang-gate.js: until a language is chosen, only the plain background shows under the gate's veil.
+  stage.dataset.entry = "language";
   const renderer = createStageRenderer();
   titleProgress = createLoadProgress();
-  const assets = Promise.allSettled([loadBackground(renderer), loadTitle(renderer)]);
+  const backgroundLoad = loadBackground(renderer);
+  const assets = Promise.allSettled([backgroundLoad, loadTitle(renderer)]);
+  const chosen = languageChosen.then(() => true);
+  const plain = await Promise.race([backgroundLoad.then(texture => texture, () => null), chosen]);
+  if (plain !== true && plain) {
+    renderer.paint(drawLayer => drawLayer(plain, 0, 0, ART_WIDTH, ART_HEIGHT, 1));
+  }
+  await languageChosen;
+  stage.dataset.entry = "loading";
   if (!reduced.matches) {
     try {
       const movie = await loadLoadingMovie();
