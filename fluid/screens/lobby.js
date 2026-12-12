@@ -1,5 +1,6 @@
 // The responsive Lobby: the same entrances, status, ranking and notices as the original LobbyView, laid out for any
 // window. Scenes that are not redrawn yet open the original client in the classic frame (screens/classic.js).
+import { openSerialDialog } from '../lib/serial.js';
 import { renderLobbyAvatar } from '/source-login/lobby-avatar.js';
 import { mountLobbyAchievementNotices } from '/source-login/lobby-achievement.js';
 import { readNews } from '/news.js';
@@ -97,6 +98,7 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     if (busyNotices()) return;
     sound('click');
     closeSheet();
+    if (target === 'serial') { openSerialDialog(session); return; }
     if (ROUTES[target]) app.go(ROUTES[target]);
     else if (REDRAWN.has(target)) app.go(target);
     else app.go('classic', { target });

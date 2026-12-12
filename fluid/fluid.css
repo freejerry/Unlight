@@ -201,3 +201,17 @@ dialog.modal > footer { display: flex; justify-content: flex-end; gap: .6em; pad
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Serial code window (lib/serial.js) */
+dialog.serial .serial-form { display: grid; gap: .6em; padding: .4em 1em .2em; min-width: min(80vw, calc(var(--u) * 360)); }
+.serial-tabs { display: flex; border-bottom: 1px solid var(--line); }
+.serial-tab { flex: 1; padding: .45em .6em; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--ink-dim);
+  font: calc(var(--u) * 13) var(--display); cursor: pointer; white-space: nowrap; }
+.serial-tab[aria-selected="true"] { color: var(--gold); border-color: var(--line); background: rgb(255 255 255 / .06); }
+.serial-message { margin: .2em 0; }
+.serial-row { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: .5em; }
+.serial-row[hidden] { display: none; }
+.serial-row > span { font-family: var(--display); color: var(--ink-dim); }
+.serial-input { height: 2.4em; padding: 0 .6em; border: 1px solid var(--line); background: #0d1420; color: #fff;
+  font: max(16px, calc(var(--u) * 15)) / 1 ui-monospace, monospace; letter-spacing: .06em; }
+.serial-form > footer { display: flex; justify-content: flex-end; gap: .6em; padding-top: .3em; }
