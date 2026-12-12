@@ -21,7 +21,7 @@ STILLS = {"/source-login/lobby-art/entrances.png": "lobby-art-still/entrances.pn
 
 
 def runtime_swfs(assets, lang):
-    """URL -> localized URL for SWFs the client loads itself."""
+    """URL -> localized URL for SWFs the client loads itself (story and feat clips; /public/image is not fetched)."""
     files = {}
     order = ("_jp",) if lang == "ja" else ("_en", "_jp")
     image = assets / "public/image"
@@ -32,9 +32,6 @@ def runtime_swfs(assets, lang):
         if localized is None:
             continue
         relative = source.parent.relative_to(image)
-        base = "/public/image/" + (relative.as_posix() + "/" if relative.parts else "")
-        files[f"{base}{stem}.swf"] = f"{base}{localized.name}"
-        files[f"{base}{source.name}"] = f"{base}{localized.name}"
         if relative.parts == ("quest_story",):
             files[f"/source-login/story-clip/{stem}.swf"] = f"/source-login/story-clip/{localized.name}"
         if not relative.parts and stem.startswith("cutin"):
