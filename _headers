@@ -1,0 +1,215 @@
+/*
+  X-Content-Type-Options: nosniff
+
+/source-login/
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://unlight-gateway.onrender.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+/source-login/index.html
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://unlight-gateway.onrender.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+/public/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/static-api/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/assets/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/avatar-wardrobe/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/battle-card-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/card-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/card-illustration/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/favorite-stand/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/feat-clip/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/fonts/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/item-inventory-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-achievement-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-darkroom-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-deck-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-deck-combine-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-deck-growth-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-deck-weapon-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-friend-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-friend-invite-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-item-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-library-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-main-item-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-record-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-shop-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-story-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/lobby-tutorial-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/match-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/onboarding-tutorial-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/option-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-buff-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-deck-stock-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-feat-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-hit-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/quest-result-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/raid-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/regist-art/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/story-clip/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/story-image/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/assets/starter-cards/1
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/101
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/111
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/21
+  Content-Type: image/png
+
+/source-login/assets/starter-cards/31
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/1
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/10
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/11
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/12
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/15
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/16
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/17
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/2
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/24
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/25
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/26
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/27
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/28
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/29
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/3
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/32
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/33
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/34
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/37
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/38
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/39
+  Content-Type: image/png
+
+/source-login/assets/starter-parts/5
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/6
+  Content-Type: image/jpeg
+
+/source-login/assets/starter-parts/7
+  Content-Type: image/jpeg

@@ -1,0 +1,502 @@
+{
+  "tabs": [
+    "btn_bp_week",
+    "btn_bp_all",
+    "btn_qp_all",
+    "btn_qp_week",
+    "btn_event"
+  ],
+  "frame": {
+    "file": "ranking-frame.png",
+    "x": 0,
+    "y": 440,
+    "width": 256,
+    "height": 217
+  },
+  "top": {
+    "file": "ranking-top.png",
+    "x": 8,
+    "y": 472,
+    "width": 24,
+    "height": 48
+  },
+  "buttons": {
+    "btn_bp_week": {
+      "up": {
+        "file": "ranking-bp-week-up.png",
+        "x": 51,
+        "y": 440,
+        "width": 52,
+        "height": 32
+      },
+      "over": {
+        "file": "ranking-bp-week-over.png",
+        "x": 51,
+        "y": 440,
+        "width": 53,
+        "height": 32
+      },
+      "down": {
+        "file": "ranking-bp-week-down.png",
+        "x": 51,
+        "y": 440,
+        "width": 53,
+        "height": 32
+      },
+      "hit": [
+        51,
+        440,
+        53,
+        32
+      ]
+    },
+    "btn_bp_all": {
+      "up": {
+        "file": "ranking-bp-all-up.png",
+        "x": 0,
+        "y": 440,
+        "width": 51,
+        "height": 32
+      },
+      "over": {
+        "file": "ranking-bp-all-over.png",
+        "x": 0,
+        "y": 440,
+        "width": 51,
+        "height": 32
+      },
+      "down": {
+        "file": "ranking-bp-all-down.png",
+        "x": 0,
+        "y": 440,
+        "width": 51,
+        "height": 32
+      },
+      "hit": [
+        0,
+        440,
+        51,
+        32
+      ]
+    },
+    "btn_qp_all": {
+      "up": {
+        "file": "ranking-qp-all-up.png",
+        "x": 155,
+        "y": 440,
+        "width": 52,
+        "height": 32
+      },
+      "over": {
+        "file": "ranking-qp-all-over.png",
+        "x": 155,
+        "y": 440,
+        "width": 52,
+        "height": 32
+      },
+      "down": {
+        "file": "ranking-qp-all-down.png",
+        "x": 155,
+        "y": 440,
+        "width": 52,
+        "height": 32
+      },
+      "hit": [
+        155,
+        440,
+        52,
+        32
+      ]
+    },
+    "btn_qp_week": {
+      "up": {
+        "file": "ranking-qp-week-up.png",
+        "x": 103,
+        "y": 440,
+        "width": 52,
+        "height": 32
+      },
+      "over": {
+        "file": "ranking-qp-week-over.png",
+        "x": 103,
+        "y": 440,
+        "width": 53,
+        "height": 32
+      },
+      "down": {
+        "file": "ranking-qp-week-down.png",
+        "x": 103,
+        "y": 440,
+        "width": 53,
+        "height": 32
+      },
+      "hit": [
+        103,
+        440,
+        53,
+        32
+      ]
+    },
+    "btn_event": {
+      "up": {
+        "file": "ranking-event-up.png",
+        "x": 206,
+        "y": 440,
+        "width": 50,
+        "height": 33
+      },
+      "over": {
+        "file": "ranking-event-over.png",
+        "x": 206,
+        "y": 440,
+        "width": 50,
+        "height": 32
+      },
+      "down": {
+        "file": "ranking-event-down.png",
+        "x": 206,
+        "y": 440,
+        "width": 50,
+        "height": 32
+      },
+      "hit": [
+        206,
+        440,
+        50,
+        32
+      ]
+    },
+    "btn_back": {
+      "up": {
+        "file": "ranking-back-up.png",
+        "x": 232,
+        "y": 472,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "ranking-back-over.png",
+        "x": 232,
+        "y": 472,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "ranking-back-down.png",
+        "x": 232,
+        "y": 472,
+        "width": 16,
+        "height": 16
+      },
+      "hit": [
+        232,
+        472,
+        16,
+        16
+      ]
+    },
+    "btn_next": {
+      "up": {
+        "file": "ranking-next-up.png",
+        "x": 232,
+        "y": 612,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "ranking-next-over.png",
+        "x": 232,
+        "y": 612,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "ranking-next-down.png",
+        "x": 232,
+        "y": 612,
+        "width": 16,
+        "height": 16
+      },
+      "hit": [
+        232,
+        612,
+        16,
+        16
+      ]
+    }
+  },
+  "arrows": {
+    "1": {
+      "file": "ranking-arrow-1.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "3": {
+      "file": "ranking-arrow-3.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "4": {
+      "file": "ranking-arrow-4.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "5": {
+      "file": "ranking-arrow-5.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    }
+  },
+  "provenance": {
+    "ranking-frame.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "d2c3ad8818c4701d39ee79e8a5b87db9239468025c422557540dac81c8462af4",
+      "shapeIds": [
+        1,
+        3,
+        5,
+        7,
+        10,
+        12,
+        13,
+        15
+      ]
+    },
+    "ranking-top.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4068d23050150c4cc6123641c4ad6e9491157550f8bdd4437a7dafc74e5ef2ac",
+      "shapeIds": [
+        35
+      ]
+    },
+    "ranking-bp-week-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "088ddb0a8a0bc26ec2ac0a54b7f8ed84f973091e0186f8ce20d51565edbbc988",
+      "shapeIds": [
+        20,
+        22
+      ]
+    },
+    "ranking-bp-week-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "a653cd48b6330b6ee3b7afad4b4b212cb08d0bcd01308716317bada9ec79bda0",
+      "shapeIds": [
+        20,
+        5
+      ]
+    },
+    "ranking-bp-week-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "a653cd48b6330b6ee3b7afad4b4b212cb08d0bcd01308716317bada9ec79bda0",
+      "shapeIds": [
+        20,
+        5
+      ]
+    },
+    "ranking-bp-all-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "06c492dd517652e4ff7a3b34aa0efbf039203280dcd144aa9b5d3c1605e3aca2",
+      "shapeIds": [
+        16,
+        18
+      ]
+    },
+    "ranking-bp-all-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "932b1e0abd92c01fddede176f081c2ab22b71507066369e5cec3198d0ec65656",
+      "shapeIds": [
+        16,
+        3
+      ]
+    },
+    "ranking-bp-all-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "932b1e0abd92c01fddede176f081c2ab22b71507066369e5cec3198d0ec65656",
+      "shapeIds": [
+        16,
+        3
+      ]
+    },
+    "ranking-qp-all-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "d42a8409f38307cfb76b39bfa2f16217921b8e4b570c35a6499a8039a4f75109",
+      "shapeIds": [
+        20,
+        25
+      ]
+    },
+    "ranking-qp-all-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4386cf9913930448132e1729b3cb2e4a81594f6151b68f44a4d4e856f799d08b",
+      "shapeIds": [
+        20,
+        10
+      ]
+    },
+    "ranking-qp-all-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4386cf9913930448132e1729b3cb2e4a81594f6151b68f44a4d4e856f799d08b",
+      "shapeIds": [
+        20,
+        10
+      ]
+    },
+    "ranking-qp-week-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "03e98554513dad28a2a6524791a0a6f3bbb04ff79ce55df781ef5d7f6ad23858",
+      "shapeIds": [
+        20,
+        28
+      ]
+    },
+    "ranking-qp-week-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "d1154297e576dd207ac450c2059845131fc278d98d04407439f14a356631dada",
+      "shapeIds": [
+        20,
+        12
+      ]
+    },
+    "ranking-qp-week-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "d1154297e576dd207ac450c2059845131fc278d98d04407439f14a356631dada",
+      "shapeIds": [
+        20,
+        12
+      ]
+    },
+    "ranking-event-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "dc383dc46d706f7ca025bbb76ab63d49eecfc029416248ad90c14d0ec25257b6",
+      "shapeIds": [
+        30,
+        32
+      ]
+    },
+    "ranking-event-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "17963ed1c9e7c80288bf2275777907033fd8992a51247c8465c882c4377f16a6",
+      "shapeIds": [
+        30,
+        7
+      ]
+    },
+    "ranking-event-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "17963ed1c9e7c80288bf2275777907033fd8992a51247c8465c882c4377f16a6",
+      "shapeIds": [
+        30,
+        7
+      ]
+    },
+    "ranking-back-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4727ead5c68fdb3cb0e82eba81db48f8fc979737eaca32eb675608b249f036ef",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-back-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4727ead5c68fdb3cb0e82eba81db48f8fc979737eaca32eb675608b249f036ef",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-back-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "4727ead5c68fdb3cb0e82eba81db48f8fc979737eaca32eb675608b249f036ef",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-next-up.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "56b4b37b045c88d4b9019bc37259db98294b0ea9f7c653519a6a02c950da38a2",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-next-over.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "56b4b37b045c88d4b9019bc37259db98294b0ea9f7c653519a6a02c950da38a2",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-next-down.png": {
+      "source": "data/image/ranking/entrance_rank.swf",
+      "sourceSha256": "4fd9cec2feef5acf139a022ef5f7bb968c026aa53d4ef02a370bad5067d9e28e",
+      "sha256": "56b4b37b045c88d4b9019bc37259db98294b0ea9f7c653519a6a02c950da38a2",
+      "shapeIds": [
+        38
+      ]
+    },
+    "ranking-arrow-1.png": {
+      "source": "data/image/ranking/rankarrow.swf",
+      "sourceSha256": "64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51",
+      "sourceFrame": 1,
+      "sha256": "b49244af36809979fd7ba6738eb75992c6a23aad6747ae1b7093657a832c2512",
+      "shapeIds": [
+        2
+      ]
+    },
+    "ranking-arrow-3.png": {
+      "source": "data/image/ranking/rankarrow.swf",
+      "sourceSha256": "64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51",
+      "sourceFrame": 3,
+      "sha256": "646920641d2ad77f755f367272e1984d9271863696bfc89c287b412995b49b84",
+      "shapeIds": [
+        6
+      ]
+    },
+    "ranking-arrow-4.png": {
+      "source": "data/image/ranking/rankarrow.swf",
+      "sourceSha256": "64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51",
+      "sourceFrame": 4,
+      "sha256": "deda3bf4f06787c884c37f397a34793038e57b03073a87e3795f5aa69f2344c1",
+      "shapeIds": [
+        8
+      ]
+    },
+    "ranking-arrow-5.png": {
+      "source": "data/image/ranking/rankarrow.swf",
+      "sourceSha256": "64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51",
+      "sourceFrame": 5,
+      "sha256": "f972e45b4ae6fe713165ef5a8643fc2f5528e8a70c1c6d503541d39d5cde259d",
+      "shapeIds": [
+        10
+      ]
+    }
+  }
+}

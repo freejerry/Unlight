@@ -1,0 +1,162 @@
+#lobby-deck-growth, #lobby-deck-growth-result, .lobby-deck-growth-plane {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 760px;
+  height: 680px;
+}
+
+#lobby-deck-growth { z-index: 2; }
+#lobby-deck-growth-result { z-index: 6; }
+#lobby-deck-growth-result:focus { outline: none; }
+.lobby-deck-growth-plane { pointer-events: none; }
+#lobby-deck-view[data-growth-open="true"] #lobby-deck-binder,
+#lobby-deck-view[data-growth-open="true"] #lobby-deck-controls > :not(#lobby-deck-back) {
+  visibility: hidden;
+}
+
+.lobby-deck-growth-card, .lobby-deck-growth-target {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* compo_cardbase's SimpleButton (-4,-4 183x257 at the card's scale) lies under each recipe card: its rim shows the
+   hand, while the CharaCardClip above it (CLICK, no buttonMode) keeps the arrow and owns the card tip (2026-12-05). */
+.lobby-deck-growth-target { cursor: pointer; pointer-events: auto; }
+.lobby-deck-growth-target .lobby-deck-growth-face { cursor: default; pointer-events: auto; }
+/* The other CharaCardClips (source, detail, materials, result) take the mouse for their Flex tips. */
+.lobby-deck-growth-card { pointer-events: auto; }
+.lobby-deck-growth-target:focus-visible { outline: 1px solid #e9dbc0; }
+.lobby-deck-growth-card-content, .lobby-deck-growth-face {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 168px;
+  height: 240px;
+  transform-origin: left top;
+  pointer-events: none;
+}
+
+.lobby-deck-growth-target-focus { visibility: hidden; }
+.lobby-deck-growth-target [data-skin="over"] { visibility: hidden; }
+.lobby-deck-growth-target:is(:hover, :focus-visible) [data-skin="up"] { visibility: hidden; }
+.lobby-deck-growth-target:is(:hover, :focus-visible) [data-skin="over"] { visibility: visible; }
+.lobby-deck-growth-target[aria-pressed="true"] .lobby-deck-growth-target-focus { visibility: visible; }
+.lobby-deck-growth-button > [data-skin="down"] { visibility: hidden; }
+.lobby-deck-growth-button:active:not(:disabled):has([data-skin="down"]) > [data-skin="over"] { visibility: hidden; }
+.lobby-deck-growth-button:active:not(:disabled) > [data-skin="down"] { visibility: visible; }
+
+.lobby-deck-growth-required, .lobby-deck-growth-owned {
+  position: absolute;
+  pointer-events: none;
+  letter-spacing: 2px;
+}
+
+.lobby-deck-growth-required {
+  color: #fff;
+  font: 48px/50px 'Bradley Gratis', serif;
+  text-align: center;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 3px #000, 0 0 3px #000;
+}
+
+#lobby-deck-growth-quantity { line-height: 52px; }
+.lobby-deck-growth-required[data-enough="false"] { color: #f00; }
+.lobby-deck-growth-count-plate { z-index: 1; }
+.lobby-deck-growth-owned {
+  z-index: 2;
+  padding: 2px;
+  color: #fff;
+  font: 10px/1.2 Palatino, 'Unlight Deck Ming', serif;
+  text-align: right;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+}
+
+#lobby-deck-growth-status {
+  position: absolute;
+  top: 300px;
+  left: 38px;
+  margin: 0;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+
+#lobby-deck-growth-confirm {
+  position: fixed;
+  inset: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 0;
+  background: rgb(51 51 51 / 50%);
+}
+
+#lobby-deck-growth-confirm::backdrop { background: transparent; }
+
+#lobby-deck-growth-confirm-panel {
+  top: 280px;
+  left: 380px;
+  width: max-content;
+  height: 150px;
+  color: #000;
+}
+
+#lobby-deck-growth-confirm-title {
+  position: absolute;
+  inset: 6px auto auto 10px;
+  margin: 0;
+  font: 12px/16px Verdana, 'Unlight Friend Ming', serif;
+}
+
+#lobby-deck-growth-confirm-message {
+  position: relative;
+  top: 70px;
+  left: 50%;
+  width: max-content;
+  margin: 0;
+  padding-inline: 30px;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font: 12px/16px 'Unlight Deck Ming', 'Unlight Main Item Labels', serif;
+  font-kerning: normal;
+  text-align: center;
+  white-space: pre;
+}
+
+#lobby-deck-growth-confirm form {
+  position: absolute;
+  inset: 100px 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+#lobby-deck-growth-confirm button {
+  width: 60px;
+  height: 23px;
+  padding: 2px;
+  border: 1px solid #666;
+  border-color: #666 #555 #333;
+  border-radius: 3px;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
+  color: #000;
+  font: bold 12px/1 Palatino, Georgia, serif;
+  letter-spacing: 1px;
+  cursor: default;
+}
+
+#lobby-deck-growth-confirm button:hover {
+  border-color: #600 #500 #4c0000;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
+  color: #fff;
+}
+
+#lobby-deck-growth-confirm button:active {
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
+  color: #600;
+}
+
+#lobby-deck-growth-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }

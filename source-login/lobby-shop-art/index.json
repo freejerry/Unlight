@@ -1,0 +1,2708 @@
+{
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "background": {
+    "file": "background.png",
+    "x": 0.0,
+    "y": 0.0,
+    "width": 760,
+    "height": 680
+  },
+  "fitReset": {
+    "file": "fit-reset-up.png",
+    "x": 392.0,
+    "y": 635.0,
+    "width": 96,
+    "height": 18
+  },
+  "panel": {
+    "file": "panel.png",
+    "x": 0.0,
+    "y": 56.0,
+    "width": 512,
+    "height": 568
+  },
+  "purchase": {
+    "file": "purchase-up.png",
+    "x": 344.0,
+    "y": 576.0,
+    "width": 80,
+    "height": 24
+  },
+  "purchaseBalance": {
+    "file": "purchase-balance.png",
+    "x": 0.0,
+    "y": 0.0,
+    "width": 448,
+    "height": 48
+  },
+  "coinPrice": {
+    "file": "coin-price.png",
+    "x": 0,
+    "y": 0,
+    "width": 12,
+    "height": 12
+  },
+  "outer": [
+    {
+      "key": "items",
+      "up": {
+        "file": "outer-items-up.png",
+        "x": 0.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-items-over.png",
+        "x": 0.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-items-down.png",
+        "x": 0.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-items-selected.png",
+        "x": 0.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        0.0,
+        32.0,
+        95.95,
+        21.95
+      ]
+    },
+    {
+      "key": "cards",
+      "up": {
+        "file": "outer-cards-up.png",
+        "x": 96.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-cards-over.png",
+        "x": 96.0,
+        "y": 32.0,
+        "width": 97,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-cards-down.png",
+        "x": 96.0,
+        "y": 32.0,
+        "width": 97,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-cards-selected.png",
+        "x": 96.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        96.05,
+        32.0,
+        95.95,
+        21.95
+      ]
+    },
+    {
+      "key": "body",
+      "up": {
+        "file": "outer-body-up.png",
+        "x": 192.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-body-over.png",
+        "x": 192.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-body-down.png",
+        "x": 192.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-body-selected.png",
+        "x": 192.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        192.0,
+        32.0,
+        95.95,
+        21.95
+      ]
+    },
+    {
+      "key": "clothes",
+      "up": {
+        "file": "outer-clothes-up.png",
+        "x": 288.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-clothes-over.png",
+        "x": 288.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-clothes-down.png",
+        "x": 288.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-clothes-selected.png",
+        "x": 288.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        288.0,
+        32.0,
+        95.95,
+        21.95
+      ]
+    },
+    {
+      "key": "accessories",
+      "up": {
+        "file": "outer-accessories-up.png",
+        "x": 384.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-accessories-over.png",
+        "x": 384.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-accessories-down.png",
+        "x": 384.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-accessories-selected.png",
+        "x": 384.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        384.0,
+        32.0,
+        95.95,
+        21.95
+      ]
+    },
+    {
+      "key": "premium",
+      "up": {
+        "file": "outer-premium-up.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-premium-over.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-premium-over.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-premium-selected.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        480.0,
+        32.0,
+        96.0,
+        22.0
+      ]
+    }
+  ],
+  "inner": [
+    {
+      "hit": [
+        16.0,
+        56.0,
+        95.95,
+        31.95
+      ],
+      "label": [
+        38,
+        63,
+        80,
+        30
+      ],
+      "selected": {
+        "file": "inner-selected.png",
+        "x": 16.0,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "up": {
+        "file": "inner-up.png",
+        "x": 16.0,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "down": {
+        "file": "inner-down.png",
+        "x": 16.0,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "over": {
+        "file": "inner-over-1.png",
+        "x": 16.0,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "hoverFrames": [
+        {
+          "file": "inner-over-1.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-2.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-3.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-4.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-5.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-6.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-7.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-8.png",
+          "x": 16.0,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "hit": [
+        111.95,
+        56.0,
+        95.95,
+        31.95
+      ],
+      "label": [
+        134,
+        63,
+        80,
+        30
+      ],
+      "selected": {
+        "file": "inner-selected.png",
+        "x": 111.95,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "up": {
+        "file": "inner-up.png",
+        "x": 111.95,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "down": {
+        "file": "inner-down.png",
+        "x": 111.95,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "over": {
+        "file": "inner-over-1.png",
+        "x": 111.95,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "hoverFrames": [
+        {
+          "file": "inner-over-1.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-2.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-3.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-4.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-5.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-6.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-7.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-8.png",
+          "x": 111.95,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "hit": [
+        207.9,
+        56.0,
+        95.95,
+        31.95
+      ],
+      "label": [
+        230,
+        63,
+        80,
+        30
+      ],
+      "selected": {
+        "file": "inner-selected.png",
+        "x": 207.9,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "up": {
+        "file": "inner-up.png",
+        "x": 207.9,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "down": {
+        "file": "inner-down.png",
+        "x": 207.9,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "over": {
+        "file": "inner-over-1.png",
+        "x": 207.9,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "hoverFrames": [
+        {
+          "file": "inner-over-1.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-2.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-3.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-4.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-5.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-6.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-7.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-8.png",
+          "x": 207.9,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "hit": [
+        303.85,
+        56.0,
+        95.95,
+        31.95
+      ],
+      "label": [
+        326,
+        63,
+        80,
+        30
+      ],
+      "selected": {
+        "file": "inner-selected.png",
+        "x": 303.85,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "up": {
+        "file": "inner-up.png",
+        "x": 303.85,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "down": {
+        "file": "inner-down.png",
+        "x": 303.85,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "over": {
+        "file": "inner-over-1.png",
+        "x": 303.85,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "hoverFrames": [
+        {
+          "file": "inner-over-1.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-2.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-3.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-4.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-5.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-6.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-7.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-8.png",
+          "x": 303.85,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "hit": [
+        399.8,
+        56.0,
+        95.95,
+        31.95
+      ],
+      "label": [
+        422,
+        63,
+        80,
+        30
+      ],
+      "selected": {
+        "file": "inner-selected.png",
+        "x": 399.8,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "up": {
+        "file": "inner-up.png",
+        "x": 399.8,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "down": {
+        "file": "inner-down.png",
+        "x": 399.8,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "over": {
+        "file": "inner-over-1.png",
+        "x": 399.8,
+        "y": 56.0,
+        "width": 96,
+        "height": 32
+      },
+      "hoverFrames": [
+        {
+          "file": "inner-over-1.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-2.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-3.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-4.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-5.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-6.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-7.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        },
+        {
+          "file": "inner-over-8.png",
+          "x": 399.8,
+          "y": 56.0,
+          "width": 96,
+          "height": 32
+        }
+      ]
+    }
+  ],
+  "pager": {
+    "first": {
+      "hit": [
+        16.0,
+        394.0,
+        23.95,
+        15.95
+      ],
+      "up": {
+        "file": "page-first-up.png",
+        "x": 16.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "over": {
+        "file": "page-first-over.png",
+        "x": 16.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "down": {
+        "file": "page-first-over.png",
+        "x": 16.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      }
+    },
+    "previous": {
+      "hit": [
+        40.0,
+        394.0,
+        23.95,
+        15.95
+      ],
+      "up": {
+        "file": "page-previous-up.png",
+        "x": 40.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "over": {
+        "file": "page-previous-over.png",
+        "x": 40.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "down": {
+        "file": "page-previous-over.png",
+        "x": 40.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      }
+    },
+    "next": {
+      "hit": [
+        464.0,
+        394.0,
+        23.95,
+        15.95
+      ],
+      "up": {
+        "file": "page-next-up.png",
+        "x": 464.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "over": {
+        "file": "page-next-over.png",
+        "x": 464.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "down": {
+        "file": "page-next-over.png",
+        "x": 464.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      }
+    },
+    "last": {
+      "hit": [
+        488.0,
+        394.0,
+        23.95,
+        15.95
+      ],
+      "up": {
+        "file": "page-last-up.png",
+        "x": 488.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "over": {
+        "file": "page-last-over.png",
+        "x": 488.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      },
+      "down": {
+        "file": "page-last-over.png",
+        "x": 488.0,
+        "y": 394.0,
+        "width": 24,
+        "height": 16
+      }
+    }
+  },
+  "tile": {
+    "hit": [
+      0.0,
+      0.0,
+      88.0,
+      88.0
+    ],
+    "up": {
+      "file": "tile-up.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 88,
+      "height": 88
+    },
+    "over": {
+      "file": "tile-over.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 88,
+      "height": 88
+    },
+    "down": {
+      "file": "tile-over.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 88,
+      "height": 88
+    },
+    "selected": {
+      "file": "tile-selected.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 88,
+      "height": 88
+    }
+  },
+  "grid": {
+    "x": 24,
+    "y": 104,
+    "columns": 5,
+    "rows": 3,
+    "step": 95
+  },
+  "sourceFps": 40.8,
+  "cardFrames": {
+    "0": {
+      "file": "card-frame-0.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "1": {
+      "file": "card-frame-1.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "2": {
+      "file": "card-frame-2.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "3": {
+      "file": "card-frame-3.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "4": {
+      "file": "card-frame-4.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "5": {
+      "file": "card-frame-5.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "6": {
+      "file": "card-frame-6.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "7": {
+      "file": "card-frame-7.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    }
+  },
+  "weapons": {
+    "item_b_a000.swf": {
+      "file": "weapon-a000.png",
+      "x": -68.58795310000001,
+      "y": -66.4666762,
+      "width": 136,
+      "height": 136
+    },
+    "item_b_b000.swf": {
+      "file": "weapon-b000.png",
+      "x": -42.4264524,
+      "y": -42.4264524,
+      "width": 90,
+      "height": 90
+    },
+    "item_b_c000.swf": {
+      "file": "weapon-c000.png",
+      "x": -81.81057911,
+      "y": -81.81057911,
+      "width": 156,
+      "height": 156
+    },
+    "item_b_a001.swf": {
+      "file": "weapon-a001.png",
+      "x": -68.58795310000001,
+      "y": -66.4666762,
+      "width": 136,
+      "height": 136
+    },
+    "item_b_b001.swf": {
+      "file": "weapon-b001.png",
+      "x": -42.4264524,
+      "y": -42.4264524,
+      "width": 90,
+      "height": 90
+    },
+    "item_b_c001.swf": {
+      "file": "weapon-c001.png",
+      "x": -81.81057911,
+      "y": -81.81057911,
+      "width": 156,
+      "height": 156
+    },
+    "item_b_f000.swf": {
+      "file": "weapon-f000.png",
+      "x": -62.68992582,
+      "y": -56.5686032,
+      "width": 119,
+      "height": 116
+    },
+    "item_b_g000.swf": {
+      "file": "weapon-g000.png",
+      "x": -73.29169652099999,
+      "y": -81.812342378,
+      "width": 156,
+      "height": 156
+    },
+    "item_b_h000.swf": {
+      "file": "weapon-h000.png",
+      "x": -73.29169652099999,
+      "y": -81.812342378,
+      "width": 156,
+      "height": 156
+    },
+    "item_f_a001.swf": {
+      "file": "weapon-premium-a001.png",
+      "x": -71.84412383,
+      "y": -65.12674698,
+      "width": 134,
+      "height": 134
+    },
+    "item_f_c001.swf": {
+      "file": "weapon-premium-c001.png",
+      "x": -73.859336885,
+      "y": -73.859336885,
+      "width": 146,
+      "height": 146
+    },
+    "item_f_d001.swf": {
+      "file": "weapon-premium-d001.png",
+      "x": -74.142173805,
+      "y": -64.41965468000001,
+      "width": 140,
+      "height": 140
+    },
+    "item_f_k001.swf": {
+      "file": "weapon-premium-k001.png",
+      "x": -75.552812255,
+      "y": -77.42660685000001,
+      "width": 160,
+      "height": 160
+    },
+    "item_f_l001.swf": {
+      "file": "weapon-premium-l001.png",
+      "x": -64.0,
+      "y": -64.0,
+      "width": 128,
+      "height": 128
+    },
+    "item_f_o001.swf": {
+      "file": "weapon-premium-o001.png",
+      "x": -50.91174288,
+      "y": -50.91174288,
+      "width": 102,
+      "height": 102
+    },
+    "item_f_p001.swf": {
+      "file": "weapon-premium-p001.png",
+      "x": -80.404980368,
+      "y": -68.68893418500001,
+      "width": 157,
+      "height": 172
+    }
+  },
+  "events": {
+    "1": {
+      "file": "event-1.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "2": {
+      "file": "event-2.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "3": {
+      "file": "event-3.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "4": {
+      "file": "event-4.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "5": {
+      "file": "event-5.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "9": {
+      "file": "event-9.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "10": {
+      "file": "event-10.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "11": {
+      "file": "event-11.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "12": {
+      "file": "event-12.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "13": {
+      "file": "event-13.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "17": {
+      "file": "event-17.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "18": {
+      "file": "event-18.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "19": {
+      "file": "event-19.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "20": {
+      "file": "event-20.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "21": {
+      "file": "event-21.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "22": {
+      "file": "event-22.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "23": {
+      "file": "event-23.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "24": {
+      "file": "event-24.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "27": {
+      "file": "event-27.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "28": {
+      "file": "event-28.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "29": {
+      "file": "event-29.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "30": {
+      "file": "event-30.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "31": {
+      "file": "event-31.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "32": {
+      "file": "event-32.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "33": {
+      "file": "event-33.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "34": {
+      "file": "event-34.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "42": {
+      "file": "event-42.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "43": {
+      "file": "event-43.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "44": {
+      "file": "event-44.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "37": {
+      "file": "event-37.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "38": {
+      "file": "event-38.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "40": {
+      "file": "event-40.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "59": {
+      "file": "event-59.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "60": {
+      "file": "event-60.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "61": {
+      "file": "event-61.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "62": {
+      "file": "event-62.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    }
+  },
+  "provenance": {
+    "background.png": {
+      "source": "data/image/shop/shop_ch.swf",
+      "sourceSha256": "102801443d4207e4df7a1de8f0b36632c7bfb691a4bc2de1eca04fa992f9ae54",
+      "sha256": "5c8e9ee391bc8f20774b65eda5808b269e7db39466e8261feac31cfa76e49664",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceFrame": 1
+    },
+    "fit-reset-up.png": {
+      "source": "data/image/shop/fit_reset_ch.swf",
+      "sourceSha256": "ae846f81d22d251f36ef98750cf163913fa492251ffba0e2ac8dd8b8323b8b42",
+      "sha256": "42bd9612d943b3e002ac838b1387f529227e1149ee3bb595cb1275fa3ada37ce",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceInstance": "reset",
+      "sourceButton": 6,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "fit-reset-over.png": {
+      "source": "data/image/shop/fit_reset_ch.swf",
+      "sourceSha256": "ae846f81d22d251f36ef98750cf163913fa492251ffba0e2ac8dd8b8323b8b42",
+      "sha256": "364dc9eedb4ee46638eae44f0a9ef779184691c4b6439c0d1d013729ebc31108",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceInstance": "reset",
+      "sourceButton": 6,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "outer-items-selected.png": {
+      "source": "data/image/shop/btn_item.swf",
+      "sourceSha256": "3ed00618ef83617a2e6afddcaf722cdcc140d29c061c7c6f7005fe9115886600",
+      "sha256": "2b71e74a39472fa244f6cd3fde4767603d1bf1364589aded16756ff4417d3b1f",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-items-up.png": {
+      "source": "data/image/shop/btn_item.swf",
+      "sourceSha256": "3ed00618ef83617a2e6afddcaf722cdcc140d29c061c7c6f7005fe9115886600",
+      "sha256": "c405c2671bc383a2e1a3b2a46239f93b4d9ca7f9b9dc9e779cd1e7938224ef37",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_a",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-items-over.png": {
+      "source": "data/image/shop/btn_item.swf",
+      "sourceSha256": "3ed00618ef83617a2e6afddcaf722cdcc140d29c061c7c6f7005fe9115886600",
+      "sha256": "698ab229f7b27fa8c65882ed05fee819cf5cae08a6c7a213322a27e4f40602b3",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_a",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "outer-items-down.png": {
+      "source": "data/image/shop/btn_item.swf",
+      "sourceSha256": "3ed00618ef83617a2e6afddcaf722cdcc140d29c061c7c6f7005fe9115886600",
+      "sha256": "698ab229f7b27fa8c65882ed05fee819cf5cae08a6c7a213322a27e4f40602b3",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        7
+      ],
+      "sourceInstance": "btn_a",
+      "sourceButton": 9,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-cards-selected.png": {
+      "source": "data/image/shop/btn_card.swf",
+      "sourceSha256": "2f84caf333273ebf692cd4bdcb76399e7a1867ddea4e6d72324b0f04253e0f2a",
+      "sha256": "aadd8a824ccefe4de9ea92b364ee5f386b5b58620bd8791cc60777f4829f24d1",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-cards-up.png": {
+      "source": "data/image/shop/btn_card.swf",
+      "sourceSha256": "2f84caf333273ebf692cd4bdcb76399e7a1867ddea4e6d72324b0f04253e0f2a",
+      "sha256": "db9bf03f8267b7248145e40fb33ba97105daf3bab02c596b1bc782a217f41be6",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_e",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-cards-over.png": {
+      "source": "data/image/shop/btn_card.swf",
+      "sourceSha256": "2f84caf333273ebf692cd4bdcb76399e7a1867ddea4e6d72324b0f04253e0f2a",
+      "sha256": "2b104302030fbab1cb95be6a9f4b3f9dcd8e49a3c466c72c549348a3a57e8939",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_e",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "outer-cards-down.png": {
+      "source": "data/image/shop/btn_card.swf",
+      "sourceSha256": "2f84caf333273ebf692cd4bdcb76399e7a1867ddea4e6d72324b0f04253e0f2a",
+      "sha256": "2b104302030fbab1cb95be6a9f4b3f9dcd8e49a3c466c72c549348a3a57e8939",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        7
+      ],
+      "sourceInstance": "btn_e",
+      "sourceButton": 9,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-body-selected.png": {
+      "source": "data/image/shop/btn_body.swf",
+      "sourceSha256": "140adc523e8899c59cc87591274e19cd07d936414ecbe8009c73c1926b38186d",
+      "sha256": "eaf00bf00ffb98495f77a9289bac49c34bb4d5ebf1a5b8515b23419947f64c06",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-body-up.png": {
+      "source": "data/image/shop/btn_body.swf",
+      "sourceSha256": "140adc523e8899c59cc87591274e19cd07d936414ecbe8009c73c1926b38186d",
+      "sha256": "50ab40c2492f9f132c1ed8afb914a8b9f31cc622ae7c5ba6c9bf00a750b40948",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_b",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-body-over.png": {
+      "source": "data/image/shop/btn_body.swf",
+      "sourceSha256": "140adc523e8899c59cc87591274e19cd07d936414ecbe8009c73c1926b38186d",
+      "sha256": "4a3c4b4a4ed15280077d6d08783a2222e54eb5c6061c23086aea8170a9180965",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_b",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "outer-body-down.png": {
+      "source": "data/image/shop/btn_body.swf",
+      "sourceSha256": "140adc523e8899c59cc87591274e19cd07d936414ecbe8009c73c1926b38186d",
+      "sha256": "4a3c4b4a4ed15280077d6d08783a2222e54eb5c6061c23086aea8170a9180965",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        7
+      ],
+      "sourceInstance": "btn_b",
+      "sourceButton": 9,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-clothes-selected.png": {
+      "source": "data/image/shop/btn_cloth.swf",
+      "sourceSha256": "dd47f4a3d44e38c61fd020c4416ab017afe9d30d1cf3c13722ce6abb0f9fd416",
+      "sha256": "a996aa5aeb666576691ea80fccf59d139f9b8bd9de9e6361b0e90bcca3315af4",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-clothes-up.png": {
+      "source": "data/image/shop/btn_cloth.swf",
+      "sourceSha256": "dd47f4a3d44e38c61fd020c4416ab017afe9d30d1cf3c13722ce6abb0f9fd416",
+      "sha256": "4efdfdabd139c080354c89f7369a59397aa86bf8463182f7e70f33291e469088",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_c",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-clothes-over.png": {
+      "source": "data/image/shop/btn_cloth.swf",
+      "sourceSha256": "dd47f4a3d44e38c61fd020c4416ab017afe9d30d1cf3c13722ce6abb0f9fd416",
+      "sha256": "0729621ef67627809d4e4b5a7c932d231cbc84bdae4c470b07537145fb970320",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_c",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "outer-clothes-down.png": {
+      "source": "data/image/shop/btn_cloth.swf",
+      "sourceSha256": "dd47f4a3d44e38c61fd020c4416ab017afe9d30d1cf3c13722ce6abb0f9fd416",
+      "sha256": "0729621ef67627809d4e4b5a7c932d231cbc84bdae4c470b07537145fb970320",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        7
+      ],
+      "sourceInstance": "btn_c",
+      "sourceButton": 9,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-accessories-selected.png": {
+      "source": "data/image/shop/btn_acc.swf",
+      "sourceSha256": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
+      "sha256": "604336de244af901136f2789e908e508c1cce5f3e18813f5a5b5997eb8524c87",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-accessories-up.png": {
+      "source": "data/image/shop/btn_acc.swf",
+      "sourceSha256": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
+      "sha256": "47fa32ae370e9ef6f494a76909d7cf653b1fda7f17645704557f710aaaf1a802",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_d",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-accessories-over.png": {
+      "source": "data/image/shop/btn_acc.swf",
+      "sourceSha256": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
+      "sha256": "14365dadc179047be4c9dbd4089378b1ece63464f99873d9910b51ef482118d0",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_d",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "outer-accessories-down.png": {
+      "source": "data/image/shop/btn_acc.swf",
+      "sourceSha256": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
+      "sha256": "14365dadc179047be4c9dbd4089378b1ece63464f99873d9910b51ef482118d0",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        7
+      ],
+      "sourceInstance": "btn_d",
+      "sourceButton": 9,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-premium-selected.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "26c4ea3861332f8bfed53c5fe6e9a6fb13a8a9befeb9a9e341f5364f42f82295",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-premium-up.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "2be627fb108a3bb5628c9ccc2aae9ae7b7e88da6754c083aed3a8ce43244e245",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_z",
+      "sourceButton": 7,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-premium-over.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "62a1f2424cdc120fba118408356bcedce1a411d76cb9e3ab4539a88ff5d5dfd5",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_z",
+      "sourceButton": 7,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "panel.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "346cc98877a54ef4183bc422c55c8132d232079331eefa8a3a5a5ecbb4621d1b",
+      "sourceShapes": [
+        1,
+        3,
+        3,
+        4,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        40,
+        40,
+        40,
+        40,
+        42,
+        44,
+        46,
+        48,
+        50,
+        52,
+        54
+      ],
+      "sourceBitmaps": [
+        2,
+        25,
+        27,
+        29,
+        31,
+        33,
+        35,
+        37,
+        39,
+        41,
+        43,
+        45,
+        47,
+        49,
+        51,
+        53
+      ],
+      "sourceFrame": 1
+    },
+    "inner-selected.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "0e3c3a75c4a951c0740fa331ee3f97de273eda497f8218ae91420feed1766f79",
+      "sourceShapes": [
+        61
+      ],
+      "sourceBitmaps": [
+        60
+      ],
+      "sourceFrame": 1
+    },
+    "inner-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "71fb9071f334cc7e8121727ba44b2690cebf59316370148cd1dfe6e3d5b65663",
+      "sourceShapes": [
+        64
+      ],
+      "sourceBitmaps": [
+        63
+      ],
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "inner-down.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "8e15bd5871aae8b3e15ddae175fdd873b0e701b2a63cdcaadfef2b54085d20ad",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "inner-over-1.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "6eff58f4b9c6a18316abcf7a4e657a3076d774cd293cbfb0f69db0e66c5e6dd3",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 1
+    },
+    "inner-over-2.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "4ee246ca976cddbc54eb8a86fa33315990c347e2f2c1f0b68b331857360fd0be",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 2
+    },
+    "inner-over-3.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "b2126a25483f45a065d1841b6f79c7a665d1d0256a85a1514ff720e2b0712bdf",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 3
+    },
+    "inner-over-4.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "fc9bcae5c40fcba92432940245832ec7b6660ea28540fd471445d65834b03870",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 4
+    },
+    "inner-over-5.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "c34748ab544e7bb3fc0d5fa1e5f25b73c0850cf354449ebec206ec39fd710d33",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 5
+    },
+    "inner-over-6.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "87fe40a3e8354d6f82178e7c0af4c6e8e13cf912bd60eb79c082597068941dca",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 6
+    },
+    "inner-over-7.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "c91dbf39e0e2815751b4b7a7511f587ffe9f135e6fe275c07bb492e41b87f690",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 7
+    },
+    "inner-over-8.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "8e15bd5871aae8b3e15ddae175fdd873b0e701b2a63cdcaadfef2b54085d20ad",
+      "sourceShapes": [
+        64,
+        65
+      ],
+      "sourceBlendMode": 5,
+      "sourceStates": [
+        "over"
+      ],
+      "sourceFrame": 8
+    },
+    "page-first-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "bcae5737295746293989b476f80bbd1d759348469db301c49bf9284510af5286",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceInstance": "btn_p_first",
+      "sourceButton": 9,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-first-over.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "47094ce1179bdbc0404515387eb23df3c18846c2a4ae4b8884600d15fb7f4b98",
+      "sourceShapes": [
+        8
+      ],
+      "sourceBitmaps": [
+        7
+      ],
+      "sourceInstance": "btn_p_first",
+      "sourceButton": 9,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-previous-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "4161fc3940c0f14ca0cce3d9e90e653e988d0fa8ae5663162c4bf012ffbbe29d",
+      "sourceShapes": [
+        11
+      ],
+      "sourceBitmaps": [
+        10
+      ],
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 14,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-previous-over.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "d16f2f18ef90100cf2a079bd9e6efb8df53aea1d7766b6beb06060c2f780ed75",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 14,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-next-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "b19b21867dbad13e39a134f511ffb827013eed08aba1f129de9e320ad52e58fc",
+      "sourceShapes": [
+        21
+      ],
+      "sourceBitmaps": [
+        20
+      ],
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 24,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-next-over.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "870fd50020210b40c58090654d9bf318f1882ae9ae641d5aa77f659188345373",
+      "sourceShapes": [
+        23
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 24,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-last-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "22f383d7f99d9d2f0c1c7e4882b6273f67327e471b7933f57cbfaeeb8e7570c0",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceInstance": "btn_p_end",
+      "sourceButton": 19,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-last-over.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "71d385c407307a8ed7f337fbbde89461e4b1868ffd679e8013d02166c73087fe",
+      "sourceShapes": [
+        18
+      ],
+      "sourceBitmaps": [
+        17
+      ],
+      "sourceInstance": "btn_p_end",
+      "sourceButton": 19,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "purchase-up.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "ad4b619544a8cf08f4eeaa329a1abf9813093bee55f71e1983a8785c75e062da",
+      "sourceShapes": [
+        56
+      ],
+      "sourceBitmaps": [
+        55
+      ],
+      "sourceInstance": "btn_buy",
+      "sourceButton": 59,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "purchase-over.png": {
+      "source": "data/image/shop/shopitem_panel_ch.swf",
+      "sourceSha256": "29334a304399dcc5a60ba10deb18f30a32260c38c634f8cd9dcda434a1945fc2",
+      "sha256": "d69669ba61338336e9c1558fef1812c5620e465dc8e35d10bedae61094b98b99",
+      "sourceShapes": [
+        58
+      ],
+      "sourceBitmaps": [
+        57
+      ],
+      "sourceInstance": "btn_buy",
+      "sourceButton": 59,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "tile-up.png": {
+      "source": "data/image/shop/shopitem_base.swf",
+      "sourceSha256": "89f29dd4486772198e869293f7fe289a6f002bd7b7d9f79e6416d68ac32a2db7",
+      "sha256": "16ae7f01d2d3a07085e05859730cf5ab2ccb43af89cc0caa0e3cd5437055f258",
+      "sourceShapes": [
+        1,
+        3
+      ],
+      "sourceBitmaps": [],
+      "sourceInstance": "btn_base",
+      "sourceButton": 7,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "tile-over.png": {
+      "source": "data/image/shop/shopitem_base.swf",
+      "sourceSha256": "89f29dd4486772198e869293f7fe289a6f002bd7b7d9f79e6416d68ac32a2db7",
+      "sha256": "27e084b1027de957b9c668277c878b944762a6fd0bae6354f736feec1d0c898f",
+      "sourceShapes": [
+        1,
+        5
+      ],
+      "sourceBitmaps": [],
+      "sourceInstance": "btn_base",
+      "sourceButton": 7,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "tile-selected.png": {
+      "source": "data/image/shop/shopitem_base.swf",
+      "sourceSha256": "89f29dd4486772198e869293f7fe289a6f002bd7b7d9f79e6416d68ac32a2db7",
+      "sha256": "94e2ed1c96cd96ed89dc66088b07b9c196c4a9a96b3905bd47a22f6dbf4d0d1f",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "purchase-balance.png": {
+      "source": "data/image/shop/shop_buy.swf",
+      "sourceSha256": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
+      "sha256": "571bbea220103bf66d8b7e26bd42a93b12c4bf5df46350ac4c21a6e5f0fda7ee",
+      "sourceShapes": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "sourceBitmaps": [
+        1,
+        3,
+        5,
+        7,
+        9,
+        11,
+        13
+      ],
+      "sourceFrame": 1
+    },
+    "coin-price.png": {
+      "source": "data/image/shop/coin_price.swf",
+      "sourceSha256": "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8",
+      "sha256": "27912b2139da8ccf79ee70f6a41a712b619b9a2c652434aa496a20ccef183c08",
+      "sourceFrame": 1,
+      "sourceBitmap": 1,
+      "sourceShape": 2
+    },
+    "card-frame-0.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "236debc0c9ff73a1fead29f21dd1555bac34bccc8c014298cfca9be12ac2c6ab",
+      "sourceFrame": 4
+    },
+    "card-frame-1.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "b692db015e179bcd31b1e3ed57a0ddfec8d7675106f910875c9a66345729bbb2",
+      "sourceFrame": 9
+    },
+    "card-frame-2.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "8f155994a62db2710eed00a4fe8da275b7a772b328fcf76a844cb45d0ff8b6f6",
+      "sourceFrame": 10
+    },
+    "card-frame-3.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "d9a1abe9eb57e307c16dcd8ec74401f31213a4d797ef7bf1e6cdf2a49e7ece10",
+      "sourceFrame": 11
+    },
+    "card-frame-4.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "618a48e285fae98da7f1c71d87658a2ed71eeff2439791900607261d11d4ed22",
+      "sourceFrame": 12
+    },
+    "card-frame-5.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "e67de676d9ab5010b05eb3aad6f340f14a974227bb90f7a49967ff7d90467871",
+      "sourceFrame": 13
+    },
+    "card-frame-6.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "98884e4d221f71d4533bbf861a92a6ee5fe4981548557f3fd7b2fae0f6351794",
+      "sourceFrame": 14
+    },
+    "card-frame-7.png": {
+      "source": "data/image/item_cardframe.swf",
+      "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
+      "sha256": "12cf2ebfc72a05ae32d4497dbafe68a99190224aa11a8f1d38cb79411fb9291b",
+      "sourceFrame": 15
+    },
+    "weapon-a000.png": {
+      "source": "public/image/card_weapon/item_b_a000.swf",
+      "sourceSha256": "0d2b7cfdc2537ccdb63fa28e351bc7cea643129b329aaa1f14506f68c0f7a74f",
+      "sha256": "7197b871ebf8c92e657d905200e2bde56b206681efb3c862c56579fd2335e705",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-b000.png": {
+      "source": "public/image/card_weapon/item_b_b000.swf",
+      "sourceSha256": "9b119783d161b69b3a7265b2b0f04984bd06e214b7c2e04965c8eadf260ee1bc",
+      "sha256": "fca19c3d455d1a157e6c1ef8d443bb6c51805c0237c5a491eb900fcf8e843a44",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-c000.png": {
+      "source": "public/image/card_weapon/item_b_c000.swf",
+      "sourceSha256": "d355960b10cb0ebad7d82458f2db7cfd0d0f7aba59c9aa0f986ab88dd8655a8b",
+      "sha256": "0fa4dffddf3e82f09404ce492a51a134db487c2ec6906e39020d0dc196b028f1",
+      "sourceShapes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-a001.png": {
+      "source": "public/image/card_weapon/item_b_a001.swf",
+      "sourceSha256": "49626b3eb67abc4ca79a730b0515c7f347a3409a9be83aac709e0f0c89ab3df3",
+      "sha256": "c7c9f8a2fb901d41a1348c1f7cae63cb2027a6db9f17157de6f1c1cb622df6f5",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-b001.png": {
+      "source": "public/image/card_weapon/item_b_b001.swf",
+      "sourceSha256": "7a5ec8487bdaeb0de3336e840d2a13d52f244adec57f8adcd0804becb4f269c2",
+      "sha256": "eebd08d57fd5de7c9812e2bddb7725f3ce17b7509b1c2a3d13a5b83ddbfa83cc",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-c001.png": {
+      "source": "public/image/card_weapon/item_b_c001.swf",
+      "sourceSha256": "9668ae2a8875f87690e142fb97ad2453455a76329685f681f1283a37ff4f7ebf",
+      "sha256": "618e189e7b85e53bf36ca5987c302202c2bde115a96ac89082c4f26a7dca7d39",
+      "sourceShapes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-f000.png": {
+      "source": "public/image/card_weapon/item_b_f000.swf",
+      "sourceSha256": "0befc799fbc1d9071d6054beee33dbb926ee04fbbdb2496a7c94b96b4d83896f",
+      "sha256": "27437079035d983e405bcf61f3d329c6332778722ad755c75fd0ddd9358abfa4",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        3
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-g000.png": {
+      "source": "public/image/card_weapon/item_b_g000.swf",
+      "sourceSha256": "423f4b8f90d9d68ae7ddc9222a370da4bc5114f25d527bbdbb05e4c8c9214d06",
+      "sha256": "4f4a4ca2f0b1763cf67a6d827cfb366deea2fa944e643e7db8d74d3ae6b4c5cd",
+      "sourceShapes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-h000.png": {
+      "source": "public/image/card_weapon/item_b_h000.swf",
+      "sourceSha256": "1d6504f6b25f85a4681ed6d3eacc5a55ba2386f372b6ac39ec9d5b26a3d79def",
+      "sha256": "d77765a04bef8bd8a408d607bd8c24d5a2a80e125a172f82dff4e475841e0553",
+      "sourceShapes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-a001.png": {
+      "source": "public/image/card_weapon/item_f_a001.swf",
+      "sourceSha256": "4771008a6f46a732e0294bd31c2447dcfa13b6ad71425f636687d44afae6c3c0",
+      "sha256": "25c158cd27d949a967fde343025a195a3507d4d8f0bfa0f45f93d0762c21d64e",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-c001.png": {
+      "source": "public/image/card_weapon/item_f_c001.swf",
+      "sourceSha256": "5156dcd7cf2545dda4faa9812c055f84d0042618bfec7ab8974c8fc438df5acc",
+      "sha256": "1539e3095758b6684779b0a421dd8b142b09b31cfbdd48ccd18c1f2aed20bd6a",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-d001.png": {
+      "source": "public/image/card_weapon/item_f_d001.swf",
+      "sourceSha256": "89161d0c3c0d353a8726b93f860a44a44cb85ba93b73e7531dbe32e316977f59",
+      "sha256": "e2047c7dad5b1c86a2a868faf80e8a59fc8b89e9ee14e80e6dc94bfac4a4ef5e",
+      "sourceShapes": [
+        1,
+        2,
+        3
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-k001.png": {
+      "source": "public/image/card_weapon/item_f_k001.swf",
+      "sourceSha256": "1ece671b643d44a001119d699d4e236f85c0a6076284d32be9d1a0ee165904e2",
+      "sha256": "d60a60895754effe1c8ad7468b21aa260e93234ef9cade83cc3b2ee2353a6086",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-l001.png": {
+      "source": "public/image/card_weapon/item_f_l001.swf",
+      "sourceSha256": "1bca2e56de73381d3732cc08d4f89c506a6c9df8169aa0b62b17839a3a881384",
+      "sha256": "cc7afad16ab6819e2745be5fa963eba3c538cea484da18c0b851258b06150708",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "weapon-premium-o001.png": {
+      "source": "public/image/card_weapon/item_f_o001.swf",
+      "sourceSha256": "7d53d8bcd4401d48330f0f3009b455ded1bf263e765befe0dc2775516c48da61",
+      "sha256": "217faf1b909fcfa600918be76c6baab056d87a25e399a61807f6dded688b90ec",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-p001.png": {
+      "source": "public/image/card_weapon/item_f_p001.swf",
+      "sourceSha256": "4076841f86c8a7baf98c7421b7b7ed9a95e6d8e4b5abf63108689c3fb7af0525",
+      "sha256": "90ddbff2cdbf1981a0857046d7fd818f35351e07780488f6113de361caeb74b5",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "event-1.png": {
+      "source": "public/image/card_event/card_ev_100.swf",
+      "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
+      "sha256": "05fe9548c722662fb51068d46e5066fbc96894cba44e6f5774d7640f7219d35d",
+      "sourceFrame": 1,
+      "sourceActionId": 61
+    },
+    "event-2.png": {
+      "source": "public/image/card_event/card_ev_100.swf",
+      "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
+      "sha256": "6978ec4d679d66fbe8d37b39235b73f4c8aee42071f4152852269fb516c26fc7",
+      "sourceFrame": 2,
+      "sourceActionId": 97
+    },
+    "event-3.png": {
+      "source": "public/image/card_event/card_ev_100.swf",
+      "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
+      "sha256": "c045280b36e3ec0d1e988ccc1a66167a9600bd856a2b4c581480974d93e80595",
+      "sourceFrame": 3,
+      "sourceActionId": 133
+    },
+    "event-4.png": {
+      "source": "public/image/card_event/card_ev_100.swf",
+      "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
+      "sha256": "dd0b9fb553ce56db1eafa46e3a95ba51938298acc6f9ed849861dbfaf85a21ad",
+      "sourceFrame": 4,
+      "sourceActionId": 169
+    },
+    "event-5.png": {
+      "source": "public/image/card_event/card_ev_100.swf",
+      "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
+      "sha256": "eff8f5e3ecf5d12c3b93e87a0616519c2fef39cb8c591c601e5d2b24abfeaa9e",
+      "sourceFrame": 5,
+      "sourceActionId": 187
+    },
+    "event-9.png": {
+      "source": "public/image/card_event/card_ev_110.swf",
+      "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
+      "sha256": "4edae1b6212126fd13a7d2bb8e9b4a764364d81428d812cd1ee022ea416baee4",
+      "sourceFrame": 1,
+      "sourceActionId": 259
+    },
+    "event-10.png": {
+      "source": "public/image/card_event/card_ev_110.swf",
+      "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
+      "sha256": "0845913d31dfc392af7738c389f77d6f195259363955a86d1d23145744a3c68c",
+      "sourceFrame": 2,
+      "sourceActionId": 295
+    },
+    "event-11.png": {
+      "source": "public/image/card_event/card_ev_110.swf",
+      "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
+      "sha256": "e93676581066cc3b0c787c22d0baf169b99e81898bdb27a450c1ddbf3ca2dbcb",
+      "sourceFrame": 3,
+      "sourceActionId": 331
+    },
+    "event-12.png": {
+      "source": "public/image/card_event/card_ev_110.swf",
+      "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
+      "sha256": "3af8dac36505ef77f15152ddbca1ffa1628b0cbef4564fa4788cc09028ae7dcd",
+      "sourceFrame": 4,
+      "sourceActionId": 367
+    },
+    "event-13.png": {
+      "source": "public/image/card_event/card_ev_110.swf",
+      "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
+      "sha256": "1020337ceaa2bd501b0e8cf7c2a704fd2a7017c9c47df9c2799af342dd7c74f2",
+      "sourceFrame": 5,
+      "sourceActionId": 385
+    },
+    "event-17.png": {
+      "source": "public/image/card_event/card_ev_130.swf",
+      "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
+      "sha256": "f31ad56721642697e3e6a1e0388532f78243f94bc1d7278013f08ec198d895cb",
+      "sourceFrame": 1,
+      "sourceActionId": 457
+    },
+    "event-18.png": {
+      "source": "public/image/card_event/card_ev_130.swf",
+      "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
+      "sha256": "4eea9abeac4bde00b51b829e49aa6b22158e79de67ced9c72bec9859e9883ff6",
+      "sourceFrame": 2,
+      "sourceActionId": 493
+    },
+    "event-19.png": {
+      "source": "public/image/card_event/card_ev_130.swf",
+      "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
+      "sha256": "279595508d5c85d4e4477a5db139876ccd00e703353f8132cb5476a7addc208d",
+      "sourceFrame": 3,
+      "sourceActionId": 529
+    },
+    "event-20.png": {
+      "source": "public/image/card_event/card_ev_130.swf",
+      "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
+      "sha256": "eb02c71dba15114b4d46521f50f6213d66dc68bbbbf8d3072d621e0cb5018a31",
+      "sourceFrame": 4,
+      "sourceActionId": 565
+    },
+    "event-21.png": {
+      "source": "public/image/card_event/card_ev_130.swf",
+      "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
+      "sha256": "62a849beef7193ac06cb2116c51c420672b3f9d705e87d9fb647571884f778a6",
+      "sourceFrame": 5,
+      "sourceActionId": 583
+    },
+    "event-22.png": {
+      "source": "public/image/card_event/card_ev_140.swf",
+      "sourceSha256": "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07",
+      "sha256": "493c1788555ab7e45eaa902094999523b146585230030dcafaefcc7e7c92637b",
+      "sourceFrame": 1,
+      "sourceActionId": 601
+    },
+    "event-23.png": {
+      "source": "public/image/card_event/card_ev_140.swf",
+      "sourceSha256": "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07",
+      "sha256": "502202234add8ea4e4bc813942e1f87ae56ccd6496ebbc06222c65774e24b131",
+      "sourceFrame": 2,
+      "sourceActionId": 637
+    },
+    "event-24.png": {
+      "source": "public/image/card_event/card_ev_140.swf",
+      "sourceSha256": "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07",
+      "sha256": "dbe352dce3b6c9c281878d03a1ae533689241d725fb886e2f4adea4250968ea1",
+      "sourceFrame": 3,
+      "sourceActionId": 655
+    },
+    "event-27.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "3191ebef40bccb3e59e177ba3adace57ff468962aea3706f0e7b27aae6caf7c2",
+      "sourceFrame": 1,
+      "sourceActionId": 709
+    },
+    "event-28.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "bde344885c846625c6c243e85e8323970fefd7fe1c9c383ce39b7cb74a5bc684",
+      "sourceFrame": 2,
+      "sourceActionId": 745
+    },
+    "event-29.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "bffd10557e64d681bdf7441229a9ab5135820b2e2a30a1d7e1f7cb2ba7decd0b",
+      "sourceFrame": 3,
+      "sourceActionId": 781
+    },
+    "event-30.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "7d24eb6dc6c84ae3fe3ddd667a687aa38484a27ecac9751ad48f902220121753",
+      "sourceFrame": 4,
+      "sourceActionId": 799
+    },
+    "event-31.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "31f23eca17d229d90d0d7be9fefc1f5874456c13a8cc23eeaa00d68f400c86d1",
+      "sourceFrame": 5,
+      "sourceActionId": 817
+    },
+    "event-32.png": {
+      "source": "public/image/card_event/card_ev_000.swf",
+      "sourceSha256": "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4",
+      "sha256": "ac1fa937dfd2535b7733cd04ef63d2f1774404a56f5d8013c9381454047b2eb2",
+      "sourceFrame": 1,
+      "sourceActionId": 835
+    },
+    "event-33.png": {
+      "source": "public/image/card_event/card_ev_000.swf",
+      "sourceSha256": "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4",
+      "sha256": "d6f6e3fb1bd6508549d02e63fbcc5b15e5bb2adc2caff37e9de185a69eb5387a",
+      "sourceFrame": 2,
+      "sourceActionId": 871
+    },
+    "event-34.png": {
+      "source": "public/image/card_event/card_ev_000.swf",
+      "sourceSha256": "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4",
+      "sha256": "761bb8cd611a21da8f20877abeab50cf4c59af21cd7eb812c0698a43c2aa1687",
+      "sourceFrame": 3,
+      "sourceActionId": 889
+    },
+    "event-42.png": {
+      "source": "public/image/card_event/card_ev_050.swf",
+      "sourceSha256": "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd",
+      "sha256": "dbec78506d6784d5c3ed3a141eb4ba5bd641f72023f57970d3e5b49902d01282",
+      "sourceFrame": 1,
+      "sourceActionId": 1051
+    },
+    "event-43.png": {
+      "source": "public/image/card_event/card_ev_050.swf",
+      "sourceSha256": "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd",
+      "sha256": "acb8bc80721370090e161f4eb555339542bd5e1937e88e90c70d6ad0d275736f",
+      "sourceFrame": 2,
+      "sourceActionId": 1069
+    },
+    "event-44.png": {
+      "source": "public/image/card_event/card_ev_050.swf",
+      "sourceSha256": "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd",
+      "sha256": "c10e70a31e66e23bca7036217f439ca5904db84791a0c3492bd6e286cfcae4be",
+      "sourceFrame": 3,
+      "sourceActionId": 1087
+    },
+    "event-37.png": {
+      "source": "public/image/card_event/card_ev_500.swf",
+      "sourceSha256": "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65",
+      "sha256": "015e33a5fb3b23743a0ffa91dccfeba4a7f7889d24a65a02384330225294f4ba",
+      "sourceFrame": 1,
+      "sourceActionId": 943
+    },
+    "event-38.png": {
+      "source": "public/image/card_event/card_ev_501.swf",
+      "sourceSha256": "19bac364cbf881da4533f02d207bbaece7e9249f58f543dbf02edd8abee7c57e",
+      "sha256": "a2b0359e8bae9cc166fdda2af70d308f2e276acc8ebd20168229f313cec793f2",
+      "sourceFrame": 1,
+      "sourceActionId": 961
+    },
+    "event-40.png": {
+      "source": "public/image/card_event/card_ev_520.swf",
+      "sourceSha256": "bd44ec3bce66e81394290d12f5460b287a188818ad24065b9e676158450305c2",
+      "sha256": "5b6646ff03bdfbe7663a90cdb694f8c29efd7dab70ed28b56fb040e6bfab9702",
+      "sourceFrame": 1,
+      "sourceActionId": 997
+    },
+    "event-59.png": {
+      "source": "public/image/card_event/card_ev_505.swf",
+      "sourceSha256": "aa4a4626f21b5630866afed2b948ce51a6a166a890657f58f8912121aa0824bc",
+      "sha256": "2a9483534d12ea158564475ea85cc46d931cbdd6668c7713ab3632cbed8681b0",
+      "sourceFrame": 1,
+      "sourceActionId": 1429
+    },
+    "event-60.png": {
+      "source": "public/image/card_event/card_ev_506.swf",
+      "sourceSha256": "7fd2d4435a7a1680d0585febd571a5f40dc06fbcff5235fb35debc94689434e7",
+      "sha256": "9644b6d63ec901ebacfba6d84c98833f5553e10a0678222540a75fae3c62f9d4",
+      "sourceFrame": 1,
+      "sourceActionId": 1447
+    },
+    "event-61.png": {
+      "source": "public/image/card_event/card_ev_521.swf",
+      "sourceSha256": "aa1545e9c2f880e091807261953e4986cffbf5193b1c7e34a910429684afd9bd",
+      "sha256": "40df4b523f54f2069228f63a97cd4e2ab0391aec2764cb44be022de45a527ec6",
+      "sourceFrame": 1,
+      "sourceActionId": 1465
+    },
+    "event-62.png": {
+      "source": "public/image/card_event/card_ev_522.swf",
+      "sourceSha256": "9ffdfcc89410b7c44e573c00a5879e7392182b8a7073d329e428f74078ca9ade",
+      "sha256": "b1043d5b2a37b3be89424411de80f42203aaf56361899af068f9458c7c70ed81",
+      "sourceFrame": 1,
+      "sourceActionId": 1483
+    }
+  }
+}

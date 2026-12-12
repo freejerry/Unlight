@@ -1,0 +1,628 @@
+{
+  "assetRepository": "https://github.com/ni-light/Unlight-Images",
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "assetLicense": "CC-BY-ND-4.0",
+  "source": "data/image/tutorial/tut_list_ch.swf",
+  "sourceSha256": "adcf323f9650d2032b218d9a6f642b3cc2578520c34e3e0a2ec6ef801c788df0",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "sourceFrame": 1,
+  "sourceLabel": "list",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "films": {
+    "2": "topic-2.json",
+    "3": "topic-3.json",
+    "4": "topic-4.json",
+    "5": "topic-5.json",
+    "6": "topic-6.json",
+    "7": "topic-7.json",
+    "9": "topic-9.json",
+    "10": "topic-10.json",
+    "11": "topic-11.json",
+    "12": "topic-12.json",
+    "13": "topic-13.json",
+    "14": "topic-14.json"
+  },
+  "layers": {
+    "background": {
+      "file": "background.png",
+      "x": 0,
+      "y": 0,
+      "width": 760,
+      "height": 680
+    }
+  },
+  "buttons": {
+    "1": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        176.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "遊戲說明",
+        "x": 211,
+        "y": 182,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "2": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        176.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "戰鬥流程",
+        "x": 386,
+        "y": 182,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "3": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        224.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "交換角色",
+        "x": 211,
+        "y": 230,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "4": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        224.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "獎勵遊戲",
+        "x": 386,
+        "y": 230,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "5": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        272.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "戰鬥獎勵",
+        "x": 211,
+        "y": 278,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "6": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        272.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "事件卡",
+        "x": 386,
+        "y": 278,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "7": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        320.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "入口",
+        "x": 211,
+        "y": 326,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "8": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        320.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "虛擬人物",
+        "x": 386,
+        "y": 326,
+        "width": 125,
+        "height": 25,
+        "opacity": 0.5
+      }
+    },
+    "9": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        368.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "任務",
+        "x": 211,
+        "y": 374,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "10": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        368.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "牌組編輯",
+        "x": 386,
+        "y": 374,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "11": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        416.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "對戰大廳",
+        "x": 211,
+        "y": 422,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "12": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        416.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "道具",
+        "x": 386,
+        "y": 422,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "13": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        192.04999237060548,
+        464.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "商店",
+        "x": 211,
+        "y": 470,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    },
+    "14": {
+      "up": {
+        "file": "button-up.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "over": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "down": {
+        "file": "button-over.png",
+        "x": -0.04999237060546875,
+        "y": 0,
+        "width": 159.9755859375,
+        "height": 32
+      },
+      "hit": [
+        368.0231369018555,
+        464.0,
+        159.87560119628907,
+        32.0
+      ],
+      "label": {
+        "text": "武器合成",
+        "x": 386,
+        "y": 470,
+        "width": 125,
+        "height": 25,
+        "opacity": 1
+      }
+    }
+  },
+  "font": {
+    "file": "tutorial-labels.woff",
+    "source": "res/data/wt004.ttf",
+    "repository": "https://github.com/UnlightCloud/shell",
+    "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+    "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+    "sha256": "4ee5457b3e09ffa8e1b11dfe98e1752168f1edacb5614d9325291ede63577375",
+    "license": "GPL-2.0-or-later",
+    "licenseFile": "../card-art/FONT-LICENSE.txt",
+    "locale": "zh-Hant",
+    "codepoints": 40,
+    "missingGlyphs": "",
+    "textSources": [
+      "app/client/src/view/image/tutorial/BG.as",
+      "app/client/data/css/UL.css.cn"
+    ]
+  },
+  "header": {
+    "en": {
+      "text": "Tutorial",
+      "x": 15,
+      "y": 5,
+      "width": 100,
+      "height": 40,
+      "fontSize": 24,
+      "color": "#ffffff",
+      "glow": "#000000",
+      "font": {
+        "url": "/source-login/fonts/bradley-gratis.ttf",
+        "sha256": "fd3f93f469227f2c796f60cf9984baa351f5ed13e1e7d86dedae0241efa83520"
+      }
+    },
+    "tcn": {
+      "text": "遊戲教學",
+      "x": 100,
+      "y": 12,
+      "width": 100,
+      "height": 40,
+      "fontSize": 10,
+      "color": "#000000",
+      "glow": "#ffffff",
+      "font": {
+        "file": "tutorial-title-tcn.woff",
+        "source": "res/data/cwming.ttf",
+        "repository": "https://github.com/UnlightCloud/shell",
+        "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+        "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+        "sha256": "779299a442afbabdba4c8f66c2860d9137a803e6f610f2615399989978832e9c",
+        "license": "GPL-2.0-or-later",
+        "licenseFile": "../card-art/FONT-LICENSE.txt",
+        "locale": "zh-Hant",
+        "codepoints": 4,
+        "missingGlyphs": "",
+        "textSources": [
+          "app/client/src/view/TutorialView.as"
+        ]
+      }
+    }
+  },
+  "files": {
+    "button-up.png": "7073bda7eb6dea59d9b01cb4a18ac23547018d9305c1c3c3db962e555d641eb5",
+    "button-over.png": "d465ff3f0bd91ad5985b81d9b4c2964ea6a227db1d8b36de6510a1dddd3edfd4",
+    "background.png": "765b3a2e1b357a9a229efc534c4a2795d7d4439893450eeb573bb5bbb4401880",
+    "tutorial-labels.woff": "4ee5457b3e09ffa8e1b11dfe98e1752168f1edacb5614d9325291ede63577375",
+    "tutorial-title-tcn.woff": "779299a442afbabdba4c8f66c2860d9137a803e6f610f2615399989978832e9c"
+  }
+}

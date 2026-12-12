@@ -1,0 +1,1035 @@
+{
+  "source": "public/image/tutorial/tut_startquest_ch.swf",
+  "sourceSha256": "31cfe278cde7e30116ee9ad24db8939a1d4acac2f8e80ddb7011391949ca1dab",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "labels": {
+    "quest_outline": 1,
+    "quest": 58,
+    "quest_search": 73,
+    "quest_quest": 179
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 26,
+      "still": {
+        "file": "chapter-2-stop-26.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-1-26.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ]
+    },
+    {
+      "startFrame": 27,
+      "stopFrame": 43,
+      "still": {
+        "file": "chapter-2-stop-43.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-27-43.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ]
+    },
+    {
+      "startFrame": 44,
+      "stopFrame": 57,
+      "still": {
+        "file": "chapter-2-stop-57.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-44-57.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ]
+    },
+    {
+      "startFrame": 58,
+      "stopFrame": 72,
+      "still": {
+        "file": "chapter-2-stop-72.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-58-72.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "search",
+          "fromFrame": 65,
+          "targetFrame": 73
+        },
+        {
+          "button": "quest",
+          "fromFrame": 65,
+          "targetFrame": 179
+        }
+      ]
+    },
+    {
+      "startFrame": 73,
+      "stopFrame": 96,
+      "still": {
+        "file": "chapter-2-stop-96.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-73-96.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 97,
+      "stopFrame": 109,
+      "still": {
+        "file": "chapter-2-stop-109.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-97-109.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-109.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 110,
+      "stopFrame": 131,
+      "still": {
+        "file": "chapter-2-stop-131.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-110-131.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-131.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 132,
+      "stopFrame": 153,
+      "still": {
+        "file": "chapter-2-stop-153.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-132-153.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-153.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 154,
+      "stopFrame": 167,
+      "still": {
+        "file": "chapter-2-stop-167.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-154-167.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-167.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 168,
+      "stopFrame": 178,
+      "still": {
+        "file": "chapter-2-stop-178.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-168-178.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 58,
+        "label": "返回任務頁"
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 179,
+      "stopFrame": 201,
+      "still": {
+        "file": "chapter-2-stop-201.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-179-201.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 202,
+      "stopFrame": 222,
+      "still": {
+        "file": "chapter-2-stop-222.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-202-222.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-222.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 223,
+      "stopFrame": 243,
+      "still": {
+        "file": "chapter-2-stop-243.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-223-243.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-243.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 244,
+      "stopFrame": 264,
+      "still": {
+        "file": "chapter-2-stop-264.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-244-264.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-264.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 265,
+      "stopFrame": 287,
+      "still": {
+        "file": "chapter-2-stop-287.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-265-287.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-287.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 288,
+      "stopFrame": 311,
+      "still": {
+        "file": "chapter-2-stop-311.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-288-311.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-311.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 312,
+      "stopFrame": 334,
+      "still": {
+        "file": "chapter-2-stop-334.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-312-334.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-334.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 335,
+      "stopFrame": 357,
+      "still": {
+        "file": "chapter-2-stop-357.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-335-357.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "hold": {
+        "file": "chapter-2-hold-357.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    },
+    {
+      "startFrame": 358,
+      "stopFrame": 368,
+      "still": {
+        "file": "chapter-2-stop-368.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-2-play-358-368.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 58,
+        "label": "返回任務頁"
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32,
+        44
+      ]
+    }
+  ],
+  "nextButton": {
+    "up": {
+      "file": "chapter-2-next-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "chapter-2-next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "chapter-2-next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "chapter-2-next-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "chapter-2-next-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    },
+    "hit": [
+      759.8,
+      568,
+      80.4,
+      80.4
+    ],
+    "label": "戰鬥的進行方式"
+  },
+  "buttons": {
+    "search": {
+      "up": {
+        "file": "chapter-2-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-2-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-2-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-2-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-2-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "hit": [
+        560.05,
+        40,
+        161.95,
+        18.95
+      ],
+      "label": "搜尋任務",
+      "shape": "rect"
+    },
+    "quest": {
+      "up": {
+        "file": "chapter-2-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-2-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-2-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-2-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-2-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "hit": [
+        568.05,
+        472,
+        161.95,
+        18.95
+      ],
+      "label": "進行任務",
+      "shape": "rect"
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 1,
+      "hit": [
+        759.8,
+        568,
+        80.4,
+        80.4
+      ]
+    },
+    {
+      "frame": 65,
+      "hit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 66,
+      "hit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.3984375
+    },
+    {
+      "frame": 67,
+      "hit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.6015625
+    },
+    {
+      "frame": 68,
+      "hit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.80078125
+    },
+    {
+      "frame": 69,
+      "hit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    },
+    {
+      "frame": 73,
+      "hit": [
+        775.8,
+        567.8,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "chapter-2-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "ambience": [],
+  "files": {
+    "chapter-2-next-up.png": "2af4215ce402f5ddeff5cd5e735f1706d9577756f55775b0cfa6f2436c8b545f",
+    "chapter-2-next-over.png": "7aae5f4ec08216652da4fbaa87ab4bf9663725d5b61efcdbe776495bf3bbac83",
+    "chapter-2-next-pulse.png": "36883b9c6d27043594406180574c5e7c1ee1a9ceae606c927e4d052b9f9e41b5",
+    "chapter-2-next-pulse.webp": "816cd30e9fee75596fad7cc6cc6b9b4ed90f7361b5d23ee978b8926cc1af73f8",
+    "chapter-2-menu-up.png": "84f1e527d0fc0731c6c4d3824a77ce02fe8efe8dac073e0511338d7d07554f3b",
+    "chapter-2-menu-over.png": "b994f2d94a0ac11d021660971675d3b480aa114c51e46572f3b20ee41291d0dd",
+    "chapter-2-menu-pulse.png": "9fa7d95df0104b3a8c58612e59a462fd5ae6ae3f5a4f8fd269e14021e7521461",
+    "chapter-2-menu-pulse.webp": "8af74d9cad2a501fe9d6c5c7d688d060b90e403752cd816bdcfe63a29bfbe78e",
+    "chapter-2-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "chapter-2-stop-26.png": "6f791c239c7824daac70550e89fbdf6ac2b0a21c7b8266b2fcc3425886032c42",
+    "chapter-2-play-1-26.webp": "056d6a37f659d4f0ac06dee5eef2a0771b28587ead1f10a69917683c7b29b616",
+    "chapter-2-stop-43.png": "95e22b96c957693a85afc7d2a6c9d2e84fa06de40ddc09ac94a0d04784906042",
+    "chapter-2-play-27-43.webp": "09a74c5dd44a78e3d236309c830fd26f9b7d904c2899b3034e07fdab5e428702",
+    "chapter-2-stop-57.png": "895a9e65ffd44a98bc30c202bc9532a331f8c0ef2279e739d3e44a31a3079352",
+    "chapter-2-play-44-57.webp": "cbf0f199115ef246cacfe073f4c97944f4e64f2119d7ba6e33eee6eca6877cae",
+    "chapter-2-stop-72.png": "8491476c01166919ea90ea738e799732e3393281d6f7af9c5b05c8e9459edad3",
+    "chapter-2-play-58-72.webp": "bf2b50456db875c5911b41b25656c9a69ba0cd7c8be84b6d51d10705a089b95e",
+    "chapter-2-stop-96.png": "de185b0825239711552f9b975e8f6431720927b9839b0c4aaae607388a539b9c",
+    "chapter-2-play-73-96.webp": "039c077b8dee3210d7787feb57cac30c45f23b9bab784fef2aac8b8c8919473e",
+    "chapter-2-stop-109.png": "a8defd45bc0f4ccfb36c9d8137778fbd2398f316ef9c36bd8348a1a614e50dd3",
+    "chapter-2-play-97-109.webp": "7be629f4edc54192950861aff5e0bcd120226529a3fe735fd94d6f7f604b8405",
+    "chapter-2-hold-109.webp": "8b73b9c59b253062b7690c92e1f2e715ad03c438ca7e03da94d9c30cbab79b16",
+    "chapter-2-stop-131.png": "0edfcccd79a6aefb693663f16911ec6853e8f1be8d2b9cbfb67bc496ed92f7cf",
+    "chapter-2-play-110-131.webp": "e8412a716ee37e0573c333495e73b8f956c9ac608175e89c35b27d68d9d9e6a4",
+    "chapter-2-hold-131.webp": "805247e95139dd215b0257c97fd7f0c1283f050cb7f426c9b5c72d49da9ff08f",
+    "chapter-2-stop-153.png": "a8b7ccfe4a25f673158a667fde51d860190d18aaa7639bd2dd27e17484c168f0",
+    "chapter-2-play-132-153.webp": "94d58526b6bbb9cbd81f7d0abefe8b41b0eb52e3f55ba93b1590936c5b698aa0",
+    "chapter-2-hold-153.webp": "edf5126b5a41e8f1b2881c261ee2276ce6d5d97fce1e0346b16476f6df32e78a",
+    "chapter-2-stop-167.png": "8b2736612e7ae7bd929d3d3f04caf7ac9991a6207699fceeab8a33a85b56c2af",
+    "chapter-2-play-154-167.webp": "5dd0d8287891a4add5786ec6b8efd3fe80e14526173419e870420853da294d4f",
+    "chapter-2-hold-167.webp": "e84f62431a825fa036f432336e212f31c171da05105beed39af2f80fe85da34b",
+    "chapter-2-stop-178.png": "6c8d1fa4c312f147ac2398b953524c7b1dd7e33e3cd44485db6bf90e30041635",
+    "chapter-2-play-168-178.webp": "cb5e81f7dcdb3e7fa5fd163cde48c5c12d05c99f6d2f990c9754010d5822b108",
+    "chapter-2-stop-201.png": "93c2fe2d8122223d1dcb3f3f57b8bebd29a085b2825b7b0bc3b7770570a133da",
+    "chapter-2-play-179-201.webp": "1fe2f8f021e046d720e70a2b4bc57caef244be8ab02a2dd7b4e6b418cd032209",
+    "chapter-2-stop-222.png": "02b1042eed2060f39b8109f87a4077cdfe2692e88dc4f7589a60036576f61e75",
+    "chapter-2-play-202-222.webp": "cdc8ec646a830bb98cca661b8e4fc884b93ebd5016b8e837886710a740afc4e0",
+    "chapter-2-hold-222.webp": "b7ebd949b3b0b3799a9f4bde1d2dcd770215110010035aeec04c240db2e211a2",
+    "chapter-2-stop-243.png": "c02d8477f7de3db454d1c783ebec569ea338478e81608ad37e6bf273cc462172",
+    "chapter-2-play-223-243.webp": "100995cf783a754b7062daafc0f7006fc9a34121bda621f661f8835b630843c7",
+    "chapter-2-hold-243.webp": "5f979881418715bec7e57a6ab7ac25bc4d8b5c26ac2194c7c53498311f5d778f",
+    "chapter-2-stop-264.png": "eb5e479d770caf572abbdf170e084b3baea49945ee07a33b6d42efad8626bad7",
+    "chapter-2-play-244-264.webp": "4210c5a68d27527586f46a56935a553c16c2f2a261c92c3f81a05aa5d76bbf1d",
+    "chapter-2-hold-264.webp": "1621968a9069437c3d6c799c6599cf230c27424b2b7b610191a8e8ad2858d1b4",
+    "chapter-2-stop-287.png": "6b5dca6b0ec39114286bf7af817a855a8ff9238e77abfb8fc1a1ab4206e71d6b",
+    "chapter-2-play-265-287.webp": "770405bd4cbe16983ae6867b29d110eeb3272590f80f3d913b28b75b122e9163",
+    "chapter-2-hold-287.webp": "be55aa41cac98b519767ec094a5405dfd8b983564aa4c87c196d0e8b9c86a2f7",
+    "chapter-2-stop-311.png": "eb2bdc2458f2aa74906f89f00ac6921a775dee1abbac08e44ed8e05e1776c8a2",
+    "chapter-2-play-288-311.webp": "161d1a4c0c91298749ff3eb6ceb1f7ee5a154253c30b1a96c0e520973da7249f",
+    "chapter-2-hold-311.webp": "47f8b16c64aa535806bcacb80dacda6eb3a017659d63cc42e8f74ccd968d0f5a",
+    "chapter-2-stop-334.png": "d62d4b98a235420cadfc27e003eabce3a6514d76735830a7313a2054bb84088e",
+    "chapter-2-play-312-334.webp": "7ac028dbaa60589ec39c6eba247744662b2271f90060df6bd7113583cb526073",
+    "chapter-2-hold-334.webp": "91534404bf43f579dc71f042ef6b4c1fa293f40d3c58562a50627f513d52c699",
+    "chapter-2-stop-357.png": "56037147a41ecd01a77836b7c244842cc092112d4e4f9ad99bcbb75c91471899",
+    "chapter-2-play-335-357.webp": "5aedcf269b6fc47471f07c43a2842a2686c72d787a2f91cd1c628cae25b43654",
+    "chapter-2-hold-357.webp": "24805af250a4fba0b98f96ad8eda1c828e682a968d2dfe41fec16c32194d4e53",
+    "chapter-2-stop-368.png": "ae1a31b7f8d444c8db1da730a66fcd7e5c1b694154a7993199f099a783169e88",
+    "chapter-2-play-358-368.webp": "3d12a5cbae9cbaeaed48f096cbc961b9dd9bcfe1e0e9e85a40dac65793722ec4",
+    "chapter-2-carry-cursor.webp": "f4cbacae85255866c556e495a4d85c894cf160aff6003c52270fc9c221ccd987"
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 153,
+      "throughFrame": 167,
+      "holdFiles": [
+        "chapter-2-carry-cursor.webp"
+      ],
+      "layer": {
+        "file": "chapter-2-carry-cursor.webp",
+        "x": 492,
+        "y": 29,
+        "width": 3,
+        "height": 10,
+        "sheet": {
+          "columns": 24,
+          "frames": 24,
+          "phase": 0
+        }
+      }
+    }
+  ]
+}
