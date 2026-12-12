@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/unlight-protocol", "crates/unlight-srp", "crates/unlight-server", "crates/unlight-dbrow"]
+members = ["crates/unlight-protocol", "crates/unlight-srp", "crates/unlight-server", "crates/unlight-dbrow", "crates/unlight-adminweb"]
 
 [workspace.package]
 edition = "2021"

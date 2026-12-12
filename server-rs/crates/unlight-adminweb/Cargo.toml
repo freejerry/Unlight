@@ -1,0 +1,26 @@
+[package]
+name = "unlight-adminweb"
+description = "Game admin console API: reads the game database and writes only through the original's own entry points"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "unlight-adminweb"
+path = "src/main.rs"
+
+[dependencies]
+unlight-server = { path = "../unlight-server" }
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+subtle = "2"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

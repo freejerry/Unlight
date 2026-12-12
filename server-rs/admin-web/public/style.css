@@ -1,0 +1,129 @@
+/* The game's look: the lobby's dark teal room, navy panels with a white frame and lace corners
+   (panel_gene), serif titles, white text. Art comes from the game's site (--asset-base). */
+:root {
+  --navy: #212e44; --navy-2: #2b3f60; --navy-3: #18222f; --ink: #e9edf3; --muted: #9aa7b8;
+  --line: rgba(255, 255, 255, .12); --frame: #e6e6e6; --teal: #5fb0d0; --red: #d8344c; --gold: #d9b45b;
+  --ok: #5cc48a; --warn: #e2b04a; --bad: #ef6b6b;
+  --serif: "Noto Serif TC", "Songti TC", "PMingLiU", "MingLiU", "Times New Roman", serif;
+  --sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-family: var(--sans); font-size: 14px; color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: #0c1219 var(--bg-room, none) right bottom / cover no-repeat fixed;
+  position: relative;
+}
+body::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, rgba(8, 12, 18, .94) 0, rgba(8, 12, 18, .86) 55%, rgba(8, 12, 18, .7)); z-index: -1; }
+
+/* top bar: the lobby's header strip */
+.topbar { height: 40px; display: flex; align-items: center; gap: 16px; padding: 0 16px;
+  background: #1b2430 var(--header, none) left top / auto 100% repeat-x; border-bottom: 1px solid #000; position: sticky; top: 0; z-index: 5; }
+.brand { font-family: var(--serif); font-weight: 700; letter-spacing: .06em; font-size: 17px; color: #fff; text-shadow: 0 1px 2px #000; }
+.brand small { color: var(--teal); font-size: 12px; margin-left: 6px; letter-spacing: .1em; }
+.topbar .spacer { flex: 1; }
+.who { color: var(--muted); font-size: 12px; }
+.who b { color: var(--ink); font-weight: 500; }
+
+.layout { display: grid; grid-template-columns: 216px 1fr; min-height: calc(100vh - 40px); }
+aside { background: rgba(5, 8, 12, .55); border-right: 1px solid #000; padding: 12px 10px; }
+aside h4 { font-family: var(--serif); color: var(--muted); font-weight: 400; font-size: 11px; letter-spacing: .2em; margin: 14px 6px 6px; text-transform: uppercase; }
+
+/* navigation tiles: crops of the lobby's entrance art */
+.tile { position: relative; display: block; height: 48px; margin: 0 0 6px; border: 1px solid #000; border-radius: 3px;
+  overflow: hidden; text-decoration: none; color: #fff; background-color: var(--navy-3); background-repeat: no-repeat; outline: 1px solid rgba(255,255,255,.08); }
+.tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.15), rgba(0,0,0,.65)); }
+.tile span { position: absolute; right: 10px; bottom: 6px; z-index: 1; font-family: var(--serif); font-weight: 700; font-size: 15px; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.tile em { position: absolute; left: 8px; top: 5px; z-index: 1; font-style: normal; font-family: var(--serif); font-size: 10px; letter-spacing: .12em; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
+.tile.on { outline: 2px solid var(--teal); }
+.tile:hover::after { background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.45)); }
+.tile.off { filter: grayscale(1) brightness(.6); pointer-events: none; }
+.tile.off span::after { content: "規劃中"; display: block; font-size: 10px; font-family: var(--sans); font-weight: 400; text-align: right; color: var(--gold); }
+
+main { padding: 20px 24px 48px; min-width: 0; }
+.crumb { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.crumb a { color: var(--muted); }
+h1.title { font-family: var(--serif); font-size: 24px; margin: 0 0 16px; font-weight: 700; letter-spacing: .04em; text-shadow: 0 2px 4px #000; }
+h1.title small { font-size: 13px; color: var(--teal); margin-left: 10px; letter-spacing: .15em; font-weight: 400; }
+
+/* panels: the game's generic window (white frame, light title strip, navy body, lace corners) */
+.panel { border-style: solid; border-width: 32px 6px 30px; border-image: var(--panel, none) 32 6 30 fill / 32px 6px 30px stretch;
+  background: var(--navy); margin: 0 0 18px; position: relative; min-width: 0; }
+.panel > .ptitle { position: absolute; top: -27px; left: 2px; right: 2px; height: 22px; display: flex; align-items: center; gap: 10px;
+  color: #1d2330; font-family: var(--serif); font-weight: 700; font-size: 14px; }
+.panel > .ptitle .act { margin-left: auto; display: flex; gap: 6px; font-family: var(--sans); font-weight: 400; }
+.panel > .body { padding: 10px 10px 0; overflow-x: auto; }
+
+.grid { display: grid; gap: 16px; }
+.grid.kpi { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); margin-bottom: 18px; }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+.kpi .card { background: linear-gradient(180deg, var(--navy-2), var(--navy)); border: 1px solid #000; outline: 1px solid rgba(255,255,255,.18);
+  border-radius: 3px; padding: 12px 14px 10px; position: relative; overflow: hidden; }
+.kpi .card .k { color: var(--muted); font-size: 12px; }
+.kpi .card .v { font-family: var(--serif); font-size: 28px; font-weight: 700; margin-top: 2px; }
+.kpi .card .s { color: var(--muted); font-size: 11px; }
+.kpi .card .orb { position: absolute; right: -16px; bottom: -18px; width: 74px; height: 74px; border-radius: 50%; opacity: .35; background-repeat: no-repeat; }
+.meter { height: 6px; background: rgba(0,0,0,.45); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.meter i { display: block; height: 100%; background: var(--teal); }
+.meter.warn i { background: var(--warn); }
+.meter.bad i { background: var(--bad); }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; background: rgba(0,0,0,.18); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.wrap { white-space: normal; min-width: 240px; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: rgba(95, 176, 208, .12); }
+.empty { color: var(--muted); padding: 14px 4px; }
+
+form.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+input, select, button { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid #000; border-radius: 3px; background: #0f1620; outline: 1px solid rgba(255,255,255,.1); }
+input::placeholder { color: #66758a; }
+button { cursor: pointer; background: linear-gradient(180deg, #3c5885, #26395a); color: #fff; font-family: var(--serif); font-weight: 700; letter-spacing: .05em; }
+button:hover { background: linear-gradient(180deg, #4a6a9e, #2d4469); }
+button.ghost { background: #0f1620; font-family: var(--sans); font-weight: 400; }
+button:disabled { opacity: .45; cursor: default; }
+label.chk { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; }
+.pager { display: flex; gap: 8px; align-items: center; padding: 10px 0; color: var(--muted); font-size: 12px; }
+
+.tag { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 12px; background: rgba(255,255,255,.1); margin-right: 4px; }
+.tag.ok { background: rgba(92,196,138,.18); color: var(--ok); }
+.tag.bad { background: rgba(239,107,107,.18); color: var(--bad); }
+.tag.warn { background: rgba(226,176,74,.18); color: var(--warn); }
+.tag.teal { background: rgba(95,176,208,.18); color: var(--teal); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--bad); }
+.dot.ok { background: var(--ok); }
+
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
+.tabs a { padding: 6px 12px; text-decoration: none; color: var(--ink); border: 1px solid #000; border-radius: 3px; background: #0f1620; outline: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+.tabs a b { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.tabs a.on { background: linear-gradient(180deg, #3c5885, #26395a); }
+
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 10px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; }
+
+/* the lobby's status strip (Name / Gem / Exp) with the avatar's values written on it */
+.status-strip { position: relative; width: 760px; max-width: 100%; height: 24px; background: var(--status, none) left top / 760px 24px no-repeat; margin: 0 0 14px; }
+.status-strip span { position: absolute; top: 4px; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; }
+
+.card-thumb { position: relative; width: 42px; height: 60px; display: inline-block; vertical-align: middle; }
+.card-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.icon { width: 32px; height: 32px; display: inline-block; vertical-align: middle; background-repeat: no-repeat; border-radius: 3px; background-color: rgba(0,0,0,.25); }
+img.icon { object-fit: contain; }
+.cell-art { display: flex; align-items: center; gap: 8px; }
+
+.error { color: #fff; background: rgba(216, 52, 76, .35); border: 1px solid var(--red); padding: 10px 12px; border-radius: 3px; margin-bottom: 14px; }
+.note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.note li { margin: 2px 0; }
+a { color: var(--teal); }
+footer.credit { color: #66758a; font-size: 11px; margin-top: 32px; }
+footer.credit a { color: #66758a; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  aside { display: flex; gap: 6px; overflow-x: auto; padding: 8px; }
+  aside h4 { display: none; }
+  .tile { flex: 0 0 140px; margin: 0; }
+}

@@ -4,7 +4,7 @@
 FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY . .
-RUN cargo build --release --locked --bin unlight-server --bin unlight-admin
+RUN cargo build --release --locked --bin unlight-server --bin unlight-admin --bin unlight-adminweb
 
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends memcached curl ca-certificates \
@@ -18,7 +18,8 @@ RUN base=https://raw.githubusercontent.com/freejerry/Unlight/$GATEWAY_REV/tools/
     && curl -fsSL -o source_stage_art.py $base/source_stage_art.py \
     && echo "517e3e60513c59e0127980d1330dfb2ee265299d12c9b4bcb9b931d0eaf0fa93  serve.py" | sha256sum -c - \
     && echo "49e954604e5a8dcab5b839051ae25102857bcd2fcb91f5dc74f3c69d7a4263ad  source_stage_art.py" | sha256sum -c -
-COPY --from=build /src/target/release/unlight-server /src/target/release/unlight-admin /usr/local/bin/
+COPY --from=build /src/target/release/unlight-server /src/target/release/unlight-admin /src/target/release/unlight-adminweb /usr/local/bin/
+COPY deploy/render/admin_gateway.py /app/gateway/admin_gateway.py
 COPY deploy/render/start.sh /app/start.sh
 ENV PORT=10000 GATEWAY_FLAGS="--match-channel --raid" RUST_LOG=info TOKIO_WORKER_THREADS=2
 CMD ["bash", "/app/start.sh"]

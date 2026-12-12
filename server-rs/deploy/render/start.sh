@@ -32,10 +32,19 @@ for entry in "${pids[@]}"; do
   echo "start.sh: $service listening on $port ($(( $(date +%s) - started )) s)"
 done
 
+# The admin console's API (admin-web/README.md), only when its settings are present. It listens on loopback;
+# the gateway forwards /admin/api/ to it, and it refuses any call without ADMIN_TOKEN. It is not one of the
+# game's processes: if it stops it is started again, and the game keeps running.
+if [ -n "${ADMIN_TOKEN:-}" ] && [ -n "${ADMIN_USERS:-}" ]; then
+  ( while true; do ADMIN_BIND=$BIND:12300 unlight-adminweb; echo "start.sh: adminweb exited, restarting" >&2; sleep 5; done ) &
+else
+  echo "start.sh: ADMIN_TOKEN / ADMIN_USERS not set, admin console API not started"
+fi
+
 origins=()
 for origin in $ALLOWED_ORIGIN; do origins+=(--allow-origin "$origin"); done
 cd /app/gateway
-python3 -Bu serve.py --gateway-only --host 0.0.0.0 --port "$PORT" --server-offset 0 --backend-host $BIND \
+python3 -Bu admin_gateway.py --gateway-only --host 0.0.0.0 --port "$PORT" --server-offset 0 --backend-host $BIND \
   $GATEWAY_FLAGS "${origins[@]}" &
 
 wait -n
