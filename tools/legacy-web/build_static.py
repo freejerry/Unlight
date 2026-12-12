@@ -219,6 +219,8 @@ def write_pages_config(out, base, types, gateway, r2_base):
         rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
     # The title's 清除快取 button fetches this file: the header empties the browser HTTP cache for the site.
     rules.append(f'{base}source-login/cache-reset.txt\n  Clear-Site-Data: "cache"\n  Cache-Control: no-store\n')
+    # The language service worker (source-login/i18n-sw.js) controls the whole site so it can swap localized art.
+    rules.append(f"{base}source-login/i18n-sw.js\n  Service-Worker-Allowed: {base}\n  Cache-Control: no-cache\n")
     # Art, sound and catalogue directories: Pages answers every file with max-age=0, must-revalidate by default, so
     # each first use in a page cost a round trip even when cached. Fresh for ten minutes, then served from the
     # browser cache while it revalidates in the background; modules and pages keep the default so a deploy shows.
