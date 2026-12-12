@@ -1,0 +1,168 @@
+(日)	(日)	(Sun)
+(一)	(月)	(Mon)
+(二)	(火)	(Tue)
+(三)	(水)	(Wed)
+(四)	(木)	(Thu)
+(五)	(金)	(Fri)
+(六)	(土)	(Sat)
+角色入口	アバター入口	Avatar entrances
+角色狀態	アバターの状態	Avatar status
+探索數+{0}	探索数+{0}	Quest searches +{0}
+縮短{0}%的探索時間	探索時間を{0}%短縮	Quest search time -{0}%
+階段	フェイズ	Phase
+{0}距離	{0}距離	{0} range
+背面卡片	カードの裏面	Card back
+行動卡 {0}	アクションカード {0}	Action card {0}
+開始遊戲了。請收下紀念的道具。	ゲームを始めました。記念のアイテムをお受け取りください。	You have started the game. Please accept this commemorative item.
+{0}完成了任務。\n共有獎勵	{0}がクエストをクリアしました。\n報酬を共有します	{0} has cleared a quest.\nThe reward is shared.
+您的朋友{0}回到了Unlight。\n請收下紀念物品。	フレンドの{0}さんがUnlightに戻ってきました。\n記念品をお受け取りください。	Your friend {0} has returned to Unlight.\nPlease accept this gift.
+{0},歡迎回來！\n請收下紀念物品。	{0}さん、おかえりなさい！\n記念品をお受け取りください。	Welcome back, {0}!\nPlease accept this gift.
+開始進行{0}分鐘內的特賣活動！	{0}分間限定のセールを開始します！	A {0}-minute sale has started!
+歡迎來到Unlight的世界。請收下紀念的道具。	Unlightの世界へようこそ。記念のアイテムをお受け取りください。	Welcome to the world of Unlight. Please accept this commemorative item.
+非常感謝您登入Unlight！\n請收下為高雄加油所專屬設計的「{0}」。	Unlightにログインいただきありがとうございます！\n高雄応援のために特別にデザインされた「{0}」をお受け取りください。	Thank you for logging in to Unlight!\nPlease accept "{0}", designed especially to cheer on Kaohsiung.
+對於{0}系統上的錯誤造成各位玩家的不便，本公司深感抱歉。\n在此附上以下物品作為補償，請查收。	{0}のシステム障害によりご迷惑をおかけしたことを深くお詫び申し上げます。\nお詫びとして以下のアイテムをお送りしますので、お受け取りください。	We sincerely apologize for the inconvenience caused by the system error on {0}.\nPlease accept the following items as compensation.
+歡迎來到Unlight的世界！\n請收下邀請優惠的道具。	Unlightの世界へようこそ！\n招待特典のアイテムをお受け取りください。	Welcome to the world of Unlight!\nPlease accept your invitation bonus items.
+收到了來自 {0}的禮品任務「{1}」。	{0}さんからクエスト「{1}」のプレゼントが届きました。	You received the gift quest "{1}" from {0}.
+恭喜。您達成了「{0}」的成就。請收下紀念道具。	おめでとうございます。「{0}」を達成しました。記念のアイテムをお受け取りください。	Congratulations. You achieved "{0}". Please accept this commemorative item.
+選擇獎勵	報酬を選択	Choose a reward
+無法領取獎勵。請重新選擇或重試。	報酬を受け取れませんでした。選び直すか、もう一度お試しください。	The reward could not be received. Choose again or retry.
+這項獎勵目前無法領取。	この報酬は現在受け取れません。	This reward cannot be received right now.
+無法確認獎勵是否已領取。請重新登入後查看。	報酬を受け取ったか確認できません。再ログインしてご確認ください。	Could not confirm whether the reward was received. Log in again to check.
+{0}小時	{0}時間	{0} h 
+{0}分鐘	{0}分	{0} min 
+稀有卡片（{0})	レアカード（{0}）	Rare card ({0})
+恭喜您得到了「{0}」	おめでとうございます！「{0}」を手に入れました	Congratulations! You got "{0}"
+獎品已入庫。	景品を受け取りました。	The prize has been added to your inventory.
+返回大廳	ロビーへ戻る	Back to the lobby
+無法確認抽獎結果。	くじの結果を確認できません。	Could not confirm the lottery result.
+預覽	プレビュー	Preview
+紀錄	レコード	Record
+{0}預覽	{0}プレビュー	{0} preview
+無法載入暗房資料。	ダークルームのデータを読み込めません。	Could not load the Darkroom data.
+重置	リセット	Reset
+上一頁	前のページ	Previous page
+下一頁	次のページ	Next page
+排列	並べ替え	Sort
+卡冊排序	バインダーの並べ替え	Sort the binder
+所持數x{0}	所持数x{0}	Owned x{0}
+{0}專用武器	{0}専用武器	{0}-only weapon
+完成經驗值顯示	経験値表示を終了	Finish the EXP display
+變成{0}了！\n全合成參數提昇了{1}！\n合成參數的最大值提昇了{2}！	{0}になりました！\n全合成パラメータが{1}上昇しました！\n合成パラメータの最大値が{2}上昇しました！	It became {0}!\nAll synthesis parameters rose by {1}!\nThe synthesis parameter maximum rose by {2}!
+無法確認合成結果。重新登入後可再次合成。	合成の結果を確認できません。再ログイン後にもう一度合成できます。	Could not confirm the synthesis result. You can synthesize again after logging in again.
+卡片成長	カード成長	Card growth
+釋放	解放	Release
+增加數量	数を増やす	Increase
+減少數量	数を減らす	Decrease
+成長結果	成長結果	Growth result
+部分卡片成長尚未確認。請重新登入查看。	一部のカード成長が未確認です。再ログインしてご確認ください。	Some card growth is not confirmed yet. Log in again to check.
+卡片成長尚未確認。請重新登入查看。	カード成長が未確認です。再ログインしてご確認ください。	Card growth is not confirmed yet. Log in again to check.
+卡片 #{0}	カード #{0}	Card #{0}
+無法讀取卡片成長資料。	カード成長のデータを読み込めません。	Could not load the card growth data.
+角色卡	キャラカード	Character cards
+怪物卡	モンスターカード	Monster cards
+武器卡	武器カード	Weapon cards
+其他卡	その他のカード	Other cards
+牌組與卡冊控制	デッキとバインダーの操作	Deck and binder controls
+卡冊	バインダー	Binder
+目前瀏覽的牌組	表示中のデッキ	Deck on display
+卡片資料	カードデータ	Card data
+牌組的名稱	デッキ名	Deck name
+牌組總成本	デッキの総コスト	Total deck cost
+卡冊頁碼	バインダーのページ	Binder page
+部分卡片資料暫時無法讀取。	一部のカードデータを読み込めません。	Some card data could not be loaded.
+暫時無法讀取卡片資料。	カードデータを読み込めません。	Could not load the card data.
+牌組更新尚未確認。請重新登入查看。	デッキの更新が未確認です。再ログインしてご確認ください。	The deck update is not confirmed yet. Log in again to check.
+上一個牌組	前のデッキ	Previous deck
+下一個牌組	次のデッキ	Next deck
+清空牌組	デッキを空にする	Empty the deck
+卡冊上一頁	バインダーの前のページ	Previous binder page
+卡冊下一頁	バインダーの次のページ	Next binder page
+複製卡片	カードを複製	Copy a card
+持有數{0}	所持数{0}	Owned {0}
+閱讀故事	ストーリーを読む	Read the story
+搜尋角色	キャラクターを検索	Search characters
+此角色或後續位置的裝備資料需先確認。	このキャラクターまたは後ろの位置の装備データを先に確認する必要があります。	The equipment of this character or the following positions must be confirmed first.
+此卡片無法放回卡冊。	このカードはバインダーに戻せません。	This card cannot be returned to the binder.
+此角色或目標位置的裝備資料需先確認。	このキャラクターまたは移動先の装備データを先に確認する必要があります。	The equipment of this character or the target position must be confirmed first.
+無法交換角色位置。	キャラクターの位置を入れ替えられません。	The characters cannot swap positions.
+無法變更裝備，請確認卡冊。	装備を変更できません。バインダーを確認してください。	The equipment cannot be changed. Check the binder.
+正在儲存牌組…	デッキを保存しています…	Saving the deck…
+部分裝備無法放回角色，已退回卡冊。	一部の装備をキャラクターに戻せなかったため、バインダーに戻しました。	Some equipment could not go back on the character and was returned to the binder.
+目前無法儲存牌組，請再試一次。	現在デッキを保存できません。もう一度お試しください。	The deck cannot be saved right now. Please try again.
+成長	成長	Growth
+返回編輯牌組	デッキ編集へ戻る	Back to deck editing
+無法讀取牌組資料。	デッキのデータを読み込めません。	Could not load the deck data.
+暫時無法讀取牌組。	デッキを読み込めません。	Could not load the deck.
+等待認證	承認待ち	Awaiting approval
+封鎖	ブロック	Block
+好友名單	モバ友リスト	Friends list
+關閉好友名單	モバ友リストを閉じる	Close the friends list
+虛擬人物名稱	アバター名	Avatar name
+持有道具	所持アイテム	Items owned
+關閉道具	アイテムを閉じる	Close items
+關閉故事	ストーリーを閉じる	Close the story
+繼續閱讀	続きを読む	Continue reading
+暫時無法讀取故事。	ストーリーを読み込めません。	Could not load the story.
+關閉	閉じる	Close
+任務故事	クエストストーリー	Quest stories
+角色故事	キャラクターストーリー	Character stories
+角色卡片	キャラカード	Character cards
+怪物卡片	モンスターカード	Monster cards
+名稱	名前	Name
+英文名稱	英語名	English name
+稱號	二つ名	Title
+聲優	声優	Voice actor
+費用	コスト	Cost
+卡片編號	カード番号	Card number
+卡片介紹	カード紹介	Card description
+顯示Unlight角色	Unlightキャラクターを表示	Show Unlight characters
+顯示復活角色	復活キャラクターを表示	Show revived characters
+最愛角色	お気に入りキャラクター	Favorite character
+設為最愛角色 {0}	{0}をお気に入りキャラクターにする	Make {0} your favorite character
+切換 {0} 的戰果立繪	{0}の戦果立ち絵を切り替え	Switch {0}'s result portrait
+{0} 未取得	{0} 未取得	{0} not obtained
+卸下	外す	Unequip
+丟棄	捨てる	Discard
+出售	売却	Sell
+無法載入所持品資料。	所持品のデータを読み込めません。	Could not load your belongings.
+所持品	所持品	Belongings
+第一頁	最初のページ	First page
+最後一頁	最後のページ	Last page
+排行榜	ランキング	Ranking
+紀錄類別	レコードの種類	Record type
+已完成	達成済み	Completed
+進行中	進行中	In progress
+關閉紀錄	レコードを閉じる	Close records
+紀錄清單	レコード一覧	Record list
+有效期限:	有効期限:	Expires:
+關閉序號輸入	シリアル入力を閉じる	Close serial input
+衣裝	衣装	Outfit
+配件	アクセサリー	Accessory
+商品	商品	Products
+購買數量	購入数	Quantity
+目前 Gems	現在の Gems	Current Gems
+購買後 Gems	購入後の Gems	Gems after purchase
+獲得了{0}	{0}を獲得しました	You obtained {0}
+無法確認購買結果，請查看所持品。	購入結果を確認できません。所持品をご確認ください。	Could not confirm the purchase. Check your belongings.
+暫時無法完成購買。	購入できませんでした。	The purchase could not be completed.
+所持數量	所持数	Owned
+購買一件後的數量	1つ購入した後の数	Count after buying one
+購買	購入	Buy
+購買（尚未開放）	購入（未開放）	Buy (not available yet)
+暫時無法載入商店。	ショップを読み込めません。	Could not load the shop.
+教學主題	チュートリアルの項目	Tutorial topics
+暫時無法記錄教學進度。	チュートリアルの進行状況を記録できません。	Could not record the tutorial progress.
+暫時無法播放這個主題。	この項目を再生できません。	Could not play this topic.
+大廳入口	ロビー入口	Lobby entrances
+館舍入口	施設入口	Facility entrances
+暗房	ダークルーム	Darkroom
+牌組	デッキ	Deck
+遊戲入口	ゲーム入口	Game entrances
+襲擊	レイド	Raid
+輔助入口	サポート入口	Support entrances
+設定	オプション	Options
+虛擬寶物序號輸入	シリアルコード入力	Serial Code Input
+排行榜外框	ランキング枠	Ranking frame
+最新消息已載入。	最新情報を読み込みました。	The news has been loaded.
+有待確認的好友申請	承認待ちのフレンド申請があります	Friend requests are waiting for approval
+特賣 {0}% off，{1}	セール {0}% off、{1}	Sale {0}% off, {1}

@@ -1,0 +1,170 @@
+無法連線至遊戲服務。請稍後再試。	ゲームサービスに接続できません。しばらくしてからお試しください。	Could not connect to the game service. Please try again later.
+遊戲服務未及時回覆。請再試一次。	ゲームサービスから応答がありません。もう一度お試しください。	The game service did not reply in time. Please try again.
+無法驗證遊戲服務的回覆。請再試一次。	ゲームサービスの応答を検証できません。もう一度お試しください。	Could not verify the game service's reply. Please try again.
+登入已取消。	ログインをキャンセルしました。	Login cancelled.
+工作階段已逾時。請重新登入。	セッションの有効期限が切れました。再ログインしてください。	The session has expired. Please log in again.
+建立帳號已取消。	アカウント作成をキャンセルしました。	Account creation cancelled.
+請確認帳號和密碼的格式。	アカウントとパスワードの形式を確認してください。	Check the format of the account name and password.
+此帳號名稱已有人使用。	このアカウント名は既に使われています。	This account name is already in use.
+遊戲服務未接受這次建立帳號。	ゲームサービスがアカウント作成を受け付けませんでした。	The game service did not accept the account creation.
+尚未確認帳號是否已建立。請先嘗試登入。	アカウントが作成されたか未確認です。まずログインをお試しください。	It is not confirmed whether the account was created. Try logging in first.
+要向{0}\n申請成為朋友嗎？	{0}に\nフレンド申請しますか？	Send a friend request\nto {0}?
+要同意{0}\n成為您的朋友嗎？	{0}を\nフレンドとして承認しますか？	Accept {0}\nas your friend?
+正在登入	ログイン中	Logging in
+最少需要3個字	3文字以上必要です	At least 3 characters are required
+請確認帳號格式。	アカウントの形式を確認してください。	Check the account name format.
+請確認密碼欄位。	パスワード欄を確認してください。	Check the password fields.
+請輸入 Email。	Emailを入力してください。	Please enter an Email.
+請確認 Email 格式。	Emailの形式を確認してください。	Check the Email format.
+兩次輸入的密碼不一致。	入力したパスワードが一致しません。	The passwords do not match.
+使用了{0}	{0}を使用しました	Used {0}
+無法開啟{0}。請稍後再試。	{0}を開けません。しばらくしてからお試しください。	Could not open {0}. Please try again later.
+無法確認任務連線已關閉。請重新整理並登入後再試。	クエストの接続が閉じたか確認できません。再読み込みしてログインし直してください。	Could not confirm that the quest connection closed. Reload, log in and try again.
+任務連線已中斷。請重新整理並登入後再試。	クエストの接続が切れました。再読み込みしてログインし直してください。	The quest connection was lost. Reload, log in and try again.
+任務連線未完成。請再試一次。	クエストの接続が完了しませんでした。もう一度お試しください。	The quest connection did not complete. Please try again.
+正在建立帳號…	アカウントを作成しています…	Creating the account…
+效果時間結束，{0}的效果消失了	効果時間が終了し、{0}の効果が切れました	The effect time ended and {0} wore off
+チャンネルルールに合わないため、作成できませんでした。	チャンネルルールに合わないため、作成できませんでした。	Could not create the room because it does not match the channel rules.
+頻道列表	チャンネル一覧	Channel list
+返回頻道列表	チャンネル一覧へ戻る	Back to the channel list
+加入對戰室	ルームに入る	Join a room
+創建對戰室	ルームを作成	Create a room
+快速比賽	クイックマッチ	Quick match
+頻道聊天	チャンネルチャット	Channel chat
+送出訊息	メッセージを送信	Send message
+聊天頻道	チャットチャンネル	Chat channel
+目前牌組	現在のデッキ	Current deck
+取消進入頻道	チャンネル入室をキャンセル	Cancel entering the channel
+所需行動力	必要AP	AP required
+無法保持頻道連線。	チャンネルへの接続を維持できません。	Could not keep the channel connection.
+無法開啟對戰。	対戦を開始できません。	Could not start the duel.
+無法更新頻道房間。	チャンネルのルームを更新できません。	Could not update the channel rooms.
+頻道連線已中斷。	チャンネルの接続が切れました。	The channel connection was lost.
+聊天：無法跟服務器通信。	チャット：サーバと通信できません。	Chat: cannot reach the server.
+無法進入頻道。	チャンネルに入れません。	Could not enter the channel.
+{0}勝{1}負	{0}勝{1}敗	{0}W {1}L
+無法創建對戰室。	ルームを作成できません。	Could not create the room.
+無法關閉對戰室。	ルームを閉じられません。	Could not close the room.
+無法讀取頻道列表。	チャンネル一覧を読み込めません。	Could not load the channel list.
+目前沒有最新消息。	現在お知らせはありません。	There is no news right now.
+暫時無法讀取最新消息。	お知らせを読み込めません。	Could not load the news.
+正在讀取最新消息…	お知らせを読み込んでいます…	Loading the news…
+下一步	次へ	Next
+任務的進行方式	クエストの進め方	How quests work
+尚未確認名稱是否可用。請重新整理並登入後再試。	名前が使えるか未確認です。再読み込みしてログインし直してください。	It is not confirmed whether the name is available. Reload, log in and try again.
+尚未確認角色是否已建立。請重新整理並登入後再試。	アバターが作成されたか未確認です。再読み込みしてログインし直してください。	It is not confirmed whether the avatar was created. Reload, log in and try again.
+目前無法建立角色。請重新整理並登入後再試。	現在アバターを作成できません。再読み込みしてログインし直してください。	The avatar cannot be created right now. Reload, log in and try again.
+角色已建立。請重新整理並登入以讀取角色資料。	アバターを作成しました。再読み込みしてログインし、データを読み込んでください。	The avatar was created. Reload and log in to load its data.
+暫時無法讀取建立角色的畫面。請重新整理後再試。	アバター作成画面を読み込めません。再読み込みしてください。	Could not load the avatar creation screen. Please reload.
+戰鬥	バトル	Battle
+進入大廳	ロビーへ	Enter the lobby
+起始角色卡	初期キャラカード	Starter character card
+部位	パーツ	Parts
+下一段	次へ	Next
+稀有角色卡	レアキャラカード	Rare character card
+裝備卡	装備カード	Equipment card
+High／Low	High／Low	High/Low
+比較骰點	ダイスを比べる	Compare the dice
+已確認的獎勵	確定した報酬	Confirmed reward
+無法確認獎勵操作。	報酬の操作を確認できません。	Could not confirm the reward action.
+骰點 {0}	ダイス {0}	Dice {0}
+成功	成功	Success
+失敗	失敗	Failure
+未獲得額外獎勵	追加報酬はありません	No extra reward
+使用{0}	{0}を使用	Use {0}
+無法確認獎勵結算。	報酬の精算を確認できません。	Could not confirm the reward settlement.
+狀態 {0}	状態 {0}	State {0}
+正在等待角色更換確認。	キャラクター交代の確認を待っています。	Waiting for the character change to be confirmed.
+無法確認角色更換。	キャラクター交代を確認できません。	Could not confirm the character change.
+無法選擇這名角色。	このキャラクターは選べません。	This character cannot be chosen.
+更換角色	キャラクター交代	Change character
+讓第一名存活角色出戰	先頭の生存キャラクターを出す	Send out the first surviving character
+完成並保留出戰角色	決定して現在のキャラクターのまま	Done, keep the current character
+關閉換人選擇	交代の選択を閉じる	Close the change choice
+保留出戰角色	現在のキャラクターのまま	Keep the current character
+更換為{0}	{0}に交代	Change to {0}
+等待對手更換角色。	相手のキャラクター交代を待っています。	Waiting for the opponent to change characters.
+選擇出戰角色。	出撃するキャラクターを選んでください。	Choose the character to send out.
+剩餘行動牌	残りアクションカード	Action cards left
+角色卡 {0}	キャラカード {0}	Character card {0}
+查看主動技能	必殺技を見る	View active skills
+查看被動技能	パッシブスキルを見る	View passive skills
+翻轉{0}的角色卡	{0}のキャラカードを裏返す	Flip {0}'s character card
+翻轉角色卡	キャラカードを裏返す	Flip the character card
+以上	以上	or more
+以下	以下	or less
+我方生命值	自分のHP	Your HP
+對手生命值	相手のHP	Opponent's HP
+{0} {1}，{2}	{0} {1}、{2}	{0} {1}, {2}
+事件牌背面	イベントカードの裏面	Event card back
+行動牌背面	アクションカードの裏面	Action card back
+對手本次補牌 {0} 張	相手は今回{0}枚ドロー	The opponent draws {0} cards this time
+退出觀戰	観戦をやめる	Stop watching
+攻防階段時間	攻防フェイズの時間	Attack/defense phase time
+移動階段時間	移動フェイズの時間	Move phase time
+我方手牌	自分の手札	Your hand
+我方已放置的牌	自分が出したカード	Cards you played
+對戰記錄	対戦ログ	Duel log
+觀戰聊天	観戦チャット	Spectator chat
+對戰聊天	対戦チャット	Duel chat
+[效果]	[効果]	[Effect]
+[條件]	[条件]	[Condition]
+對手{0} {1} 張牌	相手が{0} {1}枚	Opponent {0} {1} cards
+首次傷害獎勵	ファーストアタックボーナス	First damage bonus
+一擊擊倒獎勵	一撃必殺ボーナス	One-hit KO bonus
+生還獎勵	生還ボーナス	Survival bonus
+技能獎勵	必殺技ボーナス	Skill bonus
+回合	ターン	Turn
+－－事件卡－－\n{0}	--イベントカード--\n{0}	--Event Card--\n{0}
+無法顯示已確認的變身角色。	確定した変身キャラクターを表示できません。	Could not show the confirmed transformed character.
+無法顯示已確認的出戰角色。	確定した出撃キャラクターを表示できません。	Could not show the confirmed character.
+{0}，{1}	{0}、{1}	{0}, {1}
+正在等待任務結算確認。	クエスト精算の確認を待っています。	Waiting for the quest settlement.
+無法確認對戰結算。	対戦の精算を確認できません。	Could not confirm the duel settlement.
+無法確認任務結算。	クエストの精算を確認できません。	Could not confirm the quest settlement.
+正在等待獎勵結算。	報酬の精算を待っています。	Waiting for the reward settlement.
+正在等待戰鬥確認。	バトルの確認を待っています。	Waiting for the battle to be confirmed.
+抽牌階段	ドローフェイズ	Draw phase
+移動階段	移動フェイズ	Move phase
+正在等待移動確認。	移動の確認を待っています。	Waiting for the move to be confirmed.
+正在結算移動。	移動を精算しています。	Resolving the move.
+移動已結算。	移動を精算しました。	The move has been resolved.
+無法確認移動操作。	移動操作を確認できません。	Could not confirm the move.
+無法確認就緒結果。	準備完了を確認できません。	Could not confirm the ready result.
+戰鬥連線已結束。	バトルの接続が終了しました。	The battle connection has ended.
+等待角色更換。	キャラクター交代を待っています。	Waiting for the character change.
+戰鬥開場	バトル開始	Battle opening
+攻防結果	攻防の結果	Attack/defense result
+{0}點數 {1}	{0}ポイント {1}	{0} points {1}
+攻擊階段	攻撃フェイズ	Attack phase
+防禦階段	防御フェイズ	Defense phase
+等待對手	相手を待っています	Waiting for the opponent
+結算攻防	攻防を精算	Resolve the attack
+無法確認攻防操作。	攻防の操作を確認できません。	Could not confirm the attack/defense action.
+攻擊骰	攻撃ダイス	Attack dice
+防禦骰	防御ダイス	Defense dice
+受傷紀錄	ダメージ記録	Damage record
+原地待機	その場で待機	Stay
+完成	決定	Done
+對手已放置 {0} 張牌	相手は{0}枚出しました	The opponent played {0} cards
+對手手牌 {0} 張	相手の手札 {0}枚	Opponent's hand: {0} cards
+伺服器未接受這張牌的操作。	サーバがこのカードの操作を受け付けませんでした。	The server did not accept this card action.
+伺服器未接受這個移動方向。	サーバがこの移動方向を受け付けませんでした。	The server did not accept this move direction.
+目前無法更換角色。	現在キャラクターを交代できません。	The character cannot be changed right now.
+翻轉卡片 {0}	カードを回転 {0}	Rotate card {0}
+出牌	カードを出す	Play
+收回	戻す	Take back
+對手角色	相手のキャラクター	Opponent's characters
+候補角色	控えのキャラクター	Reserve characters
+檢視{0}的角色卡	{0}のキャラカードを見る	View {0}'s character card
+檢視候補角色	控えのキャラクターを見る	View the reserve characters
+勝利	勝利	Victory
+敗北	敗北	Defeat
+平手	引き分け	Draw
+時間到	時間切れ	Time up
+對戰結果 {0}	対戦結果 {0}	Duel result {0}
+Gem 和 EXP	Gem と EXP	Gem and EXP
+虛擬人物的等級提升為{0}。{1}	アバターのレベルが{0}に上がりました。{1}	Your avatar reached level {0}. {1}
+勝者 {0}	勝者 {0}	Winner {0}
+近距	近距離	Short range
+遠距	遠距離	Long range
