@@ -692,6 +692,36 @@ export function createQuestBattleMove({
       }
       if (record.valueMark) record.valueMark.hidden = !markArt;
     }
+    markRevealedCards();
+  }
+
+  // The opened table cards (both sides after a drop finish, and the foe's) are separate nodes; each keeps its ribbon
+  // while its id is active, as each side's ActionCardClip does until the sweep calls valueOff.
+  function markRevealedCards() {
+    const valueMarks = cardArt?.valueMarks;
+    const snapshot = readBattle();
+    const exchange = valueMarks && snapshot?.exchange;
+    for (const [table, ids] of [[hands.playerTable, exchange?.activePlayerCardIds],
+      [hands.opponentTable, exchange?.activeOpponentCardIds]]) {
+      for (const node of table?.querySelectorAll(':scope > .quest-battle-reveal-card') ?? []) {
+        const id = Number(node.dataset.cardId);
+        const markType = node.dataset.locked !== 'true' && node.dataset.faceType && ids?.includes(id) ? node.dataset.faceType : '';
+        const markArt = markType ? valueMarks[markType] : null;
+        let mark = node.querySelector(':scope > [data-active-value-mark]');
+        if (mark && mark.dataset.type !== markType && markArt) {
+          mark.remove();
+          mark = null;
+        }
+        if (markArt && !mark) {
+          mark = mountValueMark(node, markArt, performance.now(), signal);
+          mark.dataset.type = markType;
+        }
+        if (mark) mark.hidden = !markArt;
+      }
+    }
+  }
+  for (const table of [hands.playerTable, hands.opponentTable]) {
+    table?.addEventListener('quest-cards-revealed', () => { if (live()) markRevealedCards(); }, { signal });
   }
 
   async function revealAudienceEventCard({ node, primary }, revealedId) {
