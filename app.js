@@ -194,7 +194,7 @@ const NAV = [
   { id: "M1", path: "", title: "儀表板", en: "DASHBOARD", art: "library" },
   { group: "玩家" },
   { id: "M2", path: "players", title: "玩家與角色", en: "PLAYERS", art: "darkroom" },
-  { id: "M4", path: "players", title: "資產修正", en: "ASSETS", art: "deck" },
+  { id: "M4", path: "assets", title: "資產修正", en: "ASSETS", art: "deck" },
   { id: "M5", path: "compensation", title: "補償發獎", en: "COMPENSATION", art: "shop" },
   { id: "M6", path: "notices", title: "遊戲內通知", en: "NOTICES", art: "item" },
   { group: "營運" },
@@ -356,7 +356,7 @@ async function viewPlayer(id) {
 }
 
 async function viewAvatar(id, sec, q) {
-  renderNav("M2");
+  renderNav(q.from === "assets" ? "M4" : "M2");
   const o = await api("/avatars/" + id);
   const a = o.avatar;
   const current = sec || "decks";
@@ -390,7 +390,7 @@ async function viewAvatar(id, sec, q) {
         !o.pending_apologies.length && !o.pending_notices.length ? h("div", { class: "empty" }, "沒有待送達的補償或通知") : null,
       ]),
     ),
-    gemsPanel(o),
+    gemsPanel(o, q.from === "assets"),
     h("div", { class: "tabs" }, o.sections.map((s) =>
       h("a", { class: s.id === current ? "on" : null, href: `#/avatar/${id}/${s.id}` }, s.title, h("b", {}, s.count)))),
     panel(t.title, [...assetSection(t, current, o, art), pager(t, (p) => go(`avatar/${id}/${current}`, { page: p }))]));
@@ -437,6 +437,7 @@ async function render() {
   try {
     if (!parts.length) await viewDashboard();
     else if (parts[0] === "players") await viewPlayers(q);
+    else if (parts[0] === "assets") await viewAssets(q);
     else if (parts[0] === "player" && parts[1]) await viewPlayer(parts[1]);
     else if (parts[0] === "avatar" && parts[1]) await viewAvatar(parts[1], parts[2], q);
     else if (parts[0] === "logs") await viewLogs(parts[1], q);

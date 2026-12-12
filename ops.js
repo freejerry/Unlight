@@ -301,6 +301,112 @@ function flashHtml(src) {
 }
 
 // The game site's own static news.xml (bundled by build.py), read into the editor's fields.
+// The editor's DOM back to the Flash HTML subset the client's TextArea reads: <p align>, <b>,
+// <i>, <u>, <font color>, <li>, <br>, <a href>. Anything else keeps only its text.
+function escText(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function hexColor(c) {
+  if (!c) return null;
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(c)) return ("#" + c.slice(1).split("").map((x) => x + x).join("")).toUpperCase();
+  const m = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  return m ? "#" + m.slice(1, 4).map((x) => Number(x).toString(16).padStart(2, "0")).join("").toUpperCase() : null;
+}
+function inlineHtml(node) {
+  let out = "";
+  for (const n of node.childNodes) {
+    if (n.nodeType === Node.TEXT_NODE) { out += escText(n.textContent.replace(/\s+/g, " ")); continue; }
+    if (n.nodeType !== Node.ELEMENT_NODE) continue;
+    const tag = n.tagName.toLowerCase();
+    if (tag === "br") { out += "<br>"; continue; }
+    let inner = inlineHtml(n);
+    if (!inner) continue;
+    const st = n.style || {};
+    const color = hexColor(n.getAttribute("color")) || hexColor(st.color);
+    if (color) inner = `<font color="${color}">${inner}</font>`;
+    if (tag === "b" || tag === "strong" || st.fontWeight === "bold" || Number(st.fontWeight) >= 600) inner = `<b>${inner}</b>`;
+    if (tag === "i" || tag === "em") inner = `<i>${inner}</i>`;
+    if (tag === "u") inner = `<u>${inner}</u>`;
+    if (tag === "a" && /^https?:\/\//.test(n.getAttribute("href") || "")) inner = `<a href="${escText(n.getAttribute("href"))}">${inner}</a>`;
+    out += inner;
+  }
+  return out;
+}
+const BLOCKS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "blockquote"];
+function editorToFlash(root) {
+  const out = [];
+  let run = document.createElement("div");
+  const flush = () => {
+    const x = inlineHtml(run).trim();
+    if (/^(<br>)+$/.test(x)) out.push(x); else if (x) out.push(`<p>${x}</p>`);
+    run = document.createElement("div");
+  };
+  const block = (n) => {
+    const tag = n.tagName.toLowerCase();
+    if (tag === "ul" || tag === "ol") { for (const c of n.children) block(c); return; }
+    if (tag === "li") { const x = inlineHtml(n).trim(); if (x) out.push(`<li>${x}</li>`); return; }
+    if ([...n.children].some((c) => BLOCKS.includes(c.tagName.toLowerCase()))) { walk(n); return; }
+    const x = inlineHtml(n).trim();
+    const align = (n.getAttribute("align") || n.style.textAlign || "").toLowerCase();
+    const a = ["center", "right"].includes(align) ? ` align="${align}"` : "";
+    out.push(x ? `<p${a}>${x}</p>` : "<br>");
+  };
+  const walk = (node) => {
+    for (const n of [...node.childNodes]) {
+      if (n.nodeType === Node.ELEMENT_NODE && BLOCKS.includes(n.tagName.toLowerCase())) { flush(); block(n); }
+      else if (n.nodeType === Node.ELEMENT_NODE && n.querySelector(BLOCKS.join(","))) walk(n); // e.g. <textformat>
+      else run.appendChild(n.cloneNode(true));
+    }
+  };
+  walk(root);
+  flush();
+  return "<textformat>\n" + out.join("\n") + "\n</textformat>";
+}
+
+// What-you-see editor for the news, with the raw Flash HTML kept as an advanced view.
+function newsEditor(initial, onChange) {
+  let source = initial || "";
+  const area = h("div", { class: "news-preview news-edit", contenteditable: "true", spellcheck: false });
+  const raw = h("textarea", { rows: 16, spellcheck: false, style: { display: "none" } });
+  // without the <textformat> wrapper, so paragraphs are the editor's own blocks
+  const load = () => {
+    let nodes = [...flashHtml(source).childNodes];
+    while (nodes.length === 1 && nodes[0].nodeType === Node.ELEMENT_NODE && nodes[0].tagName === "SPAN" && nodes[0].querySelector("p,li")) nodes = [...nodes[0].childNodes];
+    area.replaceChildren(...nodes.filter((n) => n.nodeType !== Node.TEXT_NODE || n.textContent.trim()));
+  };
+  load();
+  const sync = () => { source = editorToFlash(area); onChange(source); };
+  area.addEventListener("input", sync);
+  area.addEventListener("paste", (e) => {
+    e.preventDefault();
+    document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain"));
+  });
+  raw.addEventListener("input", () => { source = raw.value; onChange(source); });
+  const cmd = (name, value) => (e) => {
+    e.preventDefault();
+    area.focus();
+    document.execCommand("styleWithCSS", false, false);
+    document.execCommand(name, false, value);
+    sync();
+  };
+  const btn = (label, title, on) => h("button", { type: "button", class: "ghost tool", title, onmousedown: on }, label);
+  const color = h("input", { type: "color", value: "#ff0000", title: "文字顏色" });
+  let rawOn = false;
+  const toggle = h("button", { type: "button", class: "ghost tool", onclick: () => {
+    rawOn = !rawOn;
+    if (rawOn) { raw.value = source; raw.style.display = ""; area.style.display = "none"; tools.style.visibility = "hidden"; toggle.textContent = "回到排版編輯"; }
+    else { load(); sync(); raw.style.display = "none"; area.style.display = ""; tools.style.visibility = ""; toggle.textContent = "原始碼（進階）"; }
+  } }, "原始碼（進階）");
+  const tools = h("span", { class: "tools" },
+    btn(h("b", {}, "B"), "粗體", cmd("bold")),
+    btn("靠左", "靠左對齊", cmd("justifyLeft")),
+    btn("置中", "置中", cmd("justifyCenter")),
+    btn("• 條列", "條列項目", cmd("insertUnorderedList")),
+    btn("A", "套用右邊的顏色", (e) => cmd("foreColor", color.value)(e)), color,
+    btn("紅", "紅字（原版公告的標題色）", cmd("foreColor", "#FF0000")),
+    btn("清除格式", "移除選取文字的粗體與顏色", cmd("removeFormat")));
+  return { el: h("div", { class: "news-editor" }, h("div", { class: "toolbar" }, tools, toggle), area, raw), value: () => source };
+}
+
 async function staticNews() {
   try {
     const r = await fetch("game/news.xml", { cache: "no-store" });
@@ -321,17 +427,15 @@ async function viewNews(q) {
   const announce = h("input", { size: 60, value: f.announce, placeholder: "例如：維護將於 __TIME__ 開始，伺服器會重新啟動" });
   const aDate = h("input", { size: 22, value: f.a_date, placeholder: "YYYY/MM/DD HH:MM:SS" });
   const mainte = h("input", { size: 10, value: f.mainte_date, placeholder: "3:21:00" });
-  const news = h("textarea", { rows: 14, cols: 70, spellcheck: false }, f.news);
-  const noteIn = h("input", { size: 40, placeholder: "這次修改的說明（只留在紀錄）" });
   const preview = h("div");
-  const refresh = () => preview.replaceChildren(flashHtml(news.value));
-  news.addEventListener("input", refresh);
-  refresh();
+  const editor = newsEditor(f.news, (v) => preview.replaceChildren(flashHtml(v)));
+  const noteIn = h("input", { size: 40, placeholder: "這次修改的說明（只留在紀錄）" });
+  preview.replaceChildren(flashHtml(editor.value()));
   const box = h("div");
   const save = (publish) => async (e) => {
     e.target.disabled = true;
     try {
-      const r = await apiPost("/news", { announce: announce.value, a_date: aDate.value, mainte_date: mainte.value, news: news.value, note: noteIn.value, publish });
+      const r = await apiPost("/news", { announce: announce.value, a_date: aDate.value, mainte_date: mainte.value, news: editor.value(), note: noteIn.value, publish });
       msg(box, publish ? `已發布版本 #${r.id}。遊戲網站最慢約 1 分鐘後讀到新公告。` : `已存成草稿 #${r.id}（尚未發布）。`, "ok");
       setTimeout(() => go("news"), 1200);
     } catch (err) { msg(box, err.message); }
@@ -350,7 +454,7 @@ async function viewNews(q) {
     fromStatic ? h("div", { class: "okbox" }, "目前顯示的是遊戲原本附帶的公告內容（資料庫還沒有紀錄）。修改後按「發布」就會存進資料庫，遊戲改用資料庫裡最新發布的版本。") : null,
     h("div", { class: "grid two" },
       panel(fromStatic ? "編輯公告（目前內容：遊戲原本附帶的公告）" : "編輯公告", h("div", { class: "form" },
-        h("label", {}, h("span", {}, "最新消息"), news),
+        h("div", { class: "label-block" }, h("span", { class: "note" }, "最新消息（框內就是遊戲裡的樣子，放大 1.5 倍）"), editor.el),
         h("label", {}, h("span", {}, "維護跑馬燈"), announce),
         h("label", {}, h("span", {}, "跑馬燈時間"), aDate),
         h("label", {}, h("span", {}, "定期維護"), mainte),

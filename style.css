@@ -130,7 +130,7 @@ footer.credit a { color: #66758a; }
 
 /* phase 2 forms */
 .form { display: grid; gap: 10px; padding-bottom: 10px; }
-.form > label, .form > .field { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: start; }
+.form > label, .form > .field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; }
 .form > label > span:first-child, .form > .field > span:first-child { color: var(--muted); padding-top: 7px; font-size: 13px; }
 .form .radios { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding-top: 4px; }
 textarea { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid #000; border-radius: 3px; background: #0f1620; outline: 1px solid rgba(255,255,255,.1); max-width: 100%; }
@@ -167,3 +167,18 @@ form.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin
 .fixbar { border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; }
 div.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .scroll-x { overflow-x: auto; max-width: 100%; }
+/* news editor */
+.news-editor { display: grid; gap: 6px; }
+.news-editor .toolbar { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.news-editor .tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.news-editor .tool { padding: 2px 8px; min-width: 0; }
+.news-editor input[type=color] { width: 28px; height: 24px; padding: 0; border: 0; background: none; }
+/* the game's news box (220 px, 12 px text) at 1.5x, so lines wrap where they wrap in the game */
+.news-edit { width: 330px; box-sizing: content-box; padding: 12px; font-size: 18px; min-height: 300px; max-height: 600px; outline: none; cursor: text; }
+.news-edit p { margin: 0 0 9px; }
+.news-edit li { margin-left: 21px; }
+.grid.two > *, .label-block, .news-editor { min-width: 0; }
+.news-edit:focus { box-shadow: 0 0 0 2px var(--accent, #6aa8d8); }
+.label-block { display: grid; gap: 4px; }
+.form > label > input, .form > label > textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.news-editor textarea { width: 100%; box-sizing: border-box; }
