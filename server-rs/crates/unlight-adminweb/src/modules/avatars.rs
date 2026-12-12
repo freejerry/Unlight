@@ -147,6 +147,14 @@ async fn overview(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<
             })
             .collect()
     };
+    // Unread notices, read the way the client reads them.
+    let mut look = crate::modules::notices::Lookup::default();
+    let mut readable = Vec::new();
+    for b in bodies(&notices) {
+        for n in look.decode_described(&st.pool, b.as_str().unwrap_or("")).await? {
+            readable.push(json!(format!("【{}】{}", n["type_name"].as_str().unwrap_or(""), n["summary"].as_str().unwrap_or(""))));
+        }
+    }
     let state = player.first().map(|p| int(p, "state")).unwrap_or(0);
     let login_at = player.first().and_then(|p| p.try_get::<Option<String>, _>("login_at").ok().flatten());
     let (online, online_by) = crate::modules::assets::online(player_id, state, login_at.as_deref());
@@ -156,7 +164,7 @@ async fn overview(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<
         "online": online,
         "online_by": online_by,
         "sections": sections,
-        "pending_notices": bodies(&notices),
+        "pending_notices": readable,
         "pending_apologies": bodies(&apologies),
     })))
 }

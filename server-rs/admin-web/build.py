@@ -87,6 +87,26 @@ def headers() -> str:
     return csp
 
 
+# The static news file the game site serves when the console has published none (deploy branch
+# claude/project-thread-tcn4zd), shown in the news editor as the starting point.
+GAME_SITE_REV = "6e546b94ed06cb58790eb6f526f137047c7843e6"
+GAME_NEWS = ("public/news.xml", "c5e6f71e7243666b93c3aa86a666e44f6445ff84")
+
+
+def game_news(frontend_git: str | None) -> bytes:
+    path, sha = GAME_NEWS
+    if frontend_git:
+        data = subprocess.run(["git", "-C", frontend_git, "show", f"{GAME_SITE_REV}:{path}"], check=True,
+                              capture_output=True).stdout
+    else:
+        url = f"https://raw.githubusercontent.com/freejerry/Unlight/{GAME_SITE_REV}/{path}"
+        with urllib.request.urlopen(url, timeout=60) as r:
+            data = r.read()
+    if git_blob_sha(data) != sha:
+        sys.exit(f"{path}: content differs from the pinned game site commit")
+    return data
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -102,6 +122,7 @@ def main() -> None:
     (out / "game").mkdir(exist_ok=True)
     (out / "game" / "catalog.json").write_text(json.dumps(catalogue(a.frontend_git, a.frontend_rev), ensure_ascii=False,
                                                            separators=(",", ":")), encoding="utf-8")
+    (out / "game" / "news.xml").write_bytes(game_news(a.frontend_git))
     (out / "config.js").write_text(f"window.ADMIN_CONFIG = {json.dumps({'assetBase': base})};\n", encoding="utf-8")
     origin = "/".join(base.split("/")[:3])
     (out / "_headers").write_text(

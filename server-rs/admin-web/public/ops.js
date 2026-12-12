@@ -177,10 +177,11 @@ async function viewNotices(q) {
   const av = h("input", { value: params.avatar, placeholder: "角色 ID", size: 10, inputmode: "numeric" });
   const form = h("form", { class: "filters", onsubmit: (e) => { e.preventDefault(); go("notices", { type: type.value, avatar: av.value.trim() }); } },
     type, av, h("button", { type: "submit" }, "查詢"));
-  const rows = t.rows.length ? h("table", {}, h("thead", {}, h("tr", {}, ["角色", "未讀通知", "更新時間"].map((c) => h("th", {}, c)))),
+  const rows = t.rows.length ? h("table", {}, h("thead", {}, h("tr", {}, ["帳號", "角色", "未讀通知", "更新時間"].map((c) => h("th", {}, c)))),
     h("tbody", {}, t.rows.map((r) => h("tr", {},
+      h("td", {}, r.player_id ? h("a", { href: `#/player/${r.player_id}` }, `${r.player_name || ""} #${r.player_id}`) : "—"),
       h("td", {}, h("a", { href: `#/avatar/${r.avatar_id}/decks` }, `${r.name || ""} #${r.avatar_id}`)),
-      h("td", { class: "wrap" }, r.notices.map((n) => h("div", {}, h("span", { class: "tag teal" }, n.type_name), n.text))),
+      h("td", { class: "wrap" }, r.notices.map((n) => h("div", { title: `${n.type}:${n.text}` }, h("span", { class: "tag teal" }, n.type_name), n.summary || n.text))),
       h("td", {}, fmtTime(r.updated_at)))))) : h("div", { class: "empty" }, "沒有符合的未讀通知");
   page("遊戲內通知", "NOTICES", null,
     panel("玩家尚未讀取的通知", [form, rows, pager(t, (p) => go("notices", { ...params, page: p }))]),
@@ -299,10 +300,23 @@ function flashHtml(src) {
   return h("div", { class: "news-preview" }, walk(doc.body));
 }
 
+// The game site's own static news.xml (bundled by build.py), read into the editor's fields.
+async function staticNews() {
+  try {
+    const r = await fetch("game/news.xml", { cache: "no-store" });
+    if (!r.ok) return null;
+    const x = new DOMParser().parseFromString(await r.text(), "text/xml");
+    if (x.querySelector("parsererror")) return null;
+    const get = (tag) => ((x.getElementsByTagName(tag)[0] || {}).textContent || "").trim();
+    return { announce: get("annouce"), a_date: get("a_date"), mainte_date: get("mainte_date"), news: get("news") };
+  } catch (_) { return null; }
+}
+
 async function viewNews(q) {
   renderNav("M8");
   const d = await api("/news");
-  let f = (d.current && d.current.fields) || { announce: "", a_date: "", mainte_date: "", news: "" };
+  const fromStatic = !d.current && !q.from;
+  let f = (d.current && d.current.fields) || (await staticNews()) || { announce: "", a_date: "", mainte_date: "", news: "" };
   if (q.from) f = (await api("/news/" + q.from)).fields || f;
   const announce = h("input", { size: 60, value: f.announce, placeholder: "例如：維護將於 __TIME__ 開始，伺服器會重新啟動" });
   const aDate = h("input", { size: 22, value: f.a_date, placeholder: "YYYY/MM/DD HH:MM:SS" });
@@ -331,10 +345,11 @@ async function viewNews(q) {
           e.target.disabled = true;
           try { const x = await apiPost(`/news/${r.id}/publish`); msg(box, `已重新發布為版本 #${x.id}。`, "ok"); setTimeout(render, 1000); }
           catch (err) { msg(box, err.message); e.target.disabled = false; }
-        } }, "重新發布") : null))))) : h("div", { class: "empty" }, "還沒有用後台存過公告；遊戲網站目前顯示部署時附帶的 news.xml。");
+        } }, "重新發布") : null))))) : h("div", { class: "empty" }, "資料庫裡還沒有公告紀錄；遊戲網站目前顯示原本附帶的公告，內容已載入左邊的編輯欄。");
   page("公告編輯", "NEWS", null, box,
+    fromStatic ? h("div", { class: "okbox" }, "目前顯示的是遊戲原本附帶的公告內容（資料庫還沒有紀錄）。修改後按「發布」就會存進資料庫，遊戲改用資料庫裡最新發布的版本。") : null,
     h("div", { class: "grid two" },
-      panel("編輯 news.xml", h("div", { class: "form" },
+      panel(fromStatic ? "編輯公告（目前內容：遊戲原本附帶的公告）" : "編輯公告", h("div", { class: "form" },
         h("label", {}, h("span", {}, "最新消息"), news),
         h("label", {}, h("span", {}, "維護跑馬燈"), announce),
         h("label", {}, h("span", {}, "跑馬燈時間"), aDate),
@@ -346,7 +361,8 @@ async function viewNews(q) {
       panel("預覽（標題畫面與大廳「最新消息」）", preview)),
     panel("版本紀錄", hist),
     h("p", { class: "note" },
-      "最新消息支援原版的 Flash 文字標籤：<p align=\"center\">、<b>、<font color=\"#FF0000\">、<li>、<br>。"
+      "公告存在資料庫：「存成草稿」只留紀錄，「發布」後遊戲網站最慢約 1 分鐘改用新內容。"
+      + "最新消息支援原版的 Flash 文字標籤：<p align=\"center\">、<b>、<font color=\"#FF0000\">、<li>、<br>。"
       + "跑馬燈中的 __TIME__ 會換成跑馬燈時間；定期維護格式是「星期:時:分」，星期 0＝日、3＝三。"
       + "公告內容一改，玩家大廳會再跳一次「更新消息」通知（原版行為）。"));
 }

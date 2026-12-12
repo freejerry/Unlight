@@ -342,6 +342,11 @@ mod tests {
         let app = app(&[]).await;
         let (_, b) = get(&app, "/admin/api/notices?type=21", Some("view@example.com")).await;
         assert!(b.contains("補償") && b.contains("\"total\":1"), "{b}");
+        // readable: names instead of "3_1_2_0", and the account beside the avatar
+        assert!(b.contains("2026/12/01 的補償：道具「精靈之藥」×2"), "{b}");
+        assert!(b.contains("\"player_name\":\"alice\""), "{b}");
+        let (_, b) = get(&app, "/admin/api/avatars/5", Some("view@example.com")).await;
+        assert!(b.contains("【補償】2026/12/01 的補償：道具「精靈之藥」×2"), "{b}");
         let (_, b) = get(&app, "/admin/api/notices?type=5", Some("view@example.com")).await;
         assert!(b.contains("\"total\":0"), "{b}");
         assert_eq!(get(&app, "/admin/public/news.xml", None).await.0, StatusCode::NOT_FOUND);
