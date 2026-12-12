@@ -1,4 +1,4 @@
-import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
 import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-feat-art/', import.meta.url);
@@ -31,7 +31,8 @@ async function loadOriginal(id) {
   if (!/^cutin[0-9a-z_]+\.swf$/.test(name ?? '')) return null;
   let movie;
   try {
-    movie = await loadSwfClip(new URL(`./feat-clip/${name}`, import.meta.url), { signal: AbortSignal.timeout(15000) });
+    // The SWF's name stays in the master data; the client reads the movie package converted from it.
+    movie = await loadFlashMovie(new URL(`./feat-anim/${name.replace(/\.swf$/, '.flm')}`, import.meta.url), { signal: AbortSignal.timeout(15000) });
   } catch (error) {
     if (error?.status === 404) return null;
     throw error;
@@ -147,7 +148,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
         left: '0', top: '0', width: `${STAGE.width}px`, height: `${STAGE.height}px`, transform: event.player ? '' : 'scaleX(-1)',
       });
       const context = picture.getContext('2d');
-      const instance = createSwfClipInstance(clip.movie);
+      const instance = createFlashMovieInstance(clip.movie);
       const show = () => {
         node.dataset.frame = String(instance.frame);
         instance.draw(context, picture.width / STAGE.width);

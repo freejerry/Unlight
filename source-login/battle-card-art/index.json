@@ -55511,157 +55511,263 @@
     "card_ev_100.swf": {
       "file": "card_ev_100.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_110.swf": {
       "file": "card_ev_110.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_130.swf": {
       "file": "card_ev_130.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_500.swf": {
       "file": "card_ev_500.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_000.swf": {
       "file": "card_ev_000.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_050.swf": {
       "file": "card_ev_050.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_120.swf": {
       "file": "card_ev_120.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_140.swf": {
       "file": "card_ev_140.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_150.swf": {
       "file": "card_ev_150.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_151.swf": {
       "file": "card_ev_151.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_152.swf": {
       "file": "card_ev_152.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_153.swf": {
       "file": "card_ev_153.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_155.swf": {
       "file": "card_ev_155.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_156.swf": {
       "file": "card_ev_156.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_157.swf": {
       "file": "card_ev_157.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_158.swf": {
       "file": "card_ev_158.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_160.swf": {
       "file": "card_ev_160.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_165.swf": {
       "file": "card_ev_165.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_170.swf": {
       "file": "card_ev_170.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_300.swf": {
       "file": "card_ev_300.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_304.swf": {
       "file": "card_ev_304.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov",
+        "on_mov_u"
+      ]
     },
     "card_ev_400.swf": {
       "file": "card_ev_400.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_501.swf": {
       "file": "card_ev_501.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_502.swf": {
       "file": "card_ev_502.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_505.swf": {
       "file": "card_ev_505.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_506.swf": {
       "file": "card_ev_506.png",
       "columns": 4,
-      "frameCount": 1
+      "frameCount": 1,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_520.swf": {
       "file": "card_ev_520.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_521.swf": {
       "file": "card_ev_521.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_522.swf": {
       "file": "card_ev_522.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_700.swf": {
       "file": "card_ev_700.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     },
     "card_ev_950.swf": {
       "file": "card_ev_950.png",
       "columns": 4,
-      "frameCount": 10
+      "frameCount": 10,
+      "marks": [
+        "on_mov"
+      ]
     }
   },
   "actionControls": {
@@ -64585,6 +64691,42 @@
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
       "sourceBlendMode": 8,
       "sourceOpacityReferenceShape": 3
+    },
+    "action-ev-mark-line.png": {
+      "source": "data/image/game/acmove.swf",
+      "sourceSha256": "932720486c28fca32cec2cc75c17f96c40e2de89b10b24296353c532d54674a3",
+      "sha256": "04f55aff3262ac1105e20f535cdfe3c4146277c9017b19051beb8879482947ed",
+      "sourceInstance": "on_ev",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 29,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-ev-mark-shine.png": {
+      "source": "data/image/game/acmove.swf",
+      "sourceSha256": "932720486c28fca32cec2cc75c17f96c40e2de89b10b24296353c532d54674a3",
+      "sha256": "5d02b65c66778a7124e3ade53a7c8fd80f6b90fc58eda804c7bd0db3488f74b5",
+      "sourceInstance": "on_ev",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 29,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
     }
   },
   "characterReverse": {
@@ -67240,5 +67382,34 @@
       "source": "public/image/standchara/standchara01cat.swf",
       "sourceSha256": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4"
     }
+  },
+  "eventValueMark": {
+    "framesPerSecond": 40.8,
+    "layers": [
+      {
+        "file": "action-ev-mark-line.png",
+        "x": 1,
+        "y": 1,
+        "width": 53,
+        "height": 4,
+        "columns": 8,
+        "frameCount": 29,
+        "delayFrames": 1,
+        "reducedFrame": 7,
+        "blend": "normal"
+      },
+      {
+        "file": "action-ev-mark-shine.png",
+        "x": 2,
+        "y": 6,
+        "width": 52,
+        "height": 3,
+        "columns": 8,
+        "frameCount": 29,
+        "delayFrames": 1,
+        "reducedFrame": 7,
+        "blend": "normal"
+      }
+    ]
   }
 }
