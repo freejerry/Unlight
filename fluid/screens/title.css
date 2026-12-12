@@ -37,7 +37,7 @@
 
 .title-news { position: absolute; z-index: 1; left: calc(var(--safe-l) + var(--u) * 40); bottom: calc(var(--safe-b) + var(--u) * 52);
   width: calc(var(--u) * 340); max-height: calc(var(--u) * 300); display: flex; flex-direction: column; }
-.title-news-body { overflow: auto; padding: .6em 1em .9em; font-size: .92em; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+.title-news-body { overflow: auto; padding: .6em 1em .9em; font-size: .92em; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--teal) transparent; }
 .title-news-body p { margin: 0 0 .4em; }
 .title-news[data-collapsed] .title-news-body { display: none; }
 .title-news-toggle { width: calc(var(--u) * 28); height: calc(var(--u) * 28); }
