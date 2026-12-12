@@ -199,7 +199,7 @@ dialog.sheet > header .spacer { flex: 1; }
   background: rgb(0 0 0 / .72); border-right: 1px solid var(--line); }
 :root[data-layout="short"] .lobby-halls .hall { width: 100% !important; flex: 1; min-height: 0; }
 :root[data-layout="short"] .hall-name { display: block; }
-:root[data-layout="short"] .lobby-plays { top: 0; bottom: 0; left: calc(var(--safe-l) + var(--u) * 130); right: calc(var(--safe-r) + var(--u) * 180);
+:root[data-layout="short"] .lobby-plays { top: 0; bottom: 0; left: calc(var(--safe-l) + var(--u) * 300); right: calc(var(--safe-r) + var(--u) * 190);
   translate: none; width: auto; height: auto; }
 :root[data-layout="short"] .lobby-plays .play { width: calc(var(--u) * 150); }
 :root[data-layout="short"] .lobby-plays .play[data-target="quest"] { left: calc(50% - var(--u) * 75); right: auto; top: calc(50% - var(--u) * 162); }
