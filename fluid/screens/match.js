@@ -256,7 +256,7 @@ export async function mountMatch(host, { signal, app }) {
 
   async function paintPreview() {
     const room = selectedRoom() ?? state.hosting;
-    const key = room ? JSON.stringify([room.id, room.players]) : '';
+    const key = room ? JSON.stringify([room.id, room.players]) : `none:${Boolean(state.receipt)}`;
     if (preview.dataset.key === key) return;
     preview.dataset.key = key;
     if (!room) {
