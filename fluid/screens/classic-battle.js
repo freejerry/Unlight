@@ -20,7 +20,7 @@ function battleRoot(doc) {
 // the opening and the event screens. The dock shows the full stage then.
 function needsFullStage(doc, root) {
   if (doc.querySelector('#stage dialog[open]')) return true;
-  for (const node of root.querySelectorAll('.quest-battle-result, .quest-duel-result, [class*="result"]')) if (visible(node)) return true;
+  for (const node of root.querySelectorAll('[id$="-result"], [class*="-result"]')) if (visible(node) && node.getBoundingClientRect().height > 100) return true;
   return false;
 }
 
@@ -129,7 +129,9 @@ export const battleDock = {
 
     let logText = '';
     function paintText() {
-      phase.textContent = doc.getElementById('quest-battle-status')?.textContent ?? '';
+      // The classic status line empties while a card is being placed; keep the last phase shown.
+      const status = doc.getElementById('quest-battle-status')?.textContent?.trim();
+      if (status) phase.textContent = status;
       const turnValue = doc.getElementById('quest-battle-turn')?.textContent;
       turn.textContent = turnValue ? `第 ${turnValue} 回合` : '';
       const text = doc.getElementById('quest-battle-game-log')?.innerText ?? '';

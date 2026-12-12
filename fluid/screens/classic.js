@@ -5,9 +5,10 @@ import { h } from '../lib/dom.js';
 import { playScene } from '../lib/audio.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { battleDock } from './classic-battle.js';
+import { questDock } from './classic-quest.js';
 
 // Classic screens that get responsive touch controls beside a cropped, enlarged view of their stage.
-const DOCKS = [battleDock];
+const DOCKS = [battleDock, questDock];
 
 const STAGE_W = 780;
 const STAGE_H = 680;
