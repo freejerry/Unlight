@@ -197,13 +197,22 @@ fn answers(id: &str, r: &RunReq) -> Result<String, ApiError> {
 
 fn script_bin() -> std::path::PathBuf {
     if let Some(p) = std::env::var_os("ADMIN_SCRIPT_BIN").filter(|p| !p.is_empty()) {
-        return p.into();
+        let p = std::path::PathBuf::from(p);
+        // absolute, since a master data import runs in its own working folder
+        return std::fs::canonicalize(&p).unwrap_or(p);
     }
     let exe = std::env::current_exe().unwrap_or_default();
     exe.with_file_name("unlight-admin")
 }
 
-struct Release;
+/// Held while a script (or a master data import) runs: one at a time.
+pub struct Release;
+
+/// The script lock, if no other script is running.
+pub fn lock() -> Option<Release> {
+    (!RUNNING.swap(true, Ordering::SeqCst)).then_some(Release)
+}
+
 impl Drop for Release {
     fn drop(&mut self) {
         RUNNING.store(false, Ordering::SeqCst);
@@ -221,10 +230,7 @@ async fn start(st: S<State>, op: Operator, Path(id): Path<String>, body: Option<
         return Err(ApiError::bad(format!("請輸入「{}」確認", script.name)));
     }
     let input = answers(&id, &r)?;
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return Err(ApiError::bad("已有腳本在執行，請等它結束"));
-    }
-    let release = Release;
+    let release = lock().ok_or_else(|| ApiError::bad("已有腳本在執行，請等它結束"))?;
     sql::query("INSERT INTO admin_script_runs (at, email, script, input, status, output) VALUES (?, ?, ?, ?, 'running', '')")
         .bind(audit::now_text())
         .bind(&op.email)
@@ -259,7 +265,15 @@ async fn start(st: S<State>, op: Operator, Path(id): Path<String>, body: Option<
 
 /// Runs one script; (status, exit code, stdout and stderr).
 async fn execute(db: &str, id: &str, input: &str) -> (&'static str, Option<i64>, String) {
+    run_admin(db, id, input, None).await
+}
+
+/// `unlight-admin <id>` with `input` on stdin, in `dir` when given.
+pub async fn run_admin(db: &str, id: &str, input: &str, dir: Option<&std::path::Path>) -> (&'static str, Option<i64>, String) {
     let mut cmd = tokio::process::Command::new(script_bin());
+    if let Some(d) = dir {
+        cmd.current_dir(d);
+    }
     cmd.arg(id).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     if !db.is_empty() {
         // in the environment, not on the command line, where `ps` would show the password

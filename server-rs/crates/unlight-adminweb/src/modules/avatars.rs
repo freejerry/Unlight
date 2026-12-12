@@ -126,7 +126,7 @@ async fn overview(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<
     let r = rows.first().ok_or_else(|| ApiError::not_found("找不到這個角色"))?;
     let avatar = object(r);
     let player_id = int(r, "player_id");
-    let player = fetch(&st.pool, "SELECT id, name, role, state FROM players WHERE id = ?", &[Arg::Int(player_id)]).await?;
+    let player = fetch(&st.pool, "SELECT id, name, role, state, login_at FROM players WHERE id = ?", &[Arg::Int(player_id)]).await?;
     let mut sections = Vec::new();
     for s in SECTIONS {
         let key = if s.by_player { player_id } else { id };
@@ -147,9 +147,14 @@ async fn overview(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<
             })
             .collect()
     };
+    let state = player.first().map(|p| int(p, "state")).unwrap_or(0);
+    let login_at = player.first().and_then(|p| p.try_get::<Option<String>, _>("login_at").ok().flatten());
+    let (online, online_by) = crate::modules::assets::online(player_id, state, login_at.as_deref());
     Ok(Json(json!({
         "avatar": avatar,
         "player": player.first().map(object),
+        "online": online,
+        "online_by": online_by,
         "sections": sections,
         "pending_notices": bodies(&notices),
         "pending_apologies": bodies(&apologies),

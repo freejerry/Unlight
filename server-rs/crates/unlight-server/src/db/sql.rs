@@ -180,7 +180,10 @@ impl Pool {
             self.backend(),
             self.0.persistent,
             true,
-            "SELECT CAST(table_name AS TEXT) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'id'",
+            // integer ids only: `import_temp` (import_csv_data) has a text `id`, and `RETURNING id`
+            // is read as an integer
+            "SELECT CAST(table_name AS TEXT) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'id' \
+             AND data_type IN ('bigint', 'integer', 'smallint')",
             &[],
         )
         .await?;

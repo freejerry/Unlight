@@ -161,3 +161,9 @@ form.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin
 .grid-form .field input:not([type=checkbox]), .grid-form .field select { width: 100%; }
 .grid-form .field button { justify-self: start; min-width: 120px; }
 .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 12px; word-break: break-all; }
+
+/* phase 4 */
+.pick-cell { display: inline-flex; gap: 8px; align-items: center; }
+.fixbar { border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; }
+div.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.scroll-x { overflow-x: auto; max-width: 100%; }

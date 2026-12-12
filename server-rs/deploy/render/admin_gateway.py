@@ -151,6 +151,10 @@ class Guard:
                     report = [{"player_id": uid, "ip": ip} for (uid, ip) in seen]
                     async with session.post(self.base + "/admin/internal/seen", json=report, headers=headers) as r:
                         await r.read()
+                # who is connected now: the console only fixes an avatar while its player is offline
+                open_ids = sorted({c.uid for c in self.open if c.uid is not None})
+                async with session.post(self.base + "/admin/internal/open", json={"player_ids": open_ids}, headers=headers) as r:
+                    await r.read()
                 async with session.get(self.base + "/admin/internal/bans", headers=headers) as r:
                     if r.status != 200:
                         return

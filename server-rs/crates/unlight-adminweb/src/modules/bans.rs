@@ -117,7 +117,7 @@ async fn lift(st: S<State>, op: Operator, Path(id): Path<i64>) -> ApiResult<Json
     Ok(Json(json!({ "ok": true })))
 }
 
-fn internal_ok(st: &State, h: &HeaderMap) -> Result<(), ApiError> {
+pub fn internal_ok(st: &State, h: &HeaderMap) -> Result<(), ApiError> {
     if st.cfg.insecure_dev.is_some() {
         return Ok(());
     }

@@ -7,7 +7,7 @@ COPY . .
 RUN cargo build --release --locked --bin unlight-server --bin unlight-admin --bin unlight-adminweb
 
 FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends memcached curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends memcached curl ca-certificates sqlite3 nkf \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir "aiohttp>=3.9,<4" "yarl>=1.9,<2"
 # The gateway (serve.py --gateway-only) lives on the frontend branch: take it at a pinned commit and check it.

@@ -10,6 +10,7 @@ use crate::auth::{Operator, Tier};
 use crate::error::ApiResult;
 use crate::State;
 
+mod assets;
 mod avatars;
 mod bans;
 mod catalog;
@@ -18,6 +19,7 @@ mod compensation;
 mod core;
 mod dashboard;
 mod logs;
+mod master;
 mod news;
 mod notices;
 mod players;
@@ -41,14 +43,14 @@ pub const MODULES: &[ModuleInfo] = &[
     ModuleInfo { id: "M1", name: "儀表板", level: "R", phase: 1, ready: true },
     ModuleInfo { id: "M2", name: "玩家帳號", level: "R、B", phase: 1, ready: true },
     ModuleInfo { id: "M3", name: "角色檢視", level: "R", phase: 1, ready: true },
-    ModuleInfo { id: "M4", name: "角色資產修正", level: "B", phase: 4, ready: false },
+    ModuleInfo { id: "M4", name: "角色資產修正", level: "B", phase: 4, ready: true },
     ModuleInfo { id: "M5", name: "補償發獎", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M6", name: "遊戲內通知", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M7", name: "序號管理", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M8", name: "公告編輯", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M9", name: "對戰頻道", level: "B", phase: 3, ready: true },
     ModuleInfo { id: "M10", name: "排行與營運腳本", level: "A", phase: 2, ready: true },
-    ModuleInfo { id: "M11", name: "主資料檢視與更新", level: "B", phase: 4, ready: false },
+    ModuleInfo { id: "M11", name: "主資料檢視與更新", level: "B", phase: 4, ready: true },
     ModuleInfo { id: "M12", name: "紀錄查詢", level: "R", phase: 1, ready: true },
     ModuleInfo { id: "M13", name: "客服與備份", level: "R、A", phase: 3, ready: true },
 ];
@@ -71,6 +73,8 @@ pub fn router(st: State, ui_dir: Option<std::path::PathBuf>) -> Router {
         .merge(channels::routes())
         .merge(restarts::routes())
         .merge(support::routes())
+        .merge(assets::routes())
+        .merge(master::routes())
         .fallback(|| async { crate::ApiError::not_found("沒有這個 API") })
         .layer(axum::middleware::from_fn(json_writes));
     let app = Router::new()
@@ -79,6 +83,7 @@ pub fn router(st: State, ui_dir: Option<std::path::PathBuf>) -> Router {
         .route("/admin/public/news.xml", get(news::public_xml))
         // the gateway's calls (ban list, where players connect from); not forwarded from outside
         .merge(bans::internal_routes())
+        .merge(assets::internal_routes())
         .with_state(st);
     match ui_dir {
         Some(dir) => crate::ui::serve(app, dir),
@@ -474,6 +479,94 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let (s, _) = get(&app, "/admin/api/support/reissue", Some("owner@example.com")).await;
         assert_eq!(s, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn asset_fixes_only_offline_and_unused() {
+        let (app, pool) = app_pool().await;
+        sql::raw_sql(
+            "UPDATE players SET state = 1, login_at = '2020-01-01 00:00:00' WHERE id = 2; \
+             INSERT INTO chara_card_decks (id, avatar_id, name) VALUES (10, 5, 'Binder'); \
+             INSERT INTO chara_card_decks (id, avatar_id, name) VALUES (11, 5, 'Deck 1'); \
+             INSERT INTO card_inventories (id, chara_card_deck_id, chara_card_id) VALUES (1, 10, 1); \
+             INSERT INTO card_inventories (id, chara_card_deck_id, chara_card_id) VALUES (2, 11, 1); \
+             INSERT INTO item_inventories (id, avatar_id, avatar_item_id, state) VALUES (1, 5, 1, 0); \
+             INSERT INTO item_inventories (id, avatar_id, avatar_item_id, state) VALUES (2, 5, 1, 2); \
+             INSERT INTO part_inventories (id, avatar_id, avatar_part_id, used) VALUES (1, 5, 1, 1);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let fix = |v: serde_json::Value| {
+            let mut v = v;
+            v["reason"] = serde_json::json!("誤發");
+            v["confirm"] = serde_json::json!("Alice");
+            v
+        };
+        let gems = fix(serde_json::json!({ "kind": "gems", "gems": 100, "expect": 300 }));
+        let (s, b) = post(&app, "/admin/api/avatars/5/assets", gems.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "online by the login flag: {b}");
+        // the gateway's report wins over a stale flag
+        assert_eq!(post(&app, "/admin/internal/open", serde_json::json!({ "player_ids": [7] })).await.0, StatusCode::OK);
+        let (_, b) = get(&app, "/admin/api/avatars/5", Some("owner@example.com")).await;
+        assert!(b.contains("\"online\":false") && b.contains("\"online_by\":\"gateway\""), "{b}");
+        let mut wrong = gems.clone();
+        wrong["confirm"] = serde_json::json!("alice");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", wrong).await.0, StatusCode::BAD_REQUEST, "the avatar's name");
+        let (s, b) = post(&app, "/admin/api/avatars/5/assets", gems.clone()).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", gems).await.0, StatusCode::BAD_REQUEST, "the value moved since");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "item", "ids": [1, 2] }))).await.0, StatusCode::BAD_REQUEST, "a used item stays");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "card", "ids": [2] }))).await.0, StatusCode::BAD_REQUEST, "not from a deck");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "part", "ids": [1] }))).await.0, StatusCode::BAD_REQUEST, "a worn part stays");
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "item", "ids": [1] }))).await.0, StatusCode::OK);
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "card", "ids": [1] }))).await.0, StatusCode::OK);
+        let left = sql::query("SELECT (SELECT COUNT(*) FROM item_inventories) AS i, (SELECT COUNT(*) FROM card_inventories) AS c, (SELECT gems FROM avatars WHERE id = 5) AS g")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!((left.try_get::<i64, _>("i").unwrap(), left.try_get::<i64, _>("c").unwrap(), left.try_get::<i64, _>("g").unwrap()), (1, 1, 100));
+        let (_, b) = get(&app, "/admin/api/audit", Some("owner@example.com")).await;
+        assert!(b.contains("M4") && b.contains("taken"), "{b}");
+        // a player the gateway sees is online
+        post(&app, "/admin/internal/open", serde_json::json!({ "player_ids": [2] })).await;
+        assert_eq!(post(&app, "/admin/api/avatars/5/assets", fix(serde_json::json!({ "kind": "gems", "gems": 1, "expect": 100 }))).await.0, StatusCode::BAD_REQUEST);
+        post(&app, "/admin/internal/open", serde_json::json!({ "player_ids": [] })).await;
+    }
+
+    #[tokio::test]
+    async fn master_preview_and_export() {
+        let (app, pool) = app_pool().await;
+        sql::raw_sql("INSERT INTO shops (id, shop_type, article_kind, article_id, price) VALUES (1, 0, 0, 1, 500); \
+                      INSERT INTO shops (id, shop_type, article_kind, article_id, price) VALUES (2, 0, 0, 2, 1500);")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (_, b) = get(&app, "/admin/api/master", Some("owner@example.com")).await;
+        assert!(b.contains("\"table\":\"shops\"") && b.contains("chara_card_requirements"), "{b}");
+        assert_eq!(get(&app, "/admin/api/master/players", Some("owner@example.com")).await.0, StatusCode::NOT_FOUND, "game data is not master data");
+        let (s, b) = get(&app, "/admin/api/master/shops", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("\"total\":2"), "{b}");
+        let (s, csv) = get(&app, "/admin/api/master/shops/csv", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(csv.starts_with("\"id\",") && !csv.contains("updated_at"), "{csv}");
+        let pv = |csv: &str| serde_json::json!({ "csv": csv, "use_tcn": true, "empty_zero": true });
+        let (s, b) = post(&app, "/admin/api/master/shops/preview", pv(&csv)).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("\"changed\":0") && b.contains("\"added\":0") && b.contains("\"removed\":0"), "the export reads back the same: {b}");
+        let edited = csv.replacen(",500,", ",450,", 1) + "3,0,0,5,200,0,0,0,0,0,0\n";
+        let (_, b) = post(&app, "/admin/api/master/shops/preview", pv(&edited)).await;
+        assert!(b.contains("\"changed\":1") && b.contains("\"added\":1") && b.contains("\"column\":\"price\""), "{b}");
+        let (s, b) = post(&app, "/admin/api/master/shops/preview", pv("id,nope\n1,2\n")).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+        assert!(b.contains("nope"), "{b}");
+        assert_eq!(post(&app, "/admin/api/master/shops/preview", pv("id,price,updated_at\n1,2,x\n")).await.0, StatusCode::BAD_REQUEST);
+        // Chinese columns and empty numbers
+        let (_, b) = post(&app, "/admin/api/master/avatar_items/preview", pv("id,name,name_tcn,kind\n1,薬,精靈之藥,\n")).await;
+        assert!(b.contains("\"tcn_replaced\":1") && b.contains("\"zeroed\":1") && b.contains("\"changed\":0"), "{b}");
+        let (s, b) = post(&app, "/admin/api/master/shops/import", serde_json::json!({ "csv": csv, "confirm": "shop" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
     }
 
     #[tokio::test]

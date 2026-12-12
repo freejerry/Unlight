@@ -194,7 +194,7 @@ const NAV = [
   { id: "M1", path: "", title: "儀表板", en: "DASHBOARD", art: "library" },
   { group: "玩家" },
   { id: "M2", path: "players", title: "玩家與角色", en: "PLAYERS", art: "darkroom" },
-  { id: "M4", title: "資產修正", en: "ASSETS", art: "deck" },
+  { id: "M4", path: "players", title: "資產修正", en: "ASSETS", art: "deck" },
   { id: "M5", path: "compensation", title: "補償發獎", en: "COMPENSATION", art: "shop" },
   { id: "M6", path: "notices", title: "遊戲內通知", en: "NOTICES", art: "item" },
   { group: "營運" },
@@ -202,7 +202,7 @@ const NAV = [
   { id: "M8", path: "news", title: "公告編輯", en: "NEWS", art: "library" },
   { id: "M9", path: "channels", title: "對戰頻道", en: "CHANNELS", art: "duel" },
   { id: "M10", path: "scripts", title: "排行與腳本", en: "RANKING", art: "raid" },
-  { id: "M11", title: "主資料", en: "MASTER DATA", art: "quest" },
+  { id: "M11", path: "master", title: "主資料", en: "MASTER DATA", art: "quest" },
   { group: "紀錄" },
   { id: "M12", path: "logs/lot", title: "紀錄查詢", en: "LOGS", art: "deck" },
   { id: "M13", path: "support", title: "客服與備份", en: "SUPPORT", art: "shop" },
@@ -390,9 +390,10 @@ async function viewAvatar(id, sec, q) {
         !o.pending_apologies.length && !o.pending_notices.length ? h("div", { class: "empty" }, "沒有待送達的補償或通知") : null,
       ]),
     ),
+    gemsPanel(o),
     h("div", { class: "tabs" }, o.sections.map((s) =>
       h("a", { class: s.id === current ? "on" : null, href: `#/avatar/${id}/${s.id}` }, s.title, h("b", {}, s.count)))),
-    panel(t.title, [dataTable(t, { section: current, art }), pager(t, (p) => go(`avatar/${id}/${current}`, { page: p }))]));
+    panel(t.title, [...assetSection(t, current, o, art), pager(t, (p) => go(`avatar/${id}/${current}`, { page: p }))]));
 }
 
 let LOG_KINDS = null;
@@ -448,6 +449,7 @@ async function render() {
     else if (parts[0] === "bans") await viewBans(q);
     else if (parts[0] === "channels") await viewChannels();
     else if (parts[0] === "support") await viewSupport(parts[1], q);
+    else if (parts[0] === "master") await viewMaster(parts[1], q);
     else go("");
   } catch (e) {
     main.replaceChildren(errorBox(e));

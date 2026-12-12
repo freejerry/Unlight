@@ -15,6 +15,10 @@ impl ApiError {
     pub fn forbidden(msg: impl Into<String>) -> ApiError {
         ApiError(StatusCode::FORBIDDEN, msg.into())
     }
+    pub fn internal(e: impl std::fmt::Display) -> ApiError {
+        tracing::error!("{e}");
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "伺服器內部錯誤".into())
+    }
 }
 
 impl IntoResponse for ApiError {
