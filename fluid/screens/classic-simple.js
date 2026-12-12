@@ -196,4 +196,5 @@ function drawerDock({ selector, title, crop }) {
 panelDocks.push(
   drawerDock({ selector: '#lobby-friend', title: 'Friend', crop: { x: 121, y: 146, w: 536, h: 416 } }),
   drawerDock({ selector: '#lobby-item', title: 'Item', crop: { x: 494, y: 103, w: 216, h: 368 } }),
+  drawerDock({ selector: '#lobby-record', title: 'Records', crop: { x: 50, y: 98, w: 656, h: 526 } }),
 );
