@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 管理 API | `crates/unlight-adminweb`（`unlight-adminweb`） | Rust，沿用後端的資料庫層，SQLite／MySQL／PostgreSQL／Supabase 都能用 |
 | 管理網頁 | `admin-web/public` | 純 HTML／CSS／JavaScript，不需建置工具；美術直接取自遊戲網站 |
-| Pages 函式 | `admin-web/functions/admin/api/[[path]].js` | 再驗一次 Cloudflare Access 登入，帶上共用權杖轉給 Render |
+| Pages 函式 | `admin-web/functions/admin/api/[[path]].js` | 再驗一次 Cloudflare Access 登入，把 Access 的簽章轉給 Render 的閘道（閘道再驗一次） |
 | 閘道路由 | `deploy/render/admin_gateway.py` | 執行前端的 `serve.py`，多 `/admin/api/` 與 `/admin/public/news.xml` 兩條轉給 API，並在 wss 轉送時執行封鎖名單 |
 | 遊戲網站公告函式 | `admin-web/game-site/functions/public/news.xml.js` | 放進遊戲網站，讓 `/public/news.xml` 讀後台發布的公告，讀不到時退回靜態檔 |
 
@@ -70,3 +70,10 @@ UNLIGHT_DB=/path/game.db ADMIN_GAME_ASSETS=/tmp/gameassets \
 4. **Cloudflare Access**（Zero Trust 免費版）：self-hosted 應用程式保護後台網站，規則只允許 `ADMIN_USERS` 的信箱，以一次性驗證碼登入。
 
 流量：管理頁約 250 KB（目錄檔壓縮後約 40 KB），圖片走遊戲的 Pages；每次 API 查詢幾 KB，經過 Render 的量可以忽略。
+
+### 目前的部署（2026-12-12）
+
+- 後台網站：https://unlight-admin.pages.dev（Pages 專案 `unlight-admin`，生產分支 `claude/admin-site` 放 `build.py` 輸出加 `functions/`，預覽分支關閉）。更新方式：重跑 `build.py`、複製 `functions/`，提交到該分支。
+- Cloudflare Access：Zero Trust 免費方案，團隊 `orange-queen-d212`，應用程式涵蓋 `unlight-admin.pages.dev` 與 `*.unlight-admin.pages.dev`，原則只允許管理者信箱；登入方式為 Cloudflare 帳號或一次性 PIN。
+- Render：`ADMIN_USERS`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD` 已設定；`ADMIN_TOKEN` 由容器啟動時自行產生。
+- 遊戲網站分支 `claude/project-thread-tcn4zd` 已加入 `functions/public/news.xml.js`。
