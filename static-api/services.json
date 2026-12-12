@@ -1,1 +1,0 @@
-{"services":[{"name":"Auth","port":12001,"ping":6,"pong":7},{"name":"Lobby","port":12002,"ping":3,"pong":35},{"name":"Data","port":12003,"ping":3,"pong":3},{"name":"Game","port":12004,"ping":3,"pong":3},{"name":"Quest","port":12005,"ping":3,"pong":3},{"name":"GlobalChat","port":12020,"ping":3,"pong":3}]}
