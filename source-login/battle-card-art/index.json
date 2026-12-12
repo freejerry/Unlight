@@ -55334,7 +55334,36 @@
     "1": {
       "file": "value-1.png",
       "columns": 4,
-      "frameCount": 20
+      "frameCount": 20,
+      "mark": {
+        "framesPerSecond": 40.8,
+        "layers": [
+          {
+            "file": "action-atk-mark-line.png",
+            "x": 1,
+            "y": 1,
+            "width": 53,
+            "height": 4,
+            "columns": 8,
+            "frameCount": 31,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          },
+          {
+            "file": "action-atk-mark-shine.png",
+            "x": 2,
+            "y": 6,
+            "width": 52,
+            "height": 3,
+            "columns": 8,
+            "frameCount": 28,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          }
+        ]
+      }
     },
     "2": {
       "file": "value-2.png",
@@ -55373,17 +55402,104 @@
     "3": {
       "file": "value-3.png",
       "columns": 4,
-      "frameCount": 20
+      "frameCount": 20,
+      "mark": {
+        "framesPerSecond": 40.8,
+        "layers": [
+          {
+            "file": "action-def-mark-line.png",
+            "x": 1,
+            "y": 1,
+            "width": 53,
+            "height": 4,
+            "columns": 8,
+            "frameCount": 29,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          },
+          {
+            "file": "action-def-mark-shine.png",
+            "x": 2,
+            "y": 6,
+            "width": 52,
+            "height": 3,
+            "columns": 8,
+            "frameCount": 29,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          }
+        ]
+      }
     },
     "4": {
       "file": "value-4.png",
       "columns": 4,
-      "frameCount": 20
+      "frameCount": 20,
+      "mark": {
+        "framesPerSecond": 40.8,
+        "layers": [
+          {
+            "file": "action-mov-mark-line.png",
+            "x": 1,
+            "y": 1,
+            "width": 53,
+            "height": 4,
+            "columns": 8,
+            "frameCount": 31,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          },
+          {
+            "file": "action-mov-mark-shine.png",
+            "x": 2,
+            "y": 6,
+            "width": 52,
+            "height": 3,
+            "columns": 8,
+            "frameCount": 28,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          }
+        ]
+      }
     },
     "5": {
       "file": "value-5.png",
       "columns": 4,
-      "frameCount": 20
+      "frameCount": 20,
+      "mark": {
+        "framesPerSecond": 40.8,
+        "layers": [
+          {
+            "file": "action-str-mark-line.png",
+            "x": 1,
+            "y": 1,
+            "width": 53,
+            "height": 4,
+            "columns": 8,
+            "frameCount": 31,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          },
+          {
+            "file": "action-str-mark-shine.png",
+            "x": 2,
+            "y": 6,
+            "width": 52,
+            "height": 3,
+            "columns": 8,
+            "frameCount": 28,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          }
+        ]
+      }
     },
     "6": {
       "file": "value-6.png",
@@ -64325,6 +64441,150 @@
       "sourceSha256": "97c8326da69f04bb4a168b5b78b5552c71c138c9ed1601532b60f3d573b5dfec",
       "sha256": "0a589a8be0220b353a6151d5780c91f6eeb17d0aad33865fa1f843b53b6becca",
       "sourceFrames": 10
+    },
+    "action-atk-mark-line.png": {
+      "source": "data/image/game/acswd.swf",
+      "sourceSha256": "5ff0efceca5172942e75086d7e9afe8fadc93f1e8c6737cfe8c2c4c17fcc558a",
+      "sha256": "7df1fc13e4ff860ff841ff72223f2c21abcffac0eda4350d52783abb827a489a",
+      "sourceInstance": "on_atk",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 31,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-atk-mark-shine.png": {
+      "source": "data/image/game/acswd.swf",
+      "sourceSha256": "5ff0efceca5172942e75086d7e9afe8fadc93f1e8c6737cfe8c2c4c17fcc558a",
+      "sha256": "05f68249e481f0e6ecf4b3843791231ce0b9cf571b8cde4c4210ae3942390b2b",
+      "sourceInstance": "on_atk",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 28,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
+    },
+    "action-def-mark-line.png": {
+      "source": "data/image/game/acdef.swf",
+      "sourceSha256": "781c11f438fce6cda971ce20a304dff87039d5a8fe412da37a7210a84620d8f1",
+      "sha256": "04f55aff3262ac1105e20f535cdfe3c4146277c9017b19051beb8879482947ed",
+      "sourceInstance": "on_def",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 29,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-def-mark-shine.png": {
+      "source": "data/image/game/acdef.swf",
+      "sourceSha256": "781c11f438fce6cda971ce20a304dff87039d5a8fe412da37a7210a84620d8f1",
+      "sha256": "255738de3b8b33b705eacc05744aff864899f189b4a79e3646e827755550f9cf",
+      "sourceInstance": "on_def",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 29,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
+    },
+    "action-mov-mark-line.png": {
+      "source": "data/image/game/acmove.swf",
+      "sourceSha256": "932720486c28fca32cec2cc75c17f96c40e2de89b10b24296353c532d54674a3",
+      "sha256": "7df1fc13e4ff860ff841ff72223f2c21abcffac0eda4350d52783abb827a489a",
+      "sourceInstance": "on_mov",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 31,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-mov-mark-shine.png": {
+      "source": "data/image/game/acmove.swf",
+      "sourceSha256": "932720486c28fca32cec2cc75c17f96c40e2de89b10b24296353c532d54674a3",
+      "sha256": "05f68249e481f0e6ecf4b3843791231ce0b9cf571b8cde4c4210ae3942390b2b",
+      "sourceInstance": "on_mov",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 28,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
+    },
+    "action-str-mark-line.png": {
+      "source": "data/image/game/acstar.swf",
+      "sourceSha256": "7a4ee5ce1752ab436e6e46c17528d6b8ec240c991c2ccb57e49b619e99fa2a89",
+      "sha256": "7df1fc13e4ff860ff841ff72223f2c21abcffac0eda4350d52783abb827a489a",
+      "sourceInstance": "on_str",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 31,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-str-mark-shine.png": {
+      "source": "data/image/game/acstar.swf",
+      "sourceSha256": "7a4ee5ce1752ab436e6e46c17528d6b8ec240c991c2ccb57e49b619e99fa2a89",
+      "sha256": "05f68249e481f0e6ecf4b3843791231ce0b9cf571b8cde4c4210ae3942390b2b",
+      "sourceInstance": "on_str",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 28,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
     }
   },
   "characterReverse": {

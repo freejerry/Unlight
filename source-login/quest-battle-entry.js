@@ -3208,7 +3208,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       return view;
     },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience), status });
-  void battleCardControls(signal, { bowMark: Boolean(matchPlay) }).then(move.installCardArt);
+  void battleCardControls(signal).then(move.installCardArt);
   const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
@@ -5403,7 +5403,8 @@ export async function mountMatchBattleOpening(view, {
   const initialStage = mountBattleStage(battle, layers, signal);
   const matchOpponentBar = layer(battle, 'match-battle-opponent', 22);
   const opponentName = output(matchOpponentBar, 'match-battle-opponent-name', '', 600, 36, 168, 20);
-  opponentName.textContent = encounter.opponentName;
+  // ChatCtrl.foeName drops the first "_rename" of the name GameServer/WatchServer#scDetermineSession hands it.
+  opponentName.textContent = String(encounter.opponentName ?? '').replace('_rename', '');
   opponentName.style.transform = 'translateY(-66px)';
   view.append(battle);
   title.focus({ preventScroll: true });
@@ -5520,7 +5521,8 @@ export async function mountQuestBattleEntry(view, board, {
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   // QuestServer#scThreeToThreeDuelStart names the foe "Quest"; BaseCardFrameScene slides that label in with the opening.
-  const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'quest-battle-opponent-name', '', 600, 36, 168, 20);
+  const opponentBar = layer(battle, 'match-battle-opponent', 22);
+  const opponentName = output(opponentBar, 'quest-battle-opponent-name', '', 600, 36, 168, 20);
   opponentName.textContent = 'Quest';
   opponentName.style.transform = 'translateY(-66px)';
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName,
@@ -5531,5 +5533,7 @@ export async function mountQuestBattleEntry(view, board, {
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
     returnToMap: () => returnToMap?.({ stand: storyStand }), initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
+    // QuestView.bringAllOff fades BaseCardFrameScene, the foe's name included, before the result.
+    matchOpponentBar: opponentBar,
   });
 }

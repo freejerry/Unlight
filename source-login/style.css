@@ -58,6 +58,15 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   margin-inline: auto;
   overflow: hidden;
   background: #15202c;
+  /* Flash draws the whole stage itself: a drag never highlights its art, labels or buttons. Only text fields that
+     Flex makes selectable (chat logs and inputs, and the few selectable mx Text captions) opt back in below. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+#stage :is(input, textarea, [contenteditable]:not([contenteditable="false"]), .quest-battle-game-log, #lobby-match-chat-message,
+  .raid-chat-log) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* F12 full screen (MainView fullScreenSourceRect 0,0,760,680): the page is zoomed so the 760x680 art fills the
