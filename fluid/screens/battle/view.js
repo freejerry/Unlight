@@ -153,7 +153,9 @@ export function mountBattle(host, { signal, port, context }) {
       let kept = standNodes.get(side);
       if (!pose?.stand) { kept?.holder.remove(); standNodes.delete(side); continue; }
       const x = 0.5 + (side === 'player' ? -offset : offset) / width;
-      if (!kept || kept.cardId !== active.cardId || kept.scale !== scale) {
+      // Boss stands (Raid) are drawn far taller than the 202 px characters: keep them inside the field.
+      const standScale = Math.min(scale, height * 0.9 / Math.max(1, -pose.stand.y));
+      if (!kept || kept.cardId !== active.cardId || kept.scale !== standScale) {
         kept?.holder.remove();
         const foe = side === 'opponent';
         const holder = h('div.bt-stand', { dataset: { side } });
@@ -166,10 +168,10 @@ export function mountBattle(host, { signal, port, context }) {
           node.style.height = `${piece.height}px`;
           holder.append(node);
         }
-        holder.style.setProperty('--k', String(scale));
+        holder.style.setProperty('--k', String(standScale));
         if (kept) holder.classList.add('enter');
         box.append(holder);
-        kept = { holder, cardId: active.cardId, scale };
+        kept = { holder, cardId: active.cardId, scale: standScale };
         standNodes.set(side, kept);
       }
       kept.holder.style.left = `${x * width}px`;
