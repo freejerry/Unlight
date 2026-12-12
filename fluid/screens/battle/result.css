@@ -28,3 +28,10 @@
 .br-note { color: var(--ink-dim); }
 .br-ok { min-width: calc(var(--u) * 140); font-family: var(--display); font-size: calc(var(--u) * 20); }
 .br[data-busy="true"] .br-controls { opacity: .6; pointer-events: none; }
+.br-outcome img { width: min(70vw, calc(var(--u) * 320), 46vh); }
+/* Phone landscape: art on the left, awards and buttons on the right so nothing scrolls. */
+:root[data-layout="short"] .br-card { grid-template-columns: auto auto; grid-auto-flow: dense; align-items: center; column-gap: calc(var(--u) * 24);
+  padding: calc(var(--u) * 12) calc(var(--u) * 18); }
+:root[data-layout="short"] .br-outcome { grid-column: 1; grid-row: 1 / span 4; }
+:root[data-layout="short"] .br-outcome img { width: min(40vw, 74vh); }
+:root[data-layout="short"] .br-card > :not(.br-outcome) { grid-column: 2; }

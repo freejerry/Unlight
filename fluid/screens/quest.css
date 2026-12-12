@@ -69,9 +69,8 @@
 .q-deck-arrow img { width: calc(var(--u) * 16); height: calc(var(--u) * 24); }
 .q-deck-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 8); }
 .q-deck-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 160 / 224; border-radius: 3px; box-shadow: 0 3px 10px rgb(0 0 0 / .6); }
-:root[data-layout="tall"] .q-deck { grid-template-columns: auto 1fr; align-items: center; }
-:root[data-layout="tall"] .q-deck-head { flex-direction: column; gap: calc(var(--u) * 2); }
-:root[data-layout="tall"] .q-deck-name { writing-mode: vertical-rl; font-size: calc(var(--u) * 12); max-height: calc(var(--u) * 80); overflow: hidden; }
+:root[data-layout="tall"] .q-deck { gap: calc(var(--u) * 3); padding: calc(var(--u) * 4) calc(var(--u) * 10); }
+:root[data-layout="tall"] .q-deck-name { font-size: calc(var(--u) * 12.5); text-align: center; }
 :root[data-layout="tall"] .q-deck-cards { grid-template-columns: repeat(3, calc(var(--u) * 74)); justify-content: center; }
 :root[data-layout="short"] .q-deck-cards { grid-template-columns: repeat(3, calc(var(--u) * 62)); justify-content: center; }
 :root[data-layout="short"] .q-deck { padding: calc(var(--u) * 4) calc(var(--u) * 8); }
@@ -86,8 +85,8 @@
   color: #3b2a14; font-family: var(--display); font-size: calc(var(--u) * 14); }
 .q-region[aria-pressed="true"] { background: #3b2a14; color: #fbe9bf; }
 .q-region:disabled { opacity: .45; }
-.q-world-holder, .q-route-holder { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
-.q-native { position: relative; }
+.q-world-holder, .q-route-holder { position: absolute; inset: 0; overflow: hidden; }
+.q-native { position: absolute; }
 .q-native-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k, 1)); }
 .q-sprite { position: absolute; }
 .q-world .q-native-inner { top: -32px; } /* the authored map starts at y 32 */

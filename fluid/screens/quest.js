@@ -68,7 +68,8 @@ function nativeBlock(width, height, className = '') {
   return { outer, inner };
 }
 
-function fitNative(outer, { cover = false, max = 4 } = {}) {
+// focus: an authored rect [x, y, w, h] kept in view when cover crops the block (phones crop the wide world maps).
+function fitNative(outer, { cover = false, max = 4, focus = null } = {}) {
   const parent = outer.parentElement;
   if (!parent) return;
   const { width, height } = parent.getBoundingClientRect();
@@ -78,6 +79,23 @@ function fitNative(outer, { cover = false, max = 4 } = {}) {
   outer.style.setProperty('--k', String(k));
   outer.style.width = `${w * k}px`;
   outer.style.height = `${hh * k}px`;
+  // Centre the block; when cover crops it, slide it (inside its edges) so the focus rect sits in the middle.
+  const place = (view, size, start, extent) => {
+    const centred = (view - size * k) / 2;
+    if (!cover || !focus) return centred;
+    return Math.min(0, Math.max(view - size * k, view / 2 - (start + extent / 2) * k));
+  };
+  outer.style.left = `${place(width, w, focus?.[0], focus?.[2])}px`;
+  outer.style.top = `${place(height, hh, focus?.[1], focus?.[3])}px`;
+}
+
+function unionRect(rects, offsetY = 0) {
+  if (!rects.length) return null;
+  const x0 = Math.min(...rects.map((r) => r[0]));
+  const y0 = Math.min(...rects.map((r) => r[1]));
+  const x1 = Math.max(...rects.map((r) => r[0] + r[2]));
+  const y1 = Math.max(...rects.map((r) => r[1] + r[3]));
+  return [x0, y0 + offsetY, x1 - x0, y1 - y0];
 }
 
 // QuestPassClip.judgeType: each authored path frame from the three next masks of a row.
@@ -222,6 +240,7 @@ export async function mountQuest(host, { signal, app }) {
     }
     const progressId = region.type === 'tutorial' ? tutorialQuestProgressMap(snapshot.tutorialQuestFlag)
       : ordinaryQuestProgressMap(snapshot.questFlag);
+    const focus = [];
     const capped = questProgressAtCap(region.type, region.type === 'tutorial' ? snapshot.tutorialQuestFlag : snapshot.questFlag);
     for (const { id, base, up, over, hit, progress } of region.geography.landmarks) {
       const unlocked = region.mapIds.includes(id);
@@ -232,6 +251,7 @@ export async function mountQuest(host, { signal, app }) {
         world.inner.append(node);
       }
       if (!unlocked) continue;
+      focus.push(hit);
       const hover = layerImage(over);
       hover.classList.add('q-landmark-over');
       hover.style.zIndex = String(over.depth);
@@ -257,7 +277,8 @@ export async function mountQuest(host, { signal, app }) {
         }
       });
     }
-    requestAnimationFrame(() => fitNative(world.outer, { cover: currentLayout() !== 'wide' }));
+    state.worldFocus = unionRect(focus, -32);
+    requestAnimationFrame(() => fitNative(world.outer, { cover: currentLayout() !== 'wide', focus: state.worldFocus }));
   }
 
   // ---- Search ------------------------------------------------------------------------------------------------
@@ -380,6 +401,7 @@ export async function mountQuest(host, { signal, app }) {
     state.selectedId = inventoryId;
     state.landInfo = null;
     root.dataset.view = 'detail';
+    if (currentLayout() === 'tall') setTab('map');
     const row = selectedRow();
     if (row) await loadQuests([row.questId]);
     // QuestView confirms a new Quest when its detail opens.
@@ -607,9 +629,8 @@ export async function mountQuest(host, { signal, app }) {
       takeReward: (options) => scene.takeBattleReward(options),
     };
     const avatarName = session.initialData?.avatar?.name ?? '';
-    const opponent = characters.get(encounter.opponentCardIds[0]);
     const view = mountBattle(battleHost, { signal: battleSignal, port, context: {
-      encounter: { ...encounter, stage: encounter.stage }, names: { player: avatarName, opponent: opponent?.name ?? '' },
+      encounter: { ...encounter, stage: encounter.stage }, names: { player: avatarName, opponent: '' },
       characters, stands, stages: sources.battle, loadActionCards,
     } });
     mountBattleResult(view.root, { signal: battleSignal, port, characters, encounter,
@@ -673,7 +694,7 @@ export async function mountQuest(host, { signal, app }) {
   await loadQuests((snapshot.rows ?? []).map((row) => row.questId));
   paint();
   const resize = new ResizeObserver(() => {
-    fitNative(world.outer, { cover: currentLayout() !== 'wide' });
+    fitNative(world.outer, { cover: currentLayout() !== 'wide', focus: state.worldFocus });
     fitNative(route.outer, { max: currentLayout() === 'wide' ? 1.9 : 3 });
   });
   resize.observe(worldHolder);

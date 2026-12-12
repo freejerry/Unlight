@@ -186,7 +186,7 @@ export function mountBattle(host, { signal, port, context }) {
     const ratio = active?.maxHp ? active.hp / active.maxHp : 0;
     const name = side === 'player' ? context.names?.player : context.names?.opponent;
     const handCount = side === 'opponent' ? (snapshot?.opponentHandCount ?? 0) : (snapshot?.hand?.length ?? 0);
-    clear(plate).append(
+    clear(plate).append(...[
       face(active?.cardId),
       h('div.bt-plate-body', null,
         h('div.bt-plate-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
@@ -201,7 +201,7 @@ export function mountBattle(host, { signal, port, context }) {
         h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
           h('i', { style: { '--hp': (entry.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }),
           h('b', null, String(entry.hp))))) : null,
-    );
+    ].filter(Boolean));
   }
 
   // ---- Character panel: big portrait, feats lit when ready ---------------------------------------------------------
