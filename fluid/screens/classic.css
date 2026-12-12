@@ -131,3 +131,4 @@
 
 :root[data-layout="short"] .simple-dock .sd-row { flex-direction: column; }
 :root[data-layout="short"] .simple-dock .sd-btn { flex: none; --h: calc(var(--u) * 36); }
+.classic:not([data-dock="none"]) .classic-leave { display: none; }

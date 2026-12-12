@@ -174,3 +174,26 @@ export const panelDocks = [
   panelDock({ screen: 'library', title: 'Library', crop: { x: 0, y: 0, w: 760, h: 660 }, share: .6 }),
   panelDock({ screen: 'options', title: 'Option', crop: { x: 220, y: 88, w: 320, h: 400 }, share: .6 }),
 ];
+
+// Lobby drawers opened from the responsive Lobby (friends, bag): the drawer panel alone, enlarged.
+function drawerDock({ selector, title, crop }) {
+  return {
+    name: selector,
+    match: doc => layout() !== 'wide' && doc.getElementById('stage')?.dataset.screen === 'lobby' && visible(doc.querySelector(selector)),
+    mount(host, doc) {
+      host.classList.add('simple-dock');
+      const panel = doc.querySelector(selector);
+      const close = () => [...panel.querySelectorAll('button')].find(button => /關閉|close/i.test(button.getAttribute('aria-label') ?? ''));
+      const backButton = h('button.btn.ghost.qd-back', { type: 'button', on: { click: () => close()?.click() } }, '‹ 關閉');
+      host.replaceChildren(h('header.qd-head', null, backButton, h('span.qd-title.display', null, title), h('span.spacer')));
+      const update = () => { backButton.disabled = !close(); };
+      update();
+      return { owns: node => node.contains(panel) || panel.contains(node), share: .62, side: (mode, width) => (mode === 'short' ? Math.min(170, width * .22) : 320), update, crop: () => crop,
+        destroy() { host.classList.remove('simple-dock'); host.replaceChildren(); } };
+    },
+  };
+}
+panelDocks.push(
+  drawerDock({ selector: '#lobby-friend', title: 'Friend', crop: { x: 121, y: 146, w: 536, h: 416 } }),
+  drawerDock({ selector: '#lobby-item', title: 'Item', crop: { x: 494, y: 103, w: 216, h: 368 } }),
+);

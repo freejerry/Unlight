@@ -112,7 +112,7 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
     try { doc = frame.contentDocument; } catch { doc = null; }
     if (!doc?.getElementById('stage')) return;
     const next = DOCKS.find(entry => { try { return entry.match(doc); } catch { return false; } }) ?? null;
-    const dialog = !!doc.querySelector('#stage dialog[open]') || (dock ? dock.crop() === null : false);
+    const dialog = [...doc.querySelectorAll('#stage dialog[open]')].some(node => !dock?.owns?.(node)) || (dock ? dock.crop() === null : false);
     if (dialog !== dialogOpen) { dialogOpen = dialog; if (dock) fit(); }
     if (next !== dockDef) {
       dock?.destroy();
