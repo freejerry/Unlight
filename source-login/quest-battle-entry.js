@@ -3,7 +3,7 @@ import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, prepareActionCardArt, renderActionCard, withCardValues } from './battle-card.js';
-import { preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
+import { createLoadProgress, preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
@@ -5351,7 +5351,7 @@ const DUEL_PRELOAD_LIMIT_MS = 20_000;
  * cut-in faces and character cards, the action card faces and the catalogues the deal reads) is loaded at once
  * before the opening starts, so nothing is drawn as a blank or fills in later.
  */
-async function preloadDuelArt(assets, definitions, stands, raid) {
+async function preloadDuelArt(assets, definitions, stands, raid, progress) {
   const cutIns = assets.hud?.movePresentation?.cutIns ?? {};
   const files = [];
   for (const [id, pose] of Object.entries(stands ?? {})) {
@@ -5365,7 +5365,8 @@ async function preloadDuelArt(assets, definitions, stands, raid) {
     return renderCharacterCard(canvas, card).catch(() => false);
   });
   await Promise.all([
-    preloadGroup('battle'), preloadGroup('battleSounds'), raid && preloadGroup('raid'), preloadUrls(files), prepareActionCardArt(), ...cards,
+    preloadGroup('battle', { progress }), preloadGroup('battleSounds', { progress }), raid && preloadGroup('raid', { progress }),
+    preloadUrls(files, { progress }), prepareActionCardArt(), ...cards,
     // The deal and the skill rows read these catalogues (static-api tables on a static deploy).
     ...['/api/action-card-catalog?id=1', '/api/quest-feat-catalog?ids=1', '/api/quest-passive-catalog?ids=1']
       .map(url => fetch(url, { redirect: 'error' }).then(response => response.arrayBuffer(), () => null).catch(() => null)),
@@ -5376,7 +5377,8 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  const loading = showLoadingRose(document.getElementById('stage'), { signal });
+  const progress = createLoadProgress();
+  const loading = showLoadingRose(document.getElementById('stage'), { signal, progress });
   try {
     const prepared = await Promise.all([
       definitionsTask,
@@ -5384,7 +5386,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
       battlePassiveBar(signal),
       prepareQuestBattleStage([...openingLayers.values()]),
     ]);
-    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid), DUEL_PRELOAD_LIMIT_MS, signal);
+    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid, progress), DUEL_PRELOAD_LIMIT_MS, signal);
     return prepared;
   } finally {
     loading.stop();

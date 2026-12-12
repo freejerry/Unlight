@@ -1,7 +1,7 @@
 import { decodeVectorMovie, parseVectorMovie } from "./swf-vector.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
-import { registerLoadingRose } from "./asset-preload.js";
+import { createLoadProgress, mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
 
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
@@ -20,6 +20,8 @@ const ROSE_OUT_MS = 300;
 const canvas = document.getElementById("stage-background");
 const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+// The title's own downloads, counted by fetchBytes for the first loading rose's meter.
+let titleProgress = null;
 let loadingMovie;
 let beginLoginTransition;
 
@@ -77,6 +79,7 @@ if (canvas) {
 async function loadStage() {
   stage.dataset.entry = "loading";
   const renderer = createStageRenderer();
+  titleProgress = createLoadProgress();
   const assets = Promise.allSettled([loadBackground(renderer), loadTitle(renderer)]);
   if (!reduced.matches) {
     try {
@@ -176,6 +179,8 @@ async function loadTitle(renderer) {
 function playLoading(renderer, movie, assets) {
   // Main.as retains the original loading layer for four seconds and fades it out.
   const start = performance.now();
+  const meter = titleProgress ? mountLoadingMeter(stage, titleProgress) : null;
+  const finish = () => meter?.remove();
   let previous = -1;
   let frame;
   let exit = null;
@@ -186,6 +191,7 @@ function playLoading(renderer, movie, assets) {
       if (reduced.matches || canvas.dataset.state === "error") {
         if (frame) renderer.release(frame.texture);
         delete canvas.dataset.loadingFrame;
+        finish();
         resolve();
         return;
       }
@@ -201,14 +207,17 @@ function playLoading(renderer, movie, assets) {
         if (ready && elapsed >= 4000) exit ??= timestamp;
         const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / 300, 1) * Math.PI / 2);
         renderer.paint(drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, fade));
+        meter?.update(fade);
         if (exit !== null && timestamp - exit >= 300) {
           renderer.release(frame.texture);
           delete canvas.dataset.loadingFrame;
+          finish();
           resolve();
         } else requestAnimationFrame(draw);
       } catch (error) {
         if (frame) renderer.release(frame.texture);
         delete canvas.dataset.loadingFrame;
+        finish();
         reject(error);
       }
     }
@@ -218,7 +227,7 @@ function playLoading(renderer, movie, assets) {
 
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
 // asset-preload.js): loading.swf fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
-registerLoadingRose(parent => {
+registerLoadingRose((parent, progress) => {
   const overlay = document.createElement("canvas");
   overlay.className = "stage-loading-rose";
   overlay.width = STAGE_WIDTH;
@@ -229,6 +238,8 @@ registerLoadingRose(parent => {
   status.setAttribute("role", "status");
   status.textContent = "Now Loading…";
   parent.append(overlay, status);
+  // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
+  const meter = progress ? mountLoadingMeter(parent, progress) : null;
   const context = overlay.getContext("2d");
   const start = performance.now();
   let movie;
@@ -241,6 +252,7 @@ registerLoadingRose(parent => {
     cancelAnimationFrame(request);
     overlay.remove();
     status.remove();
+    meter?.remove();
   }
   function draw(timestamp) {
     if (!overlay.isConnected) return remove();
@@ -261,6 +273,7 @@ registerLoadingRose(parent => {
       }
     }
     overlay.style.opacity = String(opacity * fade);
+    meter?.update(opacity * fade);
     context.fillStyle = "#000";
     context.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
     if (frame) context.drawImage(frame.image, frame.x, frame.y, frame.width, frame.height);
@@ -310,6 +323,7 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
   let animating = true;
   let cancelled = false;
   let revealed = false;
+  let meter = null;
   const result = new Promise((resolve, reject) => { resolveReveal = resolve; rejectReveal = reject; });
 
   function stop() {
@@ -321,6 +335,8 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
     delete stage.dataset.loginTransition;
     delete canvas.dataset.loadingFrame;
     canvas.style.removeProperty("opacity");
+    meter?.remove();
+    meter = null;
     restore();
   }
 
@@ -375,12 +391,14 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
         }
         renderer.paint(frame ? drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, opacity) : null, true);
         if (elapsed >= ROSE_IN_MS) mountDestination();
+        let shown = opacity;
         if (revealed) {
           const cleanupAt = Math.max(readyAt + ROSE_HOLD_MS, roseAt + ROSE_IN_MS);
           const exiting = Math.max(0, (timestamp - cleanupAt) / ROSE_OUT_MS);
           if (exiting >= 1) stop();
-          else if (exiting > 0) canvas.style.opacity = String(Math.cos(exiting * Math.PI / 2));
+          else if (exiting > 0) canvas.style.opacity = String(shown = Math.cos(exiting * Math.PI / 2));
         }
+        meter?.update(shown);
       }
       if (animating) request = requestAnimationFrame(draw);
     } catch (error) {
@@ -408,6 +426,12 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
       return result;
     },
     get revealed() { return revealed; },
+    /** Puts the meter of `progress` (asset-preload.js createLoadProgress) under the rose while the Lobby loads. */
+    showProgress(progress) {
+      if (!animating || meter || !progress) return;
+      meter = mountLoadingMeter(stage, progress);
+      meter.update(0);
+    },
     cancel,
     skip,
   };
@@ -571,9 +595,32 @@ function flexGutter() {
 }
 
 async function fetchBytes(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`Unable to load ${path} (${response.status})`);
-  return new Uint8Array(await response.arrayBuffer());
+  const stream = titleProgress?.stream(path);
+  try {
+    const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`Unable to load ${path} (${response.status})`);
+    if (!stream || !response.body) return new Uint8Array(await response.arrayBuffer());
+    // Read in chunks so that the loading meter moves while a large SWF arrives.
+    const total = Number(response.headers.get("content-length")) || 0;
+    const encoded = response.headers.get("content-encoding");
+    const chunks = [];
+    let read = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      read += value.length;
+      // A compressed response's Content-Length counts the compressed bytes, not these.
+      stream.report(read, encoded && encoded !== "identity" ? 0 : total);
+    }
+    const bytes = new Uint8Array(read);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    return bytes;
+  } finally {
+    stream?.done();
+  }
 }
 
 async function decompressSwf(swf, capacity) {
