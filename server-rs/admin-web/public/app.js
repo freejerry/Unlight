@@ -34,6 +34,18 @@ async function api(path) {
   return body;
 }
 
+async function apiPost(path, body) {
+  const r = await fetch(API + path, {
+    method: "POST", credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  let out = null;
+  try { out = await r.json(); } catch (_) { /* not JSON */ }
+  if (!r.ok) throw new Error((out && out.error) || `伺服器回應 ${r.status}`);
+  return out;
+}
+
 function qs(params) {
   const u = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) u.set(k, v);
@@ -94,6 +106,8 @@ const LABELS = {
   lot_type: "抽卡種類", description: "說明", geted_lot_no: "抽中編號", real_money_item_id: "商品 ID", payment_id: "付款 ID",
   num: "數量", amount: "金額", result: "結果", avatar_id: "角色 ID", type_no: "類型", type_id: "類型 ID", body: "內容",
   a_avatar_id: "A 角色", b_avatar_id: "B 角色", winner_avatar_id: "勝者", match_name: "房間", turn_num: "回合",
+  script: "腳本", exit_code: "結束碼", finished_at: "結束時間", reason: "原因", date: "日期", labels: "內容", scope: "範圍",
+  target_count: "對象數", applied: "已寫入", revoked_at: "撤回時間",
   at: "時間", module: "模組", action: "操作", target: "對象", detail: "細節", tutorial: "教學", server_type: "伺服器",
   data_ver: "資料版本",
 };
@@ -102,7 +116,9 @@ const FORMAT = {
   role: (v) => ROLE[v] ?? v,
   state: (v, sec) => sec === "items" ? ITEM_STATE[v] ?? v : sec === "achievements" ? ACHI_STATE[v] ?? v
     : sec === "profounds" ? PRF_STATE[v] ?? v : sec === "players" ? ((v & 1) ? h("span", { class: "tag ok" }, "在線") : h("span", { class: "tag" }, "離線")) : v,
-  status: (v, sec) => sec === "quests" ? QUEST_STATUS[v] ?? v : v,
+  status: (v, sec) => sec === "quests" ? QUEST_STATUS[v] ?? v
+    : sec === "scripts" ? ({ running: "執行中", ok: "完成", failed: "失敗", timeout: "逾時" }[v] ?? v) : v,
+  scope: (v) => ({ all: "全部玩家", list: "指定角色" }[v] ?? v),
   friend_type: (v) => FRIEND[v] ?? v,
   kind: (v, sec) => sec === "slots" ? SLOT_KIND[v] ?? v : v,
   used: (v) => (v ? "是" : "否"),
@@ -177,13 +193,13 @@ const NAV = [
   { group: "玩家" },
   { id: "M2", path: "players", title: "玩家與角色", en: "PLAYERS", art: "darkroom" },
   { id: "M4", title: "資產修正", en: "ASSETS", art: "deck" },
-  { id: "M5", title: "補償發獎", en: "COMPENSATION", art: "shop" },
-  { id: "M6", title: "遊戲內通知", en: "NOTICES", art: "item" },
+  { id: "M5", path: "compensation", title: "補償發獎", en: "COMPENSATION", art: "shop" },
+  { id: "M6", path: "notices", title: "遊戲內通知", en: "NOTICES", art: "item" },
   { group: "營運" },
-  { id: "M7", title: "序號管理", en: "SERIALS", art: "item" },
-  { id: "M8", title: "公告編輯", en: "NEWS", art: "library" },
+  { id: "M7", path: "serials", title: "序號管理", en: "SERIALS", art: "item" },
+  { id: "M8", path: "news", title: "公告編輯", en: "NEWS", art: "library" },
   { id: "M9", title: "對戰頻道", en: "CHANNELS", art: "duel" },
-  { id: "M10", title: "排行與腳本", en: "RANKING", art: "raid" },
+  { id: "M10", path: "scripts", title: "排行與腳本", en: "RANKING", art: "raid" },
   { id: "M11", title: "主資料", en: "MASTER DATA", art: "quest" },
   { group: "紀錄" },
   { id: "M12", path: "logs/lot", title: "紀錄查詢", en: "LOGS", art: "deck" },
@@ -362,6 +378,7 @@ async function viewAvatar(id, sec, q) {
         h("dt", {}, "任務完成"), h("dd", {}, fmtNum(a.quest_clear_num)),
         h("dt", {}, "建立時間"), h("dd", {}, fmtTime(a.created_at)))),
       panel("待送達", [
+        ME.can_entry ? h("p", {}, h("a", { href: "#/compensation" + qs({ targets: a.id }) }, "對這個角色發補償")) : null,
         pend("下次登入會發放的補償：", o.pending_apologies),
         pend("尚未讀取的通知：", o.pending_notices),
         !o.pending_apologies.length && !o.pending_notices.length ? h("div", { class: "empty" }, "沒有待送達的補償或通知") : null,
@@ -403,6 +420,8 @@ async function viewAudit(q) {
     h("p", { class: "note" }, "每一筆寫入與匯出都會留下紀錄，後台無法修改或刪除。"));
 }
 
+// ---------------------------------------------------------------- phase 2 (in ops.js)
+
 // ---------------------------------------------------------------- start
 
 async function render() {
@@ -415,6 +434,11 @@ async function render() {
     else if (parts[0] === "avatar" && parts[1]) await viewAvatar(parts[1], parts[2], q);
     else if (parts[0] === "logs") await viewLogs(parts[1], q);
     else if (parts[0] === "audit") await viewAudit(q);
+    else if (parts[0] === "compensation") await viewCompensation(parts[1], q);
+    else if (parts[0] === "notices") await viewNotices(q);
+    else if (parts[0] === "serials") await viewSerials(parts[1], q);
+    else if (parts[0] === "news") await viewNews(q);
+    else if (parts[0] === "scripts") await viewScripts(parts[1], q);
     else go("");
   } catch (e) {
     main.replaceChildren(errorBox(e));

@@ -11,10 +11,16 @@ use crate::error::ApiResult;
 use crate::State;
 
 mod avatars;
+mod catalog;
+mod compensation;
 mod core;
 mod dashboard;
 mod logs;
+mod news;
+mod notices;
 mod players;
+mod scripts;
+mod serials;
 
 pub struct ModuleInfo {
     pub id: &'static str,
@@ -32,12 +38,12 @@ pub const MODULES: &[ModuleInfo] = &[
     ModuleInfo { id: "M2", name: "玩家帳號", level: "R、B", phase: 1, ready: true },
     ModuleInfo { id: "M3", name: "角色檢視", level: "R", phase: 1, ready: true },
     ModuleInfo { id: "M4", name: "角色資產修正", level: "B", phase: 4, ready: false },
-    ModuleInfo { id: "M5", name: "補償發獎", level: "A", phase: 2, ready: false },
-    ModuleInfo { id: "M6", name: "遊戲內通知", level: "A", phase: 2, ready: false },
-    ModuleInfo { id: "M7", name: "序號管理", level: "A", phase: 2, ready: false },
-    ModuleInfo { id: "M8", name: "公告編輯", level: "A", phase: 2, ready: false },
+    ModuleInfo { id: "M5", name: "補償發獎", level: "A", phase: 2, ready: true },
+    ModuleInfo { id: "M6", name: "遊戲內通知", level: "A", phase: 2, ready: true },
+    ModuleInfo { id: "M7", name: "序號管理", level: "A", phase: 2, ready: true },
+    ModuleInfo { id: "M8", name: "公告編輯", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M9", name: "對戰頻道", level: "B", phase: 3, ready: false },
-    ModuleInfo { id: "M10", name: "排行與營運腳本", level: "A", phase: 2, ready: false },
+    ModuleInfo { id: "M10", name: "排行與營運腳本", level: "A", phase: 2, ready: true },
     ModuleInfo { id: "M11", name: "主資料檢視與更新", level: "B", phase: 4, ready: false },
     ModuleInfo { id: "M12", name: "紀錄查詢", level: "R", phase: 1, ready: true },
     ModuleInfo { id: "M13", name: "客服與備份", level: "R、A", phase: 3, ready: false },
@@ -51,12 +57,40 @@ pub fn router(st: State, ui_dir: Option<std::path::PathBuf>) -> Router {
         .merge(players::routes())
         .merge(avatars::routes())
         .merge(logs::routes())
-        .fallback(|| async { crate::ApiError::not_found("沒有這個 API") });
-    let app = Router::new().nest("/admin/api", api).with_state(st);
+        .merge(catalog::routes())
+        .merge(compensation::routes())
+        .merge(notices::routes())
+        .merge(serials::routes())
+        .merge(news::routes())
+        .merge(scripts::routes())
+        .fallback(|| async { crate::ApiError::not_found("沒有這個 API") })
+        .layer(axum::middleware::from_fn(json_writes));
+    let app = Router::new()
+        .nest("/admin/api", api)
+        // read by the game site's news function without signing in
+        .route("/admin/public/news.xml", get(news::public_xml))
+        .with_state(st);
     match ui_dir {
         Some(dir) => crate::ui::serve(app, dir),
         None => app,
     }
+}
+
+/// Writes must be JSON: a page of another site cannot send that without the browser asking
+/// first (CORS), so a signed-in operator's browser cannot be made to post from elsewhere.
+async fn json_writes(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    if req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD {
+        let json = req
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("application/json"));
+        if !json {
+            return crate::ApiError(axum::http::StatusCode::UNSUPPORTED_MEDIA_TYPE, "寫入要用 JSON".into()).into_response();
+        }
+    }
+    next.run(req).await
 }
 
 /// Who is calling, the role and the modules this role can open.
@@ -95,7 +129,13 @@ mod tests {
     async fn app(modules_off: &[&str]) -> axum::Router {
         // `UNLIGHT_TEST_DB` runs these on MySQL or PostgreSQL, as the server's own tests
         let _ = tracing_subscriber::fmt().with_test_writer().try_init();
+        // the cache in the database, as the server's own tests do
+        #[allow(unused_unsafe)]
+        unsafe {
+            std::env::set_var("UNLIGHT_MEMCACHE", "sqlite")
+        };
         let pool = unlight_server::db::fresh_db(":memory:", 1).await.unwrap();
+        unlight_server::db::cache::ensure(&pool).await.unwrap();
         unlight_server::db::create_schema(&pool).await.unwrap();
         crate::audit::ensure_table(&pool).await.unwrap();
         sql::raw_sql(
@@ -104,14 +144,55 @@ mod tests {
              INSERT INTO players (id, name, role, state) VALUES (1, 'CPU', 4, 0); \
              INSERT INTO avatars (id, name, player_id, gems, level) VALUES (5, 'Alice', 2, 300, 7); \
              INSERT INTO lot_logs (id, player_id, lot_type, description, created_at) VALUES (1, 2, 0, 'x', '2026-12-11 17:00:00'); \
-             INSERT INTO lot_logs (id, player_id, lot_type, description, created_at) VALUES (2, 9, 0, 'y', '2026-12-10 00:00:00');",
+             INSERT INTO lot_logs (id, player_id, lot_type, description, created_at) VALUES (2, 9, 0, 'y', '2026-12-10 00:00:00'); \
+             INSERT INTO avatars (id, name, player_id) VALUES (6, 'Bot', 1); \
+             INSERT INTO avatar_items (id, name) VALUES (1, '精靈之藥'); \
+             INSERT INTO chara_cards (id, name, level, rarity) VALUES (1, '艾伯李斯特', 1, 6); \
+             INSERT INTO avatar_notices (avatar_id, body) VALUES (5, '21:2026/12/01,3_1_2_0|24:');",
         )
         .execute(&pool)
         .await
         .unwrap();
         let mut cfg = Config::for_test(TOKEN, &[("owner@example.com", Role::Admin), ("view@example.com", Role::Viewer)]);
         cfg.modules_off = modules_off.iter().map(|m| m.to_string()).collect();
-        super::router(Arc::new(AppState { pool, cfg }), None)
+        super::router(Arc::new(AppState { pool, cfg, db_url: String::new() }), None)
+    }
+
+    /// The app with its pool, for checks that run the game's own code on what the console wrote.
+    async fn app_pool() -> (axum::Router, sql::DbPool) {
+        let _ = tracing_subscriber::fmt().with_test_writer().try_init();
+        // the cache in the database, as the server's own tests do
+        #[allow(unused_unsafe)]
+        unsafe {
+            std::env::set_var("UNLIGHT_MEMCACHE", "sqlite")
+        };
+        let pool = unlight_server::db::fresh_db(":memory:", 1).await.unwrap();
+        unlight_server::db::cache::ensure(&pool).await.unwrap();
+        unlight_server::db::create_schema(&pool).await.unwrap();
+        crate::audit::ensure_table(&pool).await.unwrap();
+        sql::raw_sql(
+            "INSERT INTO players (id, name, role, state) VALUES (2, 'alice', 0, 0); \
+             INSERT INTO avatars (id, name, player_id, gems, level) VALUES (5, 'Alice', 2, 300, 7); \
+             INSERT INTO avatar_items (id, name, kind, duration) VALUES (1, '精靈之藥', 0, 0);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let cfg = Config::for_test(TOKEN, &[("owner@example.com", Role::Admin)]);
+        (super::router(Arc::new(AppState { pool: pool.clone(), cfg, db_url: String::new() }), None), pool)
+    }
+
+    async fn post(app: &axum::Router, path: &str, body: serde_json::Value) -> (StatusCode, String) {
+        let req = Request::post(path)
+            .header("x-admin-token", TOKEN)
+            .header("x-admin-email", "owner@example.com")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&body).into_owned())
     }
 
     async fn get(app: &axum::Router, path: &str, email: Option<&str>) -> (StatusCode, String) {
@@ -179,5 +260,135 @@ mod tests {
         let app = app(&["M12"]).await;
         assert_eq!(get(&app, "/admin/api/logs/lot", Some("owner@example.com")).await.0, StatusCode::NOT_FOUND);
         assert_eq!(get(&app, "/admin/api/players", Some("owner@example.com")).await.0, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn compensation_merges_dates_and_revokes() {
+        let app = app(&[]).await;
+        let req = |items: serde_json::Value| {
+            serde_json::json!({ "date": "2026-12-12", "items": items, "scope": "list", "targets": "5, Bot, nobody", "reason": "維護補償" })
+        };
+        let (s, b) = post(&app, "/admin/api/compensation/preview", req(serde_json::json!([{ "kind": "item", "id": 1, "num": 2 }]))).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("\"count\":1") && b.contains("Bot") && b.contains("nobody") && b.contains("精靈之藥"), "CPU avatars are left out: {b}");
+        let (s, b) = post(&app, "/admin/api/compensation/preview", req(serde_json::json!([{ "kind": "item", "id": 99, "num": 1 }]))).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+        let (s, b) = post(&app, "/admin/api/compensation", req(serde_json::json!([{ "kind": "item", "id": 1, "num": 2 }]))).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let (s, b) = post(&app, "/admin/api/compensation", req(serde_json::json!([{ "kind": "gem", "num": 50 }, { "kind": "chara", "id": 1, "num": 1 }]))).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let (_, b) = get(&app, "/admin/api/compensation/pending?avatar=5", Some("owner@example.com")).await;
+        assert!(b.contains("2026-12-12_3/1/2/0+5/0/50/0+1/1/1/0"), "one entry per date: {b}");
+        assert!(b.contains("艾伯李斯特:LV1R") && b.contains("寶石 50"), "{b}");
+        // the whole server needs the previewed count
+        let all = serde_json::json!({ "date": "2026-12-13", "items": [{ "kind": "gem", "num": 1 }], "scope": "all", "reason": "x" });
+        assert_eq!(post(&app, "/admin/api/compensation", all.clone()).await.0, StatusCode::BAD_REQUEST);
+        let mut ok = all.clone();
+        ok["confirm_count"] = serde_json::json!(1);
+        assert_eq!(post(&app, "/admin/api/compensation", ok).await.0, StatusCode::OK);
+        let (s, b) = post(&app, "/admin/api/compensation/1/revoke", serde_json::json!({})).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(b.contains("\"revoked\":1"), "{b}");
+        let (_, b) = get(&app, "/admin/api/compensation/pending?avatar=5", Some("owner@example.com")).await;
+        assert!(b.contains("2026-12-12_5/0/50/0+1/1/1/0|2026-12-13_5/0/1/0"), "{b}");
+        assert_eq!(post(&app, "/admin/api/compensation/1/revoke", serde_json::json!({})).await.0, StatusCode::BAD_REQUEST);
+        let (_, b) = get(&app, "/admin/api/compensation", Some("owner@example.com")).await;
+        assert!(b.contains("維護補償") && b.contains("\"total\":3"), "{b}");
+    }
+
+    #[tokio::test]
+    async fn serials_generate_and_void() {
+        let app = app(&[]).await;
+        let gen = serde_json::json!({ "kind": "item", "item_id": 1, "num": 1, "count": 3, "prefix": "xm", "pass": "1234", "note": "聖誕" });
+        let (s, b) = post(&app, "/admin/api/serials/generate", gen).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        assert_eq!(v["serials"].as_array().unwrap().len(), 3);
+        assert!(v["serials"][0].as_str().unwrap().starts_with("XM-"));
+        let bad = serde_json::json!({ "kind": "item", "item_id": 1, "num": 1, "count": 1, "pass": "abc" });
+        assert_eq!(post(&app, "/admin/api/serials/generate", bad).await.0, StatusCode::BAD_REQUEST);
+        let (_, b) = get(&app, "/admin/api/serials?state=0", Some("owner@example.com")).await;
+        assert!(b.contains("\"total\":3") && b.contains("精靈之藥"), "{b}");
+        let (s, b) = post(&app, "/admin/api/serials/1/void", serde_json::json!({})).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(post(&app, "/admin/api/serials/1/void", serde_json::json!({})).await.0, StatusCode::BAD_REQUEST);
+        let (_, b) = post(&app, "/admin/api/serials/batches/1/void", serde_json::json!({})).await;
+        assert!(b.contains("\"voided\":2"), "{b}");
+        let (_, b) = get(&app, "/admin/api/serials/batches", Some("owner@example.com")).await;
+        assert!(b.contains("\"void\":3"), "{b}");
+        assert_eq!(post(&app, "/admin/api/serials/1/restore", serde_json::json!({})).await.0, StatusCode::OK);
+        let (s, b) = get(&app, "/admin/api/serials/batches/1/csv", Some("owner@example.com")).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(b.contains("1234") && b.lines().count() == 4, "{b}");
+    }
+
+    #[tokio::test]
+    async fn notices_news_and_scripts() {
+        let app = app(&[]).await;
+        let (_, b) = get(&app, "/admin/api/notices?type=21", Some("view@example.com")).await;
+        assert!(b.contains("補償") && b.contains("\"total\":1"), "{b}");
+        let (_, b) = get(&app, "/admin/api/notices?type=5", Some("view@example.com")).await;
+        assert!(b.contains("\"total\":0"), "{b}");
+        assert_eq!(get(&app, "/admin/public/news.xml", None).await.0, StatusCode::NOT_FOUND);
+        let news = serde_json::json!({ "news": "<p>你好</p>", "a_date": "2026/12/12 04:00:00", "mainte_date": "3:21:00", "publish": false });
+        assert_eq!(post(&app, "/admin/api/news", news.clone()).await.0, StatusCode::OK);
+        assert_eq!(get(&app, "/admin/public/news.xml", None).await.0, StatusCode::NOT_FOUND, "a draft is not served");
+        let mut publish = news.clone();
+        publish["publish"] = serde_json::json!(true);
+        assert_eq!(post(&app, "/admin/api/news", publish).await.0, StatusCode::OK);
+        let (s, b) = get(&app, "/admin/public/news.xml", None).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(b.contains("<![CDATA[<p>你好</p>]]>"), "{b}");
+        let (_, b) = get(&app, "/admin/api/scripts", Some("view@example.com")).await;
+        assert!(b.contains("update-ranking"), "{b}");
+        let (s, b) = post(&app, "/admin/api/scripts/create-event-profound/run", serde_json::json!({})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+        let (s, _) = post(&app, "/admin/api/scripts/bp-ranking-reward/run", serde_json::json!({ "give_seal": true })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "risky scripts need the name typed");
+        // a form post from another site
+        let req = Request::post("/admin/api/serials/1/void")
+            .header("x-admin-token", TOKEN)
+            .header("x-admin-email", "owner@example.com")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[tokio::test]
+    async fn the_game_gives_what_the_console_wrote() {
+        let (app, pool) = app_pool().await;
+        for items in [serde_json::json!([{ "kind": "item", "id": 1, "num": 2 }]), serde_json::json!([{ "kind": "gem", "num": 50 }])] {
+            let req = serde_json::json!({ "date": "2026-12-12", "items": items, "scope": "list", "targets": "5", "reason": "r" });
+            assert_eq!(post(&app, "/admin/api/compensation", req).await.0, StatusCode::OK);
+        }
+        // the Data server's login step (`get_apology_items`)
+        let mut ach = unlight_server::db::achievement::Achievements::new(&pool, 5).await.unwrap();
+        assert!(ach.get_apology_items().await.unwrap());
+        let n = crate::rows::count(&pool, "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = 5 AND avatar_item_id = 1", &[]).await.unwrap();
+        assert_eq!(n, 2, "both items of the merged entry were given");
+        assert_eq!(crate::rows::count(&pool, "SELECT gems FROM avatars WHERE id = 5", &[]).await.unwrap(), 350);
+        let rows = crate::rows::fetch(&pool, "SELECT body FROM avatar_notices WHERE avatar_id = 5", &[]).await.unwrap();
+        let body: String = rows[0].try_get::<Option<String>, _>("body").unwrap().unwrap();
+        assert_eq!(body, "21:2026/12/12,3_1_2_0,5_0_50_0", "one compensation notice");
+        let rows = crate::rows::fetch(&pool, "SELECT body FROM avatar_apologies WHERE avatar_id = 5", &[]).await.unwrap();
+        assert_eq!(rows[0].try_get::<Option<String>, _>("body").unwrap().as_deref(), Some(""));
+        // nothing left to take back
+        let (_, b) = post(&app, "/admin/api/compensation/1/revoke", serde_json::json!({})).await;
+        assert!(b.contains("\"revoked\":0"), "{b}");
+
+        // serials: the Lobby's `EventSerial::check`
+        let gen = serde_json::json!({ "kind": "item", "item_id": 1, "num": 1, "count": 2, "pass": "42" });
+        let (_, b) = post(&app, "/admin/api/serials/generate", gen).await;
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        let (s1, s2) = (v["serials"][0].as_str().unwrap(), v["serials"][1].as_str().unwrap());
+        use unlight_server::db::live_avatar_money::EventSerial;
+        assert!(EventSerial::check(&pool, s1, "41").await.unwrap().is_none(), "wrong pass");
+        assert!(EventSerial::check(&pool, s1, "42").await.unwrap().is_some());
+        assert!(EventSerial::check(&pool, s1, "42").await.unwrap().is_none(), "used once");
+        assert_eq!(post(&app, "/admin/api/serials/2/void", serde_json::json!({})).await.0, StatusCode::OK);
+        assert!(EventSerial::check(&pool, s2, "42").await.unwrap().is_none(), "voided");
+        assert_eq!(post(&app, "/admin/api/serials/2/restore", serde_json::json!({})).await.0, StatusCode::OK);
+        assert!(EventSerial::check(&pool, s2, "42").await.unwrap().is_some(), "restored");
     }
 }

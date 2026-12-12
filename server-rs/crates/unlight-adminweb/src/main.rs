@@ -23,6 +23,8 @@ pub use error::ApiError;
 pub struct AppState {
     pub pool: unlight_server::db::sql::DbPool,
     pub cfg: auth::Config,
+    /// The database URL, for the operator scripts (M10).
+    pub db_url: String,
 }
 
 pub type State = Arc<AppState>;
@@ -35,7 +37,7 @@ async fn main() -> anyhow::Result<()> {
     // Two connections: the console is one operator; the game keeps the rest of the pooler.
     let pool = unlight_server::db::connect_with(&args.db, 2).await?;
     audit::ensure_table(&pool).await?;
-    let state: State = Arc::new(AppState { pool, cfg });
+    let state: State = Arc::new(AppState { pool, cfg, db_url: args.db.clone() });
     let app = modules::router(state.clone(), args.ui_dir.clone());
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
     tracing::info!("unlight-adminweb listening on {}", args.bind);

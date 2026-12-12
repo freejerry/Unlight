@@ -7,7 +7,8 @@
 | 管理 API | `crates/unlight-adminweb`（`unlight-adminweb`） | Rust，沿用後端的資料庫層，SQLite／MySQL／PostgreSQL／Supabase 都能用 |
 | 管理網頁 | `admin-web/public` | 純 HTML／CSS／JavaScript，不需建置工具；美術直接取自遊戲網站 |
 | Pages 函式 | `admin-web/functions/admin/api/[[path]].js` | 再驗一次 Cloudflare Access 登入，帶上共用權杖轉給 Render |
-| 閘道路由 | `deploy/render/admin_gateway.py` | 原封不動執行前端的 `serve.py`，只多一條 `/admin/api/` 轉給 API |
+| 閘道路由 | `deploy/render/admin_gateway.py` | 原封不動執行前端的 `serve.py`，只多 `/admin/api/` 與 `/admin/public/news.xml` 兩條轉給 API |
+| 遊戲網站公告函式 | `admin-web/game-site/functions/public/news.xml.js` | 放進遊戲網站，讓 `/public/news.xml` 讀後台發布的公告，讀不到時退回靜態檔 |
 
 ## 已完成的模組（階段 1，只看不改）
 
@@ -16,6 +17,16 @@
 - M2 玩家帳號：依名稱、角色名稱、ID、IP、電子郵件搜尋；帳號資料與 penalty 旗標說明。SRP 的 salt、verifier 與 session key 一律不回傳。
 - M3 角色檢視：牌組、角色卡（含卡圖）、武器／裝備／事件卡、道具（含圖示）、外觀部件、任務、成就、好友、渦，以及下次登入會發放的補償和未讀通知。
 - M12 紀錄查詢：抽卡、購買、任務、任務完成、對戰、渦、邀請、回歸邀請；依玩家與台灣日期篩選、分頁，匯出 CSV（上限 1 萬筆，記入稽核紀錄）。
+
+## 已完成的模組（階段 2，只寫原版會讀的入口）
+
+- M5 補償發獎：寫入 `avatar_apologies`，玩家下次登入由 Data 伺服器照原版發放並跳「補償」通知。可發道具、外觀部件、角色卡、武器／裝備／事件卡、寶石；對象可指定角色（ID 或名稱）或全部玩家（不含 CPU，需先預覽並確認人數）。原版同一天只會發最後一筆，所以同日期的獎勵併入同一筆。寫入時比對讀到的內容，玩家剛好登入也不會重複發。可撤回尚未領取的部分。
+- M6 遊戲內通知：跨玩家查看未讀通知並解碼類型。只讀：客戶端沒有可自由寫文字的通知類型，附道具的訊息走 M5，全體公告走 M8。
+- M7 序號管理：產生 `event_serials`（大寫英數、可加前綴與數字密碼，客戶端限制 20 字）、查詢、作廢與恢復（作廢＝狀態 2，原版只接受狀態 0，所以等同已使用）、依批次匯出 CSV。
+- M8 公告編輯：照原版 `news.xml` 格式編輯最新消息、維護跑馬燈、定期維護，含預覽、草稿、版本紀錄與重新發布。發布的版本由 `/admin/public/news.xml` 提供（不需登入、只讀）。
+- M10 營運腳本：執行原版 `update_ranking`、`extend_limit`、`bp_ranking_reward`（Rust 移植的 `unlight-admin`），由後台代填原本要手打的回答；一次一個，輸出完整保存。BP 發獎會重置資料，要輸入腳本名稱確認。另外三個原版腳本列出但不開放，並寫明原因。
+
+寫入都會記入稽核紀錄；寫入一律要 JSON，其他網站的表單無法代為送出。測試 `the_game_gives_what_the_console_wrote` 直接呼叫遊戲自己的 `get_apology_items` 與 `EventSerial::check`，確認後台寫的資料由原版流程正確發放。
 
 查詢一律分頁（每頁 50 筆，上限 200），API 只開兩條資料庫連線，不會搶走遊戲的連線。
 
@@ -49,6 +60,7 @@ UNLIGHT_DB=/path/game.db ADMIN_GAME_ASSETS=/tmp/gameassets \
    cd admin-web && npx wrangler pages deploy /tmp/unlight-admin --project-name unlight-admin
    ```
    在 `admin-web/` 目錄執行，`functions/` 才會一起上傳。專案設定加上 `ADMIN_API_ORIGIN`（`https://unlight-gateway.onrender.com`）、`ADMIN_TOKEN`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`。
-3. **Cloudflare Access**（Zero Trust 免費版，50 人內免費）：建立一個 self-hosted 應用程式保護 `unlight-admin.pages.dev`，規則只允許 `ADMIN_USERS` 的信箱，以一次性驗證碼登入。把應用程式的 AUD 填進 `ACCESS_AUD`。
+3. **遊戲網站公告**（M8 用）：把 `admin-web/game-site/functions/` 整個資料夾放到遊戲網站部署分支的根目錄。之後 `/public/news.xml` 會先讀後台發布的版本（邊緣快取 1 分鐘），後台沒有發布或 3 秒內讀不到時退回網站原本的靜態檔。
+4. **Cloudflare Access**（Zero Trust 免費版，50 人內免費）：建立一個 self-hosted 應用程式保護 `unlight-admin.pages.dev`，規則只允許 `ADMIN_USERS` 的信箱，以一次性驗證碼登入。把應用程式的 AUD 填進 `ACCESS_AUD`。
 
 流量：管理頁約 250 KB（目錄檔壓縮後約 40 KB），圖片走遊戲的 Pages；每次 API 查詢幾 KB，經過 Render 的量可以忽略。

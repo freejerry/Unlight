@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""The frontend's gateway (serve.py --gateway-only) with one more route: /admin/api/ is forwarded to the
-admin console's API (unlight-adminweb) on a loopback port of the same container.
+"""The frontend's gateway (serve.py --gateway-only) with two more routes, forwarded to the admin console's
+API (unlight-adminweb) on a loopback port of the same container: /admin/api/ (signed-in operators, through
+the console's Pages function) and GET /admin/public/news.xml (the published news file, read by the game
+site's news function).
 
 serve.py is taken unchanged from the frontend branch at a pinned commit (see Dockerfile); this file only
 adds the route to the app serve.py builds, then runs serve.py's own main(). The game's WebSocket relay is
@@ -43,6 +45,21 @@ def admin_proxy(base):
     return proxy
 
 
+def news_proxy(base):
+    async def news(request):
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=10)) as session:
+                async with session.get(base + "/admin/public/news.xml") as r:
+                    data = await r.read()
+                    headers = {"Cache-Control": r.headers.get("Cache-Control", "no-store")}
+                    if "Content-Type" in r.headers:
+                        headers["Content-Type"] = r.headers["Content-Type"]
+                    return web.Response(status=r.status, body=data, headers=headers)
+        except OSError:
+            return web.Response(status=503, headers={"Cache-Control": "no-store"})
+    return news
+
+
 def main():
     base = ADMIN_API
     argv = sys.argv[1:]
@@ -56,6 +73,7 @@ def main():
     def create_gateway_app(*args, **kwargs):
         app = original(*args, **kwargs)
         app.router.add_route("*", "/admin/api/{tail:.*}", admin_proxy(base))
+        app.router.add_get("/admin/public/news.xml", news_proxy(base))
         return app
 
     serve.create_gateway_app = create_gateway_app

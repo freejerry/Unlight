@@ -127,3 +127,25 @@ footer.credit a { color: #66758a; }
   aside h4 { display: none; }
   .tile { flex: 0 0 140px; margin: 0; }
 }
+
+/* phase 2 forms */
+.form { display: grid; gap: 10px; padding-bottom: 10px; }
+.form > label, .form > .field { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: start; }
+.form > label > span:first-child, .form > .field > span:first-child { color: var(--muted); padding-top: 7px; font-size: 13px; }
+.form .radios { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding-top: 4px; }
+textarea { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid #000; border-radius: 3px; background: #0f1620; outline: 1px solid rgba(255,255,255,.1); max-width: 100%; }
+.picker { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.picker select.pick { max-width: 240px; }
+.picker input.n { width: 84px; }
+.item-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; padding: 6px 0 10px; }
+.okbox { color: #fff; background: rgba(92, 196, 138, .22); border: 1px solid var(--ok); padding: 10px 12px; border-radius: 3px; margin-bottom: 14px; }
+code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 12px; color: #cfe6f2; word-break: break-all; }
+pre.out { background: #0a0f15; border: 1px solid #000; padding: 10px; max-height: 420px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 4px 0 12px; }
+.news-preview { width: 220px; min-height: 200px; max-height: 420px; overflow: auto; background: #f4f0e6; color: #222; padding: 8px; font-size: 12px; border: 1px solid #000; }
+.news-preview p { margin: 0 0 6px; }
+.news-preview li { margin-left: 14px; }
+.form input[type=number], .form input[type=date] { justify-self: start; width: 160px; }
+.form textarea { width: 100%; }
+.form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.form .row input { width: auto; }
