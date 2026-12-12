@@ -6,9 +6,10 @@ import { playScene } from '../lib/audio.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { battleDock } from './classic-battle.js';
 import { questDock } from './classic-quest.js';
+import { matchDock } from './classic-simple.js';
 
 // Classic screens that get responsive touch controls beside a cropped, enlarged view of their stage.
-const DOCKS = [battleDock, questDock];
+const DOCKS = [battleDock, questDock, matchDock];
 
 const STAGE_W = 780;
 const STAGE_H = 680;
@@ -81,10 +82,12 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
   // Docks: when a classic screen has responsive controls, the stage shows only the part they do not replace.
   let dock = null;
   let dockDef = null;
+  let dialogOpen = false;
   const fit = () => {
     const width = innerWidth;
     const height = innerHeight;
-    const crop = dock?.crop() ?? null;
+    // A classic dialog is centred on the whole stage: show the whole stage while one is open.
+    const crop = dialogOpen ? null : dock?.crop() ?? null;
     const view = crop ?? { x: 0, y: 0, w: STAGE_W - 20, h: STAGE_H };
     let scale;
     const mode = !dock ? 'none' : layout() === 'tall' ? 'below' : 'side';
@@ -92,7 +95,7 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
       // The art is 760 wide; the 20 px gutter at the stage's right may be cropped when width is tight.
       scale = Math.min(width / (STAGE_W - 20), height / STAGE_H);
     } else if (mode === 'below') {
-      scale = Math.min(width / view.w, (height * (crop ? .42 : .5)) / view.h);
+      scale = Math.min(width / view.w, (height * (crop ? dock.share ?? .42 : .5)) / view.h);
     } else {
       const side = layout() === 'short' ? Math.min(Math.max(width * .3, 220), 340) : Math.min(Math.max(width * .24, 300), 420);
       scale = Math.min((width - side) / view.w, height / view.h);
@@ -109,6 +112,8 @@ export function mountClassic(host, { signal, app, target, returnTo = 'lobby' }) 
     try { doc = frame.contentDocument; } catch { doc = null; }
     if (!doc?.getElementById('stage')) return;
     const next = DOCKS.find(entry => { try { return entry.match(doc); } catch { return false; } }) ?? null;
+    const dialog = !!doc.querySelector('#stage dialog[open]') || (dock ? dock.crop() === null : false);
+    if (dialog !== dialogOpen) { dialogOpen = dialog; if (dock) fit(); }
     if (next !== dockDef) {
       dock?.destroy();
       dock = null;

@@ -12,7 +12,7 @@
 .classic:not([data-dock="none"]) .classic-body { position: absolute; inset: 0; display: flex;
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 .classic[data-dock="side"] .classic-body { flex-direction: row; align-items: center; }
-.classic[data-dock="below"] .classic-body { flex-direction: column; }
+.classic[data-dock="below"] .classic-body { flex-direction: column; align-items: center; }
 .classic:not([data-dock="none"]) .classic-stage { width: var(--view-w); height: var(--view-h); }
 .classic:not([data-dock="none"]) .classic-frame { transform: translate(var(--view-x), var(--view-y)) scale(var(--classic-scale)); }
 .classic-dock { position: relative; flex: 1; min-width: 0; min-height: 0; align-self: stretch; }
@@ -115,3 +115,16 @@
 .qd-deck-btn { --h: calc(var(--u) * 36); min-width: calc(var(--u) * 44); font-size: calc(var(--u) * 20); padding: 0; }
 .qd-foot { flex: none; display: flex; gap: calc(var(--u) * 6); margin-top: auto; }
 .qd-foot .btn { flex: 1; --h: calc(var(--u) * 40); }
+
+/* ---- Simple docks (match lobby and other list screens on phones) ----------------------------------------------- */
+.simple-dock { display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: 0 calc(var(--u) * 8) calc(var(--u) * 8);
+  background: linear-gradient(180deg, var(--navy-2), var(--navy) 30%, var(--navy-3)); border-left: 1px solid #000; overflow-y: auto; }
+.classic[data-dock="below"] .simple-dock { border-left: 0; border-top: 1px solid #000; }
+.sd-texts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 150), 1fr)); gap: 4px calc(var(--u) * 10);
+  padding: calc(var(--u) * 6) calc(var(--u) * 8); background: rgb(0 0 0 / .3); border: 1px solid #000; border-radius: 3px; }
+.sd-texts > div { display: flex; gap: calc(var(--u) * 8); align-items: baseline; min-width: 0; }
+.sd-texts dt { flex: none; color: var(--teal); font: calc(var(--u) * 13) var(--display); }
+.sd-texts dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 13); }
+.sd-row { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
+.sd-row:not(:has(.sd-btn:not([hidden]))) { display: none; }
+.sd-btn { flex: 1 1 calc(var(--u) * 90); --h: calc(var(--u) * 42); font-size: calc(var(--u) * 14); white-space: nowrap; }
