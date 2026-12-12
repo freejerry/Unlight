@@ -3,7 +3,7 @@ import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, prepareActionCardArt, renderActionCard, withCardValues } from './battle-card.js';
-import { preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
+import { createLoadProgress, preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
@@ -745,11 +745,14 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         feat.dataset.featIndex = String(i);
         if (Number.isInteger(skill.id)) feat.dataset.featId = String(skill.id);
         feat.setAttribute('aria-pressed', String(selected));
-        place(feat, tab.x + 5, tab.y + y, tab.width, tab.height);
+        // tab0–tab3 keep button 24 (hit shape 23, 158x28 at the tab's origin) on their up frame, so the whole row,
+        // name included, opens the skill; the selected frame's art covers the same rectangle.
+        const hit = art.tab.selected;
+        place(feat, hit.x + 5, hit.y + y, hit.width, hit.height);
         const name = document.createElement('span');
         name.className = 'quest-battle-character-feat-name';
         name.textContent = skill.name;
-        place(name, -1 - tab.x, -2 - tab.y, 154, 18);
+        place(name, -1 - hit.x, -2 - hit.y, 154, 18);
         feat.append(name);
         feat.addEventListener('click', event => {
           event.stopPropagation();
@@ -3205,7 +3208,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       return view;
     },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience), status });
-  void battleCardControls(signal, { bowMark: Boolean(matchPlay) }).then(move.installCardArt);
+  void battleCardControls(signal).then(move.installCardArt);
   const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
@@ -5348,7 +5351,7 @@ const DUEL_PRELOAD_LIMIT_MS = 20_000;
  * cut-in faces and character cards, the action card faces and the catalogues the deal reads) is loaded at once
  * before the opening starts, so nothing is drawn as a blank or fills in later.
  */
-async function preloadDuelArt(assets, definitions, stands, raid) {
+async function preloadDuelArt(assets, definitions, stands, raid, progress) {
   const cutIns = assets.hud?.movePresentation?.cutIns ?? {};
   const files = [];
   for (const [id, pose] of Object.entries(stands ?? {})) {
@@ -5362,7 +5365,8 @@ async function preloadDuelArt(assets, definitions, stands, raid) {
     return renderCharacterCard(canvas, card).catch(() => false);
   });
   await Promise.all([
-    preloadGroup('battle'), preloadGroup('battleSounds'), raid && preloadGroup('raid'), preloadUrls(files), prepareActionCardArt(), ...cards,
+    preloadGroup('battle', { progress }), preloadGroup('battleSounds', { progress }), raid && preloadGroup('raid', { progress }),
+    preloadUrls(files, { progress }), prepareActionCardArt(), ...cards,
     // The deal and the skill rows read these catalogues (static-api tables on a static deploy).
     ...['/api/action-card-catalog?id=1', '/api/quest-feat-catalog?ids=1', '/api/quest-passive-catalog?ids=1']
       .map(url => fetch(url, { redirect: 'error' }).then(response => response.arrayBuffer(), () => null).catch(() => null)),
@@ -5373,7 +5377,8 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  const loading = showLoadingRose(document.getElementById('stage'), { signal });
+  const progress = createLoadProgress();
+  const loading = showLoadingRose(document.getElementById('stage'), { signal, progress });
   try {
     const prepared = await Promise.all([
       definitionsTask,
@@ -5381,7 +5386,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
       battlePassiveBar(signal),
       prepareQuestBattleStage([...openingLayers.values()]),
     ]);
-    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid), DUEL_PRELOAD_LIMIT_MS, signal);
+    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid, progress), DUEL_PRELOAD_LIMIT_MS, signal);
     return prepared;
   } finally {
     loading.stop();
@@ -5400,7 +5405,8 @@ export async function mountMatchBattleOpening(view, {
   const initialStage = mountBattleStage(battle, layers, signal);
   const matchOpponentBar = layer(battle, 'match-battle-opponent', 22);
   const opponentName = output(matchOpponentBar, 'match-battle-opponent-name', '', 600, 36, 168, 20);
-  opponentName.textContent = encounter.opponentName;
+  // ChatCtrl.foeName drops the first "_rename" of the name GameServer/WatchServer#scDetermineSession hands it.
+  opponentName.textContent = String(encounter.opponentName ?? '').replace('_rename', '');
   opponentName.style.transform = 'translateY(-66px)';
   view.append(battle);
   title.focus({ preventScroll: true });
@@ -5517,7 +5523,8 @@ export async function mountQuestBattleEntry(view, board, {
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   // QuestServer#scThreeToThreeDuelStart names the foe "Quest"; BaseCardFrameScene slides that label in with the opening.
-  const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'quest-battle-opponent-name', '', 600, 36, 168, 20);
+  const opponentBar = layer(battle, 'match-battle-opponent', 22);
+  const opponentName = output(opponentBar, 'quest-battle-opponent-name', '', 600, 36, 168, 20);
   opponentName.textContent = 'Quest';
   opponentName.style.transform = 'translateY(-66px)';
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName,
@@ -5528,5 +5535,7 @@ export async function mountQuestBattleEntry(view, board, {
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
     returnToMap: () => returnToMap?.({ stand: storyStand }), initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
+    // QuestView.bringAllOff fades BaseCardFrameScene, the foe's name included, before the result.
+    matchOpponentBar: opponentBar,
   });
 }

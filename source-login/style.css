@@ -58,6 +58,15 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   margin-inline: auto;
   overflow: hidden;
   background: #15202c;
+  /* Flash draws the whole stage itself: a drag never highlights its art, labels or buttons. Only text fields that
+     Flex makes selectable (chat logs and inputs, and the few selectable mx Text captions) opt back in below. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+#stage :is(input, textarea, [contenteditable]:not([contenteditable="false"]), .quest-battle-game-log, #lobby-match-chat-message,
+  .raid-chat-log) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* F12 full screen (MainView fullScreenSourceRect 0,0,760,680): the page is zoomed so the 760x680 art fills the
@@ -958,3 +967,37 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   block-size: 680px;
   opacity: 0;
 }
+
+/* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
+   centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */
+.stage-loading-meter {
+  position: absolute;
+  left: 228px;
+  top: 404px;
+  z-index: 10001;
+  inline-size: 300px;
+  pointer-events: none;
+  color: #a8a8a8;
+  font: 11px/14px "Unlight Device", var(--interface-font);
+  letter-spacing: 0.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+.stage-loading-meter[hidden] { display: none; }
+.stage-loading-meter-bar {
+  box-sizing: border-box;
+  margin: 0 auto;
+  inline-size: 200px;
+  block-size: 6px;
+  border: 1px solid #5a5a5a;
+  background: #111;
+  overflow: hidden;
+}
+.stage-loading-meter-fill {
+  block-size: 100%;
+  background: linear-gradient(#e8e8e8, #9a9a9a);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
+.stage-loading-meter-text { margin-block-start: 5px; font-variant-numeric: tabular-nums; }

@@ -290,6 +290,19 @@
   pointer-events: none;
 }
 .quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
+/* Button 24's over and down states: shape 22, a 1px #8DA6B1 rounded outline on the 158x28 hit rectangle. */
+.quest-battle-character-inspect .quest-battle-character-feat[aria-pressed="false"]:is(:hover, :focus-visible, :active)::after {
+  content: "";
+  position: absolute;
+  left: -0.5px;
+  top: -0.5px;
+  box-sizing: border-box;
+  inline-size: 159px;
+  block-size: 29px;
+  border: 1px solid #8da6b1;
+  border-radius: 2.5px;
+  pointer-events: none;
+}
 .quest-battle-character-passive-name { --quest-card-feat-name-size: 14px; }
 .quest-battle-character-reverse-control [data-art-state] { visibility: hidden; }
 .quest-battle-character-reverse-control:not([aria-pressed="true"]) [data-art-state="up"],

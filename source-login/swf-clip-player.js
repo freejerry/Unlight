@@ -478,28 +478,35 @@ function boxBlur(layer, sizeX, sizeY, passes) {
     from[offset + 2] = data[offset + 2] * alpha;
     from[offset + 3] = data[offset + 3];
   }
-  const run = (size, count, lines, step, lineStep) => {
+  // One box pass along lines of `count` pixels, `step` floats apart; four channels per running sum.
+  const run = (source, target, size, count, lines, step, lineStep) => {
     const before = Math.floor((size - 1) / 2);
     const after = size - 1 - before;
+    const first = Math.min(after, count - 1);
     for (let line = 0; line < lines; line += 1) {
       const base = line * lineStep;
-      for (let channel = 0; channel < 4; channel += 1) {
-        let sum = 0;
-        for (let index = 0; index <= Math.min(after, count - 1); index += 1) sum += from[base + index * step + channel];
-        for (let index = 0; index < count; index += 1) {
-          to[base + index * step + channel] = sum / size;
-          const leaving = index - before;
-          const entering = index + after + 1;
-          if (leaving >= 0) sum -= from[base + leaving * step + channel];
-          if (entering < count) sum += from[base + entering * step + channel];
+      let r = 0; let g = 0; let b = 0; let a = 0;
+      for (let index = 0, at = base; index <= first; index += 1, at += step) {
+        r += source[at]; g += source[at + 1]; b += source[at + 2]; a += source[at + 3];
+      }
+      for (let index = 0, at = base; index < count; index += 1, at += step) {
+        target[at] = r / size; target[at + 1] = g / size; target[at + 2] = b / size; target[at + 3] = a / size;
+        const leaving = index - before;
+        const entering = index + after + 1;
+        if (leaving >= 0) {
+          const out = base + leaving * step;
+          r -= source[out]; g -= source[out + 1]; b -= source[out + 2]; a -= source[out + 3];
+        }
+        if (entering < count) {
+          const into = base + entering * step;
+          r += source[into]; g += source[into + 1]; b += source[into + 2]; a += source[into + 3];
         }
       }
     }
-    [from, to] = [to, from];
   };
   for (let pass = 0; pass < Math.max(1, passes); pass += 1) {
-    if (sizeX > 1) run(sizeX, width, height, 4, width * 4);
-    if (sizeY > 1) run(sizeY, height, width, width * 4, 4);
+    if (sizeX > 1) { run(from, to, sizeX, width, height, 4, width * 4); [from, to] = [to, from]; }
+    if (sizeY > 1) { run(from, to, sizeY, height, width, width * 4, 4); [from, to] = [to, from]; }
   }
   for (let offset = 0; offset < data.length; offset += 4) {
     const alpha = from[offset + 3];
@@ -616,6 +623,35 @@ function drawContent(state, target, child, matrix, tint) {
   }
 }
 
+// Identity numbers for filter lists, so that a signature can name one without serialising it.
+const objectIds = new WeakMap();
+let lastObjectId = 0;
+const objectId = object => {
+  if (!object) return 0;
+  if (!objectIds.has(object)) objectIds.set(object, ++lastObjectId);
+  return objectIds.get(object);
+};
+
+/**
+ * A string that is equal for two children exactly when they paint the same pixels under the same matrix. The outer
+ * child's own matrix and colour transform are left out: the caller keys on the full matrix and tints afterwards.
+ */
+function contentSignature(state, child, outer = true) {
+  const definition = state.loaded.movie.dictionary.get(child.id);
+  let text = `${child.id}:${child.ratio ?? 0}:${objectId(child.filters)}:${child.blend ?? 0}:${child.visible !== false}:`
+    + `${child.clipDepth ?? ''}${outer ? '' : `:${child.matrix}:${child.tint}`}`;
+  if (definition?.type === 'sprite' && child.clip) {
+    text += `[${child.clip.frame}`;
+    for (const [depth, nested] of child.clip.children) text += `,${depth}=${contentSignature(state, nested, false)}`;
+    text += ']';
+  } else if (definition?.type === 'button') {
+    text += `{${child.buttonState ?? 1}`;
+    for (const record of buttonRecords(child, child.buttonState ?? 1)) text += `,${contentSignature(state, record, false)}`;
+    text += '}';
+  }
+  return text;
+}
+
 function drawChild(state, target, child, matrix, tint) {
   const blend = child.blend > 1 ? child.blend : 0;
   if (!blend && !child.filters?.length) { drawContent(state, target, child, matrix, tint); return; }
@@ -629,13 +665,22 @@ function drawChild(state, target, child, matrix, tint) {
   const width = Math.min(target.width, Math.ceil(box[2] + reach)) - left;
   const height = Math.min(target.height, Math.ceil(box[3] + reach)) - top;
   if (!(width > 0 && height > 0)) return;
-  let layer = state.borrow(width, height);
-  drawContent(state, layer, child, [matrix[0], matrix[1], matrix[2], matrix[3], matrix[4] - left, matrix[5] - top], NO_TINT);
-  layer.context.setTransform(1, 0, 0, 1, 0, 0);
-  if (child.filters?.length) layer = applyFilters(state, layer, child.filters);
+  const alphaOnly = tint[0] === 1 && tint[1] === 1 && tint[2] === 1 && !tint[4] && !tint[5] && !tint[6] && !tint[7];
+  // A filtered copy of an object that this frame has already filtered at the same sub-pixel offset and crop (a cut-in
+  // that repeats one blurred sprite across the stage) reuses that surface: the filters are the slow part.
+  const shared = child.filters?.length && alphaOnly && blend !== 10;
+  const key = shared ? `${contentSignature(state, child)}|${matrix.slice(0, 4)}|${matrix[4] - left}|${matrix[5] - top}|`
+    + `${width}x${height}|${left === 0 ? box[0] : ''}|${top === 0 ? box[1] : ''}` : null;
+  let layer = shared ? state.filtered.get(key) : null;
+  if (!layer) {
+    layer = state.borrow(width, height);
+    drawContent(state, layer, child, [matrix[0], matrix[1], matrix[2], matrix[3], matrix[4] - left, matrix[5] - top], NO_TINT);
+    layer.context.setTransform(1, 0, 0, 1, 0, 0);
+    if (child.filters?.length) layer = applyFilters(state, layer, child.filters);
+    if (shared) { state.filtered.set(key, layer); layer.kept = true; }
+  }
   const { context } = target;
   context.setTransform(1, 0, 0, 1, 0, 0);
-  const alphaOnly = tint[0] === 1 && tint[1] === 1 && tint[2] === 1 && !tint[4] && !tint[5] && !tint[6] && !tint[7];
   if (!alphaOnly) {
     const pixels = layer.context.getImageData(0, 0, width, height);
     const { data } = pixels;
@@ -658,7 +703,7 @@ function drawChild(state, target, child, matrix, tint) {
   copy(context, layer, left, top);
   context.globalAlpha = 1;
   context.globalCompositeOperation = 'source-over';
-  state.release(layer);
+  if (!layer.kept) state.release(layer);
 }
 
 function drawTimeline(state, target, timeline, matrix, tint) {
@@ -740,12 +785,14 @@ export function createSwfClipInstance(loaded) {
           return layer;
         },
         release(layer) { if (spare.length < 8) spare.push(layer); },
+        filtered: new Map(),
       };
       context.save();
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, canvas.width, canvas.height);
       drawTimeline(state, { context, width: canvas.width, height: canvas.height }, root, [scale, 0, 0, scale, 0, 0], NO_TINT);
       context.restore();
+      for (const layer of state.filtered.values()) { layer.kept = false; state.release(layer); }
     },
   };
 }

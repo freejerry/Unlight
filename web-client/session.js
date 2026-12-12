@@ -747,13 +747,14 @@ class SessionSocket {
     }
     this.send(2, []);
     this.#reason = 'closed';
+    // QuestServer#exit sends logout and closes its own socket at once; it never waits for the server. The short wait
+    // here only gives the server's own close a chance; do_logout's database writes can take longer on a remote
+    // database, and a server that has not closed by then is left to finish as Flash leaves it, not reported.
     try {
       await bounded(this.closed, signal, CLOSE_TIMEOUT);
-      signal?.throwIfAborted();
-      if (!this.#cleanPeerClose) throw new SessionError('network');
     } catch (error) {
       this.#closeTransport();
-      throw error;
+      if (signal?.aborted || error?.kind !== 'timeout') throw error;
     }
   }
 

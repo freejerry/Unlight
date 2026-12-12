@@ -53,6 +53,11 @@ DB.transaction do
     error, placed = avatar.update_slot_card_deck(row.id, 1, SCT_EVENT, 0, slot)
     abort "Original event card placement failed for ##{event_id} in slot #{slot} (#{error})" unless error.zero? && placed.id == row.id
   end
+  # SEED_EXP=N sets the avatar's experience, e.g. one point under the next level to see a level-up result.
+  if ENV.key?('SEED_EXP')
+    avatar.exp = Integer(ENV['SEED_EXP'], 10)
+    avatar.save_changes
+  end
   ENV.fetch('SEED_ITEMS', '').split(',').map { |id| Integer(id, 10) }.each do |item_id|
     abort "Original item grant failed for ##{item_id}" unless avatar.get_item(item_id)
   end

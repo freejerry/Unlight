@@ -18,7 +18,7 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
+import { createLoadProgress, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
@@ -993,9 +993,10 @@ async function openQuest(session) {
     // QuestView#show: the map's art was embedded in Flash; here the map waits for it with the connection.
     // Opening the Quest loads all of the map's art at once; the rose shows only while that art, not the server,
     // keeps the map waiting.
-    const art = withinTime(preloadGroup('questMap'), SCENE_PRELOAD_LIMIT_MS, signal);
+    const progress = createLoadProgress();
+    const art = withinTime(preloadGroup('questMap', { progress }), SCENE_PRELOAD_LIMIT_MS, signal);
     route.scene = await session.openQuestScene({ signal });
-    const loading = showLoadingRose(stage, { signal });
+    const loading = showLoadingRose(stage, { signal, progress });
     await art;
     loading.stop();
     if (questRoute !== route || signal.aborted) {
@@ -1209,8 +1210,10 @@ form.addEventListener('submit', async event => {
     try {
       // Main.loadingStart … LobbyView#initEntrance loadingEnd: the rose stays up until the Lobby's art is loaded as
       // well as its data, so the Lobby opens complete (Flash had that art in the main SWF before the title).
-      const loading = attempt.transition ? null : showLoadingRose(stage, { signal: attempt.controller.signal });
-      await withinTime(preloadGroup('lobby'), LOBBY_PRELOAD_LIMIT_MS, attempt.controller.signal);
+      const progress = createLoadProgress();
+      const loading = attempt.transition ? null : showLoadingRose(stage, { signal: attempt.controller.signal, progress });
+      attempt.transition?.showProgress?.(progress);
+      await withinTime(preloadGroup('lobby', { progress }), LOBBY_PRELOAD_LIMIT_MS, attempt.controller.signal);
       loading?.stop();
       if (currentAttempt !== attempt || activeSession !== session) return;
       if (attempt.transition) {
