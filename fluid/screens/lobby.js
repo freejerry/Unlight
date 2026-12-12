@@ -1,5 +1,5 @@
 // The responsive Lobby: the same entrances, status, ranking and notices as the original LobbyView, laid out for any
-// window. Scenes that are not redrawn yet open the original client in the classic frame (screens/classic.js).
+// window. Every scene it opens is redrawn for the responsive client.
 import { openSerialDialog } from '../lib/serial.js';
 import { renderLobbyAvatar } from '/source-login/lobby-avatar.js';
 import { mountLobbyAchievementNotices } from '/source-login/lobby-achievement.js';
@@ -10,7 +10,7 @@ import { playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 
 const ART = '/source-login/lobby-art/';
-// Scenes with their own responsive screen; the rest open in the classic frame.
+// Scenes with their own responsive screen.
 const REDRAWN = new Set(['deck', 'quest', 'match', 'raid', 'shop', 'item', 'darkroom', 'library', 'options', 'record', 'friend', 'tutorial']);
 // The bag drawer's quick use is the inventory screen here.
 const ROUTES = { bag: 'item' };
@@ -101,7 +101,6 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     if (target === 'serial') { openSerialDialog(session); return; }
     if (ROUTES[target]) app.go(ROUTES[target]);
     else if (REDRAWN.has(target)) app.go(target);
-    else app.go('classic', { target });
   };
 
   // ---- Status bar --------------------------------------------------------------------------------------------

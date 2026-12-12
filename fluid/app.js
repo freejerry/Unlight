@@ -1,5 +1,4 @@
 // The full-screen client's controller: one screen at a time, sharing one game session.
-import * as sessionModule from '/session.js';
 import { startLayout } from './lib/layout.js';
 import { playScene } from './lib/audio.js';
 import { alertDialog } from './lib/dialog.js';
@@ -25,7 +24,6 @@ const screens = {
   record: async (host, signal, params) => (await import('./screens/record.js')).mountRecord(host, { signal, app: api, ...params }),
   friend: async (host, signal, params) => (await import('./screens/friend.js')).mountFriend(host, { signal, app: api, ...params }),
   raid: async (host, signal, params) => (await import('./screens/raid.js')).mountRaid(host, { signal, app: api, ...params }),
-  classic: async (host, signal, params) => (await import('./screens/classic.js')).mountClassic(host, { signal, app: api, ...params }),
 };
 
 export function go(name, params) {
@@ -69,7 +67,5 @@ export const api = {
   get session() { return state.session; },
 };
 globalThis.fluidApp = api;
-// The classic frame imports this page's session module through classic/session-shim.js (one realm owns the session).
-globalThis.fluidSessionModule = sessionModule;
 
 go('title');

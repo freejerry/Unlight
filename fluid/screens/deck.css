@@ -31,7 +31,6 @@
 .deck-title { margin: 0; font-size: calc(var(--u) * 24); color: #fff; text-shadow: 0 1px 2px #000; }
 .deck-title small { margin-left: .6em; font: bold calc(var(--u) * 13) var(--text); color: #c8d2e0; letter-spacing: .1em; }
 .deck-back { padding: 0 .6em; }
-.deck-classic { font-family: var(--text); font-size: calc(var(--u) * 14); }
 
 /* ---- Main grid ------------------------------------------------------------------------------------------------- */
 .deck-main {

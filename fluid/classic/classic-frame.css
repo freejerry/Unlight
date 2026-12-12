@@ -1,4 +1,0 @@
-/* The classic page inside the responsive client's frame: exactly one stage, no page chrome around it. */
-html, body { margin: 0; overflow: hidden; background: #000; }
-body { padding: 0 !important; min-inline-size: 0 !important; }
-.attribution { display: none !important; }
