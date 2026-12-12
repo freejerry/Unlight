@@ -13,6 +13,7 @@ const screens = {
   title: (host, signal, params) => mountTitle(host, { signal, notice: params?.notice, onSession: enterGame }),
   lobby: async (host, signal, params) => (await import('./screens/lobby.js')).mountLobby(host, { signal, app: api, ...params }),
   regist: async (host, signal) => (await import('./screens/regist.js')).mountRegist(host, { signal, app: api }),
+  deck: async (host, signal, params) => (await import('./screens/deck.js')).mountDeck(host, { signal, app: api, ...params }),
   classic: async (host, signal, params) => (await import('./screens/classic.js')).mountClassic(host, { signal, app: api, ...params }),
 };
 

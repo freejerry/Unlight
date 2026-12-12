@@ -9,6 +9,8 @@ import { playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 
 const ART = '/source-login/lobby-art/';
+// Scenes with their own responsive screen; the rest open in the classic frame.
+const REDRAWN = new Set(['deck']);
 const HOVER = `${ART}hover/`;
 
 // Each entrance: the original button art (entrance_ch.swf symbols), its label and the scene it opens.
@@ -93,7 +95,8 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     if (busyNotices()) return;
     sound('click');
     closeSheet();
-    app.go('classic', { target });
+    if (REDRAWN.has(target)) app.go(target);
+    else app.go('classic', { target });
   };
 
   // ---- Status bar --------------------------------------------------------------------------------------------
