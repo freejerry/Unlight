@@ -939,3 +939,13 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 .flex-combobox-list .flex-combobox-thumb { touch-action: none; }
+
+/* Main.loadingStart's rose over a stage that is still loading its art (asset-preload.js showLoadingRose). */
+.stage-loading-rose {
+  position: absolute;
+  inset: 0;
+  z-index: 10000;
+  inline-size: 780px;
+  block-size: 680px;
+  opacity: 0;
+}

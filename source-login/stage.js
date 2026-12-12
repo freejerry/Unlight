@@ -1,6 +1,7 @@
 import { decodeVectorMovie, parseVectorMovie } from "./swf-vector.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
+import { registerLoadingRose } from "./asset-preload.js";
 
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
@@ -214,6 +215,66 @@ function playLoading(renderer, movie, assets) {
     requestAnimationFrame(draw);
   });
 }
+
+// Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
+// asset-preload.js): loading.swf fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
+registerLoadingRose(parent => {
+  const overlay = document.createElement("canvas");
+  overlay.className = "stage-loading-rose";
+  overlay.width = STAGE_WIDTH;
+  overlay.height = STAGE_HEIGHT;
+  overlay.setAttribute("aria-hidden", "true");
+  const status = document.createElement("p");
+  status.className = "sr-only";
+  status.setAttribute("role", "status");
+  status.textContent = "Now Loading…";
+  parent.append(overlay, status);
+  const context = overlay.getContext("2d");
+  const start = performance.now();
+  let movie;
+  let previous = -1;
+  let frame;
+  let exit = null;
+  let request = 0;
+  void loadLoadingMovie().then(value => { movie = value; }, () => {});
+  function remove() {
+    cancelAnimationFrame(request);
+    overlay.remove();
+    status.remove();
+  }
+  function draw(timestamp) {
+    if (!overlay.isConnected) return remove();
+    const elapsed = Math.max(0, timestamp - start);
+    const opacity = reduced.matches ? 1 : Math.sin(Math.min(elapsed / ROSE_IN_MS, 1) * Math.PI / 2);
+    const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / ROSE_OUT_MS, 1) * Math.PI / 2);
+    if (exit !== null && timestamp - exit >= ROSE_OUT_MS) return remove();
+    if (movie) {
+      const index = reduced.matches ? 0 : roseFrame(elapsed);
+      if (index !== previous) {
+        try {
+          frame = movie.rasterize(index);
+        } catch {
+          frame = null;
+        }
+        previous = index;
+        overlay.dataset.loadingFrame = String(index);
+      }
+    }
+    overlay.style.opacity = String(opacity * fade);
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    if (frame) context.drawImage(frame.image, frame.x, frame.y, frame.width, frame.height);
+    request = requestAnimationFrame(draw);
+  }
+  request = requestAnimationFrame(draw);
+  return {
+    stop() {
+      if (exit !== null) return;
+      exit = performance.now();
+      if (reduced.matches) remove();
+    },
+  };
+});
 
 export function startLoginTransition({ signal } = {}) {
   if (beginLoginTransition && !signal?.aborted && !reduced.matches &&
