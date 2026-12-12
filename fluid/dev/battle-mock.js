@@ -111,3 +111,35 @@ mountBattle(document.getElementById('app'), {
   },
 });
 globalThis.mockReady = true;
+
+// Test hooks: mockFx.dice(), .damage(side, n), .feat(id, player), .change(kind)
+let featSequence = 0;
+globalThis.mockFx = {
+  dice() {
+    snapshot = { ...snapshot, exchange: { ...(snapshot.exchange ?? { key: '9:1', index: 1, battleTable: [] }), key: `d${Date.now()}`,
+      dice: { playerAttacks: true, attackDice: [1, 2, 3, 6, 7], defenceDice: [1, 4, 5] } } };
+    publish();
+  },
+  damage(side = 'opponent', amount = 3) {
+    const roster = snapshot.roster[side];
+    const cards = roster.cards.map((card) => (card.index === roster.activeIndex ? { ...card, hp: Math.max(0, card.hp - amount) } : card));
+    snapshot = { ...snapshot, roster: { ...snapshot.roster, [side]: { ...roster, cards } } };
+    publish();
+  },
+  feat(featId = 1, player = true) {
+    const used = [...(snapshot.feats.used ?? []), { sequence: ++featSequence, player, featId, turn: snapshot.turn, exchangeKey: snapshot.exchange?.key ?? null, receivedAt: performance.now() }];
+    snapshot = { ...snapshot, feats: { ...snapshot.feats, used } };
+    publish();
+  },
+  change(kind = 'dead') {
+    snapshot = { ...snapshot, characterChange: { kind, turn: snapshot.turn, closed: false, canSelect: true,
+      choices: snapshot.roster.player.cards.filter((card) => card.hp > 0 && card.index !== snapshot.roster.player.activeIndex)
+        .map(({ index, cardId }) => ({ index, cardId })) } };
+    publish();
+  },
+};
+port.chooseCharacter = async (index) => {
+  snapshot = { ...snapshot, characterChange: { ...snapshot.characterChange, closed: true, canSelect: false },
+    roster: { ...snapshot.roster, player: { ...snapshot.roster.player, activeIndex: index } } };
+  publish();
+};

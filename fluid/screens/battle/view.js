@@ -4,6 +4,7 @@
 import { h, clear } from '../../lib/dom.js';
 import { onLayout, layout as currentLayout } from '../../lib/layout.js';
 import { renderActionCard, withCardValues, formatBattleSkill } from '/source-login/battle-card.js';
+import { mountBattleFx } from './fx.js';
 import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, placeCards, planHand } from './hand.js';
 
 const QA = '/source-login/quest-art/';
@@ -55,6 +56,7 @@ export function mountBattle(host, { signal, port, context }) {
   const canvases = new Map(); // `${id}:${up}:${values}` → painted canvas (reused across renders)
   const view = { order: 'auto', stack: 'auto', logOpen: false, sheet: null, busy: false };
   let snapshot = port.snapshot;
+  const standNodes = new Map(); // side → { holder, cardId, scale }
 
   const root = h('section.battle', { dataset: { phase: 'preparing' } });
   const stage = h('div.bt-stage', null, h('div.bt-backdrop'), h('div.bt-stands'), h('div.bt-range'), h('div.bt-time', null,
@@ -84,6 +86,9 @@ export function mountBattle(host, { signal, port, context }) {
   clear(host).append(root);
 
   const handCards = handTray.querySelector('.bt-hand-cards');
+  const change = h('div.bt-change', { hidden: true, role: 'dialog', 'aria-label': '選擇出場角色' });
+  root.append(change);
+  const fx = mountBattleFx(root, stage, { signal });
 
   // ---- Stage ------------------------------------------------------------------------------------------------------
   function paintBackdrop() {
@@ -140,30 +145,37 @@ export function mountBattle(host, { signal, port, context }) {
     const near = Math.max(standWidth * 0.5, offsets[0] * width);
     const far = Math.min(width / 2 - standWidth * 0.45, offsets[2] * width);
     const offset = near + (offsets[slot] - offsets[0]) / (offsets[2] - offsets[0]) * Math.max(0, far - near);
-    const nodes = [];
+    // Holders are kept per side while the character stays, so a distance change slides them (CSS transition on left)
+    // and a hit animation survives the next render.
     for (const side of ['player', 'opponent']) {
       const active = characterOf(context, side, snapshot).find((entry) => entry.active);
       const pose = context.stands?.[active?.cardId];
-      if (!pose?.stand) continue;
+      let kept = standNodes.get(side);
+      if (!pose?.stand) { kept?.holder.remove(); standNodes.delete(side); continue; }
       const x = 0.5 + (side === 'player' ? -offset : offset) / width;
-      const part = pose.stand;
-      const foe = side === 'opponent';
-      const holder = h('div.bt-stand', { dataset: { side } });
-      holder.style.left = `${x * width}px`;
-      holder.style.top = `${height * 0.93}px`;
-      holder.style.setProperty('--k', String(scale));
-      for (const piece of [pose.shadow, part]) {
-        if (!piece) continue;
-        const node = img(piece.file, BA);
-        node.style.left = `${foe ? -(piece.x + piece.width) : piece.x}px`;
-        node.style.top = `${piece.y}px`;
-        node.style.width = `${piece.width}px`;
-        node.style.height = `${piece.height}px`;
-        holder.append(node);
+      if (!kept || kept.cardId !== active.cardId || kept.scale !== scale) {
+        kept?.holder.remove();
+        const foe = side === 'opponent';
+        const holder = h('div.bt-stand', { dataset: { side } });
+        for (const piece of [pose.shadow, pose.stand]) {
+          if (!piece) continue;
+          const node = img(piece.file, BA);
+          node.style.left = `${foe ? -(piece.x + piece.width) : piece.x}px`;
+          node.style.top = `${piece.y}px`;
+          node.style.width = `${piece.width}px`;
+          node.style.height = `${piece.height}px`;
+          holder.append(node);
+        }
+        holder.style.setProperty('--k', String(scale));
+        if (kept) holder.classList.add('enter');
+        box.append(holder);
+        kept = { holder, cardId: active.cardId, scale };
+        standNodes.set(side, kept);
       }
-      nodes.push(holder);
+      kept.holder.style.left = `${x * width}px`;
+      kept.holder.style.top = `${height * 0.93}px`;
+      kept.holder.dataset.alive = String(active.alive);
     }
-    clear(box).append(...nodes);
     const range = stage.querySelector('.bt-range');
     const art = context.stages?.hud?.range?.[RANGE_NAMES[distance - 1]];
     clear(range).append(art ? img(art.file) : '', h('span.sr-only', null, RANGE_LABEL[distance - 1] ?? ''));
@@ -579,7 +591,33 @@ export function mountBattle(host, { signal, port, context }) {
     paintActions();
     paintTime();
     paintLog();
+    paintChange();
     view.sheet?.();
+    fx.update(snapshot);
+  }
+
+  // Character change (after a knockout, or the change move): pick one of the living reserve characters.
+  function paintChange() {
+    const state = snapshot?.characterChange;
+    const open = Boolean(state?.canSelect && !state.closed);
+    const key = open ? `${state.turn}:${state.kind}:${state.choices.map((c) => c.index).join(',')}` : '';
+    if (change.dataset.key === key) return;
+    change.dataset.key = key;
+    change.hidden = !open;
+    if (!open) { clear(change); return; }
+    const roster = characterOf(context, 'player', snapshot);
+    clear(change).append(h('div.bt-change-card', null,
+      h('header', null, h('b.display', null, 'CHANGE'), h('span', null, state.kind === 'movement' ? '選擇要出場的角色' : '角色倒下了，選擇下一位')),
+      h('div.bt-change-list', null, state.choices.map((choice) => {
+        const entry = roster[choice.index];
+        const definition = entry?.definition;
+        return h('button.bt-change-pick', { type: 'button', on: { click: () => void act('chooseCharacter', choice.index, options()) } },
+          face(choice.cardId),
+          h('span.bt-change-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
+          h('span.bt-hp', { style: { '--hp': (entry?.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }, h('i'),
+            h('span.bt-hp-num', null, h('b', null, String(entry?.hp ?? 0)), `/${entry?.maxHp ?? 0}`)),
+          h('span.bt-change-stats', null, `ATK ${definition?.ap ?? '-'}  DEF ${definition?.dp ?? '-'}`));
+      }))));
   }
 
   let scheduled = false;
