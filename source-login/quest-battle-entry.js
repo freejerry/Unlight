@@ -5378,7 +5378,8 @@ async function preloadDuelArt(assets, definitions, stands, raid, progress) {
   ]);
 }
 
-async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits, { raid = false } = {}) {
+/** Everything a duel shows, loaded before its stage appears; the rose covers the current scene only while slow. */
+export async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits, { raid = false } = {}) {
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
@@ -5400,10 +5401,10 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
 
 export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName,
+  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName, prepared,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
-  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  const [cards, stands, passiveArt] = await (prepared ?? prepareOpeningArtwork(assets, Promise.resolve(definitions), signal));
   if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
@@ -5470,14 +5471,18 @@ function mountRaidHud(battle, art, { turns, closeAtTime, readScore, subscribeSco
 
 export async function mountRaidBattleEntry(view, board, {
   assets, layers, encounter, definitions, sourceAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud, prepared,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
+  // The whole duel loads first (the rose covers the Raid scene when it is slow); the burn to the duel follows.
+  board.inert = true;
+  const [cards, stands, passiveArt] = await (prepared ?? prepareOpeningArtwork(assets, Promise.resolve(definitions), signal,
+    undefined, { raid: true }));
+  if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
   view.append(battle);
-  board.inert = true;
   title.focus({ preventScroll: true });
   try {
     dissolve(board, battle, assets.transition, signal);
@@ -5485,9 +5490,6 @@ export async function mountRaidBattleEntry(view, board, {
     board.hidden = true;
     battle.dataset.burn = 'settled';
   }
-  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal, undefined,
-    { raid: true });
-  if (signal.aborted) return;
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal });
   if (signal.aborted) return;
   if (raidHud) mountRaidHud(battle, assets.hud.raid, raidHud, signal);
@@ -5505,8 +5507,26 @@ export async function mountQuestBattleEntry(view, board, {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
   const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
+  // Load the whole duel before the stage changes: the loading rose (shown only when the load is slow) covers the map,
+  // and the battle stage burns in once everything is ready, never before.
+  const ready = assets.opening && assets.hud && scene?.readyBattle;
+  const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
+  const preparing = ready ? prepareOpeningArtwork(assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits)
+    : null;
+  preparing?.catch(() => {});
   await wait(delay, signal);
   if (signal.aborted || view.inert || !isCurrent()) return;
+  let prepared = null;
+  if (preparing) {
+    const boardWasInert = board.inert;
+    board.inert = true;
+    try {
+      prepared = await preparing;
+    } finally {
+      board.inert = boardWasInert;
+    }
+    if (signal.aborted || view.inert || !isCurrent()) return;
+  }
 
   const { battle, title } = createBattleElement(encounter, landSlot);
   const initialStage = mountBattleStage(battle, layers, signal);
@@ -5521,11 +5541,8 @@ export async function mountQuestBattleEntry(view, board, {
     board.hidden = true;
     battle.dataset.burn = 'settled';
   }
-  if (!assets.opening || !assets.hud || !scene?.readyBattle) return;
-  const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
-  const [definitions, stands, passiveArt] = await prepareOpeningArtwork(
-    assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits);
-  if (signal.aborted || view.inert || !isCurrent()) return;
+  if (!prepared) return;
+  const [definitions, stands, passiveArt] = prepared;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   // QuestServer#scThreeToThreeDuelStart names the foe "Quest"; BaseCardFrameScene slides that label in with the opening.
   const opponentBar = layer(battle, 'match-battle-opponent', 22);
