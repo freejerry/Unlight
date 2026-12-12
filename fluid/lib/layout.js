@@ -22,6 +22,7 @@ function apply() {
   const [baseW, baseH] = layout === 'tall' ? [420, 860] : layout === 'short' ? [900, 420] : [1600, 900];
   const unit = Math.max(0.62, Math.min(width / baseW, height / baseH, 2.4));
   root.style.setProperty('--u', `${unit.toFixed(4)}px`);
+  root.style.setProperty('--un', unit.toFixed(4));
   root.style.setProperty('--vw', `${width}px`);
   root.style.setProperty('--vh', `${height}px`);
   if (layout !== current) {
