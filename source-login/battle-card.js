@@ -138,15 +138,19 @@ export async function battlePassiveBar(signal) {
 }
 
 /** Original guidance arrow and rotate button, positioned about the authored card centre. */
-export async function battleCardControls(signal, { bowMark = false } = {}) {
+export async function battleCardControls(signal) {
   if (signal?.aborted) return null;
   try {
     const { actionControls, actionValues } = await loadManifest();
     if (signal?.aborted || !actionControls) return null;
-    const mark = bowMark && actionValues?.[2]?.mark;
-    if (!Array.isArray(mark?.layers)) return actionControls;
-    void Promise.all(mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
-    return { ...actionControls, bowMark: mark };
+    // ActionCardValue's root child 1 (on_atk, on_bow, on_def, on_mov, on_str): the looping ribbon of a counted card.
+    const valueMarks = {};
+    for (const [type, value] of Object.entries(actionValues ?? {})) {
+      if (!Array.isArray(value?.mark?.layers)) continue;
+      valueMarks[type] = value.mark;
+      void Promise.all(value.mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
+    }
+    return Object.keys(valueMarks).length ? { ...actionControls, valueMarks } : actionControls;
   } catch {
     return null;
   }

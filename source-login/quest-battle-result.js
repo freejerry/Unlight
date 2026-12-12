@@ -293,7 +293,8 @@ export function mountQuestDuelResult(battle, {
       label.textContent = `虛擬人物的等級提升為${level}。${levelAP ? '\n增加1點AP' : ''}`;
       put(label, { x: 192, y: 500, width: 380, height: 80 });
       Object.assign(label.style, { color: '#fff', textAlign: 'center', whiteSpace: 'pre-line', opacity: '0',
-        font: '14px "Noto Serif TC", serif', letterSpacing: '1px' });
+        // LevelUpInfoLabel (UL.css): white mincho (the embedded cwming.ttf) 14, leading 0, letterSpacing 1, centred.
+        font: '14px "Unlight Device", serif', letterSpacing: '1px' });
       if (animation) await playTrack(decoration, animation, animation.waitMs ?? animation.frames.length * 42, visual);
       if (visual.aborted) return;
       await fade(label, 0, 1, 500, visual);
