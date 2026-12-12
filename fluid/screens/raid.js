@@ -5,7 +5,8 @@ import { battleStands } from '/source-login/battle-card.js';
 import { ERROR_STRINGS } from '/source-login/error-strings.js';
 import {
   createVortexPositions, isProfoundFinished, isProfoundVanished, isProfoundListed, isProfoundNearClosed, formatProfoundRest,
-  profoundBossHp, raidCodeFromInput, battleProfoundCount,
+  profoundBossHp, raidCodeFromInput, battleProfoundCount, createProfoundLogs, createProfoundNotices, formatProfoundMessage,
+  PROFOUND_LOG, RAID_COMMENT_MAX,
 } from '/raid-data.js';
 import { h, clear, toast } from '../lib/dom.js';
 import { onLayout } from '../lib/layout.js';
@@ -13,6 +14,7 @@ import { playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
+import { mountProfoundNotice } from './raid-notice.js';
 
 const RA = '/source-login/raid-art/';
 const QA = '/source-login/quest-art/';
@@ -74,7 +76,8 @@ export async function mountRaid(host, { signal, app }) {
     h('h1.r-title.display', null, 'Raid', h('small', null, '襲擊')),
     h('span.r-count', { title: '戰鬥中的渦' }, h('small', null, 'BATTLE'), count),
     h('span.spacer'),
-    h('button.btn.ghost.r-code', { type: 'button', on: { click: () => void enterCode() } }, '輸入渦代碼'),
+    h('button.btn.ghost.r-chat-toggle', { type: 'button', on: { click: () => toggleChat() } }, '留言'),
+    h('button.btn.ghost.r-code', { type: 'button', on: { click: () => void enterCode() } }, h('span.r-long', null, '輸入'), '渦代碼'),
     h('span.r-ap', null, h('small', null, 'AP'), h('b.r-ap-value')));
   const mapInner = h('div.r-map-inner');
   const map = h('div.r-map', null, mapInner);
@@ -87,14 +90,64 @@ export async function mountRaid(host, { signal, app }) {
   const arrow = (name, label, delta) => h('button.art-btn.r-deck-arrow', { type: 'button', 'aria-label': label, on: { click: () => void changeDeck(delta) } },
     h('img', { src: `${QA}quest-deck-${name}-up.png`, alt: '' }));
   const deck = h('section.r-deck', { 'aria-label': '襲擊牌組' }, h('div.r-deck-head', null, arrow('back', '上一個牌組', -1), deckName, arrow('next', '下一個牌組', 1)), deckCards);
+  // RaidChatArea: the log of the chosen vortex (All / Chat / Log) and its comment line.
+  const LOG_TABS = [['All', '全部', PROFOUND_LOG.all], ['Chat', '留言', PROFOUND_LOG.chat], ['Log', '紀錄', PROFOUND_LOG.profound]];
+  let logTab = PROFOUND_LOG.all;
+  const chatLog = h('div.r-chat-log', { role: 'log', 'aria-live': 'polite' });
+  const chatInput = h('input.r-input.r-chat-input', { type: 'text', maxLength: RAID_COMMENT_MAX, placeholder: '選擇渦後可以留言', disabled: true });
+  const chatTabs = LOG_TABS.map(([key, text, type]) => h('button.r-chat-tab', { type: 'button', dataset: { on: String(type === logTab), type: String(type) },
+    title: key, on: { click: () => { sound('click'); logTab = type; for (const tab of chatTabs) tab.dataset.on = String(tab.dataset.type === String(type)); paintLogs(); } } }, text));
+  const chatName = h('small.r-chat-name');
+  const chat = h('section.r-chat.glass', { 'aria-label': '渦的留言' },
+    h('header', null, h('span', null, '留言'), chatName, h('span.spacer'), h('span.r-chat-tabs', null, ...chatTabs),
+      h('button.btn.ghost.r-chat-close', { type: 'button', 'aria-label': '關閉', on: { click: () => toggleChat(false) } }, '✕')),
+    chatLog,
+    h('form.r-chat-form', { on: { submit: (event) => { event.preventDefault(); speak(); } } }, chatInput,
+      h('button.btn.primary', { type: 'submit' }, '送出')));
   const status = h('p.r-status', { role: 'status', hidden: true });
-  const main = h('div.r-main', null, board, listPanel, info, deck);
+  const main = h('div.r-main', null, board, listPanel, info, chat, deck);
   const battleHost = h('div.r-battle', { hidden: true });
   const root = h('section.raid', { dataset: { phase: 'loading' } }, header, main, status, battleHost);
   clear(host).append(root);
   playScene('raid');
 
   function setStatus(text) { status.textContent = text; status.hidden = !text; }
+
+  // ---- Logs and comments ------------------------------------------------------------------------------------------
+  const blockNames = new Set();
+  const logs = createProfoundLogs({
+    session,
+    isBlocked: (name) => blockNames.has(name),
+    onUpdate: () => paintLogs(),
+    onComment() {},
+  });
+  function paintLogs() {
+    const lines = logs.lines(logTab);
+    clear(chatLog).append(...lines.map(({ text, comment }) => h('p', { dataset: { comment: String(comment) } }, text)));
+    if (!lines.length) chatLog.append(h('p.r-chat-empty', null, logs.selected ? '還沒有紀錄。' : '在地圖或清單中選擇一個渦。'));
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+  function showLogs(profoundId) {
+    logs.select(profoundId);
+    if (profoundId) state.raid?.requestComment(profoundId, logs.lastId());
+    chatInput.disabled = !profoundId;
+    chatInput.placeholder = profoundId ? `最多 ${RAID_COMMENT_MAX} 字，Enter 送出` : '選擇渦後可以留言';
+    const row = selectedRow();
+    chatName.textContent = row ? `Lv${row.data.level} ${row.data.name}` : '';
+    paintLogs();
+  }
+  function speak() {
+    const text = chatInput.value.trim();
+    if (!text || !logs.selected) return;
+    sound('click');
+    state.raid?.setComment(logs.selected, text, logs.lastId());
+    chatInput.value = '';
+  }
+  function toggleChat(force) {
+    const open = force ?? root.dataset.chat !== 'open';
+    if (open) root.dataset.chat = 'open'; else delete root.dataset.chat;
+    if (open) paintLogs();
+  }
 
   // ---- Map ------------------------------------------------------------------------------------------------------
   // The map plate is authored at y 32 of the 760x680 stage; vortex cells use stage coordinates.
@@ -184,6 +237,7 @@ export async function mountRaid(host, { signal, app }) {
   function select(profoundId) {
     sound('click');
     state.selected = state.selected === profoundId ? null : profoundId;
+    showLogs(state.selected ?? 0);
     if (state.selected) state.raid?.requestBossHp(state.selected);
     if (state.selected) {
       const row = selectedRow();
@@ -212,7 +266,7 @@ export async function mountRaid(host, { signal, app }) {
         h('dt', null, '發現者'), h('dd', null, row.finderName),
         h('dt', null, '我的排名'), h('dd', null, rank ? `${rank.rank} 位（${rank.point} pt）` : '—'),
         h('dt', null, '獎勵'), h('dd', null, items.join('、') || '—')),
-      row.data.caption ? h('p.r-info-caption', null, row.data.caption) : null,
+      row.data.caption && row.data.caption !== 'null' ? h('p.r-info-caption', null, row.data.caption) : null,
       h('footer.r-info-actions', null,
         h('button.btn.ghost', { type: 'button', on: { click: () => void giveUp(row) } }, '放棄'),
         h('button.btn.ghost', { type: 'button', on: { click: () => state.raid?.requestHash(row.profoundId) } }, '分享代碼'),
@@ -353,7 +407,9 @@ export async function mountRaid(host, { signal, app }) {
       playScene('raid');
       paintAvatar();
       if (state.selected) state.raid?.requestBossHp(state.selected);
+      state.raid?.requestNotice();
       paintAll();
+      noticeUpdateCheck();
       return true;
     } });
     try { await play.ready?.({ signal: battleSignal }); } catch (error) { if (!battleSignal.aborted) console.warn('raid ready', error); }
@@ -375,9 +431,67 @@ export async function mountRaid(host, { signal, app }) {
   state.raid = opened;
   signal.addEventListener('abort', () => { if (!state.duel) opened.leave(); }, { once: true });
   await loadCatalog(opened.readProfounds().map((row) => row.dataId));
-  opened.subscribe(({ kind, code, hash, duel }) => {
+  // Block-linked names hide their comments (FriendLink.getBlockNameList).
+  const blockNamesReady = Promise.allSettled(opened.readChatBlockAvatarIds().map((id) => opened.readChatBlockName(id, { signal })))
+    .then((names) => { for (const { status: ok, value } of names) if (ok === 'fulfilled' && value !== session.initialData.avatar.name) blockNames.add(value); });
+  let stockTimer;
+  const scheduleStock = () => { stockTimer = setTimeout(() => { logs.popStock(); scheduleStock(); }, logs.stockDelay()); };
+  void blockNamesReady.then(() => { if (!signal.aborted) scheduleStock(); });
+  signal.addEventListener('abort', () => clearTimeout(stockTimer), { once: true });
+
+  // ProfoundNotice and its panel: notices are read once, shown one by one; after the last, the Lobby clears what was
+  // read and the named vortices are asked for again before the scene takes input back.
+  const notices = createProfoundNotices();
+  let noticeIds = [];
+  let noticeMode = 'none';
+  const noticePanel = mountProfoundNotice(root, { index, session, signal, onNext: nextNotice });
+  function readNotices() {
+    const bodies = opened.takeNotices() ?? [];
+    for (const body of bodies) {
+      const { updateIds, rankingRequests } = notices.add(body);
+      noticeIds.push(...updateIds);
+      for (const profoundId of rankingRequests) opened.requestResultRanking(profoundId);
+    }
+    if (bodies.length && !state.duel) noticeUpdateCheck();
+  }
+  function noticeUpdateCheck() {
+    const first = notices.next();
+    if (!first || noticeMode === 'reload') return;
+    noticeMode = 'profound';
+    void noticePanel.show(first);
+  }
+  function nextNotice(shown) {
+    const following = notices.next(shown.id);
+    if (following) return void noticePanel.show(following);
+    noticePanel.hide();
+    const taken = notices.takeCount();
+    if (taken > 0) opened.clearProfoundNotices(taken);
+    noticeMode = 'reload';
+    opened.updateInventory(noticeIds);
+    noticeIds = [];
+  }
+  function finishNoticeReload() {
+    if (noticeMode !== 'reload') return;
+    noticeMode = 'none';
+    void loadCatalog(opened.readProfounds().map((row) => row.dataId)).then(paintAll);
+    noticeUpdateCheck();
+  }
+
+  opened.subscribe((event) => {
+    const { kind, code, hash, duel } = event;
     if (kind === 'profound') void loadCatalog(opened.readProfounds().map((row) => row.dataId)).then(paintAll);
-    else if (kind === 'boss-hp' || kind === 'rank' || kind === 'boss-damage') paintAll();
+    else if (kind === 'boss-damage') {
+      const { profoundId, line } = formatProfoundMessage(event.hit.text);
+      if (line !== null) logs.addLog(profoundId, line);
+      paintAll();
+    } else if (kind === 'boss-hp' || kind === 'rank') paintAll();
+    else if (kind === 'comments') logs.receive(event.update, (show) => { void blockNamesReady.then(() => { if (!signal.aborted) show(); }); });
+    else if (kind === 'notice') readNotices();
+    else if (kind === 'inventory-finish') finishNoticeReload();
+    else if (kind === 'result-ranking') {
+      const notice = notices.setRanking(event.text);
+      if (notice) noticePanel.updateRanking(notice);
+    }
     else if (kind === 'duel') void openDuel(duel).catch(() => {
       duel.close();
       state.busy = false;
@@ -396,7 +510,14 @@ export async function mountRaid(host, { signal, app }) {
     }
   }, { signal });
   const clock = setInterval(() => { if (!state.duel) { paintList(); paintInfo(); } }, 1000);
-  signal.addEventListener('abort', () => clearInterval(clock), { once: true });
+  // RaidView _COMMENT_CHECK_TIME 10 s, _NOTICE_CHECK_TIME 30 s, _BOSS_HP_CHECK_TIME 30 s, _NEW_PRF_CHECK_TIME 10 min.
+  const timers = [
+    setInterval(() => { if (noticeMode === 'none' && logs.selected) opened.requestComment(logs.selected, logs.lastId()); }, 10000),
+    setInterval(() => { if (!state.duel && noticeMode === 'none') opened.requestNotice(); }, 30000),
+    setInterval(() => { if (state.selected && !state.duel) opened.requestBossHp(state.selected); }, 30000),
+    setInterval(() => { if (state.duel || noticeMode !== 'none') return; opened.updateInventory(noticeIds); noticeIds = []; }, 600000),
+  ];
+  signal.addEventListener('abort', () => { clearInterval(clock); timers.forEach(clearInterval); }, { once: true });
   void opened.closed?.then((reason) => {
     if (signal.aborted || reason === 'closed') return;
     root.dataset.phase = 'error';
@@ -407,5 +528,6 @@ export async function mountRaid(host, { signal, app }) {
   opened.checkReward();
   opened.requestNotice();
   paintAll();
+  showLogs(0);
   fitMap();
 }

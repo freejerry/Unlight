@@ -14,8 +14,8 @@
 
 .r-main { flex: 1; min-height: 0; display: grid; gap: calc(var(--u) * 10);
   padding: calc(var(--u) * 10) calc(var(--safe-r) + var(--u) * 12) calc(var(--safe-b) + var(--u) * 10) calc(var(--safe-l) + var(--u) * 12); }
-:root[data-layout="wide"] .r-main { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr) auto;
-  grid-template-areas: "board list" "board info" "board deck"; }
+:root[data-layout="wide"] .r-main { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr) minmax(calc(var(--u) * 150), auto);
+  grid-template-areas: "board list" "board info" "chat deck"; }
 :root[data-layout="short"] .r-main { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "board list" "board info"; gap: calc(var(--u) * 6); padding-top: calc(var(--u) * 6); }
 :root[data-layout="short"] .r-deck { display: none; }
@@ -100,3 +100,70 @@
 .r-duel-hud b { font-weight: normal; color: #fff; font-size: calc(var(--u) * 16); }
 :root[data-layout="tall"] .r-duel-hud { top: calc(var(--u) * 70); }
 :root[data-layout="short"] .r-duel-hud { right: auto; left: calc(var(--u) * 222); top: calc(var(--u) * 92); }
+
+/* RaidChatArea: the chosen vortex's log (All / Chat / Log tabs) and its comment line. wide keeps it under the map;
+   tall and short open it as a sheet from the header. */
+.r-chat { grid-area: chat; min-height: 0; display: flex; flex-direction: column; }
+.r-chat > header { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.r-chat > header .spacer { flex: 1; }
+.r-chat-name { color: var(--gold); font-size: calc(var(--u) * 12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.r-chat-tabs { display: inline-flex; gap: 2px; }
+.r-chat-tab { padding: calc(var(--u) * 2) calc(var(--u) * 10); border: 1px solid rgb(217 180 91 / .45); border-radius: 3px; background: rgb(0 0 0 / .35);
+  color: #c8d2e0; font: calc(var(--u) * 12) var(--text); cursor: pointer; }
+.r-chat-tab[data-on="true"] { background: linear-gradient(#2c4a66, #16283a); color: #fff; border-color: var(--gold); }
+.r-chat-close { display: none; padding: calc(var(--u) * 2) calc(var(--u) * 10); }
+.r-chat-log { flex: 1; min-height: calc(var(--u) * 48); overflow-y: auto; padding: calc(var(--u) * 6) calc(var(--u) * 10);
+  font-size: calc(var(--u) * 12.5); line-height: 1.55; background: rgb(0 0 0 / .25); }
+.r-chat-log p { margin: 0; overflow-wrap: anywhere; color: #b9c6d6; }
+.r-chat-log p[data-comment="true"] { color: #fff; }
+.r-chat-log .r-chat-empty { color: var(--ink-dim); text-align: center; padding-top: calc(var(--u) * 10); }
+.r-chat-form { display: flex; gap: calc(var(--u) * 6); padding: calc(var(--u) * 6) calc(var(--u) * 8); }
+.r-chat-input { flex: 1; }
+.r-chat-toggle { display: none; }
+:root:not([data-layout="wide"]) .r-chat-toggle { display: inline-flex; }
+:root:not([data-layout="wide"]) .r-chat-close { display: inline-flex; }
+:root:not([data-layout="wide"]) .r-chat { position: absolute; z-index: 12; left: calc(var(--safe-l) + var(--u) * 6); right: calc(var(--safe-r) + var(--u) * 6);
+  bottom: calc(var(--safe-b) + var(--u) * 6); height: min(60%, calc(var(--u) * 360)); }
+:root[data-layout="short"] .r-chat { left: auto; width: min(60%, calc(var(--u) * 460)); height: calc(100% - var(--safe-t) - var(--u) * 60); }
+:root:not([data-layout="wide"]) .raid:not([data-chat="open"]) .r-chat { display: none; }
+:root[data-layout="tall"] .r-head .r-code { padding-inline: calc(var(--u) * 8); }
+
+/* ProfoundNoticePanel: raid_win plates at native size scaled to the window; found / failed as a glass dialog. */
+@font-face { font-family: 'Unlight Friend Ming'; src: url('/source-login/lobby-friend-art/friend-mincho.woff') format('woff'); }
+@font-face { font-family: 'Unlight Lobby Item Mincho'; src: url('/source-login/lobby-item-art/lobby-item-mincho.woff') format('woff'); }
+.rn-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / .55); }
+.rn-overlay[hidden], .rn-overlay [hidden] { display: none !important; }
+.rn-block { --g: 1; width: calc(576px * var(--g)); height: calc(336px * var(--g)); position: relative; }
+.rn-art { position: absolute; left: 0; top: 0; width: 576px; height: 336px; transform-origin: 0 0; transform: scale(var(--g));
+  filter: drop-shadow(0 6px 18px rgb(0 0 0 / .7)); animation: rn-in .3s cubic-bezier(.25, .46, .45, .94); }
+@keyframes rn-in { from { translate: 0 -40px; opacity: 0; } }
+.rn-art > *, .rn-art-btn > img, .rn-card > *, .rn-card-face > * { position: absolute; margin: 0; max-width: none; }
+.rn-art img { user-select: none; image-rendering: auto; }
+.rn-art-btn { padding: 0; border: 0; background: none; cursor: pointer; }
+.rn-art-btn .rn-over { opacity: 0; }
+.rn-art-btn:hover .rn-over, .rn-art-btn:focus-visible .rn-over { opacity: 1; }
+.rn-label { box-sizing: border-box; padding: 2px 2px 0; overflow: hidden; color: #fff; font: 10px/12px Verdana, var(--text); letter-spacing: 1px; white-space: nowrap; }
+.rn-message { font-size: 13px; line-height: 18px; white-space: pre-wrap; }
+.rn-plain { padding-top: 3px; letter-spacing: 0; text-overflow: ellipsis; }
+.rn-damage { text-align: right; }
+.rn-rank { padding-top: 1px; overflow: visible; color: #000; font: 16px/16px 'Bradley Gratis', Georgia, serif; letter-spacing: 0;
+  text-shadow: 0 0 1.5px #fff, 0 0 1.5px #fff, 0 0 1.5px #fff, 0 0 1.5px #fff; }
+.rn-card-stage { position: absolute; inset: 0; perspective: 1400px; pointer-events: none; }
+.rn-card { position: absolute; transform-origin: 80px 50%; }
+.rn-card-face { left: 0; top: 0; width: 168px; height: 240px; overflow: hidden; }
+.rn-card-face .treasure-card-face > *, .rn-card-face.treasure-card-face > * { position: absolute; margin: 0; max-width: none; }
+.rn-art :is(.treasure-card-name, .treasure-card-caption) { box-sizing: border-box; padding: 2px 2px 0; overflow: hidden; color: #000;
+  font: 12px/14px 'Unlight Lobby Item Mincho', 'Unlight Friend Ming', serif; letter-spacing: 1px; text-align: center; -webkit-text-stroke: 2px #fff; paint-order: stroke fill; }
+.rn-art .treasure-card-name { white-space: nowrap; }
+.rn-art .treasure-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; white-space: normal; }
+.rn-number { box-sizing: border-box; padding: 2px; color: #fff; font: 24px/36px 'Bradley Gratis', Georgia, serif; letter-spacing: 1px; text-align: right;
+  white-space: nowrap; -webkit-text-stroke: 2px #000; paint-order: stroke fill; pointer-events: none; }
+.rn-number > span { font: 32px 'Unlight Friend Ming', serif; }
+.rn-lobby { width: min(92vw, calc(var(--u) * 420)); display: flex; flex-direction: column; }
+.rn-lobby > header { font: calc(var(--u) * 17) 'Unlight Friend Ming', var(--display); letter-spacing: .1em; }
+.rn-lobby-message { margin: 0; padding: calc(var(--u) * 16) calc(var(--u) * 18); white-space: pre-wrap; line-height: 1.7; font-size: calc(var(--u) * 14.5); }
+.rn-lobby > footer { display: flex; justify-content: center; padding: 0 0 calc(var(--u) * 14); }
+:root[data-layout="tall"] .r-head { gap: calc(var(--u) * 6); padding-right: calc(var(--safe-r) + var(--u) * 8); }
+:root[data-layout="tall"] .r-head .btn { white-space: nowrap; padding-inline: calc(var(--u) * 8); font-size: calc(var(--u) * 13); }
+:root[data-layout="tall"] .r-count small { display: none; }
+:root[data-layout="tall"] .r-long { display: none; }
