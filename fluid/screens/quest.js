@@ -14,6 +14,7 @@ import { playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
+import { showQuestTreasure, showQuestFinish } from './quest-treasure.js';
 
 const ART = '/source-login/quest-art/';
 const ROW_STATUS = ['new', '', 'active', '', 'wait', '', 'present'];
@@ -577,7 +578,12 @@ export async function mountQuest(host, { signal, app }) {
     paint();
     try {
       const result = await scene.enterLand(slot);
-      if (result?.finish) await showFinish(result.finish);
+      if (result?.finish) {
+        // The last land had no enemy: its chest, if any, then the clear plate over the world map.
+        const treasure = result.fixedGemTreasure ?? result.cardTreasure;
+        if (treasure) await showQuestTreasure(root, treasure, { loadCard, signal });
+        await showFinish(result.finish);
+      }
     } catch (error) {
       const message = error?.kind === 'quest-land-rejected' ? QUEST_REJECTIONS.get(error.code) ?? '無法進入此地區'
         : error?.kind === 'quest-land-uncertain' ? '無法確認地形移動結果。' : '無法進入此地區';
@@ -588,8 +594,9 @@ export async function mountQuest(host, { signal, app }) {
     }
   }
 
+  const loadCard = async (id) => (await loadCharacters([id])).get(id) ?? null;
   async function showFinish(finish) {
-    await alertDialog(finish?.result === 0 ? 'QUEST CLEAR !' : 'Quest', finish?.result === 0 ? 'Congratulations!' : '任務結束。');
+    await showQuestFinish(root, finish, { signal });
     state.selectedId = null;
     root.dataset.view = 'world';
   }
@@ -644,7 +651,12 @@ export async function mountQuest(host, { signal, app }) {
         delete root.dataset.battle;
         playScene('quest');
         const continuing = settlement.state === 'land-cleared' && scene.snapshot.adventure?.inventoryId === settlement.inventoryId;
-        if (!continuing && settlement.quest) await showFinish(settlement.quest);
+        if (!continuing && settlement.quest) {
+          // A won Quest's reward chest (a Gem amount, a character card with its row, or a granted card) comes first.
+          const award = settlement.quest.result === 0 ? settlement.receipt?.treasure : null;
+          if (award && (award.type === 5 || award.card || award.grant)) await showQuestTreasure(root, award, { loadCard, signal });
+          await showFinish(settlement.quest);
+        }
         paint();
         return true;
       } });
@@ -686,6 +698,23 @@ export async function mountQuest(host, { signal, app }) {
     back.disabled = Boolean(state.battle);
     const adventure = snapshot.adventure;
     if (adventure?.state === 'encounter' && adventure.encounter && adventure.battle) void openBattle(adventure);
+    syncTerrainReward(adventure);
+  }
+
+  // A chest on the way (terrain reward): shown once, then confirmed so the route opens again.
+  function syncTerrainReward(adventure) {
+    const treasure = adventure?.fixedGemTreasure ?? adventure?.cardTreasure;
+    if (adventure?.state !== 'terrain-reward' || !treasure || state.battle || !scene.confirmTerrainReward) return;
+    const key = `${adventure.inventoryId}:${adventure.slot}:${adventure.restartCount ?? 0}:${treasure.treasureId ?? ''}`;
+    if (state.terrainKey === key) return;
+    state.terrainKey = key;
+    void (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      if (signal.aborted) return;
+      await showQuestTreasure(root, treasure, { loadCard, signal });
+      if (signal.aborted) return;
+      try { await scene.confirmTerrainReward({ signal }); } catch { state.terrainKey = null; void alertDialog('Quest', '無法確認地形獎勵。'); }
+    })();
   }
 
   scene.subscribe((next) => {

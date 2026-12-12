@@ -144,3 +144,19 @@
 
 .q-info > footer .btn { padding-inline: calc(var(--u) * 12); white-space: nowrap; }
 .q-start { order: 9; }
+
+/* Quest chest and clear / failed plates (quest-treasure.js): original art at native size, fitted by --g. */
+.qt-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgb(0 0 0 / .5); }
+.qt-block { --g: 1; position: relative; width: calc(var(--bw) * 1px * var(--g)); height: calc(var(--bh) * 1px * var(--g)); }
+.qt-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--g)); filter: drop-shadow(0 8px 24px rgb(0 0 0 / .7)); }
+.qt-art img, .qt-art canvas, .qt-art .qt-face { position: absolute; max-width: none; margin: 0; }
+.qt-pivot { position: absolute; inset: 0; }
+.qt-face > * { position: absolute; margin: 0; max-width: none; }
+.qt-ok { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+.qt-ok:disabled { cursor: default; }
+.qt-ok .qt-over { opacity: 0; }
+.qt-ok:not(:disabled):hover .qt-over, .qt-ok:focus-visible .qt-over { opacity: 1; }
+.qt-art :is(.treasure-card-name, .treasure-card-caption) { position: absolute; box-sizing: border-box; padding: 2px 2px 0; overflow: hidden; color: #000;
+  font: 12px/14px 'Unlight Lobby Item Mincho', 'Unlight Friend Ming', serif; letter-spacing: 1px; text-align: center; -webkit-text-stroke: 2px #fff; paint-order: stroke fill; }
+.qt-art .treasure-card-name { white-space: nowrap; }
+.qt-art .treasure-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }
