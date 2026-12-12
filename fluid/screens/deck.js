@@ -12,11 +12,14 @@ import { ERROR_STRINGS } from '/source-login/error-strings.js';
 import { h, fmt, toast } from '../lib/dom.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { playScene, sound } from '../lib/audio.js';
-import { alertDialog } from '../lib/dialog.js';
+import { alertDialog, confirmDialog } from '../lib/dialog.js';
+import { openDeckGrowth } from './deck-growth.js';
 
 const MONSTER_KINDS = new Set([1, 6, 7, 11]);
 const OTHER_KINDS = new Set([2, 3, 4, 5, 9, 10]);
 const CDS_RAID = 3;
+const COPY_CARD_TICKET = 10; // Const.COPY_CARD_TICKET
+const CC_KIND_RENTAL = 12;
 const TABS = [
   { key: 'character', label: 'Character', name: '角色' },
   { key: 'monster', label: 'Monster', name: '怪物' },
@@ -299,7 +302,7 @@ export function mountDeck(host, { signal, app }) {
       const free = row.binder;
       const selected = state.selected?.where === 'binder' && state.selected.key === (row.key ?? String(row.cardId));
       return h('button.binder-card', {
-        type: 'button', role: 'listitem', 'aria-pressed': String(selected), dataset: { free: String(free) },
+        type: 'button', role: 'listitem', 'aria-pressed': String(selected), dataset: { free: String(free), cardId: String(row.cardId) },
         'aria-label': `${row.card?.name ?? row.cardId}，卡冊 ${free} 張，共 ${row.total} 張`,
         on: {
           click: () => select({ where: 'binder', key: row.key ?? String(row.cardId), inventoryId: row.inventoryId, cardId: row.cardId,
@@ -400,7 +403,60 @@ export function mountDeck(host, { signal, app }) {
     } else if (choice.where === 'slot') {
       detailActions.append(action('卸下', unequip));
     }
+    if (!slot && card) {
+      const extra = h('div.detail-extra');
+      if (Array.isArray(card.growth?.upgrades) && session.levelUpLobbyDeckCard) extra.append(action('成長', () => openGrowth(choice), false));
+      // DataArea.dupeVisibleUpdate: rarity 5 or less, not a rental, while the avatar holds a copy ticket.
+      const tickets = copyTickets();
+      if (session.sendLobbyCopyCard && card.rarity <= 5 && card.kind !== CC_KIND_RENTAL && tickets > 0) {
+        extra.append(action(`複製（持有數${tickets}）`, () => copyCard(choice), false));
+      }
+      if (extra.childElementCount) detailActions.append(extra);
+    }
     if (locked) detailActions.append(h('p.detail-hint', null, '正在參與渦的戰鬥，無法變更。'));
+  }
+
+  const copyTickets = () => (session.readAvatarItems?.()?.rows ?? []).filter(row => row.itemId === COPY_CARD_TICKET).length;
+  async function copyCard(choice) {
+    if (state.busy) return;
+    sound('click');
+    if (!await confirmDialog('確認', '是否複製這張卡片嗎？', { yes: 'Yes', no: 'No' }) || signal.aborted) return;
+    if (!session.sendLobbyCopyCard(choice.cardId)) toast('無法複製卡片。', { kind: 'error' });
+  }
+  session.subscribeLobbyAchievementEvents?.(event => {
+    if (signal.aborted) return;
+    if (event.kind === 'copy-card-success') {
+      // LobbyServer.scCopyCardSuccess: the message, then the binder and the ticket count reload.
+      void alertDialog('訊息', '已成功複製卡片。');
+      refresh();
+    } else if (event.kind === 'copy-card-error') void alertDialog('警告', ERROR_STRINGS[event.code] ?? '無法複製卡片。');
+  }, { signal });
+
+  async function openGrowth(choice) {
+    const card = catalog.get(choice.cardId);
+    if (state.busy || !card) return;
+    sound('click');
+    if (sheet.open) sheet.close();
+    state.busy = true;
+    try {
+      const { changed } = await openDeckGrowth(root, {
+        session, signal, source: { cardId: choice.cardId, card },
+        loadCards: async (ids, scope) => {
+          const missing = ids.filter(id => !catalog.has(id));
+          if (missing.length) for (const [id, loaded] of await readCatalog('ids', 'cards', missing, scope)) catalog.set(id, loaded);
+          return new Map(ids.map(id => [id, catalog.get(id)]));
+        },
+      });
+      if (changed) {
+        state.selected = null;
+        refresh();
+      }
+    } catch {
+      if (!signal.aborted) toast('無法讀取卡片成長資料。', { kind: 'error' });
+    } finally {
+      state.busy = false;
+      if (!signal.aborted) paintDetail();
+    }
   }
 
   function paintAll() {

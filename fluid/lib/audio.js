@@ -15,6 +15,7 @@ const effects = {
   alert: '/public/sound/se/ulse02.mp3',
   choice: '/public/sound/se/ulse22.mp3',
   back: '/public/sound/se/ulse01.mp3',
+  growth: '/public/sound/se/ulse24.mp3',
 };
 let music = null;
 let scene = null;

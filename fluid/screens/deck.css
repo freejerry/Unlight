@@ -184,3 +184,4 @@
 :root[data-layout="tall"] .binder-grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 84), 1fr)); padding: calc(var(--u) * 6); }
 :root[data-layout="tall"] .binder-search { flex: 1; width: auto; }
 :root[data-layout="tall"] .deck-sheet { max-height: 92vh; }
+.detail-extra { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 6); padding-top: calc(var(--u) * 4); border-top: 1px solid rgb(255 255 255 / .12); }
