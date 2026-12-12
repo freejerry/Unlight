@@ -10,7 +10,7 @@ import { alertDialog, confirmDialog } from '../lib/dialog.js';
 
 const ART = '/source-login/lobby-art/';
 // Scenes with their own responsive screen; the rest open in the classic frame.
-const REDRAWN = new Set(['deck', 'quest', 'match', 'raid', 'shop', 'item']);
+const REDRAWN = new Set(['deck', 'quest', 'match', 'raid', 'shop', 'item', 'darkroom']);
 // The bag drawer's quick use is the inventory screen here.
 const ROUTES = { bag: 'item' };
 const HOVER = `${ART}hover/`;
