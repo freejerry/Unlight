@@ -154,6 +154,7 @@ def main():
     tables = {"ja": {}, "en": {}}
     patterns = {"ja": {}, "en": {}}
     conflicts = 0
+    latin = {}
     borrowed = set()  # English entries that hold Japanese for want of English; a later real English text replaces them
     sources = [("manual", ((zh, v.get("ja"), v.get("en")) for zh, v in manual.get("strings", {}).items())),
                ("flash", flash_pairs()), ("data", data_pairs())]
@@ -162,6 +163,13 @@ def main():
             zh, ja, en = (value.strip() if isinstance(value, str) else value for value in (zh, ja, en))
             if not zh or (not ja and not en):
                 continue
+            # Some locale declarations are mispaired in the original (a JP constant holding English, an EN constant
+            # holding Chinese); a Japanese text without Japanese script or an English text with Han is not used.
+            if ja and not re.search(r"[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]", ja):
+                latin.setdefault(zh, ja)  # used only when no source has Japanese script for this text
+                ja = None
+            if en and re.search(r"[\u3400-\u9fff]", en) and origin != "manual":
+                en = None
             ja = ja or None
             en_final = en or ja
             for lang, text in (("ja", ja), ("en", en_final)):
@@ -177,6 +185,9 @@ def main():
                 tables[lang][zh] = text
                 if lang == "en":
                     (borrowed.discard if en else borrowed.add)(zh)
+    for zh, text in latin.items():
+        tables["ja"].setdefault(zh, text)
+        tables["en"].setdefault(zh, text)
     # Multi-line strings often reach the DOM one line per text node (split by <br>); map line to line when the line
     # counts agree and the line has no translation of its own.
     for lang in ("ja", "en"):

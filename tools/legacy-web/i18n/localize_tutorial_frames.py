@@ -420,6 +420,8 @@ def main():
     parser.add_argument("--ffdec", type=Path, required=True)
     parser.add_argument("--renders", type=Path, required=True, help="cache folder for full-frame renders")
     parser.add_argument("--art", type=Path, required=True, help="committed tutorial art folder")
+    parser.add_argument("--block", action="store_true",
+                        help="never patch inside button and cue areas (the per-patch check already keeps detached art out)")
     parser.add_argument("--only", nargs="*", help="manifest names to process (default: every manifest with segments)")
     args = parser.parse_args()
     art = args.art.resolve()
@@ -443,7 +445,7 @@ def main():
         chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
         theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
         convert = frame_map(source, localized)
-        blocked = blocked_areas(manifest)
+        blocked = blocked_areas(manifest) if args.block else np.zeros((680, 780), dtype=bool)
         written = 0
         for file, first, last in files_of(manifest):
             committed_path = art / file

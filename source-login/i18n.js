@@ -62,22 +62,34 @@ const KANA = /[\u3040-\u30ff]/;
 export const misses = new Set();
 const debug = typeof location !== 'undefined' && new URLSearchParams(location.search).has('i18n-debug');
 
+// Text this module wrote. A translation can itself contain Han text that some entry or pattern would rewrite again,
+// and a value written back by the page would ping-pong with us: never translate our own output.
+const written = new WeakMap();
+
 function translateNode(node) {
   const value = node.nodeValue;
-  if (!value || !CJK.test(value)) return;
+  if (!value || !CJK.test(value) || written.get(node) === value) return;
   const text = value.trim();
   const translated = translateText(text);
-  if (translated !== text) node.nodeValue = value.replace(text, translated);
-  else if (debug && !KANA.test(text) && !node.parentElement?.closest('[data-i18n-skip]')) misses.add(text);
+  if (translated !== text) {
+    const output = value.replace(text, translated);
+    written.set(node, output);
+    node.nodeValue = output;
+  } else if (debug && !KANA.test(text) && !node.parentElement?.closest('[data-i18n-skip]')) misses.add(text);
 }
 
 function translateAttributes(element) {
   for (const name of ATTRIBUTES) {
     const value = element.getAttribute(name);
     if (!value || !CJK.test(value)) continue;
+    let own = written.get(element);
+    if (own?.[name] === value) continue;
     const translated = translateText(value);
-    if (translated !== value) element.setAttribute(name, translated);
-    else if (debug && !KANA.test(value)) misses.add(`@${name}: ${value}`);
+    if (translated !== value) {
+      if (!own || typeof own !== 'object') written.set(element, own = {});
+      own[name] = translated;
+      element.setAttribute(name, translated);
+    } else if (debug && !KANA.test(value)) misses.add(`@${name}: ${value}`);
   }
 }
 

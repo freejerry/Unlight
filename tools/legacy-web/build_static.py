@@ -32,7 +32,7 @@ TEXT_SUFFIXES = (".html", ".js", ".css", ".json", ".xml")
 SKIPPED_ROUTES = ("/", "/replay/", "/api/replay-baseline")
 ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
 FEAT_CLIP = re.compile(r"cutin[0-9a-z_]+\.swf")
-STORY_CLIP = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
+STORY_CLIP = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])(_jp|_en)?\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
 
 
 def site_base(value):
@@ -128,6 +128,8 @@ def clip_names(assets):
         for directory in (assets / "image", assets / "image/quest_story", assets.parent / "data/image/game/opening",
                           assets.parent / "data/image/quest_story"):
             names |= {path.name.replace("_ch.swf", ".swf") for path in directory.glob("*.swf")}
+            # The Japanese and English builds, which the language service worker asks for by name.
+            names |= {path.name for path in directory.glob("*.swf") if path.stem.endswith(("_jp", "_en"))}
     return sorted(names)
 
 
@@ -234,6 +236,8 @@ def write_pages_config(out, base, types, gateway, r2_base):
     rules = [f"/*\n  X-Content-Type-Options: nosniff\n"]
     for path in (f"{base}source-login/", f"{base}source-login/index.html"):
         rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
+    # The language service worker (source-login/i18n-sw.js) controls the whole site so it can swap localized art.
+    rules.append(f"{base}source-login/i18n-sw.js\n  Service-Worker-Allowed: {base}\n  Cache-Control: no-cache\n")
     # Art, sound and catalogue directories: Pages answers every file with max-age=0, must-revalidate by default, so
     # each first use in a page cost a round trip even when cached. Fresh for ten minutes, then served from the
     # browser cache while it revalidates in the background; modules and pages keep the default so a deploy shows.
