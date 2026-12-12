@@ -17,6 +17,7 @@ stage. The new client fetches each image on first use, so the manifest lists wha
   characters, and the Raid parts.
 - raid: the Raid-only duel HUD parts (sources.json battle.hud.raid), loaded only when a Raid duel opens.
 - battleSounds: the duel sound effects.
+- sizes: the bytes of every listed source-login file, for the loading meter under the rose.
 
 ``--check-origin`` asks a running serve.py for every listed file, so a path that the gateway does not serve fails
 the build instead of the page.
@@ -89,6 +90,12 @@ def recorded(capture, start, end):
             yield path
 
 
+def file_sizes(paths):
+    """Bytes of each listed file under source-login, for the loading meter's total before the files arrive."""
+    return {path: (ROOT / path[len(PREFIX):]).stat().st_size for path in sorted(paths)
+            if path.startswith(PREFIX) and (ROOT / path[len(PREFIX):]).is_file()}
+
+
 def served(origin, paths):
     missing = []
     for path in sorted(paths):
@@ -126,11 +133,12 @@ def main():
     }
     if args.check_origin:
         served(args.check_origin, set().union(*manifest.values()))
+    manifest["sizes"] = file_sizes(set().union(*manifest.values()))
     args.out.write_text(json.dumps(manifest, indent=1) + "\n")
     sizes = {name: sum((ROOT / path[len(PREFIX):]).stat().st_size for path in paths
                    if path.startswith(PREFIX) and (ROOT / path[len(PREFIX):]).is_file())
-             for name, paths in manifest.items()}
-    print({name: (len(paths), f"{sizes[name] / 1e6:.1f} MB") for name, paths in manifest.items()})
+             for name, paths in manifest.items() if name != "sizes"}
+    print({name: (len(manifest[name]), f"{size / 1e6:.1f} MB") for name, size in sizes.items()})
 
 
 if __name__ == "__main__":

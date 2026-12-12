@@ -13,10 +13,16 @@ async function decode(svg) {
   return image;
 }
 
-export async function loadVectorArt(url) {
+async function fetchJson(url, fetchBytes) {
+  if (fetchBytes) return JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
   const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(`Unable to load ${url} (${response.status})`);
-  const { frameRate, frameCount, frames } = await response.json();
+  return response.json();
+}
+
+/** `fetchBytes(url)` may stand in for fetch, e.g. to count the download on the loading meter. */
+export async function loadVectorArt(url, { fetchBytes } = {}) {
+  const { frameRate, frameCount, frames } = await fetchJson(url, fetchBytes);
   if (!(frameRate > 0) || !Number.isInteger(frameCount) || frames?.length !== frameCount) {
     throw new Error("Invalid vector art");
   }
@@ -56,7 +62,7 @@ function viewBox(svg) {
 }
 
 /** Every frame at one stage pixel, as decodeVectorMovie gave them. */
-export async function loadVectorFrames(url) {
-  const { frameRate, frameCount, rasterize } = await loadVectorArt(url);
+export async function loadVectorFrames(url, options) {
+  const { frameRate, frameCount, rasterize } = await loadVectorArt(url, options);
   return { frameRate, frames: Array.from({ length: frameCount }, (_, index) => rasterize(index)) };
 }
