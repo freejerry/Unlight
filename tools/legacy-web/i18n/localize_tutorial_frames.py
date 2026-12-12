@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "source-login" / "i18n"
 FRAME_RATE = 24
 THRESHOLD = 24        # per-channel difference that counts as a localized change
+PARTIAL_MARGIN = 6    # pixels kept unpatched around a detached layer inside a mostly drawn patch
 KEEP = 6              # committed pixels further than this from the TCN render were not drawn from it
 
 
@@ -208,7 +209,7 @@ def decode(path, count):
     return frames, loop
 
 
-def patch(committed, chinese, localized, blocked):
+def patch(committed, chinese, localized, blocked, own=False):
     """Copy the localized pixels where the two renders differ and the committed frame shows the TCN render.
 
     A changed patch that the committed frame partly lacks (a layer the extractor detached, such as a button the page
@@ -222,6 +223,9 @@ def patch(committed, chinese, localized, blocked):
     ch, loc = chinese[:height, :width], localized[:height, :width]
     changed = np.abs(ch - loc).max(axis=2) > THRESHOLD
     changed &= ~blocked[:height, :width]
+    if own:
+        # A layer cut out of the movie: only its own visible pixels count; the rest of the stage is other layers.
+        changed &= base[..., 3] > 0
     if not changed.any():
         return committed, False
     grown = ndimage.binary_dilation(changed, iterations=2)
@@ -234,6 +238,11 @@ def patch(committed, chinese, localized, blocked):
     missing = ndimage.sum(changed & ~drawn, regions, index=np.arange(1, count + 1))
     keep = np.concatenate([[False], missing <= totals * 0.05])
     mask = grown & drawn & keep[regions]
+    # A mostly drawn patch that touches a detached layer (a button under a text panel) keeps its part away from it.
+    partial = np.concatenate([[False], (missing > totals * 0.05) & (missing <= totals * 0.5)])
+    if partial.any():
+        near = ndimage.binary_dilation(changed & ~drawn, iterations=PARTIAL_MARGIN)
+        mask |= grown & drawn & partial[regions] & ~near
     if not mask.any():
         return committed, False
     result = committed.copy()
@@ -498,6 +507,28 @@ def localized_movie(assets, source, lang):
     return None
 
 
+def ambient_rect(manifest, number):
+    """The additive ambience layer (the title tutorial's pulsing highlight) on stage at a root frame, if any."""
+    active = None
+    for step in manifest.get("ambience", []):
+        if step["frame"] <= number:
+            active = step.get("layer")
+    return active
+
+
+def unveil(chinese, localized, committed, layer):
+    """Remove the additive ambience the renders carry but the committed frame lacks, from both renders alike."""
+    if layer is None or chinese is None or localized is None:
+        return chinese, localized
+    x, y = round(layer["x"]), round(layer["y"])
+    w, h = int(layer["width"]), int(layer["height"])
+    chinese, localized = chinese.copy(), localized.copy()
+    added = np.clip(chinese[y:y + h, x:x + w, :3] - committed[y:y + h, x:x + w, :3], 0, None)
+    chinese[y:y + h, x:x + w, :3] -= added
+    localized[y:y + h, x:x + w, :3] = np.clip(localized[y:y + h, x:x + w, :3] - added, 0, 255)
+    return chinese, localized
+
+
 def files_of(manifest):
     """(file, first frame, last frame) for every full-stage motion strip and stop still in a tutorial manifest."""
     for segment in manifest.get("segments", []):
@@ -559,7 +590,8 @@ def main():
             touched = False
             for index, frame in enumerate(frames):
                 number = first + index if count > 1 else last
-                frames[index], changed = patch(frame, chinese[number], theirs[convert(number)], blocked)
+                ch, loc = unveil(chinese[number], theirs[convert(number)], frame, ambient_rect(manifest, number))
+                frames[index], changed = patch(frame, ch, loc, blocked)
                 touched |= changed
             if not touched:
                 continue
