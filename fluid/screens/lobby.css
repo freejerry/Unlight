@@ -254,3 +254,5 @@ dialog.sheet > header .spacer { flex: 1; }
 :root[data-layout="tall"] dialog.sheet { inset: auto 0 0 0; width: 100%; height: auto; max-height: 82vh; border-left: 0;
   border-top: 1px solid var(--line-strong); padding: 0 0 var(--safe-b); }
 :root[data-layout="tall"] dialog.sheet[open] { animation-name: sheet-up; }
+:root[data-layout="tall"] dialog.sheet[data-kind="info"] { inset: 0; height: 100%; max-height: none; border-top: 0;
+  padding-top: var(--safe-t); background: var(--ground); }
