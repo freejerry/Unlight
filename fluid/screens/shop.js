@@ -42,20 +42,20 @@ export function shopBuyQuantities(balance, unitPrice, coinBalances = [], coinPri
   return AMOUNTS.filter(amount => amount <= maximum);
 }
 
-function coinFace(index) {
+export function coinFace(index) {
   const { x, y, w, h: height } = COIN_FACE[index];
   return h('i.s-coin', { 'aria-hidden': 'true', style: { '--x': String(x), '--y': String(y), '--w': String(w), '--h': String(height) } });
 }
 
 // Art drawn at its native size inside a box of design pixels: the box scales with --u, the art with --un.
-function nativeBox(node, width, height, scale) {
+export function nativeBox(node, width, height, scale) {
   Object.assign(node.style, { width: `${width}px`, height: `${height}px` });
   node.classList.add('s-nat-art');
   return h('span.s-nat', { style: { '--w': String(width * scale), '--h': String(height * scale), '--s': String(scale) } }, node);
 }
 
 // One original layer (an <img> or a cut from a shared atlas) fitted into a box of `size` design pixels.
-function fitLayer(layer, size) {
+export function fitLayer(layer, size) {
   if (!layer) return null;
   const scale = Math.min(size / layer.width, size / layer.height, 1.5);
   if (layer.atlas) {

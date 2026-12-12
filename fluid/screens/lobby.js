@@ -10,7 +10,9 @@ import { alertDialog, confirmDialog } from '../lib/dialog.js';
 
 const ART = '/source-login/lobby-art/';
 // Scenes with their own responsive screen; the rest open in the classic frame.
-const REDRAWN = new Set(['deck', 'quest', 'match', 'raid', 'shop']);
+const REDRAWN = new Set(['deck', 'quest', 'match', 'raid', 'shop', 'item']);
+// The bag drawer's quick use is the inventory screen here.
+const ROUTES = { bag: 'item' };
 const HOVER = `${ART}hover/`;
 
 // Each entrance: the original button art (entrance_ch.swf symbols), its label and the scene it opens.
@@ -95,7 +97,8 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     if (busyNotices()) return;
     sound('click');
     closeSheet();
-    if (REDRAWN.has(target)) app.go(target);
+    if (ROUTES[target]) app.go(ROUTES[target]);
+    else if (REDRAWN.has(target)) app.go(target);
     else app.go('classic', { target });
   };
 

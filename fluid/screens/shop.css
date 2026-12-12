@@ -129,3 +129,16 @@
 .s-quote-message { margin: 0; text-align: center; }
 .s-form footer { display: flex; justify-content: center; gap: calc(var(--u) * 16); }
 .s-back { white-space: nowrap; }
+
+/* Inventory (ItemList) on the same frame */
+.s-capacity { display: inline-flex; align-items: baseline; gap: calc(var(--u) * 6); font-family: var(--display); color: #fff; }
+.s-capacity small { color: var(--gold); font-size: calc(var(--u) * 13); }
+.s-capacity b { font-weight: normal; font-size: calc(var(--u) * 19); }
+.s-capacity[data-over="true"] b { color: #ff6a6a; }
+.inv-equip { position: absolute; right: 4%; top: 3%; width: 47%; z-index: 1; }
+.inv-tile .s-price { background: none; color: #2a1020; font-size: calc(var(--u) * 13); }
+.s-empty { grid-column: 1 / -1; padding: calc(var(--u) * 24); text-align: center; color: #333; }
+.inv-actions { flex-direction: row; justify-content: center; gap: calc(var(--u) * 12); }
+.inv-part { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 10); padding: calc(var(--u) * 6); background: rgb(0 0 0 / .35); border: 1px solid var(--line); }
+.s-stage { position: relative; }
+.inv .s-outer { background: #00678a; }
