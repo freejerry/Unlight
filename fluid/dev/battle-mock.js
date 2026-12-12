@@ -1,0 +1,113 @@
+// Layout check for the full-screen battle: real art and catalogues, a fake snapshot that answers the card commands
+// locally. ?s=move5 | atk50 | def24 | move12 and ?multi=0 for a 1 vs 1.
+import { startLayout } from '../lib/layout.js';
+import { battleStands } from '/source-login/battle-card.js';
+import { mountBattle } from '../screens/battle/view.js';
+
+startLayout();
+const params = new URLSearchParams(location.search);
+const scenario = params.get('s') ?? 'move5';
+const multi = params.get('multi') !== '0';
+
+let seed = Number(params.get('seed') ?? 7);
+const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+const json = (url) => fetch(url).then((response) => response.json());
+const playerCardIds = multi ? [210, 25, 45] : [210];
+const opponentCardIds = multi ? [35, 1, 11] : [35];
+
+const [{ cards: characterList }, sources] = await Promise.all([
+  json(`/api/deck-character-catalog?ids=${[...playerCardIds, ...opponentCardIds].join(',')}`),
+  json('/source-login/quest-art/sources.json'),
+]);
+const characters = new Map(characterList.map((card) => [card.id, card]));
+const stands = await battleStands(null, characters);
+
+// The action deck: ids 1-60 are the plain cards (many share a face), plus a few event faces.
+const pool = Array.from({ length: 60 }, (_, index) => index + 1).concat([100, 300, 1000]);
+for (let index = pool.length - 1; index > 0; index -= 1) {
+  const other = Math.floor(random() * (index + 1));
+  [pool[index], pool[other]] = [pool[other], pool[index]];
+}
+const count = Number(/\d+/.exec(scenario)?.[0] ?? 5);
+const hand = pool.slice(0, count).map((id) => ({ id, up: random() > 0.3, playable: true }));
+
+const combat = scenario.startsWith('atk') || scenario.startsWith('def');
+const tableCount = combat ? Math.min(12, Math.floor(count / 3)) : 2;
+const table = hand.splice(0, tableCount);
+let snapshot = {
+  phase: combat ? 'between-turns' : 'move', turn: 4, startDistance: 2, publicMoveDistance: 2, moveSubmitted: false,
+  moveStartedAt: performance.now() - 12000, moveDurationMs: 60000,
+  hand, moveTable: combat ? [] : table, opponentHandCount: combat ? 7 : 5, opponentMoveCount: combat ? 0 : 3,
+  movePoints: null, direction: combat ? null : 0, constraint: 0, deckCount: 23, encounterKey: 'mock',
+  feats: { readyIds: combat ? [372, 375] : [] },
+  messages: ['開始 3vs3 對戰', '梅倫 使用了 ExJackpot', '抽了 26 張牌', '對手 阿貝爾 移動了'],
+  roster: {
+    player: { activeIndex: 0, cards: playerCardIds.map((cardId, index) => ({ index, cardId, hp: [9, 6, 0][index] })) },
+    opponent: { activeIndex: 0, cards: opponentCardIds.map((cardId, index) => ({ index, cardId, hp: [5, 8, 3][index] })) },
+  },
+  exchange: combat ? {
+    key: '4:1', index: 1, phase: scenario.startsWith('atk') ? 'attack' : 'defense', playerAttacks: scenario.startsWith('atk'),
+    battleTable: table, opponentTableCount: 4, attackStartedAt: performance.now() - 8000, defenceStartedAt: performance.now() - 8000,
+    durationMs: 60000, submitted: false, points: { opponent: undefined }, distance: 1,
+  } : null,
+};
+
+const listeners = new Set();
+const publish = () => { for (const listener of listeners) listener(snapshot); };
+const tableKey = () => (snapshot.exchange ? 'battleTable' : 'moveTable');
+const getTable = () => (snapshot.exchange ? snapshot.exchange.battleTable : snapshot.moveTable);
+const setTable = (cards) => {
+  snapshot = snapshot.exchange ? { ...snapshot, exchange: { ...snapshot.exchange, battleTable: cards } } : { ...snapshot, moveTable: cards };
+};
+const add = async (id) => {
+  const card = snapshot.hand.find((entry) => entry.id === id);
+  if (!card) return;
+  snapshot = { ...snapshot, hand: snapshot.hand.filter((entry) => entry.id !== id) };
+  setTable([...getTable(), card]);
+  publish();
+};
+const remove = async (id) => {
+  const card = getTable().find((entry) => entry.id === id);
+  if (!card) return;
+  setTable(getTable().filter((entry) => entry.id !== id));
+  snapshot = { ...snapshot, hand: [...snapshot.hand, card] };
+  publish();
+};
+const rotate = async (id) => {
+  const flip = (list) => list.map((entry) => (entry.id === id ? { ...entry, up: !entry.up } : entry));
+  snapshot = { ...snapshot, hand: flip(snapshot.hand) };
+  setTable(flip(getTable()));
+  publish();
+};
+void tableKey;
+
+const port = {
+  get snapshot() { return snapshot; },
+  subscribe(listener, { signal } = {}) {
+    listeners.add(listener);
+    signal?.addEventListener('abort', () => listeners.delete(listener));
+  },
+  addMoveCard: add, addBattleCard: add, removeMoveCard: remove, removeBattleCard: remove,
+  rotateMoveCard: rotate, rotateBattleCard: rotate,
+  chooseMove: async (direction) => { snapshot = { ...snapshot, direction }; publish(); },
+  commitMove: async () => { snapshot = { ...snapshot, moveSubmitted: true }; publish(); },
+  commitBattle: async () => { snapshot = { ...snapshot, exchange: { ...snapshot.exchange, submitted: true } }; publish(); },
+};
+
+const loadActionCards = async (ids) => {
+  const query = new URLSearchParams();
+  for (const id of ids) query.append('id', String(id));
+  const { cards } = await json(`/api/action-card-catalog?${query}`);
+  return new Map(cards.map((card) => [card.id, card]));
+};
+
+mountBattle(document.getElementById('app'), {
+  signal: new AbortController().signal,
+  port,
+  context: {
+    encounter: { playerCardIds, opponentCardIds, stage: Number(params.get('stage') ?? 0), duel: { distance: 2, deckSize: 40, multi } },
+    names: { player: 'Fltest01', opponent: 'Fltest02' }, characters, stands, stages: sources.battle, loadActionCards,
+  },
+});
+globalThis.mockReady = true;
