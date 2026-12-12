@@ -14,6 +14,7 @@ import { layout, onLayout } from '../lib/layout.js';
 import { playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { openDeckGrowth } from './deck-growth.js';
+import { openDeckCombine } from './deck-combine.js';
 
 const MONSTER_KINDS = new Set([1, 6, 7, 11]);
 const OTHER_KINDS = new Set([2, 3, 4, 5, 9, 10]);
@@ -94,13 +95,10 @@ export function mountDeck(host, { signal, app }) {
   const deckActive = h('span.deck-active', { hidden: true }, '使用中');
   const deckCost = h('span.deck-cost.display');
   const back = h('button.btn.ghost.deck-back', { type: 'button', on: { click: () => { sound('back'); app.go('lobby'); } } }, '‹ 大廳');
-  const classic = h('button.btn.deck-classic', { type: 'button', title: '卡片成長、武器合成與複製卡片在原版畫面進行',
-    on: { click: () => { sound('click'); app.go('classic', { target: 'deck', returnTo: 'deck' }); } } }, '成長・合成');
   const header = h('header.deck-head', null,
     back,
     h('h1.deck-title.display', null, 'DeckEdit', h('small', null, '編輯牌組')),
-    h('span.spacer'),
-    classic);
+    h('span.spacer'));
   deckName.addEventListener('change', () => {
     const deck = currentDeck();
     if (!deck || deckName.value === deck.name) return;
@@ -306,7 +304,7 @@ export function mountDeck(host, { signal, app }) {
         'aria-label': `${row.card?.name ?? row.cardId}，卡冊 ${free} 張，共 ${row.total} 張`,
         on: {
           click: () => select({ where: 'binder', key: row.key ?? String(row.cardId), inventoryId: row.inventoryId, cardId: row.cardId,
-            slotKind: tab.slotKind, combined: row.combined === true }),
+            slotKind: tab.slotKind, combined: row.combined === true, binder: row.binder, combinedData: row.combinedData }),
           dblclick: () => { if (tab.slotKind === undefined) void append(); },
         },
       }, cardCanvas(row.card, tab.slotKind), h('span.binder-count', null, `${free}/${row.total}`));
@@ -403,6 +401,11 @@ export function mountDeck(host, { signal, app }) {
     } else if (choice.where === 'slot') {
       detailActions.append(action('卸下', unequip));
     }
+    // DataArea.usefulCompoBaseWeaponCard: a Binder weapon that is neither a material nor an old dedicated card.
+    if (slot && choice.slotKind === 0 && choice.where === 'binder' && session.combineLobbyWeapon && choice.binder > 0 && card
+      && card.weaponType !== 1 && !(choice.cardId >= 22 && choice.cardId <= 300) && (choice.combined !== true || Boolean(choice.combinedData))) {
+      detailActions.append(h('div.detail-extra', null, action('武器合成', () => openCombine(choice), false)));
+    }
     if (!slot && card) {
       const extra = h('div.detail-extra');
       if (Array.isArray(card.growth?.upgrades) && session.levelUpLobbyDeckCard) extra.append(action('成長', () => openGrowth(choice), false));
@@ -431,6 +434,35 @@ export function mountDeck(host, { signal, app }) {
       refresh();
     } else if (event.kind === 'copy-card-error') void alertDialog('警告', ERROR_STRINGS[event.code] ?? '無法複製卡片。');
   }, { signal });
+
+  async function openCombine(choice) {
+    if (state.busy) return;
+    const source = (session.initialData?.slotInventory ?? []).find(row => row.kind === 0 && row.inventoryId === choice.inventoryId && row.deckIndex === 0);
+    if (!source) return;
+    sound('click');
+    if (sheet.open) sheet.close();
+    state.busy = true;
+    const weapons = slotCatalog.get(0);
+    try {
+      const { changed } = await openDeckCombine(root, {
+        session, signal, source,
+        readWeapon: id => weapons.get(id),
+        loadWeapon: async (id, scope) => {
+          for (const [key, loaded] of await readCatalog('weaponIds', 'weapons', [id], scope)) weapons.set(key, { ...loaded, kind: 0 });
+          return weapons.get(id);
+        },
+      });
+      if (changed) {
+        state.selected = null;
+        refresh();
+      }
+    } catch {
+      if (!signal.aborted) toast('無法開啟武器合成。', { kind: 'error' });
+    } finally {
+      state.busy = false;
+      if (!signal.aborted) paintDetail();
+    }
+  }
 
   async function openGrowth(choice) {
     const card = catalog.get(choice.cardId);
