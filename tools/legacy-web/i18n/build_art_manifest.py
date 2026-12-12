@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "source-login/i18n"
+STILLS = {"/source-login/lobby-art/entrances.png": "lobby-art-still/entrances.png"}
 
 
 def runtime_swfs(assets, lang):
@@ -41,6 +42,37 @@ def runtime_swfs(assets, lang):
     return files
 
 
+def json_changes(before, after, path=()):
+    """Paths whose values differ between two runs' index documents (lists of equal length are walked)."""
+    if isinstance(before, dict) and isinstance(after, dict):
+        for key in after:
+            if key in before:
+                yield from json_changes(before[key], after[key], (*path, key))
+            else:
+                yield (*path, key), after[key]
+    elif isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+        for index, (left, right) in enumerate(zip(before, after)):
+            yield from json_changes(left, right, (*path, index))
+    elif before != after:
+        yield path, after
+
+
+def apply_changes(document, changes):
+    """Applies run-to-run changes onto the committed index; paths the committed file lacks are skipped."""
+    applied = 0
+    for path, value in changes:
+        node = document
+        try:
+            for key in path[:-1]:
+                node = node[key]
+            if isinstance(node, dict) or (isinstance(node, list) and path[-1] < len(node)):
+                node[path[-1]] = value
+                applied += 1
+        except (KeyError, IndexError, TypeError):
+            continue
+    return applied
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lang", choices=("ja", "en"), required=True)
@@ -56,7 +88,8 @@ def main():
         zh_dir = args.zh / "source-login" / directory
         lang_dir = args.localized / "source-login" / directory
         target_dir = OUT / args.lang / directory
-        for key in [key for key in files if key.startswith(f"/source-login/{directory}/")]:
+        for key in [key for key, value in files.items()
+                    if value.startswith(f"/source-login/i18n/{args.lang}/{directory}/")]:
             del files[key]
         if target_dir.exists():
             shutil.rmtree(target_dir)
@@ -68,12 +101,28 @@ def main():
                 continue
             destination = target_dir / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, destination)
+            committed = ROOT / "source-login" / directory / relative
+            if path.suffix == ".json" and baseline.is_file() and committed.is_file():
+                # The runs may be partial (selective passes append to an index); only carry what the language changed.
+                document = json.loads(committed.read_text(encoding="utf-8"))
+                changes = [change for change in json_changes(json.loads(baseline.read_text(encoding="utf-8")),
+                                                              json.loads(path.read_text(encoding="utf-8")))
+                           if not str(change[0][-1]).lower().endswith("sha256")]
+                if not changes or not apply_changes(document, changes):
+                    continue
+                destination.write_text(json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n",
+                                       encoding="utf-8")
+            else:
+                shutil.copyfile(path, destination)
             files[f"/source-login/{directory}/{relative.as_posix()}"] = \
                 f"/source-login/i18n/{args.lang}/{directory}/{relative.as_posix()}"
             changed += 1
         print(f"{directory}: {changed} localized files")
     files.update(runtime_swfs(args.assets, args.lang))
+    # Stills localized by their own scripts (localize_entrances.py).
+    for url, relative in STILLS.items():
+        if (OUT / args.lang / relative).is_file():
+            files[url] = f"/source-login/i18n/{args.lang}/{relative}"
     manifest_path.write_text(json.dumps({"lang": args.lang, "files": dict(sorted(files.items()))}, indent=0) + "\n")
     print(f"{manifest_path.name}: {len(files)} mapped paths")
 

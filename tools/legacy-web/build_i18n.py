@@ -2,8 +2,9 @@
 """Build source-login/i18n/{ja,en}.json: Traditional Chinese interface and master-data text -> Japanese / English.
 
 Sources, in priority order:
-  1. source-login/i18n/manual.json  - translations for text the Flash client never had (accessibility labels,
-     strings the port composes differently). {"zh": {"ja": "...", "en": "..."}}; "patterns" for templates.
+  1. tools/legacy-web/i18n/manual_*.tsv - translations for text the Flash client never had (accessibility labels,
+     strings the port composes differently). One row per text: zh<TAB>ja<TAB>en, "\\n" for a line break; a zh text
+     with {0}-style slots is a pattern. An empty en cell falls back to ja.
   2. The original Flash client: every CONFIG::LOCALE_TCN declaration paired with the CONFIG::LOCALE_JP / LOCALE_EN
      declaration of the same name in the same file (app/client/src, app/client/lib).
   3. Master data: app/server/data/csv/{tcn,ja,en}/ rows joined by key; the ja tables also carry *_tcn / *_en columns.
@@ -111,7 +112,8 @@ def data_pairs():
                     en_text = (en_rows.get(key) or {}).get(column) or ""
                 else:
                     en_text = row.get(f"{column}_en") or ""
-                if CJK.search(en_text):
+                # Feat captions keep the Japanese phase word in their machine-read "[攻撃:...]" head.
+                if CJK.search(re.sub(r"^\[[^\]]*\]", "", en_text)):
                     en_text = ""
                 yield zh_text, ja_text or None, en_text or None
 
@@ -132,12 +134,27 @@ def slots_to_pattern(zh, target):
     return source, translated
 
 
+def read_manual():
+    manual = {"strings": {}, "patterns": {}}
+    for path in sorted((ROOT / "tools/legacy-web/i18n").glob("manual_*.tsv")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = [cell.replace("\\n", "\n") for cell in line.split("\t")]
+            if len(cells) not in (2, 3):
+                raise SystemExit(f"{path.name}:{number}: expected zh, ja and en cells")
+            zh, ja, en = (cells + [""])[:3]
+            kind = "patterns" if re.search(r"\{\d+\}", zh) else "strings"
+            manual[kind][zh] = {"ja": ja, "en": en or ja}
+    return manual
+
+
 def main():
-    manual_path = OUT / "manual.json"
-    manual = json.loads(manual_path.read_text(encoding="utf-8")) if manual_path.exists() else {}
+    manual = read_manual()
     tables = {"ja": {}, "en": {}}
     patterns = {"ja": {}, "en": {}}
     conflicts = 0
+    borrowed = set()  # English entries that hold Japanese for want of English; a later real English text replaces them
     sources = [("manual", ((zh, v.get("ja"), v.get("en")) for zh, v in manual.get("strings", {}).items())),
                ("flash", flash_pairs()), ("data", data_pairs())]
     for origin, pairs in sources:
@@ -153,11 +170,23 @@ def main():
                 pattern = slots_to_pattern(zh, text) if origin != "data" else None
                 if pattern:
                     patterns[lang].setdefault(pattern[0], pattern[1])
-                if zh in tables[lang]:
+                if zh in tables[lang] and not (lang == "en" and en and zh in borrowed):
                     if tables[lang][zh] != text and origin != "data":
                         conflicts += 1
                     continue
                 tables[lang][zh] = text
+                if lang == "en":
+                    (borrowed.discard if en else borrowed.add)(zh)
+    # Multi-line strings often reach the DOM one line per text node (split by <br>); map line to line when the line
+    # counts agree and the line has no translation of its own.
+    for lang in ("ja", "en"):
+        for zh, text in list(tables[lang].items()):
+            zh_lines, lines = zh.split("\n"), text.split("\n")
+            if len(zh_lines) > 1 and len(zh_lines) == len(lines):
+                for zh_line, line in zip(zh_lines, lines):
+                    zh_line, line = zh_line.strip(), line.strip()
+                    if zh_line and line and CJK.search(zh_line) and zh_line not in tables[lang]:
+                        tables[lang][zh_line] = line
     for source, target in manual.get("patterns", {}).items():
         for lang in ("ja", "en"):
             text = target.get(lang) or target.get("ja")
