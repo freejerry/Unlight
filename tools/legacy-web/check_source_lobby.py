@@ -31,7 +31,7 @@ STARTER_CARD = 21
 TIMEOUT = 16000
 LOBBY_ART_PATH = "/source-login/lobby-art/"
 LOBBY_ART = {
-    "ap", "ap-fill", "ap-frame", "ap-mask", "background", "duel-stars-3", "entrances", "friend", "header", "item",
+    "ap", "ap-fill", "ap-frame", "ap-mask", "background", "duel-stars-3", "entrances-blank", "friend", "header", "item",
     "ranking", "record", "status",
 }
 LOBBY_ENTRY_BUTTONS = {
