@@ -341,8 +341,12 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 /* _emailLabel has no LoginLabel styleName of its own: it inherits the HBox's font but not its paddingTop 4. */
 .LoginLabel[for="email"] > span { padding-block-start: 3px; }
 /* 確認 asks for minchoB 15, which the TCN build lacks for these glyphs, so Flash draws the device font. */
-.LoginLabel[for="confirm-password"] { font-family: "Unlight Device", var(--interface-font); font-size: 15px; }
-.LoginLabel[for="confirm-password"] > span { padding-block-start: 6px; }
+/* The JP and EN builds embed a Japanese minchoB that has 確認 / Confirm; i18n/fonts.css (ja and en only) declares
+   "Unlight Login Confirm" for it. The Label is 50 px wide and Flex truncates what does not fit. */
+.LoginLabel[for="confirm-password"] { font-family: "Unlight Login Confirm", "Unlight Device", var(--interface-font); font-size: 15px; }
+.LoginLabel[for="confirm-password"] > span {
+  padding-block-start: 6px; max-inline-size: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 
 /* Halo TextInput: 22 px high, a 1 px grey inset border, white, 12 px Arial (LoginText). */
 #login input {
