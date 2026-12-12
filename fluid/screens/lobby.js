@@ -76,7 +76,7 @@ function entranceArt(symbol, index) {
   wrap.append(h('img.over', { src: `${HOVER}${symbol}-over.png`, alt: '', draggable: false }));
   const motion = source?.animation;
   if (motion?.file && motion.frameCount > 1) {
-    const strip = h('img.strip', { src: `${HOVER}${motion.file}`, alt: '', draggable: false, loading: 'lazy' });
+    const strip = h('img.strip', { src: `${HOVER}${motion.file}`, alt: '', draggable: false });
     strip.style.setProperty('--frames', String(motion.frameCount));
     strip.style.setProperty('--frame-ms', `${motion.frameCount * motion.frameMs}ms`);
     wrap.append(h('span.strip-box', null, strip));
