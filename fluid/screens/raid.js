@@ -412,6 +412,8 @@ export async function mountRaid(host, { signal, app }) {
       noticeUpdateCheck();
       return true;
     } });
+    await view.opening;
+    if (battleSignal.aborted) return;
     try { await play.ready?.({ signal: battleSignal }); } catch (error) { if (!battleSignal.aborted) console.warn('raid ready', error); }
   }
 

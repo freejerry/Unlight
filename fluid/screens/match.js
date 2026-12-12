@@ -528,6 +528,8 @@ export async function mountMatch(host, { signal, app }) {
       awaitDuel(opened, connection);
       return true;
     } });
+    await view.opening;
+    if (battleSignal.aborted) return;
     try {
       await play.ready?.({ signal: battleSignal });
     } catch (error) {

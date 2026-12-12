@@ -440,3 +440,65 @@
 .bt-change-name b { font-size: calc(var(--u) * 16); }
 .bt-change-name small { margin-left: .5em; color: var(--gold); font-family: var(--display); }
 .bt-change-stats { font-family: var(--display); color: var(--ink-dim); font-size: calc(var(--u) * 13); }
+
+/* ---- Opening (battle/opening.js) ------------------------------------------------------------------------------
+   Bands keep the original art at their own aspect: the top strip repeats sideways, the bottom band is the
+   760x96 foot of the down frame (names lines, VS) scaled by the band height and centred on a repeated strip. */
+.bo { --band: 1; position: absolute; inset: 0; z-index: 60; overflow: hidden; cursor: pointer; user-select: none; }
+.bo-dim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgb(16 20 32 / .8), rgb(4 6 12 / .95)); }
+.bo-top { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--u) * 56 * var(--band) + var(--safe-t));
+  background: var(--up) center bottom / calc(760px * var(--un) * var(--band)) calc(56px * var(--un) * var(--band)) repeat-x,
+    var(--down) center var(--safe-t) / calc(760px * var(--un) * var(--band)) calc(680px * var(--un) * var(--band)) no-repeat,
+    url("/fluid/art/opening-top-fill.png") center var(--safe-t) / auto calc(32px * var(--un) * var(--band)) repeat-x, #343c52; }
+/* The filler strips are diamond-period crops of the same frame without the blood splash. */
+.bo-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 96 * var(--band) + var(--safe-b));
+  display: flex; justify-content: center; overflow: hidden;
+  background: url("/fluid/art/opening-bottom-fill.png") center top / auto calc(96px * var(--un) * var(--band)) repeat-x, #343c52; }
+.bo-band { flex: none; position: relative; width: 760px; height: 96px; transform-origin: 50% 0; scale: calc(var(--un) * 96 * var(--band) / 96);
+  background-repeat: no-repeat; background-position: 0 -584px; background-size: 760px 680px; }
+.bo-names-art { position: absolute; max-width: none; }
+.bo-name-layer { position: absolute; inset: 0; }
+.bo-name { position: absolute; display: flex; align-items: baseline; justify-content: space-between; width: 220px; padding-inline: 3px; box-sizing: border-box;
+  color: #fff; font: 700 12px/16px "Noto Serif TC", Georgia, serif; text-shadow: 0 0 2px #111, 0 0 2px #111; white-space: nowrap; }
+.bo-name small { color: #d0c0b0; font: inherit; }
+.bo-side { position: absolute; top: calc(var(--u) * 56 * var(--band) + var(--safe-t)); bottom: calc(var(--u) * 96 * var(--band) + var(--safe-b)); width: 50%; }
+.bo-side.me { left: 0; }
+.bo-side.foe { right: 0; }
+.bo-portrait { position: absolute; bottom: 0; height: 100%; max-width: none; image-rendering: auto; filter: drop-shadow(0 0 18px rgb(0 0 0 / .8)); }
+.bo-side.me .bo-portrait { left: 4%; }
+.bo-side.foe .bo-portrait { right: 4%; transform: scaleX(-1); }
+.bo-cards { position: absolute; bottom: calc(var(--u) * 10); display: flex; gap: calc(var(--u) * 6); z-index: 2; }
+.bo-side.me .bo-cards { right: calc(var(--u) * 16); flex-direction: row-reverse; }
+.bo-side.foe .bo-cards { left: calc(var(--u) * 16); }
+.bo-card { position: relative; width: calc(var(--u) * 92); filter: drop-shadow(0 4px 10px rgb(0 0 0 / .7)); }
+.bo-card[data-index="0"] { width: calc(var(--u) * 118); }
+.bo-card canvas { display: block; width: 100%; height: auto; }
+.bo-cards { align-items: flex-end; }
+.bo-card-hp { position: absolute; left: 0; right: 0; bottom: -1.4em; text-align: center; font: calc(var(--u) * 13) var(--display); color: #ffb0a0; }
+.bo-player { position: absolute; top: calc(var(--u) * 10); z-index: 2; padding: calc(var(--u) * 4) calc(var(--u) * 14); border: 1px solid rgb(217 180 91 / .55);
+  background: rgb(0 0 0 / .55); color: #fff; font: calc(var(--u) * 16) var(--display); letter-spacing: .06em; }
+.bo-side.me .bo-player { right: calc(var(--u) * 16); }
+.bo-side.foe .bo-player { left: calc(var(--u) * 16); }
+.bo-balloon { position: absolute; z-index: 3; width: calc(var(--u) * 380 * var(--band)); height: calc(var(--u) * 128 * var(--band));
+  top: 40%; background: center / 100% 100% no-repeat; }
+.bo-balloon.me { left: 6%; }
+.bo-balloon.foe { right: 6%; }
+.bo-balloon p { margin: 0; position: absolute; inset: 16% 10% 26%; overflow: hidden; color: #222; font: calc(var(--u) * 14 * var(--band)) / 1.45 var(--text); }
+.bo-skip { position: absolute; right: calc(var(--safe-r) + var(--u) * 12); bottom: calc(var(--u) * 96 * var(--band) + var(--safe-b) + var(--u) * 8);
+  color: rgb(255 255 255 / .55); font-size: calc(var(--u) * 12); }
+/* Tall: foe on the upper half, player on the lower half; cards beside each portrait. */
+:root[data-layout="tall"] .bo-side { width: auto; left: 0; right: 0; }
+:root[data-layout="tall"] .bo-side.foe { bottom: 50%; }
+:root[data-layout="tall"] .bo-side.me { top: 50%; }
+:root[data-layout="tall"] .bo-side.me .bo-portrait { left: 0; }
+:root[data-layout="tall"] .bo-side.foe .bo-portrait { right: 0; }
+:root[data-layout="tall"] .bo-card { width: calc(var(--u) * 62); }
+:root[data-layout="tall"] .bo-card[data-index="0"] { width: calc(var(--u) * 80); }
+:root[data-layout="tall"] .bo-side.foe .bo-cards { left: calc(var(--u) * 8); }
+:root[data-layout="tall"] .bo-side.me .bo-cards { right: calc(var(--u) * 8); }
+:root[data-layout="tall"] .bo-balloon { width: 82%; height: calc(var(--u) * 100); }
+:root[data-layout="tall"] .bo-balloon p { font-size: calc(var(--u) * 13); }
+:root[data-layout="tall"] .bo-balloon.foe { top: calc(var(--u) * 40 + var(--safe-t)); }
+:root[data-layout="tall"] .bo-balloon.me { top: 52%; }
+:root[data-layout="short"] .bo-card { width: calc(var(--u) * 58); }
+:root[data-layout="short"] .bo-card[data-index="0"] { width: calc(var(--u) * 74); }

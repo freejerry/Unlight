@@ -6,6 +6,7 @@ import { onLayout, layout as currentLayout } from '../../lib/layout.js';
 import { renderActionCard, withCardValues, formatBattleSkill } from '/source-login/battle-card.js';
 import { mountBattleFx } from './fx.js';
 import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, placeCards, planHand } from './hand.js';
+import { playBattleOpening } from './opening.js';
 
 const QA = '/source-login/quest-art/';
 const BA = '/source-login/battle-card-art/';
@@ -646,5 +647,8 @@ export function mountBattle(host, { signal, port, context }) {
   onLayout(() => schedule(), signal);
   port.subscribe?.((next) => void update(next), { signal });
   void update(snapshot);
-  return { root, refresh: schedule };
+  // The opening plays over the field before the caller sends cs_start_ok (the server deals after it).
+  const opening = context.opening === false ? Promise.resolve()
+    : playBattleOpening(root, { context, signal }).catch((error) => { if (!signal?.aborted) console.warn('battle opening', error); });
+  return { root, refresh: schedule, opening };
 }

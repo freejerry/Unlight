@@ -648,6 +648,8 @@ export async function mountQuest(host, { signal, app }) {
         paint();
         return true;
       } });
+    await view.opening;
+    if (battleSignal.aborted) return;
     try {
       await scene.readyBattle({ signal: battleSignal, encounterKey: encounter.key });
     } catch (error) {

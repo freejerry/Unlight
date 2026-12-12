@@ -106,8 +106,11 @@ mountBattle(document.getElementById('app'), {
   signal: new AbortController().signal,
   port,
   context: {
-    encounter: { playerCardIds, opponentCardIds, stage: Number(params.get('stage') ?? 0), duel: { distance: 2, deckSize: 40, multi } },
+    encounter: { playerCardIds, opponentCardIds, stage: Number(params.get('stage') ?? 0), duel: { distance: 2, deckSize: 40, multi },
+      playerDamage: [0, 3, 0], opponentDamage: [0, 0, 0],
+      openingDialogues: params.has('talk') ? { player: '${avatar_name}，準備好了嗎？', foe: '來吧，讓我看看你的實力！' } : undefined },
     names: { player: 'Fltest01', opponent: 'Fltest02' }, characters, stands, stages: sources.battle, loadActionCards,
+    opening: params.has('op'),
   },
 });
 globalThis.mockReady = true;
