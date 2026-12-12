@@ -315,6 +315,8 @@ MemoryLand 用同一套 Quest 戰鬥畫面。原版區域選擇只切換 `QUEST_
 
 原版技能名使用王漢宗特明體繁（`wt004.ttf`）11 px、字距 2 px。超過 Flex 文字框有效寬 137 px 時，逐級縮小字級並等量下移起點。說明使用 cwTeX 明體（`cwming.ttf`）10 px、字距 1 px，在卡上 `(4,146)` 的 160×100 欄內依來源第一個 `|` 換行。技能名在 `SC120` 改寫條件後使用原版青色。原版 Ruby 的繁中資料和新版卡背格式化逐筆核對 1,728 項，保留 `ATK+5`、`HP+1` 與原標點。原字型缺少 10 個字元，由瀏覽器備援字型顯示。 [原版字樣](../../../app/client/data/css/UL.css.cn#L752) · [原版卡背欄位及縮字](../../../app/client/src/view/image/game/CharaCardFrame.as#L557) · [原字型清單](../../../source-login/card-art/index.json)
 
+主動技能頁籤 `tab0`–`tab3` 的未選取格放著按鈕 24，點擊範圍是頁籤原點起 158×28（形狀 23），涵蓋技能名稱與條件兩列；滑過或按下時顯示形狀 22 的 1 px `#8DA6B1` 圓角框。新版先前只把未選取格的下方 11 px 條件列當按鈕，點技能名稱會落到翻面鈕而把卡翻回正面（2026-12-12 使用者回報「只展開最後一個技能的說明」）；現在四格都用 158×28 的範圍和同樣的外框。 [原版頁籤配置](../../../app/client/src/view/image/game/CharaCardFrame.as#L580)
+
 Q82 在己方候補卡查看「猛擊」#25，Q970 從左上敵方卡籤翻卡，在「碧之魔眼」#521 和「青與白之座」#524 之間切換。兩版的三個技能標題與各列說明，文字上下緣及換行一致。測到的左右外框差距最多 2 px。 [Q82 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q82-25-comparison.png) · [Q970 #521 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-521-comparison.png) · [Q970 #524 原版與新版](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-524-comparison.png) · [換行與字形外框紀錄](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/typography-evidence.json)
 
 #### 角色卡背被動技能

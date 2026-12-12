@@ -745,11 +745,14 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         feat.dataset.featIndex = String(i);
         if (Number.isInteger(skill.id)) feat.dataset.featId = String(skill.id);
         feat.setAttribute('aria-pressed', String(selected));
-        place(feat, tab.x + 5, tab.y + y, tab.width, tab.height);
+        // tab0–tab3 keep button 24 (hit shape 23, 158x28 at the tab's origin) on their up frame, so the whole row,
+        // name included, opens the skill; the selected frame's art covers the same rectangle.
+        const hit = art.tab.selected;
+        place(feat, hit.x + 5, hit.y + y, hit.width, hit.height);
         const name = document.createElement('span');
         name.className = 'quest-battle-character-feat-name';
         name.textContent = skill.name;
-        place(name, -1 - tab.x, -2 - tab.y, 154, 18);
+        place(name, -1 - hit.x, -2 - hit.y, 154, 18);
         feat.append(name);
         feat.addEventListener('click', event => {
           event.stopPropagation();
