@@ -519,6 +519,7 @@
 
 - 入口提示：十個主功能按鈕在滑入時以原版 `ToolTipManager.createToolTip` 的位置（游標 X 減各按鈕偏移、Y 加 8）顯示說明，右下三顆星在 Option 的提示開啟時顯示於 X 541、游標 Y 減 32。 [原版入口](../../../app/client/src/view/scene/lobby/Entrance.as)
 - 入口提示留到下一個畫面：`BaseHideThread.exit` 移除 Entrance 後在同一格呼叫 `Entrance.final`，`final` 拿掉各按鈕的 ROLL_OUT，所以按下入口後游標在 0.8／SPEED 秒的淡出結束時仍停在按鈕上，提示就不會被收掉，會一直蓋在之後的畫面（襲擊、任務、牌組等）上；回到大廳後，同一按鈕的 ROLL_OVER 因 `_xxToolTip` 仍有值不建新的，ROLL_OUT 才把舊的收掉。淡出期間游標離開按鈕則照常收掉。新版依此保留提示（`attachFlexToolTip` 的 `holdKey`，2026-12-04）。Flash 在襲擊畫面實拍到「Raid。可以多人一起挑戰強大的BOSS。」一直留到渦消失之後，新版同樣留著。對照見 [入口提示殘留](raid/18-entrance-tip-held-flash-new.jpg)。 殘留的提示會擋住滑鼠：ToolTip 的 TextField 接下指標，所以游標是箭頭，點提示蓋住的按鈕也不會觸發。2026-12-05 在教學畫面實測，按「遊戲教學」後提示蓋在第二欄第一顆按鈕上，Flash 在 (470,190) 點下去不進教學、游標是箭頭；新版原本穿透進了教學，現在殘留的提示改成接收指標（`.flex-tooltip-held`）。教學頁 1,326 點游標格點因此全數一致。
+- **刻意不同（2026-12-12 使用者要求）**：上面這個提示殘留是原版的瑕疵，使用者認為「很明顯有問題」，要求修掉。新版不再保留：大廳任何入口提示都在離開大廳時收掉，進入功能畫面後不會留著，也不會擋住點擊（移除 `holdKey` 與 `.flex-tooltip-held`）。
 - 更新情報改為原版 `LoginInfoPanel` 版面：`info_login` 底圖、標題 (310,166)、內文區 (260,200) 350×288 與原版捲軸、OK 鈕。 [原版](../../../app/client/src/view/scene/lobby/LoginInfoPanel.as)
 - 進退場依原始碼（`Unlight.SPEED` 1.7）：進場時背景與入口淡入 0.8/SPEED、左側立繪由 −580 滑到 −80、虛擬人物層延遲 0.2/SPEED 後以 1.5/SPEED 淡入。離開時立繪滑出、虛擬人物層以 0.5/SPEED 淡出。虛擬人物自身的滑入只在首次登入或更換部件時播放，返回大廳時原地淡入。
 - 刻意不同於原版的兩處（使用者 2026-12-02 要求）：底部 Name／Gem／Exp 三欄改為同一字級並垂直置中；好友邀請代碼視窗與 Raid 的代碼、分享等 `raid-flex-panel` 視窗改用 `panel_gene.png` 的九宮格（左 42、右 78、上 60、下 64）繪製，原版是整張拉伸。好友確認、精簡版提示、任務搜尋結果與主物品使用確認等小視窗也一併改為九宮格。

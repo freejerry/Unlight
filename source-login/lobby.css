@@ -449,7 +449,6 @@
 /* An Entrance tip left over a later scene (Flex's tool tip layer is above every scene and pop-up). Its TextField
    takes the mouse there, so the arrow shows and a click on it does not reach the button underneath (Tutorial's
    second-column buttons, 2026-12-05). */
-.flex-tooltip.flex-tooltip-held { z-index: 1000; pointer-events: auto; cursor: default; }
 
 /* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
 .source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
