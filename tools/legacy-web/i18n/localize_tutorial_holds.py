@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Make Japanese or English copies of the tutorial layers the page draws over or instead of the film frames.
+
+localize_tutorial_frames.py patches the full-stage motion strips, stop stills and buttons. The tutorial pages also
+draw layers the extractors cut out of the movie: the hold images shown while a stop waits (`hold`,
+`holdLayers`, often loop sheets), the persistent carries of the first battle lesson (`persistentHolds` layers,
+landing-card `entries`, status-box `overlay` and `rows` atlases) and the title tutorial's `ambience` layers. Their
+tutorial text stayed Traditional Chinese.
+
+For every such layer this script cuts each cell (a sheet cell or an animation frame) and, for each root frame of
+the window in which the layer can be on stage, crops the TCN and localized full-frame renders at the layer's
+position. It keeps the frame whose patch copies the most pixels, with the same rule as the film patcher: localized
+pixels go only where the two renders differ and the cell still shows the TCN render, and a changed patch the cell
+partly lacks is skipped as a whole. Moving sprites (`path` atlases: the flying guide and marker) are left alone.
+
+    python3 -B tools/legacy-web/i18n/localize_tutorial_holds.py ASSETS --lang ja --ffdec FFDEC.jar \\
+        --renders /tmp/tutorial-renders --art source-login/onboarding-tutorial-art
+"""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from localize_tutorial_frames import (KEEP, OUT, Renders, frame_map, localized_movie, patch, render, save_mapping,
+                                     save_still)
+
+
+MATCH = 0.6           # a cell must show at least this share of a TCN frame before that frame patches it
+
+
+class Layer:
+    """One committed image: its cells (sheet cells or animation frames), where it sits, and when it can be seen."""
+
+    def __init__(self, art, file, x, y, width, height, columns=None, count=None):
+        self.file, self.x, self.y, self.width, self.height = file, round(x), round(y), int(width), int(height)
+        self.windows, self.exact = set(), {}
+        with Image.open(art / file) as image:
+            self.frames = getattr(image, "n_frames", 1)
+            if self.frames > 1:
+                self.durations, self.loop = [], image.info.get("loop", 0)
+                self.cells = []
+                for index in range(self.frames):
+                    image.seek(index)
+                    self.durations.append(image.info.get("duration", 0))
+                    self.cells.append(np.asarray(image.convert("RGBA"), dtype=np.int16))
+                self.sheet = None
+                return
+            whole = np.asarray(image.convert("RGBA"), dtype=np.int16)
+        if columns is None:
+            self.sheet, self.cells = None, [whole]
+            return
+        rows = whole.shape[0] // self.height
+        total = count if count is not None else columns * rows
+        self.sheet = (whole, columns)
+        self.cells = []
+        for index in range(total):
+            top, left = (index // columns) * self.height, (index % columns) * self.width
+            self.cells.append(whole[top:top + self.height, left:left + self.width].copy())
+
+    def save(self, path):
+        if self.frames > 1:
+            images = [Image.fromarray(cell.astype(np.uint8), "RGBA") for cell in self.cells]
+            images[0].save(path, save_all=True, append_images=images[1:], duration=self.durations, lossless=True,
+                           quality=75, method=3, minimize_size=True, loop=self.loop)
+            return
+        if self.sheet is None:
+            whole = self.cells[0]
+        else:
+            whole, columns = self.sheet
+            whole = whole.copy()
+            for index, cell in enumerate(self.cells):
+                top, left = (index // columns) * self.height, (index % columns) * self.width
+                whole[top:top + self.height, left:left + self.width] = cell
+        if path.suffix == ".png":
+            Image.fromarray(whole.astype(np.uint8), "RGBA").save(path, optimize=True)
+        else:
+            save_still(path, whole)
+
+
+def collect(manifest, art):
+    """Every hold-type layer of a tutorial manifest, keyed by file and placement."""
+    layers = {}
+    films = {part["file"] for segment in manifest.get("segments", []) for part in
+             (segment.get("motion"), segment.get("still")) if isinstance(part, dict) and part.get("file")}
+
+    def add(file, x, y, width, height, window, columns=None, count=None, exact=None):
+        if not file or file in films or not (art / file).is_file():
+            return
+        key = (file, round(x), round(y))
+        if key not in layers:
+            layers[key] = Layer(art, file, x, y, width, height, columns, count)
+        layer = layers[key]
+        layer.windows.update(window)
+        for frame, cell in exact or ():
+            if cell is not None:
+                layer.exact.setdefault(cell, set()).add(frame)
+
+    def sheet_of(node):
+        sheet = node.get("sheet")
+        return (sheet["columns"], sheet.get("frames")) if isinstance(sheet, dict) else (None, None)
+
+    for index, segment in enumerate(manifest.get("segments", [])):
+        start, stop = segment.get("startFrame"), segment.get("stopFrame")
+        if start is None or stop is None:
+            continue
+        window = range(start, stop + 1)
+        hold = segment.get("hold")
+        if isinstance(hold, dict):
+            add(hold.get("file"), hold.get("x", 0), hold.get("y", 0), hold["width"], hold["height"], window)
+        for layer in segment.get("holdLayers") or []:
+            columns, count = sheet_of(layer)
+            add(layer.get("file"), layer["x"], layer["y"], layer["width"], layer["height"], window, columns, count)
+    for carry in manifest.get("persistentHolds", []):
+        first = carry.get("fromFrame")
+        last = carry.get("throughFrame", first)
+        if first is None or carry.get("path"):
+            continue
+        window = range(first, last + 1)
+        layer = carry.get("layer")
+        if isinstance(layer, dict):
+            columns, count = sheet_of(layer)
+            add(layer.get("file"), layer["x"], layer["y"], layer["width"], layer["height"], window, columns, count)
+            for part in ("overlay", "rows"):
+                atlas = carry.get(part)
+                if isinstance(atlas, dict):
+                    cells = max((cell for _, cell in atlas.get("frames", []) if cell is not None), default=0) + 1
+                    add(atlas.get("file"), layer["x"], layer["y"], atlas["width"], atlas["height"], window,
+                        atlas.get("columns", 1), cells, atlas.get("frames"))
+        for entry in carry.get("entries", []):
+            add(entry.get("file"), entry["x"], entry["y"], entry["width"], entry["height"],
+                range(first, max(last, entry.get("throughFrame", last)) + 1), entry.get("columns"), carry.get("frames"))
+    ambience = manifest.get("ambience", [])
+    for index, step in enumerate(ambience):
+        layer = step.get("layer")
+        if not isinstance(layer, dict):
+            continue
+        end = ambience[index + 1]["frame"] if index + 1 < len(ambience) else step["frame"] + 48
+        add(layer.get("file"), layer["x"], layer["y"], layer["width"], layer["height"], range(step["frame"], end))
+    return list(layers.values())
+
+
+def crop(frame, layer):
+    """The layer's area of a full-stage render, padded with transparency where the layer leaves the stage."""
+    out = np.zeros((layer.height, layer.width, 4), dtype=np.int16)
+    if frame is None:
+        return None
+    top, left = max(0, layer.y), max(0, layer.x)
+    bottom, right = min(frame.shape[0], layer.y + layer.height), min(frame.shape[1], layer.x + layer.width)
+    if bottom <= top or right <= left:
+        return None
+    out[top - layer.y:bottom - layer.y, left - layer.x:right - layer.x] = frame[top:bottom, left:right]
+    return out
+
+
+def match(cell, ch):
+    """Share of the cell's visible pixels that show this TCN render."""
+    visible = cell[..., 3] > 0
+    total = int(visible.sum())
+    if not total:
+        return 0.0
+    return int((visible & (np.abs(cell - ch).max(axis=2) <= KEEP)).sum()) / total
+
+
+def localize(layers, chinese, theirs, convert):
+    """Patch every cell of every layer from the frame it matches best; returns the layers that changed.
+
+    The best frame is the one whose TCN render the cell shows most closely (the latest such frame on a tie, which is
+    nearest the stop that shows the hold); a cell that matches no frame well is left alone.
+    """
+    frames = sorted(set().union(*(layer.windows for layer in layers))) if layers else []
+    best = {}
+    for number in frames:
+        ch_frame = chinese[number]
+        if ch_frame is None:
+            continue
+        for index, layer in enumerate(layers):
+            if number not in layer.windows:
+                continue
+            ch = crop(ch_frame, layer)
+            if ch is None:
+                continue
+            for cell_index, cell in enumerate(layer.cells):
+                exact = layer.exact.get(cell_index)
+                if exact is not None and number not in exact:
+                    continue
+                score = match(cell, ch)
+                key = (index, cell_index)
+                if score >= MATCH and score >= best.get(key, (0, None))[0]:
+                    best[key] = (score, number)
+    by_frame = {}
+    for key, (_, number) in best.items():
+        by_frame.setdefault(number, []).append(key)
+    touched = set()
+    for number in sorted(by_frame):
+        ch_frame, loc_frame = chinese[number], theirs[convert(number)]
+        if loc_frame is None:
+            continue
+        for index, cell_index in by_frame[number]:
+            layer = layers[index]
+            ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
+            blocked = np.zeros((layer.height, layer.width), dtype=bool)
+            result, changed = patch(layer.cells[cell_index], ch, loc, blocked)
+            if changed:
+                layer.cells[cell_index] = result
+                touched.add(index)
+    return [layers[index] for index in sorted(touched)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("assets", type=Path, help="the original Unlight-Images mirror")
+    parser.add_argument("--lang", choices=("ja", "en"), required=True)
+    parser.add_argument("--ffdec", type=Path, required=True)
+    parser.add_argument("--renders", type=Path, required=True, help="cache folder for full-frame renders")
+    parser.add_argument("--art", type=Path, required=True, help="committed tutorial art folder")
+    parser.add_argument("--only", nargs="*", help="manifest names to process")
+    args = parser.parse_args()
+    art = args.art.resolve()
+    target_dir = OUT / args.lang / f"{art.name}-films"
+    manifest_path = OUT / f"{args.lang}-art.json"
+    art_manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"lang": args.lang, "files": {}}
+    mapped = art_manifest["files"]
+    for path in sorted(art.glob("*.json")):
+        if args.only and path.name not in args.only:
+            continue
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if not str(manifest.get("source", "")).endswith("_ch.swf"):
+            continue
+        layers = collect(manifest, art)
+        if not layers:
+            continue
+        source = args.assets / manifest["source"]
+        localized = localized_movie(args.assets, source, args.lang)
+        if localized is None:
+            print(f"{path.name}: no {args.lang} build of {source.name}")
+            continue
+        chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
+        theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
+        changed = localize(layers, chinese, theirs, frame_map(source, localized))
+        # A file placed at two positions is patched once per placement; keep the placement that changed most.
+        written = {}
+        for layer in changed:
+            written.setdefault(layer.file, layer)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for file, layer in written.items():
+            layer.save(target_dir / file)
+            mapped[f"/source-login/{art.name}/{file}"] = f"/source-login/i18n/{args.lang}/{art.name}-films/{file}"
+        print(f"{path.name}: {len(layers)} layers, {len(written)} patched ({localized.name})", flush=True)
+        save_mapping(manifest_path, args.lang, mapped)
+
+
+if __name__ == "__main__":
+    main()
