@@ -1,13 +1,12 @@
 // Cloudflare Pages function: /admin/api/* of the console's site, forwarded to the admin API on Render.
 //
 // Cloudflare Access sits in front of the whole site and lets only the listed e-mail addresses in. This
-// function checks Access's signed token again (so a site left without an Access policy still refuses
-// everyone), then calls the API with the shared ADMIN_TOKEN and the verified e-mail. The token never
-// reaches the browser.
+// function checks Access's signed token (so a site left without an Access policy still refuses everyone)
+// and passes it on: the gateway on Render checks it again and only then calls the API. No secret is
+// kept here.
 //
-// Settings (Pages project → Settings → Variables and Secrets):
+// Settings (Pages project → Settings → Variables), none of them secret:
 //   ADMIN_API_ORIGIN    https://unlight-gateway.onrender.com
-//   ADMIN_TOKEN         secret, the same value as on Render
 //   ACCESS_TEAM_DOMAIN  <team>.cloudflareaccess.com
 //   ACCESS_AUD          the Access application's Audience (AUD) tag
 
@@ -51,20 +50,21 @@ async function verifyAccess(jwt, env) {
 }
 
 export async function onRequest({ request, env }) {
-  if (!env.ADMIN_API_ORIGIN || !env.ADMIN_TOKEN || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
+  if (!env.ADMIN_API_ORIGIN || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     return json(500, "後台尚未設定完成（缺少環境變數）");
   }
   if (!["GET", "POST"].includes(request.method)) return json(405, "不支援的方法");
   let email = null;
+  const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
   try {
-    email = await verifyAccess(request.headers.get("Cf-Access-Jwt-Assertion"), env);
+    email = await verifyAccess(assertion, env);
   } catch (_) {
     return json(502, "無法驗證 Cloudflare Access 登入");
   }
   if (!email) return json(401, "請先通過 Cloudflare Access 登入");
 
   const url = new URL(request.url);
-  const headers = { "X-Admin-Token": env.ADMIN_TOKEN, "X-Admin-Email": email, Accept: request.headers.get("Accept") || "*/*" };
+  const headers = { "Cf-Access-Jwt-Assertion": assertion, Accept: request.headers.get("Accept") || "*/*" };
   if (request.headers.get("Content-Type")) headers["Content-Type"] = request.headers.get("Content-Type");
   let upstream;
   try {

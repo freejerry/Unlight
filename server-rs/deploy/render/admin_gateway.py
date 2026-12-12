@@ -4,8 +4,11 @@
 serve.py is taken unchanged from the frontend branch at a pinned commit (see Dockerfile); this file
 changes the app serve.py builds, then runs serve.py's own main():
 
-- /admin/api/ is forwarded to the console's API (unlight-adminweb) on a loopback port. Every call must
-  still carry the console's token, which only the console's Pages function holds; nothing is added here.
+- /admin/api/ is forwarded to the console's API (unlight-adminweb) on a loopback port. With
+  ACCESS_TEAM_DOMAIN and ACCESS_AUD set, a call must carry a valid Cloudflare Access token for the
+  console's Access application (Cf-Access-Jwt-Assertion, forwarded by the console's Pages function); the
+  verified e-mail and the container's own ADMIN_TOKEN (start.sh makes one at start) are added here, so
+  no secret is shared with Cloudflare. Without those settings the caller's own token is passed on.
 - GET /admin/public/news.xml is forwarded too: the published news file, read by the game site.
 - The WebSocket relay (/socket/{port}) is the same as serve.py's, plus the console's blocking list
   (decided 2026-12-12: players are blocked here, the game's logic is not changed). Every 30 seconds the
@@ -32,8 +35,11 @@ import serve
 
 ADMIN_API = "http://127.0.0.1:12300"
 FORWARD_REQUEST = ("Accept", "Content-Type", "X-Admin-Token", "X-Admin-Email")
+ACCESS_TEAM = os.environ.get("ACCESS_TEAM_DOMAIN", "").strip().removeprefix("https://").rstrip("/")
+ACCESS_AUD = os.environ.get("ACCESS_AUD", "").strip()
+_jwks = None
 FORWARD_RESPONSE = ("Content-Type", "Content-Disposition")
-MAX_BODY = 1024 * 1024
+MAX_BODY = 48 * 1024 * 1024  # a master data CSV (M11) is up to 16 MB, more as JSON
 AUTH_PORT = 12001
 CMD_AUTH_START = 1
 CMD_NEGOTIATION = 0
@@ -41,14 +47,39 @@ REFRESH_SECONDS = 30
 INSPECT_MAX = 64 * 1024
 
 
-def admin_proxy(base):
+def access_email(token):
+    """The e-mail of a valid Access token for the console's application, else None."""
+    global _jwks
+    import jwt  # PyJWT, only needed with Access settings
+    if _jwks is None:
+        _jwks = jwt.PyJWKClient(f"https://{ACCESS_TEAM}/cdn-cgi/access/certs", cache_keys=True, lifespan=600)
+    try:
+        key = _jwks.get_signing_key_from_jwt(token)
+        claims = jwt.decode(token, key.key, algorithms=["RS256"], audience=ACCESS_AUD, issuer=f"https://{ACCESS_TEAM}",
+                            leeway=60, options={"require": ["exp", "iat", "aud", "iss"]})
+    except jwt.PyJWTError:
+        return None
+    email = claims.get("email")
+    return email if isinstance(email, str) and email else None
+
+
+def admin_proxy(base, token):
     async def proxy(request):
         if request.method not in ("GET", "POST"):
             raise web.HTTPMethodNotAllowed(request.method, ["GET", "POST"])
+        if ACCESS_TEAM and ACCESS_AUD:
+            jwt_text = request.headers.get("Cf-Access-Jwt-Assertion", "")
+            loop = asyncio.get_running_loop()
+            email = await loop.run_in_executor(None, access_email, jwt_text) if jwt_text else None
+            if not email:
+                return web.json_response({"error": "請先通過 Cloudflare Access 登入"}, status=401, headers={"Cache-Control": "no-store"})
+            headers = {k: request.headers[k] for k in ("Accept", "Content-Type") if k in request.headers}
+            headers.update({"X-Admin-Token": token, "X-Admin-Email": email})
+        else:
+            headers = {k: request.headers[k] for k in FORWARD_REQUEST if k in request.headers}
         body = await request.read() if request.method == "POST" else None
         if body and len(body) > MAX_BODY:
             raise web.HTTPRequestEntityTooLarge(MAX_BODY, len(body))
-        headers = {k: request.headers[k] for k in FORWARD_REQUEST if k in request.headers}
         url = base + request.rel_url.path_qs
         try:
             async with ClientSession(timeout=ClientTimeout(total=120)) as session:
@@ -302,7 +333,8 @@ def main():
 
     def create_gateway_app(*args, **kwargs):
         app = original(*args, **kwargs)
-        app.router.add_route("*", "/admin/api/{tail:.*}", admin_proxy(base))
+        app._client_max_size = MAX_BODY  # aiohttp's 1 MB default would refuse master data uploads
+        app.router.add_route("*", "/admin/api/{tail:.*}", admin_proxy(base, os.environ.get("ADMIN_TOKEN", "")))
         app.router.add_get("/admin/public/news.xml", news_proxy(base))
         app.on_startup.append(start_guard)
         app.on_cleanup.append(stop_guard)

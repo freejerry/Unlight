@@ -35,6 +35,11 @@ done
 # The admin console's API (admin-web/README.md), only when its settings are present. It listens on loopback;
 # the gateway forwards /admin/api/ to it, and it refuses any call without ADMIN_TOKEN. It is not one of the
 # game's processes: if it stops it is started again, and the game keeps running.
+# The token between the gateway and the API: made here when not set, so no secret has to be stored
+# anywhere (the gateway checks the Cloudflare Access login itself when ACCESS_TEAM_DOMAIN / ACCESS_AUD are set).
+if [ -z "${ADMIN_TOKEN:-}" ] && [ -n "${ADMIN_USERS:-}" ]; then
+  export ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+fi
 if [ -n "${ADMIN_TOKEN:-}" ] && [ -n "${ADMIN_USERS:-}" ]; then
   ( while true; do ADMIN_BIND=$BIND:12300 unlight-adminweb; echo "start.sh: adminweb exited, restarting" >&2; sleep 5; done ) &
 else

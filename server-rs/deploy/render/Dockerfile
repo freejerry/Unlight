@@ -9,7 +9,7 @@ RUN cargo build --release --locked --bin unlight-server --bin unlight-admin --bi
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends memcached curl ca-certificates sqlite3 nkf \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir "aiohttp>=3.9,<4" "yarl>=1.9,<2"
+    && pip install --no-cache-dir "aiohttp>=3.9,<4" "yarl>=1.9,<2" "pyjwt[crypto]>=2.8,<3"
 # The gateway (serve.py --gateway-only) lives on the frontend branch: take it at a pinned commit and check it.
 ARG GATEWAY_REV=712aba405cf4e99ab77d858fd9e294267be890b6
 WORKDIR /app/gateway

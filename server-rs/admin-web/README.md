@@ -60,19 +60,13 @@ UNLIGHT_DB=/path/game.db ADMIN_GAME_ASSETS=/tmp/gameassets \
 
 測試：`cargo test -p unlight-adminweb`；`UNLIGHT_TEST_DB=postgres://...` 或 `mysql://...` 會改在該資料庫上跑。
 
-## 部署（尚未執行，需使用者同意）
+## 部署
 
-1. **Render**：環境變數加上
-   - `ADMIN_TOKEN`：至少 32 字元的亂數（例如 `openssl rand -hex 32`），只放 Render 與 Pages。
-   - `ADMIN_USERS`：可登入的信箱，例如 `you@example.com`（未寫角色就是管理者）。
-   兩者都有時 `start.sh` 才會啟動 API；API 停止會自動重啟，不影響遊戲。閘道也用同一個 `ADMIN_TOKEN` 讀封鎖名單；沒有設定時閘道照常運作、不封鎖任何人。
-2. **Cloudflare Pages** 新專案（例如 `unlight-admin`）：
-   ```bash
-   python3 -B admin-web/build.py --out /tmp/unlight-admin --asset-base https://unlight-bmm.pages.dev/
-   cd admin-web && npx wrangler pages deploy /tmp/unlight-admin --project-name unlight-admin
-   ```
-   在 `admin-web/` 目錄執行，`functions/` 才會一起上傳。專案設定加上 `ADMIN_API_ORIGIN`（`https://unlight-gateway.onrender.com`）、`ADMIN_TOKEN`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`。
-3. **遊戲網站公告**（M8 用）：把 `admin-web/game-site/functions/` 整個資料夾放到遊戲網站部署分支的根目錄。之後 `/public/news.xml` 會先讀後台發布的版本（邊緣快取 1 分鐘），後台沒有發布或 3 秒內讀不到時退回網站原本的靜態檔。
-4. **Cloudflare Access**（Zero Trust 免費版，50 人內免費）：建立一個 self-hosted 應用程式保護 `unlight-admin.pages.dev`，規則只允許 `ADMIN_USERS` 的信箱，以一次性驗證碼登入。把應用程式的 AUD 填進 `ACCESS_AUD`。
+不需要任何共用密碼：Cloudflare Access 只放行名單內的信箱，Pages 函式把 Access 的簽章轉給 Render 的閘道，閘道用 Access 的公開金鑰再驗一次，通過後才帶上容器自己產生的 `ADMIN_TOKEN`（`start.sh` 啟動時產生，只在容器內）和驗證過的信箱呼叫 API。
+
+1. **Render** 環境變數：`ADMIN_USERS`（可登入的信箱）、`ACCESS_TEAM_DOMAIN`（`<team>.cloudflareaccess.com`）、`ACCESS_AUD`（Access 應用程式的 AUD）。三者都不是密碼。缺少 Access 設定時，API 仍會啟動但外部無法呼叫。
+2. **Cloudflare Pages** 新專案：上傳 `build.py` 的輸出加上 `functions/`，專案變數 `ADMIN_API_ORIGIN`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`。
+3. **遊戲網站公告**（M8 用）：把 `admin-web/game-site/functions/` 放到遊戲網站部署分支的根目錄。之後 `/public/news.xml` 會先讀後台發布的版本（邊緣快取 1 分鐘），讀不到時退回原本的靜態檔。
+4. **Cloudflare Access**（Zero Trust 免費版）：self-hosted 應用程式保護後台網站，規則只允許 `ADMIN_USERS` 的信箱，以一次性驗證碼登入。
 
 流量：管理頁約 250 KB（目錄檔壓縮後約 40 KB），圖片走遊戲的 Pages；每次 API 查詢幾 KB，經過 Render 的量可以忽略。
