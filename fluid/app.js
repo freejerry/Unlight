@@ -15,6 +15,7 @@ const screens = {
   regist: async (host, signal) => (await import('./screens/regist.js')).mountRegist(host, { signal, app: api }),
   deck: async (host, signal, params) => (await import('./screens/deck.js')).mountDeck(host, { signal, app: api, ...params }),
   quest: async (host, signal, params) => (await import('./screens/quest.js')).mountQuest(host, { signal, app: api, ...params }),
+  match: async (host, signal, params) => (await import('./screens/match.js')).mountMatch(host, { signal, app: api, ...params }),
   classic: async (host, signal, params) => (await import('./screens/classic.js')).mountClassic(host, { signal, app: api, ...params }),
 };
 

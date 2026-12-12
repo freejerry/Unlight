@@ -599,7 +599,7 @@ export function mountBattle(host, { signal, port, context }) {
   // Character change (after a knockout, or the change move): pick one of the living reserve characters.
   function paintChange() {
     const state = snapshot?.characterChange;
-    const open = Boolean(state?.canSelect && !state.closed);
+    const open = Boolean(state?.canSelect && !state.closed && !snapshot?.outcome);
     const key = open ? `${state.turn}:${state.kind}:${state.choices.map((c) => c.index).join(',')}` : '';
     if (change.dataset.key === key) return;
     change.dataset.key = key;

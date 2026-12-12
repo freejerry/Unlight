@@ -18,12 +18,28 @@ function img(file, className = '') {
   return node;
 }
 
+// The bonus controls are authored as 163x164 sprites around an 80x80 hit circle: crop each button to its hit box.
+let controls = null;
+const controlsReady = fetch(`${RA}index.json`).then((response) => response.json()).then((index) => { controls = index.bonus?.controls ?? null; })
+  .catch(() => {});
 function artButton(name, label, onClick) {
-  return h('button.art-btn.br-art', { type: 'button', 'aria-label': label, on: { click: onClick } },
-    img(`bonus-${name}-up.png`, 'up'), img(`bonus-${name}-over.png`, 'over'), h('span', null, label));
+  const control = controls?.[name];
+  if (!control?.hit) return h('button.btn.br-text-btn', { type: 'button', on: { click: onClick } }, label);
+  const [hx, hy, hw, hh] = control.hit;
+  const part = (sprite, className) => {
+    const node = img(sprite.file, className);
+    node.style.left = `${(sprite.x - hx) / hw * 100}%`;
+    node.style.top = `${(sprite.y - hy) / hh * 100}%`;
+    node.style.width = `${sprite.width / hw * 100}%`;
+    node.style.height = `${sprite.height / hh * 100}%`;
+    return node;
+  };
+  return h('button.art-btn.br-art', { type: 'button', 'aria-label': label, title: label, on: { click: onClick } },
+    part(control.up, 'up'), part(control.over, 'over'));
 }
 
 export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
+  void controlsReady.then(() => { if (!signal?.aborted) paint(port.snapshot); });
   const overlay = h('section.br', { hidden: true, role: 'dialog', 'aria-label': '戰鬥結果' });
   battleRoot.append(overlay);
   let busy = false;
