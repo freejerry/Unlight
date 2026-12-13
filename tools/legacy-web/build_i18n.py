@@ -35,6 +35,28 @@ def unescape(text):
         return text
 
 
+def strip_comments(body):
+    """Drops // and /* */ comments outside string literals: commented-out alternatives would shift the positions."""
+    out, index, length = [], 0, len(body)
+    while index < length:
+        char = body[index]
+        if char == '"':
+            match = STRING.match(body, index)
+            end = match.end() if match else length
+            out.append(body[index:end])
+            index = end
+        elif body.startswith("//", index):
+            index = body.find("\n", index)
+            index = length if index < 0 else index
+        elif body.startswith("/*", index):
+            index = body.find("*/", index + 2)
+            index = length if index < 0 else index + 2
+        else:
+            out.append(char)
+            index += 1
+    return "".join(out)
+
+
 def flash_pairs():
     """(zh, ja, en) triples from the client's locale constants."""
     declarations = {}
@@ -50,13 +72,13 @@ def flash_pairs():
             end = index + 1
             while end < len(lines):
                 body += lines[end] + "\n"
-                if re.search(r";\s*(//.*)?$", lines[end]) or lines[end].strip().endswith("}"):
+                if re.search(r";\s*(//.*|/\*.*?\*/\s*)?$", lines[end]) or lines[end].strip().endswith("}"):
                     break
                 end += 1
             name = re.search(r"(?:const|var|function)\s+([A-Za-z_0-9]+)", body)
             if name:
                 declarations.setdefault((path, name.group(1)), {})[marker.group(1)] = [
-                    unescape(s) for s in STRING.findall(body)]
+                    unescape(s) for s in STRING.findall(strip_comments(body))]
             index = end + 1
     for locales in declarations.values():
         zh = locales.get("TCN")
@@ -99,17 +121,34 @@ def data_pairs():
         ja_rows = {row_key(r, key_columns): r for r in ja}
         tcn_rows = {row_key(r, key_columns): r for r in tcn} if tcn else None
         en_rows = {row_key(r, key_columns): r for r in en} if en else None
+        # A key column left empty in one language's table (CharaCardStories.book_type in tcn) still joins the row.
+        loose = {}
+        for rows in (tcn, en):
+            for r in rows or ():
+                for blank, column in enumerate(key_columns):
+                    if not (r.get(column) or "").strip():
+                        loose.setdefault((id(rows), blank, row_key(r, key_columns[:blank] + key_columns[blank + 1:])), r)
+
+        def joined(rows, index, key, row):
+            found = index.get(key)
+            if found is None:
+                for blank in range(len(key_columns)):
+                    found = loose.get((id(rows), blank, row_key(row, key_columns[:blank] + key_columns[blank + 1:])))
+                    if found is not None:
+                        break
+            return found or {}
+
         for key, row in ja_rows.items():
             for column in base_columns:
                 ja_text = row.get(column) or ""
                 if tcn_rows is not None:
-                    zh_text = (tcn_rows.get(key) or {}).get(column) or ""
+                    zh_text = joined(tcn, tcn_rows, key, row).get(column) or ""
                 else:
                     zh_text = row.get(f"{column}_tcn") or ""
                 if not zh_text or not CJK.search(zh_text) or not CJK.search(ja_text + zh_text):
                     continue
                 if en_rows is not None:
-                    en_text = (en_rows.get(key) or {}).get(column) or ""
+                    en_text = joined(en, en_rows, key, row).get(column) or ""
                 else:
                     en_text = row.get(f"{column}_en") or ""
                 # Feat captions keep the Japanese phase word in their machine-read "[攻撃:...]" head.

@@ -1,3 +1,4 @@
+import { LANG } from './language.js';
 import { stageRect } from './stage-zoom.js';
 const art = new URL('./lobby-record-art/', import.meta.url);
 const categories = [
@@ -49,6 +50,8 @@ function displayText(value) {
     })[entity]);
 }
 
+const WEEKDAYS = { ja: '日月火水木金土', en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
+
 function parseDate(value) {
   return value ? new Date(value) : null;
 }
@@ -56,7 +59,7 @@ function parseDate(value) {
 function deadlineText(value) {
   const date = parseDate(value);
   if (!date || !Number.isFinite(date.getTime())) return value || '---';
-  const weekday = '日一二三四五六'[date.getDay()];
+  const weekday = WEEKDAYS[LANG] ? WEEKDAYS[LANG][date.getDay()] : '日一二三四五六'[date.getDay()];
   return `${date.getMonth() + 1}/${date.getDate()}(${weekday}) ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
