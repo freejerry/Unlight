@@ -148,6 +148,27 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #stage[data-screen="title"][data-music-state="blocked"]:not([data-login-transition]) > #title-music-start { display: block; }
 #title-music-start:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
 
+/* Not in Flash: the user asked for a cache reset on the login page (2026-12-13). Top-left corner, in the black band
+   above the art, away from the login panel (x 500+) and the news panel (bottom left). */
+#title-cache-clear {
+  position: absolute;
+  inset: 12px auto auto 25px;
+  padding: 5px 10px;
+  border: 1px solid #b5bfce;
+  border-radius: 3px;
+  background: #181c25;
+  color: #f7f8fa;
+  font: 12px var(--interface-font);
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+#title-cache-clear:is(:hover, :focus-visible) { opacity: 1; }
+#title-cache-clear:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
+#title-cache-clear:disabled { cursor: progress; opacity: 1; }
+#stage:not([data-screen="title"]) > #title-cache-clear,
+#stage[data-login-transition] > #title-cache-clear { display: none; }
+
 .stage-panel {
   position: absolute;
   isolation: isolate;

@@ -1216,6 +1216,11 @@ def create_app(
             for filename in SOURCE_LOGIN_TITLE_ART:
                 app.router.add_get(f"/source-login/title-art/{filename}", serve_file(SOURCE_LOGIN_ROOT / "title-art" / filename))
             app.router.add_get("/source-login/", serve_file(SOURCE_LOGIN_ROOT / "index.html"))
+            # The title's cache reset: the header empties the browser HTTP cache for this origin (Pages sets the same
+            # header through _headers, see build_static.py).
+            app.router.add_get("/source-login/cache-reset.txt", serve_file(SOURCE_LOGIN_ROOT / "cache-reset.txt", {
+                "Clear-Site-Data": '"cache"', "Cache-Control": "no-store",
+            }))
             avatar_levels = source_avatar_levels()
 
             async def avatar_level_curve(_request):
@@ -1246,7 +1251,7 @@ def create_app(
                 "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "opening-pop.js", "voice.js", "dialogue-text.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
-                "asset-preload.js", "preload-manifest.json",
+                "asset-preload.js", "preload-manifest.json", "cache-clear.js",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
