@@ -7,6 +7,10 @@
 /source-login/index.html
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://unlight-gateway.onrender.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 
+/source-login/cache-reset.txt
+  Clear-Site-Data: "cache"
+  Cache-Control: no-store
+
 /public/*
   Cache-Control: public, max-age=600, stale-while-revalidate=2592000
 
