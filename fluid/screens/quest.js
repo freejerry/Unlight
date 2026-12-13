@@ -15,6 +15,7 @@ import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
 import { showQuestTreasure, showQuestFinish } from './quest-treasure.js';
+import { playFluidQuestStory } from './quest-story.js';
 
 const ART = '/source-login/quest-art/';
 const ROW_STATUS = ['new', '', 'active', '', 'wait', '', 'present'];
@@ -652,7 +653,14 @@ export async function mountQuest(host, { signal, app }) {
         playScene('quest');
         const continuing = settlement.state === 'land-cleared' && scene.snapshot.adventure?.inventoryId === settlement.inventoryId;
         if (!continuing && settlement.quest) {
-          // A won Quest's reward chest (a Gem amount, a character card with its row, or a granted card) comes first.
+          // QuestView#questFinishHandler: a won Quest with a story number tells the story first (the first
+          // character's opening stand and the SC134 dialogues), then the chest and the clear plate.
+          const storyNo = settlement.quest.result === 0 ? definitions.get(settlement.questId)?.storyNo ?? 0 : 0;
+          if (storyNo > 0) {
+            await playFluidQuestStory({ storyNo, dialogues: settlement.dialogues ?? [], stand: stands?.[encounter.playerCardIds[0]],
+              avatarName, signal });
+          }
+          // Then a won Quest's reward chest (a Gem amount, a character card with its row, or a granted card).
           const award = settlement.quest.result === 0 ? settlement.receipt?.treasure : null;
           if (award && (award.type === 5 || award.card || award.grant)) await showQuestTreasure(root, award, { loadCard, signal });
           await showFinish(settlement.quest);

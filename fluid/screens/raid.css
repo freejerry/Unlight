@@ -167,3 +167,23 @@
 :root[data-layout="tall"] .r-head .btn { white-space: nowrap; padding-inline: calc(var(--u) * 8); font-size: calc(var(--u) * 13); }
 :root[data-layout="tall"] .r-count small { display: none; }
 :root[data-layout="tall"] .r-long { display: none; }
+
+/* RAID code panel (RaidView.getHashHandler) with the finder's call for help and config switches. */
+.r-code-dialog { width: min(94vw, calc(var(--u) * 440)); }
+.r-code-dialog .r-note { margin: 0; color: var(--ink-dim); }
+.r-code-box { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--u) * 10); padding: calc(var(--u) * 10);
+  border: 1px solid var(--line); border-radius: 3px; background: rgb(0 0 0 / .3); }
+.r-code-hash { flex: 1; min-width: 0; color: var(--gold); font: 700 calc(var(--u) * 22) / 1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .08em;
+  user-select: all; overflow-wrap: anywhere; }
+.r-copied { flex-basis: 100%; min-height: 1em; color: var(--teal); font-size: .85em; }
+.r-copied:empty { display: none; }
+.r-code-help, .r-code-config { display: grid; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 10); border-top: 1px solid var(--line); }
+.r-code-help h3 { margin: 0; color: var(--gold); font-size: 1em; }
+.r-code-help .btn { justify-self: start; }
+.r-code-config label { grid-template-columns: 1fr auto; }
+.r-code-config select { min-width: calc(var(--u) * 150); }
+:root[data-layout="tall"] .r-code-config label { grid-template-columns: 1fr; gap: calc(var(--u) * 4); }
+.r-code-dialog .r-form { max-height: calc(100dvh - var(--u) * 90); overflow: auto; }
+:root[data-layout="short"] .r-code-dialog { width: min(96vw, calc(var(--u) * 820)); }
+:root[data-layout="short"] .r-code-dialog .r-form { grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 18); align-items: start; }
+:root[data-layout="short"] .r-code-dialog .r-note:first-child { align-self: center; }

@@ -41,7 +41,7 @@ async function readJSON(url, signal) {
   return response.json();
 }
 
-export async function mountRaid(host, { signal, app }) {
+export async function mountRaid(host, { signal, app, helpHash = '' }) {
   const { session } = app;
   const [index, sources] = await Promise.all([readJSON(`${RA}index.json`, signal), readJSON(`${QA}sources.json`, signal)]);
   const catalog = new Map();
@@ -234,9 +234,9 @@ export async function mountRaid(host, { signal, app }) {
   }
 
   function selectedRow() { return rows().find((row) => row.profoundId === state.selected) ?? null; }
-  function select(profoundId) {
+  function select(profoundId, { keep = false } = {}) {
     sound('click');
-    state.selected = state.selected === profoundId ? null : profoundId;
+    state.selected = state.selected === profoundId && !keep ? null : profoundId;
     showLogs(state.selected ?? 0);
     if (state.selected) state.raid?.requestBossHp(state.selected);
     if (state.selected) {
@@ -264,9 +264,9 @@ export async function mountRaid(host, { signal, app }) {
       h('dl.r-info-facts', null,
         h('dt', null, '剩餘時間'), h('dd', null, finished ? '已討伐' : formatProfoundRest(row.closeAtTime, Date.now())),
         h('dt', null, '發現者'), h('dd', null, row.finderName),
-        h('dt', null, '我的排名'), h('dd', null, rank ? `${rank.rank} 位（${rank.point} pt）` : '—'),
+        h('dt', null, '我的排名'), h('dd', null, rank?.rank > 0 ? `${rank.rank} 位（${rank.point} pt）` : '—'),
         h('dt', null, '獎勵'), h('dd', null, items.join('、') || '—')),
-      row.data.caption && row.data.caption !== 'null' ? h('p.r-info-caption', null, row.data.caption) : null,
+      Boolean(row.data.caption) && String(row.data.caption).trim() !== 'null' ? h('p.r-info-caption', null, row.data.caption) : '',
       h('footer.r-info-actions', null,
         h('button.btn.ghost', { type: 'button', on: { click: () => void giveUp(row) } }, '放棄'),
         h('button.btn.ghost', { type: 'button', on: { click: () => state.raid?.requestHash(row.profoundId) } }, '分享代碼'),
@@ -319,6 +319,74 @@ export async function mountRaid(host, { signal, app }) {
     const hash = raidCodeFromInput(input.value);
     if (choice === 'ok' && hash) state.raid.getProfound(hash);
   }
+
+  // RaidView.getHashHandler: the code panel. The finder also gets the call for help (RaidHelpSendPanel) and the
+  // copy permission and defeat-reward switches (cs_change_profound_config).
+  const COPY_TYPES = ['無限制', '只限發現者', '只限發現者與好友']; // Profound.PRF_CODE_COPY_TYPE_* 0-2
+  async function showCode(hash) {
+    const row = rows().find((entry) => entry.hash === hash) ?? selectedRow();
+    if (!row || root.querySelector('.r-code-dialog')) return;
+    const owner = row.finderId === session.initialData.avatar.id;
+    const copied = h('span.r-copied', { role: 'status' });
+    const copy = async () => {
+      sound('click');
+      try { await navigator.clipboard.writeText(hash); copied.textContent = '已複製'; } catch { copied.textContent = '請手動選取複製'; }
+    };
+    const picker = (options, value) => {
+      const node = h('select.r-input', null, options.map((label, i) => h('option', { value: String(i) }, label)));
+      node.value = String(value);
+      return node;
+    };
+    const copyType = picker(COPY_TYPES, Math.min(2, Math.max(0, row.copyType ?? 0)));
+    const reward = picker(['ON', 'OFF'], row.defeatReward === false ? 1 : 0);
+    const dialog = h('dialog.r-dialog.r-code-dialog.glass', { 'aria-label': 'RAID代碼' },
+      h('header', null, h('span.display', null, 'RAID'), '代碼', h('span.spacer'),
+        h('button.icon-btn', { type: 'button', 'aria-label': '關閉', on: { click: () => dialog.close() } }, '✕')),
+      h('div.r-form', null,
+        h('p.r-note', null, '讓大家知道這個RAID代碼，同心協力與渦的BOSS戰鬥吧！'),
+        h('div.r-code-box', null, h('output.r-code-hash', null, hash),
+          h('button.btn', { type: 'button', on: { click: () => void copy() } }, '複製'), copied),
+        owner ? h('section.r-code-help', null,
+          h('h3', null, '求救信號'),
+          h('p.r-note', null, '傳送求救信號給可以參加的玩家'),
+          h('button.btn.primary', { type: 'button', on: { click: () => void callHelp(hash, dialog) } }, '送出求救信號')) : null,
+        owner ? h('section.r-code-config', null,
+          h('label', null, h('span', null, '變更複製權限'), copyType),
+          h('label', null, h('span', null, '變更擊破報酬的設定ON/OFF'), reward),
+          h('footer', null, h('button.btn', { type: 'button', on: { click: () => {
+            sound('click');
+            state.raid?.changeConfig(row.profoundId, Number(copyType.value), reward.value === '0');
+            dialog.close();
+          } } }, '變更'))) : null));
+    root.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.showModal();
+  }
+  async function callHelp(hash, codeDialog) {
+    codeDialog.close();
+    if (!await confirmDialog('確認', '要向上線中的其他玩家發出求救信號嗎?', { yes: 'Yes', no: 'No' })) return;
+    session.sendRaidHelp(hash);
+    toast('已送出求救信號。');
+  }
+
+  // RaidView.helpAcceptHandler, checkHash and show3: the vortex is asked for by its hash; one already held is chosen
+  // at once, a new one as soon as it is added to the list.
+  let pendingHash = '';
+  function acceptHelp(hash) {
+    if (!state.raid || !hash) return;
+    state.raid.getProfound(hash);
+    const held = rows().find((row) => row.hash === hash);
+    if (held) { pendingHash = ''; select(held.profoundId, { keep: true }); } else pendingHash = hash;
+  }
+  function pickPending() {
+    if (!pendingHash) return;
+    const row = rows().find((entry) => entry.hash === pendingHash);
+    if (!row) return;
+    pendingHash = '';
+    select(row.profoundId, { keep: true });
+  }
+  app.setRaidScene?.({ acceptHelp });
+  signal.addEventListener('abort', () => app.setRaidScene?.(null), { once: true });
 
   async function giveUp(row) {
     if (!await confirmDialog('放棄渦', `要放棄「${row.data.name}」嗎？放棄後不能再挑戰。`)) return;
@@ -456,10 +524,15 @@ export async function mountRaid(host, { signal, app }) {
     }
     if (bodies.length && !state.duel) noticeUpdateCheck();
   }
+  // RaidView.paintHelpUpdate: no call for help drops in while notices are read.
+  const setNoticeMode = (mode) => {
+    noticeMode = mode;
+    if (mode === 'none') delete root.dataset.helpBusy; else root.dataset.helpBusy = mode;
+  };
   function noticeUpdateCheck() {
     const first = notices.next();
     if (!first || noticeMode === 'reload') return;
-    noticeMode = 'profound';
+    setNoticeMode('profound');
     void noticePanel.show(first);
   }
   function nextNotice(shown) {
@@ -468,20 +541,20 @@ export async function mountRaid(host, { signal, app }) {
     noticePanel.hide();
     const taken = notices.takeCount();
     if (taken > 0) opened.clearProfoundNotices(taken);
-    noticeMode = 'reload';
+    setNoticeMode('reload');
     opened.updateInventory(noticeIds);
     noticeIds = [];
   }
   function finishNoticeReload() {
     if (noticeMode !== 'reload') return;
-    noticeMode = 'none';
+    setNoticeMode('none');
     void loadCatalog(opened.readProfounds().map((row) => row.dataId)).then(paintAll);
     noticeUpdateCheck();
   }
 
   opened.subscribe((event) => {
     const { kind, code, hash, duel } = event;
-    if (kind === 'profound') void loadCatalog(opened.readProfounds().map((row) => row.dataId)).then(paintAll);
+    if (kind === 'profound') void loadCatalog(opened.readProfounds().map((row) => row.dataId)).then(() => { paintAll(); pickPending(); });
     else if (kind === 'boss-damage') {
       const { profoundId, line } = formatProfoundMessage(event.hit.text);
       if (line !== null) logs.addLog(profoundId, line);
@@ -506,10 +579,7 @@ export async function mountRaid(host, { signal, app }) {
       paintInfo();
       const message = ERROR_STRINGS[code];
       if (typeof message === 'string') void alertDialog('警告', message);
-    } else if (kind === 'hash') {
-      void navigator.clipboard?.writeText(hash).catch(() => {});
-      void alertDialog('渦代碼', `${hash}\n（已複製，可分享給朋友）`);
-    }
+    } else if (kind === 'hash') void showCode(hash);
   }, { signal });
   const clock = setInterval(() => { if (!state.duel) { paintList(); paintInfo(); } }, 1000);
   // RaidView _COMMENT_CHECK_TIME 10 s, _NOTICE_CHECK_TIME 30 s, _BOSS_HP_CHECK_TIME 30 s, _NEW_PRF_CHECK_TIME 10 min.
@@ -532,4 +602,6 @@ export async function mountRaid(host, { signal, app }) {
   paintAll();
   showLogs(0);
   fitMap();
+  // From another screen the vortex of an accepted call is asked for as the Raid screen opens.
+  if (helpHash) acceptHelp(helpHash);
 }
