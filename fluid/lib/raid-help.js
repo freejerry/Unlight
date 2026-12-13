@@ -101,7 +101,5 @@ export function mountRaidHelp({ session, signal, onAccept }) {
       if (!update) interrupt();
       else next();
     },
-    /** Test hook: show a call as if the server had sent it. */
-    inject(help) { queue.push(help); next(); },
   };
 }
