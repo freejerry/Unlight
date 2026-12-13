@@ -25,3 +25,8 @@
 @keyframes qs-seal { from { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); } to { box-shadow: 0 0 10px 3px rgb(255 255 255 / .45); } }
 @media (prefers-reduced-motion: reduce) { .qs[data-wait="line"] .qs-talk-next { animation: none; } }
 .qs[data-layout="tall"] .qs-film { transition: top .9s cubic-bezier(.39, .575, .565, 1); }
+/* Portrait: the caption page below the movie, re-wrapped from the movie's own caption bitmap at full size. */
+.qs-sub { display: none; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(var(--u) * 6);
+  padding-top: calc(var(--u) * 28); box-sizing: border-box; pointer-events: none; transition: opacity .2s linear; }
+.qs[data-layout="tall"][data-state="caption"] .qs-sub[data-layout="tall"] { display: flex; }
+.qs-sub-line { display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .8)); }

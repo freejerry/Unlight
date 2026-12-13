@@ -45,10 +45,11 @@ const RELOAD = { 'double-login': '已從其他地方登入。請重新整理頁�
 
 // RaidHelpView.isUpdate as the classic views set it: on in the Lobby and the screens opened from it, off on the
 // Quest map and in every battle, and while a draw or any modal panel (growth, synthesis, purchase, room, Raid panels)
-// is open: a modal makes the rest of the page inert, so the banner could not be tapped above it.
+// is open. A plain message box (lib/dialog.js, role alertdialog) is Alerter's popup: the classic client leaves the
+// view running under it, so the banner keeps sliding by beneath the box and can be tapped once the box is closed.
 const HELP_SCREENS = new Set(['lobby', 'deck', 'match', 'raid', 'shop', 'item', 'darkroom', 'library', 'options', 'tutorial',
   'record', 'friend']);
-const HELP_BUSY = '[data-battle="true"], [data-drawing="true"], [data-reveal="true"], [data-help-busy], dialog:modal';
+const HELP_BUSY = '[data-battle="true"], [data-drawing="true"], [data-reveal="true"], [data-help-busy], dialog:modal:not([role="alertdialog"])';
 function updateRaidHelp() {
   state.help?.setUpdate(HELP_SCREENS.has(state.screen) && !document.querySelector(HELP_BUSY));
 }

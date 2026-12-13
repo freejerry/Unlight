@@ -11,13 +11,15 @@ import { questStoryMovie } from '/source-login/quest-story.js';
 import { h } from '../lib/dom.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { playScene } from '../lib/audio.js';
+import { captionTrack, wrapCaption } from './quest-story-caption.js';
 
 const CLIPS = '/source-login/story-clip/';
 const FILM_H = 445; // Every caption movie draws its picture in the top 760x445 of the stage.
 const TALK = { x: 0, y: 325, w: 620, h: 150 }; // quest_story_talk.swf: both balloons, their tails and the seal.
 const TEXT = { x: 89, y: 377, w: 420, h: 98 }; // QuestStoryDialogueImage's DialogueTextField.
 const NEXT = { x: 504, y: 400, w: 64, h: 63 };
-const QUEST_END_CHARA = 3; // Dialogue.QUEST_END_CHARA: the avatar's own line (QuestStoryDialogueImage lights hukidasi_ava).
+const QUEST_END_CHARA = 3;
+const CAPTION_ZOOM = 1.2; // portrait captions: bitmap pixels to CSS pixels (the lettering is about 14 px high) // Dialogue.QUEST_END_CHARA: the avatar's own line (QuestStoryDialogueImage lights hukidasi_ava).
 const DIALOGUE_WAIT = 300 / SPEED;
 const sine = (t) => Math.sin(t * Math.PI / 2);
 
@@ -65,8 +67,10 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
   at(talkNext, NEXT);
   const part = stand?.opening;
   const standImage = part?.file ? h('img.qs-stand', { src: BATTLE_CARD_ART + part.file, alt: '', draggable: false }) : null;
+  // Portrait: the caption page re-wrapped at full size below the movie (quest-story-caption.js).
+  const subtitle = h('div.qs-sub', { 'aria-hidden': 'true', dataset: { shown: 'false' } });
   const scene = h('section.qs', { role: 'dialog', 'aria-label': '劇情', dataset: { state: 'caption', story: String(storyNo) } },
-    ambient, film, standImage, talkBox);
+    ambient, film, subtitle, standImage, talkBox);
   document.body.append(scene);
   scene.tabIndex = -1;
   scene.focus({ preventScroll: true });
@@ -82,6 +86,34 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
   const charaBalloon = balloons.child('hukidasi_chara');
   const nextSeal = balloons.child('btn_next');
   const alpha = (child, value) => { if (child) child.tint = [1, 1, 1, value, 0, 0, 0, 0]; };
+  const captions = captionTrack(background);
+  let shownCaption = null;
+  // The caption bitmap the movie shows now, cut into pieces that fit the phone's width at CAPTION_ZOOM.
+  function updateSubtitle() {
+    if (layout() !== 'tall' || captions.empty) { subtitle.dataset.shown = 'false'; return; }
+    const caption = scene.dataset.state === 'caption' ? captions.at(bg.frame) : null;
+    if (caption?.id !== shownCaption) {
+      shownCaption = caption?.id ?? null;
+      subtitle.replaceChildren();
+      if (caption) {
+        const room = innerWidth - 24;
+        const zoom = Math.min(CAPTION_ZOOM, room / 260);
+        const pieces = wrapCaption(caption.image, Math.floor(room / zoom));
+        for (const piece of pieces) {
+          const node = h('canvas.qs-sub-line');
+          node.width = Math.round(piece.w * zoom * scale);
+          node.height = Math.round(piece.h * zoom * scale);
+          Object.assign(node.style, { width: `${piece.w * zoom}px`, height: `${piece.h * zoom}px` });
+          const context = node.getContext('2d');
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(caption.image, piece.x, piece.y, piece.w, piece.h, 0, 0, node.width, node.height);
+          subtitle.append(node);
+        }
+      }
+    }
+    subtitle.dataset.shown = String(Boolean(caption));
+    subtitle.style.opacity = caption ? String(Math.max(0, Math.min(1, caption.alpha))) : '0';
+  }
   for (const child of [avatarBalloon, charaBalloon, nextSeal]) alpha(child, 0);
 
   // ---- Layout: the film band, the balloon strip and the stand in window pixels --------------------------------
@@ -99,13 +131,20 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
     if (mode === 'tall') {
       // The captions read in the middle of the screen; the band moves up to make room for the stand and balloons.
       k = W / filmW;
-      top = scene.dataset.state === 'caption' ? (H - FILM_H * k) / 2 : Math.max(0, Math.min(H * 0.06, H - FILM_H * k));
+      // With readable captions below it the band sits in the upper part of the screen.
+      top = scene.dataset.state !== 'caption' ? Math.max(0, Math.min(H * 0.06, H - FILM_H * k))
+        : captions.empty ? (H - FILM_H * k) / 2 : Math.max(0, H * 0.3 - FILM_H * k / 2);
     } else {
       k = Math.min(W / filmW, H / FILM_H);
       top = (H - FILM_H * k) / 2;
     }
     const left = (W - filmW * k) / 2;
     filmBox = { left, top, k, cropX };
+    if (mode === 'tall') {
+      Object.assign(subtitle.style, { left: '0px', width: `${W}px`, top: `${top + FILM_H * k}px`, height: `${Math.max(0, H - top - FILM_H * k)}px` });
+    }
+    subtitle.dataset.layout = mode;
+    shownCaption = null; // re-wrap for the new width
     Object.assign(film.style, { left: `${left}px`, top: `${top}px`, width: `${filmW * k}px`, height: `${FILM_H * k}px` });
     Object.assign(filmCanvas.style, { width: `${760 * k}px`, height: `${FILM_H * k}px`, left: `${-cropX * k}px` });
     // The balloon strip: along the bottom, as wide as reads comfortably.
@@ -176,6 +215,7 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
     const seal = bg.child('btn_next');
     if (seal) seal.buttonState = scene.dataset.hover === 'next' ? 2 : 1;
     draw();
+    updateSubtitle();
     frame = requestAnimationFrame(tick);
   }
   live.addEventListener('abort', () => {
