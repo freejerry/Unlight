@@ -33,6 +33,9 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "source-login" / "i18n"
 FRAME_RATE = 24
 THRESHOLD = 24        # per-channel difference that counts as a localized change
+VEIL_MIN, VEIL_MAX = 0.08, 0.85   # opacity range of a veil a patch may be shown through
+VEIL_ERROR = 10       # mean residual of the veil fit, in levels
+SAME_BUTTON = 0.85    # least share of agreeing pixels between a TCN button state and its localized match
 PARTIAL_MARGIN = 6    # pixels kept unpatched around a detached layer inside a mostly drawn patch
 KEEP = 6              # committed pixels further than this from the TCN render were not drawn from it
 
@@ -243,11 +246,33 @@ def patch(committed, chinese, localized, blocked, own=False):
     if partial.any():
         near = ndimage.binary_dilation(changed & ~drawn, iterations=PARTIAL_MARGIN)
         mask |= grown & drawn & partial[regions] & ~near
-    if not mask.any():
-        return committed, False
     result = committed.copy()
+    touched = bool(mask.any())
     result[:height, :width][mask] = loc[mask]
-    return result, True
+    # A patch the committed frame shows through a translucent veil (a panel dimmed by a layer the page draws, or
+    # dimmed only in the still): committed = a * render + (1 - a) * backdrop for one opacity a, so the localized
+    # pixels go in as committed + a * (localized - render).
+    veiled = np.flatnonzero(missing > totals * 0.5) + 1
+    for label in veiled:
+        region = (regions == label) & grown
+        render_rgb = ch[region][:, :3].astype(float).ravel()
+        shown_rgb = base[region][:, :3].astype(float).ravel()
+        if np.abs(loc[region][:, :3] - base[region][:, :3]).mean() <= VEIL_ERROR:
+            # The localized build already shows this patch veiled at this frame (its fade runs at another pace).
+            result[:height, :width][region] = loc[region]
+            touched = True
+            continue
+        if render_rgb.std() < 1:
+            continue
+        slope, intercept = np.polyfit(render_rgb, shown_rgb, 1)
+        error = np.abs(slope * render_rgb + intercept - shown_rgb).mean()
+        if not (VEIL_MIN <= slope <= VEIL_MAX and error <= VEIL_ERROR):
+            continue
+        blended = base[region].astype(float)
+        blended[:, :3] += slope * (loc[region][:, :3] - ch[region][:, :3])
+        result[:height, :width][region] = np.clip(np.rint(blended), 0, 255).astype(result.dtype)
+        touched = True
+    return (result, True) if touched else (committed, False)
 
 
 def blocked_areas(manifest, shape=(680, 780)):
@@ -376,7 +401,11 @@ def unplaced_pairs(ffdec, ours, theirs, folder, images):
                 default=None)
     if other is None:
         return []
-    return list(zip(mine, other))
+    pairs = list(zip(mine, other))
+    # Only a localized button that differs from the TCN one by its caption, not a different button.
+    if min((closeness(a, b) for a, b in pairs), default=0.0) < SAME_BUTTON:
+        return []
+    return pairs
 
 
 def best_patch(image, pairs):
@@ -405,9 +434,10 @@ def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target
         files = [file for file in dict.fromkeys(files) if file not in done and (art / file).is_file()]
         if not files:
             continue
-        if isinstance(entry.get("depth"), int):
-            pairs = pairs_for(ffdec, ours, theirs, convert, entry["depth"], folder)
-        else:
+        pairs = pairs_for(ffdec, ours, theirs, convert, entry["depth"], folder) \
+            if isinstance(entry.get("depth"), int) else []
+        if not pairs:
+            # Placed inside a sprite, or at another depth in the localized build: match the button by its art.
             committed = [np.asarray(Image.open(art / file).convert("RGBA"), dtype=np.int16) for file in files
                          if file.endswith(".png")]
             pairs = unplaced_pairs(ffdec, ours, theirs, folder, committed)

@@ -28,6 +28,7 @@ from localize_tutorial_frames import (KEEP, OUT, Renders, frame_map, localized_m
 
 
 LOOKBACK = 24         # frames before a segment that a hold layer can still carry art from
+SAME_FRAME = 0.002    # how far below its best match a frame may be and still patch a single image
 MATCH = 0.6           # a cell must show at least this share of a TCN frame before that frame patches it
 
 
@@ -178,13 +179,29 @@ def localize(layers, chinese, theirs, convert):
     singles = [index for index, layer in enumerate(layers) if len(layer.cells) == 1]
     originals = {index: layers[index].cells[0].copy() for index in singles}
     filled = {index: np.zeros(originals[index].shape[:2], dtype=bool) for index in singles}
+    scores = {index: {} for index in singles}
+    for number in frames:
+        ch_frame = chinese[number]
+        if ch_frame is None:
+            continue
+        for index in singles:
+            layer = layers[index]
+            if number in layer.windows:
+                ch = crop(ch_frame, layer)
+                if ch is not None:
+                    scores[index][number] = match(originals[index], ch)
+    # Only the frames the image matches as well as its best one: a frame showing other text (the caption before the
+    # stop) would copy that text into the gaps of this one.
+    usable = {index: {number for number, score in found.items()
+                      if score >= MATCH and score >= max(found.values()) - SAME_FRAME}
+              for index, found in scores.items() if found}
     for number in reversed(frames):
         ch_frame, loc_frame = chinese[number], theirs[convert(number)]
         if ch_frame is None or loc_frame is None:
             continue
         for index in singles:
             layer = layers[index]
-            if number not in layer.windows:
+            if number not in usable.get(index, ()):
                 continue
             ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
             if ch is None or loc is None:
