@@ -252,7 +252,12 @@ def localize(layers, chinese, theirs, convert):
             result, changed = patch(original, ch, loc, np.zeros(original.shape[:2], dtype=bool), own=True)
             if not changed:
                 continue
-            new = (np.abs(result - original).max(axis=2) > 0) & ~filled[index]
+            written = np.abs(result - original).max(axis=2) > 0
+            # A patch (a caption line and what joins it) that reaches into text another frame already wrote is
+            # that text's other version: drop it whole rather than fill the gaps with pieces of it.
+            regions, count = ndimage.label(ndimage.binary_dilation(written, iterations=6))
+            clash = np.unique(regions[written & filled[index]])
+            new = written & ~np.isin(regions, clash[clash > 0]) & ~filled[index]
             if new.any():
                 layer.cells[0][new] = result[new]
                 # Claim the text block around what this frame wrote: an earlier frame with another localized caption
