@@ -35,8 +35,10 @@ FRAME_RATE = 24
 THRESHOLD = 24        # per-channel difference that counts as a localized change
 VEIL_MIN, VEIL_MAX = 0.08, 0.85   # opacity range of a veil a patch may be shown through
 VEIL_ERROR = 10       # mean residual of the veil fit, in levels
+VEIL_CORRELATION = 0.95  # least correlation between the render and the committed pixels of a veiled patch
 SAME_BUTTON = 0.85    # least share of agreeing pixels between a TCN button state and its localized match
 PARTIAL_MARGIN = 6    # pixels kept unpatched around a detached layer inside a mostly drawn patch
+FAINT = 20            # alpha below which a layer of its own is a faint wash that the localized caption may cover
 KEEP = 6              # committed pixels further than this from the TCN render were not drawn from it
 
 
@@ -167,6 +169,42 @@ def frame_map(source, localized):
     return convert
 
 
+def missing_sections(source, localized):
+    """TCN frames whose section (the nearest preceding label) the localized build does not have."""
+    ours, theirs = labels(source), labels(localized)
+    starts = sorted((frame, name) for name, frame in ours.items())
+
+    def missing(frame):
+        index = bisect_right([start for start, _ in starts], frame) - 1
+        return index >= 0 and starts[index][1] not in theirs
+    return missing
+
+
+class Fallback:
+    """Localized renders indexed by TCN frame: the English build where it has the section, else the Japanese one
+    (the English tutorials lack later sections such as the quick match part of the duel tutorial)."""
+
+    def __init__(self, primary, primary_map, backup, backup_map, missing):
+        self.primary, self.primary_map, self.backup, self.backup_map = primary, primary_map, backup, backup_map
+        self.missing = missing
+
+    def __getitem__(self, frame):
+        if self.backup is not None and self.missing(frame):
+            return self.backup[self.backup_map(frame)]
+        return self.primary[self.primary_map(frame)]
+
+
+def localized_renders(ffdec, assets, source, localized, lang, folder):
+    """(renders, convert) for the localized build, with the Japanese fallback for English sections it lacks."""
+    theirs, convert = Renders(render(ffdec, localized, folder / localized.stem)), frame_map(source, localized)
+    japanese = localized_movie(assets, source, "ja") if lang == "en" else None
+    missing = missing_sections(source, localized)
+    if japanese is None or not any(missing(frame) for frame in labels(source).values()):
+        return theirs, convert
+    backup = Renders(render(ffdec, japanese, folder / japanese.stem))
+    return Fallback(theirs, convert, backup, frame_map(source, japanese), missing), (lambda frame: frame)
+
+
 def render(ffdec, movie, folder):
     if (folder / ".done").exists():
         return folder
@@ -234,6 +272,9 @@ def patch(committed, chinese, localized, blocked, own=False):
     grown = ndimage.binary_dilation(changed, iterations=2)
     grown &= ~blocked[:height, :width]
     drawn = np.abs(base - ch).max(axis=2) <= KEEP
+    if own:
+        # A barely visible wash of the layer (a faint box behind a caption) takes the localized caption as it is.
+        drawn |= (base[..., 3] > 0) & (base[..., 3] < FAINT)
     regions, count = ndimage.label(ndimage.binary_dilation(grown, iterations=4))
     if not count:
         return committed, False
@@ -257,7 +298,19 @@ def patch(committed, chinese, localized, blocked, own=False):
         region = (regions == label) & grown
         render_rgb = ch[region][:, :3].astype(float).ravel()
         shown_rgb = base[region][:, :3].astype(float).ravel()
-        if np.abs(loc[region][:, :3] - base[region][:, :3]).mean() <= VEIL_ERROR:
+        if own:
+            # A translucent layer of its own (a panel faded by its alpha): render = a * layer + (1 - a) * backdrop,
+            # and the backdrop is the same in both renders, so the layer takes (localized - render) / a.
+            seen = region & (base[..., 3] > 0)
+            alpha = base[seen][:, 3].astype(float) / 255
+            if seen.any() and np.median(alpha) < 0.98 and (alpha >= 0.15).all():
+                blended = base[seen].astype(float)
+                blended[:, :3] += (loc[seen][:, :3] - ch[seen][:, :3]) / alpha[:, None]
+                result[:height, :width][seen] = np.clip(np.rint(blended), 0, 255).astype(result.dtype)
+                touched = True
+                continue
+        if not own and np.abs(loc[region][:, :3] - base[region][:, :3]).mean() <= VEIL_ERROR:
+            # (Not for a layer of its own: the renders there hold the layers above it too.)
             # The localized build already shows this patch veiled at this frame (its fade runs at another pace).
             result[:height, :width][region] = loc[region]
             touched = True
@@ -267,6 +320,9 @@ def patch(committed, chinese, localized, blocked, own=False):
         slope, intercept = np.polyfit(render_rgb, shown_rgb, 1)
         error = np.abs(slope * render_rgb + intercept - shown_rgb).mean()
         if not (VEIL_MIN <= slope <= VEIL_MAX and error <= VEIL_ERROR):
+            continue
+        if np.corrcoef(render_rgb, shown_rgb)[0, 1] < VEIL_CORRELATION:
+            # Other art that happens to sit under the patch (a backdrop below a dimmed panel), not a veiled copy.
             continue
         blended = base[region].astype(float)
         blended[:, :3] += slope * (loc[region][:, :3] - ch[region][:, :3])
@@ -394,7 +450,8 @@ def unplaced_pairs(ffdec, ours, theirs, folder, images):
     def score(states, targets):
         return max((closeness(state, target) for state in states for target in targets), default=0.0)
     ranked = sorted(mine_all.items(), key=lambda item: score(item[1], images), reverse=True)
-    if not ranked or score(ranked[0][1], images) < 0.9:
+    if not ranked or score(ranked[0][1], images) < 0.8 \
+            or (len(ranked) > 1 and score(ranked[1][1], images) > 0.5):
         return []
     mine = ranked[0][1]
     other = max(theirs_all.values(), key=lambda states: sum(closeness(a, b) for a, b in zip(mine, states)),
@@ -402,8 +459,12 @@ def unplaced_pairs(ffdec, ours, theirs, folder, images):
     if other is None:
         return []
     pairs = list(zip(mine, other))
-    # Only a localized button that differs from the TCN one by its caption, not a different button.
-    if min((closeness(a, b) for a, b in pairs), default=0.0) < SAME_BUTTON:
+    # Only a localized button that differs from the TCN one by its caption, not a different button. A longer
+    # caption may differ more, which is still the same button when it is the only one of that size in both builds.
+    same_size = [states for states in theirs_all.values() if [s.shape for s in states] == [s.shape for s in mine]]
+    alone = len(same_size) == 1 and sum(1 for states in mine_all.values()
+                                        if [s.shape for s in states] == [s.shape for s in mine]) == 1
+    if min((closeness(a, b) for a, b in pairs), default=0.0) < (0.6 if alone else SAME_BUTTON):
         return []
     return pairs
 
@@ -422,6 +483,33 @@ def best_patch(image, pairs):
     return best, best_count > 0
 
 
+def caption_over_glow(image, chinese, localized):
+    """A pulse frame draws the button's caption and icon on a transparent glow, without the button's dark fill: where
+    the two up states differ, take the TCN caption out and lay in the localized caption, lifted off its black fill."""
+    if chinese.shape != image.shape or localized.shape != image.shape:
+        return image, False
+    differ = np.abs(chinese - localized)[..., :3].max(axis=2) > THRESHOLD
+    lit = differ & (chinese[..., :3].max(axis=2) > THRESHOLD) & (image[..., 3] > 0)
+    if not lit.any():
+        return image, False
+    # The glow is stored straight (white at partial alpha); the button states are drawn on their black fill.
+    shown = image[..., :3].astype(np.int32) * image[..., 3:] / 255.0
+    agree = np.abs(shown - chinese[..., :3]).max(axis=2) <= THRESHOLD
+    if (agree & lit).sum() < 0.8 * lit.sum():
+        return image, False
+    area = np.asarray(Image.fromarray((differ * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))) > 0
+    result = image.copy()
+    result[area] = 0
+    glow = Image.fromarray(result.astype(np.uint8), "RGBA")
+    light = localized[..., :3].max(axis=2)
+    caption = np.zeros_like(localized)
+    caption[..., 3] = np.where(area, light, 0)
+    scale = np.maximum(light, 1)[..., None] / 255.0
+    caption[..., :3] = np.clip(localized[..., :3] / scale, 0, 255)
+    glow.alpha_composite(Image.fromarray(caption.astype(np.uint8), "RGBA"))
+    return np.asarray(glow, dtype=np.int16), True
+
+
 def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target_dir, done):
     """Patch the text of the buttons the page draws over the film (states, pulse stills and pulse motions)."""
     written = []
@@ -431,6 +519,7 @@ def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target
         for part in ("still", "motion"):
             if isinstance(pulse.get(part), dict) and pulse[part].get("file"):
                 files.append(pulse[part]["file"])
+        glow_files = {pulse[part]["file"] for part in ("still", "motion") if isinstance(pulse.get(part), dict)}
         files = [file for file in dict.fromkeys(files) if file not in done and (art / file).is_file()]
         if not files:
             continue
@@ -455,6 +544,8 @@ def localize_buttons(manifest, ours, theirs, convert, ffdec, folder, art, target
             touched = False
             for index, frame in enumerate(frames):
                 frames[index], changed = best_patch(frame, pairs)
+                if not changed and pairs and file in glow_files:
+                    frames[index], changed = caption_over_glow(frame, *pairs[0])
                 touched |= changed
             if not touched:
                 continue
@@ -588,8 +679,9 @@ def main():
     # Kept apart from build_art_manifest.py, which rebuilds the folder named like the art folder.
     target_dir = OUT / args.lang / f"{art.name}-films"
     manifest_path = OUT / f"{args.lang}-art.json"
-    art_manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"lang": args.lang, "files": {}}
-    mapped = art_manifest["files"]
+    # Only the rows this run writes: save_mapping merges them into the live file, so rows another run removed
+    # meanwhile do not come back.
+    mapped = {}
     buttons_done = set()
     for path in sorted(art.glob("*.json")):
         if args.only and path.name not in args.only:
@@ -606,7 +698,7 @@ def main():
         written = 0
         if not args.buttons_only:
             chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
-            theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
+            theirs, film_convert = localized_renders(args.ffdec, args.assets, source, localized, args.lang, args.renders)
             blocked = blocked_areas(manifest) if args.block else np.zeros((680, 780), dtype=bool)
         for file, first, last in ([] if args.buttons_only else files_of(manifest)):
             committed_path = art / file
@@ -620,7 +712,7 @@ def main():
             touched = False
             for index, frame in enumerate(frames):
                 number = first + index if count > 1 else last
-                ch, loc = unveil(chinese[number], theirs[convert(number)], frame, ambient_rect(manifest, number))
+                ch, loc = unveil(chinese[number], theirs[film_convert(number)], frame, ambient_rect(manifest, number))
                 frames[index], changed = patch(frame, ch, loc, blocked)
                 touched |= changed
             if not touched:
@@ -638,6 +730,14 @@ def main():
             written += 1
         buttons = localize_buttons(manifest, Movie(source), Movie(localized), convert, args.ffdec,
                                    args.renders / "parts", art, target_dir, buttons_done)
+        japanese = localized_movie(args.assets, source, "ja") if args.lang == "en" else None
+        if japanese is not None:
+            # A button the English build lacks (it dropped the 看更詳細的說明 menus of some chapters) falls back to
+            # the Japanese one, as missing English art does everywhere else.
+            retry = {file for file in buttons_done if file not in buttons}
+            buttons += localize_buttons(manifest, Movie(source), Movie(japanese), frame_map(source, japanese),
+                                        args.ffdec, args.renders / "parts", art, target_dir,
+                                        set(buttons_done) - retry)
         buttons += localize_cue(manifest, Movie(source), Movie(localized), args.ffdec, args.renders / "parts", art,
                                 target_dir, buttons_done)
         for file in buttons:

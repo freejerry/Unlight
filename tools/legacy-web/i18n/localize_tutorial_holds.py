@@ -21,14 +21,17 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 from PIL import Image
 
-from localize_tutorial_frames import (KEEP, OUT, Renders, frame_map, localized_movie, patch, render, save_mapping,
+from localize_tutorial_frames import (FAINT, KEEP, THRESHOLD, OUT, Renders, frame_map, localized_movie, localized_renders, patch, render, save_mapping,
                                      save_still)
 
 
 LOOKBACK = 24         # frames before a segment that a hold layer can still carry art from
 SAME_FRAME = 0.002    # how far below its best match a frame may be and still patch a single image
+FOCUS_PIXELS = 30     # least localized-change pixels a covered cell must show as the TCN render
+CLAIM = 30            # pixels (a square, covering a caption's next line) around a single image's patch that later (earlier-frame) patches may not touch
 MATCH = 0.6           # a cell must show at least this share of a TCN frame before that frame patches it
 
 
@@ -158,11 +161,50 @@ def crop(frame, layer):
 
 def match(cell, ch):
     """Share of the cell's visible pixels that show this TCN render."""
-    visible = cell[..., 3] > 0
+    visible = cell[..., 3] >= FAINT
+    if not visible.any():
+        visible = cell[..., 3] > 0
     total = int(visible.sum())
     if not total:
         return 0.0
     return int((visible & (np.abs(cell - ch).max(axis=2) <= KEEP)).sum()) / total
+
+
+def swap_caption(cell, ch, loc):
+    """A small light caption on a layer that the stage covers elsewhere (a framed box under the hand of cards): in
+    each changed patch whose solid caption pixels show the TCN render, lift the TCN caption off the layer and lay in
+    the localized one, taken from the localized render over the backdrop both renders share."""
+    changed = np.abs(ch - loc)[..., :3].max(axis=2) > THRESHOLD
+    regions, count = ndimage.label(ndimage.binary_dilation(changed, iterations=3))
+    result, touched = cell.copy(), False
+    for label in range(1, count + 1):
+        region = regions == label
+        solid = region & changed & (cell[..., 3] >= 250)
+        if not solid.any():
+            continue
+        shown = np.abs(cell - ch)[..., :3].max(axis=2) <= KEEP
+        if (solid & shown).sum() < 0.8 * solid.sum():
+            continue
+        # The backdrop shows in the TCN render wherever the layer has no caption pixel; under the caption it is
+        # filled from the nearest such pixel.
+        hidden = cell[..., 3] >= FAINT
+        _, (rows, cols) = ndimage.distance_transform_edt(hidden, return_indices=True)
+        backdrop = ch[..., :3][rows, cols].astype(float)
+        # Lighter than the backdrop: white at some opacity; darker (an outline): black at some opacity.
+        lift = np.clip((loc[..., :3] - backdrop) / np.maximum(255 - backdrop, 1), 0, 1).max(axis=2)
+        shade = np.clip((backdrop - loc[..., :3]) / np.maximum(backdrop, 1), 0, 1).max(axis=2)
+        cleared = region & (cell[..., 3] >= FAINT)
+        base = result.copy()
+        base[cleared] = 0
+        caption = np.zeros_like(cell)
+        caption[..., :3] = np.where((lift >= shade)[..., None], 255, 0)
+        strength = np.maximum(lift, shade)
+        caption[..., 3] = np.where(region & (strength >= 0.15), np.rint(strength * 255), 0)  # not backdrop noise
+        layered = Image.fromarray(base.astype(np.uint8), "RGBA")
+        layered.alpha_composite(Image.fromarray(caption.astype(np.uint8), "RGBA"))
+        result = np.asarray(layered, dtype=np.int16).copy()
+        touched = True
+    return (result, True) if touched else (cell, False)
 
 
 def localize(layers, chinese, theirs, convert):
@@ -213,7 +255,9 @@ def localize(layers, chinese, theirs, convert):
             new = (np.abs(result - original).max(axis=2) > 0) & ~filled[index]
             if new.any():
                 layer.cells[0][new] = result[new]
-                filled[index] |= new
+                # Claim the text block around what this frame wrote: an earlier frame with another localized caption
+                # in the same place (the English build changes captions at other frames) must not fill its gaps.
+                filled[index] |= ndimage.maximum_filter(new, size=2 * CLAIM + 1)
                 touched.add(index)
     best = {}
     for number in frames:
@@ -236,6 +280,31 @@ def localize(layers, chinese, theirs, convert):
                 key = (index, cell_index)
                 if score >= MATCH and score >= best.get(key, (0, None))[0]:
                     best[key] = (score, number)
+    # A cell mostly covered by layers above it (a framed box under the hand of cards) matches no frame as a whole:
+    # judge it by the pixels the localized movie changes, which must show the TCN render.
+    covered = set()
+    missing = {(index, cell_index) for index, layer in enumerate(layers) if index not in singles
+               for cell_index in range(len(layer.cells))} - set(best)
+    for number in (frames if missing else []):
+        ch_frame, loc_frame = chinese[number], theirs[convert(number)]
+        if ch_frame is None or loc_frame is None:
+            continue
+        for index, cell_index in missing:
+            layer = layers[index]
+            exact = layer.exact.get(cell_index)
+            if number not in layer.windows or (exact is not None and number not in exact):
+                continue
+            ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
+            if ch is None or loc is None:
+                continue
+            cell = layer.cells[cell_index]
+            focus = (np.abs(ch - loc).max(axis=2) > THRESHOLD) & (cell[..., 3] >= FAINT)
+            # Changed pixels the cell shows as rendered; patch() itself leaves out the covered parts.
+            score = int((focus & (np.abs(cell - ch).max(axis=2) <= KEEP)).sum())
+            key = (index, cell_index)
+            if score >= FOCUS_PIXELS and score >= best.get(key, (0, None))[0]:
+                best[key] = (score, number)
+                covered.add(key)
     by_frame = {}
     for key, (_, number) in best.items():
         by_frame.setdefault(number, []).append(key)
@@ -247,7 +316,10 @@ def localize(layers, chinese, theirs, convert):
             layer = layers[index]
             ch, loc = crop(ch_frame, layer), crop(loc_frame, layer)
             blocked = np.zeros((layer.height, layer.width), dtype=bool)
-            result, changed = patch(layer.cells[cell_index], ch, loc, blocked, own=True)
+            if (index, cell_index) in covered:
+                result, changed = swap_caption(layer.cells[cell_index], ch, loc)
+            else:
+                result, changed = patch(layer.cells[cell_index], ch, loc, blocked, own=True)
             if changed:
                 layer.cells[cell_index] = result
                 touched.add(index)
@@ -266,8 +338,9 @@ def main():
     art = args.art.resolve()
     target_dir = OUT / args.lang / f"{art.name}-films"
     manifest_path = OUT / f"{args.lang}-art.json"
-    art_manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"lang": args.lang, "files": {}}
-    mapped = art_manifest["files"]
+    # Only the rows this run writes: save_mapping merges them into the live file, so rows another run removed
+    # meanwhile do not come back.
+    mapped = {}
     for path in sorted(art.glob("*.json")):
         if args.only and path.name not in args.only:
             continue
@@ -283,8 +356,8 @@ def main():
             print(f"{path.name}: no {args.lang} build of {source.name}")
             continue
         chinese = Renders(render(args.ffdec, source, args.renders / source.stem))
-        theirs = Renders(render(args.ffdec, localized, args.renders / localized.stem))
-        changed = localize(layers, chinese, theirs, frame_map(source, localized))
+        theirs, convert = localized_renders(args.ffdec, args.assets, source, localized, args.lang, args.renders)
+        changed = localize(layers, chinese, theirs, convert)
         # A file placed at two positions is patched once per placement; keep the placement that changed most.
         written = {}
         for layer in changed:
