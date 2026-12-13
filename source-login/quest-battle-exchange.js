@@ -119,6 +119,12 @@ export function createQuestBattleExchange(battle, {
   const queuedDeals = new Set();
   let stopTimer;
   let inputEntrance;
+  // The foe's drop phase: GameView runs one server command per loop and joins its view threads first, so the foe's
+  // card adds (SC entrant battle card add) wait for the phase start's PhaseTimer OnBattleThread and DropTable
+  // threads. Counts that arrive earlier are held here and drawn once that entrance has finished.
+  let foeEntrance;
+  let heldOpponentCount;
+  let holdingOpponentCount = false;
   let clearCutIn;
   let cutInExit;
   let seenReveal = false;
@@ -181,8 +187,44 @@ export function createQuestBattleExchange(battle, {
     }
   }
 
+  function openFoeEntrance(entrance = foeEntrance) {
+    if (!entrance || entrance.open) return;
+    entrance.open = true;
+    entrance.resolve();
+    if (entrance !== foeEntrance || !holdingOpponentCount) return;
+    holdingOpponentCount = false;
+    if (live()) drawOpponent(heldOpponentCount);
+  }
+
+  // The foe's drop stage of this exchange has begun (SC attack/defence phase start) but its entrance has not finished.
+  function holdsFoeDrops(exchange) {
+    if (interrupted || foeEntrance?.open) return false;
+    if (exchange.playerAttacks === true) return Number.isFinite(exchange.defenceStartedAt);
+    if (exchange.playerAttacks === false) return Number.isFinite(exchange.attackStartedAt);
+    return false;
+  }
+
+  // The foe's drop phase as it looked before its finish: shown when the finish arrives before that phase was drawn.
+  function foeDropPhase(exchange) {
+    return { ...exchange, phase: 'waiting', phaseBanner: undefined, cards: undefined, dice: undefined, duelFinish: undefined,
+      ...(exchange.playerAttacks ? { defenceCards: undefined } : { attackCards: undefined }) };
+  }
+
+  function showOpponentCount(exchange, count) {
+    if (count !== undefined && holdsFoeDrops(exchange)) {
+      heldOpponentCount = count;
+      holdingOpponentCount = true;
+      return;
+    }
+    holdingOpponentCount = false;
+    drawOpponent(count);
+  }
+
+  signal?.addEventListener('abort', () => openFoeEntrance(), { once: true });
+
   function paintRole(exchange, distance) {
     const next = presentation(exchange, distance, battle.dataset);
+    if (next?.role !== 'waiting' || interrupted) openFoeEntrance();
     if (!next) {
       if (shown && (exchange.attackCards || exchange.defenceCards)) {
         inputEntrance = undefined;
@@ -200,6 +242,18 @@ export function createQuestBattleExchange(battle, {
     if (roleChanged || !next.timer || interrupted) inputEntrance = undefined;
     const entrance = holdOpeningInput && ownDrop && roleChanged && next.timer && !interrupted ? {} : undefined;
     if (entrance) inputEntrance = entrance;
+    let foeReady;
+    if (next.role === 'waiting' && roleChanged && !interrupted) {
+      let resolve;
+      const promise = new Promise(done => { resolve = done; });
+      const gate = { open: false, promise, resolve };
+      foeEntrance = gate;
+      foeReady = () => {
+        const open = () => openFoeEntrance(gate);
+        if (gate.table) void gate.table.then(open, open);
+        else open();
+      };
+    }
     battle.dataset.combatRole = next.role;
     const label = { attack: '攻擊階段', defense: '防禦階段', waiting: '等待對手', result: '結算攻防' }[next.role];
     if (exchange.phase === 'uncertain') {
@@ -213,6 +267,7 @@ export function createQuestBattleExchange(battle, {
       tableAwaitingExit = Boolean(hideDropTable && !interrupted && next.role === 'result' && exchange.cards);
       tableEntrance = showTable(next.table ?? 'blank', tableAwaitingExit);
     }
+    if (foeReady) foeEntrance.table = tableEntrance;
     if (next.banner !== undefined && next.banner !== shown?.banner) showPhase(next.banner, activeInput);
     if (next.side !== shown?.side) {
       cutInExit = clearCutIn?.();
@@ -241,9 +296,13 @@ export function createQuestBattleExchange(battle, {
           if (tableEntrance) void tableEntrance.then(enable, enable);
           else enable();
         } : undefined;
-        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined, revealFromHidden, ready) : undefined;
+        stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined, revealFromHidden, ready ?? foeReady) : undefined;
+        if (!next.timer) foeReady?.();
+        foeReady = undefined;
       }
     }
+    // A role repaint that starts no timer still lets the held foe cards through after the table entrance.
+    foeReady?.();
     if (ownDrop && next.role !== shown?.role) playQuestBattleEffect('phase', signal);
     shown = next;
   }
@@ -581,16 +640,36 @@ export function createQuestBattleExchange(battle, {
     onSettled?.(exchange);
   }
 
-  function closeDropPhase(stage, reveal, opponentDropped) {
+  function closeDropPhase(stage, reveal, opponentDropped, exchange, distance) {
     if (!reveal || phaseCloses.has(stage)) return;
     phaseCloses.add(stage);
     opponentDisclosed ||= opponentDropped;
-    inputEntrance = undefined;
-    stopTimer?.freeze?.();
-    combatControls.hidden = true;
-    move.setCombatRole(undefined);
+    // The drop-finish command runs after the foe's phase entrance (and its held card adds), as in Game's queue.
+    const closeInput = () => {
+      inputEntrance = undefined;
+      stopTimer?.freeze?.();
+      combatControls.hidden = true;
+      move.setCombatRole(undefined);
+    };
+    const waitsForFoe = opponentDropped && !foeEntrance?.open && !interrupted;
+    if (!waitsForFoe) closeInput();
     // Game's table opens the opponent's cards in each drop-finish command, before the next view command.
     const pending = revealTask.then(async () => {
+      if (waitsForFoe && live() && !interrupted) {
+        // Game's queue runs the foe's phase start (table, PhaseTimer reveal) before its card adds and the finish,
+        // even when all of them arrive together: draw that phase first if this exchange has not shown it yet.
+        if (!foeEntrance) {
+          const waiting = foeDropPhase(exchange);
+          if (presentation(waiting, distance, battle.dataset)?.role === 'waiting') paintRole(waiting, distance);
+          else openFoeEntrance();
+        }
+        await foeEntrance?.promise;
+        if (live()) closeInput();
+      }
+      if (holdingOpponentCount && live()) {
+        holdingOpponentCount = false;
+        drawOpponent(heldOpponentCount);
+      }
       if (!live() || interrupted) return;
       if (revealWatchDropCards || opponentDropped) {
         root.dataset.revealStage = stage;
@@ -627,10 +706,10 @@ export function createQuestBattleExchange(battle, {
     const hadPointTray = Boolean(shown && shown.role !== 'result');
     if (revealOpponentCards) {
       if (Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
-        drawOpponent(opponentDisclosed ? undefined : exchange.opponentTableCount);
+        showOpponentCount(exchange, opponentDisclosed ? undefined : exchange.opponentTableCount);
       }
-      closeDropPhase('attack', exchange.attackCards, exchange.playerAttacks === false);
-      closeDropPhase('defense', exchange.defenceCards, exchange.playerAttacks === true);
+      closeDropPhase('attack', exchange.attackCards, exchange.playerAttacks === false, exchange, distance);
+      closeDropPhase('defense', exchange.defenceCards, exchange.playerAttacks === true, exchange, distance);
     }
     if ((!phaseReveal && !holdingFeatResult) || interrupted) paintRole(exchange, distance);
     if (interruptedFeat) paintPoints(exchange, false);
@@ -640,7 +719,7 @@ export function createQuestBattleExchange(battle, {
       paintPoints(exchange, showPoints);
     }
     if (!revealOpponentCards && Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
-      drawOpponent(exchange.opponentTableCount);
+      showOpponentCount(exchange, exchange.opponentTableCount);
     }
     flushPreReveal(exchange, state.feats?.used, distance);
     if (finalReveal) {
