@@ -1,3 +1,4 @@
+import { translateText } from './i18n.js';
 import { renderActionCard } from './battle-card.js';
 
 const deck = new URL('./lobby-deck-art/', import.meta.url);
@@ -149,6 +150,8 @@ function wrapCaption(context, caption) {
 }
 
 function drawText(context, name, caption) {
+  name = translateText(name);
+  caption = translateText(caption);
   context.fillStyle = '#000';
   context.shadowColor = '#fff';
   context.shadowBlur = 2;

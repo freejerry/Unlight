@@ -11,6 +11,10 @@
   Clear-Site-Data: "cache"
   Cache-Control: no-store
 
+/source-login/i18n-sw.js
+  Service-Worker-Allowed: /
+  Cache-Control: no-cache
+
 /public/*
   Cache-Control: public, max-age=600, stale-while-revalidate=2592000
 
@@ -39,6 +43,9 @@
   Cache-Control: public, max-age=600, stale-while-revalidate=2592000
 
 /source-login/fonts/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000
+
+/source-login/i18n/*
   Cache-Control: public, max-age=600, stale-while-revalidate=2592000
 
 /source-login/item-inventory-art/*
