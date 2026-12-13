@@ -1,3 +1,4 @@
+import { LANG } from './language.js';
 import { noteOperation } from '/operation-clock.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
@@ -363,7 +364,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     let buffer = '';
     for (const [index, { text, welcome }] of session.readMatchChannelChatEntries().entries()) {
       if (index) buffer += '\n';
-      if (!welcome) {
+      if (!welcome || LANG !== 'zh') { // the Japanese fonts of the other languages draw every glyph
         buffer += text;
         continue;
       }

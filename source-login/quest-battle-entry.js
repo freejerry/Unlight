@@ -1,4 +1,5 @@
 import { createOpeningPop } from './opening-pop.js';
+import { LANG } from './language.js';
 import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
@@ -718,7 +719,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         });
         const readable = document.createElement('span');
         readable.className = 'sr-only';
-        readable.textContent = cards.replace(/近/g, '劍').replace(/遠/g, '槍').replace(/\+/g, '以上').replace(/-/g, '以下');
+        readable.textContent = readableCondition(cards);
         holder.append(readable);
       }
     };
@@ -5562,4 +5563,15 @@ export async function mountQuestBattleEntry(view, board, {
     // QuestView.bringAllOff fades BaseCardFrameScene, the foe's name included, before the result.
     matchOpponentBar: opponentBar,
   });
+}
+
+// Screen-reader text of a feat condition such as 近2+,移1: the chips' symbols in words, in the page's language.
+const CONDITION_WORDS = {
+  zh: { 近: '劍', 遠: '槍', '+': '以上', '-': '以下' },
+  ja: { 近: '剣', 遠: '銃', '+': '以上', '-': '以下' },
+  en: { 近: 'Sword ', 遠: 'Gun ', 移: 'Movement ', 特: 'Special ', 防: 'Def ', 無: 'None ', '+': ' or more', '-': ' or less' },
+};
+function readableCondition(cards) {
+  const words = CONDITION_WORDS[LANG] ?? CONDITION_WORDS.zh;
+  return cards.replace(/[近遠移特防無+-]/g, symbol => words[symbol] ?? symbol);
 }
