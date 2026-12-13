@@ -12,6 +12,7 @@
 //
 //   node tools/legacy-web/bake_swf_art.mjs --assets <Unlight-Images checkout at ASSET_REVISION> [--only feats,stories,title]
 //     [--names cutinchara01_skl01.swf,...]
+//   node tools/legacy-web/bake_swf_art.mjs --assets <checkout> --lang ja|en   (the _jp / _en story movies -> i18n/<lang>/story-anim)
 import { execFileSync } from 'node:child_process';
 import { exportMovie } from './swf-render/flm-export.mjs';
 import { createHash } from 'node:crypto';
@@ -37,6 +38,7 @@ const { values: args } = parseArgs({ options: {
   only: { type: 'string', default: 'feats,stories,title' },
   names: { type: 'string' },
   chromium: { type: 'string', default: '/opt/pw-browsers/chromium' },
+  lang: { type: 'string' },
 } });
 if (!args.assets) throw new Error('--assets <Unlight-Images checkout> is required');
 const assets = resolve(args.assets);
@@ -136,7 +138,35 @@ async function bakeTitle() {
   return [];
 }
 
+// --- Japanese and English story movies ------------------------------------------------------------------------------
+
+/** The `_jp` / `_en` builds of the story movies (English falls back to Japanese) -> source-login/i18n/<lang>/story-anim. */
+async function bakeLocalizedStories(lang) {
+  const order = lang === 'ja' ? ['_jp'] : ['_en', '_jp'];
+  const out = join(SOURCE_LOGIN, 'i18n', lang, 'story-anim');
+  mkdirSync(out, { recursive: true });
+  const failures = [];
+  let baked = 0;
+  for (const [name, clip] of Object.entries(SOURCES['story-clip'].clips).sort()) {
+    if (picked && !picked.has(name) || !clip.source.endsWith('_ch.swf')) continue;
+    const relative = order.map(suffix => clip.source.replace(/_ch\.swf$/, `${suffix}.swf`)).find(path => existsSync(join(assets, path)));
+    if (!relative) continue;
+    try {
+      const { bytes } = await exportMovie(readFileSync(join(assets, relative)));
+      writeFileSync(join(out, name.replace(/\.swf$/, '.flm')), bytes);
+      baked += 1;
+    } catch (error) { failures.push(`${lang} ${name}: ${error.message}`); }
+  }
+  console.log(`${lang} story-anim: ${baked} movies`);
+  return failures;
+}
+
 const failures = [];
+if (args.lang) {
+  if (!['ja', 'en'].includes(args.lang)) throw new Error('--lang is ja or en');
+  failures.push(...await bakeLocalizedStories(args.lang));
+  only.clear();
+}
 if (only.has('title')) failures.push(...await bakeTitle());
 if (only.has('stories')) failures.push(...await bakeMovies('story-clip', 'story-anim', 'quest story captions, balloons, opening balloons'));
 if (only.has('feats')) failures.push(...await bakeMovies('feat-clip', 'feat-anim', 'FeatImage draws them on the 760 × 680 stage from (0, 0); the foe\'s mirrored at x 760'));

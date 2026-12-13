@@ -5,7 +5,8 @@ Each art extractor is run three times in throwaway worktrees (see README.md in t
 mirror (zh) and once per localized mirror made by localized_assets.py. Files whose bytes differ between the zh run and
 the localized run are the language's own art; they are copied next to the tables and mapped from their usual path.
 The zh rerun, not the committed art, is the baseline, so encoder or tool drift between runs never counts as a
-translation. Runtime SWFs (feat and story clips, /public/image) map to their `_jp` / `_en` builds.
+translation. The story movies map to the `.flm` packages bake_swf_art.mjs --lang makes from their `_jp` / `_en` builds
+(`--movies-only` refreshes just those entries of an existing <lang>-art.json).
 
     python3 -B tools/legacy-web/i18n/build_art_manifest.py --lang ja --zh WT_ZH --localized WT_JA --assets MIRROR \
         --dirs lobby-darkroom-art match-art ...
@@ -20,23 +21,15 @@ OUT = ROOT / "source-login/i18n"
 STILLS = {"/source-login/lobby-art/entrances.png": "lobby-art-still/entrances.png"}
 
 
-def runtime_swfs(assets, lang):
-    """URL -> localized URL for SWFs the client loads itself (story and feat clips; /public/image is not fetched)."""
-    files = {}
-    order = ("_jp",) if lang == "ja" else ("_en", "_jp")
-    image = assets / "public/image"
-    for source in sorted(image.rglob("*_ch.swf")):
-        stem = source.name.removesuffix("_ch.swf")
-        localized = next((source.with_name(stem + suffix + ".swf") for suffix in order
-                          if source.with_name(stem + suffix + ".swf").is_file()), None)
-        if localized is None:
-            continue
-        relative = source.parent.relative_to(image)
-        if relative.parts == ("quest_story",):
-            files[f"/source-login/story-clip/{stem}.swf"] = f"/source-login/story-clip/{localized.name}"
-        if not relative.parts and stem.startswith("cutin"):
-            files[f"/source-login/feat-clip/{stem}.swf"] = f"/source-login/feat-clip/{localized.name}"
-    return files
+def runtime_movies(lang):
+    """URL -> localized URL for the story movies the client plays (quest-story.js loads story-anim/<name>.flm).
+
+    bake_swf_art.mjs --lang <lang> converts their `_jp` / `_en` SWF builds into i18n/<lang>/story-anim. Feat cut-ins
+    carry no text apart from one passive-skill movie the client never plays, so they stay as they are.
+    """
+    folder = OUT / lang / "story-anim"
+    return {f"/source-login/story-anim/{movie.name}": f"/source-login/i18n/{lang}/story-anim/{movie.name}"
+            for movie in sorted(folder.glob("*.flm"))}
 
 
 def json_changes(before, after, path=()):
@@ -73,14 +66,22 @@ def apply_changes(document, changes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lang", choices=("ja", "en"), required=True)
-    parser.add_argument("--zh", type=Path, required=True, help="worktree of the zh rerun")
-    parser.add_argument("--localized", type=Path, required=True, help="worktree of the localized run")
-    parser.add_argument("--assets", type=Path, required=True, help="the original Unlight-Images mirror")
-    parser.add_argument("--dirs", nargs="+", required=True, help="source-login art folders the runs rebuilt")
+    parser.add_argument("--movies-only", action="store_true",
+                        help="only refresh the story movie entries (after bake_swf_art.mjs --lang)")
+    parser.add_argument("--zh", type=Path, help="worktree of the zh rerun")
+    parser.add_argument("--localized", type=Path, help="worktree of the localized run")
+    parser.add_argument("--assets", type=Path, help="the original Unlight-Images mirror")
+    parser.add_argument("--dirs", nargs="+", default=[], help="source-login art folders the runs rebuilt")
     args = parser.parse_args()
+    if not args.movies_only and not (args.zh and args.localized and args.assets and args.dirs):
+        parser.error("--zh, --localized, --assets and --dirs are required without --movies-only")
     manifest_path = OUT / f"{args.lang}-art.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"files": {}}
     files = manifest["files"]
+    # Entries of the SWF clip routes the client no longer has, and of earlier movie bakes.
+    for key in [key for key in files if key.startswith(("/source-login/story-clip/", "/source-login/feat-clip/",
+                                                         "/source-login/story-anim/"))]:
+        del files[key]
     for directory in args.dirs:
         zh_dir = args.zh / "source-login" / directory
         lang_dir = args.localized / "source-login" / directory
@@ -115,7 +116,7 @@ def main():
                 f"/source-login/i18n/{args.lang}/{directory}/{relative.as_posix()}"
             changed += 1
         print(f"{directory}: {changed} localized files")
-    files.update(runtime_swfs(args.assets, args.lang))
+    files.update(runtime_movies(args.lang))
     # Stills localized by their own scripts (localize_entrances.py).
     for url, relative in STILLS.items():
         if (OUT / args.lang / relative).is_file():

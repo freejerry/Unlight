@@ -38,3 +38,6 @@
 銅	銅	Bronze
 銀	銀	Silver
 金	金	Gold
+清除快取	キャッシュ削除	Clear Cache
+清除中…	削除中…	Clearing…
+清除瀏覽器快取並從伺服器重新下載資源	ブラウザのキャッシュを削除し、サーバーからリソースを再取得します	Clear the browser cache and download every file from the server again

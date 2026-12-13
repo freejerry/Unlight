@@ -191,7 +191,7 @@ def check_swfs(assets):
         handled = any(p.name in LOCALIZED_EXTRACTORS or p.name in LOCALIZERS or p.suffix == ".json"
                       or p.name == "quest-story.js" for p in users)
         if name.startswith("public/image/quest_story/") or (name.startswith("public/image/cutin")):
-            handled = True  # runtime SWFs: build_art_manifest.runtime_swfs maps them to the _jp / _en builds
+            handled = True  # story movies: bake_swf_art.mjs --lang + build_art_manifest.runtime_movies; cut-ins carry no text
         if not handled and name not in SWF_UNUSED:
             gaps.append((name, sorted(p.name for p in users)))
         readers[name] = users

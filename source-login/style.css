@@ -162,6 +162,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #title-cache-clear {
   position: absolute;
   inset: 12px auto auto 25px;
+  /* Above the language gate's veil (z-index 20), so a stale cache can be cleared before choosing a language. */
+  z-index: 21;
   padding: 5px 10px;
   border: 1px solid #b5bfce;
   border-radius: 3px;
