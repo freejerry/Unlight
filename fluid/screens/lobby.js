@@ -3,6 +3,7 @@
 import { openSerialDialog } from '../lib/serial.js';
 import { renderLobbyAvatar } from '/source-login/lobby-avatar.js';
 import { mountLobbyAchievementNotices } from '/source-login/lobby-achievement.js';
+import { ERROR_STRINGS } from '/source-login/error-strings.js';
 import { readNews } from '/news.js';
 import { h, fmt } from '../lib/dom.js';
 import { layout, onLayout } from '../lib/layout.js';
@@ -390,7 +391,10 @@ export function mountLobby(host, { signal, app, firstVisit = false }) {
     friendBadge.textContent = pending ? '!' : '';
   }, { signal });
   session.subscribeLobbyAchievementEvents?.(event => {
+    // LobbyCtrl.serialCodeSuccess / infectionCollaboSerialSuccess and BaseCtrl.errorAlert(90): a refused serial is told too.
     if (event.kind === 'serial-success') void alertDialog('Info', `虛擬寶物序號輸入成功。您獲得${event.items}`);
+    else if (event.kind === 'infection-serial-success') void alertDialog('Info', `與Infection合作的序號輸入成功！得到${event.items}了！`);
+    else if (event.kind === 'serial-error') void alertDialog('警告', ERROR_STRINGS[event.code]);
     if (!['achievement', 'new-achievement', 'selectable-achievement', 'quest-present', 'lobby-notice'].includes(event.kind)) return;
     waiting.push(event);
     present();
