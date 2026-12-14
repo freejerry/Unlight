@@ -74,10 +74,14 @@ export function mountBattle(host, { signal, port, context }) {
   const foePlate = h('div.bt-plate.foe');
   const mePlate = h('div.bt-plate.me');
   const hud = h('div.bt-hud', null, h('div.bt-phase'), h('div.bt-turn'), h('div.bt-deck'));
+  // Both totals stand together between the two tables, the player's on the left as the stands are.
   const tables = h('div.bt-tables', null,
-    h('div.bt-table.foe', null, h('div.bt-table-cards'), h('div.bt-table-total')),
-    h('div.bt-vs', null, 'VS'),
-    h('div.bt-table.me', null, h('div.bt-table-total'), h('div.bt-table-cards')));
+    h('div.bt-table.foe', null, h('div.bt-table-cards')),
+    h('div.bt-score', null, h('div.bt-table-total.me'), h('div.bt-vs', null, 'VS'), h('div.bt-table-total.foe')),
+    h('div.bt-table.me', null, h('div.bt-table-cards')));
+  // The opponent's feat names, where FeatInfo lists them in the original (the top of the field, by its plate).
+  const foeFeats = h('div.bt-foe-feats', { 'aria-label': '對手的必殺技' });
+  const foeBar = h('div.bt-foe-bar', null, foeFeats, foePlate);
   const card = h('div.bt-card-panel');
   const handTray = h('div.bt-hand', null,
     h('div.bt-hand-bar', null,
@@ -97,7 +101,7 @@ export function mountBattle(host, { signal, port, context }) {
     img('quest-battle-done-over.png', QA, 'over')),
   h('button.bt-log-toggle', { type: 'button' }, '紀錄'));
   const log = h('div.bt-log', null, h('ol.bt-log-list'));
-  root.append(stage, foePlate, mePlate, hud, tables, card, handTray, actions, log);
+  root.append(stage, foeBar, mePlate, hud, tables, card, handTray, actions, log);
   clear(host).append(root);
 
   const handCards = handTray.querySelector('.bt-hand-cards');
@@ -199,7 +203,8 @@ export function mountBattle(host, { signal, port, context }) {
     const art = context.stages?.hud?.range?.[RANGE_NAMES[distance - 1]];
     clear(range).append(art ? img(art.file) : '', h('span.sr-only', null, RANGE_LABEL[distance - 1] ?? ''));
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    range.style.setProperty('--rk', String(u * ({ wide: 1.5, tall: 0.9, short: 0.9 }[currentLayout()] ?? 1)));
+    const tight = currentLayout() === 'tall' && root.dataset.handLarge === 'true';
+    range.style.setProperty('--rk', String(u * (tight ? 0.75 : { wide: 1.5, tall: 0.9, short: 0.9 }[currentLayout()] ?? 1)));
   }
 
   // ---- Plates -----------------------------------------------------------------------------------------------------
@@ -210,11 +215,20 @@ export function mountBattle(host, { signal, port, context }) {
     return h('span.bt-face', { style: file ? { '--face': `url("${QA}${file}")` } : null });
   }
 
+  // The original gauge (hud.health): the HP numeral on the blood splash at the outer end of a thin rule, and the red
+  // line that runs along that rule from the same end.
+  function hpGauge(hp, maxHp) {
+    const ratio = maxHp ? Math.max(0, Math.min(1, (hp ?? 0) / maxHp)) : 0;
+    return h('div.bt-hp', { style: { '--hp': ratio.toFixed(3) }, role: 'img', 'aria-label': `HP ${hp ?? 0} / ${maxHp ?? 0}` },
+      h('span.bt-hp-blood', null, h('b', null, String(hp ?? 0))),
+      h('small', null, `/${maxHp ?? 0}`),
+      h('span.bt-hp-line', null, h('i')));
+  }
+
   function paintPlate(plate, side) {
     const roster = characterOf(context, side, snapshot);
     const active = roster.find((entry) => entry.active) ?? roster[0];
     const definition = active?.definition;
-    const ratio = active?.maxHp ? active.hp / active.maxHp : 0;
     const name = side === 'player' ? context.names?.player : context.names?.opponent;
     const handCount = side === 'opponent' ? (snapshot?.opponentHandCount ?? 0) : (snapshot?.hand?.length ?? 0);
     const look = (node, entry) => {
@@ -228,8 +242,7 @@ export function mountBattle(host, { signal, port, context }) {
       look(face(active?.cardId), active),
       h('div.bt-plate-body', null,
         h('div.bt-plate-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
-        h('div.bt-hp', { style: { '--hp': ratio.toFixed(3) } }, h('i'),
-          h('span.bt-hp-num', null, h('b', null, String(active?.hp ?? 0)), `/${active?.maxHp ?? 0}`)),
+        hpGauge(active?.hp, active?.maxHp),
         h('div.bt-plate-stats', null,
           h('span', null, 'ATK ', h('b', null, String(definition?.ap ?? '-'))),
           h('span', null, 'DEF ', h('b', null, String(definition?.dp ?? '-'))),
@@ -302,6 +315,20 @@ export function mountBattle(host, { signal, port, context }) {
       ownCard.update({ definition, damage: (active?.maxHp ?? 0) - (active?.hp ?? 0), readyIds });
     }
     paintInspect();
+  }
+
+  // The server tells an opponent's feat only when it fires (the original never lights these names either): its name
+  // is lit from then to the end of that exchange.
+  function paintFoeFeats() {
+    const roster = characterOf(context, 'opponent', snapshot);
+    const active = roster.find((entry) => entry.active) ?? roster[0];
+    const exchange = snapshot?.exchange;
+    const key = exchange ? exchange.key ?? `${snapshot.turn}:${exchange.index}` : null;
+    const fired = new Set((snapshot?.feats?.used ?? [])
+      .filter((use) => !use.player && use.turn === snapshot?.turn && (use.exchangeKey ?? null) === key).map((use) => use.featId));
+    foeFeats.dataset.reserve = String(roster.length > 1);
+    clear(foeFeats).append(...(active?.definition?.skills ?? []).slice(0, 4).map((skill) =>
+      h('span.bt-foe-feat', { dataset: { kind: skill.kind, fired: String(fired.has(skill.id)) } }, h('b', null, skill.name))));
   }
 
   // ---- HUD --------------------------------------------------------------------------------------------------------
@@ -605,7 +632,9 @@ export function mountBattle(host, { signal, port, context }) {
       boxNode.dataset.rows = String(fit.rows);
       return placeCards(count, fit, { width, height }, { rowGap });
     };
-    const cardWidth = { wide: [84, 84], tall: [46, 40], short: [46, 46] }[lay].map((value) => value * u);
+    // Portrait with a two-row hand has a shorter field: smaller table cards there.
+    const tight = lay === 'tall' && root.dataset.handLarge === 'true';
+    const cardWidth = (tight ? [42, 32] : { wide: [84, 84], tall: [46, 40], short: [46, 46] }[lay]).map((value) => value * u);
     // Identical cards share a pile only when even two overlapped rows could not show them all.
     const room = 2 * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0] * 0.86) / (cardWidth[0] * 0.86 * 0.3)) + 1);
     const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > room ? 'on' : 'off' }).piles;
@@ -635,9 +664,14 @@ export function mountBattle(host, { signal, port, context }) {
     const foePoint = combat ? combat.exchange.points?.opponent : snapshot?.movePoints?.opponent;
     const label = combat ? (combat.myTurn === 'attack' ? 'ATK' : 'DEF') : 'MOV';
     const foeLabel = combat ? (combat.myTurn === 'attack' ? 'DEF' : 'ATK') : 'MOV';
-    clear(tables.querySelector('.bt-table.me .bt-table-total')).append(h('small', null, label), digits(myPoint ?? 0));
-    clear(tables.querySelector('.bt-table.foe .bt-table-total')).append(h('small', null, foeLabel),
+    clear(tables.querySelector('.bt-table-total.me')).append(h('small', null, label), digits(myPoint ?? 0));
+    clear(tables.querySelector('.bt-table-total.foe')).append(h('small', null, foeLabel),
       Number.isInteger(foePoint) ? digits(foePoint) : h('b.bt-unknown', null, '?'));
+    // Portrait: the opponent's rows hang from the phase strip, and the range plate keeps clear below them.
+    if (lay === 'tall') {
+      const top = foeBox.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+      stage.style.setProperty('--range-top', `${top + (Number.parseFloat(foeBox.style.height) || 0) + 3 * u}px`);
+    } else stage.style.removeProperty('--range-top');
   }
 
   function paintActions() {
@@ -984,6 +1018,7 @@ export function mountBattle(host, { signal, port, context }) {
     const before = cardBoxes();
     paintHud();
     paintPlate(foePlate, 'opponent');
+    paintFoeFeats();
     paintPlate(mePlate, 'player');
     paintCardPanel();
     paintStands();
@@ -1019,8 +1054,7 @@ export function mountBattle(host, { signal, port, context }) {
         return h('button.bt-change-pick', { type: 'button', on: { click: () => { sound('click'); void act('chooseCharacter', () => [choice.index, options()]); } } },
           face(choice.cardId),
           h('span.bt-change-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
-          h('span.bt-hp', { style: { '--hp': (entry?.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }, h('i'),
-            h('span.bt-hp-num', null, h('b', null, String(entry?.hp ?? 0)), `/${entry?.maxHp ?? 0}`)),
+          hpGauge(entry?.hp, entry?.maxHp),
           h('span.bt-change-stats', null, `ATK ${definition?.ap ?? '-'}  DEF ${definition?.dp ?? '-'}`));
       }))));
   }
