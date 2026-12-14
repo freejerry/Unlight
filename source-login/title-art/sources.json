@@ -1,0 +1,24 @@
+{
+ "assetRepository": "https://github.com/ni-light/Unlight-Images",
+ "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+ "assetLicense": "CC-BY-ND-4.0",
+ "format": "event_title: the embedded JPEG; others: one SVG per frame in stage pixels",
+ "sources": {
+  "event_title.swf": {
+   "source": "data/image/title/event_title.swf",
+   "sha256": "1beaf454eb37ed427c17efe8c631c95336a6f94c2a577fae9b96a1a755102fe8"
+  },
+  "logo.swf": {
+   "source": "data/image/title/logo.swf",
+   "sha256": "0d71262469a6c6bb3f27667b97a96bc2d73d108b985e0d5ee5441f4b18178b9d"
+  },
+  "loading.swf": {
+   "source": "data/image/title/loading.swf",
+   "sha256": "759d3d3472b6af37946400ee31e997be92706f80e14f11bcb92f7d4aefbe3d37"
+  },
+  "ageha.swf": {
+   "source": "data/image/ageha.swf",
+   "sha256": "6057434e0237674ba226dd7b98ee1c9be65eb684ae9a5bf0186a0e28469e0320"
+  }
+ }
+}

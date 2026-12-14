@@ -1,6 +1,6 @@
 import { BATTLE_CARD_ART } from './battle-card.js';
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
-import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
 
 // QuestStoryBGImage.BG_URL_SET, indexed by Quest#storyNo. The gaps (5, 8) name movies the client never had.
 const STORY_MOVIES = [
@@ -10,7 +10,7 @@ const STORY_MOVIES = [
   'eventstory_03_a', 'eventstory_03_b', 'eventstory_03_c', 'eventstory_04_a', 'eventstory_04_b', 'eventstory_04_c',
   'eventstory_05_a', 'eventstory_05_b', 'eventstory_06_a', 'eventstory_06_b', 'eventstory_06_c',
 ];
-const clips = new URL('./story-clip/', import.meta.url);
+const clips = new URL('./story-anim/', import.meta.url);
 // QuestView#show sets the stage to 24 × SPEED frames a second, and the story movie plays at that rate.
 const frameMs = DIALOGUE_FRAME_MS;
 // Dialogue.QUEST_END_CHARA. QuestStoryDialogueImage swaps its two clip names, so this type lights hukidasi_ava.
@@ -50,7 +50,7 @@ function clipLayer(parent, loaded, className) {
   canvas.width = 760 * scale;
   canvas.height = 680 * scale;
   const context = canvas.getContext('2d');
-  const clip = createSwfClipInstance(loaded);
+  const clip = createFlashMovieInstance(loaded);
   return { canvas, clip, draw: () => clip.draw(context, scale) };
 }
 
@@ -86,8 +86,8 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   let talk;
   try {
     [background, talk] = await Promise.all([
-      loadSwfClip(new URL(`${movie}.swf`, clips), { signal }),
-      loadSwfClip(new URL('quest_story_talk.swf', clips), { signal }),
+      loadFlashMovie(new URL(`${movie}.flm`, clips), { signal }),
+      loadFlashMovie(new URL('quest_story_talk.flm', clips), { signal }),
     ]);
   } catch {
     background = null;

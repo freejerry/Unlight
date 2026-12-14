@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseSwfClip } from '../../source-login/swf-clip.js';
+import { parseSwfClip } from './swf-render/swf-clip.js';
 
 // A two-frame movie written by hand: one filled rectangle placed on frame 1 and moved on frame 2.
 class Bits {

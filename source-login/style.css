@@ -132,10 +132,38 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #stage[data-screen="title"][data-login-transition="rose"] + .attribution { visibility: hidden; }
 
-#title-music-start {
-  display: none;
+/* Language gate (lang-gate.js): the plain title background under a translucent black veil, before any entrance. */
+#language-gate {
   position: absolute;
-  inset: auto 25px 14px auto;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / .6);
+}
+.language-gate-options { display: grid; gap: 14px; }
+.language-gate-options button {
+  inline-size: 200px;
+  padding: 9px 0;
+  border: 1px solid #b5bfce;
+  border-radius: 3px;
+  background: rgb(24 28 37 / .85);
+  color: #f7f8fa;
+  font: 16px "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Noto Sans TC", system-ui, sans-serif;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+.language-gate-options button:is(:hover, :focus-visible) { background: rgb(64 74 96 / .92); border-color: #f7f8fa; outline: none; }
+[data-entry="language"] > :is(.stage-panel, #title-copyright),
+[data-entry="language"] + .attribution { visibility: hidden; }
+
+/* Not in Flash: the user asked for a cache reset on the login page (2026-12-13). Top-left corner, in the black band
+   above the art, away from the login panel (x 500+) and the news panel (bottom left). */
+#title-cache-clear {
+  position: absolute;
+  inset: 12px auto auto 25px;
+  /* Above the language gate's veil (z-index 20), so a stale cache can be cleared before choosing a language. */
+  z-index: 21;
   padding: 5px 10px;
   border: 1px solid #b5bfce;
   border-radius: 3px;
@@ -143,10 +171,14 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   color: #f7f8fa;
   font: 12px var(--interface-font);
   cursor: pointer;
+  opacity: 0.75;
 }
 
-#stage[data-screen="title"][data-music-state="blocked"]:not([data-login-transition]) > #title-music-start { display: block; }
-#title-music-start:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
+#title-cache-clear:is(:hover, :focus-visible) { opacity: 1; }
+#title-cache-clear:focus-visible { outline: 2px solid #f7f8fa; outline-offset: 2px; }
+#title-cache-clear:disabled { cursor: progress; opacity: 1; }
+#stage:not([data-screen="title"]) > #title-cache-clear,
+#stage[data-login-transition] > #title-cache-clear { display: none; }
 
 .stage-panel {
   position: absolute;
@@ -311,8 +343,12 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 /* _emailLabel has no LoginLabel styleName of its own: it inherits the HBox's font but not its paddingTop 4. */
 .LoginLabel[for="email"] > span { padding-block-start: 3px; }
 /* 確認 asks for minchoB 15, which the TCN build lacks for these glyphs, so Flash draws the device font. */
-.LoginLabel[for="confirm-password"] { font-family: "Unlight Device", var(--interface-font); font-size: 15px; }
-.LoginLabel[for="confirm-password"] > span { padding-block-start: 6px; }
+/* The JP and EN builds embed a Japanese minchoB that has 確認 / Confirm; i18n/fonts.css (ja and en only) declares
+   "Unlight Login Confirm" for it. The Label is 50 px wide and Flex truncates what does not fit. */
+.LoginLabel[for="confirm-password"] { font-family: "Unlight Login Confirm", "Unlight Device", var(--interface-font); font-size: 15px; }
+.LoginLabel[for="confirm-password"] > span {
+  padding-block-start: 6px; max-inline-size: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 
 /* Halo TextInput: 22 px high, a 1 px grey inset border, white, 12 px Arial (LoginText). */
 #login input {
@@ -958,3 +994,37 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   block-size: 680px;
   opacity: 0;
 }
+.stage-loading-rose > canvas { position: absolute; inset: 0; inline-size: 780px; block-size: 680px; }
+
+/* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
+   centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */
+.stage-loading-meter {
+  position: absolute;
+  left: 228px;
+  top: 404px;
+  inline-size: 300px;
+  pointer-events: none;
+  color: #a8a8a8;
+  font: 11px/14px "Unlight Device", var(--interface-font);
+  letter-spacing: 0.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+.stage-loading-meter[hidden] { display: none; }
+.stage-loading-meter-bar {
+  box-sizing: border-box;
+  margin: 0 auto;
+  inline-size: 200px;
+  block-size: 6px;
+  border: 1px solid #5a5a5a;
+  background: #111;
+  overflow: hidden;
+}
+.stage-loading-meter-fill {
+  block-size: 100%;
+  background: linear-gradient(#e8e8e8, #9a9a9a);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
+.stage-loading-meter-text { margin-block-start: 5px; font-variant-numeric: tabular-nums; }

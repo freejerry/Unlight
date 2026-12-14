@@ -1,4 +1,4 @@
-import { mountRaidBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
+import { mountRaidBattleEntry, prepareOpeningArtwork, prepareQuestBattleStage } from './quest-battle-entry.js';
 import { loadExperienceTable } from './avatar-layer.js';
 
 async function readOpeningData(path, signal) {
@@ -53,12 +53,15 @@ export async function prepareRaidOpening(duel, {
     // RaidServer queues the one start dialogue, which RaidController sends empty.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
   };
+  // RaidView#loading: the whole duel loads under the Raid scene; the burn to the duel starts once it is ready.
+  const prepared = await prepareOpeningArtwork(battle, Promise.resolve(definitions), signal, undefined, { raid: true });
+  signal.throwIfAborted();
   return view => {
     // RaidView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
     session?.sortAvatarItems?.();
     return mountRaidBattleEntry(view, raidView, {
       assets: battle, layers, encounter, definitions, signal, matchPlay: play, sourceAvatar,
-      loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud,
+      loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud, prepared,
     });
   };
 }

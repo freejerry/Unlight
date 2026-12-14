@@ -17,6 +17,7 @@ stage. The new client fetches each image on first use, so the manifest lists wha
   characters, and the Raid parts.
 - raid: the Raid-only duel HUD parts (sources.json battle.hud.raid), loaded only when a Raid duel opens.
 - battleSounds: the duel sound effects.
+- sizes: the bytes of every listed source-login file, for the loading meter under the rose.
 
 ``--check-origin`` asks a running serve.py for every listed file, so a path that the gateway does not serve fails
 the build instead of the page.
@@ -33,7 +34,7 @@ IMAGE = re.compile(r"\.(png|jpg)$")
 # Duel art that depends on the characters, the stage or the boss: asset-preload.js picks it per duel.
 PER_DUEL = re.compile(
     r"^/source-login/(battle-card-art/stand-|quest-art/quest-battle-move-face-|quest-art/quest-battle-stage|"
-    r"card-art/|card-illustration/|quest-feat-art/|feat-clip/|avatar-wardrobe/|lobby-art/favorite-stands/)"
+    r"card-art/|card-illustration/|quest-feat-art/|feat-anim/|avatar-wardrobe/|lobby-art/favorite-stands/)"
 )
 # BGM.as/SE.as effects of a duel (source-login/bgm.js questCueFiles) and the result jingles.
 BATTLE_SOUNDS = [
@@ -89,6 +90,12 @@ def recorded(capture, start, end):
             yield path
 
 
+def file_sizes(paths):
+    """Bytes of each listed file under source-login, for the loading meter's total before the files arrive."""
+    return {path: (ROOT / path[len(PREFIX):]).stat().st_size for path in sorted(paths)
+            if path.startswith(PREFIX) and (ROOT / path[len(PREFIX):]).is_file()}
+
+
 def served(origin, paths):
     missing = []
     for path in sorted(paths):
@@ -114,6 +121,10 @@ def main():
     quest_map = {path for path in recorded(capture, "screen:quest-pending", "click-land")
                  if not PER_DUEL.match(path) and not re.match(r"^/source-login/quest-art/map(0[2-9]|[1-9]\d)", path)}
     indexed_battle, raid = battle_files()
+    # Every Quest screen part (all maps, their landmarks, the land board's tiles and pawns, list and picker art) is
+    # common to that screen: hovering a land or switching the map must not fetch. Load them all on entering it.
+    quest_map |= {f"{PREFIX}quest-art/{image.name}" for image in (ROOT / "quest-art").iterdir()
+                  if IMAGE.search(image.name) and not image.name.startswith("quest-battle-")} - raid
     battle = indexed_battle | {path for path in recorded(capture, "click-land", None) if not PER_DUEL.match(path)}
     quest_map -= lobby
     battle -= lobby | quest_map | raid
@@ -126,11 +137,12 @@ def main():
     }
     if args.check_origin:
         served(args.check_origin, set().union(*manifest.values()))
+    manifest["sizes"] = file_sizes(set().union(*manifest.values()))
     args.out.write_text(json.dumps(manifest, indent=1) + "\n")
     sizes = {name: sum((ROOT / path[len(PREFIX):]).stat().st_size for path in paths
                    if path.startswith(PREFIX) and (ROOT / path[len(PREFIX):]).is_file())
-             for name, paths in manifest.items()}
-    print({name: (len(paths), f"{sizes[name] / 1e6:.1f} MB") for name, paths in manifest.items()})
+             for name, paths in manifest.items() if name != "sizes"}
+    print({name: (len(manifest[name]), f"{size / 1e6:.1f} MB") for name, size in sizes.items()})
 
 
 if __name__ == "__main__":

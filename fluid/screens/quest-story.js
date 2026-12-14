@@ -6,16 +6,16 @@
 // sized for the window, and a tap anywhere advances.
 import { BATTLE_CARD_ART } from '/source-login/battle-card.js';
 import { burnDialogue, replaceAvatarName, DIALOGUE_FRAME_MS, SPEED } from '/source-login/dialogue-text.js';
-import { createSwfClipInstance, loadSwfClip } from '/source-login/swf-clip-player.js';
+import { createFlashMovieInstance, loadFlashMovie } from '/source-login/flash-movie.js';
 import { questStoryMovie } from '/source-login/quest-story.js';
 import { h } from '../lib/dom.js';
 import { layout, onLayout } from '../lib/layout.js';
 import { playScene } from '../lib/audio.js';
 import { captionTrack, wrapCaption } from './quest-story-caption.js';
 
-const CLIPS = '/source-login/story-clip/';
+const CLIPS = '/source-login/story-anim/';
 const FILM_H = 445; // Every caption movie draws its picture in the top 760x445 of the stage.
-const TALK = { x: 0, y: 325, w: 620, h: 150 }; // quest_story_talk.swf: both balloons, their tails and the seal.
+const TALK = { x: 0, y: 325, w: 620, h: 150 }; // quest_story_talk: both balloons, their tails and the seal.
 const TEXT = { x: 89, y: 377, w: 420, h: 98 }; // QuestStoryDialogueImage's DialogueTextField.
 const NEXT = { x: 504, y: 400, w: 64, h: 63 };
 const QUEST_END_CHARA = 3;
@@ -38,8 +38,8 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
   let talk;
   try {
     [background, talk] = await Promise.all([
-      loadSwfClip(new URL(`${movie}.swf`, new URL(CLIPS, location.href)), { signal }),
-      loadSwfClip(new URL('quest_story_talk.swf', new URL(CLIPS, location.href)), { signal }),
+      loadFlashMovie(new URL(`${movie}.flm`, new URL(CLIPS, location.href)), { signal }),
+      loadFlashMovie(new URL('quest_story_talk.flm', new URL(CLIPS, location.href)), { signal }),
     ]);
   } catch {
     return;
@@ -77,8 +77,8 @@ export async function playFluidQuestStory({ storyNo, dialogues = [], stand, avat
 
   const playback = new AbortController();
   const live = AbortSignal.any([signal, playback.signal]);
-  const bg = createSwfClipInstance(background);
-  const balloons = createSwfClipInstance(talk);
+  const bg = createFlashMovieInstance(background);
+  const balloons = createFlashMovieInstance(talk);
   const filmContext = filmCanvas.getContext('2d');
   const talkContext = talkCanvas.getContext('2d');
   const ambientContext = ambient.getContext('2d');

@@ -1,3 +1,5 @@
+import { LANG } from './language.js';
+import { translateText } from './i18n.js';
 export const BATTLE_CARD_ART = '/source-login/battle-card-art/';
 const art = new URL('./battle-card-art/', import.meta.url);
 const SMALL_CARD = [56, 86];
@@ -74,9 +76,26 @@ function skillCondition(condition) {
 }
 
 /** Localized source feat requirements, effect, and reverse-side description. */
+// FeatInfo.as locale constants (TCN, JP, EN builds) used to decorate a feat caption.
+const FEAT_TEXT = {
+  zh: { atk: '攻擊', def: '防禦', mov: '移動', all: '全', near: '近', mid: '中', far: '遠', dist: '距離',
+    above: '合計$1以上', below: '合計$1以下', sword: '劍', gun: '槍', special: '特', move: '移', guard: '防', wild: '無',
+    atkPower: '攻擊力', defPower: '防禦力', movPower: '移動力' },
+  ja: { atk: '攻撃', def: '防御', mov: '移動', all: '全', near: '近', mid: '中', far: '遠', dist: '距離',
+    above: '合計$1以上', below: '合計$1以下', sword: '剣', gun: '銃', special: '特', move: '移', guard: '防', wild: '無',
+    atkPower: '攻撃力', defPower: '防御力', movPower: '移動力' },
+  en: { atk: 'Attack', def: 'Defense', mov: 'Movement', all: 'Any', near: 'Short', mid: 'Medium', far: 'Long',
+    dist: 'Range', above: 'Total of at least $1', below: 'Total of less than $1', sword: 'Sword ', gun: 'Gun ',
+    special: 'Special ', move: 'Movement ', guard: 'Def ', wild: 'None ',
+    atkPower: 'Attack Power', defPower: 'Defensive Power', movPower: 'Movement Power' },
+};
+
+/** Localized source feat requirements, effect, and reverse-side description. */
 export function formatBattleSkill(skill, cardCondition) {
   if (typeof skill?.caption !== 'string' || !skill.caption.startsWith('[')) return null;
-  const source = skill.caption
+  const text = FEAT_TEXT[LANG] ?? FEAT_TEXT.zh;
+  // The caption is server data in Traditional Chinese; the other builds read their own language's caption.
+  const source = translateText(skill.caption)
     .replaceAll('__CONDITION__', () => skillCondition(skill.condition ?? ''))
     .replaceAll('__POW__', () => String(skill.power ?? ''));
   // A combined card requirement can contain its own brackets, e.g. [SA]3+.
@@ -92,17 +111,22 @@ export function formatBattleSkill(skill, cardCondition) {
   const cards = cardCondition ?? baseCards;
   const [effect, ...story] = source.slice(end).split('|');
   const requirements = [
-    ['階段', phase.replace(/攻撃/g, '攻擊').replace(/防御/g, '防禦')],
+    ['階段', phase.replace(/攻撃/g, text.atk).replace(/防御/g, text.def).replace(/移動/g, text.mov)],
   ];
-  if (range !== undefined) requirements.push(['距離', `${range.replace('近,中,遠', '全')}距離`]);
+  if (range !== undefined) {
+    requirements.push(['距離', range.replace(/近,中,遠/g, text.all).replace(/近/g, text.near).replace(/中/g, text.mid)
+      .replace(/遠/g, text.far) + text.dist]);
+  }
   if (cards !== undefined) requirements.push(['卡片', cards
-    .replace(/(.)\+/g, '合計$1以上').replace(/(.)-/g, '合計$1以下')
-    .replace(/[近遠SA]/g, symbol => ({ 近: '劍', 遠: '槍', S: '劍', A: ',槍' })[symbol])
-    .replace(/D/g, ',防')]);
+    .replace(/(.)\+/g, text.above).replace(/(.)-/g, text.below)
+    .replace(/近/g, text.sword).replace(/遠/g, text.gun).replace(/特/g, text.special).replace(/移/g, text.move)
+    .replace(/防/g, text.guard).replace(/無/g, text.wild)
+    .replace(/S/g, text.sword).replace(/A/g, ',' + text.gun).replace(/D/g, ',' + text.guard)]);
   return {
     requirements,
     cardCondition: cards ?? '',
-    effect: effect.replace(/,\s?/g, '\n').replace(/ATK/g, '攻擊力').replace(/DEF/g, '防禦力').replace(/MOV/g, '移動力'),
+    effect: effect.replace(/,\s?/g, '\n').replace(/ATK/g, text.atkPower).replace(/DEF/g, text.defPower)
+      .replace(/MOV/g, text.movPower),
     description: [effect, ...story].join('\n'),
   };
 }
@@ -141,16 +165,19 @@ export async function battlePassiveBar(signal) {
 export async function battleCardControls(signal) {
   if (signal?.aborted) return null;
   try {
-    const { actionControls, actionValues } = await loadManifest();
+    const { actionControls, actionValues, eventValues, eventValueMark } = await loadManifest();
     if (signal?.aborted || !actionControls) return null;
     // ActionCardValue's root child 1 (on_atk, on_bow, on_def, on_mov, on_str): the looping ribbon of a counted card.
+    // EventCardValue's on_mov (upright) and on_mov_u (turned) draw one event ribbon, keyed 'event'.
     const valueMarks = {};
-    for (const [type, value] of Object.entries(actionValues ?? {})) {
-      if (!Array.isArray(value?.mark?.layers)) continue;
-      valueMarks[type] = value.mark;
-      void Promise.all(value.mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
+    const marks = Object.entries(actionValues ?? {}).map(([type, value]) => [type, value?.mark]);
+    for (const [type, mark] of [...marks, ['event', eventValueMark]]) {
+      if (!Array.isArray(mark?.layers)) continue;
+      valueMarks[type] = mark;
+      void Promise.all(mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
     }
-    return Object.keys(valueMarks).length ? { ...actionControls, valueMarks } : actionControls;
+    const eventMarks = Object.fromEntries(Object.entries(eventValues ?? {}).map(([image, value]) => [image, value?.marks ?? []]));
+    return Object.keys(valueMarks).length ? { ...actionControls, valueMarks, eventMarks } : actionControls;
   } catch {
     return null;
   }
@@ -188,6 +215,7 @@ export async function prepareActionCardArt() {
       ...Object.values(index.actionFrames ?? {}), ...Object.values(index.actionValues ?? {}),
       ...Object.values(index.eventValues ?? {}),
       ...Object.values(index.actionValues ?? {}).flatMap(value => value.mark?.layers ?? []),
+      ...(index.eventValueMark?.layers ?? []),
     ].map(entry => entry?.file).filter(Boolean);
     const loaded = await Promise.allSettled([...new Set(files)].map(loadImage));
     return loaded.every(result => result.status === 'fulfilled');
@@ -260,6 +288,20 @@ function innerGlow(context, width, height, { size = 3, passes = 2, strength = 2,
     }
   }
   context.putImageData(pixels, 0, 0);
+}
+
+/**
+ * ActionCardClip.valueOn: the ribbon a counted card shows. An action card marks the value on top (ActionCardValue
+ * type 1-5; the chance face 6 has none); an event face marks EventCardValue's on_mov when upright, on_mov_u when
+ * turned, and nothing when its movie lacks that child. Returns the valueMarks key, or '' for none.
+ */
+export function valueMarkKey(node, controls) {
+  const marks = controls?.valueMarks;
+  if (!marks || node.dataset.locked === 'true') return '';
+  const image = node.dataset.eventImage;
+  if (image) return controls.eventMarks?.[image]?.includes(node.dataset.up === 'false' ? 'on_mov_u' : 'on_mov') && marks.event ? 'event' : '';
+  const type = node.dataset.faceType;
+  return type && marks[type] ? type : '';
 }
 
 /** ActionCardClip.updateCardValue: a skill's rewrite replaces both printed values of a card for as long as it lasts. */

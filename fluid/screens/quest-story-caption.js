@@ -61,7 +61,11 @@ export function captionTrack(loaded) {
  */
 export function wrapCaption(image, maxWidth) {
   const { width, height } = image;
-  const data = image.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height).data;
+  // The movie package's bitmaps are ImageBitmaps: read the pixels through a canvas.
+  const surface = new OffscreenCanvas(width, height);
+  const reader = surface.getContext('2d', { willReadFrequently: true });
+  reader.drawImage(image, 0, 0);
+  const data = reader.getImageData(0, 0, width, height).data;
   const ink = (x, y) => data[(y * width + x) * 4 + 3] > INK;
   const rowInk = (y) => { for (let x = 0; x < width; x += 1) if (ink(x, y)) return true; return false; };
   // Lines: runs of rows with ink, a gap of a row or two kept inside the line (punctuation, the rim).

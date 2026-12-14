@@ -1,0 +1,202 @@
+新任務	新しいクエスト	New quest
+未完成	未クリア	Not cleared
+搜尋中	探索中	Searching
+受贈	プレゼント	Gift
+當前攻略地區的任務完成度	現在の地域のクエスト達成度	Quest progress in the current region
+選擇地圖	マップを選択	Choose a map
+目前持有的任務	所持しているクエスト	Quests you hold
+在任務中使用的牌組	クエストで使うデッキ	Deck used in the quest
+返回地圖	マップへ戻る	Back to the map
+角色的當前位置	キャラクターの現在地	Character's current position
+關閉地圖選單	マップメニューを閉じる	Close the map menu
+關閉搜尋預覽	探索プレビューを閉じる	Close the search preview
+搜尋消耗 AP	探索の消費AP	AP used by the search
+確認搜尋	探索を決定	Confirm the search
+獲得寶物	宝物を獲得	Treasure obtained
+Gem 餘額 {0}	Gem 残高 {0}	Gem balance {0}
+任務完成	クエストクリア	Quest cleared
+任務失敗	クエスト失敗	Quest failed
+地圖 {0}	マップ {0}	Map {0}
+地形 {0}	地形 {0}	Terrain {0}
+{0}，已通過	{0}、通過済み	{0}, passed
+無法確認地形移動結果。	地形の移動結果を確認できません。	Could not confirm the terrain move.
+無法確認任務是否已開始。	クエストが開始したか確認できません。	Could not confirm whether the quest started.
+無法確認任務已讀狀態。	クエストの既読状態を確認できません。	Could not confirm the quest's read state.
+任務 {0}	クエスト {0}	Quest {0}
+[地區]{0}	[地域]{0}	[Region]{0}
+[QuestPoint]: ＋{0}	[QuestPoint]: ＋{0}	[QuestPoint]: +{0}
+無法確認任務是否已刪除。	クエストが削除されたか確認できません。	Could not confirm whether the quest was deleted.
+確定要刪除這個任務?{0}	このクエストを削除しますか？{0}	Delete this quest?{0}
+無法確認任務是否已贈送。	クエストをプレゼントしたか確認できません。	Could not confirm whether the quest was given.
+無法確認任務是否已放棄。	クエストを放棄したか確認できません。	Could not confirm whether the quest was abandoned.
+無法確認這個地形的角色卡獎勵。	この地形のキャラカード報酬を確認できません。	Could not confirm this terrain's character card reward.
+開始	開始	Start
+贈送	プレゼント	Gift
+放棄	放棄	Abandon
+無法確認搜尋結果。重新登入後請先查看任務清單。	探索の結果を確認できません。再ログイン後、まずクエスト一覧をご確認ください。	Could not confirm the search result. After logging in again, check your quest list first.
+搜尋失敗。	探索に失敗しました。	The search failed.
+無法開始搜尋。	探索を開始できません。	Could not start the search.
+搜尋消耗 {0} AP	探索の消費 {0} AP	Search costs {0} AP
+區域 {0}	地域 {0}	Region {0}
+上一個地圖區域	前のマップ地域	Previous map region
+下一個地圖區域	次のマップ地域	Next map region
+無法讀取地圖素材。	マップの素材を読み込めません。	Could not load the map art.
+這個區域的地圖尚未開放檢視。	この地域のマップはまだ表示できません。	This region's map cannot be viewed yet.
+無法讀取部分地圖資料。	一部のマップデータを読み込めません。	Could not load part of the map data.
+刪除 {0}	{0}を削除	Delete {0}
+正在等待伺服器回覆。	サーバの応答を待っています。	Waiting for the server.
+無法確認牌組切換。	デッキの切り替えを確認できません。	Could not confirm the deck switch.
+劇情	ストーリー	Story
+獲得寶箱	宝箱を獲得	Treasure chest obtained
+渦的通知	渦のお知らせ	Vortex notice
+地圖上的渦	マップ上の渦	Vortexes on the map
+持有的渦	所持している渦	Vortexes you hold
+依剩餘時間排序	残り時間順	Sort by time left
+依發現者排序	発見者順	Sort by finder
+依稀有度排序	レア度順	Sort by rarity
+渦的詳情	渦の詳細	Vortex details
+開始戰鬥	バトル開始	Start the battle
+複製Raid代碼	Raidコードをコピー	Copy the Raid code
+排行上一頁	ランキングの前のページ	Previous ranking page
+排行下一頁	ランキングの次のページ	Next ranking page
+排行	ランキング	Ranking
+自己的名次	自分の順位	Your rank
+自己的積分	自分のスコア	Your score
+紀錄種類	記録の種類	Log type
+輸入留言	コメントを入力	Enter a comment
+戰鬥中的渦	バトル中の渦	Vortex in battle
+輸入Raid代碼	Raidコードを入力	Enter a Raid code
+開啟聊天	チャットを開く	Open chat
+關閉聊天	チャットを閉じる	Close chat
+渦的代碼	渦のコード	Vortex code
+戰鬥開始	バトル開始	Battle start
+參加戰鬥的回合數	参加するターン数	Turns to join
+每回合消耗的AP	1ターンあたりの消費AP	AP per turn
+消耗的AP	消費AP	AP used
+與襲擊伺服器的連線已中斷。	レイドサーバとの接続が切れました。	The connection to the Raid server was lost.
+無法讀取襲擊畫面。	レイド画面を読み込めません。	Could not load the Raid screen.
+標題動畫無法載入，仍可登入。	タイトルアニメーションを読み込めませんが、ログインできます。	The title animation could not load, but you can still log in.
+無法載入原始背景，仍可登入。	背景を読み込めませんが、ログインできます。	The background could not load, but you can still log in.
+你受到了{0}點傷害	あなたは{0}ダメージを受けました	You took {0} damage
+對手受到了{0}點傷害	相手は{0}ダメージを受けました	The opponent took {0} damage
+{0}受到{1}點傷害	{0}は{1}ダメージを受けました	{0} took {1} damage
+對手的HP恢復了{0}點	相手のHPが{0}回復しました	The opponent recovered {0} HP
+你的HP變回到{0}了	あなたのHPが{0}に戻りました	Your HP returned to {0}
+對手的HP變回到{0}了	相手のHPが{0}に戻りました	The opponent's HP returned to {0}
+{0}的HP變回到{1}了	{0}のHPが{1}に戻りました	{0}'s HP returned to {1}
+無法讀取公告格式。	お知らせの形式を読み込めません。	Could not read the news format.
+登入未通過，請確認帳號和密碼。	ログインできませんでした。アカウントとパスワードを確認してください。	Login failed. Check your account name and password.
+這個帳號目前被封鎖。	このアカウントは現在停止されています。	This account is currently suspended.
+無法連線至遊戲服務，請稍後再試。	ゲームサービスに接続できません。しばらくしてからお試しください。	Could not connect to the game service. Please try again later.
+目前無法進入這個頻道。	現在このチャンネルに入れません。	This channel cannot be entered right now.
+目前無法確認頻道清單，請重新登入後再試。	チャンネル一覧を確認できません。再ログインしてお試しください。	Could not confirm the channel list. Log in again and retry.
+目前無法進行這項房間操作。	現在このルーム操作はできません。	This room action is not possible right now.
+遊戲服務未接受這項房間操作。	ゲームサービスがこのルーム操作を受け付けませんでした。	The game service did not accept this room action.
+暫時無法確認房間狀態，請重新進入頻道。	ルームの状態を確認できません。チャンネルに入り直してください。	Could not confirm the room state. Re-enter the channel.
+遊戲服務未接受這場對戰。	ゲームサービスがこの対戦を受け付けませんでした。	The game service did not accept this duel.
+暫時無法確認對戰開場。	対戦の開始を確認できません。	Could not confirm the duel opening.
+遊戲服務回傳的登入資料無法驗證。	ゲームサービスのログインデータを検証できません。	Could not verify the login data from the game service.
+遊戲服務未及時回覆，請再試一次。	ゲームサービスから応答がありません。もう一度お試しください。	The game service did not reply in time. Please try again.
+已取消連線。	接続をキャンセルしました。	Connection cancelled.
+請確認帳號與密碼的格式。	アカウントとパスワードの形式を確認してください。	Check the format of the account name and password.
+這個帳號已有人使用。	このアカウントは既に使われています。	This account is already in use.
+遊戲服務未接受註冊。	ゲームサービスが登録を受け付けませんでした。	The game service did not accept the registration.
+尚未確認帳號是否已建立。請先用剛才的帳密登入確認。	アカウントが作成されたか未確認です。先ほどのアカウントでログインしてご確認ください。	It is not confirmed whether the account was created. Log in with it to check.
+正在讀取任務資料。	クエストデータを読み込んでいます。	Loading quest data.
+此角色名稱無法使用。	このアバター名は使えません。	This avatar name cannot be used.
+此角色名稱已有人使用。	このアバター名は既に使われています。	This avatar name is already in use.
+未能確認名稱檢查結果，請重新登入。	名前チェックの結果を確認できません。再ログインしてください。	Could not confirm the name check. Please log in again.
+請選擇伺服器提供的外觀和起始角色卡。	サーバが用意した外見と初期キャラカードを選んでください。	Choose an appearance and starter card offered by the server.
+伺服器未接受建立角色。	サーバがアバター作成を受け付けませんでした。	The server did not accept the avatar creation.
+未能確認角色是否已建立，請重新登入查看。	アバターが作成されたか確認できません。再ログインしてご確認ください。	Could not confirm whether the avatar was created. Log in again to check.
+角色已建立，但角色資料尚未切換。請重新登入。	アバターは作成されましたが、データが切り替わっていません。再ログインしてください。	The avatar was created but its data has not switched yet. Please log in again.
+本次登入目前無法建立角色。	このログインではアバターを作成できません。	An avatar cannot be created in this login.
+目前無法播放大廳教學。	現在ロビーのチュートリアルを再生できません。	The lobby tutorial cannot play right now.
+目前無法編輯牌組。	現在デッキを編集できません。	The deck cannot be edited right now.
+目前無法將這張卡移入牌組。	現在このカードをデッキに入れられません。	This card cannot be moved into the deck right now.
+目前無法裝上或卸下這張卡。	現在このカードを装備・解除できません。	This card cannot be equipped or removed right now.
+伺服器未接受這次移牌。	サーバがカードの移動を受け付けませんでした。	The server did not accept this card move.
+未能確認移牌結果，請重新登入查看。	カード移動の結果を確認できません。再ログインしてご確認ください。	Could not confirm the card move. Log in again to check.
+目前無法升級這張卡片。	現在このカードをレベルアップできません。	This card cannot be upgraded right now.
+合成失敗。	合成に失敗しました。	Synthesis failed.
+尚未確認升級結果，請重新登入查看。	レベルアップの結果が未確認です。再ログインしてご確認ください。	The upgrade is not confirmed yet. Log in again to check.
+目前無法切換牌組。	現在デッキを切り替えられません。	The deck cannot be switched right now.
+未能確認選中的牌組，請重新登入查看。	選択したデッキを確認できません。再ログインしてご確認ください。	Could not confirm the selected deck. Log in again to check.
+尚未確認搜尋結果，請重新登入後再搜尋。	探索の結果が未確認です。再ログインしてから探索してください。	The search result is not confirmed. Log in again before searching.
+遊戲服務未接受這次搜尋。	ゲームサービスが探索を受け付けませんでした。	The game service did not accept this search.
+目前無法搜尋這個地區。	現在この地域は探索できません。	This region cannot be searched right now.
+目前無法確認這個任務。	現在このクエストを確認できません。	This quest cannot be confirmed right now.
+未能確認任務狀態，請回到大廳後重新進入任務查看。	クエストの状態を確認できません。ロビーに戻ってからクエストに入り直してください。	Could not confirm the quest state. Return to the lobby and enter the quest again.
+此任務目前無法開始。	このクエストは現在開始できません。	This quest cannot start right now.
+遊戲服務未接受開始任務。	ゲームサービスがクエスト開始を受け付けませんでした。	The game service did not accept starting the quest.
+開始任務的結果未確認，可先查看任務服務的即時庫存。	クエスト開始の結果が未確認です。クエスト一覧をご確認ください。	The quest start is not confirmed. Check your quest list.
+目前無法刪除這個任務。	現在このクエストを削除できません。	This quest cannot be deleted right now.
+目前無法放棄這個任務。	現在このクエストを放棄できません。	This quest cannot be abandoned right now.
+目前無法贈送這個任務。	現在このクエストをプレゼントできません。	This quest cannot be given right now.
+遊戲服務未接受贈送任務。	ゲームサービスがクエストのプレゼントを受け付けませんでした。	The game service did not accept the quest gift.
+此任務目前無法進入第一個地形。	このクエストは現在最初の地形に進めません。	This quest cannot enter its first terrain right now.
+遊戲服務未接受進入地形。	ゲームサービスが地形への進入を受け付けませんでした。	The game service did not accept entering the terrain.
+地形進入結果未確認，本次登入暫停再次派出。	地形進入の結果が未確認のため、このログイン中は再出撃を停止します。	The terrain entry is not confirmed; sending out again is paused for this login.
+本次登入已有任務地形工作階段。	このログインには既にクエストの地形セッションがあります。	This login already has a quest terrain session.
+原版對局目前不接受這項操作。	現在の対戦はこの操作を受け付けません。	The duel does not accept this action right now.
+對局操作結果未確認，本次對局暫停操作。	対戦の操作結果が未確認のため、この対戦の操作を停止します。	The duel action is not confirmed; actions are paused for this duel.
+遊戲服務未接受這個移動方向。	ゲームサービスがこの移動方向を受け付けませんでした。	The game service did not accept this move direction.
+目前無法移動這張卡。	現在このカードは動かせません。	This card cannot be moved right now.
+這張牌在此階段沒有作用。	このカードはこのフェイズでは効果がありません。	This card has no effect in this phase.
+遊戲服務未接受移動這張卡。	ゲームサービスがカードの移動を受け付けませんでした。	The game service did not accept moving this card.
+目前無法選擇這張角色卡。	現在このキャラカードは選べません。	This character card cannot be chosen right now.
+原版伺服器選擇了其他角色。	サーバが別のキャラクターを選びました。	The server chose another character.
+原版獎勵目前不接受這項操作。	現在の報酬はこの操作を受け付けません。	The reward does not accept this action right now.
+尚未確認獎勵結果，本次獎勵暫停操作。	報酬の結果が未確認のため、操作を停止します。	The reward is not confirmed; actions are paused.
+目前無法使用這個道具。	現在このアイテムは使えません。	This item cannot be used right now.
+遊戲服務未接受這個道具。	ゲームサービスがこのアイテムを受け付けませんでした。	The game service did not accept this item.
+尚未確認道具是否已使用，請重新登入查看。	アイテムを使用したか未確認です。再ログインしてご確認ください。	It is not confirmed whether the item was used. Log in again to check.
+目前無法使用這個獎勵道具。	現在この報酬アイテムは使えません。	This reward item cannot be used right now.
+遊戲服務未接受這個獎勵道具。	ゲームサービスがこの報酬アイテムを受け付けませんでした。	The game service did not accept this reward item.
+骰點差超出這個道具的補正範圍。	ダイスの差がこのアイテムの補正範囲を超えています。	The dice gap is beyond this item's correction range.
+任務服務尚未確認可返回地圖。	マップに戻れるかクエストサービスが未確認です。	The quest service has not confirmed the return to the map.
+未能確認原版任務連線已釋放。	クエストの接続が解放されたか確認できません。	Could not confirm that the quest connection was released.
+目前無法領取這項成就獎勵。	現在このレコードの報酬は受け取れません。	This record reward cannot be received right now.
+伺服器未接受這次獎勵選擇。	サーバが報酬の選択を受け付けませんでした。	The server did not accept this reward choice.
+尚未確認獎勵是否入庫，請重新登入查看。	報酬を受け取ったか未確認です。再ログインしてご確認ください。	It is not confirmed whether the reward arrived. Log in again to check.
+行動力已滿。	APは最大です。	AP is full.
+這個道具無法使用。	このアイテムは使えません。	This item cannot be used.
+目前無法購買這項商品。	現在この商品は購入できません。	This product cannot be bought right now.
+遊戲服務未接受這次購買。	ゲームサービスが購入を受け付けませんでした。	The game service did not accept this purchase.
+尚未確認購買結果，請重新登入查看。	購入の結果が未確認です。再ログインしてご確認ください。	The purchase is not confirmed. Log in again to check.
+目前無法合成這些武器。	現在これらの武器は合成できません。	These weapons cannot be synthesized right now.
+武器合成失敗。	武器の合成に失敗しました。	Weapon synthesis failed.
+尚未確認武器合成結果，請重新登入查看。	武器合成の結果が未確認です。再ログインしてご確認ください。	The weapon synthesis is not confirmed. Log in again to check.
+目前無法進行這項抽獎。	現在このくじは引けません。	This lottery is not available right now.
+遊戲服務未接受這次抽獎。	ゲームサービスがくじを受け付けませんでした。	The game service did not accept this lottery.
+尚未確認抽獎結果，請重新登入查看。	くじの結果が未確認です。再ログインしてご確認ください。	The lottery result is not confirmed. Log in again to check.
+目前無法讀取好友資料。	現在モバ友のデータを読み込めません。	Friend data cannot be loaded right now.
+好友資料尚未確認，請重新登入後再試。	モバ友のデータが未確認です。再ログインしてお試しください。	Friend data is not confirmed. Log in again and retry.
+請輸入三到十二個字元搜尋。	3～12文字で検索してください。	Enter 3 to 12 characters to search.
+搜尋結果尚未確認，請重新登入後再試。	検索結果が未確認です。再ログインしてお試しください。	The search result is not confirmed. Log in again and retry.
+目前無法變更這筆好友關係。	現在このフレンド関係は変更できません。	This friendship cannot be changed right now.
+遊戲服務未接受這項好友操作。	ゲームサービスがこのフレンド操作を受け付けませんでした。	The game service did not accept this friend action.
+好友操作結果尚未確認，可以重新查看好友清單。	フレンド操作の結果が未確認です。モバ友リストをご確認ください。	The friend action is not confirmed. Check your friends list.
+目前無法閱讀這則故事。	現在このストーリーは読めません。	This story cannot be read right now.
+目前無法確認故事內容，請重新登入後再試。	ストーリーの内容を確認できません。再ログインしてお試しください。	Could not confirm the story. Log in again and retry.
+目前無法設定這名最愛角色。	現在このキャラクターをお気に入りにできません。	This favorite character cannot be set right now.
+尚未確認最愛角色，請重新登入查看。	お気に入りキャラクターが未確認です。再ログインしてご確認ください。	The favorite character is not confirmed. Log in again to check.
+目前無法切換這張戰果立繪。	現在この戦果立ち絵は切り替えられません。	This result portrait cannot be switched right now.
+尚未確認戰果立繪，請重新登入查看。	戦果立ち絵が未確認です。再ログインしてご確認ください。	The result portrait is not confirmed. Log in again to check.
+這個連線環境無法使用瀏覽器加密功能。	この接続環境ではブラウザの暗号化機能を使えません。	Browser encryption is not available in this connection.
+請輸入帳號與密碼。	アカウントとパスワードを入力してください。	Enter your account name and password.
+伺服器提供的鹽值格式錯誤。	サーバのソルト値の形式が不正です。	The server's salt is malformed.
+伺服器提供的公開金鑰格式錯誤。	サーバの公開鍵の形式が不正です。	The server's public key is malformed.
+伺服器提供的公開金鑰超出範圍。	サーバの公開鍵が範囲外です。	The server's public key is out of range.
+請重新開始登入驗證。	ログイン認証をやり直してください。	Please restart the login verification.
+伺服器登入驗證資料無效。	サーバのログイン認証データが無効です。	The server's login verification data is invalid.
+關閉邀請碼	招待コードを閉じる	Close the invite code
+帳號資料	アカウント情報	Account details
+確認	確認	Confirm
+請啟用 JavaScript 以登入。	ログインするにはJavaScriptを有効にしてください。	Enable JavaScript to log in.
+你的邀請代碼是	あなたの招待コードは	Your invite code is
+分享代碼來邀請朋友吧	コードを共有して友達を招待しよう	Share the code to invite friends
+複製連結	リンクをコピー	Copy link
+Unlight 原作 CPA ·	Unlight 原作 CPA ·	Unlight by CPA ·
+原始素材	オリジナル素材	Original assets
+帳號	アカウント	Account

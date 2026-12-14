@@ -32,8 +32,8 @@
     <script type="module" src="/source-login/panel-skin.js"></script>
     <script type="module" src="/source-login/stage.js"></script>
     <script type="module" src="/source-login/bgm.js"></script>
-    <script type="module" src="/source-login/login.js"></script>
-    <script type="module" src="/source-login/news.js"></script>
+    <script type="module" src="/source-login/lang-gate.js"></script>
+    <script type="module" src="/source-login/cache-clear.js"></script>
   </head>
   <body>
     <main id="stage" data-screen="title" aria-label="Unlight">
@@ -65,7 +65,7 @@
           </fieldset>
           <p id="login-server-notice" hidden>跟伺服器連接中</p>
           <p id="login-status" role="status" aria-atomic="true" tabindex="-1" data-state="idle"></p>
-          <noscript><p>請啟用 JavaScript 以登入。</p></noscript>
+          <noscript><p>請啟用 JavaScript 以登入。</p><p lang="ja">ログインするには JavaScript を有効にしてください。</p><p lang="en">Enable JavaScript to log in.</p></noscript>
         </div>
         <div id="login-maintenance-scrollbar" aria-hidden="true" hidden></div>
       </form>
@@ -77,7 +77,7 @@
         </div>
       </section>
       <p id="title-copyright" lang="en" aria-hidden="true">Copyright 2019 CPA All Rights Reserved. verCommunity 1..Test_d</p>
-      <button id="title-music-start" type="button">啟用音樂</button>
+      <button id="title-cache-clear" type="button" title="清除瀏覽器快取並從伺服器重新下載資源">清除快取</button>
       <div id="post-login" hidden></div>
       <template id="lobby-friend-invite-template">
         <dialog id="lobby-friend-invite-dialog" aria-labelledby="lobby-friend-invite-title">

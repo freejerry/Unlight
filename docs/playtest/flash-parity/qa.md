@@ -1164,10 +1164,26 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 - 對手名稱：Match 照 `ChatCtrl.foeName` 去掉第一個 `_rename`；Quest 的「Quest」放在 `match-battle-opponent` 層，結算前和 `BaseCardFrameScene` 一起淡出。
 - 點數緞帶：`ActionCardValue` 第 1 個子影片（`on_atk/on_bow/on_def/on_mov/on_str`）在 SC82 計入的場上卡持續閃爍，攻擊與防禦皆同。素材用 `extract_battle_card_art.py --action-marks` 重新匯出（`action-*-mark-{line,shine}.png`）。
+- 點數緞帶盤點（2026-12-13）：亮哪些卡全由 SC82 決定。自己這側每次 `point_check` 都會送（移動階段 `mp_calc` 也會標記有移動值的卡與焦點卡，技能用到的卡經 `feat_battle_table_on_list` 一起標記）；對手只在攻擊／防禦出牌階段開始與結束時送，所以對手的移動卡不亮、戰鬥卡在翻開後才亮。新版移動階段改讀自己的 SC82 清單。事件卡面（`ac.image`）沒有 `ActionCardValue`，改用 `EventCardValue` 的 `on_mov`（正向）或 `on_mov_u`（反向，只有部分事件影片有，沒有的反向不亮）：素材是 acmove 同一條線與光（`action-ev-mark-*.png`，兩者都 29 格循環），`eventValues[*].marks` 記錄各影片有哪幾個。閃爍速度：線 31 格、光 28 格（防禦 29/29），以戰鬥舞台 40.8 fps 播，一輪約 0.7–0.76 秒，與原版時間軸相同。
+- 點數緞帶修正（2026-12-13）：防禦卡的光（acdef #13）以前每隔一格是空的，閃起來像消失又出現。原因是 acdef 的外框 #14 只有兩格、靠腳本停在第 2 格，FFDec 不跑腳本，匯出時外框一直循環，光就隔格被拿掉。防禦卡的光和 acmove 的覆蓋範圍逐格相同，所以改用事件卡同一條 29 格的光（`share_def_shine`）。另外依使用者要求，彩帶刻意比原版慢一半（`VALUE_MARK_SLOWDOWN = 2`，每格停兩個舞台格）。
 - 舞台 `user-select: none`，輸入框、可編輯區與聊天紀錄除外。
 - 升級文字：原版 `LevelUpInfoLabel` 只是白色 mincho（cwming.ttf）14px、無描邊，放在最上層；新版改用 `Unlight Device`（cwming 子集）後字形與位置和 Flash 一致。重現：`match-3v3-fixture.rb` 讀 `SEED_EXP=8` 先把經驗值設到升級前。
 - 移動結算：照原版先移動立繪（SC70）再跑箭頭結算（SC48），使用者確認不改。
 - 技能特寫：`swf-clip-player.js` 的方向模糊改成四通道一起累加，同一格裡同內容、同子像素偏移的濾鏡圖層只算一次（艾茵「九個靈魂」第 25–29 格在 Chromium 軟體渲染從約 150ms 降到 25–48ms，輸出像素雜湊不變）。曾試過背景預繪整格到額外畫布，反而更卡，已撤回。
+
+### 重跑 SWF 轉檔（2026-12-12）
+
+前端不再於執行期讀 SWF：技能特寫、通關劇情、對話與開場氣泡改讀預先轉出的動畫素材包（`.flm`：時間軸與向量資料＋原片點陣圖），由 `flash-movie.js` 以 WebGL 2 每格重繪；標題改讀 JPEG 與逐格 SVG（做法見 [source-login README「SWF 轉檔」](../../../source-login/README.md)）。同日稍早的 MP4 版因使用者認為影片播放吃資源而撤回。驗收紀錄：
+
+- `node tools/legacy-web/check_baked_swf_art.mjs --assets <Unlight-Images> --only stories,title --canvas`：26 部劇情（逐格、每個停頓點按下一頁）、對話框、開場氣泡三種顯示組合、標題 4 份全部通過；WebGL 2 最大差 0.14%（開場氣泡），Canvas 2D 後備 0%。
+- `--only feats --every 10`：106 支特寫逐格通過，最大 2.42%（cutinchara19_skl02ex 的背景條紋模糊，GPU 模糊先縮小再做造成）。另以抽樣腳本對 200 支特寫每 6–8 格比一次，最大約 1%。疊在戰鬥底色上差 32 階以上的像素算差異，上限 3%。
+- 效能（雲端容器無實體 GPU，Chromium 用 SwiftShader 軟體模擬，GPU 時間不可採信；主執行緒時間是只計 JS 與送出繪圖指令）：濾鏡最多的 cutinchara77_skl03，原 Canvas 2D 播放器每格平均 82 ms、最慢 147 ms（DPR 2 時平均 419 ms）；新版主執行緒每格平均 2 ms（DPR 2 時 12 ms，主要是形狀補間每格重畫）。一般特寫新版主執行緒 1–3 ms。紋理上限 128 MB，播完一支約留 6–30 MB，停播 5 秒全數釋放。
+- 實跑（直接掛 `source-login` 檔案的測試頁）：特寫播完後移除、對手側左右翻轉；劇情 quest_story 字卡停頓、next、Skip、對話框；開場單側氣泡；全程沒有 `.swf`／`.wasm` 請求。
+- `build_static.py` 產出的靜態站不含任何 `.swf`、`.wasm` 或 `.mp4`（8,938 個檔案）；圖書館插圖改由 `lobby-story-art/illustrations/<檔名>` 提供，不再掛 `.swf` 網址。
+
+### 載入畫面進度（2026-12-12，刻意與 Flash 不同）
+
+使用者要求在玫瑰「Now Loading...」下方加進度條、已下載／總量、網路速率（Flash 沒有）。`asset-preload.js` 的 `createLoadProgress()` 追蹤一個畫面要等的檔案：總量先用 `preload-manifest.json` 的 `sizes`（`build_preload_manifest.py` 產生），檔案到了改用 Resource Timing 的實際大小；速率是最近 1.5 秒的網路傳輸量（快取命中算 0）。標題畫面的 SWF 由 `stage.js` `fetchBytes` 分段讀取回報。顯示位置：標題玫瑰、登入轉場玫瑰（`transition.showProgress`）、大廳、任務地圖與對戰入場的玫瑰。限速檢查：在 Chromium 以 CDP `Network.emulateNetworkConditions` 限速後呼叫 `showLoadingRose(stage, { delayMs: 0, progress })` 並 `preloadGroup('battle', { progress })`。
 
 ## 重跑全螢幕
 

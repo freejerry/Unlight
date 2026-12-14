@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Bundle the original clips used by the rewritten story and cut-in players."""
+"""List the original story and cut-in movies the client shows, with their pinned sources.
+
+Writes source-login/story-and-feat-clip-sources.json, which bake_swf_art.mjs reads to bake the movies into
+source-login/feat-anim and source-login/story-anim. The SWFs themselves are not bundled: the client never reads them.
+"""
 
 import argparse
 from csv import DictReader
@@ -48,8 +52,6 @@ def package(assets, output):
 
     manifest = {'assetRepository': ASSET_REPOSITORY, 'assetRevision': revision, 'assetLicense': 'CC-BY-ND-4.0'}
     for directory, sources in (('story-clip', story_sources()), ('feat-clip', feat_sources(assets))):
-        target = output / directory
-        target.mkdir(parents=True, exist_ok=True)
         clips, missing = {}, {}
         for name, relative in sources:
             source = relative.as_posix()
@@ -59,9 +61,9 @@ def package(assets, output):
                 missing[name] = source
                 continue
             data = (assets / relative).read_bytes()
-            (target / name).write_bytes(data)
             clips[name] = {'source': source, 'sha256': sha256(data).hexdigest()}
         manifest[directory] = {'clips': clips, 'missing': missing}
+    output.mkdir(parents=True, exist_ok=True)
     (output / 'story-and-feat-clip-sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 

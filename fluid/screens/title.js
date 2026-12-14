@@ -2,7 +2,7 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { readNews } from '/news.js';
 import { h } from '../lib/dom.js';
-import { fetchMovie, firstJpeg, vectorFrame } from '../lib/swf.js';
+import { loadVectorArt } from '/source-login/vector-art.js';
 import { playScene, sound } from '../lib/audio.js';
 import { alertDialog } from '../lib/dialog.js';
 import { layout, onLayout } from '../lib/layout.js';
@@ -27,13 +27,10 @@ const registrationFailures = {
   'account-register-uncertain': '尚未確認帳號是否已建立。請先嘗試登入。',
 };
 
-let titleArt = null;
-function loadTitleArt() {
-  titleArt ??= fetchMovie('/source-login/assets/event_title.swf')
-    .then(movie => URL.createObjectURL(firstJpeg(movie)))
-    .catch(() => null);
-  return titleArt;
-}
+// The title background (event_title's picture) and the logo's vector frame, as baked for the classic title.
+const TITLE_ART = '/source-login/title-art/';
+let logoArt = null;
+const loadLogo = () => (logoArt ??= loadVectorArt(`${TITLE_ART}logo.json`).catch(() => { logoArt = null; throw new Error('logo'); }));
 
 export function mountTitle(host, { signal, onSession, notice }) {
   playScene('title');
@@ -134,16 +131,21 @@ export function mountTitle(host, { signal, onSession, notice }) {
   });
 
   // Art: the JPEG fills the window twice, once blurred to cover any shape and once whole on top.
-  void loadTitleArt().then(url => {
-    if (!url || signal.aborted) return;
-    for (const layer of back.children) layer.style.backgroundImage = `url("${url}")`;
-    root.dataset.art = 'ready';
-  });
+  {
+    const url = `${TITLE_ART}event_title.jpg`;
+    const probe = new Image();
+    probe.src = url;
+    probe.decode().then(() => {
+      if (signal.aborted) return;
+      for (const layer of back.children) layer.style.backgroundImage = `url("${url}")`;
+      root.dataset.art = 'ready';
+    }, () => {});
+  }
   const drawLogo = async () => {
     const box = logo.parentElement.getBoundingClientRect();
     const scale = Math.max(0.5, Math.min(4, (box.width * devicePixelRatio) / 560));
     try {
-      const frame = await vectorFrame('/source-login/assets/logo.swf', { scale, signal });
+      const frame = (await loadLogo()).rasterize(0, { scale });
       if (signal.aborted) return;
       logo.width = frame.width;
       logo.height = frame.height;

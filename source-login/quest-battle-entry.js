@@ -1,9 +1,10 @@
 import { createOpeningPop } from './opening-pop.js';
+import { LANG } from './language.js';
 import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, prepareActionCardArt, renderActionCard, withCardValues } from './battle-card.js';
-import { preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
+import { createLoadProgress, preloadGroup, preloadUrls, showLoadingRose, standFiles, withinTime } from './asset-preload.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
@@ -718,7 +719,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         });
         const readable = document.createElement('span');
         readable.className = 'sr-only';
-        readable.textContent = cards.replace(/近/g, '劍').replace(/遠/g, '槍').replace(/\+/g, '以上').replace(/-/g, '以下');
+        readable.textContent = readableCondition(cards);
         holder.append(readable);
       }
     };
@@ -1128,6 +1129,8 @@ async function revealHandBatch(hands, step, signal, options) {
         node.dataset.faceType = String(face.type);
         node.dataset.faceValue = String(face.value);
       }
+      // ActionCardClip draws an event face (ac.image) with EventCardValue, whose own ribbon valueMarkKey picks.
+      if (definition.image) node.dataset.eventImage = definition.image;
       // ActionCardClip's help names an event card when the card has a caption or an event face.
       if (definition.caption || definition.upper?.type === 6) node.dataset.eventHelp = definition.caption ?? '';
       const canvas = document.createElement('canvas');
@@ -2636,6 +2639,11 @@ function revealMoveCards(hands, result, signal, {
       if (painted) {
         card.replaceChildren(canvas);
         if (values) rememberPrintedCardFace(card, canvas, printed, { signal, reversed: !up });
+        // ActionCardClip.valueOn picks the ribbon from the face on top, or the event movie's own (valueMarkKey).
+        const face = !locked ? (up ? definition?.upper : definition?.lower) : null;
+        if (face) card.dataset.faceType = String(face.type);
+        if (!locked && definition?.image) card.dataset.eventImage = definition.image;
+        parent.dispatchEvent(new Event('quest-cards-revealed'));
       } else if (!locked) card.textContent = `#${id}`;
       if (side && !reduced()) await wait(100, signal);
     }
@@ -5351,7 +5359,7 @@ const DUEL_PRELOAD_LIMIT_MS = 20_000;
  * cut-in faces and character cards, the action card faces and the catalogues the deal reads) is loaded at once
  * before the opening starts, so nothing is drawn as a blank or fills in later.
  */
-async function preloadDuelArt(assets, definitions, stands, raid) {
+async function preloadDuelArt(assets, definitions, stands, raid, progress) {
   const cutIns = assets.hud?.movePresentation?.cutIns ?? {};
   const files = [];
   for (const [id, pose] of Object.entries(stands ?? {})) {
@@ -5365,18 +5373,21 @@ async function preloadDuelArt(assets, definitions, stands, raid) {
     return renderCharacterCard(canvas, card).catch(() => false);
   });
   await Promise.all([
-    preloadGroup('battle'), preloadGroup('battleSounds'), raid && preloadGroup('raid'), preloadUrls(files), prepareActionCardArt(), ...cards,
+    preloadGroup('battle', { progress }), preloadGroup('battleSounds', { progress }), raid && preloadGroup('raid', { progress }),
+    preloadUrls(files, { progress }), prepareActionCardArt(), ...cards,
     // The deal and the skill rows read these catalogues (static-api tables on a static deploy).
     ...['/api/action-card-catalog?id=1', '/api/quest-feat-catalog?ids=1', '/api/quest-passive-catalog?ids=1']
       .map(url => fetch(url, { redirect: 'error' }).then(response => response.arrayBuffer(), () => null).catch(() => null)),
   ]);
 }
 
-async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits, { raid = false } = {}) {
+/** Everything a duel shows, loaded before its stage appears; the rose covers the current scene only while slow. */
+export async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits, { raid = false } = {}) {
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  const loading = showLoadingRose(document.getElementById('stage'), { signal });
+  const progress = createLoadProgress();
+  const loading = showLoadingRose(document.getElementById('stage'), { signal, progress });
   try {
     const prepared = await Promise.all([
       definitionsTask,
@@ -5384,7 +5395,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
       battlePassiveBar(signal),
       prepareQuestBattleStage([...openingLayers.values()]),
     ]);
-    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid), DUEL_PRELOAD_LIMIT_MS, signal);
+    if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid, progress), DUEL_PRELOAD_LIMIT_MS, signal);
     return prepared;
   } finally {
     loading.stop();
@@ -5393,10 +5404,10 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
 
 export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName,
+  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName, prepared,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
-  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  const [cards, stands, passiveArt] = await (prepared ?? prepareOpeningArtwork(assets, Promise.resolve(definitions), signal));
   if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
@@ -5463,14 +5474,18 @@ function mountRaidHud(battle, art, { turns, closeAtTime, readScore, subscribeSco
 
 export async function mountRaidBattleEntry(view, board, {
   assets, layers, encounter, definitions, sourceAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud, prepared,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
+  // The whole duel loads first (the rose covers the Raid scene when it is slow); the burn to the duel follows.
+  board.inert = true;
+  const [cards, stands, passiveArt] = await (prepared ?? prepareOpeningArtwork(assets, Promise.resolve(definitions), signal,
+    undefined, { raid: true }));
+  if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
   view.append(battle);
-  board.inert = true;
   title.focus({ preventScroll: true });
   try {
     dissolve(board, battle, assets.transition, signal);
@@ -5478,9 +5493,6 @@ export async function mountRaidBattleEntry(view, board, {
     board.hidden = true;
     battle.dataset.burn = 'settled';
   }
-  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal, undefined,
-    { raid: true });
-  if (signal.aborted) return;
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal });
   if (signal.aborted) return;
   if (raidHud) mountRaidHud(battle, assets.hud.raid, raidHud, signal);
@@ -5498,8 +5510,26 @@ export async function mountQuestBattleEntry(view, board, {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
   const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
+  // Load the whole duel before the stage changes: the loading rose (shown only when the load is slow) covers the map,
+  // and the battle stage burns in once everything is ready, never before.
+  const ready = assets.opening && assets.hud && scene?.readyBattle;
+  const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
+  const preparing = ready ? prepareOpeningArtwork(assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits)
+    : null;
+  preparing?.catch(() => {});
   await wait(delay, signal);
   if (signal.aborted || view.inert || !isCurrent()) return;
+  let prepared = null;
+  if (preparing) {
+    const boardWasInert = board.inert;
+    board.inert = true;
+    try {
+      prepared = await preparing;
+    } finally {
+      board.inert = boardWasInert;
+    }
+    if (signal.aborted || view.inert || !isCurrent()) return;
+  }
 
   const { battle, title } = createBattleElement(encounter, landSlot);
   const initialStage = mountBattleStage(battle, layers, signal);
@@ -5514,11 +5544,8 @@ export async function mountQuestBattleEntry(view, board, {
     board.hidden = true;
     battle.dataset.burn = 'settled';
   }
-  if (!assets.opening || !assets.hud || !scene?.readyBattle) return;
-  const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
-  const [definitions, stands, passiveArt] = await prepareOpeningArtwork(
-    assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits);
-  if (signal.aborted || view.inert || !isCurrent()) return;
+  if (!prepared) return;
+  const [definitions, stands, passiveArt] = prepared;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   // QuestServer#scThreeToThreeDuelStart names the foe "Quest"; BaseCardFrameScene slides that label in with the opening.
   const opponentBar = layer(battle, 'match-battle-opponent', 22);
@@ -5536,4 +5563,15 @@ export async function mountQuestBattleEntry(view, board, {
     // QuestView.bringAllOff fades BaseCardFrameScene, the foe's name included, before the result.
     matchOpponentBar: opponentBar,
   });
+}
+
+// Screen-reader text of a feat condition such as 近2+,移1: the chips' symbols in words, in the page's language.
+const CONDITION_WORDS = {
+  zh: { 近: '劍', 遠: '槍', '+': '以上', '-': '以下' },
+  ja: { 近: '剣', 遠: '銃', '+': '以上', '-': '以下' },
+  en: { 近: 'Sword ', 遠: 'Gun ', 移: 'Movement ', 特: 'Special ', 防: 'Def ', 無: 'None ', '+': ' or more', '-': ' or less' },
+};
+function readableCondition(cards) {
+  const words = CONDITION_WORDS[LANG] ?? CONDITION_WORDS.zh;
+  return cards.replace(/[近遠移特防無+-]/g, symbol => words[symbol] ?? symbol);
 }

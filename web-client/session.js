@@ -3202,6 +3202,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let opponentHeldCount = null;
   let opponentMoveCount = null;
   let movePoints = null;
+  let moveActiveCardIds = null;
   let publicMoveDistance = null;
   let moveSubmitted = false;
   // SC37 for this player without its own commit: Ruby marked the fallen side done as Move started.
@@ -3397,6 +3398,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           opponentMoveCount = 0;
         }
         movePoints = null;
+        moveActiveCardIds = null;
         publicMoveDistance = null;
         moveSubmitted = false;
         serverMoveDone = false;
@@ -3906,13 +3908,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveMovePoints(reply) {
-    const player = reply.byte();
-    reply.discardString(8192, true); // Active table IDs are unnecessary for the visible point total.
-    reply.uint();
-    const points = reply.int();
-    reply.done();
-    if (player !== 0 && player !== 1) throw new SessionError('protocol');
-    if (player && points !== movePoints) {
+    // Entrant#point_check(POINT_CHECK_MOVE) sends only the player's own update: mp_calc marks every table card with a
+    // move value (and the top focus card), and ActionCard.activate shows those cards' ribbons as in combat.
+    const { player, value: points, activeCards } = readCombatPoints(reply);
+    if (!player) return;
+    const ids = activeCards ? activeCards.ids.filter((_, index) => ((activeCards.mask >>> index) & 1) === 1) : null;
+    const changed = String(ids) !== String(moveActiveCardIds);
+    if (activeCards) moveActiveCardIds = ids;
+    if (points !== movePoints || (activeCards && changed)) {
       movePoints = points;
       onStateChange();
     }
@@ -3922,13 +3925,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const player = reply.byte();
     if (player !== 0 && player !== 1) throw new SessionError('protocol');
     let activeCards = null;
-    let list = '';
-    if (player) list = reply.string(4096, true);
-    else reply.discardString(4096, true);
+    // GameServer.scEntrantPointUpdateEvent activates the listed cards of either side (ActionCard.activate), whose
+    // ActionCardClip then shows the value ribbon of its face on top while the card stays on the table.
+    const list = reply.string(4096, true);
     const mask = reply.uint();
     const value = reply.int();
     reply.done();
-    if (player && (!list || /^[1-9]\d*(?:,[1-9]\d*)*$/.test(list))) {
+    if (!list || /^[1-9]\d*(?:,[1-9]\d*)*$/.test(list)) {
       const ids = list ? list.split(',').map(Number) : [];
       // The source may report a previous table's mask alongside a valid current total.
       if (ids.length <= 32 && ids.every(validQuestCardId) && new Set(ids).size === ids.length
@@ -3942,12 +3945,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const { player, value, activeCards } = readCombatPoints(reply);
     if (exchange.dice) {
       // Ruby emits opponent then player SC82 immediately before the next SC51.
-      if (!player) sceneCombat.nextAttackPoints = { opponent: value };
+      if (!player) sceneCombat.nextAttackPoints = { opponent: value, opponentCards: activeCards };
       else if (sceneCombat.nextAttackPoints) sceneCombat.nextAttackPoints.player = { value, activeCards };
       return;
     }
     sceneCombat.points[player ? 'player' : 'opponent'] = value;
-    if (player) sceneCombat.playerPointCards = activeCards;
+    if (activeCards) sceneCombat[player ? 'playerPointCards' : 'opponentPointCards'] = activeCards;
     publishBattlePhase(true);
   }
 
@@ -4087,7 +4090,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       sceneCombat = {
         exchange, opponentTableCount: null, opponentSelectedCount: null, attackStartedAt: null, defenceStartedAt: null,
         points: { player: openingPoints?.player?.value ?? null, opponent: openingPoints?.opponent ?? null },
-        playerPointCards: openingPoints?.player?.activeCards ?? null, nextAttackPoints: null, boundary: null, submitted: false,
+        playerPointCards: openingPoints?.player?.activeCards ?? null, opponentPointCards: openingPoints?.opponentCards ?? null,
+        nextAttackPoints: null, boundary: null, submitted: false,
         healthEvents: [], phaseBanner: joinedPhase?.banner ?? null,
       };
     }
@@ -4859,7 +4863,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     sceneCombat.opponentTableCount = foeDropping ? join.opponentTable : null;
     for (const { player, value, activeCards } of join.points) {
       sceneCombat.points[player ? 'player' : 'opponent'] = value;
-      if (player) sceneCombat.playerPointCards = activeCards;
+      sceneCombat[player ? 'playerPointCards' : 'opponentPointCards'] = activeCards;
     }
   }
 
@@ -5785,6 +5789,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           if (opponentMoveCount !== null && opponentMoveCount !== result.opponentCards.length) opponentHeldCount = null;
           opponentMoveCount = null;
           movePoints = null;
+          moveActiveCardIds = null;
           clearTimeout(settlementTimer);
           phase = 'moved';
           openExchange(1);
@@ -6020,16 +6025,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function sceneExchangeSnapshot() {
     if (!sceneCombat) return null;
-    const { exchange: current, opponentTableCount, attackStartedAt, defenceStartedAt, points, playerPointCards, boundary, submitted,
-      healthEvents } = sceneCombat;
+    const { exchange: current, opponentTableCount, attackStartedAt, defenceStartedAt, points, playerPointCards, opponentPointCards,
+      boundary, submitted, healthEvents } = sceneCombat;
     const freezeReveal = (reveal, discloseOpponent = false) => reveal && Object.freeze({
       ...reveal, playerCards: freezeCards(reveal.playerCards),
       opponentCards: freezeCards(discloseOpponent ? reveal.opponentCards : []),
       opponentLocked: discloseOpponent ? reveal.opponentLocked : null,
     });
-    const table = current.cards?.playerCards ?? current.battleTable;
-    const activePlayerCardIds = playerPointCards && sameValues(playerPointCards.ids, table.map(({ id }) => id))
-      ? Object.freeze(playerPointCards.ids.filter((_, index) => ((playerPointCards.mask >>> index) & 1) === 1)) : null;
+    // ActionCard.activate keys on the card id: a listed card on the table shows its ribbon, wherever it sits.
+    const activeIds = cards => cards && Object.freeze(cards.ids.filter((_, index) => ((cards.mask >>> index) & 1) === 1));
+    const activePlayerCardIds = activeIds(playerPointCards);
+    const activeOpponentCardIds = activeIds(opponentPointCards);
     // A hidden heal and later HP events cannot disclose an ability before the shared SC55 reveal.
     const firstHiddenHeal = current.cards ? -1 : healthEvents.findIndex(({ kind, recoveryCardId }) => kind === 'heal' && !recoveryCardId);
     const visibleHealth = firstHiddenHeal < 0 ? healthEvents : healthEvents.slice(0, firstHiddenHeal);
@@ -6039,7 +6045,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       ...(current.audienceJoin ? { audienceJoin: true } : {}), ...(sceneCombat.phaseBanner ? { phaseBanner: sceneCombat.phaseBanner } : {}),
       battleTable: freezeHand(current.battleTable), opponentTableCount: current.phase === 'uncertain' ? null : opponentTableCount,
       attackStartedAt, defenceStartedAt, durationMs: QUEST_COMBAT_WAIT, boundary, submitted,
-      points: Object.freeze({ ...points }), activePlayerCardIds,
+      points: Object.freeze({ ...points }), activePlayerCardIds, activeOpponentCardIds,
       // Game, Quest and Raid all open the foe's cards in each drop-finish command (FoeEntrant.openBattleCards).
       attackCards: freezeReveal(current.attackCards, true),
       defenceCards: freezeReveal(current.defenceCards, true), cards: freezeReveal(current.cards, true),
@@ -6086,6 +6092,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
+        moveActiveCardIds: phase === 'uncertain' || !moveActiveCardIds ? null : Object.freeze(moveActiveCardIds.slice()),
         moveHeals: Object.freeze(moveHeals.slice()),
         messages: Object.freeze(duelMessages.slice()),
         ...(opponentQuit ? { opponentQuit } : {}),

@@ -553,6 +553,10 @@ function setupQuestDetails(view, {
   let acknowledging;
   let starting = false;
   let entering = false;
+  // A land answered with the Quest's finish: the board stays up (pawn walking, QuestServer's 1.5 s waits) though the
+  // Quest has already left the list.
+  let finishing = false;
+  let pawnArrivesAt = 0;
   let removing = false;
   let terrainInputTimer;
   let terrainReward;
@@ -621,6 +625,7 @@ function setupQuestDetails(view, {
     if (pawnOrigin !== next || restarting) {
       // QuestView replaces the pawn at the entrance on a restart, bypassing its normal Walk thread.
       pawn.style.transitionDuration = pawnOrigin && !restarting ? `${durationMs}ms` : '0ms';
+      if (pawnOrigin && !restarting) pawnArrivesAt = performance.now() + durationMs;
       pawn.style.transform = `translate(${next})`;
       pawn.dataset.slot = slot === null ? 'start' : String(slot);
       pawnOrigin = next;
@@ -748,7 +753,7 @@ function setupQuestDetails(view, {
     if (!selectedId) return;
     const row = rows.find(item => item.inventoryId === selectedId);
     if (!row || !detailStatuses.has(row.status)) {
-      if (!activeBattle) close();
+      if (!activeBattle && !entering && !finishing) close();
       return;
     }
     const definition = definitions.get(row.questId);
@@ -1056,9 +1061,37 @@ function setupQuestDetails(view, {
 
   // The last land had no enemy: the Quest leaves the list at once, so its chest, if any, and the Clear panel
   // open over the world map.
-  function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot) {
+  function walkPawnTo(slot) {
+    const movement = assets?.movement;
+    if (!movement || !Number.isInteger(slot)) return Promise.resolve();
+    const next = `${movement.x[slot % 3]}px, ${movement.yByColumn[Math.floor(slot / 3)]}px`;
+    if (pawnOrigin === next) return wait(pawnArrivesAt - performance.now());
+    pawn.style.transitionDuration = pawnOrigin ? `${movement.durationMs}ms` : '0ms';
+    pawn.style.transform = `translate(${next})`;
+    pawn.dataset.slot = String(slot);
+    pawnOrigin = next;
+    return wait(movement.durationMs);
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => {
+      const timer = setTimeout(resolve, Math.max(0, ms));
+      signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+    });
+  }
+
+  // The last land: the pawn walks onto it first. QuestServer#scQuestFinish and #scGetQuestTreasure each wait 1.5 s
+  // (WaitThread) before QuestCtrl closes the Quest and QuestView raises the chest, then the Clear panel.
+  async function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot, receivedAt) {
     const artwork = loadResultAssets();
     board.inert = true;
+    finishing = true;
+    try {
+      await Promise.all([walkPawnTo(slot), wait(terrainTreasureDelay - (performance.now() - receivedAt))]);
+    } finally {
+      finishing = false;
+    }
+    if (signal.aborted) return;
     pawn.hidden = true;
     pawn.replaceChildren();
     pawnCard = pawnOrigin = pawnRestart = undefined;
@@ -1073,11 +1106,10 @@ function setupQuestDetails(view, {
       }, { interactiveMap });
     };
     const treasure = fixedGemTreasure ?? cardTreasure;
-    if (treasure) presentTerrainTreasure({ treasure, inventoryId, slot, visual: signal, onDismiss: () => showClear(true) });
-    else {
-      const timer = setTimeout(showClear, terrainTreasureDelay);
-      signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-    }
+    // Both waits have run by now, so the chest or the Clear panel opens as soon as the board closes.
+    if (treasure) presentTerrainTreasure({ treasure: { ...treasure, receivedAt: treasure.receivedAt ?? receivedAt }, inventoryId, slot,
+      visual: signal, onDismiss: () => showClear(true) });
+    else void showClear();
   }
 
   async function enterLand(slot, target) {
@@ -1094,8 +1126,9 @@ function setupQuestDetails(view, {
     }
     const inventoryId = selectedId;
     try {
+      const sentAt = performance.now();
       const result = await scene.enterLand(slot);
-      if (result?.finish && !signal.aborted) showTerrainFinish(result, inventoryId, slot);
+      if (result?.finish && !signal.aborted) void showTerrainFinish(result, inventoryId, slot, result.finish.receivedAt ?? sentAt);
     } catch (error) {
       clearTimeout(terrainInputTimer);
       terrainInputTimer = undefined;

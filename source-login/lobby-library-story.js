@@ -40,12 +40,20 @@ function draw(parent, layer, className = '') {
   return image;
 }
 
-async function readManifest(signal) {
-  const response = await fetch(new URL('index.json', assets), {
+async function readJson(name, signal) {
+  const response = await fetch(new URL(name, assets), {
     redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
   if (!response.ok) throw new Error('Library story artwork unavailable.');
   return response.json();
+}
+
+// The story illustrations (story.image names a SWF of the original) are baked to JPEG or PNG; this maps the names.
+async function readManifest(signal) {
+  const [manifest, sources] = await Promise.all([
+    readJson('index.json', signal), readJson('illustration-sources.json', signal).catch(() => ({})),
+  ]);
+  return { ...manifest, baked: sources.images ?? {} };
 }
 
 function characterBounds(node, index) {
@@ -288,8 +296,9 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
           draw(exit, { ...layer, x: layer.x - skin.hit[0], y: layer.y - skin.hit[1] }).dataset.skin = key;
         }
         exit.addEventListener('click', () => close(), { signal: reading });
-        const image = manifest.illustrations?.[story.image] ?? (/^[a-z0-9_-]+\.swf$/i.test(story.image)
-          ? { url: `/source-login/story-image/${story.image}`, x: 20, y: 96, width: 720, height: 512 } : null);
+        const baked = Object.hasOwn(manifest.baked, story.image) ? manifest.baked[story.image].file : null;
+        const image = manifest.illustrations?.[story.image] ?? (baked
+          ? { url: new URL(`illustrations/${baked}`, assets).href, x: 20, y: 96, width: 720, height: 512 } : null);
         if (image) {
           panel.dataset.illustration = 'loading';
           const picture = draw(illustration, image);

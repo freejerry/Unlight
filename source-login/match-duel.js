@@ -1,5 +1,5 @@
 import { renderLobbyAvatar } from './lobby-avatar.js';
-import { mountMatchBattleOpening, prepareQuestBattleStage } from './quest-battle-entry.js';
+import { mountMatchBattleOpening, prepareOpeningArtwork, prepareQuestBattleStage } from './quest-battle-entry.js';
 import { loadExperienceTable } from './avatar-layer.js';
 
 async function readOpeningData(path, signal) {
@@ -60,6 +60,9 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     // GameServer and WatchServer queue one Dialogue, which OpeningPop shows in the player's balloon.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '', playerId: opening.startDialogueId ?? 0 },
   };
+  // GameView#loading: the whole duel loads while the Match room is still up; the duel stage follows once ready.
+  const prepared = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  signal.throwIfAborted();
   return view => {
     // GameView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
     session.sortAvatarItems?.();
@@ -68,7 +71,7 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
       sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
       watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
       loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
-      avatarName: session.initialData?.avatar?.name ?? '',
+      avatarName: session.initialData?.avatar?.name ?? '', prepared,
     });
   };
 }

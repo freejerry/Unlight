@@ -1,7 +1,7 @@
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, SPEED } from './dialogue-text.js';
-import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
 
-const clip = new URL('./story-clip/op_hukidashi.swf', import.meta.url);
+const clip = new URL('./story-anim/op_hukidashi.flm', import.meta.url);
 // OpeningPop._DIALOGUE_WAIT and _DIALOGUE_DELAY, both slept through SleepThread.
 const DIALOGUE_WAIT = 300 / SPEED;
 const DIALOGUE_DELAY = 500 / SPEED;
@@ -34,8 +34,8 @@ export function createOpeningPop(parent, { player = '', foe = '', onPlayerLine, 
     player: player.length ? createDialogueText(pop, 'opening-pop-player') : null,
     foe: foe.length ? createDialogueText(pop, 'opening-pop-foe') : null,
   };
-  const loading = loadSwfClip(clip, { signal }).then(loaded => {
-    const instance = createSwfClipInstance(loaded);
+  const loading = loadFlashMovie(clip, { signal }).then(loaded => {
+    const instance = createFlashMovieInstance(loaded);
     // swfinit stops the root at its start and hides both balloons; getAnimeThread shows the ones with a line.
     instance.child('hukidasi_p').visible = Boolean(texts.player);
     instance.child('hukidasi_e').visible = Boolean(texts.foe);

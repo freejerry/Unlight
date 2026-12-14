@@ -274,6 +274,10 @@ export async function mountLibrary(host, { signal, app }) {
       readStory ? h('div.l-read', null, readStory) : null].filter(Boolean));
   }
 
+  let illustrations;
+  const storyIllustrations = () => (illustrations ??= fetch('/source-login/lobby-story-art/illustration-sources.json', { redirect: 'error' })
+    .then((reply) => (reply.ok ? reply.json() : {})).then((sources) => sources.images ?? {}, () => ({})));
+
   // ---- Story reader -------------------------------------------------------------------------------------------------
   async function openStory(storyId) {
     if (!Number.isSafeInteger(storyId) || storyId < 1) return;
@@ -302,10 +306,13 @@ export async function mountLibrary(host, { signal, app }) {
     if (reading.aborted) return;
     playScene('story');
     playStoryVoice(story.id);
-    if (/^[a-z0-9_-]+\.swf$/i.test(story.image ?? '')) {
-      picture.src = `/source-login/story-image/${story.image}`;
+    // story.image names the original's illustration movie; the classic reader's manifest maps it to the baked picture.
+    void storyIllustrations().then((images) => {
+      const baked = Object.hasOwn(images, story.image ?? '') ? images[story.image].file : null;
+      if (!baked || reading.aborted) return;
+      picture.src = `/source-login/lobby-story-art/illustrations/${baked}`;
       picture.decode().then(() => { picture.hidden = false; }, () => {});
-    }
+    });
     body.append(h('h2.l-reader-title', null, story.title));
     const sentences = libraryStorySentences(story.content);
     let shown = 0;

@@ -1,0 +1,43 @@
+# Coverage audit 2026-12-13: master-data rows whose ja/en text is empty, and screen-reader labels the port composes.
+※邀請的玩家的虛擬人物必須達到Lv10以上	※招待したプレイヤーのアバターがLv10以上になる必要があります	*The invited player's avatar must reach Lv 10 or higher.
+完成此成就後,就不能進行柯布路線(黑珍珠路線)。	このレコードを達成すると、コッブルート（黒真珠ルート）には進めなくなります。	Once you complete this achievement, you can no longer take the Cobb route (Black Pearl route).
+完成此成就後,就不能進行沃蘭德路線(白珍珠路線)。	このレコードを達成すると、ヴォランドルート（白真珠ルート）には進めなくなります。	Once you complete this achievement, you can no longer take the Voland route (White Pearl route).
+出牌 事件牌 {0}	イベントカードを出す {0}	Play event card {0}
+出牌 行動牌 {0}	アクションカードを出す {0}	Play action card {0}
+收回 事件牌 {0}	イベントカードを戻す {0}	Take back event card {0}
+收回 行動牌 {0}	アクションカードを戻す {0}	Take back action card {0}
+{0} Lv.{1} · HP {2} · ATK {3} · DEF {4}	{0} Lv.{1} · HP {2} · ATK {3} · DEF {4}	{0} Lv.{1} · HP {2} · ATK {3} · DEF {4}
+{0} not obtained	{0} 未取得	{0} not obtained
+{0} {1} Gems	{0} {1} Gems	{0} {1} Gems
+目前{0}	現在の{0}	Current {0}
+購買後{0}	購入後の{0}	{0} after purchase
+{0}抽獎	{0}くじ	{0} lot
+{0} preview	{0} プレビュー	{0} preview
+事件牌	イベントカード	Event card
+行動牌	アクションカード	Action card
+正向	正位置	upright
+反向	逆位置	reversed
+我方	味方	Ally
+對手	相手	Opponent
+我方先攻	味方の先攻	Ally attacks first
+對手先攻	相手の先攻	Opponent attacks first
+距離不明	距離不明	Unknown range
+獎勵	報酬	Reward
+亮出	公開	shows
+對手亮出 {0} 張牌	相手が{0}枚のカードを公開	Opponent shows {0} cards
+對手封鎖 {0} 張牌	相手が{0}枚のカードを封印	Opponent locks {0} cards
+事件牌 {0}	イベントカード {0}	Event card {0}
+行動牌 {0}	アクションカード {0}	Action card {0}
+我方點數 {0}	味方ポイント {0}	Ally points {0}
+對手點數 {0}	相手ポイント {0}	Opponent points {0}
+{0}，{1}	{0}、{1}	{0}, {1}
+{0} #{1}	{0} #{1}	{0} #{1}
+{0} Lv.{1}	{0} Lv.{1}	{0} Lv.{1}
+{0} {1}/{2}	{0} {1}/{2}	{0} {1}/{2}
+中距離	中距離	Medium Range
+銅	銅	Bronze
+銀	銀	Silver
+金	金	Gold
+清除快取	キャッシュ削除	Clear Cache
+清除中…	削除中…	Clearing…
+清除瀏覽器快取並從伺服器重新下載資源	ブラウザのキャッシュを削除し、サーバーからリソースを再取得します	Clear the browser cache and download every file from the server again

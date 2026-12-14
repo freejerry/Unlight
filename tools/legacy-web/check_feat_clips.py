@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Play original feat cut-in movies with the browser player and compare them with the baked frames.
+"""Play original feat cut-in movies with the reference player (swf-render/, the renderer bake_swf_art.mjs bakes
+the client's feat movies with) and compare them with the FFDec frames.
 
 The baked frames in source-login/quest-feat-art were rendered from the same movies by another renderer, so each
 baked feat is a reference: every frame the player paints must match it. --all also plays every cutin*.swf of the
@@ -16,7 +17,7 @@ SOURCE_LOGIN = ROOT / "source-login"
 ART = SOURCE_LOGIN / "quest-feat-art"
 
 PLAY = """async ({ name, frames, mirror }) => {
-  const { loadSwfClip, createSwfClipInstance } = await import('/source-login/swf-clip-player.js');
+  const { loadSwfClip, createSwfClipInstance } = await import('/tools/legacy-web/swf-render/swf-clip-player.js');
   const loaded = await loadSwfClip('/clip/' + name);
   const clip = createSwfClipInstance(loaded);
   const canvas = Object.assign(document.createElement('canvas'), { width: 760, height: 680 });
@@ -81,7 +82,7 @@ def main():
             return route.fulfill(content_type="text/html", body="<!doctype html><title>feat clips</title>")
         folder, _, name = path.partition("/")
         target = (images / name) if folder == "clip" else (ROOT / path)
-        base = images if folder == "clip" else SOURCE_LOGIN
+        base = images if folder == "clip" else ROOT
         if not target.resolve().is_relative_to(base) or not target.is_file():
             return route.fulfill(status=404, body="")
         media = {".js": "text/javascript", ".png": "image/png", ".swf": "application/x-shockwave-flash"}.get(target.suffix)

@@ -1,3 +1,4 @@
+import { translateText } from './i18n.js';
 // The authored card face uses the CharaCardClip layer order at its 168 × 240 asset size.
 const ART = new URL('./card-art/', import.meta.url);
 const WIDTH = 168;
@@ -79,6 +80,7 @@ function number(context, value, x, y, color = '#fff') {
 }
 
 function nameLabel(context, name) {
+  name = translateText(name);
   context.fillStyle = '#fff';
   context.letterSpacing = '1px';
   let size = 12;

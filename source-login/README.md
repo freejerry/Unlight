@@ -1,6 +1,6 @@
 # 固定舞台客戶端
 
-舞台固定為 780 × 680。Rust 編譯成 WebAssembly，從原始背景 SWF 讀取內嵌 JPEG，WebGL 2 繪製原始 760 × 680 背景。Logo、蝴蝶和載入動畫直接讀取三份原始 SWF 的向量及時序，並在 WebGL 2 合成。Logo 與標題面板採用 ActionScript 指定的入場曲線，蝴蝶依 24 FPS 舞台節奏振翅和追蹤游標。光暈採用原版矩形的垂直模糊、強度和最終透明度，並以原版留存畫面量測亮帶。
+舞台固定為 780 × 680。WebGL 2 繪製原始 760 × 680 背景（從背景 SWF 取出的內嵌 JPEG）。Logo、蝴蝶和載入動畫讀取由三份原始 SWF 轉出的逐格 SVG（`title-art/`），向量照原比例由瀏覽器光柵化，並在 WebGL 2 合成。前端不讀任何 SWF，詳見下方「SWF 轉檔」。Logo 與標題面板採用 ActionScript 指定的入場曲線，蝴蝶依 24 FPS 舞台節奏振翅和追蹤游標。光暈採用原版矩形的垂直模糊、強度和最終透明度，並以原版留存畫面量測亮帶。
 
 登入面板採用原版 `Login`、`Name:`、`Pass:` 字樣與同行欄位。登入按鈕下方的 `Create New Account` 會切換至原版帳號註冊。左下 News 位於原始的 (15, 480)，大小為 220 × 200。News 讀取 `/public/news.xml`，預設是本目錄的三筆繁中測試公告，內容可以捲動。使用 `--news /path/to/news.xml` 可覆寫。
 
@@ -79,7 +79,7 @@ python3 tools/legacy-web/check_source_lobby.py --port 4389 \
 | 項目 | 來源與驗收 |
 | --- | --- |
 | 舞台 | 固定為 780 × 680，視窗較高時垂直置中，較矮時保留可捲動高度。兩個回放入口的舞台外底色依原版 HTML 設定為 `#080808`。 |
-| 背景、Logo、蝴蝶與過場 | 使用原始 SWF 的 JPEG、向量與時間軸。入場與追蹤讀取原版 [TitleView](../app/client/src/view/TitleView.as) 和 [Ageha](../app/client/src/view/image/title/Ageha.as) 的設定。 |
+| 背景、Logo、蝴蝶與過場 | 使用由原始 SWF 轉出的 JPEG、SVG 向量與時間軸。入場與追蹤讀取原版 [TitleView](../app/client/src/view/TitleView.as) 和 [Ageha](../app/client/src/view/image/title/Ageha.as) 的設定。 |
 | 登入框與標題 | [LoginPanel](../app/client/src/view/image/title/LoginPanel.as) 定位 (500, 20)，英文字樣與同行欄位依來源。面板標題使用與原版 Flex 標題欄相近的裝置字型，Name／Pass 使用歷史字型原檔。欄位依原版 Flex 版面放置（2026-12-08 與原版逐像素量測）：輸入框 130×22 在面板 x 68，Login 的兩列在 y 55／87，Register 的四列在 y 55／92／123／158；80×22 按鈕在 (74,119)／(74,193)，比置中偏右 4px；Create New Account／Login Form 連結以裝置襯線字、字距 1，滑過時為 170×18 的 rgb(209,178,178) 底色。維護狀態的捲動量維持 25／4 px。 |
 | 面板九宮格 | 沿用 `panel_gene.png` 的 X42／78、Y60／64 切線和透明邊角。整數裝置像素比使用原圖 CSS，分數比例使用共用 Canvas2D 切片幾何。已比對 Login、Register、News 和 Alert 在 DPR 1、1.25、2 的像素。 |
 | News | [NewsPanel](../app/client/src/view/image/title/NewsPanel.as) 定位 (15, 480)，220 × 200。驗證同源三則 XML 公告，以及內容可捲閱。 |
@@ -96,3 +96,33 @@ Logo 向量直接按原版舞台中的尺寸與位置光柵化。WebGL 在開啟
 從 `/source-login/` 登入後，大廳在同一個 780 × 680 舞台繪製。虛擬人物讀取 Ruby Data 或 Lobby 傳回的實際已裝備部件，依原版圖層順序、骨架定位及色彩倍率合成。原始的 290 × 450 快取、入場位移與淡入都使用原版設定。[AvatarClip](../app/client/src/view/scene/common/AvatarClip.as#L184) · [原始大廳素材清單](lobby-art/sources.json)
 
 `avatar-catalog.json` 記錄原始部件、定位與缺檔，`avatar-wardrobe` 保存瀏覽器使用的 PNG 圖集。若某件裝備的來源缺失，大廳仍可顯示其他可用部件。`package_avatar_assets.py` 可從固定素材版本封裝原始部件及骨架。重新輸出圖層時，可用 Flex 3.6 編譯 `AvatarAssetExport.as`（`mxmlc -target-player=10.0.0 -static-link-runtime-shared-libraries=true`），並將該 SWF 及 Ruffle 的解壓目錄傳給 `export_lobby_avatar.py`，加 `--variants avatar-variants.json` 一併匯出載入時亂數選格的各樣式（清單由 `extract_avatar_variants.py` 以 FFDec 產生），再以 `pack_avatar_wardrobe.py` 打包成圖集。[原檔封裝工具](../tools/legacy-web/package_avatar_assets.py) · [離線圖層輸出工具](../tools/legacy-web/export_lobby_avatar.py)
+
+## SWF 轉檔
+
+客戶端執行期不再解析 SWF。`tools/legacy-web/bake_swf_art.mjs` 從固定版素材鏡像轉出網頁格式：
+
+| 原片 | 轉出 | 前端播放 |
+| --- | --- | --- |
+| 技能特寫 `cutin*.swf`（1,053 支） | `feat-anim/<名>.flm` 與 `index.json` | `flash-movie.js`（`quest-battle-feat.js`） |
+| 通關劇情字卡（26 部）、劇情對話框 `quest_story_talk.swf`、開場對白 `op_hukidashi.swf` | `story-anim/<名>.flm` 與 `index.json` | `flash-movie.js`（`quest-story.js`、`opening-pop.js`） |
+| 標題背景、Logo、蝴蝶、載入玫瑰 | `title-art/event_title.jpg`、`logo.json`、`ageha.json`、`loading.json`（每格一份 SVG） | `vector-art.js`、`stage.js` |
+
+`.flm` 是「動畫素材包」：原片的時間軸、向量圖形（邊與填色，含形狀補間）、按鈕與影格指令（stop、play、goto）存成 JSON（deflate 壓縮），原片的點陣圖另存成網頁圖檔附在後面：原本就是 JPEG 的保留原位元組，無損點陣圖轉 PNG（調色盤或 RGBA，像素相同），帶透明度的 JPEG 轉 WebP。格式見 `tools/legacy-web/swf-render/flm-export.mjs`。特寫共 69 MB、劇情 5.7 MB（原 SWF 共 72 MB）。主檔名仍是 master 資料裡的 SWF 名稱（`feats.effect_image` 等不改），前端只把 `.swf` 換成 `.flm` 去讀。
+
+播放時照 Flash 的時間軸執行（子影片在根停住時繼續播、影格指令、按鈕的 up/over/down/hit），每一格重新繪製：
+
+- 向量圖形用 Canvas 2D 路徑畫進紋理，依圖形、補間比例和四分之一八度的縮放級距快取，移動、旋轉、縮放時不必重畫；整片點陣圖填滿的矩形直接用原圖貼。
+- 其餘都在 GPU（`flash-gl.js`，WebGL 2）：色彩轉換、混色模式（一般、相加、相乘、濾色、變亮、變暗、差異、反相、覆蓋、強光）、遮罩，以及模糊、光暈、陰影與色彩矩陣濾鏡。模糊照 Flash 的盒狀濾波、每個品質等級跑一次；寬的模糊先對半縮小再做，每次最多讀 16 個像素，所以光暈再大也不會讓一格變慢。內容和位置沒變的濾鏡物件沿用上一格的結果。
+- 一份共用的 WebGL 畫布畫完再貼到呼叫端的 2D 畫布，所以同時播多支也只用一個 WebGL 環境。紋理上限 128 MB，4 秒沒用到就釋放，停播 5 秒後全部釋放。
+- 沒有 WebGL 2 的瀏覽器改用 `flash-canvas.js`（原 Canvas 2D 播放器的繪製部分，濾鏡在 CPU 上算）。
+
+特寫的播放速度仍跟隨戰鬥舞台時鐘（`stage-clock.js`），總長度與原本相同。
+
+```bash
+python3 tools/legacy-web/package_source_story_and_feat_clips.py /path/to/Unlight-Images   # 更新來源清單
+node tools/legacy-web/bake_swf_art.mjs --assets /path/to/Unlight-Images [--only feats,stories,title] [--names a.swf]
+node tools/legacy-web/check_baked_swf_art.mjs --assets /path/to/Unlight-Images [--all | --every N] [--canvas]
+```
+
+`check_baked_swf_art.mjs` 以前端的播放器（預設 WebGL 2，加 `--canvas` 另驗 Canvas 2D 後備）逐格對照參考播放器，劇情在每個停頓點按下一頁繼續（疊在戰鬥底色上，差 32 階以上的像素比例，上限 3%：GPU 模糊的縮小與向量紋理的縮放級距會讓邊緣差一個像素），並核對格數、停頓點與標題向量。`--source-login-wasm` 仍是開啟 `/source-login/` 的閘道參數，但頁面已不再下載 WASM。
+

@@ -91,12 +91,8 @@ NATIVE_ASSETS = {
 }
 PANEL_SKIN_URL = "/public/panel_gene.png"
 PANEL_SKIN_SHA256 = "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b"
-SOURCE_LOGIN_SWFS = {
-    "data/image/title/event_title.swf": "1beaf454eb37ed427c17efe8c631c95336a6f94c2a577fae9b96a1a755102fe8",
-    "data/image/title/logo.swf": "0d71262469a6c6bb3f27667b97a96bc2d73d108b985e0d5ee5441f4b18178b9d",
-    "data/image/title/loading.swf": "759d3d3472b6af37946400ee31e997be92706f80e14f11bcb92f7d4aefbe3d37",
-    "data/image/ageha.swf": "6057434e0237674ba226dd7b98ee1c9be65eb684ae9a5bf0186a0e28469e0320",
-}
+# The title's background, logo, butterfly and loading rose, baked from their SWFs by bake_swf_art.mjs.
+SOURCE_LOGIN_TITLE_ART = ("event_title.jpg", "logo.json", "loading.json", "ageha.json")
 SOURCE_LOGIN_BGM_SHA256 = "82924cf090817ea98e5c6b524f46a90e6dbe3cb79ee6413ab1010aebcd085f89"
 SOURCE_LOGIN_SOUND_EFFECTS = {
     "public/sound/se/ulse01.mp3": "2f67cac2f64df9a516984f9d2d579b2e3da26e58ae8545001ce0a34bdcfa6b51",
@@ -1128,11 +1124,7 @@ def create_app(
     ))
 
     async def add_headers(request, response):
-        policy = csp
-        if source_login_wasm is not None and (request.path == "/source-login/" or request.path.startswith("/fluid/")):
-            # The responsive client decodes SWF art with the same module as the source-login client.
-            policy = csp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
-        response.headers["Content-Security-Policy"] = policy
+        response.headers["Content-Security-Policy"] = csp
         response.headers["X-Content-Type-Options"] = "nosniff"
 
     async def static_asset(request):
@@ -1225,10 +1217,14 @@ def create_app(
                 for card_id in source_stage_art.starter_portrait_ids:
                     body = source_stage_art.decode_starter_portrait(card_id, path)
                     app.router.add_get(f"/source-login/assets/starter-cards/{card_id}", serve_bytes(body, "image/png"))
-            for filename, digest in SOURCE_LOGIN_SWFS.items():
-                path = packaged_source_asset(Path(filename).name, digest)
-                app.router.add_get(f"/source-login/assets/{path.name}", serve_file(path))
+            for filename in SOURCE_LOGIN_TITLE_ART:
+                app.router.add_get(f"/source-login/title-art/{filename}", serve_file(SOURCE_LOGIN_ROOT / "title-art" / filename))
             app.router.add_get("/source-login/", serve_file(SOURCE_LOGIN_ROOT / "index.html"))
+            # The title's cache reset: the header empties the browser HTTP cache for this origin (Pages sets the same
+            # header through _headers, see build_static.py).
+            app.router.add_get("/source-login/cache-reset.txt", serve_file(SOURCE_LOGIN_ROOT / "cache-reset.txt", {
+                "Clear-Site-Data": '"cache"', "Cache-Control": "no-store",
+            }))
             avatar_levels = source_avatar_levels()
 
             async def avatar_level_curve(_request):
@@ -1236,7 +1232,7 @@ def create_app(
 
             app.router.add_get("/source-login/avatar-levels.json", avatar_level_curve)
             for filename in (
-                "style.css", "login.js", "stage.js", "stage-zoom.js", "stage-clock.js", "announce.js", "news-feed.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
+                "style.css", "login.js", "stage.js", "stage-zoom.js", "stage-clock.js", "announce.js", "news-feed.js", "panel-skin.js", "vector-art.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
                 "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "flex-select-list.js", "background-clock.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
@@ -1252,16 +1248,26 @@ def create_app(
                 "raid.js", "raid-notice.js", "raid-help.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
-                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js", "swf-clip.js", "swf-clip-player.js",
+                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js", "flash-movie.js", "flash-gl.js", "flash-shape.js", "flash-canvas.js",
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
                 "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "opening-pop.js", "voice.js", "dialogue-text.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
-                "asset-preload.js", "preload-manifest.json",
+                "asset-preload.js", "preload-manifest.json", "cache-clear.js",
+                "language.js", "i18n.js", "lang-gate.js",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
+            # Interface languages (lang-gate.js): text tables, the art map and the art worker. The worker controls the
+            # whole origin so it can also swap /public SWFs; Service-Worker-Allowed lets a /source-login/ script do so.
+            app.router.add_get("/source-login/i18n-sw.js", serve_file(
+                SOURCE_LOGIN_ROOT / "i18n-sw.js", {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"}))
+            i18n_root = SOURCE_LOGIN_ROOT / "i18n"
+            for artifact in sorted(i18n_root.rglob("*")):
+                if artifact.is_file() and artifact.name != "manual.json":
+                    app.router.add_get(f"/source-login/i18n/{artifact.relative_to(i18n_root).as_posix()}",
+                                       serve_file(artifact))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/hint.woff",
@@ -1275,7 +1281,7 @@ def create_app(
             app.router.add_get("/source-login/lobby-art/status-digits.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/status-digits.woff", {"Content-Type": "font/woff"}))
             for name in (
-                "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances", "favorite", "friend", "header",
+                "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances-blank", "favorite", "friend", "header",
                 "item", "ranking", "record", "status", "sale", *(f"duel-stars-{count}" for count in range(4)),
                 "ranking-frame", "ranking-top", *(f"avatar-state-{kind}" for kind in range(5)), *(f"ranking-arrow-{frame}" for frame in (1, 3, 4, 5)),
                 *(f"ranking-{name}-{state}" for name in ("bp-week", "bp-all", "qp-all", "qp-week", "event", "back", "next")
@@ -1350,44 +1356,13 @@ def create_app(
             for artifact in sorted(quest_feat_art.glob("*")):
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/quest-feat-art/{artifact.name}", serve_file(artifact))
-            feat_clip_name = re.compile(r"cutin[0-9a-z_]+\.swf")
-            story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
-            clip_headers = {"Content-Type": "application/x-shockwave-flash"}
-
-            # FeatImage uses effect_image, with the TCN variant selected when the source has one.
-            async def source_feat_clip(request):
-                name = request.match_info["filename"]
-                if not feat_clip_name.fullmatch(name):
-                    raise web.HTTPNotFound()
-                bundled = SOURCE_LOGIN_ROOT / "feat-clip" / name
-                if assets is not None:
-                    original = assets / "image" / name
-                    chinese = original.with_stem(f"{original.stem}_ch")
-                    if not original.stem.endswith("_ch") and chinese.is_file():
-                        original = chinese
-                    if original.is_file():
-                        return web.FileResponse(original, headers=clip_headers)
-                return web.FileResponse(bundled, headers=clip_headers)
-
-            # QuestStoryBGImage loads localized captions; QuestStoryDialogueImage and OpeningPop embed their balloons.
-            async def source_story_clip(request):
-                name = request.match_info["filename"]
-                if not story_clip_name.fullmatch(name):
-                    raise web.HTTPNotFound()
-                bundled = SOURCE_LOGIN_ROOT / "story-clip" / name
-                if assets is not None:
-                    if name == "op_hukidashi.swf":
-                        original = assets.parent / "data" / "image" / "game" / "opening" / name
-                    elif name == "quest_story_talk.swf":
-                        original = assets.parent / "data" / "image" / "quest_story" / name
-                    else:
-                        original = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"
-                    if original.is_file():
-                        return web.FileResponse(original, headers=clip_headers)
-                return web.FileResponse(bundled, headers=clip_headers)
-
-            app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
-            app.router.add_get("/source-login/story-clip/{filename}", source_story_clip)
+            # The feat cut-ins and the quest story movies as movie packages converted from their SWFs by
+            # bake_swf_art.mjs, played by flash-movie.js.
+            for directory in ("feat-anim", "story-anim"):
+                for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
+                    if artifact.suffix == ".flm" or artifact.name == "index.json":
+                        headers = {"Content-Type": "application/octet-stream"} if artifact.suffix == ".flm" else None
+                        app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
             card_art = SOURCE_LOGIN_ROOT / "card-art"
             app.router.add_get("/source-login/card-art/index.json", serve_file(card_art / "index.json"))
             for artifact in sorted(card_art.glob("*")):
@@ -1452,7 +1427,7 @@ def create_app(
                 story_images = loads((story_art / "illustration-sources.json").read_bytes()).get("images", {})
             for filename, image in story_images.items():
                 path = story_art / "illustrations" / image["file"]
-                app.router.add_get(f"/source-login/story-image/{filename}", serve_file(path))
+                app.router.add_get(f"/source-login/lobby-story-art/illustrations/{image['file']}", serve_file(path))
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
             app.router.add_get("/source-login/assets/panel_gene.png", serve_file(source_panel))
@@ -1467,9 +1442,6 @@ def create_app(
             ))
             app.router.add_get("/source-login/fonts/bradley-gratis.ttf", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/bradley-gratis.ttf", {"Content-Type": "font/ttf"},
-            ))
-            app.router.add_get("/source-login/asset-decoder.wasm", serve_file(
-                source_login_wasm, {"Content-Type": "application/wasm"},
             ))
             if FLUID_ROOT.is_dir():
                 fluid_root = FLUID_ROOT.resolve()

@@ -25,6 +25,8 @@
 #   unfog=WHO        CharaCardEvent#off_lost_in_the_fog_event and Entrant#set_field_status_event(FOG, 1, 0)
 #   steal=WHO/COUNT  Entrant#steal_dealed_event, one card at a time (sc_entrant_steal_dealed_event); WHO is 0 or 1
 #   grave=WHO/COUNT  Entrant#grave_dealed_event (sc_entrant_grave_dealed_event)
+#   deal=WHO/ID+ID   Entrant#grave_dealed_event with those ActionCard ids (skipping ones in the deck or a hand), e.g.
+#                    61 (sword 1 drawn with card_ev_100) to see an event-faced action card (use from turn 2 on)
 #   eventcard=WHO/ID Entrant#special_event_card_dealed_event with EventCard ID, e.g. 95
 #                    (sc_entrant_special_event_card_dealed_event)
 #   damage=WHO/POINTS  Entrant#damaged_event (sc_entrant_damaged_event); 0 is the room host
@@ -145,6 +147,11 @@ module DuelEventProbe
         pool = (1..60).map { |id| Unlight::ActionCard[id] }
                       .reject { |card| @deck.exist?(card) || @entrants.any? { |entrant| entrant.cards.include?(card) } }
         @entrants[who].grave_dealed_event(pool.first(count)) unless pool.empty?
+      when 'deal'
+        who, ids = value.split('/', 2)
+        cards = ids.split('+').map { |id| Unlight::ActionCard[Integer(id)] }
+                   .reject { |card| @deck.exist?(card) || @entrants.any? { |entrant| entrant.cards.include?(card) } }
+        @entrants[Integer(who)].grave_dealed_event(cards) unless cards.empty?
       when 'eventcard'
         # As the feats do: make EventCard ID in WHO's event deck, draw it and announce it.
         who, id = value.split('/').map { |number| Integer(number) }

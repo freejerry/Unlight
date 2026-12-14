@@ -1,4 +1,4 @@
-import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
+import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
@@ -60,6 +60,8 @@ function bounds(hit, art) {
   return [x, y, width, height];
 }
 
+const VALUE_MARK_SLOWDOWN = 2;
+
 function mountValueMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   const mark = document.createElement('span');
   mark.dataset.activeValueMark = '';
@@ -68,7 +70,8 @@ function mountValueMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   parent.append(mark);
   const elapsed = stageMsBetween(bornAt, performance.now());
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const frameMs = 1000 / framesPerSecond;
+  // Deliberately slower than Flash (user request 2026-12-13): each ribbon frame holds two stage frames.
+  const frameMs = VALUE_MARK_SLOWDOWN * 1000 / framesPerSecond;
   for (const { file, x, y, width, height, columns, frameCount, blend, reducedFrame, delayFrames = 0 } of layers) {
     const strip = document.createElement('span');
     position(strip, x, y, width, height);
@@ -554,6 +557,8 @@ export function createQuestBattleMove({
       node.dataset.faceType = String(face.type);
       node.dataset.faceValue = String(face.value);
     }
+    if (card?.image) node.dataset.eventImage = card.image;
+    else delete node.dataset.eventImage;
     // An ActionCardClip stays marked as rewritten until it is wiped, also after the values were reset.
     if (entry.values) node.dataset.rewritten = 'true';
     const locked = entry.locked === true;
@@ -669,8 +674,10 @@ export function createQuestBattleMove({
     const canRotate = typeof scene?.[combat ? 'rotateBattleCard' : 'rotateMoveCard'] === 'function';
     // Entrant point updates (SC82) activate the counted table cards: ActionCardClip.valueOn shows the ribbon of the
     // face on top, in the attack and the defence drop alike, until the card is swept or the next update clears it.
+    // In the move phase Entrant#point_check(POINT_CHECK_MOVE) reports the player's own move table the same way.
     const valueMarks = cardArt?.valueMarks;
-    const activePoints = valueMarks && combatTurn() ? snapshot.exchange.activePlayerCardIds : null;
+    const activePoints = !valueMarks ? null : combat ? (combatTurn() ? snapshot.exchange.activePlayerCardIds : null)
+      : snapshot?.moveActiveCardIds ?? null;
     for (const record of cards.values()) {
       const { node, primary, rotate, entry } = record;
       const allowed = enabled && !dealState && entry.playable;
@@ -680,7 +687,7 @@ export function createQuestBattleMove({
       primary.setAttribute('aria-disabled', String(!allowed));
       rotate.setAttribute('aria-disabled', String(!allowed || !canRotate));
       rotate.hidden = !active || !entry.playable || !canRotate || !cardArt?.rotate?.up;
-      const markType = record.zone === 'table' && !entry.event && activePoints?.includes(entry.id) ? node.dataset.faceType : '';
+      const markType = record.zone === 'table' && activePoints?.includes(entry.id) ? valueMarkKey(node, cardArt) : '';
       const markArt = markType ? valueMarks[markType] : null;
       if (record.valueMark && record.valueMark.dataset.type !== markType && markArt) {
         record.valueMark.remove();
@@ -692,6 +699,36 @@ export function createQuestBattleMove({
       }
       if (record.valueMark) record.valueMark.hidden = !markArt;
     }
+    markRevealedCards();
+  }
+
+  // The opened table cards (both sides after a drop finish, and the foe's) are separate nodes; each keeps its ribbon
+  // while its id is active, as each side's ActionCardClip does until the sweep calls valueOff.
+  function markRevealedCards() {
+    const valueMarks = cardArt?.valueMarks;
+    const snapshot = readBattle();
+    const exchange = valueMarks && snapshot?.exchange;
+    for (const [table, ids] of [[hands.playerTable, exchange?.activePlayerCardIds],
+      [hands.opponentTable, exchange?.activeOpponentCardIds]]) {
+      for (const node of table?.querySelectorAll(':scope > .quest-battle-reveal-card') ?? []) {
+        const id = Number(node.dataset.cardId);
+        const markType = ids?.includes(id) ? valueMarkKey(node, cardArt) : '';
+        const markArt = markType ? valueMarks[markType] : null;
+        let mark = node.querySelector(':scope > [data-active-value-mark]');
+        if (mark && mark.dataset.type !== markType && markArt) {
+          mark.remove();
+          mark = null;
+        }
+        if (markArt && !mark) {
+          mark = mountValueMark(node, markArt, performance.now(), signal);
+          mark.dataset.type = markType;
+        }
+        if (mark) mark.hidden = !markArt;
+      }
+    }
+  }
+  for (const table of [hands.playerTable, hands.opponentTable]) {
+    table?.addEventListener('quest-cards-revealed', () => { if (live()) markRevealedCards(); }, { signal });
   }
 
   async function revealAudienceEventCard({ node, primary }, revealedId) {
