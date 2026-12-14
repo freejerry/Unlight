@@ -41,7 +41,31 @@ export function mountBattleFx(root, stage, { signal }) {
   const pops = h('div.bt-fx-pops');
   root.append(h('div.bt-fx', null, featLayer.box));
   stage.append(h('div.bt-fx.on-stage', null, diceLayer.box), pops);
-  const fit = () => { featLayer.fit(); diceLayer.fit(); };
+  // A phone has no room for a cut-in at stage scale (the 760 px stage is 390 px wide in portrait) and nothing can be
+  // touched while a feat plays, so there the cut-in takes the whole screen: each side's panel (a 240x680 slanted
+  // strip at x 23-263 of its own side) is enlarged to the screen's height and brought toward the middle, the
+  // player's left of centre and the opponent's right, over a darkened field.
+  const PANEL_X = 143; // centre of the player's panel on the 760 px stage; the opponent's is mirrored
+  const fitFeats = () => {
+    featLayer.fit();
+    const layout = document.documentElement.dataset.layout;
+    const { width, height } = root.getBoundingClientRect();
+    const phone = layout === 'tall' || layout === 'short';
+    featLayer.box.dataset.full = String(phone);
+    if (!phone || !width) return;
+    const base = Math.min(width / STAGE_W, height / STAGE_H);
+    // Portrait fills the height. Landscape is already as tall as the screen: it closes in on the figure instead.
+    const zoom = layout === 'tall' ? (height / STAGE_H) / base : 1.7;
+    const left = (width - STAGE_W * base) / 2;
+    const at = (share) => (width * share - left) / base; // a screen x as a stage x
+    const lean = layout === 'tall' ? 0.42 : 0.36;
+    featLayer.box.style.setProperty('--feat-zoom', String(zoom));
+    featLayer.box.style.setProperty('--feat-player', `${at(lean) - PANEL_X}px`);
+    featLayer.box.style.setProperty('--feat-foe', `${at(1 - lean) - (STAGE_W - PANEL_X)}px`);
+  };
+  const fit = () => { fitFeats(); diceLayer.fit(); };
+  new MutationObserver(() => { featLayer.box.parentElement.dataset.playing = String(Boolean(featLayer.box.querySelector('[data-activated-skill-id]'))); })
+    .observe(featLayer.box, { childList: true });
   const resize = new ResizeObserver(fit);
   resize.observe(root);
   resize.observe(stage);

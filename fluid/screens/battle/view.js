@@ -5,6 +5,7 @@ import { h, clear } from '../../lib/dom.js';
 import { onLayout, layout as currentLayout } from '../../lib/layout.js';
 import { preloadSounds, sound } from '../../lib/audio.js';
 import { renderActionCard, withCardValues, formatBattleSkill } from '/source-login/battle-card.js';
+import { createCharaCard } from './chara-card.js';
 import { mountBattleFx } from './fx.js';
 import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, placeCards, planHand } from './hand.js';
 import { playBattleOpening } from './opening.js';
@@ -86,7 +87,12 @@ export function mountBattle(host, { signal, port, context }) {
         h('button.bt-tool', { type: 'button', dataset: { tool: 'stack' }, title: '同牌疊放' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'expand' }, title: '全部手牌' }, '全部'))),
     h('div.bt-hand-cards'));
-  const actions = h('div.bt-actions', null, h('p.bt-status', { role: 'status' }), h('div.bt-moves'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
+  // MoveButton sits between the two stands in the original (x 272-440, y 258 of the 760 stage): the move choice and
+  // the line that says what is awaited stay there, on the field, in every layout.
+  const moves = h('div.bt-moves');
+  const status = h('p.bt-status', { role: 'status' });
+  const centre = h('div.bt-centre', null, moves, status);
+  const actions = h('div.bt-actions', null, h('p.bt-help'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
     img('quest-battle-done-over.png', QA, 'over')),
   h('button.bt-log-toggle', { type: 'button' }, '紀錄'));
@@ -98,7 +104,7 @@ export function mountBattle(host, { signal, port, context }) {
   const change = h('div.bt-change', { hidden: true, role: 'dialog', 'aria-label': '選擇出場角色' });
   const banner = h('div.bt-banner', { 'aria-hidden': 'true' });
   root.append(change);
-  stage.append(banner);
+  stage.append(centre, banner);
   const fx = mountBattleFx(root, stage, { signal });
 
   // ---- Stage ------------------------------------------------------------------------------------------------------
@@ -211,8 +217,15 @@ export function mountBattle(host, { signal, port, context }) {
     const ratio = active?.maxHp ? active.hp / active.maxHp : 0;
     const name = side === 'player' ? context.names?.player : context.names?.opponent;
     const handCount = side === 'opponent' ? (snapshot?.opponentHandCount ?? 0) : (snapshot?.hand?.length ?? 0);
+    const look = (node, entry) => {
+      node.setAttribute('role', 'button');
+      node.tabIndex = 0;
+      node.setAttribute('aria-label', `查看 ${entry?.definition?.name ?? '角色'} 的卡片`);
+      node.addEventListener('click', () => openInspect(side, entry.index));
+      return node;
+    };
     clear(plate).append(...[
-      face(active?.cardId),
+      look(face(active?.cardId), active),
       h('div.bt-plate-body', null,
         h('div.bt-plate-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
         h('div.bt-hp', { style: { '--hp': ratio.toFixed(3) } }, h('i'),
@@ -223,27 +236,72 @@ export function mountBattle(host, { signal, port, context }) {
           side === 'opponent' ? h('span.bt-foe-hand', { title: '對手手牌' }, h('i'), String(handCount)) : null),
         name ? h('div.bt-plate-player', null, name) : null),
       roster.length > 1 ? h('div.bt-reserve', null, roster.filter((entry) => !entry.active).map((entry) =>
-        h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
+        look(h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
           h('i', { style: { '--hp': (entry.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }),
-          h('b', null, String(entry.hp))))) : null,
+          h('b', null, String(entry.hp))), entry))) : null,
     ].filter(Boolean));
   }
 
-  // ---- Character panel: big portrait, feats lit when ready ---------------------------------------------------------
+  // ---- Character card ----------------------------------------------------------------------------------------------
+  // The duel keeps the card itself on screen, as the original does: its face with the damage taken, its reverse with
+  // the feats (chara-card.js). Wide and landscape show it in the left panel; portrait has no room for it, so there it
+  // opens from the face on the plate. Any face (own, opponent, reserves) opens that character's card for a closer look.
+  // The feat names light when their condition is met: beside OK (wide, landscape) or in a strip over the hand.
+  const ownCard = createCharaCard({ signal });
+  const ownHolder = h('div.bt-own-card', null, ownCard.node);
+  const featsNode = h('div.bt-feats');
+  const peek = createCharaCard({ signal });
+  const inspect = h('div.bt-inspect', { hidden: true }, h('div.bt-inspect-card', null, peek.node), h('p', null, '點卡片翻面　點旁邊關閉'));
+  inspect.addEventListener('click', (event) => { if (!event.target.closest('.cc')) closeInspect(); });
+  const fitCard = (holder) => {
+    const { width, height } = holder.getBoundingClientRect();
+    if (width && height) holder.style.setProperty('--cc-k', String(Math.min(width / 168, height / 240)));
+  };
+  function openInspect(side, index) {
+    view.inspect = { side: side === 'player' ? 'player' : 'opponent', index };
+    inspect.hidden = false;
+    peek.show(false);
+    sound('click');
+    paintInspect();
+  }
+  function closeInspect() {
+    if (!view.inspect) return;
+    view.inspect = null;
+    inspect.hidden = true;
+    sound('back');
+  }
+  function paintInspect() {
+    if (!view.inspect) return;
+    const { side, index } = view.inspect;
+    const roster = characterOf(context, side, snapshot);
+    const entry = roster[index] ?? roster.find((item) => item.active);
+    fitCard(inspect.firstElementChild);
+    peek.update({ definition: entry?.definition, damage: (entry?.maxHp ?? 0) - (entry?.hp ?? 0),
+      readyIds: side === 'player' && entry?.active ? snapshot?.feats?.readyIds ?? [] : [] });
+  }
   function paintCardPanel() {
+    const lay = currentLayout();
     const roster = characterOf(context, 'player', snapshot);
     const active = roster.find((entry) => entry.active) ?? roster[0];
     const definition = active?.definition;
-    const pose = context.stands?.[active?.cardId];
-    const ready = new Set(snapshot?.feats?.readyIds ?? []);
+    const readyIds = snapshot?.feats?.readyIds ?? [];
+    const ready = new Set(readyIds);
     const skills = definition?.skills ?? [];
-    const portrait = pose?.opening ? h('div.bt-portrait', null, img(pose.opening.file, BA)) : h('div.bt-portrait');
-    clear(card).append(portrait, h('div.bt-feats', null, skills.map((skill) => {
+    clear(featsNode).append(...skills.map((skill) => {
       const text = formatBattleSkill(skill);
       const condition = text?.requirements?.map(([label, value]) => `${label}:${value}`).join('　') ?? skill.condition;
       return h('div.bt-feat', { dataset: { kind: skill.kind, ready: String(ready.has(skill.id)) }, title: text?.description ?? '' },
         h('b', null, skill.name), h('small', null, condition));
-    })));
+    }));
+    const featsHost = lay === 'tall' ? card : actions;
+    if (featsNode.parentElement !== featsHost) featsHost.prepend(featsNode);
+    if (lay === 'tall') ownHolder.remove();
+    else {
+      if (ownHolder.parentElement !== card) card.append(ownHolder);
+      fitCard(ownHolder);
+      ownCard.update({ definition, damage: (active?.maxHp ?? 0) - (active?.hp ?? 0), readyIds });
+    }
+    paintInspect();
   }
 
   // ---- HUD --------------------------------------------------------------------------------------------------------
@@ -316,30 +374,18 @@ export function mountBattle(host, { signal, port, context }) {
     const node = h('div.bt-card', { dataset: { zone, type: String(faceValue?.type ?? ''), playable: String(entry.playable !== false),
       count: String(pile.cards.length), ids: pile.cards.map((item) => item.id).join(','), up: String(entry.up !== false) } });
     const button = h('button.bt-card-face', { type: 'button', 'aria-label': describe(entry, definition) }, paintedCanvas(entry, { back }));
-    if (onTap) button.addEventListener('click', () => onTap(pile));
+    // A mouse click (or Enter) plays or takes back; a finger is read by the gesture code below (tap = turn).
+    if (onTap) button.addEventListener('click', () => { if (!fromTouch()) onTap(pile); });
     node.append(button);
     if (pile.cards.length > 1) {
       node.append(h('span.bt-pile-depth'), h('span.bt-pile-count', null, `×${pile.cards.length}`));
     }
     if (rotate && onRotate && !entry.locked && entry.playable !== false) {
       // Turning: the corner tab (always on the strip an overlapped card keeps visible), a right click, or R.
-      const spin = (event) => { event.preventDefault(); event.stopPropagation(); onRotate(pile); };
+      const spin = (event) => { event.preventDefault(); event.stopPropagation(); if (event.type !== 'contextmenu' || !fromTouch()) onRotate(pile); };
       node.append(h('button.bt-rotate', { type: 'button', 'aria-label': '翻轉這張牌', title: '翻轉（右鍵或 R 也可以）', on: { click: spin } },
         h('i', null, img('control-rotate-up.png', BA))));
       node.addEventListener('contextmenu', spin);
-      // Touch: holding the card turns it too (the tab on a small table card is a small target).
-      let press = 0;
-      let turned = false;
-      const release = () => { clearTimeout(press); press = 0; };
-      button.addEventListener('pointerdown', (event) => {
-        if (event.pointerType === 'mouse') return;
-        turned = false;
-        release();
-        press = setTimeout(() => { turned = true; onRotate(pile); }, 420);
-      });
-      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, release);
-      button.addEventListener('click', (event) => { if (turned) { turned = false; event.stopImmediatePropagation(); } }, { capture: true });
-      button.addEventListener('keydown', (event) => { if (event.key === 'r' || event.key === 'R') spin(event); });
       // The other half of a card is what a turn brings up: paint it now so the turn has its face ready.
       if (definition && !back) paintedCanvas({ ...entry, up: entry.up === false });
     }
@@ -536,31 +582,50 @@ export function mountBattle(host, { signal, port, context }) {
     const meBox = tables.querySelector('.bt-table.me .bt-table-cards');
     const foeBox = tables.querySelector('.bt-table.foe .bt-table-cards');
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    const sizeFor = (boxNode, count) => {
-      const rect = boxNode.getBoundingClientRect();
-      const maxWidth = Math.min(rect.height / CARD_RATIO, 64 * u * (currentLayout() === 'wide' ? 1.25 : 1));
-      const fit = fitCards(count, { width: rect.width, height: rect.height }, { maxWidth, minWidth: maxWidth, gap: 4 * u, minVisible: 0.18 });
-      return { fit, positions: placeCards(count, fit, { width: rect.width, height: rect.height }) };
+    // A table shows every card laid on it, however many (a Jackpot table can hold a whole hand): one row while each
+    // card keeps half its face, then two rows of slightly smaller cards that overlap as far as they must. The rows
+    // grow upward over the field; with that many cards on the table the stands may be covered.
+    const lay = currentLayout();
+    const rowGap = 3 * u;
+    const plan = (boxNode, count, cardWidth) => {
+      const width = boxNode.getBoundingClientRect().width;
+      const fitRows = (rows, cw) => {
+        const perRow = Math.max(1, Math.ceil(count / rows));
+        const step = perRow > 1 ? Math.min(cw + 4 * u, (width - cw) / (perRow - 1)) : cw;
+        return { width: cw, step, rows: Math.min(rows, Math.max(1, count)), perRow };
+      };
+      let fit = fitRows(1, cardWidth);
+      if (count > 1 && fit.step < cardWidth * 0.5) {
+        fit = fitRows(2, cardWidth * 0.86);
+        fit.step = Math.max(fit.step, fit.width * 0.16);
+      }
+      const height = fit.rows * fit.width * CARD_RATIO + (fit.rows - 1) * rowGap;
+      boxNode.style.height = `${height}px`;
+      boxNode.style.setProperty('--cw', `${fit.width}px`);
+      boxNode.dataset.rows = String(fit.rows);
+      return placeCards(count, fit, { width, height }, { rowGap });
     };
-    // The own table always stacks identical cards: a Jackpot table can hold the whole hand.
-    const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > 8 ? 'on' : 'off' }).piles;
-    const meLayout = sizeFor(meBox, piles.length);
-    meBox.style.setProperty('--cw', `${meLayout.fit.width}px`);
+    const cardWidth = { wide: [84, 84], tall: [46, 40], short: [46, 46] }[lay].map((value) => value * u);
+    // Identical cards share a pile only when even two overlapped rows could not show them all.
+    const room = 2 * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0] * 0.86) / (cardWidth[0] * 0.86 * 0.3)) + 1);
+    const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > room ? 'on' : 'off' }).piles;
+    const mePositions = plan(meBox, piles.length, cardWidth[0]);
     clear(meBox).append(...piles.map((pile, index) => {
       const node = cardNode(pile, { zone: 'table', onTap: unplay, onRotate: turn });
-      node.style.setProperty('--x', `${meLayout.positions[index].x}px`);
-      node.style.setProperty('--y', `${meLayout.positions[index].y}px`);
+      node.style.setProperty('--x', `${mePositions[index].x}px`);
+      node.style.setProperty('--y', `${mePositions[index].y}px`);
+      node.style.setProperty('--z', String(index + 1));
       return node;
     }));
     const foeCount = combat ? (combat.exchange.opponentTableCount ?? 0) : (snapshot?.opponentMoveCount ?? 0);
     const revealed = combat ? (combat.exchange.cards?.opponentCards ?? []) : [];
     const foeCards = revealed.length ? revealed : Array.from({ length: foeCount }, (_, index) => ({ id: -index - 1, up: true }));
-    const foeLayout = sizeFor(foeBox, foeCards.length);
-    foeBox.style.setProperty('--cw', `${foeLayout.fit.width}px`);
+    const foePositions = plan(foeBox, foeCards.length, cardWidth[1]);
     clear(foeBox).append(...foeCards.map((entry, index) => {
       const node = cardNode({ cards: [entry] }, { zone: 'foe', rotate: false, back: !revealed.length });
-      node.style.setProperty('--x', `${foeLayout.positions[index].x}px`);
-      node.style.setProperty('--y', `${foeLayout.positions[index].y}px`);
+      node.style.setProperty('--x', `${foePositions[index].x}px`);
+      node.style.setProperty('--y', `${foePositions[index].y}px`);
+      node.style.setProperty('--z', String(index + 1));
       return node;
     }));
     // Totals: the server's points when it sent them, else the sum of the counting faces on the own table.
@@ -578,7 +643,6 @@ export function mountBattle(host, { signal, port, context }) {
   function paintActions() {
     const current = zone();
     const combat = combatState();
-    const moves = actions.querySelector('.bt-moves');
     const constraint = snapshot?.constraint ?? 0;
     const multi = context.encounter.playerCardIds.length > 1;
     const moveOpen = !combat && current.open;
@@ -616,12 +680,15 @@ export function mountBattle(host, { signal, port, context }) {
     if (view.committing) ok.setAttribute('aria-disabled', 'true');
     root.dataset.waiting = String(waiting);
     // What the player is asked to do now, in words (the phase strip alone is small on a phone).
-    const status = actions.querySelector('.bt-status');
     const text = snapshot?.outcome ? '' : waiting ? '等待對手…'
       : !current.open ? ''
         : !combat ? '選擇移動，出移動牌後按 OK'
           : combat.myTurn === 'attack' ? '你的攻擊：出牌後按 OK' : '你的防禦：出牌後按 OK';
     if (status.textContent !== text) status.textContent = text;
+    status.hidden = !text;
+    const help = actions.querySelector('.bt-help');
+    const helpText = coarse() ? '點牌翻轉　上滑或長按出牌　場上的牌下滑收回' : '點牌出牌　牌角的圓鈕、右鍵或 R 翻轉';
+    if (help.textContent !== helpText) help.textContent = helpText;
     status.dataset.turn = current.open && !waiting ? 'mine' : 'wait';
   }
 
@@ -711,6 +778,74 @@ export function mountBattle(host, { signal, port, context }) {
   });
   handTray.querySelector('[data-tool="expand"]').addEventListener('click', openSheet);
   actions.querySelector('.bt-log-toggle').addEventListener('click', () => { view.logOpen = !view.logOpen; paintLog(); });
+
+  // ---- Touch -----------------------------------------------------------------------------------------------------
+  // A finger does not hover and has no second button, so a card reads the gesture instead of the place touched:
+  //   hand   tap = turn, swipe up or hold = play;   own table   tap = turn, swipe down or hold = take back.
+  // The card follows the finger while it is pulled. Cards are redrawn by every snapshot, so the gesture is kept by
+  // card id here, not on the node that was touched.
+  const HOLD_PRESS_MS = 380;
+  const PULL_GO = 26; // px toward the table (or back toward the hand) that commits the move
+  let touchedAt = -1e9;
+  let gesture = null;
+  const coarse = () => matchMedia('(hover: none), (pointer: coarse)').matches;
+  function fromTouch() { return performance.now() - touchedAt < 700; }
+  function gestureNode() {
+    if (!gesture) return null;
+    const key = String(gesture.id);
+    return [...root.querySelectorAll(gesture.zone === 'hand' ? '.bt-hand-cards .bt-card' : '.bt-table.me .bt-card')]
+      .find((node) => node.dataset.ids.split(',').includes(key)) ?? null;
+  }
+  function showPull() {
+    const node = gestureNode();
+    if (!node) return;
+    const pull = gesture.done ? 0 : gesture.pull;
+    node.style.translate = pull ? `0 ${gesture.zone === 'hand' ? -pull : pull}px` : '';
+    node.dataset.pull = pull >= PULL_GO ? 'go' : pull ? 'on' : 'off';
+  }
+  function gestureEntry() {
+    const list = gesture.zone === 'hand' ? snapshot?.hand : zone().table;
+    return list?.find((item) => item.id === gesture.id) ?? null;
+  }
+  function endGesture(kind) {
+    if (!gesture) return;
+    clearTimeout(gesture.timer);
+    const current = gesture;
+    const entry = current.done ? null : gestureEntry();
+    current.done = true;
+    showPull();
+    gesture = null;
+    if (!entry || !kind) return;
+    const pile = { cards: [entry] };
+    if (kind === 'turn') { if (!entry.locked && entry.playable !== false) turn(pile); return; }
+    navigator.vibrate?.(8);
+    if (current.zone === 'hand') play(pile); else unplay(pile);
+  }
+  root.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    touchedAt = performance.now();
+    const node = event.target.closest?.('.bt-hand-cards .bt-card, .bt-table.me .bt-card');
+    if (!node || gesture || !zone().open) return;
+    gesture = { pointer: event.pointerId, id: Number(node.dataset.ids.split(',')[0]), zone: node.dataset.zone,
+      x: event.clientX, y: event.clientY, pull: 0, moved: false, done: false,
+      timer: setTimeout(() => endGesture('go'), HOLD_PRESS_MS) };
+  }, { signal });
+  addEventListener('pointermove', (event) => {
+    if (!gesture || event.pointerId !== gesture.pointer) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.moved && Math.hypot(dx, dy) > 8) { gesture.moved = true; clearTimeout(gesture.timer); }
+    if (!gesture.moved) return;
+    gesture.pull = Math.max(0, Math.min(90, gesture.zone === 'hand' ? -dy : dy));
+    showPull();
+  }, { signal });
+  addEventListener('pointerup', (event) => {
+    if (event.pointerType !== 'mouse') touchedAt = performance.now();
+    if (!gesture || event.pointerId !== gesture.pointer) return;
+    endGesture(gesture.pull >= PULL_GO ? 'go' : gesture.moved ? null : 'turn');
+  }, { signal });
+  addEventListener('pointercancel', (event) => { if (gesture && event.pointerId === gesture.pointer) endGesture(null); }, { signal });
+  root.addEventListener('contextmenu', (event) => { if (fromTouch()) event.preventDefault(); }, { signal });
 
   // ---- Render loop ------------------------------------------------------------------------------------------------
   async function ensureCards() {
@@ -855,6 +990,7 @@ export function mountBattle(host, { signal, port, context }) {
     paintTables();
     paintHand();
     if (scheduled) return; // the hand asked for another pass (its row count changed): finish there
+    if (gesture) showPull();
     moveCards(before);
     paintActions();
     paintTime();
@@ -906,6 +1042,7 @@ export function mountBattle(host, { signal, port, context }) {
     schedule();
   }
 
+  root.append(inspect);
   paintBackdrop();
   const resize = new ResizeObserver(() => { fitBackdrop(); schedule(); });
   resize.observe(root);

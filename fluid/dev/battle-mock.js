@@ -33,7 +33,10 @@ const count = Number(/\d+/.exec(scenario)?.[0] ?? 5);
 const hand = pool.slice(0, count).map((id) => ({ id, up: random() > 0.3, playable: true }));
 
 const combat = scenario.startsWith('atk') || scenario.startsWith('def');
-const tableCount = combat ? Math.min(12, Math.floor(count / 3)) : 2;
+// ?table=N and ?foe=M set how many cards lie on each table; ?show=1 turns the opponent's cards face up (the reveal).
+const tableCount = Number(params.get('table') ?? (combat ? Math.min(12, Math.floor(count / 3)) : 2));
+const foeCount = Number(params.get('foe') ?? 4);
+const shown = params.has('show');
 const table = hand.splice(0, tableCount);
 let snapshot = {
   phase: combat ? 'between-turns' : 'move', turn: 4, startDistance: 2, publicMoveDistance: 2, moveSubmitted: false,
@@ -48,7 +51,9 @@ let snapshot = {
   },
   exchange: combat ? {
     key: '4:1', index: 1, phase: scenario.startsWith('atk') ? 'attack' : 'defense', playerAttacks: scenario.startsWith('atk'),
-    battleTable: table, opponentTableCount: 4, attackStartedAt: performance.now() - 8000, defenceStartedAt: performance.now() - 8000,
+    battleTable: table, opponentTableCount: foeCount,
+    ...(shown ? { phase: 'resolving', submitted: true, cards: { opponentCards: pool.slice(-foeCount).map((id) => ({ id, up: random() > 0.4 })) } } : {}),
+    attackStartedAt: performance.now() - 8000, defenceStartedAt: performance.now() - 8000,
     durationMs: 60000, submitted: false, points: { opponent: undefined }, distance: 1,
   } : null,
 };

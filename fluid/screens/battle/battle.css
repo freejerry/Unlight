@@ -56,7 +56,10 @@
 :root[data-layout="tall"] .bt-hud { grid-area: field; align-self: start; }
 :root[data-layout="short"] .bt-hud { grid-area: field; align-self: start; }
 :root[data-layout="short"] .bt-plate.foe { grid-area: field; align-self: start; justify-self: end; }
-:root[data-layout="short"] .bt-tables { grid-area: field; align-self: end; height: calc(var(--u) * 112); }
+:root[data-layout="short"] .bt-tables { grid-area: field; align-self: end; }
+/* The tables take the height of their rows (view.js paintTables) and grow upward over the field. */
+:root[data-layout="wide"] .bt-tables { align-self: end; }
+:root[data-layout="tall"] .bt-tables { grid-area: 2 / 1 / 4 / 2; align-self: end; }
 
 /* ---------- Stage: cover-fitted original backdrop, stands placed by distance ---------- */
 .bt-stage { position: relative; overflow: hidden; z-index: 0; }
@@ -74,10 +77,14 @@
   content: ""; position: absolute; inset: 0 0 auto 0; height: calc(var(--u) * 150);
   background: linear-gradient(rgb(0 0 0 / .65), transparent); pointer-events: none; z-index: 1;
 }
-.bt-stands { position: absolute; inset: 0; z-index: 1; }
-:root[data-layout="wide"] .bt-stands { inset: calc(var(--u) * 60) 0 calc(var(--u) * 150) 0; }
-:root[data-layout="tall"] .bt-stands { inset: calc(var(--u) * 62) 0 calc(var(--u) * 120) 0; }
-:root[data-layout="short"] .bt-stands { inset: calc(var(--u) * 30) 0 calc(var(--u) * 90) 0; }
+.bt-stands, .bt-centre { position: absolute; inset: 0; z-index: 1; }
+:root[data-layout="wide"] :is(.bt-stands, .bt-centre) { inset: calc(var(--u) * 60) 0 calc(var(--u) * 150) 0; }
+:root[data-layout="tall"] :is(.bt-stands, .bt-centre) { inset: calc(var(--u) * 62) 0 calc(var(--u) * 120) 0; }
+:root[data-layout="short"] :is(.bt-stands, .bt-centre) { inset: calc(var(--u) * 30) 0 calc(var(--u) * 90) 0; }
+/* Between the fighters (their feet stand at 93% of this box, their heads near 37%): the move choice, as MoveButton
+   in the original, and the line that says what is awaited. */
+.bt-centre { z-index: 4; pointer-events: none; }
+.bt-centre > * { pointer-events: auto; }
 .bt-stand { position: absolute; width: 0; height: 0; transform: scale(var(--k)); transform-origin: 0 0;
   transition: left .45s var(--ease); }
 .bt-stand > img { position: absolute; }
@@ -193,14 +200,12 @@
 :root[data-layout="short"] .bt-reserve { margin-top: calc(var(--u) * 4); }
 
 /* ---------- Character panel: big original portrait + feats ---------- */
-.bt-card-panel { position: relative; z-index: 2; min-height: 0; }
-.bt-portrait { position: absolute; overflow: hidden; pointer-events: none; }
-.bt-portrait img { position: absolute; left: 50%; top: 0; height: 100%; width: auto; transform: translateX(-46%); image-rendering: auto; }
-.bt-feats { position: absolute; display: grid; gap: calc(var(--u) * 4); }
+.bt-card-panel { position: relative; z-index: 2; min-height: 0; min-width: 0; }
+.bt-feats { display: grid; gap: calc(var(--u) * 4); min-width: 0; }
 .bt-feat {
   position: relative; display: grid; gap: 1px; padding: calc(var(--u) * 5) calc(var(--u) * 10) calc(var(--u) * 5) calc(var(--u) * 16);
   background: linear-gradient(90deg, rgb(10 14 20 / .92), rgb(24 34 47 / .82)); border: 1px solid var(--line);
-  border-radius: 3px; transition: background .25s, border-color .25s, box-shadow .25s;
+  border-radius: 3px; transition: background .25s, border-color .25s, box-shadow .25s; min-width: 0;
 }
 .bt-feat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--u) * 6);
   background: center / 100% 100% no-repeat; }
@@ -208,32 +213,64 @@
 .bt-feat[data-kind="def"]::before, .bt-feat[data-kind="deff"]::before { background-image: url("/source-login/quest-art/quest-battle-skill-type-deff.png"); }
 .bt-feat[data-kind="mov"]::before { background-image: url("/source-login/quest-art/quest-battle-skill-type-mov.png"); }
 .bt-feat b { font-weight: 600; font-size: calc(var(--u) * 15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bt-feat small { color: var(--ink-dim); font-size: calc(var(--u) * 11.5); line-height: 1.35; }
+.bt-feat small { color: var(--ink-dim); font-size: calc(var(--u) * 11.5); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-feat[data-ready="true"] { border-color: var(--gold); background: linear-gradient(90deg, rgb(120 86 20 / .95), rgb(60 42 12 / .9));
   box-shadow: 0 0 calc(var(--u) * 14) rgb(255 205 80 / .55); }
 .bt-feat[data-ready="true"] b { color: #fff3c4; }
 .bt-feat[data-ready="true"] small { color: #f2deb0; }
-:root[data-layout="wide"] .bt-card-panel { background: linear-gradient(transparent, rgb(8 11 16 / .9) 40%); }
-:root[data-layout="wide"] .bt-portrait { inset: calc(var(--u) * -250) 0 calc(var(--u) * 120) 0; }
-:root[data-layout="wide"] .bt-portrait img { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
-:root[data-layout="wide"] .bt-feats { left: calc(var(--u) * 14); right: calc(var(--u) * 8); bottom: calc(var(--u) * 14); }
+/* Wide and landscape: the card fills the left panel, the feat names light beside OK. */
+.bt-own-card { position: absolute; inset: calc(var(--u) * 6); display: grid; place-items: center; }
+:root[data-layout="wide"] .bt-card-panel { background: linear-gradient(transparent, rgb(8 11 16 / .9) 30%); }
+:root[data-layout="wide"] .bt-own-card { inset: calc(var(--u) * 10) calc(var(--u) * 14) calc(var(--u) * 14); }
+:root[data-layout="wide"] .bt-actions .bt-feats { width: 100%; }
+:root[data-layout="short"] .bt-card-panel { background: var(--glass); border-right: 1px solid var(--line-gold); }
+:root[data-layout="short"] .bt-own-card { inset: calc(var(--u) * 3); }
+:root[data-layout="short"] .bt-actions .bt-feats { width: 100%; padding: 0 calc(var(--u) * 5); gap: calc(var(--u) * 3); }
+:root[data-layout="short"] .bt-feat { padding: calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 3) calc(var(--u) * 11); }
+:root[data-layout="short"] .bt-feat b { font-size: calc(var(--u) * 12); }
+:root[data-layout="short"] .bt-feat small { display: none; }
+/* Portrait: a strip of feat names over the hand; the card opens from the face on the plate. */
 :root[data-layout="tall"] .bt-card-panel { background: rgb(14 20 29 / .94); }
-:root[data-layout="tall"] .bt-portrait { display: none; }
-:root[data-layout="tall"] .bt-feats { inset: calc(var(--u) * 3) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 5); overflow-x: auto;
+:root[data-layout="tall"] .bt-feats { position: absolute; inset: calc(var(--u) * 3) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 5); overflow-x: auto;
   scrollbar-width: none; }
 :root[data-layout="tall"] .bt-feat { flex: 0 0 auto; padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 12); align-content: center; }
 :root[data-layout="tall"] .bt-feat small { display: none; }
 :root[data-layout="tall"] .bt-feat b { font-size: calc(var(--u) * 13); }
-:root[data-layout="short"] .bt-card-panel { background: var(--glass); border-right: 1px solid var(--line-gold); }
-:root[data-layout="short"] .bt-portrait { inset: 0; opacity: .32; }
-:root[data-layout="short"] .bt-feats { inset: calc(var(--u) * 8); align-content: start; overflow-y: auto; }
-:root[data-layout="short"] .bt-feat b { font-size: calc(var(--u) * 13); }
-:root[data-layout="short"] .bt-feat small { font-size: calc(var(--u) * 10.5); }
+
+/* ---------- The character card (chara-card.js): authored 168x240, scaled whole ---------- */
+@font-face { font-family: "Unlight Card Description Mincho"; src: url("/source-login/card-art/card-feat-description.woff") format("woff"); font-display: swap; }
+.cc { position: relative; width: calc(168px * var(--cc-k, 1)); height: calc(240px * var(--cc-k, 1)); cursor: pointer; flex: none;
+  filter: drop-shadow(0 calc(var(--u) * 4) calc(var(--u) * 12) rgb(0 0 0 / .7)); -webkit-tap-highlight-color: transparent; }
+.cc-flip { position: absolute; left: 0; top: 0; width: 168px; height: 240px; transform-origin: 0 0; scale: var(--cc-k, 1); }
+.cc-front { position: absolute; inset: 0; width: 168px; height: 240px; image-rendering: auto; }
+.cc-rear { position: absolute; inset: 0; color: #fff; }
+.cc-rear[hidden], .cc-front[hidden] { display: none; }
+.cc-rear img { position: absolute; image-rendering: auto; pointer-events: none; }
+.cc-feat { position: absolute; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
+.cc-feat-name { position: absolute; left: 1px; top: 0; width: 154px; height: 18px; box-sizing: border-box; padding: 2px 0 0 2px; text-align: left;
+  font: 11px/13px "Unlight Card Mincho", "Noto Serif TC", serif; letter-spacing: 2px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.cc-feat[data-ready="true"] .cc-feat-name { color: #ffff30; font-weight: bold; text-shadow: 0 0 4px rgb(255 220 60 / .9); }
+.cc-feat[data-ready="true"]::after { content: ""; position: absolute; inset: 16px -1px -1px -1px; border: 1px solid #ffe45c; border-radius: 2.5px;
+  box-shadow: 0 0 6px rgb(255 220 60 / .8); pointer-events: none; animation: bt-wait 1s ease-in-out infinite alternate; }
+.cc-chip { position: absolute; pointer-events: none; background-repeat: no-repeat; }
+.cc-text { position: absolute; left: 4px; top: 146px; width: 160px; height: 90px; box-sizing: border-box; margin: 0; padding: 2px; overflow: hidden;
+  font: 10px/11px "Unlight Card Description Mincho", "Noto Serif TC", serif; letter-spacing: 1px; white-space: pre-wrap; pointer-events: none; }
+/* A ready feat is told on the card's face too: a gold rim while the face is up. */
+.cc[data-ready="true"][data-face="front"]::after { content: ""; position: absolute; inset: -2px; border: 2px solid rgb(255 214 90 / .9); border-radius: calc(6px * var(--cc-k, 1));
+  box-shadow: 0 0 calc(var(--u) * 14) rgb(255 205 80 / .6); pointer-events: none; animation: bt-wait 1s ease-in-out infinite alternate; }
+/* A closer look at any card (own, opponent, reserves): opened from a face on a plate. */
+.bt-inspect { position: absolute; inset: 0; z-index: 40; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center;
+  gap: calc(var(--u) * 8); padding: calc(var(--u) * 24) calc(var(--u) * 20) calc(var(--u) * 20); background: rgb(3 5 9 / .82); backdrop-filter: blur(3px); }
+.bt-inspect[hidden] { display: none; }
+.bt-inspect-card { width: 100%; height: 100%; min-height: 0; display: grid; place-items: center; }
+.bt-inspect p { margin: 0; color: var(--ink-dim); font-size: calc(var(--u) * 13); letter-spacing: .06em; }
+.bt-face[role="button"], .bt-reserve-chip[role="button"] { cursor: pointer; }
 
 /* ---------- Tables ---------- */
 .bt-tables { position: relative; z-index: 3; display: grid; min-height: 0; }
 .bt-table { position: relative; display: grid; align-items: center; min-width: 0; min-height: 0; }
-.bt-table-cards { position: relative; height: 100%; min-width: 0; }
+.bt-table-cards { position: relative; min-width: 0; align-self: end; transition: height .2s var(--ease); }
+.bt-table-cards[data-rows="2"] { filter: drop-shadow(0 0 6px rgb(0 0 0 / .8)); }
 .bt-table-total { display: grid; justify-items: center; font-family: var(--display); text-shadow: 0 1px 3px #000; }
 .bt-table-total small { color: var(--ink-dim); letter-spacing: .14em; font-size: calc(var(--u) * 12); }
 .bt-table.foe .bt-table-total { --dw: 26; }
@@ -247,7 +284,7 @@
 :root[data-layout="wide"] .bt-table.me .bt-table-total { grid-column: 2; grid-row: 1; }
 :root[data-layout="wide"] .bt-vs { grid-column: 2; grid-row: 1; }
 :root[data-layout="wide"] .bt-table.foe { grid-column: 3; grid-row: 1; grid-template-columns: auto 1fr; }
-:root[data-layout="tall"] .bt-tables { grid-template-rows: 1fr 1.3fr; padding: calc(var(--u) * 4) calc(var(--u) * 8); gap: calc(var(--u) * 4); }
+:root[data-layout="tall"] .bt-tables { grid-template-rows: auto auto; padding: calc(var(--u) * 4) calc(var(--u) * 8); gap: calc(var(--u) * 4); }
 :root[data-layout="tall"] .bt-vs, :root[data-layout="short"] .bt-vs { display: none; }
 :root[data-layout="tall"] .bt-table { grid-template-columns: 1fr calc(var(--u) * 64); }
 :root[data-layout="tall"] .bt-table.foe { grid-row: 1; }
@@ -289,7 +326,16 @@
 .bt-table-cards .bt-rotate { width: 62%; }
 .battle[data-hand-open="false"] .bt-rotate, .battle[data-waiting="true"] .bt-rotate { display: none; }
 .bt-card-face canvas { backface-visibility: hidden; }
-.bt-hand-cards .bt-card:hover, .bt-hand-cards .bt-card:focus-within { z-index: 200; transform: translate(var(--x), calc(var(--y) - var(--cw) * .28)); }
+@media (hover: hover) {
+  .bt-hand-cards .bt-card:hover, .bt-hand-cards .bt-card:focus-within { z-index: 200; transform: translate(var(--x), calc(var(--y) - var(--cw) * .28)); }
+}
+/* A finger turns a card by tapping it and moves it by pulling it (view.js, Touch): no corner tab, and the card under
+   the finger rides above its neighbours; past the point where letting go plays it, it lights. */
+@media (hover: none) { .bt-rotate { display: none; } }
+.bt-card { touch-action: pan-x; -webkit-touch-callout: none; }
+.bt-table-cards .bt-card { touch-action: none; }
+.bt-card[data-pull="on"], .bt-card[data-pull="go"] { z-index: 250; transition: none; }
+.bt-card[data-pull="go"] canvas { box-shadow: 0 0 0 2px var(--gold), 0 0 calc(var(--u) * 16) rgb(255 205 80 / .8); }
 .battle[data-hand-open="true"] .bt-hand-cards .bt-card[data-playable="true"] canvas { box-shadow: 0 0 0 1px rgb(255 255 255 / .25), 0 4px 12px rgb(0 0 0 / .7); }
 
 /* ---------- Hand tray ---------- */
@@ -315,12 +361,14 @@
 /* ---------- Actions: original move buttons and OK ---------- */
 .bt-actions { position: relative; z-index: 3; display: grid; align-content: center; justify-items: center; gap: calc(var(--u) * 10);
   background: linear-gradient(rgb(14 20 29 / .9), rgb(8 11 16 / .97)); }
-.bt-moves { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--u) * 6); }
-.battle[data-zone="combat"] .bt-moves { display: none; }
-.bt-move { position: relative; display: grid; justify-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 6) calc(var(--u) * 2);
-  border: 1px solid var(--line); border-radius: 6px; background: linear-gradient(var(--navy-2), var(--navy-3)); color: #fff; }
-.bt-move img { height: calc(var(--u) * 46); width: auto; }
-.bt-move span { font-size: calc(var(--u) * 12); }
+.bt-moves { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); display: flex; gap: calc(var(--u) * 6); }
+.battle[data-zone="combat"] .bt-moves, .bt-moves:empty { display: none; }
+.battle[data-waiting="true"] .bt-moves { opacity: .5; }
+.bt-move { position: relative; display: grid; justify-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 2);
+  min-width: calc(var(--u) * 50); border: 1px solid rgb(255 255 255 / .22); border-radius: 6px;
+  background: linear-gradient(rgb(26 38 58 / .86), rgb(9 14 24 / .9)); color: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .6); }
+.bt-move img { height: calc(var(--u) * 40); width: auto; aspect-ratio: 48 / 54; object-fit: cover; object-position: 50% 58%; }
+.bt-move span { font-size: calc(var(--u) * 10.5); letter-spacing: .08em; }
 .bt-move[aria-pressed="true"] { border-color: var(--gold); background: linear-gradient(#7a5c1e, #3d2c0c); box-shadow: 0 0 12px rgb(255 205 80 / .5); }
 .bt-move[aria-disabled="true"] { opacity: .45; }
 .bt-ok { position: relative; width: calc(var(--u) * 140); aspect-ratio: 89 / 73; padding: 0; border: 0; background: none; }
@@ -336,18 +384,17 @@
   background: var(--navy-3); color: var(--ink-dim); font-size: calc(var(--u) * 12.5); }
 :root[data-layout="tall"] .bt-actions { grid-template-columns: 1fr auto auto; align-items: center; padding: 0 calc(var(--u) * 10) calc(var(--u) * 6); gap: calc(var(--u) * 8);
   background: rgb(8 11 16 / .97); }
-:root[data-layout="tall"] .bt-moves { grid-template-columns: repeat(4, 1fr); width: 100%; }
-:root[data-layout="tall"] .bt-move img { height: calc(var(--u) * 34); }
-:root[data-layout="tall"] .bt-move span { display: none; }
 :root[data-layout="tall"] .bt-ok { width: calc(var(--u) * 84); grid-column: 2; }
 :root[data-layout="tall"] .bt-log-toggle { grid-column: 3; padding: calc(var(--u) * 3) calc(var(--u) * 8); }
-:root[data-layout="tall"] .battle[data-zone="combat"] .bt-ok { grid-column: 1 / 3; justify-self: end; }
 :root[data-layout="short"] .bt-actions { border-left: 1px solid var(--line-gold); align-content: space-evenly; gap: calc(var(--u) * 6); }
-:root[data-layout="short"] .bt-move img { height: calc(var(--u) * 32); }
-:root[data-layout="short"] .bt-move span { display: none; }
+:root[data-layout="short"] .bt-move { min-width: calc(var(--u) * 46); }
+:root[data-layout="short"] .bt-move img { height: calc(var(--u) * 34); }
 :root[data-layout="short"] .bt-ok { width: calc(var(--u) * 100); }
 :root[data-layout="wide"] .bt-actions { padding: calc(var(--u) * 10); }
-:root[data-layout="wide"] .bt-move img { height: calc(var(--u) * 52); }
+:root[data-layout="wide"] .bt-move { min-width: calc(var(--u) * 72); }
+:root[data-layout="wide"] .bt-move img { height: calc(var(--u) * 56); }
+:root[data-layout="wide"] .bt-move span { font-size: calc(var(--u) * 13); }
+:root[data-layout="wide"] .bt-moves { gap: calc(var(--u) * 10); }
 
 /* ---------- Log drawer ---------- */
 .bt-log { position: absolute; z-index: 20; right: 0; top: 0; bottom: 0; width: min(86vw, calc(var(--u) * 360));
@@ -391,7 +438,6 @@
 :root[data-layout="short"] .bt-plate.foe .bt-face { grid-column: 3; }
 :root[data-layout="short"] .bt-plate.foe .bt-plate-body { grid-column: 2; }
 :root[data-layout="short"] .bt-plate.foe .bt-reserve { grid-column: 1; }
-:root[data-layout="short"] .bt-feat small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bt-time { height: calc(var(--u) * 3); }
 :root[data-layout="wide"] .bt-stands { bottom: calc(var(--u) * 182); }
 :root[data-layout="wide"] .bt-time { bottom: calc(var(--u) * 172); left: 24%; right: 24%; }
@@ -415,6 +461,14 @@
 .bt-fx-feats, .bt-fx-dice { position: absolute; left: 0; top: 0; width: 760px; height: 680px; transform-origin: 0 0; }
 .bt-fx-feats .quest-battle-layer { position: absolute; inset: 0; pointer-events: none; }
 .bt-fx-feats :is(canvas, img) { position: absolute; }
+/* Phones: the cut-in takes the screen (fx.js fitFeats). */
+.bt-fx::before { content: ""; position: absolute; inset: 0; background: rgb(2 4 8 / .62); opacity: 0; transition: opacity .18s; }
+.bt-fx.on-stage::before { content: none; }
+:root:is([data-layout="tall"], [data-layout="short"]) .bt-fx[data-playing="true"]::before { opacity: 1; }
+.bt-fx-feats[data-full="true"] .quest-battle-feat[data-activated-skill-id] { transform-origin: 143px 340px;
+  transform: translateX(var(--feat-player, 0px)) scale(var(--feat-zoom, 1)); }
+.bt-fx-feats[data-full="true"] .quest-battle-feat[data-activated-skill-id][data-side="opponent"] { transform-origin: 617px 340px;
+  transform: translateX(var(--feat-foe, 0px)) scale(var(--feat-zoom, 1)); }
 .bt-fx-dice-roll { position: absolute; left: -10px; top: 0; width: 780px; height: 680px; transition: opacity .5s; }
 .bt-fx-dice-roll.out { opacity: 0; }
 .bt-fx-pops { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
@@ -511,13 +565,28 @@
 :root[data-layout="short"] .bo-card[data-index="0"] { width: calc(var(--u) * 74); }
 
 /* ---------- What to do now, and the phase said across the field ---------- */
-.bt-status { margin: 0; min-height: 1.3em; text-align: center; font-size: calc(var(--u) * 13); color: var(--ink-dim); letter-spacing: .04em; }
+.bt-status { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); margin: 0; padding: calc(var(--u) * 4) calc(var(--u) * 14);
+  white-space: nowrap; border-radius: 999px; border: 1px solid rgb(217 180 91 / .4); background: rgb(6 10 18 / .78);
+  font-size: calc(var(--u) * 13); color: var(--ink-dim); letter-spacing: .04em; pointer-events: none; }
+.bt-status[hidden] { display: none; }
 .bt-status[data-turn="mine"] { color: #ffe9a8; }
+/* Under the move buttons while they are shown. */
+.battle[data-zone="move"] .bt-status { top: calc(60% + var(--u) * 46); }
+:root[data-layout="wide"] .battle[data-zone="move"] .bt-status { top: calc(60% + var(--u) * 64); }
+:root[data-layout="wide"] .bt-status { font-size: calc(var(--u) * 16); }
+/* Landscape phones: the field is short, so the buttons sit a little lower (clear of the range plate) and the line
+   under them is left out while they are shown; the tables begin right below. */
+:root[data-layout="short"] :is(.bt-moves, .bt-status) { top: 68%; }
+:root[data-layout="short"] .battle[data-zone="move"][data-waiting="false"] .bt-status { display: none; }
+:root:root .battle[data-waiting="true"] .bt-status { top: 60%; padding-block: calc(var(--u) * 7); color: #fff; font-size: calc(var(--u) * 15); }
+.battle[data-waiting="true"][data-zone="move"] .bt-moves { display: none; }
 .battle[data-waiting="true"] .bt-status::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .5em;
   border-radius: 50%; background: var(--gold); animation: bt-wait 1s ease-in-out infinite alternate; }
 @keyframes bt-wait { from { opacity: .25; } to { opacity: 1; } }
-:root[data-layout="tall"] .bt-status { grid-column: 1 / -1; grid-row: 1; min-height: 1.2em; font-size: calc(var(--u) * 12.5); }
-:root[data-layout="short"] .bt-status { font-size: calc(var(--u) * 11); padding: 0 calc(var(--u) * 4); line-height: 1.25; }
+.bt-help { margin: 0; color: var(--ink-dim); font-size: calc(var(--u) * 11); line-height: 1.35; letter-spacing: .03em; opacity: .8; }
+:root[data-layout="tall"] .bt-help { grid-column: 1; text-align: left; }
+:root[data-layout="short"] .bt-help { order: 3; padding: 0 calc(var(--u) * 6); font-size: calc(var(--u) * 9.5); text-align: center; }
+:root[data-layout="wide"] .bt-help { order: 3; font-size: calc(var(--u) * 12.5); text-align: center; }
 .bt-banner { position: absolute; z-index: 6; left: 0; right: 0; top: 38%; display: grid; justify-items: center; gap: calc(var(--u) * 2);
   padding: calc(var(--u) * 8) 0; opacity: 0; pointer-events: none; color: #fff; text-shadow: 0 2px 8px #000;
   background: linear-gradient(90deg, transparent, rgb(6 10 18 / .82) 25%, rgb(6 10 18 / .82) 75%, transparent);
@@ -527,6 +596,10 @@
 .bt-banner[data-kind="atk"] b { color: #ff8d8d; }
 .bt-banner[data-kind="def"] b { color: #8dc4ff; }
 .bt-banner[data-kind="mov"] b { color: #dba6ff; }
+/* Above the move buttons and the status line, which hold the middle of the field. */
+:root[data-layout="tall"] .bt-banner { top: 19%; }
+:root[data-layout="short"] .bt-banner { top: 14%; padding: calc(var(--u) * 3) 0; }
+:root[data-layout="wide"] .bt-banner { top: 27%; }
 :root[data-layout="short"] .bt-banner b { font-size: calc(var(--u) * 24); }
 :root[data-layout="short"] .bt-banner span { font-size: calc(var(--u) * 11); }
 /* A table card on its way out (view.js fadeCard). */
