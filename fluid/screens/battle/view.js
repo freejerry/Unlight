@@ -3,6 +3,7 @@
 // the layout is new and follows the window (wide / tall / short), never the 760x680 stage.
 import { h, clear } from '../../lib/dom.js';
 import { onLayout, layout as currentLayout } from '../../lib/layout.js';
+import { preloadSounds, sound } from '../../lib/audio.js';
 import { renderActionCard, withCardValues, formatBattleSkill } from '/source-login/battle-card.js';
 import { mountBattleFx } from './fx.js';
 import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, placeCards, planHand } from './hand.js';
@@ -56,7 +57,14 @@ export function mountBattle(host, { signal, port, context }) {
   const cards = new Map(); // id → action card definition
   const canvases = new Map(); // `${id}:${up}:${values}` → painted canvas (reused across renders)
   const view = { order: 'auto', stack: 'auto', logOpen: false, sheet: null, busy: false };
-  let snapshot = port.snapshot;
+  // `server` is what the port last published; `snapshot` is that with the card commands still on their way applied,
+  // so a tap moves or turns its card at once and the answer only confirms it (or puts the card back).
+  let server = port.snapshot;
+  let snapshot = server;
+  const sent = []; // { kind: 'add' | 'remove' | 'rotate', id, up, zone: zoneKey }
+  let queue = Promise.resolve();
+  const hold = { until: 0, slots: new Map(), width: 0, step: 0, stacked: false, timer: 0 }; // see paintHand
+  preloadSounds(['deal', 'rotate', 'phase', 'dice', 'slash', 'bullet', 'feat']);
   const standNodes = new Map(); // side → { holder, cardId, scale }
 
   const root = h('section.battle', { dataset: { phase: 'preparing' } });
@@ -78,7 +86,7 @@ export function mountBattle(host, { signal, port, context }) {
         h('button.bt-tool', { type: 'button', dataset: { tool: 'stack' }, title: '同牌疊放' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'expand' }, title: '全部手牌' }, '全部'))),
     h('div.bt-hand-cards'));
-  const actions = h('div.bt-actions', null, h('div.bt-moves'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
+  const actions = h('div.bt-actions', null, h('p.bt-status', { role: 'status' }), h('div.bt-moves'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
     img('quest-battle-done-over.png', QA, 'over')),
   h('button.bt-log-toggle', { type: 'button' }, '紀錄'));
@@ -88,7 +96,9 @@ export function mountBattle(host, { signal, port, context }) {
 
   const handCards = handTray.querySelector('.bt-hand-cards');
   const change = h('div.bt-change', { hidden: true, role: 'dialog', 'aria-label': '選擇出場角色' });
+  const banner = h('div.bt-banner', { 'aria-hidden': 'true' });
   root.append(change);
+  stage.append(banner);
   const fx = mountBattleFx(root, stage, { signal });
 
   // ---- Stage ------------------------------------------------------------------------------------------------------
@@ -304,16 +314,34 @@ export function mountBattle(host, { signal, port, context }) {
     const definition = cards.get(entry.id);
     const faceValue = activeFace(entry, definition);
     const node = h('div.bt-card', { dataset: { zone, type: String(faceValue?.type ?? ''), playable: String(entry.playable !== false),
-      count: String(pile.cards.length) } });
+      count: String(pile.cards.length), ids: pile.cards.map((item) => item.id).join(','), up: String(entry.up !== false) } });
     const button = h('button.bt-card-face', { type: 'button', 'aria-label': describe(entry, definition) }, paintedCanvas(entry, { back }));
     if (onTap) button.addEventListener('click', () => onTap(pile));
     node.append(button);
     if (pile.cards.length > 1) {
       node.append(h('span.bt-pile-depth'), h('span.bt-pile-count', null, `×${pile.cards.length}`));
     }
-    if (rotate && onRotate) {
-      node.append(h('button.bt-rotate', { type: 'button', 'aria-label': '翻轉', on: { click: (event) => { event.stopPropagation(); onRotate(pile); } } },
-        img('control-rotate-up.png', BA)));
+    if (rotate && onRotate && !entry.locked && entry.playable !== false) {
+      // Turning: the corner tab (always on the strip an overlapped card keeps visible), a right click, or R.
+      const spin = (event) => { event.preventDefault(); event.stopPropagation(); onRotate(pile); };
+      node.append(h('button.bt-rotate', { type: 'button', 'aria-label': '翻轉這張牌', title: '翻轉（右鍵或 R 也可以）', on: { click: spin } },
+        h('i', null, img('control-rotate-up.png', BA))));
+      node.addEventListener('contextmenu', spin);
+      // Touch: holding the card turns it too (the tab on a small table card is a small target).
+      let press = 0;
+      let turned = false;
+      const release = () => { clearTimeout(press); press = 0; };
+      button.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse') return;
+        turned = false;
+        release();
+        press = setTimeout(() => { turned = true; onRotate(pile); }, 420);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, release);
+      button.addEventListener('click', (event) => { if (turned) { turned = false; event.stopImmediatePropagation(); } }, { capture: true });
+      button.addEventListener('keydown', (event) => { if (event.key === 'r' || event.key === 'R') spin(event); });
+      // The other half of a card is what a turn brings up: paint it now so the turn has its face ready.
+      if (definition && !back) paintedCanvas({ ...entry, up: entry.up === false });
     }
     return node;
   }
@@ -332,40 +360,103 @@ export function mountBattle(host, { signal, port, context }) {
     return { kind: 'move', open, table: snapshot?.moveTable ?? [] };
   }
 
-  async function act(name, ...args) {
-    if (view.busy || typeof port[name] !== 'function') return;
-    view.busy = true;
-    root.dataset.busy = 'true';
-    try {
-      await port[name](...args);
-    } catch (error) {
-      console.warn('battle command', name, error);
-    } finally {
-      view.busy = false;
-      root.dataset.busy = 'false';
-    }
+  // The session takes one battle command at a time. Taps are never dropped: each joins a queue and is sent when the
+  // one before it has been answered. `args` may be a function, read when the command's turn comes.
+  function act(name, ...args) {
+    if (typeof port[name] !== 'function') return Promise.resolve(false);
+    const run = async () => {
+      view.busy = true;
+      root.dataset.busy = 'true';
+      try {
+        await port[name](...(typeof args[0] === 'function' ? args[0]() : args));
+        return true;
+      } catch (error) {
+        console.warn('battle command', name, error?.kind ?? error);
+        return false;
+      } finally {
+        view.busy = false;
+        root.dataset.busy = 'false';
+      }
+    };
+    queue = queue.then(run, run);
+    return queue;
   }
 
   function options(extra = {}) {
-    return { signal, encounterKey: snapshot?.encounterKey, moveTurn: snapshot?.ready?.turn ?? snapshot?.turn,
-      exchangeKey: snapshot?.exchange?.key, ...extra };
+    return { signal, encounterKey: server?.encounterKey, moveTurn: server?.ready?.turn ?? server?.turn,
+      exchangeKey: server?.exchange?.key, ...extra };
   }
 
+  // ---- Card commands, shown before they are answered ---------------------------------------------------------------
+  const zoneKey = (state) => (state?.exchange && state.exchange.phase !== 'closed'
+    ? `combat:${state.exchange.key ?? state.exchange.index}` : `move:${state?.turn}`);
+  function withSent(base) {
+    if (!base || !sent.length) return base;
+    const key = zoneKey(base);
+    const combat = key.startsWith('combat');
+    let hand = base.hand ?? [];
+    let table = (combat ? base.exchange.battleTable : base.moveTable) ?? [];
+    let changed = false;
+    for (const op of sent) {
+      if (op.zone !== key) continue;
+      if (op.kind === 'add' || op.kind === 'remove') {
+        const [from, to] = op.kind === 'add' ? [hand, table] : [table, hand];
+        const card = from.find((item) => item.id === op.id);
+        if (!card) continue;
+        const left = from.filter((item) => item.id !== op.id);
+        const joined = [...to, card];
+        [hand, table] = op.kind === 'add' ? [left, joined] : [joined, left];
+        changed = true;
+      } else if (op.kind === 'rotate') {
+        const turnIn = (list) => (list.some((item) => item.id === op.id && (item.up !== false) !== op.up)
+          ? list.map((item) => (item.id === op.id ? { ...item, up: op.up } : item)) : list);
+        const [nextHand, nextTable] = [turnIn(hand), turnIn(table)];
+        if (nextHand !== hand || nextTable !== table) changed = true;
+        hand = nextHand;
+        table = nextTable;
+      }
+    }
+    if (!changed) return base;
+    return combat ? { ...base, hand, exchange: { ...base.exchange, battleTable: table } } : { ...base, hand, moveTable: table };
+  }
+  function command(op, name, cue) {
+    const entry = { ...op, zone: zoneKey(server) };
+    sent.push(entry);
+    sound(cue, { gap: 40 });
+    snapshot = withSent(server);
+    schedule();
+    const combat = entry.zone.startsWith('combat');
+    return act(name[combat ? 1 : 0], () => [op.id, options(op.kind === 'add' ? { up: op.up } : {})]).then((ok) => {
+      sent.splice(sent.indexOf(entry), 1);
+      snapshot = withSent(server);
+      schedule();
+      return ok;
+    });
+  }
+
+  const HOLD_MS = 650;
+  function holdHand() {
+    hold.until = performance.now() + HOLD_MS;
+    clearTimeout(hold.timer);
+    hold.timer = setTimeout(schedule, HOLD_MS + 20);
+  }
   const play = (pile) => {
     const current = zone();
     const [entry] = pile.cards;
-    if (!current.open || entry.playable === false) return;
-    return act(current.kind === 'combat' ? 'addBattleCard' : 'addMoveCard', entry.id, options({ up: entry.up !== false }));
+    if (!current.open || entry.playable === false) return undefined;
+    holdHand();
+    return command({ kind: 'add', id: entry.id, up: entry.up !== false }, ['addMoveCard', 'addBattleCard'], 'deal');
   };
   const unplay = (pile) => {
     const current = zone();
-    if (!current.open) return;
-    return act(current.kind === 'combat' ? 'removeBattleCard' : 'removeMoveCard', pile.cards[0].id, options());
+    if (!current.open) return undefined;
+    return command({ kind: 'remove', id: pile.cards[0].id }, ['removeMoveCard', 'removeBattleCard'], 'deal');
   };
   const turn = (pile) => {
     const current = zone();
-    if (!current.open) return;
-    return act(current.kind === 'combat' ? 'rotateBattleCard' : 'rotateMoveCard', pile.cards[0].id, options());
+    const [entry] = pile.cards;
+    if (!current.open) return undefined;
+    return command({ kind: 'rotate', id: entry.id, up: entry.up === false }, ['rotateMoveCard', 'rotateBattleCard'], 'rotate');
   };
 
   function handOptions() {
@@ -374,20 +465,37 @@ export function mountBattle(host, { signal, port, context }) {
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
     const maxWidth = (lay === 'wide' ? 104 : lay === 'tall' ? 74 : 62) * u;
     return { box, fit: { maxWidth, minWidth: maxWidth * (lay === 'wide' ? 0.8 : 0.86), gap: 6 * u, maxRows: lay === 'tall' ? 2 : 1,
-      rowGap: 6 * u, below: 18 * u, minVisible: lay === 'wide' ? 0.3 : 0.36 } };
+      rowGap: 6 * u, below: 0, minVisible: lay === 'wide' ? 0.3 : 0.36 } };
+  }
+
+  // The row keeps its order while the same cards are in play: turning a card, playing it or taking it back never
+  // reshuffles the hand under the finger. The order is worked out again only when new cards arrive (a deal), when
+  // their definitions load, or when the player presses the order button.
+  let steady = { wanted: null, known: -1, rank: new Map() };
+  function steadyOrder(hand, table) {
+    const pool = [...hand, ...table.filter((card) => !hand.some((item) => item.id === card.id))];
+    if (steady.wanted !== view.order || steady.known !== cards.size || pool.some((card) => !steady.rank.has(card.id))) {
+      const mode = view.order === 'auto' ? (pool.length > 10 ? 'type' : 'deal') : view.order;
+      steady = { wanted: view.order, known: cards.size, rank: new Map(orderCards(pool, cards, mode).map((card, index) => [card.id, index])) };
+    }
+    return hand.slice().sort((a, b) => steady.rank.get(a.id) - steady.rank.get(b.id));
   }
 
   function paintHand() {
     const hand = snapshot?.hand ?? [];
     const current = zone();
     const { box, fit } = handOptions();
-    const plan = planHand(hand, cards, { width: box.width, height: box.height }, fit, { order: view.order, stack: view.stack });
+    const plan = planHand(steadyOrder(hand, current.table), cards, { width: box.width, height: box.height }, fit, { order: 'deal', stack: view.stack });
+    // Playing a card leaves its slot open for a moment (HOLD_MS after the last play): the cards beside it stay under
+    // the finger, so several can be played in a row, and the hand closes up once the taps stop.
+    const held = performance.now() < hold.until && hold.stacked === plan.stacked && plan.piles.length > 0
+      && plan.piles.every((pile) => hold.slots.has(pile.key));
     // Portrait: a big hand takes height from the field (a second row) instead of hiding cards. The test uses the
     // normal tray, so the choice does not flip back and forth.
     if (currentLayout() === 'tall') {
       const capacity = Math.floor((box.width - fit.maxWidth) / (fit.maxWidth * 0.42)) + 1;
       const large = plan.piles.length > capacity;
-      if (String(large) !== root.dataset.handLarge) {
+      if (!held && String(large) !== root.dataset.handLarge) {
         root.dataset.handLarge = String(large);
         schedule();
         return;
@@ -402,16 +510,22 @@ export function mountBattle(host, { signal, port, context }) {
     stack.setAttribute('aria-pressed', String(plan.stacked));
     handTray.dataset.stacked = String(plan.stacked);
     handTray.dataset.overflow = String(plan.fit.overflow);
+    const width = held ? hold.width : plan.fit.width;
+    const step = held ? hold.step : plan.fit.step;
+    const slots = new Map();
     const nodes = plan.piles.map((pile, index) => {
       const node = cardNode(pile, { zone: 'hand', onTap: play, onRotate: turn });
-      const { x, y } = plan.positions[index];
+      const { x, y } = held ? hold.slots.get(pile.key) : plan.positions[index];
+      slots.set(pile.key, { x, y });
       node.style.setProperty('--x', `${x}px`);
       node.style.setProperty('--y', `${y}px`);
       node.style.setProperty('--z', String(index + 1));
       return node;
     });
-    handCards.style.setProperty('--cw', `${plan.fit.width}px`);
-    handCards.style.setProperty('--content', `${(plan.positions.at(-1)?.x ?? 0) + plan.fit.width}px`);
+    Object.assign(hold, { slots, width, step, stacked: plan.stacked });
+    handCards.style.setProperty('--cw', `${width}px`);
+    handCards.style.setProperty('--strip', `${Math.min(width, step)}px`);
+    handCards.style.setProperty('--content', `${Math.max(0, ...[...slots.values()].map((slot) => slot.x)) + width}px`);
     clear(handCards).append(...nodes);
   }
 
@@ -471,16 +585,44 @@ export function mountBattle(host, { signal, port, context }) {
     root.dataset.zone = combat ? 'combat' : 'move';
     clear(moves).append(...(combat ? [] : MOVES.filter(([key]) => key !== 'change' || multi).map(([key, value, label]) => {
       const disabled = Boolean(constraint & CONSTRAINT[key]);
-      const selected = snapshot?.direction === value;
+      const selected = (view.direction ?? snapshot?.direction) === value;
       const button = h('button.bt-move', { type: 'button', dataset: { move: key }, 'aria-pressed': String(selected),
         'aria-disabled': String(!moveOpen || disabled), title: label },
       img(`quest-battle-button-${key}-${disabled ? 'disabled' : 'up'}.png`), h('span', null, label));
-      button.addEventListener('click', () => { if (moveOpen && !disabled) void act('chooseMove', value, options()); });
+      button.addEventListener('click', () => {
+        if (!moveOpen || disabled) return;
+        // The button lights at once; the answer confirms it.
+        view.direction = value;
+        sound('click');
+        paintActions();
+        void act('chooseMove', () => [value, options()]).then(() => { if (view.direction === value) view.direction = undefined; paintActions(); });
+      });
       return button;
     })));
     const ok = actions.querySelector('.bt-ok');
     ok.setAttribute('aria-disabled', String(!current.open));
-    ok.onclick = () => { if (current.open) void act(combat ? 'commitBattle' : 'commitMove', options()); };
+    ok.onclick = () => {
+      if (!current.open || view.committing) return;
+      // OK answers at once (the plate dims and the status says what is being waited for); cards still on their way
+      // are sent first.
+      view.committing = zoneKey(server);
+      sound('click');
+      paintActions();
+      void act(combat ? 'commitBattle' : 'commitMove', () => [options()]).then(() => { view.committing = null; schedule(); });
+    };
+    if (view.committing && view.committing !== zoneKey(server)) view.committing = null;
+    const waiting = Boolean(view.committing) || (!current.open && (snapshot?.moveSubmitted || combat?.exchange.submitted === true
+      || ['committing'].includes(snapshot?.phase) || combat?.exchange.phase === 'committing'));
+    if (view.committing) ok.setAttribute('aria-disabled', 'true');
+    root.dataset.waiting = String(waiting);
+    // What the player is asked to do now, in words (the phase strip alone is small on a phone).
+    const status = actions.querySelector('.bt-status');
+    const text = snapshot?.outcome ? '' : waiting ? '等待對手…'
+      : !current.open ? ''
+        : !combat ? '選擇移動，出移動牌後按 OK'
+          : combat.myTurn === 'attack' ? '你的攻擊：出牌後按 OK' : '你的防禦：出牌後按 OK';
+    if (status.textContent !== text) status.textContent = text;
+    status.dataset.turn = current.open && !waiting ? 'mine' : 'wait';
   }
 
   function paintTime() {
@@ -582,8 +724,129 @@ export function mountBattle(host, { signal, port, context }) {
     return true;
   }
 
+  // ---- Card motion: every render rebuilds the card nodes, so cards are followed by id from where they were drawn
+  // last to where they are drawn now (hand to table and back, a hand closing up), new cards come from the deck, and
+  // a turned card spins as ActionCardClip's rotateTween does (0.2 s, ease-out sine).
+  const MOVE_MS = 220;
+  const EASE_OUT = 'cubic-bezier(.2, .7, .3, 1)';
+  const SINE_OUT = 'cubic-bezier(.39, .575, .565, 1)';
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let known = null; // ids of the cards drawn in the last render (null before the first)
+  let foeCount = 0;
+  let foeShown = false;
+  function cardBoxes() {
+    const boxes = new Map();
+    for (const node of root.querySelectorAll('.bt-hand-cards .bt-card, .bt-table.me .bt-card')) {
+      const rect = node.firstElementChild.getBoundingClientRect();
+      if (!rect.width) continue;
+      const box = { rect, up: node.dataset.up, zone: node.dataset.zone, canvas: node.querySelector('canvas') };
+      for (const id of node.dataset.ids.split(',')) boxes.set(id, box);
+    }
+    boxes.foe = [...root.querySelectorAll('.bt-table.foe .bt-card')].map((node) => (
+      { rect: node.firstElementChild.getBoundingClientRect(), canvas: node.querySelector('canvas') }));
+    return boxes;
+  }
+  // A card that left the table for good (used, or cleared with the phase) fades where it lay instead of blinking out.
+  function fadeCard({ rect, canvas }, index = 0) {
+    if (!canvas || !rect.width) return;
+    const frame = root.getBoundingClientRect();
+    const ghost = h('div.bt-ghost', null, canvas);
+    Object.assign(ghost.style, { left: `${rect.left - frame.left}px`, top: `${rect.top - frame.top}px`, width: `${rect.width}px` });
+    root.append(ghost);
+    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14%) scale(.92)' }],
+      { duration: 260, delay: index * 30, easing: 'ease-in', fill: 'both' }).finished.then(() => ghost.remove(), () => ghost.remove());
+  }
+  function moveCards(before) {
+    const drawn = new Set();
+    const deck = hud.querySelector('.bt-deck')?.getBoundingClientRect();
+    let dealt = 0;
+    for (const node of root.querySelectorAll('.bt-hand-cards .bt-card, .bt-table.me .bt-card')) {
+      const ids = node.dataset.ids.split(',');
+      for (const id of ids) drawn.add(id);
+      if (still()) continue;
+      const face = node.firstElementChild;
+      const rect = face.getBoundingClientRect();
+      const from = before.get(ids[0]) ?? ids.map((id) => before.get(id)).find(Boolean);
+      // The whole card travels (its face and its turn tab): `translate` and `scale` add to the slot transform.
+      node.style.transformOrigin = '0 0';
+      if (from) {
+        const dx = from.rect.left - rect.left;
+        const dy = from.rect.top - rect.top;
+        const k = from.rect.width / rect.width;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(k - 1) > 0.02) {
+          // Above its neighbours while it travels.
+          node.style.zIndex = '300';
+          node.animate([{ translate: `${dx}px ${dy}px`, scale: String(k) }, { translate: '0px 0px', scale: '1' }],
+            { duration: MOVE_MS, easing: EASE_OUT }).finished.then(() => { node.style.zIndex = ''; }, () => {});
+        }
+        if (from.up !== node.dataset.up) {
+          face.querySelector('canvas')?.animate([{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }],
+            { duration: 200, easing: SINE_OUT });
+        }
+      } else if (known && deck && node.dataset.zone === 'hand') {
+        // A dealt card: from the deck counter, one after another (DeckObject deals at the same pace as its sound).
+        const delay = dealt * 55;
+        dealt += 1;
+        node.animate([
+          { translate: `${deck.left - rect.left}px ${deck.top - rect.top}px`, scale: String(Math.max(0.2, deck.height / rect.height)), opacity: 0 },
+          { opacity: 1, offset: 0.3 },
+          { translate: '0px 0px', scale: '1', opacity: 1 }], { duration: 280, delay, easing: EASE_OUT, fill: 'backwards' });
+        if (dealt <= 6) setTimeout(() => sound('deal'), delay);
+      }
+    }
+    if (!still() && known) {
+      let gone = 0;
+      for (const [id, box] of before) if (box.zone !== 'hand' && !drawn.has(id)) fadeCard(box, gone++);
+    }
+    known = drawn;
+    // The other side's table: a card laid face down drops in; the reveal turns the row over.
+    const foeCards = [...root.querySelectorAll('.bt-table.foe .bt-card')];
+    const shown = foeCards.length > 0 && foeCards[0].dataset.type !== '';
+    if (!still()) {
+      foeCards.forEach((node, index) => {
+        const face = node.firstElementChild;
+        if (shown && !foeShown) {
+          face.animate([{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 220, delay: index * 40, easing: EASE_OUT, fill: 'backwards' });
+        } else if (index >= foeCount && !shown) {
+          face.animate([{ transform: 'translateY(-60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: EASE_OUT });
+        }
+      });
+      if (!foeCards.length) before.foe.forEach((box, index) => fadeCard(box, index));
+    }
+    if (foeCards.length > foeCount && !shown) sound('deal', { gap: 60 });
+    if (shown && !foeShown) sound('reveal');
+    foeCount = foeCards.length;
+    foeShown = shown;
+  }
+
+  // The phase the player is entering, said once across the field (the strip in the HUD stays as the record).
+  // (phaseKey names the HUD strip, where `def_b` is the player's attack in the second exchange: the words go by whose
+  // turn the exchange is.)
+  const PHASE_WORDS = { mov: ['MOVE', '移動階段'], attack: ['ATTACK', '你的攻擊'], defense: ['DEFENSE', '你的防禦'] };
+  const phaseWord = () => { const key = phaseKey(); return key === 'mov' ? 'mov' : key === 'drw' || key === 'blk' ? null : combatState()?.myTurn; };
+  let phaseShown = null;
+  function announcePhase() {
+    const key = `${phaseKey()}:${snapshot?.turn}:${snapshot?.exchange?.key ?? ''}`;
+    if (key === phaseShown) return;
+    const first = phaseShown === null;
+    phaseShown = key;
+    const word = phaseWord();
+    const words = PHASE_WORDS[word];
+    if (!words || first || snapshot?.outcome) return;
+    sound('phase'); // the phase plate's cue (quest-battle-entry: 'phase')
+    clear(banner).append(h('b.display', null, words[0]), h('span', null, words[1]));
+    banner.dataset.kind = { mov: 'mov', attack: 'atk', defense: 'def' }[word];
+    banner.getAnimations().forEach((animation) => animation.cancel());
+    if (still()) return;
+    banner.animate([
+      { opacity: 0, transform: 'translateX(-6%)' }, { opacity: 1, transform: 'none', offset: 0.18 },
+      { opacity: 1, transform: 'none', offset: 0.75 }, { opacity: 0, transform: 'translateX(4%)' }],
+    { duration: 1100, easing: 'ease-out' });
+  }
+
   function render() {
     if (signal?.aborted) return;
+    const before = cardBoxes();
     paintHud();
     paintPlate(foePlate, 'opponent');
     paintPlate(mePlate, 'player');
@@ -591,10 +854,13 @@ export function mountBattle(host, { signal, port, context }) {
     paintStands();
     paintTables();
     paintHand();
+    if (scheduled) return; // the hand asked for another pass (its row count changed): finish there
+    moveCards(before);
     paintActions();
     paintTime();
     paintLog();
     paintChange();
+    announcePhase();
     view.sheet?.();
     fx.update(snapshot);
   }
@@ -614,7 +880,7 @@ export function mountBattle(host, { signal, port, context }) {
       h('div.bt-change-list', null, state.choices.map((choice) => {
         const entry = roster[choice.index];
         const definition = entry?.definition;
-        return h('button.bt-change-pick', { type: 'button', on: { click: () => void act('chooseCharacter', choice.index, options()) } },
+        return h('button.bt-change-pick', { type: 'button', on: { click: () => { sound('click'); void act('chooseCharacter', () => [choice.index, options()]); } } },
           face(choice.cardId),
           h('span.bt-change-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
           h('span.bt-hp', { style: { '--hp': (entry?.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }, h('i'),
@@ -634,7 +900,8 @@ export function mountBattle(host, { signal, port, context }) {
   }
 
   async function update(next) {
-    snapshot = next;
+    server = next;
+    snapshot = withSent(server);
     if (await ensureCards()) schedule();
     schedule();
   }

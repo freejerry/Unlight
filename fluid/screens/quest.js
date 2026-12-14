@@ -10,7 +10,7 @@ import { renderCharacterCard } from '/source-login/character-card.js';
 import { battleStands } from '/source-login/battle-card.js';
 import { h, clear, toast } from '../lib/dom.js';
 import { layout as currentLayout, onLayout } from '../lib/layout.js';
-import { playScene, sound } from '../lib/audio.js';
+import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
@@ -616,7 +616,10 @@ export async function mountQuest(host, { signal, app }) {
     if (battleSignal.aborted) return;
     battleHost.hidden = false;
     root.dataset.battle = 'true';
-    playScene('match');
+    // QuestView: the Match track gives way to the duel track of the land's stage; the boss land has its own.
+    const bossLand = definitions.get(snapshot.rows?.find((row) => row.inventoryId === adventure.inventoryId)?.questId)?.positions
+      ?.find((land) => land.slot === adventure.slot && land.stage === encounter.stage)?.eventNo === 1;
+    playDuelScene(encounter.stage, { boss: bossLand });
     const port = {
       get snapshot() { return scene.snapshot.adventure?.battle ?? null; },
       subscribe(listener, { signal: viewSignal } = {}) {

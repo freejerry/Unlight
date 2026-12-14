@@ -5,7 +5,7 @@ import { renderCharacterCard } from '/source-login/character-card.js';
 import { battleStands } from '/source-login/battle-card.js';
 import { h, clear, toast } from '../lib/dom.js';
 import { onLayout } from '../lib/layout.js';
-import { playScene, sound } from '../lib/audio.js';
+import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
@@ -496,6 +496,7 @@ export async function mountMatch(host, { signal, app }) {
     };
     battleHost.hidden = false;
     root.dataset.battle = 'true';
+    playDuelScene(opening.stage); // GameView#init: GameCtrl.playDuelBGM
     const view = mountBattle(battleHost, { signal: battleSignal, port, context: {
       encounter, names: { player: session.initialData?.avatar?.name ?? '', opponent: opening.opponentName ?? '' },
       characters, stands, stages: sources.battle, loadActionCards,

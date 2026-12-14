@@ -60,7 +60,16 @@ const getTable = () => (snapshot.exchange ? snapshot.exchange.battleTable : snap
 const setTable = (cards) => {
   snapshot = snapshot.exchange ? { ...snapshot, exchange: { ...snapshot.exchange, battleTable: cards } } : { ...snapshot, moveTable: cards };
 };
+// ?lag=150 answers every command that many ms late, one at a time, as the session does.
+const lag = Number(params.get('lag') ?? 0);
+let answering = false;
+const answer = async () => {
+  if (answering) throw Object.assign(new Error('busy'), { kind: 'busy' });
+  answering = true;
+  try { if (lag) await new Promise((resolve) => setTimeout(resolve, lag)); } finally { answering = false; }
+};
 const add = async (id) => {
+  await answer();
   const card = snapshot.hand.find((entry) => entry.id === id);
   if (!card) return;
   snapshot = { ...snapshot, hand: snapshot.hand.filter((entry) => entry.id !== id) };
@@ -68,6 +77,7 @@ const add = async (id) => {
   publish();
 };
 const remove = async (id) => {
+  await answer();
   const card = getTable().find((entry) => entry.id === id);
   if (!card) return;
   setTable(getTable().filter((entry) => entry.id !== id));
@@ -75,6 +85,7 @@ const remove = async (id) => {
   publish();
 };
 const rotate = async (id) => {
+  await answer();
   const flip = (list) => list.map((entry) => (entry.id === id ? { ...entry, up: !entry.up } : entry));
   snapshot = { ...snapshot, hand: flip(snapshot.hand) };
   setTable(flip(getTable()));
@@ -90,8 +101,8 @@ const port = {
   },
   addMoveCard: add, addBattleCard: add, removeMoveCard: remove, removeBattleCard: remove,
   rotateMoveCard: rotate, rotateBattleCard: rotate,
-  chooseMove: async (direction) => { snapshot = { ...snapshot, direction }; publish(); },
-  commitMove: async () => { snapshot = { ...snapshot, moveSubmitted: true }; publish(); },
+  chooseMove: async (direction) => { await answer(); snapshot = { ...snapshot, direction }; publish(); },
+  commitMove: async () => { await answer(); snapshot = { ...snapshot, moveSubmitted: true }; publish(); },
   commitBattle: async () => { snapshot = { ...snapshot, exchange: { ...snapshot.exchange, submitted: true } }; publish(); },
 };
 
@@ -115,7 +126,7 @@ mountBattle(document.getElementById('app'), {
 });
 globalThis.mockReady = true;
 
-// Test hooks: mockFx.dice(), .damage(side, n), .feat(id, player), .change(kind)
+// Test hooks: mockFx.dice(), .damage(side, n), .feat(id, player), .change(kind), .deal(n), .foe(n), .phase(kind)
 let featSequence = 0;
 globalThis.mockFx = {
   dice() {
@@ -132,6 +143,23 @@ globalThis.mockFx = {
   feat(featId = 1, player = true) {
     const used = [...(snapshot.feats.used ?? []), { sequence: ++featSequence, player, featId, turn: snapshot.turn, exchangeKey: snapshot.exchange?.key ?? null, receivedAt: performance.now() }];
     snapshot = { ...snapshot, feats: { ...snapshot.feats, used } };
+    publish();
+  },
+  deal(count = 3) {
+    const taken = new Set([...snapshot.hand, ...getTable()].map((entry) => entry.id));
+    const fresh = pool.filter((id) => !taken.has(id)).slice(0, count).map((id) => ({ id, up: true, playable: true }));
+    snapshot = { ...snapshot, hand: [...snapshot.hand, ...fresh], deckCount: snapshot.deckCount - fresh.length };
+    publish();
+  },
+  foe(count = 1) {
+    snapshot = snapshot.exchange ? { ...snapshot, exchange: { ...snapshot.exchange, opponentTableCount: (snapshot.exchange.opponentTableCount ?? 0) + count } }
+      : { ...snapshot, opponentMoveCount: (snapshot.opponentMoveCount ?? 0) + count };
+    publish();
+  },
+  phase(kind = 'attack') {
+    snapshot = { ...snapshot, phase: 'moved', moveTable: [], exchange: { key: `${snapshot.turn}:${kind}`, index: kind === 'attack' ? 1 : 2, phase: kind,
+      playerAttacks: kind === 'attack', battleTable: [], opponentTableCount: 0, attackStartedAt: performance.now(), defenceStartedAt: performance.now(),
+      durationMs: 60000, submitted: false, points: { opponent: undefined }, distance: 1 } };
     publish();
   },
   change(kind = 'dead') {

@@ -67,7 +67,7 @@ function butler(image) {
 
 export function mountTutorial(host, { signal, app }) {
   const session = app.session;
-  playScene('lobby');
+  playScene('tutorial'); // TutorialView#show: LobbyCtrl.playBGM(BGM_ID_TUTORIAL)
   const list = h('div.t-topics', { role: 'list' });
   const status = h('p.t-status', { role: 'status', hidden: true });
   const avatar = h('canvas.t-avatar', { width: 290, height: 450, 'aria-hidden': 'true' });

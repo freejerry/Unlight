@@ -275,14 +275,21 @@
 .bt-pile-count { position: absolute; z-index: 2; right: -4px; top: -8px; min-width: 1.9em; padding: 1px 6px; border-radius: 999px;
   background: var(--gold); color: #1b1305; font-family: var(--display); font-size: calc(var(--u) * 14); text-align: center;
   box-shadow: 0 1px 4px #000; pointer-events: none; }
-.bt-rotate { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--u) * -19); transform: translateX(-50%);
-  width: calc(var(--u) * 24); height: calc(var(--u) * 18); padding: 0; border: 1px solid var(--line); border-radius: 0 0 6px 6px;
-  background: var(--navy-3); display: grid; place-items: center; }
-.bt-rotate img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+/* Turning a card: a tab on the card's lower left corner, the part an overlapped card always keeps visible. The tab's
+   hit area is the whole lower third of that strip (a thumb, not a pointer); the mark is the original rotate arrow. */
+.bt-rotate { position: absolute; z-index: 2; left: 0; bottom: 0; width: min(100%, max(var(--strip, 100%), 34%)); max-width: 62%; height: 36%;
+  padding: 0; border: 0; background: none; display: grid; align-items: end; justify-items: start; cursor: pointer; }
+.bt-rotate i { display: grid; place-items: center; width: min(100%, calc(var(--cw) * .36)); aspect-ratio: 1; margin: 0 0 -6% -6%;
+  border-radius: 50%; border: 1px solid rgb(217 180 91 / .85); background: radial-gradient(circle at 50% 35%, #33507c, #101a2c 75%);
+  box-shadow: 0 1px 5px rgb(0 0 0 / .8); transition: transform .15s var(--ease), filter .15s; }
+.bt-rotate img { width: 62%; height: 62%; image-rendering: auto; }
+.bt-rotate:hover i, .bt-rotate:focus-visible i { transform: rotate(-35deg) scale(1.12); filter: brightness(1.3); }
+.bt-rotate:active i { transform: rotate(-180deg) scale(1.05); }
 .bt-card[data-zone="foe"] .bt-rotate { display: none; }
-.bt-table-cards .bt-rotate { display: none; }
+.bt-table-cards .bt-rotate { width: 62%; }
+.battle[data-hand-open="false"] .bt-rotate, .battle[data-waiting="true"] .bt-rotate { display: none; }
+.bt-card-face canvas { backface-visibility: hidden; }
 .bt-hand-cards .bt-card:hover, .bt-hand-cards .bt-card:focus-within { z-index: 200; transform: translate(var(--x), calc(var(--y) - var(--cw) * .28)); }
-.battle[data-hand-open="false"] .bt-hand-cards .bt-rotate { visibility: hidden; }
 .battle[data-hand-open="true"] .bt-hand-cards .bt-card[data-playable="true"] canvas { box-shadow: 0 0 0 1px rgb(255 255 255 / .25), 0 4px 12px rgb(0 0 0 / .7); }
 
 /* ---------- Hand tray ---------- */
@@ -502,3 +509,26 @@
 :root[data-layout="tall"] .bo-balloon.me { top: 52%; }
 :root[data-layout="short"] .bo-card { width: calc(var(--u) * 58); }
 :root[data-layout="short"] .bo-card[data-index="0"] { width: calc(var(--u) * 74); }
+
+/* ---------- What to do now, and the phase said across the field ---------- */
+.bt-status { margin: 0; min-height: 1.3em; text-align: center; font-size: calc(var(--u) * 13); color: var(--ink-dim); letter-spacing: .04em; }
+.bt-status[data-turn="mine"] { color: #ffe9a8; }
+.battle[data-waiting="true"] .bt-status::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .5em;
+  border-radius: 50%; background: var(--gold); animation: bt-wait 1s ease-in-out infinite alternate; }
+@keyframes bt-wait { from { opacity: .25; } to { opacity: 1; } }
+:root[data-layout="tall"] .bt-status { grid-column: 1 / -1; grid-row: 1; min-height: 1.2em; font-size: calc(var(--u) * 12.5); }
+:root[data-layout="short"] .bt-status { font-size: calc(var(--u) * 11); padding: 0 calc(var(--u) * 4); line-height: 1.25; }
+.bt-banner { position: absolute; z-index: 6; left: 0; right: 0; top: 38%; display: grid; justify-items: center; gap: calc(var(--u) * 2);
+  padding: calc(var(--u) * 8) 0; opacity: 0; pointer-events: none; color: #fff; text-shadow: 0 2px 8px #000;
+  background: linear-gradient(90deg, transparent, rgb(6 10 18 / .82) 25%, rgb(6 10 18 / .82) 75%, transparent);
+  border-block: 1px solid rgb(217 180 91 / .55); }
+.bt-banner b { font-weight: normal; font-size: calc(var(--u) * 34); letter-spacing: .16em; }
+.bt-banner span { font-size: calc(var(--u) * 14); letter-spacing: .3em; color: #ffe9a8; }
+.bt-banner[data-kind="atk"] b { color: #ff8d8d; }
+.bt-banner[data-kind="def"] b { color: #8dc4ff; }
+.bt-banner[data-kind="mov"] b { color: #dba6ff; }
+:root[data-layout="short"] .bt-banner b { font-size: calc(var(--u) * 24); }
+:root[data-layout="short"] .bt-banner span { font-size: calc(var(--u) * 11); }
+/* A table card on its way out (view.js fadeCard). */
+.bt-ghost { position: absolute; z-index: 5; pointer-events: none; }
+.bt-ghost canvas { display: block; width: 100%; height: auto; border-radius: 3px; }

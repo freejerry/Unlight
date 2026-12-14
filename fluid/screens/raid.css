@@ -99,10 +99,9 @@
 .r-duel-hud small { margin-right: .4em; color: var(--gold); }
 .r-duel-hud b { font-weight: normal; color: #fff; font-size: calc(var(--u) * 16); }
 :root[data-layout="tall"] .r-duel-hud { top: calc(var(--u) * 70); }
-:root[data-layout="short"] .r-duel-hud { /* the right rail, between OK and the log button: clear of both stands */
-  top: 50%; right: calc(var(--u) * 8); flex-direction: column; align-items: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 4) calc(var(--u) * 8); }
-:root[data-layout="short"] .r-duel-hud span { display: flex; flex-direction: column; align-items: center; }
-:root[data-layout="short"] .r-duel-hud small { margin: 0; }
+:root[data-layout="short"] .r-duel-hud { /* the foot of the right rail, under the log button: clear of OK and of both stands */
+  top: auto; bottom: calc(var(--u) * 6); right: calc(var(--u) * 6); gap: calc(var(--u) * 8); padding: calc(var(--u) * 2) calc(var(--u) * 8); }
+:root[data-layout="short"] .r-duel-hud b { font-size: calc(var(--u) * 13); }
 
 /* RaidChatArea: the chosen vortex's log (All / Chat / Log tabs) and its comment line. wide keeps it under the map;
    tall and short open it as a sheet from the header. */

@@ -10,7 +10,7 @@ import {
 } from '/raid-data.js';
 import { h, clear, toast } from '../lib/dom.js';
 import { onLayout } from '../lib/layout.js';
-import { playScene, sound } from '../lib/audio.js';
+import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
@@ -455,6 +455,7 @@ export async function mountRaid(host, { signal, app, helpHash = '' }) {
     };
     battleHost.hidden = false;
     root.dataset.battle = 'true';
+    playDuelScene(opening.stage); // RaidView: stopMatchBGM, playDuelBGM
     const view = mountBattle(battleHost, { signal: battleSignal, port, context: {
       encounter, names: { player: session.initialData?.avatar?.name ?? '', opponent: '' }, characters, stands, stages: sources.battle, loadActionCards,
     } });

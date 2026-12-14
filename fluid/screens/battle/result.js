@@ -45,6 +45,8 @@ export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
   let busy = false;
   let leaving = false;
   let shownKey = '';
+  let appearing = false;
+  let decisionHeard = '';
 
   async function run(work) {
     if (busy) return;
@@ -64,9 +66,26 @@ export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
     const reward = snapshot.reward ?? null;
     const key = JSON.stringify([outcome?.state, finish?.result, reward?.phase, reward?.round, reward?.decision, reward?.rolledDice, outcome?.canReturn, busy]);
     if (key === shownKey) return;
-    shownKey = key;
-    overlay.hidden = false;
     const result = finish?.result;
+    if (overlay.hidden) {
+      // The last hit is seen before the plate covers the field; then the result's own cue (ulse16 / ulse15).
+      if (!appearing) {
+        appearing = true;
+        setTimeout(() => {
+          if (signal?.aborted) return;
+          overlay.hidden = false;
+          appearing = false;
+          if (result === 0) sound('win'); else if (result === 1) sound('lose');
+          paint(port.snapshot);
+        }, 900);
+      }
+      return;
+    }
+    shownKey = key;
+    if (reward?.decision && decisionHeard !== `${reward.round}:${reward.decision.won}`) {
+      decisionHeard = `${reward.round}:${reward.decision.won}`;
+      sound(reward.decision.won === false ? 'bonus-failure' : 'bonus-success');
+    }
     const art = OUTCOME_ART[result];
     const awards = finish && Number.isInteger(finish.gems)
       ? h('div.br-awards', null,
@@ -103,10 +122,10 @@ export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
         ? h('li', { dataset: { rank: String(index) } }, `${GENRE[entry.genre] ?? '獎勵'} ×${entry.amount}`) : null)),
       decision ? h('p.br-decision', null, decision.won === false ? '猜錯了…' : '猜對了！') : null,
       h('div.br-controls', null,
-        reward.canGuess ? artButton('high', 'High', () => run(() => port.guessReward('high', { signal }))) : null,
-        reward.canGuess ? artButton('low', 'Low', () => run(() => port.guessReward('low', { signal }))) : null,
-        reward.canNext ? artButton('next', '繼續', () => run(() => port.nextReward({ signal }))) : null,
-        reward.canTake ? artButton('get', choice ? '拿取' : '結束', () => run(() => port.takeReward({ signal }))) : null));
+        reward.canGuess ? artButton('high', 'High', () => { sound('bonus-select'); return run(() => port.guessReward('high', { signal })); }) : null,
+        reward.canGuess ? artButton('low', 'Low', () => { sound('bonus-select'); return run(() => port.guessReward('low', { signal })); }) : null,
+        reward.canNext ? artButton('next', '繼續', () => { sound('click'); return run(() => port.nextReward({ signal })); }) : null,
+        reward.canTake ? artButton('get', choice ? '拿取' : '結束', () => { sound('click'); return run(() => port.takeReward({ signal })); }) : null));
   }
 
   port.subscribe?.((snapshot) => paint(snapshot), { signal });

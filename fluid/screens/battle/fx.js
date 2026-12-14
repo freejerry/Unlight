@@ -1,6 +1,7 @@
 // Battle effects on top of the native layout: the original 3D dice, the original feat cut-in movies, damage and
 // healing numbers on the stands. All of them are driven by the battle snapshot; nothing here sends a command.
 import { h } from '../../lib/dom.js';
+import { sound } from '../../lib/audio.js';
 import { playQuestDiceRoll } from '/source-login/quest-dice-roll.js';
 import { createQuestFeatPlayback } from '/source-login/quest-battle-feat.js';
 
@@ -47,7 +48,8 @@ export function mountBattleFx(root, stage, { signal }) {
   signal?.addEventListener('abort', () => resize.disconnect(), { once: true });
   requestAnimationFrame(fit);
 
-  const feats = createQuestFeatPlayback(featLayer.box, { signal: signal ?? new AbortController().signal, isCurrent: () => true, wait });
+  const feats = createQuestFeatPlayback(featLayer.box, { signal: signal ?? new AbortController().signal, isCurrent: () => true, wait,
+    onSound: (cue) => sound(cue) });
   const seenFeats = new Set();
   const seenDice = new Set();
   let health = null; // side → { cardId, hp }
@@ -73,7 +75,8 @@ export function mountBattleFx(root, stage, { signal }) {
     const canvas = h('canvas.bt-fx-dice-roll', { 'aria-hidden': 'true' });
     diceLayer.box.append(canvas);
     try {
-      if (!reduced()) await playQuestDiceRoll(canvas, { playerDice, foeDice, playerAttacks: dice.playerAttacks }, { signal });
+      if (!reduced()) await playQuestDiceRoll(canvas, { playerDice, foeDice, playerAttacks: dice.playerAttacks },
+        { signal, onThrow: () => sound('dice', { gap: 80 }) });
       await wait(500, signal);
       canvas.classList.add('out');
       await wait(500, signal);
@@ -81,7 +84,10 @@ export function mountBattleFx(root, stage, { signal }) {
     canvas.remove();
   }
 
+  let distance = 1;
   function pop(side, amount) {
+    // quest-battle-exchange: a hit at short range is a blade, at middle and long range a bullet.
+    if (amount < 0) sound(distance === 1 ? 'slash' : 'bullet', { gap: 120 });
     const stand = stage.querySelector(`.bt-stand[data-side="${side}"]`);
     const field = stage.getBoundingClientRect();
     const rect = (stand?.lastElementChild ?? stand)?.getBoundingClientRect();
@@ -112,6 +118,7 @@ export function mountBattleFx(root, stage, { signal }) {
 
   function update(snapshot) {
     if (!snapshot || signal?.aborted) return;
+    distance = snapshot.exchange?.distance ?? snapshot.publicMoveDistance ?? distance;
     playFeats(snapshot.feats?.used);
     if (snapshot.exchange?.dice) void playDice(snapshot.exchange);
     trackHealth(snapshot);
