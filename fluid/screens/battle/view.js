@@ -54,6 +54,39 @@ function characterOf(context, side, snapshot) {
  * context: { encounter, names: { player, opponent }, characters: Map, loadActionCards(ids) → Promise<Map>,
  *            stages (quest-art sources.json battle), stands (battle-card-art index stands), onLeave? }
  */
+// The colours down the first and last pixel columns of a table band's base picture, as CSS gradients.
+const bandEdgeCache = new Map();
+function bandEdges(url) {
+  if (!bandEdgeCache.has(url)) {
+    bandEdgeCache.set(url, new Promise((resolve) => {
+      const picture = new Image();
+      picture.onerror = () => resolve(null);
+      picture.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = picture.naturalWidth;
+        canvas.height = picture.naturalHeight;
+        const pen = canvas.getContext('2d');
+        pen.drawImage(picture, 0, 0);
+        const column = (x) => {
+          const data = pen.getImageData(x, 0, 1, canvas.height).data;
+          const stops = [];
+          let from = 0;
+          const colour = (y) => `rgb(${data[y * 4]} ${data[y * 4 + 1]} ${data[y * 4 + 2]} / ${(data[y * 4 + 3] / 255).toFixed(3)})`;
+          for (let y = 1; y <= canvas.height; y += 1) {
+            if (y < canvas.height && colour(y) === colour(from)) continue;
+            stops.push(`${colour(from)} ${from}px ${y}px`);
+            from = y;
+          }
+          return `linear-gradient(${stops.join(', ')})`;
+        };
+        resolve({ l: column(0), r: column(canvas.width - 1) });
+      };
+      picture.src = url;
+    }));
+  }
+  return bandEdgeCache.get(url);
+}
+
 export function mountBattle(host, { signal, port, context }) {
   const cards = new Map(); // id → action card definition
   const canvases = new Map(); // `${id}:${up}:${values}` → painted canvas (reused across renders)
@@ -69,15 +102,12 @@ export function mountBattle(host, { signal, port, context }) {
   const standNodes = new Map(); // side → { holder, cardId, scale }
 
   const root = h('section.battle', { dataset: { phase: 'preparing' } });
-  const stage = h('div.bt-stage', null, h('div.bt-backdrop'), h('div.bt-stands'), h('div.bt-range'), h('div.bt-time', null,
-    h('i.bt-time-l'), h('i.bt-time-r')));
+  const stage = h('div.bt-stage', null, h('div.bt-backdrop'), h('div.bt-stands'), h('div.bt-range'));
   const foePlate = h('div.bt-plate.foe');
   const mePlate = h('div.bt-plate.me');
   const hud = h('div.bt-hud', null, h('div.bt-phase'), h('div.bt-turn'), h('div.bt-deck'));
-  // Both totals stand together between the two tables, the player's on the left as the stands are.
   const tables = h('div.bt-tables', null,
     h('div.bt-table.foe', null, h('div.bt-table-cards')),
-    h('div.bt-score', null, h('div.bt-table-total.me'), h('div.bt-vs', null, 'VS'), h('div.bt-table-total.foe')),
     h('div.bt-table.me', null, h('div.bt-table-cards')));
   // The opponent's feat names, where FeatInfo lists them in the original (the top of the field, by its plate).
   const foeFeats = h('div.bt-foe-feats', { 'aria-label': '對手的必殺技' });
@@ -91,14 +121,15 @@ export function mountBattle(host, { signal, port, context }) {
         h('button.bt-tool', { type: 'button', dataset: { tool: 'stack' }, title: '同牌疊放' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'expand' }, title: '全部手牌' }, '全部'))),
     h('div.bt-hand-cards'));
-  // MoveButton sits between the two stands in the original (x 272-440, y 258 of the 760 stage): the move choice and
-  // the line that says what is awaited stay there, on the field, in every layout.
+  // Every layout keeps the original's table band (DropTable) across the middle of the field: the phase title, the
+  // ATK/DEF emblems with each side's points outside them, in the move phase the move buttons (MoveButton, x 272-440
+  // of the 760 stage), and PhaseTimer's gauge along its lower edge. The band is authored in the original's pixels.
   const moves = h('div.bt-moves');
   const status = h('p.bt-status', { role: 'status' });
-  // Portrait keeps the original's table band (DropTable) across the middle of the field: the phase title, the
-  // ATK/DEF emblems with each side's points outside them, and in the move phase the move buttons on it.
-  const band = h('div.bt-band', null, h('div.bt-band-art'), h('div.bt-band-points.me'), h('div.bt-band-points.foe'));
-  const centre = h('div.bt-centre', null, band, moves, status);
+  const timeArt = context.stages?.hud?.time?.base;
+  const time = h('div.bt-time', null, timeArt ? img(timeArt.file) : null, h('i.bt-time-l'), h('i.bt-time-r'));
+  const band = h('div.bt-band', null, h('div.bt-band-art'), time, h('div.bt-band-points.me'), h('div.bt-band-points.foe'), moves);
+  const centre = h('div.bt-centre', null, band, status);
   const actions = h('div.bt-actions', null, h('p.bt-help'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
     img('quest-battle-done-over.png', QA, 'over')),
@@ -207,7 +238,7 @@ export function mountBattle(host, { signal, port, context }) {
     clear(range).append(art ? img(art.file) : '', h('span.sr-only', null, RANGE_LABEL[distance - 1] ?? ''));
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
     const tight = currentLayout() === 'tall' && root.dataset.handLarge === 'true';
-    range.style.setProperty('--rk', String(u * (tight ? 0.75 : { wide: 1.5, tall: 0.9, short: 0.9 }[currentLayout()] ?? 1)));
+    range.style.setProperty('--rk', String(u * (tight ? 0.75 : { wide: 1.5, tall: 0.9, short: 0.75 }[currentLayout()] ?? 1)));
   }
 
   // ---- Plates -----------------------------------------------------------------------------------------------------
@@ -356,20 +387,29 @@ export function mountBattle(host, { signal, port, context }) {
   }
 
   function paintBand() {
-    if (currentLayout() !== 'tall') { band.hidden = true; return; }
-    band.hidden = false;
     const key = bandKey();
     const table = context.stages?.hud?.table?.[key];
     if (band.dataset.key !== key) {
       band.dataset.key = key;
       // The move tables end with a picture of the buttons; the real ones lie there instead.
       const layers = (table?.layers ?? []).slice(0, key.startsWith('mov') ? 4 : undefined);
-      clear(band.querySelector('.bt-band-art')).append(...layers.map((layer, index) => {
+      // Past the ends of the 760 px art a wide window shows the band's own edge colours, carried on sideways.
+      const base = layers[0];
+      const fill = (side) => {
+        if (!base) return '';
+        const node = h(`i.bt-band-fill.${side}`, { style: { top: `${base.y - 238}px`, height: `${base.height}px` } });
+        bandEdges(QA + base.file).then((edges) => { if (edges) node.style.background = edges[side]; });
+        return node;
+      };
+      clear(band.querySelector('.bt-band-art')).append(fill('l'), fill('r'), ...layers.map((layer, index) => {
         const moving = index === 0 && table.animation;
         const node = moving ? h('i.bt-band-anim', { style: { 'background-image': `url("${QA}${table.animation.file}")`,
           '--frames': String(table.animation.frameCount), '--fps': String(table.animation.framesPerSecond) } }) : img(layer.file);
         Object.assign(node.style, { left: `${layer.x}px`, top: `${layer.y - 238}px`, width: `${layer.width}px`, height: `${layer.height}px` });
-        if (layer.blend) node.style.mixBlendMode = layer.blend;
+        if (layer.blend) {
+          node.style.mixBlendMode = layer.blend;
+          node.classList.add('bt-band-blend', layer.x < 380 ? 'l' : 'r');
+        }
         return node;
       }));
     }
@@ -693,7 +733,7 @@ export function mountBattle(host, { signal, port, context }) {
     };
     // Portrait with a two-row hand has a shorter field: smaller table cards there.
     const tight = lay === 'tall' && root.dataset.handLarge === 'true';
-    const cardWidth = (tight ? [42, 32] : { wide: [84, 84], tall: [46, 40], short: [46, 46] }[lay]).map((value) => value * u);
+    const cardWidth = (tight ? [42, 32] : { wide: [84, 84], tall: [46, 40], short: [40, 32] }[lay]).map((value) => value * u);
     // Identical cards share a pile only when even two overlapped rows could not show them all.
     const room = 2 * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0] * 0.86) / (cardWidth[0] * 0.86 * 0.3)) + 1);
     const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > room ? 'on' : 'off' }).piles;
@@ -708,6 +748,16 @@ export function mountBattle(host, { signal, port, context }) {
     const foeCount = combat ? (combat.exchange.opponentTableCount ?? 0) : (snapshot?.opponentMoveCount ?? 0);
     const revealed = combat ? (combat.exchange.cards?.opponentCards ?? []) : [];
     const foeCards = revealed.length ? revealed : Array.from({ length: foeCount }, (_, index) => ({ id: -index - 1, up: true }));
+    // Landscape: the opponent's plate hangs into the top corner of the field. A row that would run under it while
+    // centred moves left by just as much as it needs, and overlaps its cards once it has the whole width beside it.
+    let aside = 0;
+    foeBox.parentNode.style.paddingRight = '';
+    if (lay === 'short' && foeCards.length) {
+      const plateWidth = foePlate.getBoundingClientRect().width + 8 * u;
+      const natural = foeCards.length * cardWidth[1] + (foeCards.length - 1) * 4 * u;
+      aside = Math.min(plateWidth, Math.max(0, natural - (foeBox.parentNode.getBoundingClientRect().width - 2 * plateWidth)));
+    }
+    if (aside) foeBox.parentNode.style.paddingRight = `${aside}px`;
     const foePositions = plan(foeBox, foeCards.length, cardWidth[1]);
     clear(foeBox).append(...foeCards.map((entry, index) => {
       const node = cardNode({ cards: [entry] }, { zone: 'foe', rotate: false, back: !revealed.length });
@@ -721,17 +771,11 @@ export function mountBattle(host, { signal, port, context }) {
     const myPoint = combat ? (combat.exchange.points?.player ?? (combat.myTurn === 'attack'
       ? totals[1] + totals[2] + totals[5] : totals[3])) : (snapshot?.movePoints?.player ?? totals[4]);
     const foePoint = combat ? combat.exchange.points?.opponent : snapshot?.movePoints?.opponent;
-    const label = combat ? (combat.myTurn === 'attack' ? 'ATK' : 'DEF') : 'MOV';
-    const foeLabel = combat ? (combat.myTurn === 'attack' ? 'DEF' : 'ATK') : 'MOV';
     view.totals = { mine: myPoint ?? 0, foe: Number.isInteger(foePoint) ? foePoint : null, move: !combat };
-    clear(tables.querySelector('.bt-table-total.me')).append(h('small', null, label), digits(myPoint ?? 0));
-    clear(tables.querySelector('.bt-table-total.foe')).append(h('small', null, foeLabel),
-      Number.isInteger(foePoint) ? digits(foePoint) : h('b.bt-unknown', null, '?'));
-    // Portrait: the opponent's rows hang from the phase strip, and the range plate keeps clear below them.
-    if (lay === 'tall') {
-      const top = foeBox.getBoundingClientRect().top - stage.getBoundingClientRect().top;
-      stage.style.setProperty('--range-top', `${top + (Number.parseFloat(foeBox.style.height) || 0) + 3 * u}px`);
-    } else stage.style.removeProperty('--range-top');
+    // The opponent's rows hang from the top of the field; the range plate (and landscape's phase strip) keeps clear
+    // below them.
+    const top = foeBox.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    root.style.setProperty('--range-top', `${top + (Number.parseFloat(foeBox.style.height) || 0) + 3 * u}px`);
   }
 
   function paintActions() {
@@ -741,8 +785,6 @@ export function mountBattle(host, { signal, port, context }) {
     const multi = context.encounter.playerCardIds.length > 1;
     const moveOpen = !combat && current.open;
     root.dataset.zone = combat ? 'combat' : 'move';
-    const movesHost = currentLayout() === 'tall' ? band : centre;
-    if (moves.parentElement !== movesHost) movesHost.append(moves);
     clear(moves).append(...(combat ? [] : MOVES.filter(([key]) => key !== 'change' || multi).map(([key, value, label]) => {
       const disabled = Boolean(constraint & CONSTRAINT[key]);
       const selected = (view.direction ?? snapshot?.direction) === value;
@@ -778,11 +820,8 @@ export function mountBattle(host, { signal, port, context }) {
       || ['committing'].includes(snapshot?.phase) || combat?.exchange.phase === 'committing'));
     if (view.committing) ok.setAttribute('aria-disabled', 'true');
     root.dataset.waiting = String(waiting);
-    // What the player is asked to do now, in words (the phase strip alone is small on a phone).
-    const text = snapshot?.outcome ? '' : waiting ? '等待對手…'
-      : !current.open ? ''
-        : !combat ? '選擇移動，出移動牌後按 OK'
-          : combat.myTurn === 'attack' ? '你的攻擊：出牌後按 OK' : '你的防禦：出牌後按 OK';
+    // The field says only that the opponent is awaited; whose turn it is reads from the band, as in the original.
+    const text = !snapshot?.outcome && waiting ? '等待對手…' : '';
     if (status.textContent !== text) status.textContent = text;
     status.hidden = !text;
     const help = actions.querySelector('.bt-help');
@@ -792,7 +831,6 @@ export function mountBattle(host, { signal, port, context }) {
   }
 
   function paintTime() {
-    const time = stage.querySelector('.bt-time');
     const combat = combatState();
     const started = combat ? (combat.myTurn === 'attack' ? combat.exchange.attackStartedAt : combat.exchange.defenceStartedAt)
       : snapshot?.moveStartedAt;

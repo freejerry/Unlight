@@ -30,14 +30,14 @@
 
 :root[data-layout="tall"] .battle {
   grid-template-columns: 1fr;
-  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 58) calc(var(--u) * 36) calc(var(--u) * 160);
-  grid-template-areas: "foe" "field" "me" "card" "hand";
+  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 160);
+  grid-template-areas: "foe" "field" "card" "me" "hand";
 }
-:root[data-layout="tall"] .bt-stage { grid-area: 1 / 1 / 3 / 2; }
+:root[data-layout="tall"] .bt-stage { grid-area: 1 / 1 / 4 / 2; }
 
 :root[data-layout="short"] .battle {
   grid-template-columns: calc(var(--u) * 210) 1fr calc(var(--u) * 132);
-  grid-template-rows: calc(var(--u) * 84) 1fr calc(var(--u) * 132);
+  grid-template-rows: calc(var(--u) * 84) 1fr calc(var(--u) * 116);
   grid-template-areas:
     "me field actions"
     "card field actions"
@@ -54,14 +54,14 @@
 .bt-actions { grid-area: actions; }
 :root[data-layout="tall"] .bt-hud { grid-area: field; align-self: start; margin-top: calc(var(--u) * 23); }
 :root[data-layout="short"] .bt-hud { grid-area: field; align-self: start; }
-:root[data-layout="short"] .bt-tables { grid-area: field; align-self: end; }
-/* The tables take the height of their rows (view.js paintTables) and grow upward over the field. Portrait: the
-   opponent's rows hang from the phase strip instead and grow downward, the totals stand over the player's rows. */
-:root[data-layout="wide"] .bt-tables { align-self: end; }
+/* The opponent lays its cards across the table from the player in every layout: its rows hang from the top of the
+   field and grow downward, the player's stand at the foot and grow upward (view.js paintTables sets the heights). */
+:root[data-layout="short"] .bt-tables { grid-area: field; }
+:root[data-layout="wide"] .bt-tables { grid-area: 1 / 2 / 4 / 3; }
 :root[data-layout="tall"] .bt-tables { grid-area: field; }
 /* The opponent's plate and feat names: one bar along the top of the field in landscape, separate places elsewhere. */
 .bt-foe-bar { display: contents; }
-:root[data-layout="short"] .bt-foe-bar { grid-area: field; align-self: start; position: relative; z-index: 3; display: flex;
+:root[data-layout="short"] .bt-foe-bar { grid-area: field; align-self: start; position: relative; z-index: 4; display: flex;
   align-items: flex-start; justify-content: flex-end; gap: calc(var(--u) * 6); min-width: 0; margin-left: calc(var(--u) * 6);
   pointer-events: none; }
 :root[data-layout="short"] .bt-foe-bar > * { pointer-events: auto; }
@@ -79,22 +79,26 @@
 .bt-anim > img { position: absolute; }
 .bt-stage::after {
   /* A soft fade into the UI below, the field's edge in the original. */
-  content: ""; position: absolute; inset: auto 0 0 0; height: 30%;
-  background: linear-gradient(transparent, rgb(0 0 0 / .72)); pointer-events: none;
+  content: ""; position: absolute; inset: auto 0 0 0; height: 14%;
+  background: linear-gradient(transparent, rgb(0 0 0 / .5)); pointer-events: none;
 }
 :root[data-layout="wide"] .bt-stage::before {
   content: ""; position: absolute; inset: 0 0 auto 0; height: calc(var(--u) * 150);
   background: linear-gradient(rgb(0 0 0 / .65), transparent); pointer-events: none; z-index: 1;
 }
 .bt-stands, .bt-centre { position: absolute; inset: 0; z-index: 1; }
-:root[data-layout="wide"] :is(.bt-stands, .bt-centre) { inset: calc(var(--u) * 60) 0 calc(var(--u) * 150) 0; }
+:root[data-layout="wide"] .bt-stands { inset: calc(var(--u) * 62) 0 calc(var(--u) * 81) 0; }
+:root[data-layout="wide"] .bt-centre { inset: calc(var(--u) * 292) 0 calc(var(--u) * 158) 0; }
 /* Portrait: the heads (37% down the stands' box) stay below the opponent's row of cards and the range plate under
    it, the feet (93%) just over the player's row; the table band lies across the middle of what is left. */
-:root[data-layout="tall"] .bt-stands { inset: calc(var(--u) * 36) 0 calc(var(--u) * 50) 0; }
-:root[data-layout="tall"] .bt-centre { inset: calc(var(--u) * 215) 0 calc(var(--u) * 75) 0; }
-:root[data-layout="short"] :is(.bt-stands, .bt-centre) { inset: calc(var(--u) * 30) 0 calc(var(--u) * 90) 0; }
-/* Between the fighters (their feet stand at 93% of this box, their heads near 37%): the move choice, as MoveButton
-   in the original, and the line that says what is awaited. */
+:root[data-layout="tall"] .bt-stands { inset: calc(var(--u) * 32) 0 calc(var(--u) * 79) 0; }
+:root[data-layout="tall"] .bt-centre { inset: calc(var(--u) * 215) 0 calc(var(--u) * 105) 0; }
+/* Landscape: the field is lower than the original stage, so the stands are drawn as tall as it allows: heads just
+   under the range plate, the band across the bodies and the player's cards over the legs, as the original lays its
+   table over the fighters. */
+:root[data-layout="short"] .bt-stands { inset: calc(var(--u) * -4) 0 calc(var(--u) * -17) 0; }
+:root[data-layout="short"] .bt-centre { inset: calc(var(--u) * 146) 0 calc(var(--u) * 72) 0; }
+/* The centre box is where the table band lies: across the fighters, as in the original. */
 .bt-centre { z-index: 4; pointer-events: none; }
 .bt-centre > * { pointer-events: auto; }
 .bt-stand { position: absolute; width: 0; height: 0; transform: scale(var(--k)); transform-origin: 0 0;
@@ -103,29 +107,12 @@
 .bt-stand[data-side="opponent"] > img { transform: scaleX(-1); }
 .bt-range { position: absolute; left: 50%; z-index: 2; transform: translateX(-50%) scale(var(--rk, 1)); transform-origin: 50% 0;
   pointer-events: none; }
-:root[data-layout="wide"] .bt-range { top: calc(var(--u) * 150); }
-/* Portrait: under the opponent's rows (view.js sets --range-top). Landscape: right under the phase strip, clear of
-   the heads below. */
-:root[data-layout="tall"] .bt-range { top: var(--range-top, calc(var(--u) * 182)); transition: top .2s var(--ease); }
-:root[data-layout="short"] .bt-range { top: calc(var(--u) * 50); }
-
-/* Time: two gauges running out from the centre, green → amber → red (hud.time colours). */
-.bt-time { position: absolute; left: 6%; right: 6%; height: calc(var(--u) * 4); z-index: 2; display: flex; justify-content: center;
-  gap: calc(var(--u) * 30); opacity: 0; transition: opacity .3s; }
-.bt-time[data-running="true"] { opacity: 1; }
-:root[data-layout="wide"] .bt-time { bottom: calc(var(--u) * 176); }
-:root[data-layout="tall"] .bt-time { bottom: calc(var(--u) * 142); }
-:root[data-layout="short"] .bt-time { bottom: calc(var(--u) * 118); }
-.bt-time i { flex: 1; height: 100%; border-radius: 2px; background: #64ff32; box-shadow: 0 0 6px currentColor;
-  animation: bt-time var(--duration, 60s) linear calc(var(--elapsed, 0ms) * -1) both; }
-.bt-time-l { transform-origin: 0 50%; }
-.bt-time-r { transform-origin: 100% 50%; }
-@keyframes bt-time {
-  0% { transform: scaleX(1); background: #64ff32; }
-  60% { background: #ffcd32; }
-  90% { background: #ff0000; }
-  100% { transform: scaleX(0); background: #ff0000; }
-}
+/* Under the opponent's rows (view.js sets --range-top on the battle). Landscape puts the phase strip between the
+   two, edge to edge on the range plate. */
+.bt-range { transition: top .2s var(--ease); }
+:root[data-layout="wide"] .bt-range { top: var(--range-top, calc(var(--u) * 205)); }
+:root[data-layout="tall"] .bt-range { top: var(--range-top, calc(var(--u) * 182)); }
+:root[data-layout="short"] .bt-range { top: calc(var(--range-top, var(--u) * 78) + var(--u) * 8); }
 
 /* ---------- HUD: original phase strip, turn digits, deck ---------- */
 .bt-hud { position: relative; z-index: 3; display: grid; grid-template-columns: auto 1fr auto; align-items: center;
@@ -157,7 +144,7 @@
 :root[data-layout="short"] .bt-turn { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 47); --dw: 17; }
 :root[data-layout="short"] :is(.bt-deck, .bt-turn) { padding: calc(var(--u) * 2) calc(var(--u) * 6); border-radius: calc(var(--u) * 4); background: rgb(6 10 18 / .68); }
 :root[data-layout="short"] .bt-turn small { display: inline; font-size: calc(var(--u) * 12); color: #e6e9ee; text-shadow: 0 1px 3px #000; }
-:root[data-layout="short"] .bt-phase { position: absolute; left: 50%; top: calc(var(--u) * 42); width: calc(var(--u) * 248); translate: -50% 0; }
+:root[data-layout="short"] .bt-phase { position: absolute; left: 50%; top: var(--range-top, calc(var(--u) * 78)); transition: top .2s var(--ease); width: calc(var(--u) * 248); translate: -50% 0; }
 :root[data-layout="short"] .bt-phase img { width: 100%; display: block; }
 :root[data-layout="tall"] .bt-deck i { width: calc(var(--u) * 18); height: calc(var(--u) * 25); }
 
@@ -273,11 +260,10 @@
 :root[data-layout="short"] .bt-feat { padding: calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 3) calc(var(--u) * 11); }
 :root[data-layout="short"] .bt-feat b { font-size: calc(var(--u) * 12); }
 :root[data-layout="short"] .bt-feat small { display: none; }
-/* Portrait: a strip of feat names over the hand; the card opens from the face on the plate. */
-:root[data-layout="tall"] .bt-card-panel { background: rgb(14 20 29 / .94); }
-:root[data-layout="tall"] .bt-feats { position: absolute; inset: calc(var(--u) * 3) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 5); overflow-x: auto;
-  scrollbar-width: none; }
-:root[data-layout="tall"] .bt-feat { flex: 0 0 auto; padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 12); align-content: center; }
+/* Portrait: the feat names in a row at the foot of the field, between the player's table and plate (the mirror of
+   the opponent's row at the top), sharing the width evenly; the card opens from the face on the plate. */
+:root[data-layout="tall"] .bt-feats { position: absolute; inset: calc(var(--u) * 3) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 4); }
+:root[data-layout="tall"] .bt-feat { flex: 1 1 0; padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 11); align-content: center; justify-items: center; }
 :root[data-layout="tall"] .bt-feat small { display: none; }
 :root[data-layout="tall"] .bt-feat b { font-size: calc(var(--u) * 13); }
 
@@ -315,41 +301,52 @@
 .bt-table { position: relative; display: grid; align-items: center; min-width: 0; min-height: 0; }
 .bt-table-cards { position: relative; min-width: 0; align-self: end; transition: height .2s var(--ease); }
 .bt-table-cards[data-rows="2"] { filter: drop-shadow(0 0 6px rgb(0 0 0 / .8)); }
-.bt-table-total { display: grid; justify-items: center; font-family: var(--display); text-shadow: 0 1px 3px #000; }
-.bt-table-total small { color: var(--ink-dim); letter-spacing: .14em; font-size: calc(var(--u) * 12); }
-.bt-table-total.foe { --dw: 26; }
-.bt-table-total.me { --dw: 34; }
 .bt-unknown { font-family: var(--display); font-size: calc(var(--u) * 34); font-weight: normal; color: var(--ink-dim); }
-.bt-vs { align-self: center; justify-self: center; font-family: var(--display); color: var(--gold); letter-spacing: .1em;
-  font-size: calc(var(--u) * 18); text-shadow: 0 0 8px #000; }
-.bt-score { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); align-self: end; }
-/* Wide and landscape: own table, the two totals, the opponent's table, in one row. */
-:root:is([data-layout="wide"], [data-layout="short"]) .bt-tables { grid-template-columns: 1fr auto 1fr; }
-:root:is([data-layout="wide"], [data-layout="short"]) .bt-table.me { grid-column: 1; grid-row: 1; }
-:root:is([data-layout="wide"], [data-layout="short"]) .bt-score { grid-column: 2; grid-row: 1; align-self: center; }
-:root:is([data-layout="wide"], [data-layout="short"]) .bt-table.foe { grid-column: 3; grid-row: 1; }
-:root[data-layout="wide"] .bt-tables { gap: calc(var(--u) * 18); padding: calc(var(--u) * 10) 0; }
-:root[data-layout="short"] .bt-tables { gap: calc(var(--u) * 6); padding: calc(var(--u) * 6) calc(var(--u) * 10); }
-:root[data-layout="short"] .bt-score { gap: calc(var(--u) * 4); }
-:root[data-layout="short"] .bt-table-total.me { --dw: 24; }
-:root[data-layout="short"] .bt-table-total.foe { --dw: 20; }
-:root[data-layout="short"] .bt-vs { display: none; }
-/* Portrait: opponent's rows on top (under the phase strip), the field between, then the totals side by side over the
-   player's rows. The box spans the field, so only its cards take the pointer. */
-:root[data-layout="tall"] .bt-tables { grid-template-rows: auto 1fr auto; padding: calc(var(--u) * 56) calc(var(--u) * 8) calc(var(--u) * 4);
-  row-gap: calc(var(--u) * 3); pointer-events: none; }
-:root[data-layout="tall"] .bt-tables .bt-card { pointer-events: auto; }
-:root[data-layout="tall"] .bt-table.foe { grid-row: 1; }
-:root[data-layout="tall"] .bt-table.foe .bt-table-cards { align-self: start; }
-:root[data-layout="tall"] .bt-score { display: none; }
-:root[data-layout="tall"] .bt-table.me { grid-row: 3; }
-/* Wide and landscape: each total has a slot two digits wide, set against the middle, so a second digit moves nothing. */
-:root:is([data-layout="wide"], [data-layout="short"]) .bt-table-total { width: calc(var(--dw) * var(--u) * 1.9); }
+/* Opponent's rows on top, the field between, the player's rows at the foot. The box spans the field, so only its
+   cards take the pointer. */
+.bt-tables { grid-template-rows: auto 1fr auto; row-gap: calc(var(--u) * 3); pointer-events: none; }
+.bt-tables .bt-card { pointer-events: auto; }
+.bt-table.foe { grid-row: 1; }
+.bt-table.foe .bt-table-cards { align-self: start; }
+.bt-table.me { grid-row: 3; }
+:root[data-layout="tall"] .bt-tables { padding: calc(var(--u) * 56) calc(var(--u) * 8) calc(var(--u) * 4); }
+:root[data-layout="wide"] .bt-tables { padding: calc(var(--u) * 72) 0 calc(var(--u) * 10); }
+:root[data-layout="short"] .bt-tables { padding: calc(var(--u) * 26) calc(var(--u) * 10) calc(var(--u) * 6); }
 
-/* ---------- Portrait: the original table band across the middle of the field (view.js paintBand) ----------
-   Authored in the original's pixels (760 wide, y 238-336 of the stage) and scaled whole; the stage clips its ends. */
-.bt-band { position: absolute; left: 50%; top: 50%; width: 760px; height: 98px; translate: -50% -50%; scale: calc(var(--un) * .96); pointer-events: none; }
-.bt-band[hidden] { display: none; }
+/* ---------- The original table band across the middle of the field (view.js paintBand) ----------
+   Authored in the original's pixels (760 wide, y 238-344 of the stage: title, table, the grey foot and PhaseTimer's
+   line along it) and scaled whole by --bf design units a pixel; the stage clips its ends on a narrow window. */
+:root[data-layout="wide"] .battle { --bf: 1.45; }
+:root[data-layout="tall"] .battle { --bf: .96; }
+:root[data-layout="short"] .battle { --bf: .8; }
+.bt-band { position: absolute; left: 50%; top: 50%; width: 760px; height: 107px; translate: -50% -50%; scale: calc(var(--un) * var(--bf, 1)); pointer-events: none; }
+.bt-band-fill { width: 1600px; }
+.bt-band-fill.l { left: -1600px; }
+.bt-band-fill.r { left: 760px; }
+/* The floral ends lighten their whole box; where a wide window shows past them, they fade in instead of starting on an edge. */
+:root[data-layout="wide"] .bt-band-blend.l { mask-image: linear-gradient(90deg, transparent, #000 110px); }
+:root[data-layout="wide"] .bt-band-blend.r { mask-image: linear-gradient(270deg, transparent, #000 110px); }
+/* The time line closes the band's grey foot, as in the original, and runs as far as the band shows: the black bar
+   with its two grooves is redrawn to the visible width, the TIME caption is the middle of the original picture. */
+.bt-centre { container-type: inline-size; }
+.bt-time { position: absolute; left: 50%; top: 97px; width: calc(100cqw / (var(--un) * var(--bf, 1))); height: 9px; translate: -50% 0;
+  background: linear-gradient(#000, #000) 0 1px / 100% 6px no-repeat; opacity: 0; transition: opacity .3s; }
+.bt-time[data-running="true"] { opacity: 1; }
+.bt-time::before, .bt-time::after { content: ""; position: absolute; top: 3px; height: 2px; background: #666; }
+.bt-time::before, .bt-time-l { left: 2px; right: calc(50% + 25px); }
+.bt-time::after, .bt-time-r { left: calc(50% + 25px); right: 2px; }
+.bt-time img { position: absolute; left: calc(50% - 30px); top: 0; width: 60px; height: 9px; object-fit: none; object-position: 50% 0;
+  image-rendering: auto; }
+.bt-time i { position: absolute; z-index: 1; top: 3px; height: 2px; background: #64ff32;
+  animation: bt-time var(--duration, 60s) linear calc(var(--elapsed, 0ms) * -1) both; }
+.bt-time-l { transform-origin: 100% 50%; }
+.bt-time-r { transform-origin: 0 50%; }
+@keyframes bt-time {
+  0% { transform: scaleX(1); background: #64ff32; }
+  60% { background: #ffcd32; }
+  90% { background: #ff0000; }
+  100% { transform: scaleX(0); background: #ff0000; }
+}
 .bt-band-art, .bt-band-art > * { position: absolute; }
 .bt-band-art { inset: 0; }
 .bt-band-art img { image-rendering: auto; }
@@ -364,8 +361,15 @@
 .bt-band-points .bt-unknown { font-size: 44px; line-height: 45px; color: #e9e9e9; text-shadow: 0 2px 4px #000; }
 .bt-band-points small { margin-top: -4px; font-family: var(--display); font-size: 13px; letter-spacing: .14em; color: #f3d9f0; text-shadow: 0 1px 2px #000; }
 /* The move buttons as MoveButton draws them: on the band, the chosen one with its caption above. */
-.bt-band .bt-moves { position: absolute; inset: 0; display: block; transform: none; pointer-events: none; }
-.battle[data-waiting="true"][data-zone="move"] .bt-band .bt-moves { display: block; opacity: .45; }
+.bt-moves { position: absolute; inset: 0; pointer-events: none; }
+.battle[data-zone="combat"] .bt-moves, .bt-moves:empty { display: none; }
+.battle[data-waiting="true"] .bt-moves { opacity: .45; }
+.bt-move[aria-disabled="true"] { cursor: default; }
+@media (hover: hover) {
+  .bt-band .bt-move[aria-disabled="false"]:hover img.over { opacity: 1; }
+  .bt-band .bt-move[aria-disabled="false"]:hover img.up { opacity: 0; }
+  .bt-band .bt-move[aria-disabled="false"]:hover { z-index: 3; }
+}
 .bt-band .bt-move { position: absolute; left: var(--mx); top: 20px; width: 48px; height: 54px; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: rgb(226 150 214 / .3); box-shadow: none; pointer-events: auto; }
 .bt-band .bt-move::before { content: ""; position: absolute; inset: -8px -4px; }
@@ -377,8 +381,6 @@
 .bt-band .bt-move[aria-pressed="true"] img.up { opacity: 0; }
 .bt-band .bt-move[aria-pressed="true"] { z-index: 2; background: rgb(255 214 246 / .55); border: 0; box-shadow: none; }
 .bt-band .bt-move span { display: none; }
-.bt-move img.over { display: none; }
-.bt-band .bt-move img.over { display: block; }
 
 /* ---------- Cards (hand, table, sheet) ---------- */
 .bt-card { position: absolute; left: 0; top: 0; width: var(--cw); transform: translate(var(--x), var(--y)); z-index: var(--z, 1);
@@ -434,23 +436,16 @@
 :root[data-layout="tall"] .bt-hand { border-top: 0; }
 :root[data-layout="tall"] .bt-hand-bar { min-height: calc(var(--u) * 26); padding: calc(var(--u) * 2) calc(var(--u) * 10); }
 :root[data-layout="short"] .bt-hand { grid-template-rows: 1fr; grid-template-columns: 1fr auto; }
-:root[data-layout="short"] .bt-hand-bar { grid-column: 2; flex-direction: column; justify-content: center; padding: calc(var(--u) * 4); }
-:root[data-layout="short"] .bt-hand-tools { flex-direction: column; }
+:root[data-layout="short"] .bt-hand-bar { grid-column: 2; flex-direction: column; justify-content: center; gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 2) calc(var(--u) * 4); min-height: 0; }
+:root[data-layout="short"] .bt-hand-tools { flex-direction: column; gap: calc(var(--u) * 4); }
+:root[data-layout="short"] .bt-hand-count { font-size: calc(var(--u) * 13); line-height: 1.1; }
+:root[data-layout="short"] .bt-tool { padding-block: calc(var(--u) * 1); }
 :root[data-layout="short"] .bt-hand-cards { grid-column: 1; grid-row: 1; margin: calc(var(--u) * 8) 0 calc(var(--u) * 4) calc(var(--u) * 10); }
 
 /* ---------- Actions: original move buttons and OK ---------- */
 .bt-actions { position: relative; z-index: 3; display: grid; align-content: center; justify-items: center; gap: calc(var(--u) * 10);
   background: linear-gradient(rgb(14 20 29 / .9), rgb(8 11 16 / .97)); }
-.bt-moves { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); display: flex; gap: calc(var(--u) * 6); }
-.battle[data-zone="combat"] .bt-moves, .bt-moves:empty { display: none; }
-.battle[data-waiting="true"] .bt-moves { opacity: .5; }
-.bt-move { position: relative; display: grid; justify-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 2);
-  min-width: calc(var(--u) * 50); border: 1px solid rgb(255 255 255 / .22); border-radius: 6px;
-  background: linear-gradient(rgb(26 38 58 / .86), rgb(9 14 24 / .9)); color: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .6); }
-.bt-move img { height: calc(var(--u) * 40); width: auto; aspect-ratio: 48 / 54; object-fit: cover; object-position: 50% 58%; }
-.bt-move span { font-size: calc(var(--u) * 10.5); letter-spacing: .08em; }
-.bt-move[aria-pressed="true"] { border-color: var(--gold); background: linear-gradient(#7a5c1e, #3d2c0c); box-shadow: 0 0 12px rgb(255 205 80 / .5); }
-.bt-move[aria-disabled="true"] { opacity: .45; }
 .bt-ok { position: relative; width: calc(var(--u) * 140); aspect-ratio: 89 / 73; padding: 0; border: 0; background: none; }
 .bt-ok img { position: absolute; image-rendering: auto; }
 .bt-ok .plate { inset: 0; width: 100%; height: 100%; }
@@ -469,14 +464,8 @@
   padding: calc(var(--u) * 2) calc(var(--u) * 10); }
 :root[data-layout="tall"] .bt-help { display: none; }
 :root[data-layout="short"] .bt-actions { border-left: 1px solid var(--line-gold); align-content: space-evenly; gap: calc(var(--u) * 6); }
-:root[data-layout="short"] .bt-move { min-width: calc(var(--u) * 46); }
-:root[data-layout="short"] .bt-move img { height: calc(var(--u) * 34); }
 :root[data-layout="short"] .bt-ok { width: calc(var(--u) * 100); }
 :root[data-layout="wide"] .bt-actions { padding: calc(var(--u) * 10); }
-:root[data-layout="wide"] .bt-move { min-width: calc(var(--u) * 72); }
-:root[data-layout="wide"] .bt-move img { height: calc(var(--u) * 56); }
-:root[data-layout="wide"] .bt-move span { font-size: calc(var(--u) * 13); }
-:root[data-layout="wide"] .bt-moves { gap: calc(var(--u) * 10); }
 
 /* ---------- Log drawer ---------- */
 .bt-log { position: absolute; z-index: 20; right: 0; top: 0; bottom: 0; width: min(86vw, calc(var(--u) * 360));
@@ -553,18 +542,12 @@
 :root[data-layout="wide"] .bt-foe-feat { width: calc(var(--u) * 210); height: calc(var(--u) * 28); padding-left: calc(var(--u) * 18); }
 :root[data-layout="wide"] .bt-foe-feat::before { width: calc(var(--u) * 9); }
 :root[data-layout="wide"] .bt-foe-feat b { font-size: calc(var(--u) * 15.5); }
-.bt-time { height: calc(var(--u) * 3); }
-:root[data-layout="wide"] .bt-stands { bottom: calc(var(--u) * 182); }
-:root[data-layout="wide"] .bt-time { bottom: calc(var(--u) * 172); left: 24%; right: 24%; }
-:root[data-layout="tall"] .bt-time { bottom: calc(var(--u) * 80); left: 4%; right: 4%; }
-:root[data-layout="short"] .bt-time { bottom: calc(var(--u) * 114); left: 4%; right: 4%; }
 
 /* Portrait with a big hand: the field yields a second row to the hand. */
 :root[data-layout="tall"] .battle[data-hand-large="true"] {
-  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 270), 1fr) calc(var(--u) * 58) calc(var(--u) * 36) calc(var(--u) * 276);
+  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 270), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 276);
 }
 .bt-pile-count { right: auto; left: -4px; top: auto; bottom: 14%; }
-.bt-table-total { min-width: calc(var(--u) * 56); }
 .bt-pile-count { font-size: calc(var(--u) * 12); padding: 0 5px; min-width: 1.7em; }
 
 /* ---- Effects ---- */
@@ -678,23 +661,13 @@
 :root[data-layout="short"] .bo-card { width: calc(var(--u) * 58); }
 :root[data-layout="short"] .bo-card[data-index="0"] { width: calc(var(--u) * 74); }
 
-/* ---------- What to do now, and the phase said across the field ---------- */
-.bt-status { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); margin: 0; padding: calc(var(--u) * 4) calc(var(--u) * 14);
-  white-space: nowrap; border-radius: 999px; border: 1px solid rgb(217 180 91 / .4); background: rgb(6 10 18 / .78);
-  font-size: calc(var(--u) * 13); color: var(--ink-dim); letter-spacing: .04em; pointer-events: none; }
+/* ---------- The wait, said on the field under the band (over it in landscape), and the phase banner ---------- */
+/* On the band's grey foot, where the time line runs while the player still has to act. */
+.bt-status { position: absolute; left: 50%; top: calc(50% + var(--u) * var(--bf, 1) * 42); transform: translate(-50%, -100%); margin: 0;
+  padding: 0 calc(var(--u) * var(--bf, 1) * 10); white-space: nowrap; border-radius: 999px; border: 1px solid rgb(217 180 91 / .4);
+  background: rgb(6 10 18 / .82); font-size: max(11px, calc(var(--u) * var(--bf, 1) * 11.5)); line-height: 1.45; color: #fff;
+  letter-spacing: .04em; pointer-events: none; }
 .bt-status[hidden] { display: none; }
-.bt-status[data-turn="mine"] { color: #ffe9a8; }
-/* Under the move buttons while they are shown. */
-.battle[data-zone="move"] .bt-status { top: calc(60% + var(--u) * 46); }
-:root:root[data-layout="tall"] .battle .bt-status { top: calc(50% + var(--u) * 64); }
-:root[data-layout="wide"] .battle[data-zone="move"] .bt-status { top: calc(60% + var(--u) * 64); }
-:root[data-layout="wide"] .bt-status { font-size: calc(var(--u) * 16); }
-/* Landscape phones: the field is short, so the buttons sit a little lower (clear of the range plate) and the line
-   under them is left out while they are shown; the tables begin right below. */
-:root[data-layout="short"] :is(.bt-moves, .bt-status) { top: 68%; }
-:root[data-layout="short"] .battle[data-zone="move"][data-waiting="false"] .bt-status { display: none; }
-:root:root .battle[data-waiting="true"] .bt-status { top: 60%; padding-block: calc(var(--u) * 7); color: #fff; font-size: calc(var(--u) * 15); }
-.battle[data-waiting="true"][data-zone="move"] .bt-moves { display: none; }
 .battle[data-waiting="true"] .bt-status::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .5em;
   border-radius: 50%; background: var(--gold); animation: bt-wait 1s ease-in-out infinite alternate; }
 @keyframes bt-wait { from { opacity: .25; } to { opacity: 1; } }
@@ -719,4 +692,3 @@
 /* A table card on its way out (view.js fadeCard). */
 .bt-ghost { position: absolute; z-index: 5; pointer-events: none; }
 .bt-ghost canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
-:root:root[data-layout="tall"] .battle[data-waiting="true"] .bt-status { top: calc(50% + var(--u) * 64); }
