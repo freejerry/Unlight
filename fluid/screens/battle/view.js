@@ -95,7 +95,10 @@ export function mountBattle(host, { signal, port, context }) {
   // the line that says what is awaited stay there, on the field, in every layout.
   const moves = h('div.bt-moves');
   const status = h('p.bt-status', { role: 'status' });
-  const centre = h('div.bt-centre', null, moves, status);
+  // Portrait keeps the original's table band (DropTable) across the middle of the field: the phase title, the
+  // ATK/DEF emblems with each side's points outside them, and in the move phase the move buttons on it.
+  const band = h('div.bt-band', null, h('div.bt-band-art'), h('div.bt-band-points.me'), h('div.bt-band-points.foe'));
+  const centre = h('div.bt-centre', null, band, moves, status);
   const actions = h('div.bt-actions', null, h('p.bt-help'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
     img('quest-battle-done-over.png', QA, 'over')),
@@ -217,12 +220,15 @@ export function mountBattle(host, { signal, port, context }) {
 
   // The original gauge (hud.health): the HP numeral on the blood splash at the outer end of a thin rule, and the red
   // line that runs along that rule from the same end.
+  // Both sides read "now/max", as the original's labels do; the numeral has a slot as wide as the maximum, so the
+  // slash never moves when a digit goes.
   function hpGauge(hp, maxHp) {
     const ratio = maxHp ? Math.max(0, Math.min(1, (hp ?? 0) / maxHp)) : 0;
-    return h('div.bt-hp', { style: { '--hp': ratio.toFixed(3) }, role: 'img', 'aria-label': `HP ${hp ?? 0} / ${maxHp ?? 0}` },
-      h('span.bt-hp-blood', null, h('b', null, String(hp ?? 0))),
-      h('small', null, `/${maxHp ?? 0}`),
-      h('span.bt-hp-line', null, h('i')));
+    return h('div.bt-hp', { style: { '--hp': ratio.toFixed(3), '--digits': String(String(maxHp ?? 0).length) }, role: 'img',
+      'aria-label': `HP ${hp ?? 0} / ${maxHp ?? 0}` },
+    h('span.bt-hp-blood'),
+    h('span.bt-hp-text', null, h('b', null, String(hp ?? 0)), h('small', null, `/${maxHp ?? 0}`)),
+    h('span.bt-hp-line', null, h('i')));
   }
 
   function paintPlate(plate, side) {
@@ -242,11 +248,11 @@ export function mountBattle(host, { signal, port, context }) {
       look(face(active?.cardId), active),
       h('div.bt-plate-body', null,
         h('div.bt-plate-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
+        side === 'opponent' ? h('span.bt-foe-hand', { title: '對手手牌' }, h('i'), h('b', null, String(handCount))) : null,
         hpGauge(active?.hp, active?.maxHp),
         h('div.bt-plate-stats', null,
           h('span', null, 'ATK ', h('b', null, String(definition?.ap ?? '-'))),
-          h('span', null, 'DEF ', h('b', null, String(definition?.dp ?? '-'))),
-          side === 'opponent' ? h('span.bt-foe-hand', { title: '對手手牌' }, h('i'), String(handCount)) : null),
+          h('span', null, 'DEF ', h('b', null, String(definition?.dp ?? '-')))),
         name ? h('div.bt-plate-player', null, name) : null),
       roster.length > 1 ? h('div.bt-reserve', null, roster.filter((entry) => !entry.active).map((entry) =>
         look(h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
@@ -329,6 +335,59 @@ export function mountBattle(host, { signal, port, context }) {
     foeFeats.dataset.reserve = String(roster.length > 1);
     clear(foeFeats).append(...(active?.definition?.skills ?? []).slice(0, 4).map((skill) =>
       h('span.bt-foe-feat', { dataset: { kind: skill.kind, fired: String(fired.has(skill.id)) } }, h('b', null, skill.name))));
+  }
+
+  // DropTable's state, as quest-battle-exchange.js reads it: the move table, the player's attack by range (sword,
+  // gun, both when hiding), the defence, and the grey tables while the opponent lays cards.
+  function bandKey() {
+    const exchange = snapshot?.exchange;
+    if (exchange && exchange.phase !== 'closed' && exchange.playerAttacks != null) {
+      const shown = exchange.cards || exchange.dice || ['complete', 'terminal', 'resolving'].includes(exchange.phase);
+      if (shown) return band.dataset.key && !band.dataset.key.startsWith('mov') ? band.dataset.key : exchange.playerAttacks ? 'wait_atk' : 'wait_def';
+      if (!combatState()?.open || view.committing) return exchange.playerAttacks ? 'wait_atk' : 'wait_def';
+      if (!exchange.playerAttacks) return 'def';
+      const distance = exchange.distance ?? snapshot?.publicMoveDistance ?? 2;
+      return distance === 4 ? 'atk_all' : distance === 1 ? 'atk' : 'atk_l';
+    }
+    const phase = snapshot?.phase;
+    if (['move', 'committing', 'moved', 'settling'].includes(phase)) return context.encounter.playerCardIds.length > 1 ? 'mov3on3' : 'mov';
+    if (phase === 'preparing' || phase === 'between-turns') return 'drw_act';
+    return 'blank';
+  }
+
+  function paintBand() {
+    if (currentLayout() !== 'tall') { band.hidden = true; return; }
+    band.hidden = false;
+    const key = bandKey();
+    const table = context.stages?.hud?.table?.[key];
+    if (band.dataset.key !== key) {
+      band.dataset.key = key;
+      // The move tables end with a picture of the buttons; the real ones lie there instead.
+      const layers = (table?.layers ?? []).slice(0, key.startsWith('mov') ? 4 : undefined);
+      clear(band.querySelector('.bt-band-art')).append(...layers.map((layer, index) => {
+        const moving = index === 0 && table.animation;
+        const node = moving ? h('i.bt-band-anim', { style: { 'background-image': `url("${QA}${table.animation.file}")`,
+          '--frames': String(table.animation.frameCount), '--fps': String(table.animation.framesPerSecond) } }) : img(layer.file);
+        Object.assign(node.style, { left: `${layer.x}px`, top: `${layer.y - 238}px`, width: `${layer.width}px`, height: `${layer.height}px` });
+        if (layer.blend) node.style.mixBlendMode = layer.blend;
+        return node;
+      }));
+    }
+    // Each side's points keep the original's place (centred on x 219 and 543; a third digit grows outward).
+    const totals = view.totals;
+    const show = Boolean(totals) && key !== 'blank' && !key.startsWith('drw');
+    for (const [side, value] of [['me', totals?.mine], ['foe', totals?.foe]]) {
+      const node = band.querySelector(`.bt-band-points.${side}`);
+      const text = !show ? '' : value == null ? '?' : String(value);
+      if (node.dataset.value === text) continue;
+      node.dataset.value = text;
+      clear(node);
+      if (!show) continue;
+      node.append(value == null ? h('b.bt-unknown', null, '?') : digits(value));
+      if (totals.move) node.append(h('small', null, 'MOV'));
+      node.style.setProperty('--grow', `${Math.max(0, text.length - 2) * 20 * (side === 'me' ? -1 : 1)}px`);
+    }
+    band.dataset.move = String(Boolean(totals?.move));
   }
 
   // ---- HUD --------------------------------------------------------------------------------------------------------
@@ -664,6 +723,7 @@ export function mountBattle(host, { signal, port, context }) {
     const foePoint = combat ? combat.exchange.points?.opponent : snapshot?.movePoints?.opponent;
     const label = combat ? (combat.myTurn === 'attack' ? 'ATK' : 'DEF') : 'MOV';
     const foeLabel = combat ? (combat.myTurn === 'attack' ? 'DEF' : 'ATK') : 'MOV';
+    view.totals = { mine: myPoint ?? 0, foe: Number.isInteger(foePoint) ? foePoint : null, move: !combat };
     clear(tables.querySelector('.bt-table-total.me')).append(h('small', null, label), digits(myPoint ?? 0));
     clear(tables.querySelector('.bt-table-total.foe')).append(h('small', null, foeLabel),
       Number.isInteger(foePoint) ? digits(foePoint) : h('b.bt-unknown', null, '?'));
@@ -681,12 +741,17 @@ export function mountBattle(host, { signal, port, context }) {
     const multi = context.encounter.playerCardIds.length > 1;
     const moveOpen = !combat && current.open;
     root.dataset.zone = combat ? 'combat' : 'move';
+    const movesHost = currentLayout() === 'tall' ? band : centre;
+    if (moves.parentElement !== movesHost) movesHost.append(moves);
     clear(moves).append(...(combat ? [] : MOVES.filter(([key]) => key !== 'change' || multi).map(([key, value, label]) => {
       const disabled = Boolean(constraint & CONSTRAINT[key]);
       const selected = (view.direction ?? snapshot?.direction) === value;
-      const button = h('button.bt-move', { type: 'button', dataset: { move: key }, 'aria-pressed': String(selected),
-        'aria-disabled': String(!moveOpen || disabled), title: label },
-      img(`quest-battle-button-${key}-${disabled ? 'disabled' : 'up'}.png`), h('span', null, label));
+      const art = context.stages?.hud?.moveButtons?.[key];
+      const button = h('button.bt-move', { type: 'button', dataset: { move: key, off: String(disabled) }, 'aria-pressed': String(selected),
+        'aria-disabled': String(!moveOpen || disabled), title: label, 'aria-label': label,
+        style: { '--mx': `${(multi ? art?.x3v3 : art?.x1v1) ?? 0}px` } },
+      img(`quest-battle-button-${key}-${disabled ? 'disabled' : 'up'}.png`, QA, 'up'),
+      img(`quest-battle-button-${key}-over.png`, QA, 'over'), h('span', null, label));
       button.addEventListener('click', () => {
         if (!moveOpen || disabled) return;
         // The button lights at once; the answer confirms it.
@@ -1023,6 +1088,7 @@ export function mountBattle(host, { signal, port, context }) {
     paintCardPanel();
     paintStands();
     paintTables();
+    paintBand();
     paintHand();
     if (scheduled) return; // the hand asked for another pass (its row count changed): finish there
     if (gesture) showPull();
