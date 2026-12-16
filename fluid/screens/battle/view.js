@@ -315,7 +315,10 @@ export function mountBattle(host, { signal, port, context }) {
     const name = side === 'player' ? context.names?.player : context.names?.opponent;
     const handCount = snapshot?.opponentHandCount ?? 0;
     // Wide and landscape show the player's reserves as the original's tabs over the character card (paintCardPanel).
-    const chips = roster.length > 1 && (side === 'opponent' || currentLayout() === 'tall');
+    // The two reserve places are always laid out, filled or not: a deck of one character keeps the same plate, so
+    // the gauge and the figures beside it never stretch into them.
+    const chips = side === 'opponent' || currentLayout() === 'tall';
+    const reserves = roster.filter((entry) => !entry.active);
     const look = (node, entry) => {
       node.setAttribute('role', 'button');
       node.tabIndex = 0;
@@ -334,10 +337,12 @@ export function mountBattle(host, { signal, port, context }) {
           h('span', null, 'ATK ', h('b', null, String(definition?.ap ?? '-'))),
           h('span', null, 'DEF ', h('b', null, String(definition?.dp ?? '-')))),
         name ? h('div.bt-plate-player', null, name) : null),
-      chips ? h('div.bt-reserve', null, roster.filter((entry) => !entry.active).map((entry) =>
+      chips ? h('div.bt-reserve', null, reserves.map((entry) =>
         look(h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
           h('i', { style: { '--hp': (entry.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }),
-          h('b', null, String(entry.hp))), entry))) : null,
+          h('b', null, String(entry.hp))), entry)),
+      Array.from({ length: Math.max(0, 2 - reserves.length) }, () =>
+        h('span.bt-reserve-chip', { dataset: { empty: 'true' }, 'aria-hidden': 'true' }, face(null), h('i')))) : null,
     ].filter(Boolean));
   }
 

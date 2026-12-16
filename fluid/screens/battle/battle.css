@@ -208,6 +208,7 @@
 .bt-reserve-chip { position: relative; display: grid; }
 .bt-reserve-chip .bt-face { --fh: calc(var(--u) * 30); }
 .bt-reserve-chip[data-alive="false"] { filter: grayscale(1) brightness(.5); }
+.bt-reserve-chip[data-empty="true"] { visibility: hidden; }
 .bt-reserve-chip > i { height: 3px; background: linear-gradient(90deg, #e2353b calc(var(--hp) * 100%), #333 0); }
 .bt-reserve-chip > b { position: absolute; right: 2px; top: 0; font-family: var(--display); font-weight: normal;
   font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
