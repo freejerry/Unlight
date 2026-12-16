@@ -153,7 +153,6 @@ export function mountBattle(host, { signal, port, context }) {
   const card = h('div.bt-card-panel');
   const handTray = h('div.bt-hand', null,
     h('div.bt-hand-bar', null,
-      h('span.bt-hand-count'),
       h('div.bt-hand-tools', null,
         h('button.bt-tool', { type: 'button', dataset: { tool: 'order' }, title: '排列方式' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'stack' }, title: '同牌疊放' }),
@@ -173,7 +172,7 @@ export function mountBattle(host, { signal, port, context }) {
   const turnPlate = h('div.bt-turn');
   const band = h('div.bt-band', null, h('div.bt-band-art'), time, turnPlate, h('div.bt-band-points.me'), h('div.bt-band-points.foe'), moves);
   const centre = h('div.bt-centre', null, band, status);
-  const actions = h('div.bt-actions', null, h('p.bt-help'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
+  const actions = h('div.bt-actions', null, h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
     img('quest-battle-done-over.png', QA, 'over')),
   h('button.bt-log-toggle', { type: 'button' }, '紀錄'));
@@ -314,7 +313,9 @@ export function mountBattle(host, { signal, port, context }) {
     const active = roster.find((entry) => entry.active) ?? roster[0];
     const definition = active?.definition;
     const name = side === 'player' ? context.names?.player : context.names?.opponent;
-    const handCount = side === 'opponent' ? (snapshot?.opponentHandCount ?? 0) : (snapshot?.hand?.length ?? 0);
+    const handCount = snapshot?.opponentHandCount ?? 0;
+    // Wide and landscape show the player's reserves as the original's tabs over the character card (paintCardPanel).
+    const chips = roster.length > 1 && (side === 'opponent' || currentLayout() === 'tall');
     const look = (node, entry) => {
       node.setAttribute('role', 'button');
       node.tabIndex = 0;
@@ -326,13 +327,14 @@ export function mountBattle(host, { signal, port, context }) {
       look(face(active?.cardId), active),
       h('div.bt-plate-body', null,
         h('div.bt-plate-name', null, h('b', null, definition?.name ?? '—'), h('small', null, `LV${definition?.level ?? '?'}`)),
-        side === 'opponent' ? h('span.bt-foe-hand', { title: '對手手牌' }, h('i'), h('b', null, String(handCount))) : null,
+        // The opponent's hand count sits over ATK: the card in the caption's column, the number in the figure's.
+        side === 'opponent' ? h('span.bt-foe-hand', { title: '對手手牌' }, h('span', { 'aria-hidden': 'true' }, 'ATK ', h('i')), h('b', null, String(handCount))) : null,
         hpGauge(active?.hp, active?.maxHp),
         h('div.bt-plate-stats', null,
           h('span', null, 'ATK ', h('b', null, String(definition?.ap ?? '-'))),
           h('span', null, 'DEF ', h('b', null, String(definition?.dp ?? '-')))),
         name ? h('div.bt-plate-player', null, name) : null),
-      roster.length > 1 ? h('div.bt-reserve', null, roster.filter((entry) => !entry.active).map((entry) =>
+      chips ? h('div.bt-reserve', null, roster.filter((entry) => !entry.active).map((entry) =>
         look(h('span.bt-reserve-chip', { dataset: { alive: String(entry.alive) } }, face(entry.cardId),
           h('i', { style: { '--hp': (entry.maxHp ? entry.hp / entry.maxHp : 0).toFixed(3) } }),
           h('b', null, String(entry.hp))), entry))) : null,
@@ -347,6 +349,25 @@ export function mountBattle(host, { signal, port, context }) {
   const ownCard = createCharaCard({ signal });
   const ownHolder = h('div.bt-own-card', null, ownCard.node);
   const featsNode = h('div.bt-feats');
+  const reserveTabs = h('div.bt-tabs');
+  // The original's tab of a character off the stage: name, HP (white when whole, yellow from half, red under),
+  // level, ATK, DEF and the full HP on quest-battle-reserve-tab-base.png; the blood-stained plate once it has fallen.
+  function reserveTab(entry) {
+    const definition = entry.definition;
+    const over = (value) => Number.isInteger(value) && value >= 100;
+    const state = entry.hp >= entry.maxHp ? 'full' : entry.hp >= entry.maxHp / 2 ? 'half' : 'low';
+    const node = h('button.bt-tab', { type: 'button', dataset: { alive: String(entry.alive) }, 'aria-label': `查看 ${definition?.name ?? '角色'} 的卡片` },
+      h('span.bt-tab-in', null,
+        img(entry.alive ? 'quest-battle-reserve-tab-base.png' : 'quest-battle-reserve-tab-dead.png'),
+        h('span.name', null, definition?.name ?? ''),
+        h('span.hp', { dataset: { state } }, !entry.alive ? '' : over(entry.hp) ? '@' : String(entry.hp ?? '?')),
+        h('span.lv', null, String(definition?.level ?? '?')),
+        h('span.atk', null, String(definition?.ap ?? '?')),
+        h('span.def', null, String(definition?.dp ?? '?')),
+        h('span.max', null, over(entry.maxHp) ? '∞' : String(entry.maxHp ?? '?'))));
+    node.addEventListener('click', () => openInspect('player', entry.index));
+    return node;
+  }
   const peek = createCharaCard({ signal });
   const inspect = h('div.bt-inspect', { hidden: true }, h('div.bt-inspect-card', null, peek.node), h('p', null, '點卡片翻面　點旁邊關閉'));
   inspect.addEventListener('click', (event) => { if (!event.target.closest('.cc')) closeInspect(); });
@@ -390,11 +411,18 @@ export function mountBattle(host, { signal, port, context }) {
       return h('div.bt-feat', { dataset: { kind: skill.kind, ready: String(ready.has(skill.id)) }, title: text?.description ?? '' },
         h('b', null, skill.name), h('small', null, condition));
     }));
-    const featsHost = lay === 'tall' ? card : actions;
+    // The feat names lie in one row along the top of the hand table, as FeatInfo lists them (portrait: its own row).
+    const featsHost = lay === 'tall' ? card : handTray;
     if (featsNode.parentElement !== featsHost) featsHost.prepend(featsNode);
-    if (lay === 'tall') ownHolder.remove();
-    else {
-      if (ownHolder.parentElement !== card) card.append(ownHolder);
+    if (lay === 'tall') {
+      ownHolder.remove();
+      reserveTabs.remove();
+    } else {
+      // The card stands in the corner beside the hand table, as wide as its column, with the reserves' tabs
+      // (CharaCardSelectTabImage) on top of it; a tab opens that character's card.
+      if (ownHolder.parentElement !== card) card.append(reserveTabs, ownHolder);
+      card.style.setProperty('--cc-k', String(card.getBoundingClientRect().width / 168));
+      clear(reserveTabs).append(...roster.filter((entry) => !entry.active).map(reserveTab));
       fitCard(ownHolder);
       ownCard.update({ definition, damage: (active?.maxHp ?? 0) - (active?.hp ?? 0), readyIds });
     }
@@ -752,7 +780,6 @@ export function mountBattle(host, { signal, port, context }) {
       && plan.piles.every((pile) => hold.slots.has(pile.key));
     paintSlots(box, fit);
     root.dataset.handOpen = String(current.open);
-    handTray.querySelector('.bt-hand-count').textContent = `手牌 ${hand.length}`;
     const order = handTray.querySelector('[data-tool="order"]');
     order.textContent = { auto: '自動', deal: '順序', type: '類型' }[view.order];
     const stack = handTray.querySelector('[data-tool="stack"]');
@@ -911,9 +938,6 @@ export function mountBattle(host, { signal, port, context }) {
     const text = !snapshot?.outcome && waiting ? '等待對手…' : '';
     if (status.textContent !== text) status.textContent = text;
     status.hidden = !text;
-    const help = actions.querySelector('.bt-help');
-    const helpText = coarse() ? '點牌翻轉　上滑或長按出牌　場上的牌下滑收回' : '點牌出牌　牌角的圓鈕、右鍵或 R 翻轉';
-    if (help.textContent !== helpText) help.textContent = helpText;
     status.dataset.turn = current.open && !waiting ? 'mine' : 'wait';
   }
 
@@ -1012,7 +1036,6 @@ export function mountBattle(host, { signal, port, context }) {
   const PULL_GO = 26; // px toward the table (or back toward the hand) that commits the move
   let touchedAt = -1e9;
   let gesture = null;
-  const coarse = () => matchMedia('(hover: none), (pointer: coarse)').matches;
   function fromTouch() { return performance.now() - touchedAt < 700; }
   function gestureNode() {
     if (!gesture) return null;
