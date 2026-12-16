@@ -125,7 +125,7 @@
    The stack stands on the row's foot and rises past the row's top; --dk is its size in px for each source px. */
 .bt-deck { --dk: var(--u); grid-column: 1; grid-row: 1; display: flex; align-items: flex-end; height: calc(var(--u) * 30); font-family: var(--display);
   font-size: calc(var(--u) * 24); line-height: 1; }
-.bt-deck b { min-width: 1.1em; margin-left: calc(var(--dk) * -9); text-shadow: 0 1px 3px #000, 0 0 4px #000; }
+.bt-deck b { flex: none; min-width: 1.1em; margin-left: calc(var(--dk) * -9); text-shadow: 0 1px 3px #000, 0 0 4px #000; }
 .bt-deck i { flex: none; width: calc(var(--dk) * 54); height: calc(var(--dk) * 59); image-rendering: auto;
   background: url("/source-login/quest-deck-stock-art/deck-stock.png") calc(var(--dk) * var(--dc, 0) * -56) calc(var(--dk) * var(--dr, 0) * -59) / calc(var(--dk) * 896) calc(var(--dk) * 472) no-repeat; }
 .bt-digits { display: inline-flex; }
@@ -134,6 +134,7 @@
 /* The turn count lives on the band; the strip keeps the middle of the row (wide) or takes all of it beside the deck. */
 :root[data-layout="wide"] .bt-hud { grid-template-columns: 1fr auto 1fr; }
 :root[data-layout="wide"] .bt-phase img { width: calc(var(--u) * 744); }
+:root[data-layout="wide"] .bt-deck { width: 0; }
 :root[data-layout="tall"] .bt-hud { grid-template-columns: auto 1fr; }
 .bt-phase[data-compact="true"] img { aspect-ratio: 404 / 16; image-rendering: auto; }
 :root[data-layout="tall"] .bt-hud { padding: calc(var(--u) * 8) calc(var(--u) * 10) 0; gap: calc(var(--u) * 8); }
