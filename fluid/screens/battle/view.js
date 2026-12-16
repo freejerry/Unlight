@@ -7,7 +7,7 @@ import { preloadSounds, sound } from '../../lib/audio.js';
 import { renderActionCard, withCardValues, formatBattleSkill } from '/source-login/battle-card.js';
 import { createCharaCard } from './chara-card.js';
 import { mountBattleFx } from './fx.js';
-import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, placeCards, planHand } from './hand.js';
+import { CARD_RATIO, activeFace, faceTotals, fitCards, orderCards, planHand } from './hand.js';
 import { playBattleOpening } from './opening.js';
 
 const QA = '/source-login/quest-art/';
@@ -30,6 +30,40 @@ function img(file, root = QA, className = '') {
 }
 
 // The combat digits (quest-battle-combat-point-0..9) as an inline number.
+// Phone layouts: the original phase strip (four 112 px plates on a 128 px pitch, 496 x 16) with the plain run of each
+// plate and of each link cut short. The caps, the captions and the lit plate's glow are the original pixels; the
+// strip is 404 px long instead of 496, so the same width draws its captions a fifth larger.
+const PHASE_COMPACT = { cap: 8, from: 18, to: 97, link: 4, width: 4 * (8 + 79 + 8) + 3 * 8, height: 16 };
+const phaseStripCache = new Map();
+function compactPhase(url) {
+  if (!phaseStripCache.has(url)) {
+    phaseStripCache.set(url, new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          const { cap, from, to, link, width, height } = PHASE_COMPACT;
+          const canvas = Object.assign(document.createElement('canvas'), { width, height });
+          const pen = canvas.getContext('2d');
+          let x = 0;
+          const take = (sx, w) => { pen.drawImage(image, sx, 0, w, height, x, 0, w, height); x += w; };
+          for (let plate = 0; plate < 4; plate += 1) {
+            const sx = plate * 128;
+            if (plate) take(sx - link, link);
+            take(sx, cap);
+            take(sx + from, to - from);
+            take(sx + 112 - cap, cap);
+            if (plate < 3) take(sx + 112, link);
+          }
+          resolve(canvas.toDataURL('image/png'));
+        } catch { resolve(null); }
+      };
+      image.onerror = () => resolve(null);
+      image.src = url;
+    }));
+  }
+  return phaseStripCache.get(url);
+}
+
 function digits(value) {
   const box = h('span.bt-digits', { 'aria-label': String(value) });
   for (const char of String(Math.max(0, value | 0))) box.append(img(`quest-battle-combat-point-${char}.png`));
@@ -56,7 +90,7 @@ function characterOf(context, side, snapshot) {
  */
 // How much of its height a card in the row behind shows above the row in front: the value and the type mark.
 const HAND_PEEK = 0.44;
-const TABLE_PEEK = 0.46;
+const TABLE_SHOW = 0.72; // a table row takes cards while each shows this much of its face, then the next row begins
 
 // The colours down the first and last pixel columns of a table band's base picture, as CSS gradients.
 const bandEdgeCache = new Map();
@@ -109,7 +143,7 @@ export function mountBattle(host, { signal, port, context }) {
   const stage = h('div.bt-stage', null, h('div.bt-backdrop'), h('div.bt-stands'), h('div.bt-range'));
   const foePlate = h('div.bt-plate.foe');
   const mePlate = h('div.bt-plate.me');
-  const hud = h('div.bt-hud', null, h('div.bt-phase'), h('div.bt-turn'), h('div.bt-deck'));
+  const hud = h('div.bt-hud', null, h('div.bt-phase'), h('div.bt-deck'));
   const tables = h('div.bt-tables', null,
     h('div.bt-table.foe', null, h('div.bt-table-cards')),
     h('div.bt-table.me', null, h('div.bt-table-cards')));
@@ -135,7 +169,9 @@ export function mountBattle(host, { signal, port, context }) {
   const status = h('p.bt-status', { role: 'status' });
   const timeArt = context.stages?.hud?.time?.base;
   const time = h('div.bt-time', null, timeArt ? img(timeArt.file) : null, h('i.bt-time-l'), h('i.bt-time-r'));
-  const band = h('div.bt-band', null, h('div.bt-band-art'), time, h('div.bt-band-points.me'), h('div.bt-band-points.foe'), moves);
+  // The turn count is the original's own plate (numeral and the word "turn"), on the band's foot above the TIME caption.
+  const turnPlate = h('div.bt-turn');
+  const band = h('div.bt-band', null, h('div.bt-band-art'), time, turnPlate, h('div.bt-band-points.me'), h('div.bt-band-points.foe'), moves);
   const centre = h('div.bt-centre', null, band, status);
   const actions = h('div.bt-actions', null, h('p.bt-help'), h('button.bt-ok', { type: 'button', 'aria-label': 'OK' },
     img('quest-battle-done-plate.png', QA, 'plate'), img('quest-battle-done-up.png', QA, 'up'),
@@ -468,11 +504,28 @@ export function mountBattle(host, { signal, port, context }) {
     root.dataset.phase = key;
     const art = context.stages?.hud?.phase?.[key];
     const phase = hud.querySelector('.bt-phase');
-    if (art && phase.dataset.key !== key) {
-      phase.dataset.key = key;
-      clear(phase).append(img(art.file));
+    const compact = currentLayout() !== 'wide';
+    const strip = `${key}:${compact}`;
+    if (art && phase.dataset.key !== strip) {
+      phase.dataset.key = strip;
+      phase.dataset.compact = String(compact);
+      if (!compact) clear(phase).append(img(art.file));
+      else {
+        compactPhase(QA + art.file).then((url) => {
+          if (phase.dataset.key !== strip) return;
+          clear(phase).append(url ? h('img', { src: url, alt: '', draggable: false }) : img(art.file));
+        });
+      }
     }
-    clear(hud.querySelector('.bt-turn')).append(h('small', null, 'TURN'), digits(snapshot?.turn ?? 1));
+    const turnNo = Math.max(1, snapshot?.turn ?? 1);
+    if (turnPlate.dataset.turn !== String(turnNo)) {
+      turnPlate.dataset.turn = String(turnNo);
+      const plate = context.stages?.hud?.turn?.[String(turnNo)];
+      const node = plate ? img(plate.file) : null;
+      if (node) Object.assign(node.style, { width: `${plate.width}px`, height: `${plate.height}px` });
+      clear(turnPlate).append(...(node ? [node] : [digits(turnNo), h('small', null, 'turn')]));
+      turnPlate.setAttribute('aria-label', `Turn ${turnNo}`);
+    }
     const deck = snapshot?.deckCount ?? context.encounter.duel?.deckSize;
     clear(hud.querySelector('.bt-deck')).append(h('i'), h('b', null, deck === undefined ? '—' : String(deck)));
   }
@@ -652,7 +705,7 @@ export function mountBattle(host, { signal, port, context }) {
     // show less than SPLIT of its width; the row behind shows PEEK of its height (value and type mark).
     const [maxWidth, gap] = (lay === 'wide' ? [104, 8] : lay === 'tall' ? [63, 3.6] : [62, 4]).map((value) => value * u);
     return { box, fit: { maxWidth, minWidth: maxWidth, gap, maxRows: lay === 'tall' ? 2 : 1, rowGap: 6 * u, below: 0, align: 'start',
-      minVisible: lay === 'wide' ? 0.3 : 0.36, ...(lay === 'tall' ? { rowPeek: HAND_PEEK, splitBelow: 0.46, stackBelow: 0.4 } : {}) } };
+      minVisible: lay === 'tall' ? 0.36 : 0.27, ...(lay === 'tall' ? { rowPeek: HAND_PEEK, splitBelow: 0.46, stackBelow: 0.4 } : {}) } };
   }
 
   // EmptyCardBase: as many empty slots as Entrant.cards_max (5; a fallen character or a feat changes it). A new
@@ -734,33 +787,47 @@ export function mountBattle(host, { signal, port, context }) {
     const meBox = tables.querySelector('.bt-table.me .bt-table-cards');
     const foeBox = tables.querySelector('.bt-table.foe .bt-table-cards');
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    // A table shows every card laid on it, however many (a Jackpot table can hold a whole hand), in a box that
-    // never changes its place or height: one row while each card keeps half its face; past that, two rows of
-    // smaller cards that overlap each other, the row behind showing its value corners, in the height of one card.
+    // A table shows every card laid on it, however many (a Jackpot table can hold a whole hand). Its box, one card
+    // high at the owner's edge of the field, never changes its place or size, and neither do the cards. A row takes
+    // cards while each still shows TABLE_SHOW of its face; past that the cards go on in further rows toward the
+    // middle of the field (the opponent's downward, the player's upward), over the fighters and the band. The two
+    // sides share the field at its middle line; in the move phase they stop short of the move buttons.
     const lay = currentLayout();
-    const plan = (boxNode, count, cardWidth, align = 'center') => {
+    const meEdge = meBox.getBoundingClientRect().bottom;
+    const foeEdge = foeBox.getBoundingClientRect().top;
+    const bandRect = band.getBoundingClientRect();
+    const middle = (meEdge + foeEdge) / 2;
+    const reach = combat || !bandRect.height
+      ? { foe: middle, me: middle }
+      : { foe: Math.min(middle, bandRect.top + bandRect.height * (22 / 107)), me: Math.max(middle, bandRect.top + bandRect.height * (75 / 107)) };
+    const rowGap = 3 * u;
+    const rowsFor = (side, cardWidth) => {
+      const room = side === 'me' ? meEdge - reach.me : reach.foe - foeEdge;
+      return Math.max(1, Math.floor((room + rowGap) / (cardWidth * CARD_RATIO + rowGap)));
+    };
+    const plan = (boxNode, count, cardWidth, side, align = 'center') => {
       const width = boxNode.getBoundingClientRect().width;
       const height = cardWidth * CARD_RATIO;
-      const fitRows = (rows, cw) => {
-        const perRow = Math.max(1, Math.ceil(count / rows));
-        const step = perRow > 1 ? Math.min(cw + 4 * u, (width - cw) / (perRow - 1)) : cw;
-        return { width: cw, step, rows: Math.min(rows, Math.max(1, count)), perRow };
-      };
-      let fit = fitRows(1, cardWidth);
-      if (count > 1 && fit.step < cardWidth * 0.5) {
-        fit = fitRows(2, cardWidth / (1 + TABLE_PEEK));
-        fit.step = Math.max(fit.step, fit.width * 0.16);
-      }
+      const maxRows = rowsFor(side, cardWidth);
+      const easy = Math.max(1, Math.floor((width - cardWidth) / (cardWidth * TABLE_SHOW)) + 1);
+      const perRow = count <= easy ? Math.max(1, count) : Math.max(easy, Math.ceil(count / maxRows));
+      const step = perRow > 1 ? Math.min(cardWidth + 4 * u, Math.max((width - cardWidth) / (perRow - 1), cardWidth * 0.16)) : cardWidth;
+      const rows = Math.max(1, Math.ceil(count / perRow));
       boxNode.style.height = `${height}px`;
-      boxNode.style.setProperty('--cw', `${fit.width}px`);
-      boxNode.dataset.rows = String(fit.rows);
-      return placeCards(count, fit, { width, height }, { rowPeek: TABLE_PEEK, align });
+      boxNode.style.setProperty('--cw', `${cardWidth}px`);
+      boxNode.dataset.rows = String(rows);
+      return Array.from({ length: count }, (_, index) => {
+        const row = Math.floor(index / perRow);
+        const inRow = Math.min(perRow, count - row * perRow);
+        const free = width - (cardWidth + step * (inRow - 1));
+        return { x: (align === 'end' ? free : free / 2) + (index % perRow) * step, y: row * (height + rowGap) * (side === 'me' ? -1 : 1) };
+      });
     };
     const cardWidth = { wide: [84, 84], tall: [46, 40], short: [40, 32] }[lay].map((value) => value * u);
-    // Identical cards share a pile only when even two overlapped rows could not show them all.
-    const room = 2 * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0] * 0.86) / (cardWidth[0] * 0.86 * 0.3)) + 1);
+    // Identical cards share a pile only when even every row, each card down to a third of its face, could not show them all.
+    const room = rowsFor('me', cardWidth[0]) * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0]) / (cardWidth[0] * 0.3)) + 1);
     const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > room ? 'on' : 'off' }).piles;
-    const mePositions = plan(meBox, piles.length, cardWidth[0]);
+    const mePositions = plan(meBox, piles.length, cardWidth[0], 'me');
     clear(meBox).append(...piles.map((pile, index) => {
       const node = cardNode(pile, { zone: 'table', onTap: unplay, onRotate: turn });
       node.style.setProperty('--x', `${mePositions[index].x}px`);
@@ -773,7 +840,7 @@ export function mountBattle(host, { signal, port, context }) {
     const foeCards = revealed.length ? revealed : Array.from({ length: foeCount }, (_, index) => ({ id: -index - 1, up: true }));
     // Landscape: the opponent's box ends at its plate (CSS) and the row is laid from that edge, so it stays in one
     // place whatever its length and sits about the middle of the stage at the usual three to five cards.
-    const foePositions = plan(foeBox, foeCards.length, cardWidth[1], lay === 'short' ? 'end' : 'center');
+    const foePositions = plan(foeBox, foeCards.length, cardWidth[1], 'foe', lay === 'short' ? 'end' : 'center');
     clear(foeBox).append(...foeCards.map((entry, index) => {
       const node = cardNode({ cards: [entry] }, { zone: 'foe', rotate: false, back: !revealed.length });
       node.style.setProperty('--x', `${foePositions[index].x}px`);
