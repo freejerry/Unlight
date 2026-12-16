@@ -12,6 +12,8 @@ import { h, clear, toast } from '../lib/dom.js';
 import { layout as currentLayout, onLayout } from '../lib/layout.js';
 import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
+import { burnIn } from '../lib/burn.js';
+import { preloadDuel } from '../lib/stage.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
 import { showQuestTreasure, showQuestFinish } from './quest-treasure.js';
@@ -143,7 +145,7 @@ export async function mountQuest(host, { signal, app }) {
   const maps = new Map(); // mapId → Promise<map>
   const characters = new Map();
   let snapshot = scene.snapshot;
-  const state = { regionKey: null, selectedId: null, landInfo: null, busy: false, battle: null, sheet: null };
+  const state = { regionKey: null, selectedId: null, landInfo: null, busy: false, entering: null, battle: null, sheet: null };
 
   // ---- Catalogues ---------------------------------------------------------------------------------------------
   async function loadQuests(ids) {
@@ -210,7 +212,8 @@ export async function mountQuest(host, { signal, app }) {
   const info = h('section.q-info.glass');
   const board = h('section.q-board', null, regionChips, worldHolder, routeHolder, info);
   const battleHost = h('div.q-battle', { hidden: true });
-  root.append(header, h('div.q-main', null, list, board, deck), battleHost);
+  const main = h('div.q-main', null, list, board, deck);
+  root.append(header, main, battleHost);
 
   function setTab(tab) {
     root.dataset.tab = tab;
@@ -435,6 +438,26 @@ export async function mountQuest(host, { signal, app }) {
     return slots;
   }
 
+  // QuestView's Walk thread: 0.9 s at the client's speed, ease in and out (sources.json detail.movement).
+  const WALK_MS = detailArt.movement?.durationMs ?? 900 / 1.7;
+  const SINE_IN_OUT = 'cubic-bezier(.445, .05, .55, .95)';
+  const walk = { run: null, from: null, to: null, startedAt: 0 };
+  // Where the pawn is drawn right now (part of the way when it is walking).
+  function pawnPlace() {
+    if (!walk.from) return walk.to;
+    const t = Math.min(1, (performance.now() - walk.startedAt) / WALK_MS);
+    const k = -(Math.cos(Math.PI * t) - 1) / 2;
+    return [walk.from[0] + (walk.to[0] - walk.from[0]) * k, walk.from[1] + (walk.to[1] - walk.from[1]) * k];
+  }
+  const walked = () => pause(walk.from ? walk.startedAt + WALK_MS - performance.now() : 0);
+  function pause(ms) {
+    return new Promise((resolve) => {
+      if (!(ms > 0) || signal.aborted) { resolve(); return; }
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+  }
+
   let paintedRoute = '';
   function paintRoute(definition, adventure) {
     const positions = definition?.positions ?? [];
@@ -496,7 +519,8 @@ export async function mountQuest(host, { signal, app }) {
       button.addEventListener('mouseenter', () => { state.landInfo = land; paintInfo(); });
       stageLayer.append(button);
     }
-    // The pawn: the leader's character token at the current land (or the entrance).
+    // The pawn: the leader's character token at the current land (or the entrance). QuestView walks it to the land
+    // that was entered (Walk thread, 0.9 s at the client's speed) and puts it back at the entrance on a restart.
     if (adventure) {
       const { x, startY, yByColumn } = detailArt.movement;
       const slot = adventure.slot;
@@ -504,8 +528,24 @@ export async function mountQuest(host, { signal, app }) {
       const py = slot === null || slot === undefined ? startY : yByColumn[Math.floor(slot / 3)];
       const leader = snapshot.selectedDeck?.cards.find((card) => card.position === 0)?.cardId;
       const frame = detailArt.pawns?.[characters.get(leader)?.characterId]?.frames?.[0];
-      if (frame) stageLayer.append(layerImage(frame, px, py));
-    }
+      const run = `${adventure.inventoryId}:${adventure.restartCount ?? 0}`;
+      if (walk.run !== run) Object.assign(walk, { run, to: null, from: null, startedAt: 0 });
+      if (!walk.to) walk.to = [px, py];
+      else if (walk.to[0] !== px || walk.to[1] !== py) Object.assign(walk, { from: pawnPlace(), to: [px, py], startedAt: performance.now() });
+      if (frame) {
+        const node = h('div.q-pawn', null, layerImage(frame, 0, 0));
+        stageLayer.append(node);
+        const [fx, fy] = walk.from ?? walk.to;
+        const elapsed = performance.now() - walk.startedAt;
+        node.style.translate = `${px}px ${py}px`;
+        if (walk.from && elapsed < WALK_MS && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          // Every paint rebuilds the route, so the walk is taken up where it was.
+          const animation = node.animate([{ translate: `${fx}px ${fy}px` }, { translate: `${px}px ${py}px` }],
+            { duration: WALK_MS, easing: SINE_IN_OUT });
+          animation.currentTime = elapsed;
+        }
+      }
+    } else Object.assign(walk, { run: null, to: null, from: null, startedAt: 0 });
     requestAnimationFrame(() => fitNative(route.outer, { max: currentLayout() === 'wide' ? 1.9 : 3 }));
   }
 
@@ -572,18 +612,48 @@ export async function mountQuest(host, { signal, app }) {
     try { await scene.abort(inventoryId); } catch { void alertDialog('Quest', '無法放棄任務。'); }
   }
 
+  // QuestView: a land with no enemy keeps the route closed for 1.2 s; the last land's answer is the Quest's finish,
+  // and QuestServer#scQuestFinish and #scGetQuestTreasure each wait 1.5 s while the pawn walks onto it.
+  const TERRAIN_INPUT_MS = 1200;
+  const TERRAIN_TREASURE_MS = 1500;
+  function walkPawnTo(slot) {
+    const node = route.inner.querySelector('.q-pawn');
+    const { x, yByColumn } = detailArt.movement;
+    if (!node || !walk.to || !Number.isInteger(slot)) return Promise.resolve();
+    const to = [x[slot % 3], yByColumn[Math.floor(slot / 3)]];
+    if (walk.to[0] !== to[0] || walk.to[1] !== to[1]) {
+      const from = pawnPlace();
+      Object.assign(walk, { from, to, startedAt: performance.now() });
+      node.getAnimations().forEach((animation) => animation.cancel());
+      node.style.translate = `${to[0]}px ${to[1]}px`;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        node.animate([{ translate: `${from[0]}px ${from[1]}px` }, { translate: `${to[0]}px ${to[1]}px` }], { duration: WALK_MS, easing: SINE_IN_OUT });
+      }
+    }
+    return walked();
+  }
+
   async function enterLand(slot) {
     if (state.busy) return;
     sound('click');
     state.busy = true;
+    state.entering = slot;
     paint();
     try {
+      const sentAt = performance.now();
       const result = await scene.enterLand(slot);
       if (result?.finish) {
-        // The last land had no enemy: its chest, if any, then the clear plate over the world map.
+        // The last land had no enemy. The board stays up while the pawn walks onto it; then its chest, if any, and
+        // the clear plate over the world map.
+        await Promise.all([walkPawnTo(slot), pause(TERRAIN_TREASURE_MS - (performance.now() - (result.finish.receivedAt ?? sentAt)))]);
+        if (signal.aborted) return;
+        state.entering = null;
+        paint();
         const treasure = result.fixedGemTreasure ?? result.cardTreasure;
         if (treasure) await showQuestTreasure(root, treasure, { loadCard, signal });
         await showFinish(result.finish);
+      } else if (['between-lands', 'terrain-reward'].includes(scene.snapshot.adventure?.state)) {
+        await pause(TERRAIN_INPUT_MS - (performance.now() - sentAt));
       }
     } catch (error) {
       const message = error?.kind === 'quest-land-rejected' ? QUEST_REJECTIONS.get(error.code) ?? '無法進入此地區'
@@ -591,6 +661,7 @@ export async function mountQuest(host, { signal, app }) {
       void alertDialog('Quest', message);
     } finally {
       state.busy = false;
+      state.entering = null;
       paint();
     }
   }
@@ -611,9 +682,24 @@ export async function mountQuest(host, { signal, app }) {
     const controller = new AbortController();
     const battleSignal = AbortSignal.any([signal, controller.signal]);
     state.battle = { key, controller };
-    await loadCharacters([...encounter.playerCardIds, ...encounter.opponentCardIds]);
-    const stands = await battleStands(battleSignal, characters);
+    back.disabled = true;
+    // QuestView#show … loading: the whole duel is loaded while the pawn walks to the land (the rose covers the map
+    // only when that is slow), and the stage changes 1.1 s after the land answered, never before the load.
+    const transition = sources.battle?.transition;
+    const receivedAt = encounter.receivedAt ?? performance.now();
+    const cardIds = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
+    let stands;
+    const preparing = (async () => {
+      await loadCharacters(cardIds);
+      stands = await battleStands(battleSignal, characters);
+      if (!battleSignal.aborted) await preloadDuel(root, { stands, cardIds, signal: battleSignal });
+    })();
+    preparing.catch(() => {});
+    await Promise.all([walked(), pause((transition?.delayAfterDetermineMs ?? 1100) - (performance.now() - receivedAt))]);
     if (battleSignal.aborted) return;
+    main.inert = true;
+    try { await preparing; } catch (error) { if (!battleSignal.aborted) console.warn('battle art', error); }
+    if (battleSignal.aborted) { main.inert = false; return; }
     battleHost.hidden = false;
     root.dataset.battle = 'true';
     // QuestView: the Match track gives way to the duel track of the land's stage; the boss land has its own.
@@ -644,7 +730,9 @@ export async function mountQuest(host, { signal, app }) {
       encounter: { ...encounter, stage: encounter.stage }, names: { player: avatarName, opponent: '' },
       characters, stands, stages: sources.battle, loadActionCards,
     } });
-    mountBattleResult(view.root, { signal: battleSignal, port, characters, encounter,
+    // Transition.getBurnigTransitionThread: the map burns away to the duel's stage.
+    void burnIn(battleHost, transition, battleSignal);
+    mountBattleResult(view.root, { signal: battleSignal, port: view.port, characters, encounter,
       onLeave: async () => {
         const settlement = await scene.returnFromBattle({ signal: battleSignal, encounterKey: encounter.key });
         if (!settlement?.canReturn) return false;
@@ -652,6 +740,7 @@ export async function mountQuest(host, { signal, app }) {
         state.battle = null;
         clear(battleHost);
         battleHost.hidden = true;
+        main.inert = false;
         delete root.dataset.battle;
         playScene('quest');
         const continuing = settlement.state === 'land-cleared' && scene.snapshot.adventure?.inventoryId === settlement.inventoryId;
@@ -693,18 +782,22 @@ export async function mountQuest(host, { signal, app }) {
     paintList();
     void paintDeck();
     const row = selectedRow();
-    if (!row && root.dataset.view === 'detail' && !snapshot.adventure) root.dataset.view = 'world';
-    if (snapshot.adventure && !row) {
-      state.selectedId = snapshot.adventure.inventoryId;
-      root.dataset.view = 'detail';
-    }
-    if (root.dataset.view === 'world') paintWorld();
-    else {
-      const current = selectedRow();
-      const definition = current && definitions.get(current.questId);
-      if (current && !definition) void loadQuests([current.questId]).then(paint);
-      paintRoute(definition, adventureOf(current));
-      paintInfo();
+    // A land answered with the Quest's finish: the route stays up, as it was, until the pawn has walked onto it.
+    const finishing = state.entering != null && !snapshot.adventure && root.dataset.view === 'detail';
+    if (!finishing) {
+      if (!row && root.dataset.view === 'detail' && !snapshot.adventure) root.dataset.view = 'world';
+      if (snapshot.adventure && !row) {
+        state.selectedId = snapshot.adventure.inventoryId;
+        root.dataset.view = 'detail';
+      }
+      if (root.dataset.view === 'world') paintWorld();
+      else {
+        const current = selectedRow();
+        const definition = current && definitions.get(current.questId);
+        if (current && !definition) void loadQuests([current.questId]).then(paint);
+        paintRoute(definition, adventureOf(current));
+        paintInfo();
+      }
     }
     back.disabled = Boolean(state.battle);
     const adventure = snapshot.adventure;
@@ -720,7 +813,9 @@ export async function mountQuest(host, { signal, app }) {
     if (state.terrainKey === key) return;
     state.terrainKey = key;
     void (async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      // QuestServer#scGetQuestTreasure waits 1.5 s (the pawn is on the land by then) before the chest rises.
+      const receivedAt = treasure.receivedAt ?? adventure.terrainReceivedAt ?? performance.now();
+      await Promise.all([walked(), pause(TERRAIN_TREASURE_MS - (performance.now() - receivedAt))]);
       if (signal.aborted) return;
       await showQuestTreasure(root, treasure, { loadCard, signal });
       if (signal.aborted) return;

@@ -89,6 +89,7 @@
 .q-native { position: absolute; }
 .q-native-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k, 1)); }
 .q-sprite { position: absolute; }
+.q-pawn { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .q-world .q-native-inner { top: -32px; } /* the authored map starts at y 32 */
 .q-landmark { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; }
 .q-landmark-over { opacity: 0; transition: opacity .15s; pointer-events: none; }

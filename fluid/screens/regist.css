@@ -17,7 +17,8 @@
 .regist-foot { grid-area: foot; display: flex; justify-content: space-between; align-items: center; }
 .regist-ok { margin-left: auto; min-width: calc(var(--u) * 180); --h: calc(var(--u) * 48); font-size: calc(var(--u) * 20); }
 .regist-back { font-size: calc(var(--u) * 20); }
-.regist-pane { min-height: 0; animation: screen-in .35s var(--ease); }
+.regist-pane { min-height: 0; animation: regist-pane-in .35s var(--ease); }
+@keyframes regist-pane-in { from { opacity: 0; } }
 
 .regist-name { display: grid; place-items: center; }
 .regist-name-card { width: min(100%, calc(var(--u) * 520)); display: grid; gap: calc(var(--u) * 22); padding: calc(var(--u) * 28); }

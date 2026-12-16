@@ -7,6 +7,7 @@ import { h, clear, toast } from '../lib/dom.js';
 import { onLayout } from '../lib/layout.js';
 import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog } from '../lib/dialog.js';
+import { preloadDuel } from '../lib/stage.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
 
@@ -449,6 +450,8 @@ export async function mountMatch(host, { signal, app }) {
     setPhase('battle');
     await loadCharacters([...opening.playerCardIds, ...opening.opponentCardIds]);
     const stands = await battleStands(battleSignal, characters);
+    // GameView#loading: the duel's art and sounds are loaded before its stage appears (the rose covers a slow load).
+    if (!battleSignal.aborted) await preloadDuel(root, { stands, cardIds: [...opening.playerCardIds, ...opening.opponentCardIds], signal: battleSignal });
     if (battleSignal.aborted) return;
     // The reward observer only exists once the duel has finished: fold it into the snapshot the result reads.
     let reward = null;
@@ -501,7 +504,7 @@ export async function mountMatch(host, { signal, app }) {
       encounter, names: { player: session.initialData?.avatar?.name ?? '', opponent: opening.opponentName ?? '' },
       characters, stands, stages: sources.battle, loadActionCards,
     } });
-    mountBattleResult(view.root, { signal: battleSignal, port, characters, encounter, onLeave: async () => {
+    mountBattleResult(view.root, { signal: battleSignal, port: view.port, characters, encounter, onLeave: async () => {
       let result;
       try {
         result = await session.returnFromMatchDuel({ signal: connection, async beforeRoomList() {

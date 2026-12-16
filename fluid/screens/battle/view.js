@@ -129,11 +129,13 @@ export function mountBattle(host, { signal, port, context }) {
   const cards = new Map(); // id → action card definition
   const canvases = new Map(); // `${id}:${up}:${values}` → painted canvas (reused across renders)
   const view = { order: 'auto', stack: 'auto', logOpen: false, sheet: null, busy: false };
-  // `server` is what the port last published; `snapshot` is that with the card commands still on their way applied,
-  // so a tap moves or turns its card at once and the answer only confirms it (or puts the card back).
+  // `server` is the port's snapshot that is being presented (see the presentation queue: the port may be ahead of
+  // it); `snapshot` is that with the card commands still on their way applied, so a tap moves or turns its card at
+  // once and the answer only confirms it (or puts the card back).
   let server = port.snapshot;
   let snapshot = server;
-  const sent = []; // { kind: 'add' | 'remove' | 'rotate', id, up, zone: zoneKey }
+  const sent = []; // { kind: 'add' | 'remove' | 'rotate', id, up, zone: zoneKey, doneAt?: serial of the answer }
+  const swept = new Set(); // keys of the exchanges whose opened cards have been swept off the tables
   let queue = Promise.resolve();
   const hold = { until: 0, slots: new Map(), width: 0, step: 0, stacked: false, timer: 0 }; // see paintHand
   preloadSounds(['deal', 'rotate', 'phase', 'dice', 'slash', 'bullet', 'feat']);
@@ -629,8 +631,14 @@ export function mountBattle(host, { signal, port, context }) {
   // Which command set applies now: the move table, or the attack/defence table of the current exchange.
   function zone() {
     const combat = combatState();
-    if (combat) return { kind: 'combat', open: combat.open, table: combat.exchange.battleTable ?? [] };
-    const open = snapshot?.phase === 'move' && !snapshot?.moveSubmitted;
+    // Nothing can be played while the queue is still showing what led here (DuelTable turns dragging on last).
+    // Once the cards are opened the player's own lie where they were played until the table is swept, which is
+    // right after the opening and before the dice.
+    if (combat) {
+      return { kind: 'combat', open: combat.open && !view.holding,
+        table: swept.has(combat.exchange.key) ? [] : combat.exchange.cards?.playerCards ?? combat.exchange.battleTable ?? [] };
+    }
+    const open = snapshot?.phase === 'move' && !snapshot?.moveSubmitted && !view.holding;
     return { kind: 'move', open, table: snapshot?.moveTable ?? [] };
   }
 
@@ -701,11 +709,19 @@ export function mountBattle(host, { signal, port, context }) {
     schedule();
     const combat = entry.zone.startsWith('combat');
     return act(name[combat ? 1 : 0], () => [op.id, options(op.kind === 'add' ? { up: op.up } : {})]).then((ok) => {
-      sent.splice(sent.indexOf(entry), 1);
-      snapshot = withSent(server);
-      schedule();
+      // The answer is among what the port has published by now; the card stays where the tap put it until the
+      // queue has shown that.
+      entry.doneAt = received;
+      settleSent();
       return ok;
     });
+  }
+  function settleSent() {
+    for (let index = sent.length - 1; index >= 0; index -= 1) {
+      if (sent[index].doneAt !== undefined && sent[index].doneAt <= presented) sent.splice(index, 1);
+    }
+    snapshot = withSent(server);
+    schedule();
   }
 
   const HOLD_MS = 650;
@@ -873,7 +889,8 @@ export function mountBattle(host, { signal, port, context }) {
       return node;
     }));
     const foeCount = combat ? (combat.exchange.opponentTableCount ?? 0) : (snapshot?.opponentMoveCount ?? 0);
-    const revealed = combat ? (combat.exchange.cards?.opponentCards ?? []) : [];
+    const revealed = combat ? (swept.has(combat.exchange.key) ? [] : combat.exchange.cards?.opponentCards ?? [])
+      : (snapshot?.moveReveal?.opponentCards ?? []);
     const foeCards = revealed.length ? revealed : Array.from({ length: foeCount }, (_, index) => ({ id: -index - 1, up: true }));
     // Landscape: the opponent's box ends at its plate (CSS) and the row is laid from that edge, so it stays in one
     // place whatever its length and sits about the middle of the stage at the usual three to five cards.
@@ -889,7 +906,9 @@ export function mountBattle(host, { signal, port, context }) {
     const totals = faceTotals(mine, cards);
     const myPoint = combat ? (combat.exchange.points?.player ?? (combat.myTurn === 'attack'
       ? totals[1] + totals[2] + totals[5] : totals[3])) : (snapshot?.movePoints?.player ?? totals[4]);
-    const foePoint = combat ? combat.exchange.points?.opponent : snapshot?.movePoints?.opponent;
+    // The opened move cards count themselves (the opponent's points are not sent before the Move result).
+    const foePoint = combat ? combat.exchange.points?.opponent
+      : snapshot?.movePoints?.opponent ?? (snapshot?.moveReveal ? faceTotals(revealed, cards)[4] : undefined);
     view.totals = { mine: myPoint ?? 0, foe: Number.isInteger(foePoint) ? foePoint : null, move: !combat };
     // The opponent's rows hang from the top of the field; the range plate (and landscape's phase strip) keeps clear
     // below them.
@@ -1104,7 +1123,8 @@ export function mountBattle(host, { signal, port, context }) {
   // ---- Render loop ------------------------------------------------------------------------------------------------
   async function ensureCards() {
     const ids = new Set();
-    for (const list of [snapshot?.hand, snapshot?.moveTable, snapshot?.exchange?.battleTable, snapshot?.exchange?.cards?.opponentCards]) {
+    for (const list of [snapshot?.hand, snapshot?.moveTable, snapshot?.exchange?.battleTable, snapshot?.exchange?.cards?.opponentCards,
+      snapshot?.exchange?.cards?.playerCards, snapshot?.moveReveal?.opponentCards]) {
       for (const entry of list ?? []) if (entry.id > 0 && !cards.has(entry.id)) ids.add(entry.id);
     }
     if (!ids.size) return false;
@@ -1117,6 +1137,22 @@ export function mountBattle(host, { signal, port, context }) {
   // last to where they are drawn now (hand to table and back, a hand closing up), new cards come from the deck, and
   // a turned card spins as ActionCardClip's rotateTween does (0.2 s, ease-out sine).
   const MOVE_MS = 220;
+  // The original's own paces (Unlight.SPEED divides its sleeps and most tweens): BaseHand deals a card every 0.3 s
+  // with a 0.4 s flight; OpenTableCardsThread opens a card every 100 ms and rests 300 ms; a swept table goes card by
+  // card 0.04 s apart in 0.2 s, with BaseHand's rests around its reset; the stands slide for 0.3 s; HP.as holds a
+  // second after a damage; a changed character's stand comes in over half a second.
+  const SPEED = 1.7;
+  const DEAL_STEP_MS = 300 / SPEED;
+  const DEAL_MS = 400 / SPEED;
+  const OPEN_STEP_MS = 100;
+  const OPEN_HOLD_MS = 300;
+  const SWEEP_STEP_MS = 40 / SPEED;
+  const SWEEP_MS = 200 / SPEED;
+  const SWEEP_REST_MS = Math.trunc(Math.trunc(600 / SPEED) / SPEED) + Math.trunc(Math.trunc(300 / SPEED) / SPEED);
+  const DISTANCE_MS = context.stages?.hud?.movePresentation?.distance?.durationMs ?? 300;
+  const DAMAGE_HOLD_MS = Math.trunc(1000 / SPEED);
+  const HEAL_HOLD_MS = 300;
+  const CHANGE_MS = 500;
   const EASE_OUT = 'cubic-bezier(.2, .7, .3, 1)';
   const SINE_OUT = 'cubic-bezier(.39, .575, .565, 1)';
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1143,7 +1179,7 @@ export function mountBattle(host, { signal, port, context }) {
     Object.assign(ghost.style, { left: `${rect.left - frame.left}px`, top: `${rect.top - frame.top}px`, width: `${rect.width}px` });
     root.append(ghost);
     ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14%) scale(.92)' }],
-      { duration: 260, delay: index * 30, easing: 'ease-in', fill: 'both' }).finished.then(() => ghost.remove(), () => ghost.remove());
+      { duration: SWEEP_MS, delay: index * SWEEP_STEP_MS, easing: 'ease-in', fill: 'both' }).finished.then(() => ghost.remove(), () => ghost.remove());
   }
   function moveCards(before) {
     const drawn = new Set();
@@ -1174,13 +1210,13 @@ export function mountBattle(host, { signal, port, context }) {
         }
       } else if (known && deck && node.dataset.zone === 'hand') {
         // A dealt card: from the deck counter, one after another (DeckObject deals at the same pace as its sound).
-        const delay = dealt * 55;
+        const delay = dealt * DEAL_STEP_MS;
         dealt += 1;
         node.animate([
           { translate: `${deck.left - rect.left}px ${deck.top - rect.top}px`, scale: String(Math.max(0.2, deck.height / rect.height)), opacity: 0 },
           { opacity: 1, offset: 0.3 },
-          { translate: '0px 0px', scale: '1', opacity: 1 }], { duration: 280, delay, easing: EASE_OUT, fill: 'backwards' });
-        if (dealt <= 6) setTimeout(() => sound('deal'), delay);
+          { translate: '0px 0px', scale: '1', opacity: 1 }], { duration: DEAL_MS, delay, easing: EASE_OUT, fill: 'backwards' });
+        setTimeout(() => sound('deal'), delay);
       }
     }
     if (!still() && known) {
@@ -1195,7 +1231,7 @@ export function mountBattle(host, { signal, port, context }) {
       foeCards.forEach((node, index) => {
         const face = node.firstElementChild;
         if (shown && !foeShown) {
-          face.animate([{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 220, delay: index * 40, easing: EASE_OUT, fill: 'backwards' });
+          face.animate([{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 220, delay: index * OPEN_STEP_MS, easing: EASE_OUT, fill: 'backwards' });
         } else if (index >= foeCount && !shown) {
           face.animate([{ transform: 'translateY(-60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: EASE_OUT });
         }
@@ -1252,9 +1288,9 @@ export function mountBattle(host, { signal, port, context }) {
     paintTime();
     paintLog();
     paintChange();
-    announcePhase();
     view.sheet?.();
-    fx.update(snapshot);
+    // getVanishAllHandCards: the hand goes as the duel ends.
+    root.dataset.finished = String(Boolean(snapshot?.outcome || snapshot?.exchange?.duelFinish));
   }
 
   // Character change (after a knockout, or the change move): pick one of the living reserve characters.
@@ -1290,12 +1326,158 @@ export function mountBattle(host, { signal, port, context }) {
     });
   }
 
-  async function update(next) {
-    server = next;
+  // ---- Presentation queue -------------------------------------------------------------------------------------
+  // The port publishes one snapshot for each packet, and the packets of one settlement come within a few
+  // milliseconds (dice, damage, bonuses, the outcome). The original takes one command at a time and lets everything
+  // that command shows finish before the next (Server.commandShift, GameView.eventWait): so does this queue. Each
+  // snapshot is painted, what it changed plays to its end in the original's order, and only then the next one is
+  // taken. The opponent laying cards, and anything else that shows nothing to wait for, passes without a pause.
+  const incoming = []; // { state, serial }
+  const watchers = new Set();
+  let received = 0;
+  let presented = 0;
+  let pumping = false;
+  let settled = server;
+  const pause = (ms) => new Promise((resolve) => {
+    if (!(ms > 0) || signal?.aborted || still()) { resolve(); return; }
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+  // A step that never ends (a clip that fails to load) must not stop the duel.
+  const within = (task, ms) => Promise.race([Promise.resolve(task).catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
+  const liveExchange = (state) => (state?.exchange && state.exchange.phase !== 'closed' ? state.exchange : null);
+  const activeOf = (state, side) => { const roster = state?.roster?.[side]; return roster?.cards?.[roster.activeIndex] ?? null; };
+  const distanceOf = (state) => state?.exchange?.distance ?? state?.publicMoveDistance ?? state?.startDistance
+    ?? context.encounter.duel?.distance ?? 2;
+  // The cards lying on the two tables in a state.
+  function laid(state) {
+    const exchange = liveExchange(state);
+    if (exchange && swept.has(exchange.key)) return { mine: [], foe: 0 };
+    if (exchange) {
+      return { mine: exchange.cards?.playerCards ?? exchange.battleTable ?? [],
+        foe: exchange.cards?.opponentCards?.length ?? exchange.opponentTableCount ?? 0 };
+    }
+    return { mine: state?.moveTable ?? [], foe: state?.moveReveal?.opponentCards?.length ?? state?.opponentMoveCount ?? 0 };
+  }
+  // What the change from one state to the next shows that the queue waits for.
+  function beatsOf(prev, next) {
+    if (!prev || !next || prev === next) return null;
+    const before = laid(prev);
+    const swept = zoneKey(prev) !== zoneKey(next) ? before.mine.length + before.foe : 0;
+    const held = new Set([...(prev.hand ?? []), ...before.mine].map((entry) => entry.id));
+    const dealt = prev.hand ? (next.hand ?? []).filter((entry) => !held.has(entry.id)).length : (next.hand ?? []).length;
+    const exchange = liveExchange(next);
+    const earlier = liveExchange(prev);
+    const same = Boolean(exchange && earlier && exchange.key === earlier.key);
+    const opened = exchange?.cards && !(same && earlier.cards) ? exchange.cards.opponentCards?.length ?? 0
+      : next.moveReveal && !prev.moveReveal ? next.moveReveal.opponentCards?.length ?? 0 : -1;
+    const dice = Boolean(exchange?.dice && !(same && earlier.dice));
+    const seenFeats = new Set((prev.feats?.used ?? []).map((event) => event.sequence));
+    const feats = (next.feats?.used ?? []).some((event) => !seenFeats.has(event.sequence));
+    const seenBonuses = new Set((prev.bonusEvents ?? []).map((event) => event.sequence));
+    const bonuses = (next.bonusEvents ?? []).filter((event) => !seenBonuses.has(event.sequence));
+    const sides = ['player', 'opponent'].map((side) => [activeOf(prev, side), activeOf(next, side)]).filter(([a, b]) => a && b);
+    const changed = sides.some(([a, b]) => a.cardId !== b.cardId);
+    const health = sides.some(([a, b]) => a.cardId === b.cardId && a.hp !== b.hp);
+    const moved = distanceOf(prev) !== distanceOf(next);
+    if (!swept && !dealt && opened < 0 && !dice && !feats && !bonuses.length && !changed && !health && !moved) return null;
+    return { swept, dealt, opened, dice, feats, bonuses, changed, moved };
+  }
+
+  async function show(state, beats) {
+    server = state;
     snapshot = withSent(server);
-    if (await ensureCards()) schedule();
+    await ensureCards();
+    if (signal?.aborted) return;
+    view.holding = Boolean(beats);
+    scheduled = false;
+    render();
+    if (!beats) { fx.health(server); return; }
+    // In the order DuelTable and the scenes queue them: the last table is swept, the deal, the stands' move, the
+    // feat's cut-in comes up, the cards are opened and (in an exchange) swept at once, the dice, the damage, the
+    // bonus notices, a changed character.
+    const sweep = (count) => pause(Math.max(0, count - 1) * SWEEP_STEP_MS + SWEEP_MS + SWEEP_REST_MS);
+    if (beats.swept) await sweep(beats.swept);
+    if (beats.dealt) await pause((beats.dealt - 1) * DEAL_STEP_MS + DEAL_MS);
+    if (beats.moved) await pause(DISTANCE_MS);
+    if (beats.feats) await within(fx.feats(server), 20000);
+    if (beats.opened >= 0) {
+      await pause(beats.opened * OPEN_STEP_MS + OPEN_HOLD_MS);
+      const exchange = liveExchange(server);
+      if (exchange?.cards && server === state && !signal?.aborted) {
+        const { mine, foe } = laid(server);
+        swept.add(exchange.key);
+        snapshot = withSent(server);
+        scheduled = false;
+        render();
+        if (mine.length + foe) await sweep(mine.length + foe);
+      }
+    }
+    if (beats.dice) await within(fx.dice(liveExchange(server)), 20000);
+    const hits = fx.health(server);
+    if (hits.some((hit) => hit.amount < 0)) await pause(DAMAGE_HOLD_MS);
+    else if (hits.length) await pause(HEAL_HOLD_MS);
+    for (const event of beats.bonuses) await within(fx.bonus(band, context.stages?.hud?.bonus, event), 4000);
+    if (beats.changed) await pause(CHANGE_MS);
+  }
+
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (incoming.length && !signal?.aborted) {
+        const { state: next, serial } = incoming.shift();
+        let prev = server;
+        // The Move result: both sides' move cards are opened where they lie and the arrows count the move points
+        // out, before the table is swept for the first attack.
+        if (prev && next?.result && zoneKey(prev).startsWith('move') && zoneKey(next).startsWith('combat')) {
+          const opening = { ...next, phase: 'settling', exchange: prev.exchange ?? null, moveSubmitted: true,
+            moveTable: next.result.playerCards ?? prev.moveTable ?? [], opponentMoveCount: prev.opponentMoveCount,
+            movePoints: prev.movePoints, moveReveal: next.result };
+          await show(opening, beatsOf(prev, opening) ?? { opened: 0, bonuses: [] });
+          await within(fx.arrows(band, context.stages?.hud?.movePresentation, next.result), 8000);
+          prev = opening;
+        }
+        if (signal?.aborted) return;
+        presented = serial;
+        for (let index = sent.length - 1; index >= 0; index -= 1) {
+          if (sent[index].doneAt !== undefined && sent[index].doneAt <= presented) sent.splice(index, 1);
+        }
+        const beats = beatsOf(prev, next);
+        // A state with nothing to wait for, with more behind it, needs no paint of its own.
+        if (!beats && incoming.length) {
+          server = next;
+          snapshot = withSent(server);
+        } else await show(next, beats);
+        if (signal?.aborted) return;
+        view.holding = false;
+        settled = server;
+        for (const watcher of [...watchers]) watcher(settled);
+      }
+    } finally {
+      pumping = false;
+      view.holding = false;
+    }
+    if (signal?.aborted) return;
+    fx.setDistance(distanceOf(server));
+    announcePhase();
     schedule();
   }
+
+  function update(next) {
+    received += 1;
+    incoming.push({ state: next, serial: received });
+    void pump();
+  }
+  // What the queue has shown, for whatever follows the duel on screen (the result waits for the last hit).
+  const presentedPort = Object.create(port, {
+    snapshot: { get: () => settled },
+    subscribe: { value: (listener, { signal: until } = {}) => {
+      watchers.add(listener);
+      until?.addEventListener('abort', () => watchers.delete(listener), { once: true });
+    } },
+  });
 
   root.append(inspect);
   paintBackdrop();
@@ -1304,10 +1486,13 @@ export function mountBattle(host, { signal, port, context }) {
   for (const box of [handCards, ...tables.querySelectorAll('.bt-table-cards')]) resize.observe(box);
   signal?.addEventListener('abort', () => resize.disconnect(), { once: true });
   onLayout(() => schedule(), signal);
-  port.subscribe?.((next) => void update(next), { signal });
-  void update(snapshot);
+  fx.prime(server);
+  fx.setDistance(distanceOf(server));
+  port.subscribe?.((next) => update(next), { signal });
+  void ensureCards().then(schedule);
+  schedule();
   // The opening plays over the field before the caller sends cs_start_ok (the server deals after it).
   const opening = context.opening === false ? Promise.resolve()
     : playBattleOpening(root, { context, signal }).catch((error) => { if (!signal?.aborted) console.warn('battle opening', error); });
-  return { root, refresh: schedule, opening };
+  return { root, refresh: schedule, opening, port: presentedPort };
 }

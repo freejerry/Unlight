@@ -1,5 +1,6 @@
 // The full-screen client's controller: one screen at a time, sharing one game session.
 import { startLayout } from './lib/layout.js';
+import { createStage } from './lib/stage.js';
 import { playScene } from './lib/audio.js';
 import { alertDialog } from './lib/dialog.js';
 import { mountTitle } from './screens/title.js';
@@ -7,7 +8,7 @@ import { mountRaidHelp } from './lib/raid-help.js';
 
 startLayout();
 const app = document.getElementById('app');
-const state = { session: null, screen: null, controller: null, help: null, raid: null };
+const state = { session: null, screen: null, help: null, raid: null };
 
 const screens = {
   title: (host, signal, params) => mountTitle(host, { signal, notice: params?.notice, onSession: enterGame }),
@@ -27,18 +28,22 @@ const screens = {
   raid: async (host, signal, params) => (await import('./screens/raid.js')).mountRaid(host, { signal, app: api, ...params }),
 };
 
-export function go(name, params) {
-  state.controller?.abort();
-  const controller = new AbortController();
-  state.controller = controller;
-  state.screen = name;
-  app.dataset.screen = name;
-  document.getElementById('boot-status')?.remove();
-  updateRaidHelp();
-  return Promise.resolve(screens[name](app, controller.signal, params)).then(updateRaidHelp, error => {
+// One scene at a time (lib/stage.js): the scene on stage fades out and is removed whole before the next one loads
+// and fades in, as LobbyView and the views opened from it do.
+const stage = createStage(app, screens, {
+  onChange(name, phase) {
+    state.screen = name;
+    app.dataset.transition = phase;
+    if (phase === 'loading') document.getElementById('boot-status')?.remove();
+    updateRaidHelp();
+  },
+  onError(error) {
     console.error(error);
-    if (!controller.signal.aborted) void alertDialog('Error', `無法開啟畫面。\n${error?.message ?? ''}`);
-  });
+    void alertDialog('Error', `無法開啟畫面。\n${error?.message ?? ''}`);
+  },
+});
+export function go(name, params) {
+  return stage.go(name, params);
 }
 
 const RELOAD = { 'double-login': '已從其他地方登入。請重新整理頁面。', locked: '帳號已被鎖定。' };

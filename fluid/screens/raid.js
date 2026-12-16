@@ -12,6 +12,7 @@ import { h, clear, toast } from '../lib/dom.js';
 import { onLayout } from '../lib/layout.js';
 import { playDuelScene, playScene, sound } from '../lib/audio.js';
 import { alertDialog, confirmDialog } from '../lib/dialog.js';
+import { preloadDuel } from '../lib/stage.js';
 import { mountBattle } from './battle/view.js';
 import { mountBattleResult } from './battle/result.js';
 import { mountProfoundNotice } from './raid-notice.js';
@@ -427,6 +428,10 @@ export async function mountRaid(host, { signal, app, helpHash = '' }) {
     state.duel = { duel, controller };
     await loadCharacters([...opening.playerCardIds, ...opening.opponentCardIds]);
     const stands = await battleStands(battleSignal, characters);
+    // RaidView#loading: the duel's art and sounds are loaded before its stage appears (the rose covers a slow load).
+    if (!battleSignal.aborted) {
+      await preloadDuel(root, { stands, cardIds: [...opening.playerCardIds, ...opening.opponentCardIds], raid: true, signal: battleSignal });
+    }
     if (battleSignal.aborted) return;
     setStatus('');
     const merged = () => {
@@ -465,7 +470,12 @@ export async function mountRaid(host, { signal, app, helpHash = '' }) {
     view.root.append(hud);
     const scoreTimer = setInterval(() => { hud.querySelector('.r-score').textContent = String(duel.score ?? 0); }, 500);
     battleSignal.addEventListener('abort', () => clearInterval(scoreTimer), { once: true });
-    mountBattleResult(view.root, { signal: battleSignal, port, onLeave: async () => {
+    // The result reads what the battle view has shown; whether the duel may be left is read when it is asked.
+    const shownPort = Object.create(view.port, { snapshot: { get: () => {
+      const shown = view.port.snapshot;
+      return shown && { ...shown, outcome: shown.outcome && { ...shown.outcome, canReturn: Boolean(duel.outcome) } };
+    } } });
+    mountBattleResult(view.root, { signal: battleSignal, port: shownPort, onLeave: async () => {
       duel.close();
       controller.abort();
       state.duel = null;

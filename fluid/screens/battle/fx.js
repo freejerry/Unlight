@@ -5,6 +5,9 @@ import { sound } from '../../lib/audio.js';
 import { playQuestDiceRoll } from '/source-login/quest-dice-roll.js';
 import { createQuestFeatPlayback } from '/source-login/quest-battle-feat.js';
 
+const QA = '/source-login/quest-art/';
+// SleepThread and most tweens of the original run at Unlight.SPEED.
+const SPEED = 1.7;
 const STAGE_W = 760;
 const STAGE_H = 680;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,9 +79,25 @@ export function mountBattleFx(root, stage, { signal }) {
     onSound: (cue) => sound(cue) });
   const seenFeats = new Set();
   const seenDice = new Set();
+  const seenBonus = new Set();
   let health = null; // side → { cardId, hp }
+  const phone = () => featLayer.box.dataset.full === 'true';
+  // Resolves when no cut-in is on the layer any more.
+  function featsOver() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (signal?.aborted || !featLayer.box.querySelector('[data-activated-skill-id]')) { observer.disconnect(); resolve(); }
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(featLayer.box, { childList: true });
+      check();
+    });
+  }
 
-  function playFeats(used) {
+  // FeatScene: each use of a feat starts its cut-in in the command queue (the queue goes on once the clip is up).
+  // On a phone the cut-in covers the whole screen, so there the queue waits until it has left.
+  async function playFeats(snapshot) {
+    const used = snapshot?.feats?.used;
     feats.preload(used);
     const groups = new Map();
     for (const event of used ?? []) {
@@ -86,12 +105,17 @@ export function mountBattleFx(root, stage, { signal }) {
       seenFeats.add(event.sequence);
       groups.set(`${event.turn}|${event.exchangeKey}`, event);
     }
-    for (const event of groups.values()) void feats.play(used, event.turn, event.exchangeKey);
+    if (!groups.size) return;
+    await Promise.all([...groups.values()].map((event) => feats.play(used, event.turn, event.exchangeKey)));
+    if (phone()) await featsOver();
   }
 
+  // Duel's battle result: both sides' dice roll together, SleepThread(500) at the client's speed, then the dice
+  // leave for the result (DiceResult).
+  const DICE_HOLD_MS = Math.trunc(500 / SPEED);
   async function playDice(exchange) {
-    const { dice } = exchange;
-    const key = exchange.key ?? `${exchange.turn}:${exchange.index}`;
+    const dice = exchange?.dice;
+    const key = exchange?.key ?? `${exchange?.turn}:${exchange?.index}`;
     if (!dice?.attackDice?.length || !dice?.defenceDice?.length || seenDice.has(key)) return;
     seenDice.add(key);
     const playerDice = dice.playerAttacks ? dice.attackDice : dice.defenceDice;
@@ -101,10 +125,11 @@ export function mountBattleFx(root, stage, { signal }) {
     try {
       if (!reduced()) await playQuestDiceRoll(canvas, { playerDice, foeDice, playerAttacks: dice.playerAttacks },
         { signal, onThrow: () => sound('dice', { gap: 80 }) });
-      await wait(500, signal);
-      canvas.classList.add('out');
-      await wait(500, signal);
+      await wait(DICE_HOLD_MS, signal);
     } catch { /* the dice record stays authoritative without the 3D roll */ }
+    // The dice fade for half a second as the result takes their place.
+    canvas.classList.add('out');
+    await wait(reduced() ? 0 : 500, signal);
     canvas.remove();
   }
 
@@ -127,26 +152,127 @@ export function mountBattleFx(root, stage, { signal }) {
     setTimeout(() => node.remove(), 1400);
   }
 
+  // The active characters' HP against what was shown last: each change pops its number on the stand.
+  // Returns the changes, so that the caller can hold the queue as HP.as does (SleepThread(1000) after a damage).
   function trackHealth(snapshot) {
     const next = {};
+    const changes = [];
     for (const side of ['player', 'opponent']) {
       const roster = snapshot?.roster?.[side];
       const card = roster?.cards?.[roster.activeIndex];
       if (!card || !Number.isInteger(card.hp)) continue;
       next[side] = { cardId: card.cardId, hp: card.hp };
       const before = health?.[side];
-      if (before && before.cardId === card.cardId && before.hp !== card.hp) pop(side, card.hp - before.hp);
+      if (before && before.cardId === card.cardId && before.hp !== card.hp) {
+        pop(side, card.hp - before.hp);
+        changes.push({ side, amount: card.hp - before.hp });
+      }
     }
     health = next;
+    return changes;
   }
 
-  function update(snapshot) {
-    if (!snapshot || signal?.aborted) return;
-    distance = snapshot.exchange?.distance ?? snapshot.publicMoveDistance ?? distance;
-    playFeats(snapshot.feats?.used);
-    if (snapshot.exchange?.dice) void playDice(snapshot.exchange);
+  // DuelBonusMessImage / BonusMessScene: the notice of a duel bonus (first damage, knockout, survivor, feat) comes
+  // in from the left over the table's end, glows, stays a second and leaves. One at a time, in the command queue.
+  // `box` is authored in the stage's pixels with the table band's top at y 238.
+  const BOUNCE_IN = Array.from({ length: 31 }, (_, tick) => {
+    // BetweenAS3 Bounce.easeIn, sampled for the source's 100 ms move from x -140 to x 10.
+    const t = 1 - tick / 30;
+    const [turn, offset] = t < 1 / 2.75 ? [0, 0] : t < 2 / 2.75 ? [1.5, 0.75] : t < 2.5 / 2.75 ? [2.25, 0.9375] : [2.625, 0.984375];
+    return { translate: `${-150 * (7.5625 * (t - turn / 2.75) ** 2 + offset)}px 0` };
+  });
+  const step = (node, frames, duration, easing = 'linear') => (signal?.aborted ? Promise.resolve()
+    : node.animate(frames, { duration, easing, fill: 'forwards' }).finished.catch(() => {}));
+  async function playBonus(box, art, { type, value, sequence }) {
+    if (seenBonus.has(sequence)) return;
+    seenBonus.add(sequence);
+    if (!Number.isSafeInteger(value) || value < 1 || signal?.aborted || reduced() || !art) return;
+    const frames = { 1: { 1: art.firstAttack }, 2: art.knockoutFrames ?? { 3: art.knockout }, 3: art.survivorFrames ?? {},
+      4: art.featFrames ?? { 1: art.feat } }[type];
+    const layer = frames?.[type === 1 ? value : Math.min(value, 15)];
+    if (!layer?.file) return;
+    const image = new Image(layer.width, layer.height);
+    image.src = QA + layer.file;
+    image.alt = '';
+    if (!await image.decode().then(() => true, () => false) || signal?.aborted) return;
+    // Where the field is narrower than the band, the notice keeps its 10 px from the field's own left edge.
+    const frame = box.getBoundingClientRect();
+    const cut = frame.width ? Math.max(0, (stage.getBoundingClientRect().left - frame.left) / (frame.width / STAGE_W)) : 0;
+    const notice = h('div.bt-bonus-note', { style: { left: `${10 + cut + layer.x}px`, top: `${174 - 238 + layer.y}px` } }, image);
+    box.append(notice);
+    const glow = 'drop-shadow(0 0 3px white)';
+    try {
+      await step(notice, BOUNCE_IN, 100);
+      await step(notice, [{ filter: 'drop-shadow(0 0 1.8px red)' }, { filter: glow }], 200);
+      await wait(1000, signal);
+      await step(notice, [{ filter: glow }, { filter: 'drop-shadow(0 0 0 transparent)' }], 100);
+      await step(notice, [{ translate: '0 0' }, { translate: '-150px 0' }], 100, 'cubic-bezier(.55, .085, .68, .53)');
+    } finally {
+      notice.remove();
+    }
+  }
+
+  // MoveArrow: after the move cards are opened each side's move points stand as arrows by the table; opposed
+  // arrows meet in the middle and cancel, what is left fades (SleepThread(800) around each part).
+  async function playArrows(box, presentation, result) {
+    const from = presentation?.arrows;
+    if (!from || reduced() || signal?.aborted || !(result?.playerPower || result?.opponentPower)) return;
+    const { playerX, foeX, y, step: dx, staggerMs, showMs, glowTailMs = 100, holdMs, hideMs, cancelTargetX } = presentation.arrowLayout;
+    const holdTime = Math.trunc(holdMs / SPEED);
+    const layer = h('div.bt-move-arrows');
+    box.append(layer);
+    const pairs = [];
+    try {
+      for (const [power, x, shift] of [[result.playerPower, playerX, dx], [-result.opponentPower, foeX, -dx]]) {
+        const source = power > 0 ? from.left : from.right;
+        if (!source || !power) continue;
+        const side = [];
+        for (let i = 0; i < Math.abs(power); i += 1) {
+          const image = h('img', { src: QA + source.file, alt: '', draggable: false,
+            style: { left: `${x + i * shift + source.x}px`, top: `${y - 238 + source.y}px`, width: `${source.width}px`, height: `${source.height}px` } });
+          layer.append(image);
+          side.push(image);
+          image.animate([
+            { opacity: 0, filter: 'drop-shadow(0 0 1.8px red)' },
+            { offset: showMs / (showMs + glowTailMs), opacity: 1, filter: 'drop-shadow(0 0 3px #ffff99)' },
+            { opacity: 1, filter: 'drop-shadow(0 0 0 transparent)' },
+          ], { duration: showMs + glowTailMs, delay: i * staggerMs, fill: 'both' });
+        }
+        pairs.push(side);
+      }
+      if (!layer.childElementCount) return;
+      await wait(holdTime, signal);
+      if (result.playerPower * result.opponentPower < 0 && pairs.length === 2) {
+        const count = Math.min(...pairs.map((side) => side.length));
+        const cancelled = pairs.flatMap((side) => side.slice(-count).reverse());
+        await Promise.all(cancelled.map(async (arrow, i) => {
+          const move = cancelTargetX - Number.parseFloat(arrow.style.left);
+          await arrow.animate([{ opacity: Number(getComputedStyle(arrow).opacity) }, { opacity: 0, translate: `${move}px 0` }],
+            { duration: hideMs, delay: (i % count) * staggerMs, fill: 'both' }).finished.catch(() => {});
+          arrow.remove();
+        }));
+        await wait(holdTime, signal);
+      }
+      const rest = [...layer.children];
+      if (rest.length) {
+        await Promise.all(rest.map((arrow) => arrow.animate([{ opacity: Number(getComputedStyle(arrow).opacity) }, { opacity: 0 }],
+          { duration: hideMs, fill: 'both' }).finished.catch(() => {})));
+      } else await wait(hideMs, signal);
+    } finally {
+      layer.remove();
+    }
+  }
+
+  /** What is already on the field when the view opens (a duel joined part of the way) is not played again. */
+  function prime(snapshot) {
+    for (const event of snapshot?.feats?.used ?? []) seenFeats.add(event.sequence);
+    for (const event of snapshot?.bonusEvents ?? []) seenBonus.add(event.sequence);
+    const exchange = snapshot?.exchange;
+    if (exchange?.dice) seenDice.add(exchange.key ?? `${exchange.turn}:${exchange.index}`);
+    feats.preload(snapshot?.feats?.used);
     trackHealth(snapshot);
   }
+  function setDistance(value) { if (value) distance = value; }
 
-  return { update, fit };
+  return { fit, prime, setDistance, feats: playFeats, dice: playDice, health: trackHealth, bonus: playBonus, arrows: playArrows };
 }
