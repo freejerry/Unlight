@@ -1,5 +1,6 @@
-// Options: the original help switches and BGM/SE/VOICE volumes (source-login/preferences.js, shared with the
-// classic client) on the original dome backdrop, with the account actions this client keeps in its menu.
+// Options: the original help switches and BGM/SE/VOICE volumes (the source-login/preferences.js module; boot.js
+// keeps this client's values apart from the classic client's) on the original dome backdrop, with the account
+// actions this client keeps in its menu.
 import { getPreferences, setPreference, subscribePreferences } from '/source-login/preferences.js';
 import { h } from '../lib/dom.js';
 import { playScene, sound } from '../lib/audio.js';

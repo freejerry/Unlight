@@ -1,5 +1,8 @@
 """Export the native source-login client as a static site for Cloudflare Pages, with large art for R2.
 
+The full-screen client (fluid/) is exported next to it under /fluid/. It is a second page on the same files: nothing
+of the source-login export changes for it, apart from the header rules of its own paths.
+
 The export starts serve.py's own application in-process and saves the body of every route it serves, so each static
 file is exactly what the gateway would send. The /api catalogues become whole tables under static-api/, which
 web-client/static-api.js filters with the handlers' own rules. Only the WebSocket relay stays dynamic: run it with
@@ -30,7 +33,11 @@ PAGES_KEPT_SUFFIXES = (".woff", ".json")
 TEXT_SUFFIXES = (".html", ".js", ".css", ".json", ".xml")
 # Diagnostics of the root page; the deployed site opens the source-login client.
 SKIPPED_ROUTES = ("/", "/replay/", "/api/replay-baseline")
-ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
+ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|fluid|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
+# The two pages that start a client: each gets the deployment settings and the static /api reader.
+CLIENT_PAGES = ("source-login", "fluid")
+# fluid/dev holds mock pages for local checks only.
+FLUID_SKIPPED = ("dev/",)
 
 
 def site_base(value):
@@ -118,9 +125,20 @@ QUERYLESS_TABLES = {
 }
 
 
+def fluid_paths():
+    """The URL paths of the full-screen client: every file serve.py's /fluid/ route would answer."""
+    root = serve.FLUID_ROOT.resolve()
+    paths = []
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root).as_posix()
+        if path.is_file() and path.suffix in serve.FLUID_TYPES and not relative.startswith(FLUID_SKIPPED):
+            paths.append("/fluid/" if relative == "index.html" else f"/fluid/{relative}")
+    return paths
+
+
 async def crawl(app, assets, out):
     """Saves every GET route of the gateway application. Returns {url path: content type}."""
-    plain, card_ids = [], []
+    plain, card_ids, fluid = [], [], []
     for resource in app.router.resources():
         info = resource.get_info()
         methods = {route.method for route in resource}
@@ -134,12 +152,14 @@ async def crawl(app, assets, out):
             formatter = info["formatter"]
             if formatter == "/source-login/card-illustration/{card_id}.png":
                 card_ids = sorted(serve.native_card_illustration_refs())
+            elif formatter == "/fluid/{path}":
+                fluid = fluid_paths()
             elif formatter != r"/socket/{port}":
                 raise ValueError(f"No static export for the dynamic route {formatter}")
         else:
             raise ValueError(f"No static export for the route {info}")
 
-    targets = plain + [f"/source-login/card-illustration/{card_id}.png" for card_id in card_ids]
+    targets = plain + fluid + [f"/source-login/card-illustration/{card_id}.png" for card_id in card_ids]
     types = {}
     async with TestClient(TestServer(app)) as client:
         semaphore = asyncio.Semaphore(16)
@@ -157,7 +177,8 @@ async def crawl(app, assets, out):
             target.write_bytes(body)
             types[path] = response.headers.get("Content-Type", "")
 
-        await asyncio.gather(*(save(path, path in plain) for path in targets))
+        required = {*plain, *fluid}
+        await asyncio.gather(*(save(path, path in required) for path in targets))
         tables = {}
         for name, path in QUERYLESS_TABLES.items():
             response = await client.get(path)
@@ -186,10 +207,10 @@ def rewrite_text(path, text, base, r2_base, r2_prefixes, meta):
     if r2_base:
         for prefix in r2_prefixes:
             text = re.sub(rf"""(?<=["'`(]){re.escape(base + prefix)}""", r2_base + prefix, text)
-    if path.name == "index.html" and path.parent.name == "source-login":
+    if path.name == "index.html" and path.parent.name in CLIENT_PAGES:
         head = "</title>"
         if text.count(head) != 1:
-            raise ValueError("source-login/index.html has no single <title>")
+            raise ValueError(f"{path.parent.name}/index.html has no single <title>")
         text = text.replace(head, f'{head}\n    {meta}\n    <script type="module" src="{base}static-api.js"></script>', 1)
     return text
 
@@ -215,6 +236,8 @@ def content_security_policy(gateway, r2_base):
 def write_pages_config(out, base, types, gateway, r2_base):
     csp = content_security_policy(gateway, r2_base)
     rules = [f"/*\n  X-Content-Type-Options: nosniff\n"]
+    site = out / base.strip("/")
+    pages = [name for name in CLIENT_PAGES if (site / name / "index.html").is_file()]
     for path in (f"{base}source-login/", f"{base}source-login/index.html"):
         rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
     # The title's 清除快取 button fetches this file: the header empties the browser HTTP cache for the site.
@@ -224,7 +247,6 @@ def write_pages_config(out, base, types, gateway, r2_base):
     # Art, sound and catalogue directories: Pages answers every file with max-age=0, must-revalidate by default, so
     # each first use in a page cost a round trip even when cached. Fresh for ten minutes, then served from the
     # browser cache while it revalidates in the background; modules and pages keep the default so a deploy shows.
-    site = out / base.strip("/")
     cached = [f"{base}public/", f"{base}static-api/"]
     if (site / "source-login").is_dir():
         cached += [f"{base}source-login/{path.name}/" for path in sorted((site / "source-login").iterdir()) if path.is_dir()]
@@ -234,6 +256,12 @@ def write_pages_config(out, base, types, gateway, r2_base):
     for path, content_type in sorted(types.items()):
         if not Path(path).suffix and not path.endswith("/"):
             rules.append(f"{base}{path.lstrip('/')}\n  Content-Type: {content_type}\n")
+    # The full-screen client: the same policy for its page, and its own worker (fluid/sw.js, scope /fluid/ by its
+    # place) is looked up again on every visit. These rules come last so the rules above stay as they were.
+    if "fluid" in pages:
+        for path in (f"{base}fluid/", f"{base}fluid/index.html"):
+            rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
+        rules.append(f"{base}fluid/sw.js\n  Cache-Control: no-cache\n")
     if len(rules) > 100:
         raise ValueError("Cloudflare Pages accepts at most 100 _headers rules")
     (out / "_headers").write_text("\n".join(rules), encoding="utf-8")
