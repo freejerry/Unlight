@@ -527,7 +527,12 @@ export function mountBattle(host, { signal, port, context }) {
       turnPlate.setAttribute('aria-label', `Turn ${turnNo}`);
     }
     const deck = snapshot?.deckCount ?? context.encounter.duel?.deckSize;
-    clear(hud.querySelector('.bt-deck')).append(h('i'), h('b', null, deck === undefined ? '—' : String(deck)));
+    // The original's deck (DeckArea: deck.dae drawn as a stack as tall as its cards) from the pre-rendered sheet of
+    // 128 counts, 16 to a row, with the count beside its foot.
+    const stock = Math.min(127, Math.max(0, deck ?? 30));
+    clear(hud.querySelector('.bt-deck')).append(
+      h('i', { style: { '--dc': String(stock % 16), '--dr': String(Math.floor(stock / 16)) } }),
+      h('b', null, deck === undefined ? '—' : String(deck)));
   }
 
   // ---- Cards ------------------------------------------------------------------------------------------------------

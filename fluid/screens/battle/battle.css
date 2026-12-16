@@ -121,11 +121,13 @@
   gap: calc(var(--u) * 14); padding: calc(var(--u) * 14) calc(var(--u) * 14) 0; pointer-events: none; }
 .bt-phase { grid-column: 2; display: flex; justify-content: center; }
 .bt-phase img { width: min(100%, calc(var(--u) * 744)); height: auto; aspect-ratio: 496 / 16; }
-.bt-deck { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: calc(var(--u) * 6); font-family: var(--display);
-  font-size: calc(var(--u) * 24); }
-.bt-deck b { min-width: 1.1em; }
-.bt-deck i { width: calc(var(--u) * 22); height: calc(var(--u) * 30); border-radius: 3px; border: 1px solid var(--line-strong);
-  background: url("/source-login/battle-card-art/action-back.png") center / cover; image-rendering: pixelated; }
+/* The deck as the original draws it: the stack of cards (56 x 59 frames, one for each count), its count beside its foot.
+   The stack stands on the row's foot and rises past the row's top; --dk is its size in px for each source px. */
+.bt-deck { --dk: var(--u); grid-column: 1; grid-row: 1; display: flex; align-items: flex-end; height: calc(var(--u) * 30); font-family: var(--display);
+  font-size: calc(var(--u) * 24); line-height: 1; }
+.bt-deck b { min-width: 1.1em; margin-left: calc(var(--dk) * -9); text-shadow: 0 1px 3px #000, 0 0 4px #000; }
+.bt-deck i { flex: none; width: calc(var(--dk) * 54); height: calc(var(--dk) * 59); image-rendering: auto;
+  background: url("/source-login/quest-deck-stock-art/deck-stock.png") calc(var(--dk) * var(--dc, 0) * -56) calc(var(--dk) * var(--dr, 0) * -59) / calc(var(--dk) * 896) calc(var(--dk) * 472) no-repeat; }
 .bt-digits { display: inline-flex; }
 .bt-digits img { width: calc(var(--dw, 22) * var(--u)); height: auto; margin-left: calc(var(--dw, 22) * var(--u) * -.18); }
 .bt-digits img:first-child { margin-left: 0; }
@@ -136,16 +138,14 @@
 .bt-phase[data-compact="true"] img { aspect-ratio: 404 / 16; image-rendering: auto; }
 :root[data-layout="tall"] .bt-hud { padding: calc(var(--u) * 8) calc(var(--u) * 10) 0; gap: calc(var(--u) * 8); }
 :root[data-layout="tall"] .bt-phase img { width: 100%; }
-:root[data-layout="tall"] .bt-deck, :root[data-layout="short"] .bt-deck { font-size: calc(var(--u) * 17); }
+:root[data-layout="tall"] .bt-deck, :root[data-layout="short"] .bt-deck { --dk: calc(var(--u) * .62); height: calc(var(--u) * 25); font-size: calc(var(--u) * 17); }
 /* Landscape: deck and turn in the corner, the top of the field left to the opponent's feat names; the phase strip
    sits centred on the range plate, edge to edge. */
 :root[data-layout="short"] .bt-hud { align-self: stretch; display: block; padding: 0; }
 :root[data-layout="short"] .bt-deck { position: absolute; left: calc(var(--u) * 8); top: calc(var(--u) * 30); }
-:root[data-layout="short"] .bt-deck i { width: calc(var(--u) * 18); height: calc(var(--u) * 25); }
 :root[data-layout="short"] .bt-deck { padding: calc(var(--u) * 2) calc(var(--u) * 6); border-radius: calc(var(--u) * 4); background: rgb(6 10 18 / .68); }
 :root[data-layout="short"] .bt-phase { position: absolute; left: 50%; top: calc(max(var(--range-top, 0px) + var(--u) * 15, var(--range-low, calc(var(--u) * 92))) - var(--u) * 15); transition: top .2s var(--ease); width: calc(var(--u) * 340); translate: -50% 0; }
 :root[data-layout="short"] .bt-phase img { width: 100%; display: block; }
-:root[data-layout="tall"] .bt-deck i { width: calc(var(--u) * 18); height: calc(var(--u) * 25); }
 
 /* ---------- Plates (name, LV, HP, ATK/DEF, reserves) ---------- */
 .bt-plate { position: relative; z-index: 3; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
