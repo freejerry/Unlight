@@ -54,6 +54,10 @@ function characterOf(context, side, snapshot) {
  * context: { encounter, names: { player, opponent }, characters: Map, loadActionCards(ids) → Promise<Map>,
  *            stages (quest-art sources.json battle), stands (battle-card-art index stands), onLeave? }
  */
+// How much of its height a card in the row behind shows above the row in front: the value and the type mark.
+const HAND_PEEK = 0.44;
+const TABLE_PEEK = 0.46;
+
 // The colours down the first and last pixel columns of a table band's base picture, as CSS gradients.
 const bandEdgeCache = new Map();
 function bandEdges(url) {
@@ -237,8 +241,7 @@ export function mountBattle(host, { signal, port, context }) {
     const art = context.stages?.hud?.range?.[RANGE_NAMES[distance - 1]];
     clear(range).append(art ? img(art.file) : '', h('span.sr-only', null, RANGE_LABEL[distance - 1] ?? ''));
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    const tight = currentLayout() === 'tall' && root.dataset.handLarge === 'true';
-    range.style.setProperty('--rk', String(u * (tight ? 0.75 : { wide: 1.5, tall: 0.9, short: 0.75 }[currentLayout()] ?? 1)));
+    range.style.setProperty('--rk', String(u * ({ wide: 1.5, tall: 0.9, short: 0.75 }[currentLayout()] ?? 1)));
   }
 
   // ---- Plates -----------------------------------------------------------------------------------------------------
@@ -635,9 +638,11 @@ export function mountBattle(host, { signal, port, context }) {
     const lay = currentLayout();
     const box = handCards.getBoundingClientRect();
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    const maxWidth = (lay === 'wide' ? 104 : lay === 'tall' ? 74 : 62) * u;
-    return { box, fit: { maxWidth, minWidth: maxWidth * (lay === 'wide' ? 0.8 : 0.86), gap: 6 * u, maxRows: lay === 'tall' ? 2 : 1,
-      rowGap: 6 * u, below: 0, minVisible: lay === 'wide' ? 0.3 : 0.36 } };
+    // A card keeps one size in a layout however many are held. Portrait lays a second row over the first once a
+    // card would show less than SPLIT of its width; the row behind shows PEEK of its height (value and type mark).
+    const maxWidth = (lay === 'wide' ? 104 : lay === 'tall' ? 72 : 62) * u;
+    return { box, fit: { maxWidth, minWidth: maxWidth, gap: 6 * u, maxRows: lay === 'tall' ? 2 : 1, rowGap: 6 * u, below: 0,
+      minVisible: lay === 'wide' ? 0.3 : 0.36, ...(lay === 'tall' ? { rowPeek: HAND_PEEK, splitBelow: 0.48, stackBelow: 0.4 } : {}) } };
   }
 
   // The row keeps its order while the same cards are in play: turning a card, playing it or taking it back never
@@ -662,17 +667,6 @@ export function mountBattle(host, { signal, port, context }) {
     // the finger, so several can be played in a row, and the hand closes up once the taps stop.
     const held = performance.now() < hold.until && hold.stacked === plan.stacked && plan.piles.length > 0
       && plan.piles.every((pile) => hold.slots.has(pile.key));
-    // Portrait: a big hand takes height from the field (a second row) instead of hiding cards. The test uses the
-    // normal tray, so the choice does not flip back and forth.
-    if (currentLayout() === 'tall') {
-      const capacity = Math.floor((box.width - fit.maxWidth) / (fit.maxWidth * 0.42)) + 1;
-      const large = plan.piles.length > capacity;
-      if (!held && String(large) !== root.dataset.handLarge) {
-        root.dataset.handLarge = String(large);
-        schedule();
-        return;
-      }
-    } else root.dataset.handLarge = 'false';
     root.dataset.handOpen = String(current.open);
     handTray.querySelector('.bt-hand-count').textContent = `手牌 ${hand.length}`;
     const order = handTray.querySelector('[data-tool="order"]');
@@ -685,17 +679,21 @@ export function mountBattle(host, { signal, port, context }) {
     const width = held ? hold.width : plan.fit.width;
     const step = held ? hold.step : plan.fit.step;
     const slots = new Map();
+    const rows = held ? hold.rows : plan.fit.rows;
     const nodes = plan.piles.map((pile, index) => {
       const node = cardNode(pile, { zone: 'hand', onTap: play, onRotate: turn });
-      const { x, y } = held ? hold.slots.get(pile.key) : plan.positions[index];
-      slots.set(pile.key, { x, y });
+      const { x, y, row } = held ? hold.slots.get(pile.key) : plan.positions[index];
+      slots.set(pile.key, { x, y, row });
+      // A card in the row behind shows only its top: a pointer lifts it clear of the row in front (CSS).
+      node.dataset.covered = String(row < rows - 1);
       node.style.setProperty('--x', `${x}px`);
       node.style.setProperty('--y', `${y}px`);
       node.style.setProperty('--z', String(index + 1));
       return node;
     });
-    Object.assign(hold, { slots, width, step, stacked: plan.stacked });
+    Object.assign(hold, { slots, width, step, rows, stacked: plan.stacked });
     handCards.style.setProperty('--cw', `${width}px`);
+    handCards.style.setProperty('--peek', String(HAND_PEEK));
     handCards.style.setProperty('--strip', `${Math.min(width, step)}px`);
     handCards.style.setProperty('--content', `${Math.max(0, ...[...slots.values()].map((slot) => slot.x)) + width}px`);
     clear(handCards).append(...nodes);
@@ -708,13 +706,13 @@ export function mountBattle(host, { signal, port, context }) {
     const meBox = tables.querySelector('.bt-table.me .bt-table-cards');
     const foeBox = tables.querySelector('.bt-table.foe .bt-table-cards');
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    // A table shows every card laid on it, however many (a Jackpot table can hold a whole hand): one row while each
-    // card keeps half its face, then two rows of slightly smaller cards that overlap as far as they must. The rows
-    // grow upward over the field; with that many cards on the table the stands may be covered.
+    // A table shows every card laid on it, however many (a Jackpot table can hold a whole hand), in a box that
+    // never changes its place or height: one row while each card keeps half its face; past that, two rows of
+    // smaller cards that overlap each other, the row behind showing its value corners, in the height of one card.
     const lay = currentLayout();
-    const rowGap = 3 * u;
-    const plan = (boxNode, count, cardWidth) => {
+    const plan = (boxNode, count, cardWidth, align = 'center') => {
       const width = boxNode.getBoundingClientRect().width;
+      const height = cardWidth * CARD_RATIO;
       const fitRows = (rows, cw) => {
         const perRow = Math.max(1, Math.ceil(count / rows));
         const step = perRow > 1 ? Math.min(cw + 4 * u, (width - cw) / (perRow - 1)) : cw;
@@ -722,18 +720,15 @@ export function mountBattle(host, { signal, port, context }) {
       };
       let fit = fitRows(1, cardWidth);
       if (count > 1 && fit.step < cardWidth * 0.5) {
-        fit = fitRows(2, cardWidth * 0.86);
+        fit = fitRows(2, cardWidth / (1 + TABLE_PEEK));
         fit.step = Math.max(fit.step, fit.width * 0.16);
       }
-      const height = fit.rows * fit.width * CARD_RATIO + (fit.rows - 1) * rowGap;
       boxNode.style.height = `${height}px`;
       boxNode.style.setProperty('--cw', `${fit.width}px`);
       boxNode.dataset.rows = String(fit.rows);
-      return placeCards(count, fit, { width, height }, { rowGap });
+      return placeCards(count, fit, { width, height }, { rowPeek: TABLE_PEEK, align });
     };
-    // Portrait with a two-row hand has a shorter field: smaller table cards there.
-    const tight = lay === 'tall' && root.dataset.handLarge === 'true';
-    const cardWidth = (tight ? [42, 32] : { wide: [84, 84], tall: [46, 40], short: [40, 32] }[lay]).map((value) => value * u);
+    const cardWidth = { wide: [84, 84], tall: [46, 40], short: [40, 32] }[lay].map((value) => value * u);
     // Identical cards share a pile only when even two overlapped rows could not show them all.
     const room = 2 * (Math.floor((meBox.getBoundingClientRect().width - cardWidth[0] * 0.86) / (cardWidth[0] * 0.86 * 0.3)) + 1);
     const piles = planHand(mine, cards, { width: 1, height: 1 }, { maxWidth: 1 }, { order: 'deal', stack: mine.length > room ? 'on' : 'off' }).piles;
@@ -748,17 +743,9 @@ export function mountBattle(host, { signal, port, context }) {
     const foeCount = combat ? (combat.exchange.opponentTableCount ?? 0) : (snapshot?.opponentMoveCount ?? 0);
     const revealed = combat ? (combat.exchange.cards?.opponentCards ?? []) : [];
     const foeCards = revealed.length ? revealed : Array.from({ length: foeCount }, (_, index) => ({ id: -index - 1, up: true }));
-    // Landscape: the opponent's plate hangs into the top corner of the field. A row that would run under it while
-    // centred moves left by just as much as it needs, and overlaps its cards once it has the whole width beside it.
-    let aside = 0;
-    foeBox.parentNode.style.paddingRight = '';
-    if (lay === 'short' && foeCards.length) {
-      const plateWidth = foePlate.getBoundingClientRect().width + 8 * u;
-      const natural = foeCards.length * cardWidth[1] + (foeCards.length - 1) * 4 * u;
-      aside = Math.min(plateWidth, Math.max(0, natural - (foeBox.parentNode.getBoundingClientRect().width - 2 * plateWidth)));
-    }
-    if (aside) foeBox.parentNode.style.paddingRight = `${aside}px`;
-    const foePositions = plan(foeBox, foeCards.length, cardWidth[1]);
+    // Landscape: the opponent's box ends at its plate (CSS) and the row is laid from that edge, so it stays in one
+    // place whatever its length and sits about the middle of the stage at the usual three to five cards.
+    const foePositions = plan(foeBox, foeCards.length, cardWidth[1], lay === 'short' ? 'end' : 'center');
     clear(foeBox).append(...foeCards.map((entry, index) => {
       const node = cardNode({ cards: [entry] }, { zone: 'foe', rotate: false, back: !revealed.length });
       node.style.setProperty('--x', `${foePositions[index].x}px`);
@@ -938,7 +925,8 @@ export function mountBattle(host, { signal, port, context }) {
     if (!node) return;
     const pull = gesture.done ? 0 : gesture.pull;
     node.style.translate = pull ? `0 ${gesture.zone === 'hand' ? -pull : pull}px` : '';
-    node.dataset.pull = pull >= PULL_GO ? 'go' : pull ? 'on' : 'off';
+    // From the moment it is touched the card rides above its neighbours, whole, until the finger lets go.
+    node.dataset.pull = gesture.done ? 'off' : pull >= PULL_GO ? 'go' : 'on';
   }
   function gestureEntry() {
     const list = gesture.zone === 'hand' ? snapshot?.hand : zone().table;
@@ -966,6 +954,7 @@ export function mountBattle(host, { signal, port, context }) {
     gesture = { pointer: event.pointerId, id: Number(node.dataset.ids.split(',')[0]), zone: node.dataset.zone,
       x: event.clientX, y: event.clientY, pull: 0, moved: false, done: false,
       timer: setTimeout(() => endGesture('go'), HOLD_PRESS_MS) };
+    showPull();
   }, { signal });
   addEventListener('pointermove', (event) => {
     if (!gesture || event.pointerId !== gesture.pointer) return;

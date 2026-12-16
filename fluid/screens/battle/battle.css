@@ -30,7 +30,8 @@
 
 :root[data-layout="tall"] .battle {
   grid-template-columns: 1fr;
-  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 160);
+  /* The hand row never changes: the bar, one card, and the strip a second row shows above it when the hand is big. */
+  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 198);
   grid-template-areas: "foe" "field" "card" "me" "hand";
 }
 :root[data-layout="tall"] .bt-stage { grid-area: 1 / 1 / 4 / 2; }
@@ -312,6 +313,8 @@
 :root[data-layout="tall"] .bt-tables { padding: calc(var(--u) * 56) calc(var(--u) * 8) calc(var(--u) * 4); }
 :root[data-layout="wide"] .bt-tables { padding: calc(var(--u) * 72) 0 calc(var(--u) * 10); }
 :root[data-layout="short"] .bt-tables { padding: calc(var(--u) * 26) calc(var(--u) * 10) calc(var(--u) * 6); }
+/* Landscape: the opponent's plate hangs into the top corner of the field; its row of cards ends beside the plate. */
+:root[data-layout="short"] .bt-table.foe { padding-right: calc(var(--u) * 222); }
 
 /* ---------- The original table band across the middle of the field (view.js paintBand) ----------
    Authored in the original's pixels (760 wide, y 238-344 of the stage: title, table, the grey foot and PhaseTimer's
@@ -410,6 +413,9 @@
 .bt-card-face canvas { backface-visibility: hidden; }
 @media (hover: hover) {
   .bt-hand-cards .bt-card:hover, .bt-hand-cards .bt-card:focus-within { z-index: 200; transform: translate(var(--x), calc(var(--y) - var(--cw) * .28)); }
+  /* A card in the row behind comes up whole; the pointer is then on its lower part, where the turn tab is. */
+  .bt-hand-cards .bt-card[data-covered="true"]:is(:hover, :focus-within) {
+    transform: translate(var(--x), calc(var(--y) - var(--cw) * 86 / 56 * (1 - var(--peek, .44)))); }
 }
 /* A finger turns a card by tapping it and moves it by pulling it (view.js, Touch): no corner tab, and the card under
    the finger rides above its neighbours; past the point where letting go plays it, it lights. */
@@ -417,6 +423,7 @@
 .bt-card { touch-action: pan-x; -webkit-touch-callout: none; }
 .bt-table-cards .bt-card { touch-action: none; }
 .bt-card[data-pull="on"], .bt-card[data-pull="go"] { z-index: 250; transition: none; }
+.bt-card[data-pull="on"] canvas { box-shadow: 0 0 0 1.5px rgb(255 255 255 / .85), 0 6px 16px rgb(0 0 0 / .8); }
 .bt-card[data-pull="go"] canvas { box-shadow: 0 0 0 2px var(--gold), 0 0 calc(var(--u) * 16) rgb(255 205 80 / .8); }
 .battle[data-hand-open="true"] .bt-hand-cards .bt-card[data-playable="true"] canvas { box-shadow: 0 0 0 1px rgb(255 255 255 / .25), 0 4px 12px rgb(0 0 0 / .7); }
 
@@ -543,12 +550,11 @@
 :root[data-layout="wide"] .bt-foe-feat::before { width: calc(var(--u) * 9); }
 :root[data-layout="wide"] .bt-foe-feat b { font-size: calc(var(--u) * 15.5); }
 
-/* Portrait with a big hand: the field yields a second row to the hand. */
-:root[data-layout="tall"] .battle[data-hand-large="true"] {
-  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 270), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 276);
-}
 .bt-pile-count { right: auto; left: -4px; top: auto; bottom: 14%; }
 .bt-pile-count { font-size: calc(var(--u) * 12); padding: 0 5px; min-width: 1.7em; }
+/* In the row behind only the top left of a card shows: its count is a tag on the corner of that strip. */
+.bt-card[data-covered="true"] .bt-pile-count { left: auto; right: calc(100% - var(--strip, 100%)); bottom: auto; top: 0; min-width: 0;
+  padding: 0 3px; border-radius: 0 0 0 6px; font-size: calc(var(--u) * 10.5); line-height: 1.25; }
 
 /* ---- Effects ---- */
 .bt-fx { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
