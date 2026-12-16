@@ -31,7 +31,7 @@
 :root[data-layout="tall"] .battle {
   grid-template-columns: 1fr;
   /* The hand row never changes: the bar, one card, and the strip a second row shows above it when the hand is big. */
-  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 198);
+  grid-template-rows: calc(var(--u) * 62) minmax(calc(var(--u) * 320), 1fr) calc(var(--u) * 30) calc(var(--u) * 58) calc(var(--u) * 178);
   grid-template-areas: "foe" "field" "card" "me" "hand";
 }
 :root[data-layout="tall"] .bt-stage { grid-area: 1 / 1 / 4 / 2; }
@@ -108,12 +108,12 @@
 .bt-stand[data-side="opponent"] > img { transform: scaleX(-1); }
 .bt-range { position: absolute; left: 50%; z-index: 2; transform: translateX(-50%) scale(var(--rk, 1)); transform-origin: 50% 0;
   pointer-events: none; }
-/* Under the opponent's rows (view.js sets --range-top on the battle). Landscape puts the phase strip between the
+/* Just over the fighters' heads (--range-low), and under the opponent's rows (--range-top; view.js sets both). Landscape puts the phase strip between the
    two, edge to edge on the range plate. */
 .bt-range { transition: top .2s var(--ease); }
-:root[data-layout="wide"] .bt-range { top: var(--range-top, calc(var(--u) * 205)); }
-:root[data-layout="tall"] .bt-range { top: var(--range-top, calc(var(--u) * 182)); }
-:root[data-layout="short"] .bt-range { top: calc(var(--range-top, var(--u) * 78) + var(--u) * 8); }
+:root[data-layout="wide"] .bt-range { top: max(var(--range-top, 0px), var(--range-low, calc(var(--u) * 205))); }
+:root[data-layout="tall"] .bt-range { top: max(var(--range-top, 0px), var(--range-low, calc(var(--u) * 182))); }
+:root[data-layout="short"] .bt-range { top: max(calc(var(--range-top, 0px) + var(--u) * 8), var(--range-low, calc(var(--u) * 86))); }
 
 /* ---------- HUD: original phase strip, turn digits, deck ---------- */
 .bt-hud { position: relative; z-index: 3; display: grid; grid-template-columns: auto 1fr auto; align-items: center;
@@ -145,7 +145,7 @@
 :root[data-layout="short"] .bt-turn { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 47); --dw: 17; }
 :root[data-layout="short"] :is(.bt-deck, .bt-turn) { padding: calc(var(--u) * 2) calc(var(--u) * 6); border-radius: calc(var(--u) * 4); background: rgb(6 10 18 / .68); }
 :root[data-layout="short"] .bt-turn small { display: inline; font-size: calc(var(--u) * 12); color: #e6e9ee; text-shadow: 0 1px 3px #000; }
-:root[data-layout="short"] .bt-phase { position: absolute; left: 50%; top: var(--range-top, calc(var(--u) * 78)); transition: top .2s var(--ease); width: calc(var(--u) * 248); translate: -50% 0; }
+:root[data-layout="short"] .bt-phase { position: absolute; left: 50%; top: calc(max(var(--range-top, 0px) + var(--u) * 8, var(--range-low, calc(var(--u) * 86))) - var(--u) * 8); transition: top .2s var(--ease); width: calc(var(--u) * 248); translate: -50% 0; }
 :root[data-layout="short"] .bt-phase img { width: 100%; display: block; }
 :root[data-layout="tall"] .bt-deck i { width: calc(var(--u) * 18); height: calc(var(--u) * 25); }
 
@@ -234,22 +234,22 @@
 /* ---------- Character panel: big original portrait + feats ---------- */
 .bt-card-panel { position: relative; z-index: 2; min-height: 0; min-width: 0; }
 .bt-feats { display: grid; gap: calc(var(--u) * 4); min-width: 0; }
+/* Both sides' feat names lie on the original skill plate with its type mark; a ready feat lights its name in the
+   original's yellow (FeatInfo). */
 .bt-feat {
   position: relative; display: grid; gap: 1px; padding: calc(var(--u) * 5) calc(var(--u) * 10) calc(var(--u) * 5) calc(var(--u) * 16);
-  background: linear-gradient(90deg, rgb(10 14 20 / .92), rgb(24 34 47 / .82)); border: 1px solid var(--line);
-  border-radius: 3px; transition: background .25s, border-color .25s, box-shadow .25s; min-width: 0;
-}
-.bt-feat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--u) * 6);
+  background: #1c1d21 url("/source-login/quest-art/quest-battle-skill-base.png") center / cover; border: 1px solid rgb(255 255 255 / .14);
+  border-radius: 2px; color: #d6d9df; transition: color .2s, border-color .2s, box-shadow .2s, filter .2s; min-width: 0; }
+.bt-feat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--u) * 7);
   background: center / 100% 100% no-repeat; }
 .bt-feat[data-kind="atk"]::before { background-image: url("/source-login/quest-art/quest-battle-skill-type-atk.png"); }
 .bt-feat[data-kind="def"]::before, .bt-feat[data-kind="deff"]::before { background-image: url("/source-login/quest-art/quest-battle-skill-type-deff.png"); }
 .bt-feat[data-kind="mov"]::before { background-image: url("/source-login/quest-art/quest-battle-skill-type-mov.png"); }
-.bt-feat b { font-weight: 600; font-size: calc(var(--u) * 15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-feat b { font-weight: 600; font-size: calc(var(--u) * 15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
 .bt-feat small { color: var(--ink-dim); font-size: calc(var(--u) * 11.5); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bt-feat[data-ready="true"] { border-color: var(--gold); background: linear-gradient(90deg, rgb(120 86 20 / .95), rgb(60 42 12 / .9));
-  box-shadow: 0 0 calc(var(--u) * 14) rgb(255 205 80 / .55); }
-.bt-feat[data-ready="true"] b { color: #fff3c4; }
-.bt-feat[data-ready="true"] small { color: #f2deb0; }
+.bt-feat[data-ready="true"] { color: #ffff30; border-color: var(--gold); filter: brightness(1.35);
+  box-shadow: 0 0 calc(var(--u) * 12) rgb(255 205 80 / .7); }
+.bt-feat[data-ready="true"] small { color: #f0e9a8; }
 /* Wide and landscape: the card fills the left panel, the feat names light beside OK. */
 .bt-own-card { position: absolute; inset: calc(var(--u) * 6); display: grid; place-items: center; }
 :root[data-layout="wide"] .bt-card-panel { background: linear-gradient(transparent, rgb(8 11 16 / .9) 30%); }
@@ -263,10 +263,10 @@
 :root[data-layout="short"] .bt-feat small { display: none; }
 /* Portrait: the feat names in a row at the foot of the field, between the player's table and plate (the mirror of
    the opponent's row at the top), sharing the width evenly; the card opens from the face on the plate. */
-:root[data-layout="tall"] .bt-feats { position: absolute; inset: calc(var(--u) * 3) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 4); }
+:root[data-layout="tall"] .bt-feats { position: absolute; inset: calc(var(--u) * 5) calc(var(--u) * 8); display: flex; gap: calc(var(--u) * 4); }
 :root[data-layout="tall"] .bt-feat { flex: 1 1 0; padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 11); align-content: center; justify-items: center; }
 :root[data-layout="tall"] .bt-feat small { display: none; }
-:root[data-layout="tall"] .bt-feat b { font-size: calc(var(--u) * 13); }
+:root[data-layout="tall"] .bt-feat b { font-size: calc(var(--u) * 12); }
 
 /* ---------- The character card (chara-card.js): authored 168x240, scaled whole ---------- */
 @font-face { font-family: "Unlight Card Description Mincho"; src: url("/source-login/card-art/card-feat-description.woff") format("woff"); font-display: swap; }
@@ -439,7 +439,24 @@
 .bt-tool[aria-pressed="true"] { border-color: var(--gold); color: #fff3c4; }
 .bt-hand-cards { position: relative; min-height: 0; margin: 0 calc(var(--u) * 12) calc(var(--u) * 8); overflow-x: auto; overflow-y: visible;
   scrollbar-width: thin; }
-.bt-hand-cards::after { content: ""; position: absolute; left: var(--content); width: 1px; height: 1px; }
+.bt-hand-cards::after { content: "";  position: absolute; left: var(--content); width: 1px; height: 1px; }
+/* The original hand plate under the cards: its chequered table from edge to edge of the tray, and the empty slots
+   (EmptyCardBase) the size of a card. */
+.bt-hand-table { grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; pointer-events: none;
+  background: #2e2e2f url("/source-login/quest-art/quest-battle-hand-base.png") left center / cover no-repeat; image-rendering: pixelated; }
+.bt-hand-cards { grid-row: 2; grid-column: 1; }
+:root[data-layout="short"] .bt-hand-table { grid-row: 1; }
+.bt-hand-slots { position: absolute; inset: 0; pointer-events: none; }
+.bt-hand-slot { position: absolute; background: url("/source-login/quest-art/quest-battle-hand-empty-slot.png") center / 100% 100% no-repeat;
+  image-rendering: pixelated; }
+.bt-hand-slot::before, .bt-hand-slot::after { content: ""; position: absolute; background: center / 100% 100% no-repeat; opacity: 0; }
+.bt-hand-slot::before { inset: -2.8% -1.8%; background-image: url("/source-login/quest-art/quest-battle-hand-empty-slot-glow.png");
+  animation: bt-slot-glow .25s steps(1) both; }
+.bt-hand-slot::after { inset: 0; background-image: url("/source-login/quest-art/quest-battle-hand-empty-slot.png"); filter: brightness(0) invert(1);
+  animation: bt-slot-white .36s ease-in both; }
+@keyframes bt-slot-glow { from { opacity: 1; } to { opacity: 0; } }
+@keyframes bt-slot-white { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bt-hand-slot::before, .bt-hand-slot::after { animation: none; } }
 :root[data-layout="tall"] .bt-hand { border-top: 0; }
 :root[data-layout="tall"] .bt-hand-bar { min-height: calc(var(--u) * 26); padding: calc(var(--u) * 2) calc(var(--u) * 10); }
 :root[data-layout="short"] .bt-hand { grid-template-rows: 1fr; grid-template-columns: 1fr auto; }

@@ -39,6 +39,7 @@ const foeCount = Number(params.get('foe') ?? 4);
 const shown = params.has('show');
 const table = hand.splice(0, tableCount);
 let snapshot = {
+  cardsMax: Number(params.get('max') ?? 5),
   phase: combat ? 'between-turns' : 'move', turn: 4, startDistance: 2, publicMoveDistance: 2, moveSubmitted: false,
   moveStartedAt: performance.now() - 12000, moveDurationMs: 60000,
   hand, moveTable: combat ? [] : table, opponentHandCount: combat ? 7 : 5, opponentMoveCount: combat ? 0 : 3,

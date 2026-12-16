@@ -124,7 +124,10 @@ export function mountBattle(host, { signal, port, context }) {
         h('button.bt-tool', { type: 'button', dataset: { tool: 'order' }, title: '排列方式' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'stack' }, title: '同牌疊放' }),
         h('button.bt-tool', { type: 'button', dataset: { tool: 'expand' }, title: '全部手牌' }, '全部'))),
-    h('div.bt-hand-cards'));
+    // The original's hand plate (BaseHand on EmptyCardBase): the chequered table and one empty slot for each card
+    // the hand may hold. The cards lie on the slots from the left; what is dealt past them lies beside the last.
+    h('div.bt-hand-table'),
+    h('div.bt-hand-cards', null, h('div.bt-hand-slots')));
   // Every layout keeps the original's table band (DropTable) across the middle of the field: the phase title, the
   // ATK/DEF emblems with each side's points outside them, in the move phase the move buttons (MoveButton, x 272-440
   // of the 760 stage), and PhaseTimer's gauge along its lower edge. The band is authored in the original's pixels.
@@ -241,7 +244,12 @@ export function mountBattle(host, { signal, port, context }) {
     const art = context.stages?.hud?.range?.[RANGE_NAMES[distance - 1]];
     clear(range).append(art ? img(art.file) : '', h('span.sr-only', null, RANGE_LABEL[distance - 1] ?? ''));
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    range.style.setProperty('--rk', String(u * ({ wide: 1.5, tall: 0.9, short: 0.75 }[currentLayout()] ?? 1)));
+    const rangeScale = u * ({ wide: 1.5, tall: 0.9, short: 0.75 }[currentLayout()] ?? 1);
+    range.style.setProperty('--rk', String(rangeScale));
+    // The range plate sits just over the fighters' heads (a 202 px stand's head is 37% down the stands' box; the
+    // plate's ink is 36 px high), wherever the layout puts them, and never over the opponent's row (CSS, max()).
+    const head = box.getBoundingClientRect().top - stage.getBoundingClientRect().top + height * 0.37;
+    root.style.setProperty('--range-low', `${head - 4 * u - 36 * rangeScale}px`);
   }
 
   // ---- Plates -----------------------------------------------------------------------------------------------------
@@ -638,11 +646,28 @@ export function mountBattle(host, { signal, port, context }) {
     const lay = currentLayout();
     const box = handCards.getBoundingClientRect();
     const u = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
-    // A card keeps one size in a layout however many are held. Portrait lays a second row over the first once a
-    // card would show less than SPLIT of its width; the row behind shows PEEK of its height (value and type mark).
-    const maxWidth = (lay === 'wide' ? 104 : lay === 'tall' ? 72 : 62) * u;
-    return { box, fit: { maxWidth, minWidth: maxWidth, gap: 6 * u, maxRows: lay === 'tall' ? 2 : 1, rowGap: 6 * u, below: 0,
-      minVisible: lay === 'wide' ? 0.3 : 0.36, ...(lay === 'tall' ? { rowPeek: HAND_PEEK, splitBelow: 0.48, stackBelow: 0.4 } : {}) } };
+    // A card keeps one size in a layout however many are held, and its place on the slots while the row is not
+    // pressed together: the width is chosen so the refill (cards_max action cards and the turn's event card, six
+    // by default) lies side by side in portrait too. Portrait lays a second row over the first once a card would
+    // show less than SPLIT of its width; the row behind shows PEEK of its height (value and type mark).
+    const [maxWidth, gap] = (lay === 'wide' ? [104, 8] : lay === 'tall' ? [63, 3.6] : [62, 4]).map((value) => value * u);
+    return { box, fit: { maxWidth, minWidth: maxWidth, gap, maxRows: lay === 'tall' ? 2 : 1, rowGap: 6 * u, below: 0, align: 'start',
+      minVisible: lay === 'wide' ? 0.3 : 0.36, ...(lay === 'tall' ? { rowPeek: HAND_PEEK, splitBelow: 0.46, stackBelow: 0.4 } : {}) } };
+  }
+
+  // EmptyCardBase: as many empty slots as Entrant.cards_max (5; a fallen character or a feat changes it). A new
+  // slot flashes in like cardempty.swf's "add".
+  const slotBox = handCards.querySelector('.bt-hand-slots');
+  function paintSlots(box, fit) {
+    const max = Math.max(0, Math.min(12, snapshot?.cardsMax ?? 5));
+    const height = fit.maxWidth * CARD_RATIO;
+    const step = max > 1 ? Math.min(fit.maxWidth + fit.gap, (box.width - fit.maxWidth) / (max - 1)) : fit.maxWidth + fit.gap;
+    const top = Math.max(0, (box.height - height) / 2);
+    while (slotBox.children.length > max) slotBox.lastChild.remove();
+    while (slotBox.children.length < max) slotBox.append(h('i.bt-hand-slot'));
+    [...slotBox.children].forEach((node, index) => {
+      Object.assign(node.style, { left: `${index * step}px`, top: `${top}px`, width: `${fit.maxWidth}px`, height: `${height}px` });
+    });
   }
 
   // The row keeps its order while the same cards are in play: turning a card, playing it or taking it back never
@@ -667,6 +692,7 @@ export function mountBattle(host, { signal, port, context }) {
     // the finger, so several can be played in a row, and the hand closes up once the taps stop.
     const held = performance.now() < hold.until && hold.stacked === plan.stacked && plan.piles.length > 0
       && plan.piles.every((pile) => hold.slots.has(pile.key));
+    paintSlots(box, fit);
     root.dataset.handOpen = String(current.open);
     handTray.querySelector('.bt-hand-count').textContent = `手牌 ${hand.length}`;
     const order = handTray.querySelector('[data-tool="order"]');
@@ -696,7 +722,9 @@ export function mountBattle(host, { signal, port, context }) {
     handCards.style.setProperty('--peek', String(HAND_PEEK));
     handCards.style.setProperty('--strip', `${Math.min(width, step)}px`);
     handCards.style.setProperty('--content', `${Math.max(0, ...[...slots.values()].map((slot) => slot.x)) + width}px`);
-    clear(handCards).append(...nodes);
+    // The slots stay (their flash must not start over with every snapshot); only the cards are laid again.
+    for (const node of handCards.querySelectorAll(':scope > .bt-card')) node.remove();
+    handCards.append(...nodes);
   }
 
   function paintTables() {
