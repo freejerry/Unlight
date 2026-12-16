@@ -1,0 +1,162 @@
+/* Quest: the original parchment world maps, route tiles and row icons inside a responsive frame.
+   wide: list + deck on the left, the board (map or route + detail) on the right.
+   tall: tabs (map / list) under the header, the deck strip at the bottom; the detail panel under the route.
+   short: list + deck rail on the left, the board on the right. */
+
+.quest { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #121519 url("/source-login/lobby-art/background.png") right bottom / cover no-repeat; }
+.quest::before { content: ""; position: absolute; inset: 0; background: rgb(8 12 18 / .78); pointer-events: none; }
+.quest > * { position: relative; }
+.quest img { image-rendering: pixelated; }
+
+/* ---- Header ---- */
+.q-head { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 12); min-height: calc(var(--safe-t) + var(--u) * 46);
+  padding: var(--safe-t) calc(var(--safe-r) + var(--u) * 14) 0 calc(var(--safe-l) + var(--u) * 10);
+  background: url("/source-login/lobby-art/header.png") left bottom / auto 100% repeat-x, #1b2430; border-bottom: 1px solid #000; z-index: 2; }
+.q-head .spacer { flex: 1; }
+.q-title { margin: 0; font-size: calc(var(--u) * 24); color: #fff; text-shadow: 0 1px 2px #000; }
+.q-title small { margin-left: .6em; font: bold calc(var(--u) * 13) var(--text); color: #c8d2e0; letter-spacing: .1em; }
+.q-back { padding: 0 .6em; }
+.q-ap { display: inline-flex; align-items: baseline; gap: calc(var(--u) * 6); font-family: var(--display); color: #fff; text-shadow: 0 1px 2px #000; }
+.q-ap small { color: var(--gold); font-size: calc(var(--u) * 14); }
+.q-ap b { font-weight: normal; font-size: calc(var(--u) * 22); }
+.q-tabs { display: none; gap: calc(var(--u) * 4); }
+.q-tab { padding: calc(var(--u) * 3) calc(var(--u) * 14); border: 1px solid var(--line-strong); border-radius: 999px;
+  background: linear-gradient(var(--navy-2), var(--navy)); color: #fff; font-size: calc(var(--u) * 13); }
+.q-tab[aria-selected="true"] { border-color: var(--gold); color: #fff3c4; }
+
+/* ---- Main grid ---- */
+.q-main { flex: 1; min-height: 0; display: grid; gap: calc(var(--u) * 12);
+  padding: calc(var(--u) * 12) calc(var(--safe-r) + var(--u) * 14) calc(var(--safe-b) + var(--u) * 12) calc(var(--safe-l) + var(--u) * 14); }
+:root[data-layout="wide"] .q-main { grid-template-columns: calc(var(--u) * 420) 1fr; grid-template-rows: 1fr auto;
+  grid-template-areas: "list board" "deck board"; }
+:root[data-layout="short"] .q-main { grid-template-columns: calc(var(--u) * 300) 1fr; grid-template-rows: 1fr auto;
+  grid-template-areas: "list board" "deck board"; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 8); padding-bottom: calc(var(--safe-b) + var(--u) * 8); }
+:root[data-layout="tall"] .q-main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; grid-template-areas: "board" "deck";
+  padding: calc(var(--u) * 8) calc(var(--safe-r) + var(--u) * 8) calc(var(--safe-b) + var(--u) * 8) calc(var(--safe-l) + var(--u) * 8); gap: calc(var(--u) * 8); }
+:root[data-layout="tall"] .q-tabs { display: flex; }
+:root[data-layout="tall"] .q-title small { display: none; }
+:root[data-layout="tall"] .quest[data-tab="list"] .q-list { grid-area: board; }
+:root[data-layout="tall"] .quest[data-tab="list"] .q-board { display: none; }
+:root[data-layout="tall"] .quest[data-tab="map"] .q-list { display: none; }
+.q-list { grid-area: list; }
+.q-board { grid-area: board; }
+.q-deck { grid-area: deck; }
+
+/* ---- List ---- */
+.q-list { min-height: 0; display: flex; flex-direction: column; }
+.q-list > header { display: flex; justify-content: space-between; align-items: center; }
+.q-capacity { color: var(--gold); font-size: calc(var(--u) * 16); }
+.q-rows { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: calc(var(--u) * 6); list-style: none; display: grid; align-content: start;
+  gap: calc(var(--u) * 4); }
+.q-row { position: relative; display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 8) calc(var(--u) * 10); border: 1px solid var(--line); border-radius: 4px; background: rgb(255 255 255 / .04); }
+.q-row[data-selected="true"] { border-color: var(--gold); background: rgb(217 180 91 / .14); }
+.q-row:hover { background: rgb(255 255 255 / .09); }
+.q-row img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); vertical-align: middle; }
+.q-row-hit { position: absolute; inset: 0; border: 0; background: none; z-index: 1; }
+.q-row-level { font-family: var(--display); color: var(--ink-dim); font-size: calc(var(--u) * 13); }
+.q-row-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(var(--u) * 15); }
+.q-row-name small { margin-left: .6em; color: var(--ink-dim); font-size: calc(var(--u) * 11.5); }
+.q-row-meta { display: inline-flex; align-items: center; gap: calc(var(--u) * 3); font-family: var(--display); font-size: calc(var(--u) * 13); color: #ddd; }
+.q-row-timer { color: var(--teal); font-family: var(--display); }
+
+/* ---- Deck ---- */
+.q-deck { display: grid; gap: calc(var(--u) * 6); padding: calc(var(--u) * 8) calc(var(--u) * 10); border: 1px solid var(--line-gold, rgb(217 180 91 / .55));
+  border-radius: 6px; background: linear-gradient(rgb(24 34 47 / .92), rgb(14 20 29 / .95)); }
+.q-deck-head { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.q-deck-name { flex: 1; font-size: calc(var(--u) * 14); color: #f2e3c0; }
+.q-deck-arrow img { width: calc(var(--u) * 16); height: calc(var(--u) * 24); }
+.q-deck-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 8); }
+.q-deck-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 160 / 224; border-radius: 3px; box-shadow: 0 3px 10px rgb(0 0 0 / .6); }
+:root[data-layout="tall"] .q-deck { gap: calc(var(--u) * 3); padding: calc(var(--u) * 4) calc(var(--u) * 10); }
+:root[data-layout="tall"] .q-deck-name { font-size: calc(var(--u) * 12.5); text-align: center; }
+:root[data-layout="tall"] .q-deck-cards { grid-template-columns: repeat(3, calc(var(--u) * 74)); justify-content: center; }
+:root[data-layout="short"] .q-deck-cards { grid-template-columns: repeat(3, calc(var(--u) * 62)); justify-content: center; }
+:root[data-layout="short"] .q-deck { padding: calc(var(--u) * 4) calc(var(--u) * 8); }
+
+/* ---- Board ---- */
+.q-board { position: relative; min-height: 0; min-width: 0; display: grid; border: 1px solid #000; border-radius: 6px; overflow: hidden;
+  background: radial-gradient(ellipse at center, #d8c69e, #b49c6c 75%, #8f7a50); box-shadow: 0 4px 18px rgb(0 0 0 / .6); }
+.quest[data-view="detail"] .q-board { background: #b9a37a url("/source-login/quest-art/map01.jpg") center / cover; }
+.q-regions { position: absolute; z-index: 5; left: calc(var(--u) * 10); top: calc(var(--u) * 10); right: calc(var(--u) * 10); display: flex; flex-wrap: wrap;
+  gap: calc(var(--u) * 6); }
+.q-region { padding: calc(var(--u) * 3) calc(var(--u) * 12); border: 1px solid rgb(60 40 20 / .6); border-radius: 999px; background: rgb(250 238 210 / .85);
+  color: #3b2a14; font-family: var(--display); font-size: calc(var(--u) * 14); }
+.q-region[aria-pressed="true"] { background: #3b2a14; color: #fbe9bf; }
+.q-region:disabled { opacity: .45; }
+.q-world-holder, .q-route-holder { position: absolute; inset: 0; overflow: hidden; }
+.q-native { position: absolute; }
+.q-native-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k, 1)); }
+.q-sprite { position: absolute; }
+.q-world .q-native-inner { top: -32px; } /* the authored map starts at y 32 */
+.q-landmark { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; }
+.q-landmark-over { opacity: 0; transition: opacity .15s; pointer-events: none; }
+.q-landmark-over.on { opacity: 1; }
+@media (hover: none) { .q-landmark-over { opacity: .85; animation: q-blink 1.6s ease-in-out infinite; } }
+@keyframes q-blink { 50% { opacity: .25; } }
+.q-progress { position: absolute; width: 90px; display: grid; justify-items: center; font-family: var(--display); color: #b31a1a;
+  font-size: 18px; text-shadow: 0 0 2px #fff; pointer-events: none; }
+.q-progress i { width: 86px; height: 6px; background: linear-gradient(90deg, #d01818 calc(var(--p) * 100%), rgb(0 0 0 / .25) 0); }
+.quest[data-view="world"] .q-route-holder, .quest[data-view="world"] .q-info { display: none; }
+.quest[data-view="detail"] .q-world-holder, .quest[data-view="detail"] .q-regions { display: none; }
+
+/* Route + detail */
+.q-route-stage { position: absolute; left: 0; top: 0; width: 760px; height: 680px; }
+.q-land { position: absolute; padding: 0; border: 0; background: none; }
+.q-land[data-enabled="true"] { cursor: pointer; }
+.q-terrain-pulse { animation: q-blink 1.2s steps(2, jump-none) infinite; pointer-events: none; }
+:root[data-layout="wide"] .quest[data-view="detail"] .q-board { grid-template-columns: 1fr calc(var(--u) * 400); }
+:root[data-layout="wide"] .q-route-holder { right: calc(var(--u) * 400); }
+:root[data-layout="short"] .quest[data-view="detail"] .q-board { grid-template-columns: 1fr calc(var(--u) * 260); }
+:root[data-layout="short"] .q-route-holder { right: calc(var(--u) * 260); }
+:root[data-layout="tall"] .q-route-holder { bottom: 38%; }
+.q-info { position: absolute; z-index: 4; display: flex; flex-direction: column; }
+:root[data-layout="wide"] .q-info { right: calc(var(--u) * 12); top: calc(var(--u) * 12); bottom: calc(var(--u) * 12); width: calc(var(--u) * 380); }
+:root[data-layout="short"] .q-info { right: calc(var(--u) * 6); top: calc(var(--u) * 6); bottom: calc(var(--u) * 6); width: calc(var(--u) * 250); }
+:root[data-layout="tall"] .q-info { left: calc(var(--u) * 6); right: calc(var(--u) * 6); bottom: calc(var(--u) * 6); height: calc(38% - var(--u) * 12); }
+.q-info > header { font-size: calc(var(--u) * 18); }
+.q-info-body { flex: 1; min-height: 0; overflow-y: auto; padding: calc(var(--u) * 12) calc(var(--u) * 16); display: grid; align-content: start; gap: calc(var(--u) * 10); }
+.q-info-meta { margin: 0; display: flex; flex-wrap: wrap; gap: calc(var(--u) * 12); color: var(--ink-dim); font-size: calc(var(--u) * 13); }
+.q-stars { color: var(--gold); letter-spacing: .1em; }
+.q-info-caption { margin: 0; font-size: calc(var(--u) * 15); line-height: 1.7; }
+.q-info-state { margin: 0; color: #fff3c4; font-size: calc(var(--u) * 14); }
+.q-land-data { display: grid; gap: 2px; padding: calc(var(--u) * 8) calc(var(--u) * 10); border-left: 3px solid var(--gold); background: rgb(255 255 255 / .05); }
+.q-land-data small { color: var(--ink-dim); }
+.q-info > footer { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 10) calc(var(--u) * 12);
+  border-top: 1px solid var(--line); }
+.q-info > footer .spacer { flex: 1; }
+.q-info .btn img { width: auto; height: calc(var(--u) * 20); vertical-align: middle; margin-right: 4px; }
+:root[data-layout="short"] .q-info-body { padding: calc(var(--u) * 8) calc(var(--u) * 10); gap: calc(var(--u) * 6); }
+:root[data-layout="short"] .q-info-caption { font-size: calc(var(--u) * 13); }
+
+/* Search dialog */
+.q-search .body { display: grid; gap: calc(var(--u) * 12); min-width: min(86vw, calc(var(--u) * 380)); }
+.q-search-map { display: flex; align-items: center; gap: calc(var(--u) * 12); font-size: calc(var(--u) * 18); }
+.q-search-map img { width: calc(var(--u) * 132); height: auto; border: 1px solid var(--line-strong); }
+.q-search-help { margin: 0; color: var(--ink-dim); font-size: calc(var(--u) * 13); }
+.q-search-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(var(--u) * 10); }
+.q-search-label { min-width: 4.5em; text-align: right; color: var(--gold); }
+.q-search-cost { margin: 0; }
+
+/* Battle overlay */
+.q-battle { position: absolute; inset: 0; z-index: 30; }
+
+.q-info > footer .btn { padding-inline: calc(var(--u) * 12); white-space: nowrap; }
+.q-start { order: 9; }
+
+/* Quest chest and clear / failed plates (quest-treasure.js): original art at native size, fitted by --g. */
+.qt-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgb(0 0 0 / .5); }
+.qt-block { --g: 1; position: relative; width: calc(var(--bw) * 1px * var(--g)); height: calc(var(--bh) * 1px * var(--g)); }
+.qt-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--g)); filter: drop-shadow(0 8px 24px rgb(0 0 0 / .7)); }
+.qt-art img, .qt-art canvas, .qt-art .qt-face { position: absolute; max-width: none; margin: 0; }
+.qt-pivot { position: absolute; inset: 0; }
+.qt-face > * { position: absolute; margin: 0; max-width: none; }
+.qt-ok { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+.qt-ok:disabled { cursor: default; }
+.qt-ok .qt-over { opacity: 0; }
+.qt-ok:not(:disabled):hover .qt-over, .qt-ok:focus-visible .qt-over { opacity: 1; }
+.qt-art :is(.treasure-card-name, .treasure-card-caption) { position: absolute; box-sizing: border-box; padding: 2px 2px 0; overflow: hidden; color: #000;
+  font: 12px/14px 'Unlight Lobby Item Mincho', 'Unlight Friend Ming', serif; letter-spacing: 1px; text-align: center; -webkit-text-stroke: 2px #fff; paint-order: stroke fill; }
+.qt-art .treasure-card-name { white-space: nowrap; }
+.qt-art .treasure-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }

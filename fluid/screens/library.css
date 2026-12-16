@@ -1,0 +1,98 @@
+/* Library: the original dark ornament panel for the lists, the grey stone plate for the card detail.
+   wide: list left, detail right. tall: list fills, detail rises as a sheet. short: list left, detail right (narrow). */
+@font-face { font-family: 'Unlight Library Mincho'; src: url('/source-login/lobby-library-art/library-rows.woff') format('woff'); font-display: swap; }
+@font-face { font-family: 'Unlight Story Title'; src: url('/source-login/lobby-story-art/story-title.woff') format('woff'); font-display: swap; }
+@font-face { font-family: 'Unlight Story Body'; src: url('/source-login/lobby-story-art/story-body.woff') format('woff'); font-display: swap; }
+.library { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: #141b1d; }
+.library img, .library canvas { image-rendering: pixelated; }
+.l-main { position: relative; flex: 1; min-height: 0; display: grid; gap: calc(var(--u) * 10); grid-template-rows: minmax(0, 1fr);
+  padding: calc(var(--u) * 10) calc(var(--safe-r) + var(--u) * 12) calc(var(--safe-b) + var(--u) * 10) calc(var(--safe-l) + var(--u) * 12); }
+:root[data-layout="wide"] .l-main { grid-template-columns: minmax(0, 1fr) calc(var(--u) * 400); }
+:root[data-layout="short"] .l-main { grid-template-columns: minmax(0, 1fr) calc(var(--u) * 280); gap: calc(var(--u) * 6); padding-top: calc(var(--u) * 6); }
+:root[data-layout="tall"] .l-main { grid-template-columns: minmax(0, 1fr); padding: calc(var(--u) * 6) calc(var(--safe-r) + var(--u) * 6) calc(var(--safe-b) + var(--u) * 6) calc(var(--safe-l) + var(--u) * 6); }
+:root[data-layout="tall"] .s-title small { display: none; }
+
+.l-browse { position: relative; isolation: isolate; min-height: 0; display: flex; flex-direction: column; border: 1px solid #000; background: #1d2629; overflow: hidden; }
+/* The ornament panel of background.png (x 0-566, y 48-656) at the top left; the rest continues in its colour. */
+.l-browse::before { content: ""; position: absolute; left: 0; top: 0; z-index: -1; width: calc(var(--u) * 566 * 1.4); height: calc(var(--u) * 608 * 1.4); max-width: 100%;
+  background: url("/source-login/lobby-library-art/background.png") 0 calc(var(--u) * -48 * 1.4) / calc(var(--u) * 760 * 1.4) auto no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.l-tabs { flex: none; display: flex; background: #5a2328; overflow-x: auto; scrollbar-width: none; }
+.l-skin { position: relative; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+.l-skin > img { display: block; width: 100%; height: 100%; }
+.l-skin > .over { position: absolute; inset: 0; opacity: 0; }
+.l-skin:hover:not(:disabled) > .over, .l-skin[aria-pressed="true"] > .over { opacity: 1; }
+.l-skin:disabled { cursor: default; }
+.l-tabs .l-skin { width: calc(var(--u) * 96 * 1.5); height: calc(var(--u) * 16 * 1.5); }
+.l-modes { flex: none; display: flex; padding: calc(var(--u) * 8) calc(var(--u) * 10) 0; }
+.l-modes:empty { display: none; }
+.l-modes .l-skin { width: calc(var(--u) * 240 * 1.3); height: calc(var(--u) * 16 * 1.3); max-width: 50%; }
+.l-modes .l-skin[aria-pressed="false"] { filter: brightness(.6); }
+.l-list-scroll { flex: 1; min-height: 0; overflow: auto; padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 14); }
+.l-list { display: grid; min-width: max-content; }
+
+.l-row { display: grid; grid-template-columns: calc(var(--u) * 190) auto calc(var(--u) * 64); align-items: center; gap: calc(var(--u) * 10);
+  min-height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 6); border-bottom: 1px solid rgb(180 200 210 / .35); }
+.l-row-head { position: sticky; top: calc(var(--u) * -6); z-index: 1; min-height: calc(var(--u) * 22); background: rgb(29 38 41 / .92); border-bottom-color: rgb(180 200 210 / .6); }
+.l-row-name { font: calc(var(--u) * 15) 'Unlight Library Mincho', var(--text); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-row[data-owned="false"] .l-row-name { color: #9aa7ad; }
+.l-marks { display: flex; gap: calc(var(--u) * 16); }
+.l-mark-group { display: flex; }
+.l-col { width: calc(var(--u) * 26); display: grid; place-items: center; font: calc(var(--u) * 10) var(--display); color: #d5dde0; }
+.l-mark { width: calc(var(--u) * 24); height: calc(var(--u) * 24); display: block; }
+.l-mark-btn { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 3px; }
+.l-mark-btn:hover { background: rgb(255 255 255 / .15); }
+.l-mark-btn[aria-pressed="true"] { background: rgb(217 180 91 / .45); outline: 1px solid var(--gold); }
+.l-row-tools { display: flex; gap: calc(var(--u) * 8); justify-content: flex-end; align-items: center; }
+.l-row-tools .l-skin { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
+.l-fav-on { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
+
+.l-story { position: relative; display: block; width: min(100%, calc(var(--u) * 243 * 2)); height: calc(var(--u) * 24 * 2); margin: calc(var(--u) * 4) 0;
+  padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.l-story:disabled { filter: brightness(.45); cursor: default; }
+.l-story-plate { position: absolute; inset: 0; width: 100%; height: 100%; }
+.l-story-face { position: absolute; right: 0; top: 0; width: calc(var(--u) * 128); height: 100%; }
+.l-story-title { position: absolute; left: calc(var(--u) * 30); top: 50%; transform: translateY(-50%); right: calc(var(--u) * 132);
+  font: calc(var(--u) * 16) 'Unlight Library Mincho', var(--text); color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-story:hover:not(:disabled) .l-story-plate { filter: brightness(1.15); }
+.l-empty { color: #c9d3d6; padding: calc(var(--u) * 20); }
+
+/* Detail on the grey stone plate */
+.l-detail { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 14) calc(var(--u) * 12); border: 1px solid #000;
+  background: url("/source-login/lobby-library-art/background.png") calc(var(--u) * -568 * 2) calc(var(--u) * -48 * 2) / calc(var(--u) * 760 * 2) auto, #8d8f8d; }
+.l-hint { margin: auto; color: #222; text-align: center; }
+.l-detail-close { display: none; position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 8); }
+.l-face-box { flex: none; width: calc(var(--u) * 168); height: calc(var(--u) * 240); filter: drop-shadow(0 calc(var(--u) * 4) calc(var(--u) * 8) rgb(0 0 0 / .5)); }
+.l-face { width: 100%; height: 100%; }
+.l-fields { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 3) calc(var(--u) * 8); width: 100%; margin: 0; }
+.l-field { display: grid; grid-template-columns: calc(var(--u) * 64) 1fr; align-items: center; background: rgb(0 0 0 / .12); }
+.l-field.f-name, .l-field.f-name-en, .l-field.f-alias, .l-field.f-voice, .l-field.f-id { grid-column: 1 / -1; grid-template-columns: calc(var(--u) * 80) 1fr; }
+.l-field dt { padding: calc(var(--u) * 2) 0; background: #000; color: #fff; font: calc(var(--u) * 11) var(--text); text-align: center; }
+.l-field dd { margin: 0; padding: 0 calc(var(--u) * 8); color: #111; font: calc(var(--u) * 13) 'Unlight Library Mincho', var(--text); overflow-wrap: anywhere; }
+.l-caption { flex: none; width: 100%; margin: 0; padding: calc(var(--u) * 8); background: rgb(0 0 0 / .1); color: #111; font: calc(var(--u) * 12.5) / 1.5 'Unlight Library Mincho', var(--text); }
+.l-read .l-skin { width: calc(var(--u) * 65 * 1.3); height: calc(var(--u) * 57 * 1.3); }
+:root[data-layout="short"] .l-face-box { width: calc(var(--u) * 112); height: calc(var(--u) * 160); }
+:root[data-layout="tall"] .l-detail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; max-height: 78%;
+  margin: 0 calc(var(--safe-r) + var(--u) * 6) calc(var(--safe-b) + var(--u) * 6) calc(var(--safe-l) + var(--u) * 6); box-shadow: 0 calc(var(--u) * -6) calc(var(--u) * 20) rgb(0 0 0 / .6); }
+:root[data-layout="tall"] .library[data-selected="false"] .l-detail { display: none; }
+:root[data-layout="tall"] .l-detail-close { display: inline-grid; place-items: center; }
+:root[data-layout="tall"] .l-row { grid-template-columns: calc(var(--u) * 120) auto calc(var(--u) * 56); gap: calc(var(--u) * 6); }
+:root[data-layout="tall"] .l-col { width: calc(var(--u) * 22); }
+:root[data-layout="tall"] .l-mark { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+:root[data-layout="tall"] .l-marks { gap: calc(var(--u) * 8); }
+
+/* Story reader */
+.l-reader { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgb(0 0 0 / .85); }
+.l-reader-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .55; }
+.l-reader-panel { position: relative; display: flex; flex-direction: column; width: min(94vw, calc(var(--u) * 820)); height: min(88%, calc(var(--u) * 720));
+  padding: calc(var(--u) * 20) calc(var(--u) * 24) calc(var(--u) * 12); border: 1px solid rgb(255 255 255 / .25); background: rgb(10 12 16 / .72); }
+.l-reader-close { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 8); }
+.l-reader-text { flex: 1; min-height: 0; overflow-y: auto; cursor: pointer; }
+.l-reader-title { margin: 0 0 calc(var(--u) * 16); font: calc(var(--u) * 26) / 1.3 'Unlight Story Title', var(--text); color: #fff; }
+.l-reader-body { color: #f2f2f2; font: calc(var(--u) * 19) / 1.7 'Unlight Story Body', var(--text); white-space: pre-wrap; }
+.l-sentence { animation: l-in .35s ease-out; }
+@keyframes l-in { from { opacity: 0; } to { opacity: 1; } }
+.l-reader-hint { flex: none; margin: calc(var(--u) * 8) 0 0; text-align: right; color: var(--gold); font: calc(var(--u) * 13) var(--display); cursor: pointer; }
+:root[data-layout="tall"] .l-reader-body { font-size: calc(var(--u) * 16); }
+:root[data-layout="short"] .l-reader-body { font-size: calc(var(--u) * 15); }

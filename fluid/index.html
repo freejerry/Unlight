@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07080b" />
+    <meta name="color-scheme" content="dark" />
+    <title>Unlight</title>
+    <meta name="unlight-deploy" content="{&quot;base&quot;:&quot;/&quot;,&quot;staticApi&quot;:true,&quot;gateway&quot;:&quot;wss://unlight-gateway.onrender.com/&quot;}" />
+    <script type="module" src="/static-api.js"></script>
+    <link rel="stylesheet" href="/fluid/fluid.css" />
+    <link rel="stylesheet" href="/fluid/screens/title.css" />
+    <link rel="stylesheet" href="/fluid/screens/lobby.css" />
+    <link rel="stylesheet" href="/fluid/screens/notice.css" />
+    <link rel="stylesheet" href="/fluid/screens/regist.css" />
+    <link rel="stylesheet" href="/fluid/screens/deck.css" />
+    <link rel="stylesheet" href="/fluid/screens/quest.css" />
+    <link rel="stylesheet" href="/fluid/screens/quest-story.css" />
+    <link rel="stylesheet" href="/fluid/screens/match.css" />
+    <link rel="stylesheet" href="/fluid/screens/raid.css" />
+    <link rel="stylesheet" href="/fluid/screens/shop.css" />
+    <link rel="stylesheet" href="/fluid/screens/darkroom.css" />
+    <link rel="stylesheet" href="/fluid/screens/library.css" />
+    <link rel="stylesheet" href="/fluid/screens/options.css" />
+    <link rel="stylesheet" href="/fluid/screens/tutorial.css" />
+    <link rel="stylesheet" href="/fluid/screens/deck-growth.css" />
+    <link rel="stylesheet" href="/source-login/lobby-deck-combine.css" />
+    <link rel="stylesheet" href="/fluid/screens/deck-combine.css" />
+    <link rel="stylesheet" href="/source-login/onboarding.css" />
+    <link rel="stylesheet" href="/fluid/screens/record.css" />
+    <link rel="stylesheet" href="/fluid/screens/friend.css" />
+    <link rel="stylesheet" href="/fluid/screens/battle/battle.css" />
+    <link rel="stylesheet" href="/fluid/screens/battle/result.css" />
+    <script type="module" src="/fluid/boot.js"></script>
+  </head>
+  <body>
+    <div id="app" data-screen="boot">
+      <p id="boot-status" class="boot-status" role="status">載入中…</p>
+    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <noscript><p class="boot-status">請啟用 JavaScript 以開始遊戲。</p></noscript>
+  </body>
+</html>

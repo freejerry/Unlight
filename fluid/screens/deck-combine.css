@@ -1,0 +1,66 @@
+/* Weapon synthesis (screens/deck-combine.js) on the original CombineView art (lobby-deck-combine-art); the label
+   classes come from source-login/lobby-deck-combine.css. Each .c-block holds art at its pixel layout scaled by --g. */
+@font-face { font-family: 'Bradley Gratis'; src: url('/source-login/fonts/bradley-gratis.ttf') format('truetype'); font-display: swap; }
+.combine { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden; color: #fff; background: #1c272d;
+  font-family: 'Unlight Synthesis Ming', var(--text); }
+/* The ornament corner of the synthesis backdrop (synthesis-background.png), fading into its slate colour. */
+.combine::before { content: ''; position: absolute; left: 0; top: calc(var(--u) * 44); width: calc(var(--u) * 566 * 1.2); height: calc(var(--u) * 400 * 1.2);
+  background: url('/source-login/lobby-deck-combine-art/synthesis-background.png') 0 calc(var(--u) * -32 * 1.2) / calc(var(--u) * 760 * 1.2) auto no-repeat;
+  -webkit-mask: radial-gradient(ellipse at 0 0, #000 35%, transparent 72%); mask: radial-gradient(ellipse at 0 0, #000 35%, transparent 72%); pointer-events: none; }
+.combine > * { position: relative; z-index: 1; }
+.c-block { position: relative; flex: none; width: calc(var(--u) * var(--bw) * var(--g, 1)); height: calc(var(--u) * var(--bh) * var(--g, 1)); }
+.c-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(calc(var(--g, 1) * var(--un))); }
+.c-art img, .c-tray-art > img, .c-abs img { position: absolute; pointer-events: none; }
+.c-tray-art { position: absolute; inset: 0; }
+.c-tray-art > *, .c-art > *, .c-abs { position: absolute; }
+.c-face { position: relative; width: 168px; height: 240px; }
+.c-face-name { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; color: #fff; font-size: 14px; text-align: center;
+  border: 1px solid rgb(255 255 255 / .2); background: #2b3238; }
+.c-face > .lobby-deck-combine-face { position: absolute; left: 0; top: 0; }
+.c-sort-label { display: flex; align-items: center; gap: .5em; margin-right: calc(var(--safe-r) + var(--u) * 12); font-size: calc(var(--u) * 13); }
+.c-sort { height: calc(var(--u) * 30); padding: 0 .4em; border: 1px solid var(--line); background: #0d1420; color: #fff; font-size: max(14px, calc(var(--u) * 13)); }
+.c-main { flex: 1; min-height: 0; display: grid; gap: calc(var(--u) * 14);
+  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 260); grid-template-rows: minmax(0, 1fr) auto;
+  padding: calc(var(--u) * 12) calc(var(--safe-r) + var(--u) * 14) calc(var(--safe-b) + var(--u) * 12) calc(var(--safe-l) + var(--u) * 14); }
+.c-binder { min-height: 0; overflow-y: auto; padding: calc(var(--u) * 8); background: rgb(0 0 0 / .35); border: 1px solid rgb(255 255 255 / .1); }
+.c-grid { --g: .62; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 168 * var(--g)), 1fr)); gap: calc(var(--u) * 10); justify-items: center; }
+.c-card { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }
+.c-card[aria-pressed="true"] { outline: 2px solid var(--gold); outline-offset: 2px; }
+.c-card[data-free="0"] .c-block { filter: brightness(.5); }
+.c-copies { position: absolute; right: calc(var(--u) * 4); bottom: calc(var(--u) * 4); padding: 0 .35em; background: rgb(0 0 0 / .65);
+  font: calc(var(--u) * 14) var(--display); color: #fff; }
+.c-side { --g: 1; min-height: 0; display: grid; align-content: start; justify-items: center; gap: calc(var(--u) * 10); }
+.c-detail { display: grid; justify-items: center; min-height: calc(var(--u) * 120); }
+.c-detail-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); }
+.c-hint { margin: 0; padding: 1em; color: var(--ink-dim); font-size: calc(var(--u) * 13); text-align: center; }
+.c-bench { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 16); }
+.c-tray { --g: 1.08; }
+.c-slot { width: 84px; height: 120px; padding: 0; border: 0; background: none; cursor: pointer; }
+.c-slot-face { position: absolute; left: 0; top: 0; transform: scale(.5); transform-origin: 0 0; }
+.c-slot[aria-pressed="true"] { outline: 2px solid var(--gold); outline-offset: 1px; }
+.c-art-btn { padding: 0; border: 0; background: none; cursor: pointer; z-index: 2; }
+.c-art-btn > img { position: absolute; }
+.c-art-btn .over, .c-combine .over { visibility: hidden; }
+.c-art-btn:not(:disabled):is(:hover, :focus-visible) .over, .c-combine:not(:disabled):is(:hover, :focus-visible) .over { visibility: visible; }
+.c-art-btn:disabled { opacity: .6; cursor: default; }
+.c-combine { position: relative; flex: none; width: calc(var(--u) * 80 * 1.4); height: calc(var(--u) * 64 * 1.4); padding: 0; border: 0; background: none; cursor: pointer; }
+.c-combine > img { position: absolute; inset: 0 !important; width: 100% !important; height: 100% !important; }
+.c-combine[hidden] { display: none; }
+.c-combine:disabled { filter: grayscale(1) brightness(.6); cursor: default; }
+dialog.c-modal { padding: 0; border: 0; background: none; overflow: visible; color: #fff; font-family: 'Unlight Synthesis Ming', var(--text); }
+dialog.c-modal::backdrop { background: rgb(0 0 0 / .72); }
+.c-skip { left: 0; top: 0; width: 570px; height: 624px; border: 0; padding: 0; background: none; cursor: default; z-index: 3; }
+
+:root[data-layout="tall"] .c-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; gap: calc(var(--u) * 8); padding-inline: calc(var(--u) * 8); }
+:root[data-layout="tall"] .c-grid { --g: .5; gap: calc(var(--u) * 6); }
+:root[data-layout="tall"] .c-side { --g: .42; grid-template-columns: auto 1fr; align-items: center; justify-items: start; }
+:root[data-layout="tall"] .c-detail { min-height: 0; }
+:root[data-layout="tall"] .c-bench { gap: calc(var(--u) * 6); }
+:root[data-layout="tall"] .c-tray { --g: .58; }
+:root[data-layout="tall"] .c-combine { width: calc(var(--u) * 64); height: calc(var(--u) * 52); }
+:root[data-layout="short"] .c-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 6); }
+:root[data-layout="short"] .c-grid { --g: .42; gap: calc(var(--u) * 6); }
+:root[data-layout="short"] .c-side { --g: .5; grid-row: 1 / 3; grid-column: 2; }
+:root[data-layout="short"] .c-bench { grid-column: 1; }
+:root[data-layout="short"] .c-tray { --g: .6; }
+:root[data-layout="short"] .c-combine { width: calc(var(--u) * 70); height: calc(var(--u) * 56); }

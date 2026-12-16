@@ -1,0 +1,72 @@
+/* Darkroom: the original room (760x632, butler, medallions) contain-fitted with its wall continued at both sides,
+   the butler's line in a bubble, and a panel with the chosen tier's prizes and the draw button.
+   wide/short: room left, panel right. tall: room on top, panel below. */
+@font-face { font-family: 'Unlight Darkroom Mincho'; src: url('/source-login/lobby-darkroom-art/darkroom-mincho.woff') format('woff'); font-display: swap; }
+.darkroom { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: #1c1514; }
+.darkroom img, .darkroom canvas { image-rendering: pixelated; }
+.d-tickets { display: inline-flex; align-items: center; gap: calc(var(--u) * 4); font-family: var(--display); color: #fff; }
+.d-tickets small { font-size: calc(var(--u) * 14); }
+.d-tickets b { font-weight: normal; font-size: calc(var(--u) * 22); }
+/* The ticket plate baked into background.png at (6, 588). */
+.d-ticket-face { display: inline-block; width: calc(var(--u) * 68); height: calc(var(--u) * 30);
+  background: url("/source-login/lobby-darkroom-art/background.png") calc(var(--u) * -6) calc(var(--u) * -588) / calc(var(--u) * 760) calc(var(--u) * 632); }
+
+.d-main { position: relative; flex: 1; min-height: 0; display: grid; gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 10) calc(var(--safe-r) + var(--u) * 12) calc(var(--safe-b) + var(--u) * 10) calc(var(--safe-l) + var(--u) * 12); }
+:root[data-layout="wide"] .d-main { grid-template-columns: minmax(0, 1fr) calc(var(--u) * 420); grid-template-rows: minmax(0, 1fr); }
+:root[data-layout="short"] .d-main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: calc(var(--u) * 6); padding-top: calc(var(--u) * 6); }
+:root[data-layout="tall"] .d-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 6) calc(var(--safe-r) + var(--u) * 6) calc(var(--safe-b) + var(--u) * 6) calc(var(--safe-l) + var(--u) * 6); }
+:root[data-layout="tall"] .d-stage { aspect-ratio: 760 / 632; }
+
+.d-stage { position: relative; min-height: 0; overflow: hidden; border: 1px solid #000; background: #2e2422; }
+.d-stage-inner { position: absolute; left: 0; top: 0; width: 760px; height: 632px; transform-origin: 0 0; }
+.d-bg { position: absolute; left: 0; top: 0; width: 760px; height: 632px; }
+.d-ext-left { left: -760px; }
+.d-ext-right { left: 760px; transform: scaleX(-1); }
+.d-tier { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+.d-tier > * { position: absolute; }
+.d-tier .over { opacity: 0; }
+.d-tier:hover .over, .d-tier[aria-pressed="true"] .over { opacity: 1; }
+.d-glow { opacity: 0; background-size: 100% 100%; pointer-events: none; }
+.d-tier[aria-pressed="true"] .d-glow { animation: d-glow 1.2s ease-in-out infinite alternate; }
+@keyframes d-glow { from { opacity: .2; } to { opacity: 1; } }
+.darkroom[data-drawing="true"] .d-tier { opacity: 0; transition: opacity .3s; pointer-events: none; }
+
+.d-bubble { position: absolute; left: 22%; right: 3%; top: 3%; padding: calc(var(--u) * 10) calc(var(--u) * 16); border: 1px solid rgb(0 0 0 / .6); border-radius: 6px;
+  background: rgb(255 255 255 / .88); box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 10) rgb(0 0 0 / .4); }
+.d-caption { margin: 0; min-height: 2.8em; font: calc(var(--u) * 15) / 1.5 'Unlight Darkroom Mincho', serif; color: #1a1010; white-space: pre-line; }
+:root[data-layout="tall"] .d-bubble { left: 18%; top: 2%; padding: calc(var(--u) * 6) calc(var(--u) * 10); }
+:root[data-layout="tall"] .d-caption, :root[data-layout="short"] .d-caption { font-size: calc(var(--u) * 12.5); }
+
+/* Card faces in their original 168x240 layout */
+.d-card { position: relative; width: 168px; height: 240px; }
+.d-card > * { position: absolute; }
+.d-card-name, .d-card-caption { display: block; box-sizing: border-box; padding: 2px; text-align: center; letter-spacing: 1px; overflow-wrap: anywhere;
+  -webkit-text-stroke: 2px #fff; paint-order: stroke fill; color: #000; }
+.d-card-name { font: 12px/15px 'Unlight Darkroom Mincho', serif; }
+.d-card-caption { font: 9px/11px 'Unlight Darkroom Mincho', serif; }
+.d-card-qty { left: -35px; top: 180px; width: 190px; text-align: right; color: #fff; font: 24px/54px 'Bradley Gratis', serif; text-shadow: 0 0 3px #f00, 0 0 6px #f00; }
+.d-card-qty > strong { font: 54px/1 'Bradley Gratis', serif; }
+.d-draw-layer { position: absolute; inset: 0; pointer-events: none; }
+.d-draw-card { position: absolute; left: 0; top: 0; width: 168px; height: 240px; transform-origin: 0 0; }
+
+.d-panel { min-height: 0; display: flex; flex-direction: column; overflow: visible; }
+.d-panel > header span:not(.display) { font-weight: normal; }
+.d-tier-info { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 4) calc(var(--u) * 8) calc(var(--u) * 8); min-height: calc(var(--u) * 60); }
+.d-tier-info .s-hint { margin: 0; }
+.d-tier-face { width: calc(var(--u) * 43); height: calc(var(--u) * 60); }
+.d-tier-info > div { display: grid; gap: calc(var(--u) * 2); }
+.d-tier-name { font: calc(var(--u) * 18) var(--display); color: #f2e3c0; }
+.d-tier-cost, .d-tier-count { font-size: calc(var(--u) * 12.5); color: #dfe6f0; }
+.d-prize-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: calc(var(--u) * 6); background: rgb(0 0 0 / .3); border: 1px solid rgb(0 0 0 / .5); }
+.d-prizes { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6) calc(var(--u) * 4); align-items: flex-start; }
+.d-genre { flex: 0 0 100%; height: calc(var(--u) * 3); background: var(--genre); opacity: .8; border-radius: 2px; }
+.d-prize { position: relative; display: block; padding: calc(var(--u) * 2); border-bottom: calc(var(--u) * 3) solid var(--genre); }
+.d-panel-foot { flex: none; display: flex; justify-content: center; padding: calc(var(--u) * 10) 0 calc(var(--u) * 4); }
+.d-draw { min-width: calc(var(--u) * 220); }
+:root[data-layout="short"] .d-tier-info { min-height: 0; padding-bottom: calc(var(--u) * 4); }
+:root[data-layout="short"] .d-tier-face { width: calc(var(--u) * 29); height: calc(var(--u) * 40); }
+:root[data-layout="short"] .d-panel-foot { padding-top: calc(var(--u) * 6); }
+/* The ticket stock count at the original StockLabel spot (85, 613 on the stage; the room starts at y 24). */
+.d-stock { position: absolute; left: 92px; top: 584px; width: 45px; text-align: left; font: 20px/30px 'Bradley Gratis', var(--display); color: #000; }

@@ -1,0 +1,244 @@
+/* Unlight full-screen client: design tokens, base elements and shared components.
+   The look follows the original game chrome (as the admin console does): the lobby room behind a dark gradient, the
+   lobby header strip, navy panels framed by panel_gene.png with its light title strip, white serif text, navy buttons. Sizes are in --u (one design pixel, see lib/layout.js) so the page scales without distortion. */
+
+@font-face { font-family: "Bradley"; src: url("/source-login/fonts/bradley-gratis.ttf") format("truetype"); font-display: swap; }
+
+:root {
+  --u: 1px;
+  --ground: #07080b;
+  --ink: #e9edf3;
+  --ink-dim: #9aa7b8;
+  --gold: #d9b45b;
+  --gold-hi: #ffffff;
+  --teal: #5fb0d0;
+  --line: rgb(255 255 255 / .14);
+  --line-strong: rgb(255 255 255 / .4);
+  --glass: rgb(24 34 47 / .9);
+  --glass-strong: rgb(24 34 47 / .97);
+  --navy: #212e44;
+  --navy-2: #2b3f60;
+  --navy-3: #18222f;
+  --navy-deep: #141d31;
+  --panel-art: url("/source-login/assets/panel_gene.png");
+  --header-art: url("/source-login/lobby-art/header.png");
+  --blood: #b3171d;
+  --blood-hi: #e2353b;
+  --azure: #1a6be0;
+  --display: "Bradley", "Palatino Linotype", "Book Antiqua", serif;
+  --text: "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", "MingLiU", "Songti TC", serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --fs: calc(var(--u) * 16);
+  color-scheme: dark;
+}
+:root[data-layout="tall"] { --fs: calc(var(--u) * 15); }
+:root[data-layout="short"] { --fs: calc(var(--u) * 14); }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ground); color: var(--ink); }
+body {
+  font: var(--fs)/1.55 var(--text);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+img { -webkit-user-drag: none; user-select: none; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#app { position: fixed; inset: 0; overflow: hidden; }
+.boot-status { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-dim);
+  font-family: var(--display); letter-spacing: .1em; }
+
+/* Display type */
+.display { font-family: var(--display); font-weight: normal; letter-spacing: .04em; }
+.gold { color: var(--gold); }
+
+/* Flex panel: the original panel_gene.png as a real nine-slice (the user asked for nine-slice over Flash's stretch). */
+.flex-panel {
+  --s: calc(var(--u) * 1.5);
+  position: relative;
+  border-style: solid;
+  border-width: calc(var(--s) * 60) calc(var(--s) * 42) calc(var(--s) * 32) calc(var(--s) * 42);
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill / auto / 0 stretch;
+  image-rendering: auto;
+  padding: 0;
+  color: #fff;
+}
+.flex-panel > .flex-panel-title {
+  position: absolute;
+  top: calc(var(--s) * -52);
+  left: calc(var(--s) * -30);
+  margin: 0;
+  color: #222;
+  font: calc(var(--u) * 13) / 1 var(--display);
+  letter-spacing: .25em;
+}
+.flex-panel > .flex-panel-body {
+  margin: calc(var(--s) * -22) calc(var(--s) * -30) calc(var(--s) * -14);
+}
+
+/* Panels: the game's generic window, panel_gene.png (white frame, light title strip, navy body, lace corners) sliced
+   32 / 6 / 30 like the admin console. A panel without a header is a plain navy card with the same frame colours. */
+.glass {
+  position: relative;
+  background: linear-gradient(180deg, var(--navy-2), var(--navy));
+  border: 1px solid #000; outline: 1px solid rgb(255 255 255 / .18); border-radius: 3px;
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 22) rgb(0 0 0 / .55);
+}
+.glass:has(> header) {
+  border-radius: 0; outline: 0; background: var(--navy);
+  border-style: solid; border-color: transparent;
+  border-width: calc(var(--u) * 32) calc(var(--u) * 6) calc(var(--u) * 30);
+  border-image: var(--panel-art) 32 6 30 fill / calc(var(--u) * 32) calc(var(--u) * 6) calc(var(--u) * 30) stretch;
+}
+.glass > header {
+  display: flex; align-items: center; gap: calc(var(--u) * 8);
+  height: calc(var(--u) * 24); margin: calc(var(--u) * -29) calc(var(--u) * -2) calc(var(--u) * 5); padding: 0 calc(var(--u) * 6);
+  color: #1d2330; font: 700 calc(var(--u) * 14) / 1 var(--text); letter-spacing: .06em;
+}
+.glass > header .display { font-weight: normal; font-size: 1.15em; }
+.glass > header .spacer { flex: 1; }
+.glass > header .icon-btn { width: calc(var(--u) * 22); height: calc(var(--u) * 22); border-radius: 2px; border-color: rgb(0 0 0 / .4);
+  background: linear-gradient(180deg, #3c5885, #26395a); color: #fff; font-size: calc(var(--u) * 13); box-shadow: none; outline: 0; }
+
+/* Buttons: navy gradient, white serif, black edge with a faint white rim */
+.btn {
+  --h: calc(var(--u) * 38);
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  min-height: var(--h); padding: 0 1.1em;
+  border: 1px solid #000; outline: 1px solid rgb(255 255 255 / .22); outline-offset: -2px; border-radius: 3px;
+  background: linear-gradient(180deg, #3c5885, #26395a);
+  color: #fff; font: 700 calc(var(--u) * 15) var(--text); letter-spacing: .06em; text-shadow: 0 1px 2px #000;
+  box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 8) rgb(0 0 0 / .5);
+  transition: filter .15s, transform .1s;
+  touch-action: manipulation;
+}
+.btn.display, .btn:is(.regist-ok, .regist-back) { font-family: var(--display); font-weight: normal; font-size: calc(var(--u) * 17); }
+.btn:hover:not(:disabled) { filter: brightness(1.2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: linear-gradient(180deg, #4d74a8, #2c4770); outline-color: rgb(95 176 208 / .85); }
+.btn.danger { background: linear-gradient(180deg, #8a2a36, #4a121b); outline-color: rgb(255 140 150 / .5); }
+.btn.ghost { background: rgb(0 0 0 / .35); box-shadow: none; outline-color: rgb(255 255 255 / .14); }
+.btn.flex { /* The Flex Halo button look of the login panel */
+  background: linear-gradient(#e9ebee, #b7bcc4 48%, #8f96a1 52%, #b8bec7); outline: 0;
+  color: #1d2433; border-color: #5c6470; font-family: var(--display); font-weight: normal; text-shadow: 0 1px 0 rgb(255 255 255 / .6);
+}
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: calc(var(--u) * 38); height: calc(var(--u) * 38); padding: 0;
+  border: 1px solid #000; outline: 1px solid rgb(255 255 255 / .2); outline-offset: -2px; border-radius: 50%;
+  background: linear-gradient(180deg, #34496b, #1f2d45); color: #fff; font-size: calc(var(--u) * 17);
+}
+.icon-btn:hover { filter: brightness(1.25); }
+.icon-btn svg { width: 55%; height: 55%; fill: currentColor; }
+
+/* Fields */
+.field { display: grid; gap: calc(var(--u) * 4); }
+.field > span { font-family: var(--display); color: #fff; font-size: calc(var(--u) * 17); letter-spacing: .05em; }
+.input {
+  width: 100%; min-height: calc(var(--u) * 40); padding: 0 .7em;
+  border: 1px solid #8a93a6; border-radius: 2px; background: #fbfbfb; color: #111;
+  font-family: var(--text); font-size: max(16px, calc(var(--u) * 16)); /* 16px+ keeps iOS from zooming */
+}
+.input:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
+
+/* Chips for status values */
+.chip {
+  display: inline-flex; align-items: center; gap: .45em; white-space: nowrap;
+  padding: calc(var(--u) * 4) calc(var(--u) * 12);
+  border: 1px solid #000; outline: 1px solid rgb(255 255 255 / .12); outline-offset: -2px; border-radius: 3px;
+  background: rgb(24 34 47 / .88);
+}
+.chip > b { font-family: var(--display); font-weight: normal; color: var(--teal); }
+
+/* Modal dialog: a panel_gene window */
+dialog.modal {
+  max-width: min(92vw, calc(var(--u) * 560)); width: max-content; min-width: min(86vw, calc(var(--u) * 320));
+  padding: 0; color: var(--ink); background: var(--navy);
+  border-style: solid; border-color: transparent;
+  border-width: calc(var(--u) * 32) calc(var(--u) * 6) calc(var(--u) * 30);
+  border-image: var(--panel-art) 32 6 30 fill / calc(var(--u) * 32) calc(var(--u) * 6) calc(var(--u) * 30) stretch;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / .55), 0 20px 60px #000; overflow: visible;
+}
+dialog.modal::backdrop { background: transparent; }
+dialog.modal > header { height: calc(var(--u) * 24); margin: calc(var(--u) * -29) 0 calc(var(--u) * 5); padding: 0 .5em;
+  display: flex; align-items: center; color: #1d2330; font: 700 calc(var(--u) * 14) / 1 var(--text); letter-spacing: .08em; }
+dialog.modal > .body { padding: .9em 1.1em .6em; white-space: pre-line; }
+dialog.modal > footer { display: flex; justify-content: flex-end; gap: .6em; padding: .5em .8em .2em; }
+
+/* Toasts */
+.toasts { position: fixed; z-index: 50; left: 50%; bottom: calc(var(--safe-b) + var(--u) * 90); translate: -50% 0;
+  display: grid; gap: 8px; pointer-events: none; }
+.toast { padding: .55em 1.1em; border: 1px solid #000; outline: 1px solid rgb(255 255 255 / .2); outline-offset: -2px;
+  background: linear-gradient(180deg, var(--navy-2), var(--navy)); border-radius: 3px;
+  transition: opacity .4s, translate .4s; animation: toast-in .3s var(--ease); }
+.toast[data-kind="error"] { border-color: #c44; }
+.toast[data-leaving] { opacity: 0; translate: 0 8px; }
+@keyframes toast-in { from { opacity: 0; translate: 0 10px; } }
+
+/* Screens fade between each other */
+.screen { position: absolute; inset: 0; animation: screen-in .5s var(--ease); }
+.screen[data-leaving] { animation: screen-out .35s ease forwards; pointer-events: none; }
+@keyframes screen-in { from { opacity: 0; } }
+@keyframes screen-out { to { opacity: 0; } }
+
+/* Loading rose / spinner */
+.loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6); z-index: 40; }
+.loading > i { width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--teal); animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Serial code window (lib/serial.js) */
+dialog.serial .serial-form { display: grid; gap: .6em; padding: .4em 1em .2em; min-width: min(80vw, calc(var(--u) * 360)); }
+.serial-tabs { display: flex; border-bottom: 1px solid var(--line); }
+.serial-tab { flex: 1; padding: .45em .6em; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--ink-dim);
+  font: calc(var(--u) * 13) var(--display); cursor: pointer; white-space: nowrap; }
+.serial-tab[aria-selected="true"] { color: var(--gold); border-color: var(--line); background: rgb(255 255 255 / .06); }
+.serial-message { margin: .2em 0; }
+.serial-row { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: .5em; }
+.serial-row[hidden] { display: none; }
+.serial-row > span { font-family: var(--display); color: var(--ink-dim); }
+.serial-input { height: 2.4em; padding: 0 .6em; border: 1px solid var(--line); background: #0d1420; color: #fff;
+  font: max(16px, calc(var(--u) * 15)) / 1 ui-monospace, monospace; letter-spacing: .06em; }
+.serial-form > footer { display: flex; justify-content: flex-end; gap: .6em; padding-top: .3em; }
+
+/* RaidHelpPanel: a call for help drops in from the top over any screen (lib/raid-help.js). The original's black
+   300x40 strip becomes a navy plate with the gold hairline; tapping it opens the vortex. */
+.rh-banner {
+  position: fixed; left: 50%; top: calc(var(--safe-t) + var(--u) * 10); z-index: 9000; translate: -50% -160%;
+  display: flex; align-items: center; gap: calc(var(--u) * 12);
+  width: min(calc(100vw - var(--u) * 20), calc(var(--u) * 520)); min-height: calc(var(--u) * 54);
+  padding: calc(var(--u) * 8) calc(var(--u) * 14);
+  border: 1px solid #000; outline: 1px solid rgb(217 180 91 / .7); outline-offset: -3px; border-radius: 3px;
+  background: linear-gradient(180deg, rgb(43 63 96 / .97), rgb(20 29 49 / .97));
+  box-shadow: 0 calc(var(--u) * 8) calc(var(--u) * 26) rgb(0 0 0 / .65);
+  color: #fff; text-align: left; font: 700 calc(var(--u) * 15) / 1.35 var(--text); letter-spacing: .04em;
+}
+.rh-banner[data-update="false"] { display: none; }
+.rh-mark {
+  flex: none; display: grid; place-items: center; width: calc(var(--u) * 46); height: calc(var(--u) * 46);
+  border-radius: 50%; border: 1px solid rgb(217 180 91 / .8);
+  background: radial-gradient(circle at 50% 40%, var(--blood-hi), var(--blood) 60%, #4a0a0e);
+  color: #fff; font-size: calc(var(--u) * 17); text-shadow: 0 1px 2px #000;
+  animation: rh-pulse 1.2s ease-in-out infinite alternate;
+}
+.rh-text { flex: 1; min-width: 0; }
+.rh-go { flex: none; display: inline-flex; align-items: center; gap: .3em; color: var(--gold); font-size: .92em; }
+.rh-arrow { font-size: 1.5em; line-height: 1; }
+.rh-banner:hover { filter: brightness(1.15); }
+@keyframes rh-pulse { from { box-shadow: 0 0 0 0 rgb(226 53 59 / .7); } to { box-shadow: 0 0 calc(var(--u) * 14) calc(var(--u) * 3) rgb(226 53 59 / .35); } }
+@media (prefers-reduced-motion: reduce) { .rh-mark { animation: none; } }
