@@ -119,8 +119,19 @@ export async function prepareLobbyArt(view, signal) {
     if (signal.aborted) return;
 
     const scene = stageRect(view);
+    // fluid2: frame.css moves some edge widgets sideways (--frame-shift, a translate); the art is placed as if they
+    // had not moved, and moves with them, so it lands on its anchor wherever the frame puts it.
+    const frameShift = (node) => {
+      let left = 0;
+      for (let at = node; at && at !== view; at = at.parentElement) {
+        left += Number.parseFloat(getComputedStyle(at).getPropertyValue('--frame-shift')) || 0;
+      }
+      return { left, top: 0 };
+    };
     for (const { anchor, x, y, idle, hovered, animation } of sprites) {
-      const bounds = stageRect(anchor);
+      const moved = stageRect(anchor);
+      const shift = frameShift(anchor);
+      const bounds = { left: moved.left - shift.left, top: moved.top - shift.top };
       const oldArt = anchor.querySelector(':scope > img');
       const overLayer = document.createElement('span');
       idle.className = 'lobby-art-up';

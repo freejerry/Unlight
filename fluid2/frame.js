@@ -145,6 +145,10 @@ function isStageWide(node, stage) {
 // captions and frames near its sides, and gets its outer column stretched instead, so nothing shows twice or reversed.
 const SCENERY = [/\/quest-battle-stage\d+-/, /\/lobby-darkroom-art\/background\./];
 
+// Pictures that are not backgrounds although they are the stage's size: the Lobby's entrance base (its banner row is
+// continued by frame.css from the banner itself).
+const KEEP = [/\/lobby-art\/hover\/entrances-base/];
+
 // The picture itself is widened: it gets the band width as padding on both sides (moved left by as much, so the
 // authored columns stay put) and the padded copy, hollow in the middle, as its background. Its opacity, transforms and
 // hiding then apply to the continuation too.
@@ -152,7 +156,8 @@ function extend(image, stage) {
   const src = image.currentSrc;
   if (image.dataset.framePad === src) return;
   // A widened picture whose file changes stays widened (its box is no longer the stage's width to measure).
-  if (image.dataset.framePad === undefined && (!src || !isStageWide(image, stage))) return;
+  if (image.dataset.framePad === undefined && (!src || KEEP.some(pattern => pattern.test(src)) ||
+      !isStageWide(image, stage))) return;
   if (!src) return;
   image.dataset.framePad = src;
   for (let parent = image.parentElement; parent && parent !== stage; parent = parent.parentElement) {
