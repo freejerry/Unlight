@@ -1,0 +1,84 @@
+/* Original minchoB, res/data/wt004.ttf at UnlightCloud/shell 4e7b49ea. */
+@font-face {
+  font-family: "Unlight AP Mincho";
+  src: url("./lobby-ap-tooltip.woff") format("woff");
+  font-display: swap;
+}
+
+/* ActionPointGauge reparents its Flex TextArea to the shared avatar container. */
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip) {
+  position: absolute;
+  z-index: 1;
+  top: 610px;
+  right: 20px;
+  box-sizing: border-box;
+  width: 120px;
+  height: 20px;
+  border: 1px solid #b7babc;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font: 10px/14px "Unlight AP Mincho", serif;
+  font-kerning: normal;
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1),
+    visibility 0ms linear 200ms;
+}
+
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip)[data-kind="seconds"] { width: 158px; }
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip)[data-kind="minutes"] { width: 176px; }
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip)[data-kind="hours"] { width: 196px; }
+
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip)[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip, .avatar-ap-tooltip) { transition: none; }
+}
+
+/* AvatarStateScene: bonus icons beside the avatar. The authored stage is 760 px wide, so an icon waiting at x 815 is clipped. */
+.avatar-state { position: absolute; left: 0; top: 0; width: 760px; height: 680px; overflow: hidden; pointer-events: none; }
+.avatar-state-icon { position: absolute; width: 0; height: 0; pointer-events: none; outline: none; }
+.avatar-state-icon > img { position: absolute; left: -54px; top: 0; width: 54px; height: 33px; pointer-events: auto; }
+.avatar-state-label {
+  position: absolute;
+  right: 0;
+  top: 10px;
+  box-sizing: border-box;
+  height: 20px;
+  border: 1px solid #b7babc;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font: 10px/14px "Unlight AP Mincho", serif;
+  letter-spacing: 1px;
+  text-align: center;
+  /* A Flex TextArea wraps: a caption wider than its authored width keeps only its first line in the 20 px box. */
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* The same gauge hit area as #lobby-ap-gauge, for the scenes whose AvatarView keeps the gauge. */
+.avatar-layer .avatar-ap-gauge {
+  position: absolute;
+  left: 659px;
+  top: 615px;
+  width: 90px;
+  height: 65px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  pointer-events: auto;
+  clip-path: polygon(0 0, 100% 0, 100% 49px, 58px 49px, 58px 62px, 100% 62px, 100% 100%, 0 100%);
+}
+
+.avatar-layer .avatar-ap-gauge:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
