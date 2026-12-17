@@ -141,6 +141,10 @@ function isStageWide(node, stage) {
   return near(box.x, 0) && STAGE_WIDTHS.some(width => near(box.width, width)) && box.height > 0;
 }
 
+// Scenery is mirrored (a battle's field layers, the dark room); every other picture is a screen's panel art, often with
+// captions and frames near its sides, and gets its outer column stretched instead, so nothing shows twice or reversed.
+const SCENERY = [/\/quest-battle-stage\d+-/, /\/lobby-darkroom-art\/background\./];
+
 // The picture itself is widened: it gets the band width as padding on both sides (moved left by as much, so the
 // authored columns stay put) and the padded copy, hollow in the middle, as its background. Its opacity, transforms and
 // hiding then apply to the continuation too.
@@ -154,7 +158,8 @@ function extend(image, stage) {
   for (let parent = image.parentElement; parent && parent !== stage; parent = parent.parentElement) {
     if (isStageWide(parent, stage)) parent.dataset.frameOpen = "";
   }
-  mirrorPad(src, { mode: "auto", shade: 0.5, hollow: true }).then(href => {
+  const scenery = SCENERY.some(pattern => pattern.test(src));
+  mirrorPad(src, { mode: scenery ? "mirror" : "edge", shade: scenery ? 0.5 : 0.25, hollow: true }).then(href => {
     if (image.dataset.framePad === src) image.style.setProperty("--frame-pad", `url("${href}")`);
   }, () => {});
 }
