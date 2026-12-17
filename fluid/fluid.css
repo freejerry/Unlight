@@ -186,11 +186,21 @@ dialog.modal > footer { display: flex; justify-content: flex-end; gap: .6em; pad
 .toast[data-leaving] { opacity: 0; translate: 0 8px; }
 @keyframes toast-in { from { opacity: 0; translate: 0 10px; } }
 
-/* Screens fade between each other */
-.screen { position: absolute; inset: 0; animation: screen-in .5s var(--ease); }
-.screen[data-leaving] { animation: screen-out .35s ease forwards; pointer-events: none; }
-@keyframes screen-in { from { opacity: 0; } }
-@keyframes screen-out { to { opacity: 0; } }
+/* One scene on the stage at a time (lib/stage.js fades its host out, removes it, and fades the next one in). */
+.app-scene { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; }
+
+/* Main.loadingStart's rose (loading.swf) on the dark matte, with the meter of the files it waits for. */
+.app-loading { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: #000; opacity: 0;
+  pointer-events: none; }
+.app-loading-rose { display: grid; justify-items: center; gap: calc(var(--u) * 10); }
+.app-loading-rose > canvas { width: min(calc(var(--u) * 170), 46vw); height: auto; }
+.stage-loading-meter { width: min(calc(var(--u) * 260), 70vw); color: #cfd3d8; font: calc(var(--u) * 11) / 1.2 var(--display, serif);
+  text-align: center; }
+.stage-loading-meter[hidden] { display: none; }
+.stage-loading-meter-bar { height: 2px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.stage-loading-meter-fill { height: 100%; background: #e8e4d8; transform-origin: 0 50%; transform: scaleX(0); }
+.stage-loading-meter-text { margin-top: 5px; font-variant-numeric: tabular-nums; }
 
 /* Loading rose / spinner */
 .loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6); z-index: 40; }

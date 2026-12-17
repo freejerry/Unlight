@@ -68,7 +68,8 @@ export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
     if (key === shownKey) return;
     const result = finish?.result;
     if (overlay.hidden) {
-      // The last hit is seen before the plate covers the field; then the result's own cue (ulse16 / ulse15).
+      // The battle view has shown the last hit by now (its port is the one the view presents); the hand fades
+      // (getVanishAllHandCards, 0.5 s at the client's speed), then the result with its own cue (ulse16 / ulse15).
       if (!appearing) {
         appearing = true;
         setTimeout(() => {
@@ -77,7 +78,7 @@ export function mountBattleResult(battleRoot, { signal, port, onLeave }) {
           appearing = false;
           if (result === 0) sound('win'); else if (result === 1) sound('lose');
           paint(port.snapshot);
-        }, 900);
+        }, Math.trunc(500 / 1.7));
       }
       return;
     }

@@ -104,7 +104,7 @@
 .bt-centre { z-index: 4; pointer-events: none; }
 .bt-centre > * { pointer-events: auto; }
 .bt-stand { position: absolute; width: 0; height: 0; transform: scale(var(--k)); transform-origin: 0 0;
-  transition: left .45s var(--ease); }
+  transition: left .3s cubic-bezier(.55, .085, .68, .53); } /* StandCharaImage's distance tween: 0.3 s, quadratic in */
 .bt-stand > img { position: absolute; }
 .bt-stand[data-side="opponent"] > img { transform: scaleX(-1); }
 .bt-range { position: absolute; left: 50%; z-index: 2; transform: translateX(-50%) scale(var(--rk, 1)); transform-origin: 50% 0;
@@ -208,6 +208,7 @@
 .bt-reserve-chip { position: relative; display: grid; }
 .bt-reserve-chip .bt-face { --fh: calc(var(--u) * 30); }
 .bt-reserve-chip[data-alive="false"] { filter: grayscale(1) brightness(.5); }
+.bt-reserve-chip[data-empty="true"] { visibility: hidden; }
 .bt-reserve-chip > i { height: 3px; background: linear-gradient(90deg, #e2353b calc(var(--hp) * 100%), #333 0); }
 .bt-reserve-chip > b { position: absolute; right: 2px; top: 0; font-family: var(--display); font-weight: normal;
   font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -739,3 +740,11 @@
 /* A table card on its way out (view.js fadeCard). */
 .bt-ghost { position: absolute; z-index: 5; pointer-events: none; }
 .bt-ghost canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+
+/* ---- What the presentation queue shows on the table band (authored in the band's own pixels, top = stage y 238) ---- */
+.bt-bonus-note { position: absolute; z-index: 3; pointer-events: none; }
+.bt-bonus-note > img { display: block; }
+.bt-move-arrows { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.bt-move-arrows > img { position: absolute; }
+/* getVanishAllHandCards: the hand fades as the duel ends (0.5 s at the client's speed). */
+.battle[data-finished="true"] .bt-hand-cards .bt-card { opacity: 0; transition: opacity .294s linear; pointer-events: none; }
