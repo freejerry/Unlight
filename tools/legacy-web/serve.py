@@ -39,6 +39,9 @@ PUBLIC_CONFIG = ROOT.parents[1] / "app/client/public"
 NATIVE_ROOT = ROOT.parents[1] / "web-client"
 SOURCE_LOGIN_ROOT = ROOT.parents[1] / "source-login"
 FLUID_ROOT = ROOT.parents[1] / "fluid"  # The full-screen responsive client; it reuses the source-login routes.
+# fluid2: a copy of source-login's code (js, css, html) with its UI laid out anew. Any other /fluid2/ path is the same
+# file as under /source-login/ (art, data, fonts), served by that route without a redirect.
+FLUID2_ROOT = ROOT.parents[1] / "fluid2"
 FLUID_TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
                ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff": "font/woff",
                ".woff2": "font/woff2", ".webp": "image/webp"}
@@ -1457,6 +1460,26 @@ def create_app(
                                                            "Cache-Control": "no-cache"})
 
                 app.router.add_get("/fluid/{path:.*}", fluid_file)
+
+            if FLUID2_ROOT.is_dir():
+                fluid2_root = FLUID2_ROOT.resolve()
+
+                async def fluid2_file(request):
+                    relative = request.match_info["path"] or "index.html"
+                    path = (fluid2_root / relative).resolve()
+                    if path.is_relative_to(fluid2_root) and path.suffix in FLUID_TYPES and path.is_file():
+                        return web.FileResponse(path, headers={"Content-Type": FLUID_TYPES[path.suffix],
+                                                               "Cache-Control": "no-cache"})
+                    # Everything else is the original page's file: answer it as /source-login/<path> would be.
+                    shared = request.clone(rel_url=request.rel_url.with_path(f"/source-login/{relative}"))
+                    match = await request.app.router.resolve(shared)
+                    if match.http_exception is not None:
+                        raise match.http_exception
+                    shared._match_info = match
+                    match.add_app(request.app)
+                    return await match.handler(shared)
+
+                app.router.add_get("/fluid2/{path:.*}", fluid2_file)
 
         async def services(_request):
             return web.json_response({"services": [

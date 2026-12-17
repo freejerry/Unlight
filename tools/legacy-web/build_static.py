@@ -3,6 +3,10 @@
 The full-screen client (fluid/) is exported next to it under /fluid/. It is a second page on the same files: nothing
 of the source-login export changes for it, apart from the header rules of its own paths.
 
+fluid2/ (a copy of source-login's code with its UI laid out anew) is exported under /fluid2/ with only its own code
+files. Every other /fluid2/ path is the same file as under /source-login/: _redirects answers it from there (a 200
+rewrite, not a redirect), so the art is stored once.
+
 The export starts serve.py's own application in-process and saves the body of every route it serves, so each static
 file is exactly what the gateway would send. The /api catalogues become whole tables under static-api/, which
 web-client/static-api.js filters with the handlers' own rules. Only the WebSocket relay stays dynamic: run it with
@@ -33,9 +37,9 @@ PAGES_KEPT_SUFFIXES = (".woff", ".json")
 TEXT_SUFFIXES = (".html", ".js", ".css", ".json", ".xml")
 # Diagnostics of the root page; the deployed site opens the source-login client.
 SKIPPED_ROUTES = ("/", "/replay/", "/api/replay-baseline")
-ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|fluid|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
+ROOT_PATH = re.compile(r"""(?<=["'`(])/(?=(?:source-login|fluid|fluid2|public|api|static-api)/|[a-z0-9-]+\.js["'`])""")
 # The two pages that start a client: each gets the deployment settings and the static /api reader.
-CLIENT_PAGES = ("source-login", "fluid")
+CLIENT_PAGES = ("source-login", "fluid", "fluid2")
 # fluid/dev holds mock pages for local checks only.
 FLUID_SKIPPED = ("dev/",)
 
@@ -136,6 +140,13 @@ def fluid_paths():
     return paths
 
 
+def fluid2_paths():
+    """The fluid2 client's own files (serve.py's /fluid2/ route answers anything else from /source-login/)."""
+    root = serve.FLUID2_ROOT.resolve()
+    return [("/fluid2/" if path.name == "index.html" else f"/fluid2/{path.name}") for path in sorted(root.iterdir())
+            if path.is_file() and path.suffix in serve.FLUID_TYPES]
+
+
 async def crawl(app, assets, out):
     """Saves every GET route of the gateway application. Returns {url path: content type}."""
     plain, card_ids, fluid = [], [], []
@@ -153,7 +164,9 @@ async def crawl(app, assets, out):
             if formatter == "/source-login/card-illustration/{card_id}.png":
                 card_ids = sorted(serve.native_card_illustration_refs())
             elif formatter == "/fluid/{path}":
-                fluid = fluid_paths()
+                fluid += fluid_paths()
+            elif formatter == "/fluid2/{path}":
+                fluid += fluid2_paths()
             elif formatter != r"/socket/{port}":
                 raise ValueError(f"No static export for the dynamic route {formatter}")
         else:
@@ -262,11 +275,38 @@ def write_pages_config(out, base, types, gateway, r2_base):
         for path in (f"{base}fluid/", f"{base}fluid/index.html"):
             rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
         rules.append(f"{base}fluid/sw.js\n  Cache-Control: no-cache\n")
+    # fluid2: the same policy for its page; its language worker (scope /fluid2/) is looked up again on every visit.
+    if "fluid2" in pages:
+        for path in (f"{base}fluid2/", f"{base}fluid2/index.html"):
+            rules.append(f"{path}\n  Content-Security-Policy: {csp}\n")
+        rules.append(f"{base}fluid2/i18n-sw.js\n  Cache-Control: no-cache\n")
     if len(rules) > 100:
         raise ValueError("Cloudflare Pages accepts at most 100 _headers rules")
     (out / "_headers").write_text("\n".join(rules), encoding="utf-8")
     redirects = dict.fromkeys(("/", base))
-    (out / "_redirects").write_text("".join(f"{path} {base}source-login/ 302\n" for path in redirects), encoding="utf-8")
+    lines = [f"{path} {base}source-login/ 302\n" for path in redirects]
+    if "fluid2" in pages:
+        lines += fluid2_rewrites(site, base)
+    if sum("*" in line.split()[0] for line in lines) > 100 or len(lines) > 2100:
+        raise ValueError("Cloudflare Pages accepts at most 2,000 static and 100 dynamic _redirects rules")
+    (out / "_redirects").write_text("".join(lines), encoding="utf-8")
+
+
+def fluid2_rewrites(site, base):
+    """Answers every /fluid2/ path that is not a fluid2 file with the source-login file of the same name.
+
+    Static rules (one top-level file each) come before the dynamic ones (one directory each), as Pages asks.
+    """
+    own = {path.name for path in (site / "fluid2").iterdir()}
+    files, directories = [], []
+    for path in sorted((site / "source-login").iterdir()):
+        if path.name in own:
+            continue
+        if path.is_dir():
+            directories.append(f"{base}fluid2/{path.name}/* {base}source-login/{path.name}/:splat 200\n")
+        else:
+            files.append(f"{base}fluid2/{path.name} {base}source-login/{path.name} 200\n")
+    return files + directories
 
 
 def main():

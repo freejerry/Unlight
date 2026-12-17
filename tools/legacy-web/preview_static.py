@@ -1,7 +1,8 @@
 """Serve a build_static.py site locally the way Cloudflare Pages serves it, for checks before a deployment.
 
-Directories answer with their index.html, `_redirects` lines of the form `<from> <to> <status>` and the `_headers`
-rules (exact paths and `/*`) apply, and nothing is generated: a missing file is a 404, as on Pages.
+Directories answer with their index.html, `_redirects` lines of the form `<from> <to> <status>` (a `<from>` ending in
+`/*` with `:splat` in `<to>`, and status 200 answering with the target's file as Pages' proxying does) and the
+`_headers` rules (exact paths and `/*`) apply, and nothing is generated: a missing file is a 404, as on Pages.
 """
 
 import argparse
@@ -58,9 +59,19 @@ def create_app(site, checker_api=None, cors_origin=None):
                 async with client.get(checker_api.rstrip("/") + request.path_qs) as reply:
                     return web.Response(body=await reply.read(), status=reply.status,
                                         content_type=reply.content_type)
+        rewrite = None
         if path in redirects:
-            target, status = redirects[path]
-            raise web.HTTPFound(target) if status == 302 else web.HTTPMovedPermanently(target)
+            rewrite = redirects[path]
+        else:
+            for source, (target, status) in redirects.items():
+                if source.endswith("/*") and path.startswith(source[:-1]):
+                    rewrite = (target.replace(":splat", path[len(source) - 1:]), status)
+                    break
+        if rewrite:
+            target, status = rewrite
+            if status != 200:
+                raise web.HTTPFound(target) if status == 302 else web.HTTPMovedPermanently(target)
+            path = target
         file = (site / path.lstrip("/")).resolve()
         if not file.is_relative_to(site) or file.name in ("_headers", "_redirects"):
             raise web.HTTPNotFound()

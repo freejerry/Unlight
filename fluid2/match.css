@@ -1,0 +1,609 @@
+@font-face {
+  font-family: 'Unlight Match Mincho';
+  src: url('./match-art/match-mincho.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Unlight Match Device';
+  src: url('./match-art/match-device.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Unlight Match Chat';
+  src: url('./match-art/match-chat-device.woff') format('woff');
+}
+
+#lobby-match {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: clip;
+  color: #fff;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+#lobby-match :is(.match-backdrop, .match-channel-surface, .match-channel-art, #lobby-match-channel-list,
+  .match-room-surface, .match-room-art, .match-room-actions, .match-deck, .match-deck-case, .match-deck-cards,
+  .match-deck-index, .match-chat) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.match-backdrop::after {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 760px;
+  height: 32px;
+  background: url('./lobby-art/header.png') no-repeat;
+  content: '';
+}
+
+#lobby-match :is(.match-art, .match-deck-cards canvas, .match-art-button, .match-channel-name,
+  .match-channel-caption, #lobby-match-room-title, #lobby-match-room-list, .match-room-page,
+  .match-chat-channel, #lobby-match-chat-message, .match-chat-input, #lobby-match-deck-label,
+  #lobby-match-deck-cost, #lobby-match-battle-point, #lobby-match-battle-record, #lobby-match-title,
+  #lobby-match-subtitle, #lobby-match-back, #lobby-match-cancel-entry, .match-status) { position: absolute; }
+
+#lobby-match :is(.match-art-button, #lobby-match-back, #lobby-match-cancel-entry) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#lobby-match :is(button:disabled, button[aria-disabled='true']) { cursor: default; }
+#lobby-match .match-art { pointer-events: none; }
+
+.match-art-button > [data-button-state] { visibility: hidden; }
+.match-art-button > [data-button-state='up'] { visibility: visible; }
+.match-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible):has(> [data-button-state='over'])
+  > [data-button-state='up'],
+.match-art-button:not(:disabled, [aria-disabled='true']):active:has(> [data-button-state='down'])
+  > :is([data-button-state='up'], [data-button-state='over']) { visibility: hidden; }
+.match-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible) > [data-button-state='over'],
+.match-art-button:not(:disabled, [aria-disabled='true']):active > [data-button-state='down'] { visibility: visible; }
+.match-art-button[data-source-state='closed'] > [data-button-state='up'] { visibility: hidden; }
+.match-art-button[data-source-state='closed'] > [data-button-state='disabled'] { visibility: visible; }
+.match-art-button[data-source-state='closed'] > .match-channel-capacity { filter: brightness(.3); }
+
+.match-channel-name,
+.match-channel-caption {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.match-channel-name {
+  inset: 2px auto auto 20px;
+  width: 115px;
+  height: 20px;
+  color: #000;
+  font: 12px/16px 'Unlight Match Mincho', var(--interface-font, serif);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.match-channel-caption {
+  inset: 17px auto auto 9px;
+  width: 148px;
+  height: 28px;
+  color: #fff;
+  font: 10px/11px 'Unlight Match Device', var(--interface-font, serif);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+#lobby-match-room-title {
+  top: 31px;
+  left: 10px;
+  width: 250px;
+  height: 15px;
+  margin: 0;
+  padding: 2px;
+  overflow: hidden;
+  font: 10px/12px 'Unlight Match Mincho', var(--interface-font, serif);
+  letter-spacing: 1px;
+  text-shadow: 0 0 2px #404040;
+  white-space: nowrap;
+  outline: none;
+}
+
+#lobby-match-room-list {
+  inset: 56px auto auto 16px;
+  width: 335px;
+  height: 342px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px/42px 'Unlight Match Mincho', var(--interface-font, serif);
+}
+
+.match-room-page {
+  top: 398px;
+  left: 151px;
+  width: 60px;
+  height: 20px;
+  /* RoomArea._pageNo: PageLabel (Flex default 10px device font, #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1). */
+  color: #000;
+  font: 10px/14px var(--interface-font);
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+
+.match-chat { clip-path: inset(452px 413px 44px 0); }
+.match-chat[data-connected='false']::after {
+  position: absolute;
+  inset: 452px auto auto 0;
+  width: 367px;
+  height: 180px;
+  background: rgba(0, 0, 0, .7);
+  content: '';
+}
+
+.match-chat[data-connected='true'] > #lobby-match-chat-message,
+.match-chat[data-connected='true'] > .match-chat-log-bar,
+.match-chat :is(.match-chat-channel, .match-chat-input, #lobby-match-chat-send, .match-chat-channel-options) {
+  pointer-events: auto;
+}
+
+/* ChatChannelDropBox: minchoB 9px, black, centred, letterSpacing 1, cornerRadius 0; the list is 95px wide. */
+.match-chat-channel {
+  left: 8px;
+  top: 455px;
+  box-sizing: border-box;
+  width: 48px;
+  height: 14px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #5b5855;
+  border-radius: 0;
+  color: #000;
+  background: linear-gradient(#fff, #c9c6be);
+  font: 9px/12px 'Unlight Match Device', var(--interface-font, serif);
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 1;
+  outline: none;
+  cursor: default;
+}
+
+.match-chat-channel:disabled { cursor: default; }
+
+
+#lobby-match .match-chat-channel-options {
+  --match-option-height: 20px;
+  left: 8px;
+  top: 469px;
+  width: 95px;
+  border: 1px solid #8b8b8b;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+/* GameLobbyChatArea resolves to cwTeX Ming in the fixed TCN player. Its 12 px text advances by 14 px. */
+#lobby-match-chat-message {
+  top: 468px;
+  left: 7px;
+  box-sizing: border-box;
+  width: 357px;
+  height: 141px;
+  margin: 0;
+  padding: 1px 2px 14px 3px;
+  overflow: auto;
+  scrollbar-width: none;
+  color: #fff;
+  font: 12px/14px 'Unlight Match Chat', var(--interface-font, serif);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#lobby-match-chat-message[data-scrollable='true'] { padding-right: 18px; }
+
+.match-chat > .match-chat-log-bar {
+  position: absolute;
+  left: 348px;
+  top: 468px;
+  width: 16px;
+  height: 140px;
+  background: url('./match-art/scl_chat_guide.png') 0 0 / 100% 100%;
+  pointer-events: none;
+}
+
+.match-chat-log-bar > span { width: 16px; height: 16px; }
+
+.match-chat-log-bar > .flex-scrollbar-up { background-image: url('./match-art/scl_chat_up0.png'); }
+.match-chat-log-bar > .flex-scrollbar-up:is(:hover, :active) { background-image: url('./match-art/scl_chat_up1.png'); }
+.match-chat-log-bar > .flex-scrollbar-down { background-image: url('./match-art/scl_chat_dn0.png'); }
+.match-chat-log-bar > .flex-scrollbar-down:is(:hover, :active) { background-image: url('./match-art/scl_chat_dn1.png'); }
+
+.match-chat-log-bar > .flex-scrollbar-thumb {
+  left: 0;
+  width: 16px;
+  border-width: 3px 11px 7px 2px;
+  border-image: url('./match-art/scl_chat_bar0.png') 3 11 7 2 fill;
+}
+
+.match-chat-log-bar > .flex-scrollbar-thumb:is(:hover, :active) {
+  border-image-source: url('./match-art/scl_chat_bar1.png');
+}
+
+.match-chat-unprinted {
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+}
+
+.match-chat-input {
+  top: 612px;
+  left: 8px;
+  box-sizing: border-box;
+  width: 328px;
+  height: 16px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 3px;
+  color: #000;
+  background: #a6a19b;
+  font: 11px/16px Arial, 'Unlight Match Device', var(--interface-font, serif);
+  opacity: 1;
+  outline: none;
+}
+
+#lobby-match .avatar-layer { pointer-events: none; }
+#lobby-match .avatar-portrait { left: 525px; }
+#lobby-match .source-friend-open { top: 523px; height: 37px; }
+#lobby-match :is(.source-record-open, .source-friend-open, .source-item-open) { z-index: 2; }
+#lobby-match:has(> .source-record-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol='record'],
+#lobby-match:has(> .source-friend-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol='friend'],
+#lobby-match:has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol='item'] {
+  --lobby-art-up: none;
+  --lobby-art-over: block;
+}
+#lobby-match .lobby-art-up, #lobby-match .lobby-art-over { position: absolute; pointer-events: none; }
+#lobby-match .lobby-art-up { display: var(--lobby-art-up, block); }
+#lobby-match .lobby-art-over { display: var(--lobby-art-over, none); overflow: hidden; }
+#lobby-match .lobby-art-motion { display: none; }
+#lobby-match:has(> .source-friend-open[data-pending='true']) [data-symbol='friend'] { visibility: hidden; }
+
+#lobby-match :is(#lobby-match-battle-point, #lobby-match-battle-record, #lobby-match-deck-cost, #lobby-match-title) {
+  margin: 0;
+  padding: 2px;
+  font-family: 'Bradley Gratis', serif;
+  font-weight: normal;
+  white-space: pre;
+  pointer-events: none;
+}
+
+#lobby-match-battle-point, #lobby-match-battle-record {
+  left: 380px;
+  font-size: 24px;
+  line-height: 25px;
+  -webkit-text-stroke: 2px #111;
+  paint-order: stroke fill;
+  text-shadow: 0 0 2px #111;
+}
+
+/* AvatarArea puts these Text fields at (380,450/487) and the cost at (486,522); against a 2026-12-05 Flash capture the
+   Bradley glyphs land 1px right and 1px higher than the CSS line box places them (the cost 2px right). */
+#lobby-match-battle-point { top: 450px; translate: 1px -1px; }
+#lobby-match-battle-record { top: 487px; translate: 1px -1px; }
+
+#lobby-match-deck-cost {
+  left: 486px;
+  top: 522px;
+  translate: 2px -1px;
+  font-size: 16px;
+  line-height: 18px;
+  text-shadow: 0 0 2px #000;
+}
+
+#lobby-match-deck-label {
+  left: 10px;
+  top: 635px;
+  width: 220px;
+  height: 21px;
+  margin: 0;
+  padding: 2px;
+  overflow: hidden;
+  color: #f00;
+  font: 14px/16px var(--interface-font, serif);
+  white-space: pre;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+
+#lobby-match-title {
+  top: 5px;
+  left: 15px;
+  font-size: 24px;
+  line-height: 25px;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  outline: none;
+}
+
+#lobby-match-subtitle {
+  top: 12px;
+  left: 155px;
+  padding: 2px;
+  color: #000;
+  font: 10px/14px 'Unlight Match Device', var(--interface-font, serif);
+  -webkit-text-stroke: 1.5px #fff;
+  paint-order: stroke fill;
+}
+
+#lobby-match #lobby-match-back {
+  z-index: 2;
+  left: 712px;
+  top: 0;
+  width: 48px;
+  height: 32px;
+  background: url('./option-art/back.png') no-repeat;
+}
+
+#lobby-match #lobby-match-back:not(:disabled):is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+
+#lobby-match #lobby-match-cancel-entry {
+  z-index: 3;
+  left: 85px;
+  top: 170px;
+  width: 200px;
+  height: 100px;
+  text-align: left;
+  color: #fff;
+}
+
+/* GameLobbyLoadingLabel asks for a bold bradley face the SWF does not embed, so Flash draws the label, like the Panel
+   title, as device text. */
+#lobby-match-cancel-entry .stage-panel-title { position: absolute; left: 0; top: 0; padding: 6px 12px; font: 700 12px/16px var(--interface-font); }
+#lobby-match-cancel-entry span:last-child { position: absolute; left: 23px; top: 50px; font: 700 14px/18px var(--interface-font); }
+.match-status { left: 16px; top: 32px; z-index: 3; margin: 0; font-size: 11px; background: #282828; }
+
+.match-room-overlay {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+}
+
+/* WatchExitPanel (the spectator's 退出 button) repeats WatchConfirmPanel's geometry and skin over the duel. */
+:is(#lobby-match :is(#lobby-match-create-dialog, #lobby-match-host-wait, #lobby-match-watch-confirm), #quest-battle-watch-exit) {
+  margin: 0;
+  padding: 0;
+  color: #fff;
+}
+
+#lobby-match-host-wait:focus { outline: none; }
+
+#lobby-match :is(#lobby-match-create-title, #lobby-match-host-title, #lobby-match-watch-title), #quest-battle-watch-exit-title {
+  color: #171719;
+  font: 11px/15px 'Unlight Match Device', var(--interface-font);
+}
+
+#lobby-match-host-title { font-family: Georgia, 'Unlight Match Device', serif; }
+
+#lobby-match :is(.match-create-label, #lobby-match-room-name, .match-create-picker, .match-create-options,
+  #lobby-match-create-cost, .match-room-panel-button, #lobby-match-host-message, #lobby-match-watch-message),
+#quest-battle-watch-exit :is(.match-room-panel-button, #quest-battle-watch-exit-message) {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.match-create-label {
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+}
+
+#lobby-match-room-name {
+  padding: 0 2px 2px;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  background: rgb(0 0 0 / 40%);
+  font: 14px/18px 'Unlight Match Device', var(--interface-font);
+  outline: none;
+}
+
+/* Flex Buttons and ComboBoxes never set buttonMode, so Flash keeps the arrow over them (Ruffle grid 2026-12-05). */
+#lobby-match :is(.match-room-panel-button, .match-create-picker), #quest-battle-watch-exit .match-room-panel-button {
+  border: 1px solid #656565;
+  border-bottom-color: #343434;
+  color: #27282b;
+  background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
+  background-clip: padding-box;
+  cursor: default;
+}
+
+:is(#lobby-match, #quest-battle-watch-exit) .match-room-panel-button:not(:disabled):is(:hover, :focus-visible) {
+  border-color: #9a656c;
+  background: linear-gradient(#e2d6d9, #aba0a7 48%, #8c7279 52%, #846a71);
+  background-clip: padding-box;
+}
+
+#lobby-match :is(.match-room-panel-button, .match-create-picker):active, #quest-battle-watch-exit .match-room-panel-button:active {
+  background: linear-gradient(#ab8e94, #77767d);
+  background-clip: padding-box;
+}
+
+:is(#lobby-match, #quest-battle-watch-exit) .match-room-panel-button {
+  padding: 0 2px;
+  border-radius: 3px;
+  font: 11px/17px 'Unlight Match Device', Georgia, serif;
+  letter-spacing: 1px;
+}
+
+
+.match-create-picker {
+  overflow: hidden;
+  padding: 0 22px 1px 9px;
+  border-radius: 5px;
+  font: 12px/19px 'Unlight Match Device', var(--interface-font);
+  text-align: left;
+  white-space: nowrap;
+  outline: none;
+}
+
+/* ComboBoxArrowSkin draws the theme colour border in its over and down states only: the arrow is a Button, so UL.css
+   gives it themeColor #660000. An open list with the pointer elsewhere keeps the up skin (Ruffle capture 2026-12-05). */
+:is(#lobby-match, #lobby-raid) .match-create-picker:is(:hover, :active, :focus-visible) { border-color: #650000 #5a0000 #4c0000; }
+.match-create-picker:is(:hover, :active, :focus-visible)::before { background: #5a0000; }
+
+.match-create-picker::before {
+  position: absolute;
+  inset: 2px 19px 2px auto;
+  width: 1px;
+  background: rgb(48 50 53 / 35%);
+  border-right: 1px solid rgb(255 255 255 / 38%);
+  content: '';
+}
+
+.match-create-picker::after {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  border: solid transparent;
+  border-width: 5px 4px 0;
+  border-top-color: #22252a;
+  content: '';
+}
+
+.match-create-options {
+  z-index: 2;
+  overflow: auto;
+  border: 0;
+  color: #111;
+  background: #fff;
+  scrollbar-width: none;
+  font: 12px/var(--match-option-height) 'Unlight Match Device', var(--interface-font);
+  animation: match-picker-open 250ms ease-out;
+}
+
+.match-create-options [role='option'] {
+  box-sizing: border-box;
+  height: var(--match-option-height);
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
+.match-create-options[data-scrollable='true'] { padding-right: 16px; box-sizing: border-box; }
+
+.match-create-options [aria-selected='true'] { background: #ff7f7f; }
+.match-create-options [data-active='true']:not([aria-selected='true']) { background: #ffcccc; }
+
+@keyframes match-picker-open { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+
+#lobby-match-create-cost {
+  font: 16px/20px 'Bradley Gratis', serif;
+  letter-spacing: 1px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* WatchConfirmPanel's Label: BuySendPanelLabel, white bold 12 px mincho, centred. */
+:is(#lobby-match-watch-message, #quest-battle-watch-exit-message) {
+  margin: 0;
+  padding: 2px;
+  font: bold 12px/16px 'Unlight Match Mincho', var(--interface-font);
+  text-align: center;
+}
+
+:is(#lobby-match-watch-confirm, #quest-battle-watch-exit) .match-room-panel-button {
+  font-family: Palatino, 'Palatino Linotype', Georgia, serif;
+}
+
+#quest-battle-watch-exit { z-index: 60; }
+#quest-battle-watch-out { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+#quest-battle-watch-out img { position: absolute; pointer-events: none; }
+#quest-battle-watch-out .quest-battle-art-over,
+#quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-up { visibility: hidden; }
+#quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-over { visibility: visible; }
+#quest-battle-watch-out:disabled { cursor: default; }
+/* DuelAvatars._nameLabel: a default Label (Flex 10px device font, 2px gutter) with only colour and textAlign set. */
+#quest-battle-watch-owner { position: absolute; box-sizing: border-box; overflow: hidden; padding: 0 2px; font: 10px/14px var(--interface-font); white-space: nowrap; }
+
+#lobby-match-host-message {
+  margin: 0;
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Mincho', var(--interface-font);
+}
+
+#lobby-match-room-list li {
+  position: relative;
+  height: 42px;
+}
+
+.match-room-row-name, .match-room-row-player {
+  position: absolute;
+  max-width: 275px;
+  overflow: hidden;
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+  white-space: nowrap;
+}
+
+.match-room-row-name { top: 2px; left: 25px; color: #fff; }
+.match-room-row-player { top: 20px; left: 14px; max-width: 145px; color: #000; }
+
+.match-room-row-vs {
+  position: absolute;
+  padding: 2px 1px;
+  color: #000;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+  pointer-events: none;
+}
+
+.match-room-row-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.match-room-row-hit:focus-visible {
+  outline: 1px solid #d3d9dc;
+  outline-offset: -2px;
+}
+
+#lobby-match-host-preview { position: absolute; inset: 0; pointer-events: none; }
+#lobby-match-host-preview :is(canvas, span) { position: absolute; }
+#lobby-match-host-preview span {
+  box-sizing: border-box;
+  padding: 2px;
+  color: #fff;
+  font: 9px/11px 'Unlight Match Device', var(--interface-font);
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+}
+#lobby-match-host-preview [data-value='true'] {
+  color: #000;
+  text-align: right;
+  -webkit-text-stroke-color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-create-options { animation: none; }
+}
+.match-battle-opponent output {
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  font: 12px/20px 'Unlight Match Device', var(--interface-font);
+}
+
+/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
+   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
+#lobby-match #lobby-match-subtitle {
+  padding: 0 0 0 2px;
+  color: #000;
+  font-size: 10px;
+  line-height: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}

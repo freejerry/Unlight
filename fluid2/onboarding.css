@@ -1,0 +1,263 @@
+/* RegistView: RegistBG (depth 0), PreStory (1) and RegistFrame (2) in a 760×680 container; the stage's right 20 px
+   keep the source gutter. NameInput and AvatarStyleEditor are added on top, CardSelector at index 1 under the frame. */
+#onboarding {
+  position: absolute;
+  isolation: isolate;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+  font-family: var(--interface-font, system-ui, sans-serif);
+  user-select: none;
+}
+
+#onboarding :is(.regist-bg, .regist-prestory, .regist-frame, .regist-name, .regist-avatar, .regist-card,
+  .regist-card-art, .regist-card-buttons, .regist-card-portraits, .regist-card-intros, .regist-avatar-art,
+  .regist-avatar-types, .regist-avatar-items, .regist-avatar-icons, .regist-avatar-preview) {
+  position: absolute;
+  inset: 0 20px 0 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+#onboarding .regist-bg { z-index: 0; }
+#onboarding .regist-card { z-index: 1; }
+#onboarding .regist-prestory { z-index: 2; }
+#onboarding .regist-frame { z-index: 3; }
+#onboarding :is(.regist-name, .regist-avatar) { z-index: 4; }
+
+#onboarding img,
+#onboarding canvas,
+#onboarding .regist-button > button { position: absolute; }
+
+#onboarding .regist-prestory-movie { left: 0; top: 0; width: 760px; height: 680px; }
+
+#onboarding .regist-button > button {
+  z-index: 1;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#onboarding .regist-button > button:focus-visible { outline: 1px dotted #fff; outline-offset: 0; }
+
+/* SimpleButton: up, over while the pointer is on the hit area, down while it is pressed there. */
+#onboarding .regist-button-art > [data-button-state] { visibility: hidden; }
+#onboarding .regist-button > button:not(:hover, :active, :focus-visible) + .regist-button-art > [data-button-state='up'],
+#onboarding .regist-button > button:is(:hover, :focus-visible):not(:active) + .regist-button-art > [data-button-state='over'],
+#onboarding .regist-button > button:active + .regist-button-art > [data-button-state='down'] {
+  visibility: visible;
+}
+
+/* NameInput: two TextInputs in the RegistName style, device text 14 px, white, centred, textIndent 1. */
+#onboarding .regist-name input {
+  position: absolute;
+  box-sizing: border-box;
+  width: 174px;
+  height: 21px;
+  margin: 0;
+  padding: 0 2px 0 3px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  color: #fff;
+  background: transparent;
+  font: 14px/21px var(--interface-font);
+  text-align: center;
+  caret-color: #fff;
+  pointer-events: auto;
+  user-select: text;
+}
+
+#onboarding #onboarding-name { left: 362px; top: 350px; }
+/* setStyle("backgroundAlpha", "0.5") over the RegistName black. */
+#onboarding #onboarding-code { left: 362px; top: 550px; background: rgb(0 0 0 / .5); }
+
+#onboarding .regist-name > img { pointer-events: auto; }
+
+/* RegistCharaCardInfoLabel: mincho 10 px, white, letterSpacing 1, a Text at (417, 531) 100×20. */
+#onboarding .regist-code-label {
+  position: absolute;
+  left: 417px;
+  top: 531px;
+  width: 100px;
+  height: 20px;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 10px/12px var(--interface-font);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* AvatarStyleEditor. */
+#onboarding .regist-avatar-art > img { pointer-events: auto; }
+
+#onboarding :is(.regist-avatar-type-outline, .regist-avatar-item-outline) {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  /* GlowFilter(0xFFFFAA, 1, 5, 5, 2). */
+  filter: drop-shadow(0 0 1.5px #ffffaa) drop-shadow(0 0 1.5px #ffffaa);
+  pointer-events: none;
+}
+
+#onboarding .regist-avatar-type-outline { top: 137px; width: 65px; height: 49px; }
+#onboarding .regist-avatar-item-outline { width: 82px; height: 113px; }
+
+#onboarding .regist-avatar-icon { width: 64px; height: 64px; }
+
+/* RegistStyleTypeLabel: bradley 22 px, black, centred, letterSpacing 2, a Label at (511, 204) 161×22. */
+#onboarding .regist-avatar-type-label {
+  position: absolute;
+  left: 511px;
+  top: 204px;
+  width: 161px;
+  height: 22px;
+  color: #000;
+  font: 22px/22px 'Bradley Gratis', var(--interface-font);
+  letter-spacing: 2px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* The preview container sits at (323, 516); the avatar canvas puts that origin at (130, 410). */
+#onboarding .regist-avatar-canvas { left: 193px; top: 106px; width: 290px; height: 450px; }
+
+/* CardSelector. */
+#onboarding .regist-card-art > img { pointer-events: auto; }
+
+#onboarding .regist-card-intro {
+  position: absolute;
+  left: 490px;
+  top: 542px;
+  width: 280px;
+  height: 100px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px;
+  font: 10px/12px var(--interface-font);
+  letter-spacing: 1px;
+}
+
+/* A guidance panel for a tutorial chapter that cannot open. */
+#onboarding .regist-guidance {
+  position: absolute;
+  z-index: 5;
+  left: 170px;
+  top: 220px;
+  width: 420px;
+  padding: 25px;
+  background: #201923ed;
+}
+
+#onboarding .onboarding-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+#onboarding[data-tutorial-mode='authored'] {
+  display: block;
+  padding: 0;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+#onboarding[data-tutorial-mode='authored'] > :is(.regist-guidance) { display: none; }
+
+#onboarding-tutorial,
+.onboarding-tutorial-movie,
+.onboarding-tutorial-ambience,
+.onboarding-tutorial-choices { position: absolute; inset: 0; }
+
+.onboarding-tutorial-movie,
+.onboarding-tutorial-ambience,
+.onboarding-tutorial-choices { pointer-events: none; }
+#onboarding-tutorial img { position: absolute; pointer-events: none; }
+
+.onboarding-tutorial-ambience img { opacity: .19921875; mix-blend-mode: plus-lighter; }
+
+.onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; pointer-events: none; }
+:is(.onboarding-tutorial-hold-tile, .onboarding-tutorial-pulse-tile) { position: absolute; overflow: hidden; }
+.onboarding-tutorial-hold-parts { position: absolute; inset: 0; pointer-events: none; }
+
+.onboarding-tutorial-cue img {
+  animation: onboarding-cue-intro 166.6667ms steps(4, end),
+    onboarding-cue-cycle 1416.6667ms steps(34, end) 166.6667ms infinite;
+  animation-delay: var(--onboarding-cue-delay, 0ms), calc(166.6667ms + var(--onboarding-cue-delay, 0ms));
+}
+
+@keyframes onboarding-cue-intro {
+  from { transform: translateY(0); }
+  to { transform: translateY(-176px); }
+}
+
+@keyframes onboarding-cue-cycle {
+  from { transform: translateY(-176px); }
+  to { transform: translateY(-1672px); }
+}
+
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
+  position: absolute;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:hover { filter: none; }
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
+
+.onboarding-tutorial-button[data-shape='diamond'] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.onboarding-tutorial-button[data-hover-only] { cursor: pointer; }
+
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial .onboarding-tutorial-button:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.onboarding-tutorial-button-art { position: absolute; pointer-events: none; }
+
+.onboarding-tutorial-choices[data-layered] img[data-button-variant='flat'],
+.onboarding-tutorial-choices:not([data-layered]) img[data-button-variant='layered'] { display: none; }
+
+.onboarding-tutorial-button-art > [data-button-state],
+.onboarding-tutorial-button:is(:hover, :focus-visible) + .onboarding-tutorial-button-art >
+    :is([data-button-state='pulse'], [data-button-state='up']) {
+  visibility: hidden;
+}
+
+.onboarding-tutorial-button-art > :is([data-button-state='pulse'], [data-button-state='up']),
+.onboarding-tutorial-button:is(:hover, :focus-visible):not(:active) + .onboarding-tutorial-button-art > [data-button-state='over'],
+.onboarding-tutorial-button:active + .onboarding-tutorial-button-art > [data-button-state='down'] {
+  visibility: visible;
+}
+
+#onboarding-tutorial-outer-next[data-entering] + .onboarding-tutorial-button-art {
+  animation: onboarding-outer-next-in 125ms linear;
+}
+
+@keyframes onboarding-outer-next-in {
+  0% { opacity: .19921875; animation-timing-function: steps(1, end); }
+  33.3333% { opacity: .46484375; animation-timing-function: steps(1, end); }
+  66.6667% { opacity: .734375; animation-timing-function: steps(1, end); }
+  100% { opacity: 1; }
+}
+
+.onboarding-tutorial-status {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-tutorial-cue img { animation: none; transform: translateY(-176px); }
+}
