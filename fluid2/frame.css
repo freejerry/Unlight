@@ -55,8 +55,9 @@
 /* Edge widgets go to the frame's edges: the ranking to the left, the record / friend / item buttons, the AP gauge
    and its tooltip to the right. */
 :root[data-frame] .source-lobby .lower-slot.ranking { translate: calc(-1 * var(--side)) 0; }
+@property --frame-shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
 :root[data-frame] :is(#lobby-record-open, #lobby-friend-open, #lobby-item-open, #lobby-ap-gauge, #lobby-ap-tooltip,
-    .avatar-layer .side-entries) { translate: var(--side) 0; }
+    .avatar-layer .side-entries) { --frame-shift: var(--side); translate: var(--frame-shift) 0; }
 
 /* Stage-wide background pictures continued into the bands (frame.js extend). */
 :root[data-frame] img[data-frame-pad] {
