@@ -1,6 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
+import { frameSide, frameSplit } from './frame.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -24,15 +25,71 @@ const sweepEase = 'linear(0, 0.35158, 0.57955, 0.72737, 0.82322, 0.88537, 0.9256
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
 /** Original BaseHand geometry, including the count-based vertical centering and AS3 int conversion. */
+// fluid2, split frames (16:9, 2:1): the player's hand is a fixed rectangle (frame.css .quest-battle-hand-plate) from
+// the player's card to the avatar's column, two full-size rows high. Cards fill rows from the top left, full size
+// while they fit side by side; then more rows (all rows equally long), down to three rows at two thirds of the size;
+// past that the three rows close up. Nothing outside the rectangle moves with the number of cards.
+export const HAND_RECT = { right: 580, top: 464, height: 184 };
+export function handRectPosition(index, count, side) {
+  const left = 168 - side;
+  const width = HAND_RECT.right - left;
+  const [cardWidth, cardHeight, gap, marginX, marginY] = [56, 86, 4, 6, 6];
+  const room = HAND_RECT.height - 2 * marginY;
+  // The largest scale at which `rows` rows of `perRow(rows)` cards fit the rectangle's height and width.
+  const perRow = rows => Math.ceil(count / rows);
+  const byHeight = rows => (room + gap) / (rows * (cardHeight + gap));
+  const byWidth = rows => (width - 2 * marginX + gap) / (perRow(rows) * (cardWidth + gap));
+  // One row (the user's rule): as large as it fits, up to ONE_ROW_MAX, while that is at least full size. Then two
+  // rows, then three, each at most full size; past three rows the cards close up.
+  let rows = 1;
+  let scale = Math.min(ONE_ROW_MAX, byHeight(1), byWidth(1));
+  if (scale < 1) {
+    rows = [2, 3].find(n => Math.min(byHeight(n), byWidth(n)) >= byHeight(n) - .001) ?? 3;
+    scale = Math.min(1, byHeight(rows));
+  }
+  const per = perRow(rows);
+  const step = per > 1 ? Math.min((cardWidth + gap) * scale, (width - 2 * marginX - cardWidth * scale) / (per - 1)) : 0;
+  const row = Math.floor(index / per);
+  const column = index % per;
+  // The rows stand in the middle of the rectangle's height.
+  const block = rows * cardHeight * scale + (rows - 1) * gap * scale;
+  const top = HAND_RECT.top + (HAND_RECT.height - block) / 2;
+  return {
+    x: Math.round(left + marginX + cardWidth * scale / 2 + column * step),
+    y: Math.round(top + cardHeight * scale / 2 + row * (cardHeight + gap) * scale),
+    scale,
+  };
+}
+const ONE_ROW_MAX = 1.6;
+
+// fluid2: the player's hand runs along the plate lengthened into the frame's bands (frame.css), from its left end; on
+// the split frames it is laid out in its rectangle (handRectPosition).
+// The player's hand size last laid out, for the empty slots under it (quest-battle-entry.js lays them with the cards).
+let handCount = 0;
+const handCountWatchers = new Set();
+export function watchQuestHandCount(watcher) {
+  handCountWatchers.add(watcher);
+  return () => handCountWatchers.delete(watcher);
+}
+export function questHandCount() {
+  return handCount;
+}
+
 export function questHandCardPosition(index, count, opponent = false) {
-  const width = opponent ? 460 : 560;
+  if (!opponent && count !== handCount) {
+    handCount = count;
+    for (const watcher of handCountWatchers) watcher(count);
+  }
+  if (!opponent && frameSplit()) return handRectPosition(index, count, frameSide());
+  const side = opponent ? 0 : frameSide();
+  const width = opponent ? 460 : 560 + side + (frameSplit() ? 0 : side);
   const height = opponent ? 55 : 95;
   const spacing = opponent ? 20 : 60;
   const scale = Math.min(1, Math.max(handMinScale, width / count / spacing));
   const row = value => Math.ceil(spacing / width * handMinScale * value + .0001) - 1;
   const column = index % Math.ceil(width / spacing / handMinScale);
   const firstY = Math.trunc(-row(count) * height / 2 * handMinScale);
-  const x = (opponent ? 730 : 202) + Math.trunc(column * spacing * scale * (opponent ? -1 : 1));
+  const x = (opponent ? 730 : 202 - side) + Math.trunc(column * spacing * scale * (opponent ? -1 : 1));
   const y = (opponent ? -6 : 512) + Math.trunc(firstY + row(index) * height * handMinScale);
   return { x, y, scale };
 }

@@ -1,3 +1,4 @@
+import { frameSide, frameSplit } from './frame.js';
 import { createOpeningPop } from './opening-pop.js';
 import { LANG } from './language.js';
 import { replaceAvatarName } from './dialogue-text.js';
@@ -13,8 +14,8 @@ import { buffEventDue, createQuestBattleBuffs, createStagedEvents } from './ques
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
-  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition,
-  rememberPrintedCardFace, sweepQuestTableCards,
+  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
+  rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
@@ -2250,7 +2251,9 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
   }
   function addRow(side, index) {
     const position = side === 'player' ? skills.player : skills.foe;
-    const x = position.x + position.step * index;
+    // fluid2: the player's row stands in the middle of the whole frame (its middle on the stage's, x 380).
+    const centre = side === 'player' ? 380 - (position.x + position.step * 2) : 0;
+    const x = position.x + centre + position.step * index;
     const y = position.y;
     const base = sprite(strip, { ...skills.base, x: x + skills.base.x, y: y + skills.base.y });
     const phase = new Image();
@@ -2815,13 +2818,28 @@ async function renderBattleHud(battle, sourceAvatar, {
   for (const common of assets.common) sprite(base, common);
   const handPlate = layer(battle, 'quest-battle-hand-plate', 7);
   sprite(handPlate, hud.hand?.base);
-  // EmptyCardBase: one empty slot per card the hand may hold, at (202 + 60 i, 512).
+  // EmptyCardBase: one empty slot per card the hand may hold, at (202 + 60 i, 512); fluid2 moves the row with the
+  // hand to the lengthened plate's left end (frame.js frameSide).
   const handSlots = [];
   let handSlotRun = 0;
+  // A slot picture's box: on the split frames (16:9, 2:1) the slots stand where the hand's rectangle lays the cards
+  // (handRectPosition, for the larger of the slots and the cards held), at the cards' scale.
+  const slotBox = (art, index, count = handSlots.length) => {
+    if (!frameSplit()) return { ...art, x: art.x + 202 - frameSide() + index * 60, y: art.y + 512 };
+    const { x, y, scale } = handRectPosition(index, Math.max(count, index + 1, questHandCount()), frameSide());
+    return { ...art, x: x + art.x * scale, y: y + art.y * scale, width: art.width * scale, height: art.height * scale };
+  };
+  const layoutHandSlots = () => {
+    if (!frameSplit()) return;
+    handSlots.forEach((image, index) => {
+      const { x, y, width, height } = slotBox(hud.hand.slot, index);
+      place(image, x, y, width, height);
+    });
+  };
   function playHandSlotAdd(index) {
     const image = handSlots[index];
     if (!image || reduced()) return;
-    const at = art => ({ ...art, x: art.x + 202 + index * 60, y: art.y + 512 });
+    const at = art => slotBox(art, index);
     const glow = sprite(handPlate, hud.hand.slotGlow && at(hud.hand.slotGlow));
     if (glow) handPlate.insertBefore(glow, image);
     const white = sprite(handPlate, at(hud.hand.slot));
@@ -2837,7 +2855,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function addHandSlot() {
     const slot = hud.hand.slot;
     const index = handSlots.length;
-    handSlots.push(sprite(handPlate, { ...slot, x: slot.x + 202 + index * 60, y: slot.y + 512 }));
+    handSlots.push(sprite(handPlate, slotBox(slot, index, index + 1)));
     // EmptyCardBaseImage.init plays "add" as soon as the slot exists.
     playHandSlotAdd(index);
     return index;
@@ -2850,12 +2868,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     while (handSlots.length > Math.max(max, 0)) handSlots.pop().remove();
     const added = [];
     while (handSlots.length < max) added.push(addHandSlot());
+    layoutHandSlots();
     handPlate.dataset.slots = String(handSlots.length);
     void added.reduce((previous, index) => previous.then(() => wait(500, signal)).then(() => {
       if (!signal.aborted && run === handSlotRun) playHandSlotAdd(index);
     }), Promise.resolve());
   }
   if (hud.hand?.slot) for (let index = 0; index < 5; index += 1) addHandSlot();
+  if (hud.hand?.slot) {
+    layoutHandSlots();
+    const unwatch = watchQuestHandCount(layoutHandSlots);
+    signal.addEventListener('abort', unwatch, { once: true });
+  }
   const avatar = layer(battle, 'quest-battle-avatar-layer', 11);
   if (hud.movePresentation?.avatarBase) sprite(avatar, { ...hud.movePresentation.avatarBase, depth: undefined });
   const audience = matchPlay?.audience === true;

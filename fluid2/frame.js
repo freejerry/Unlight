@@ -27,9 +27,13 @@ function loadImage(url) {
 // such as a frame with gauges and plates near its edges, whose mirror would show them twice); "auto" picks "edge" when
 // the picture has see-through pixels near its sides. `hollow` leaves the authored columns empty, for a padded copy
 // drawn under the picture itself.
+//
+// `tiles` repeats a run of the picture's columns over the right band for some rows instead (a row of stone tiles would
+// otherwise stretch into streaks): each is { top, height, from, period, whole }, the run starting at column `from`;
+// `whole` covers the left band and the authored columns too (the picture's own pixels are then hidden, frame.css).
 export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, blur = 0, top = 0, height, mode = "mirror",
-  hollow = false } = {}) {
-  const key = `${url}|${pad}|${shade}|${blur}|${top}|${height}|${mode}|${hollow}`;
+  hollow = false, tiles = [], clear = [], hatch = false, moves = [] } = {}) {
+  const key = `${url}|${pad}|${shade}|${blur}|${top}|${height}|${mode}|${hollow}|${hatch}|${JSON.stringify([tiles, clear, moves])}`;
   if (!padded.has(key)) {
     padded.set(key, loadImage(url).then(image => {
       const rows = height ?? image.naturalHeight - top;
@@ -56,6 +60,68 @@ export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, blur = 0, top = 0
           context.restore();
         }
       }
+      for (const tile of tiles) {
+        if (tile.span) {
+          // A seamless run: `span` columns from `from` laid side by side, every other copy flipped so that each
+          // joint meets the same column on both sides (no seam line, no joint piece).
+          let index = 0;
+          for (let x = tile.whole ? -pad : width; x < width + pad; index++) {
+            const run = Math.min(tile.span, width + pad - x);
+            context.save();
+            if (index % 2) {
+              context.translate(pad + x + tile.span, 0);
+              context.scale(-1, 1);
+              context.drawImage(image, tile.from + tile.span - run, top + tile.top, run, tile.height,
+                tile.span - run, tile.top, run, tile.height);
+            } else {
+              context.drawImage(image, tile.from, top + tile.top, run, tile.height, pad + x, tile.top, run, tile.height);
+            }
+            context.restore();
+            x += run;
+          }
+          continue;
+        }
+        for (let x = tile.whole ? -pad : width; x < width + pad;) {
+          const column = tile.from + ((((x - tile.from) % tile.period) + tile.period) % tile.period);
+          const run = Math.min(tile.from + tile.period - column, width + pad - x);
+          context.drawImage(image, column, top + tile.top, run, tile.height, pad + x, tile.top, run, tile.height);
+          x += run;
+        }
+      }
+      // `moves` lays a run of columns somewhere else along its rows, over a plain ground (column `plain` stretched over
+      // the whole width): { top, height, from, width, to, plain }.
+      for (const move of moves) {
+        context.clearRect(0, move.top, canvas.width, move.height);
+        context.drawImage(image, move.plain, top + move.top, 1, move.height, 0, move.top, canvas.width, move.height);
+        context.drawImage(image, move.from, top + move.top, move.width, move.height, pad + move.to, move.top, move.width,
+          move.height);
+      }
+      // `hatch` covers what the bands hold with dim diagonal stripes, dark and light by turns: a continuation that is
+      // plainly not the authored part (the health track continued in the same look read as a gauge not full).
+      if (hatch) {
+        context.save();
+        context.globalCompositeOperation = "source-atop";
+        for (const [from, to] of [[0, pad], [pad + width, 2 * pad + width]]) {
+          context.save();
+          context.beginPath();
+          context.rect(from, 0, to - from, rows);
+          context.clip();
+          context.fillStyle = "#1c1c1c";
+          context.fillRect(from, 0, to - from, rows);
+          context.strokeStyle = "#5a5a5a";
+          context.lineWidth = 2;
+          context.beginPath();
+          for (let x = from - rows; x < to + rows; x += 6) {
+            context.moveTo(x, rows);
+            context.lineTo(x + rows, 0);
+          }
+          context.stroke();
+          context.restore();
+        }
+        context.restore();
+      }
+      // `clear` empties rows across the whole width (bands and authored columns: used with `whole` tiles).
+      for (const { top: from, height: rows } of clear) context.clearRect(0, from, canvas.width, rows);
       if (blur > 0) {
         // Soften each band by drawing it down to a small copy and back up with smoothing (canvas `filter` is not
         // drawn by every browser). A little of the art beside the seam goes with it, so the seam does not jump.
@@ -105,6 +171,55 @@ function seeThroughSides(context, pad, width, rows) {
   return false;
 }
 
+/** The plate at `url` lengthened by `pad` px at each end: its end caps (`cap` columns) stay, and the columns between
+ * them repeat, turned over every other time so each seam meets itself, with the authored run where it was. */
+export function lengthenPlate(url, { pad = MAX_SIDE, cap = 16 } = {}) {
+  const key = `plate|${url}|${pad}|${cap}`;
+  if (!padded.has(key)) {
+    padded.set(key, loadImage(url).then(image => {
+      const width = image.naturalWidth;
+      const rows = image.naturalHeight;
+      const run = width - 2 * cap;
+      const canvas = document.createElement("canvas");
+      canvas.width = width + 2 * pad;
+      canvas.height = rows;
+      const context = canvas.getContext("2d");
+      context.imageSmoothingEnabled = false;
+      const end = canvas.width - cap;
+      // Runs to the left of the authored one, then the authored one and those to its right.
+      for (let index = -Math.ceil(pad / run); pad + cap + index * run < end; index++) {
+        const x = pad + cap + index * run;
+        context.save();
+        context.beginPath();
+        context.rect(cap, 0, end - cap, rows);
+        context.clip();
+        if (index % 2) {
+          context.translate(x + run, 0);
+          context.scale(-1, 1);
+          context.drawImage(image, cap, 0, run, rows, 0, 0, run, rows);
+        } else context.drawImage(image, cap, 0, run, rows, x, 0, run, rows);
+        context.restore();
+      }
+      context.drawImage(image, 0, 0, cap, rows, 0, 0, cap, rows);
+      context.drawImage(image, width - cap, 0, cap, rows, end, 0, cap, rows);
+      return new Promise(resolve => canvas.toBlob(blob => resolve(URL.createObjectURL(blob)), "image/png"));
+    }));
+  }
+  return padded.get(key);
+}
+
+/** The width of each band beside the stage (0 without a frame), in stage px. */
+export function frameSide() {
+  const width = Number.parseFloat(document.documentElement.style.getPropertyValue("--frame-width"));
+  return Number.isFinite(width) ? Math.max(0, (width - 760) / 2) : 0;
+}
+
+/** True on the frames whose bands are wide enough for the battle's two columns (frame.css: the hand plate ends at
+ * the stage's right edge and the chat box takes the right band): 16:9 and 2:1. */
+export function frameSplit() {
+  return frameSide() >= 200;
+}
+
 /** Sets --pad-<name> on the root to the padded picture once it is ready. */
 export function providePad(name, url, options) {
   mirrorPad(url, options).then(
@@ -112,6 +227,11 @@ export function providePad(name, url, options) {
     error => console.warn(`fluid2: no padded art for ${name}`, error),
   );
 }
+
+// The battle's hand plate runs from the player's card (moved to the frame's left edge) to the frame's right edge, or
+// to the stage's right edge on the frames split in two columns (frameSplit).
+lengthenPlate("/source-login/quest-art/quest-battle-hand-base.png").then(
+  href => document.documentElement.style.setProperty("--pad-hand-plate", `url("${href}")`), () => {});
 
 // The title (event_title.jpg is the 760x680 picture under the logo) and the Lobby's header and room.
 providePad("title", "/source-login/title-art/event_title.jpg", { blur: 14, shade: 0.6 });
@@ -148,6 +268,22 @@ const SCENERY = [/\/quest-battle-stage\d+-/, /\/lobby-darkroom-art\/background\.
 // Pictures that are not backgrounds although they are the stage's size: the Lobby's entrance base (its banner row is
 // continued by frame.css from the banner itself).
 const KEEP = [/\/lobby-art\/hover\/entrances-base/];
+// The battle's health base is continued hatched (mirrorPad `hatch`), at the user's word: the track to the frame's edges,
+// dim and striped so that a full gauge does not look half empty.
+const HATCH = [/\/quest-battle-health-base\./];
+
+// Pictures with rows of tiles: the battle frame's stone strips (top and foot) repeat every 168 columns from 168.
+// Both strips run the whole width: the player's card that hid the foot's left end now stands in the left band, and the
+// top strip (the opponent's side) reaches the frame's left edge, under the opponent's card tab and the deck.
+// The row under the opponent's strip (56-80: the deck's and the turn's black bars) is emptied: frame.css draws those
+// two bars one row up, at the frame's edges, with the deck and the turn plate on them.
+// The strips are laid from their plain stone (columns 170-302, flipped every other time), without the darker joint
+// pieces and their thin white edge (303-335) that marked the 168-wide tab places (the user asked for no white lines).
+// The player's skill row (440-463: four places of 148 from 168, marked by one to four crosses) goes with the skill
+// plates to the middle of the frame (from 84, quest-battle-entry.js renderSkills), on the row's plain ground.
+const TILED = [[/\/quest-battle-base-frame\./, { tiles: [{ top: 0, height: 32, from: 170, span: 133, whole: true },
+  { top: 648, height: 32, from: 170, span: 133, whole: true }], clear: [{ top: 56, height: 25 }],
+  moves: [{ top: 440, height: 24, from: 168, width: 592, to: 84, plain: 100 }] }]];
 
 // The picture itself is widened: it gets the band width as padding on both sides (moved left by as much, so the
 // authored columns stay put) and the padded copy, hollow in the middle, as its background. Its opacity, transforms and
@@ -156,7 +292,11 @@ function extend(image, stage) {
   const src = image.currentSrc;
   if (image.dataset.framePad === src) return;
   // A widened picture whose file changes stays widened (its box is no longer the stage's width to measure).
-  if (image.dataset.framePad === undefined && (!src || KEEP.some(pattern => pattern.test(src)) ||
+  // Measuring a box costs a layout, and a battle adds pictures all the time (cards, buttons, effects): only a picture
+  // drawn or placed at the stage's width is measured.
+  const wide = STAGE_WIDTHS.some(width => near(image.naturalWidth, width) ||
+    near(Number.parseFloat(image.style.width), width));
+  if (image.dataset.framePad === undefined && (!src || !wide || KEEP.some(pattern => pattern.test(src)) ||
       !isStageWide(image, stage))) return;
   if (!src) return;
   image.dataset.framePad = src;
@@ -164,7 +304,11 @@ function extend(image, stage) {
     if (isStageWide(parent, stage)) parent.dataset.frameOpen = "";
   }
   const scenery = SCENERY.some(pattern => pattern.test(src));
-  mirrorPad(src, { mode: scenery ? "mirror" : "edge", shade: scenery ? 0.5 : 0.25, hollow: true }).then(href => {
+  const { tiles = [], clear = [], moves = [] } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
+  const whole = tiles.some(tile => tile.whole);
+  if (whole) image.dataset.frameWhole = "";
+  mirrorPad(src, { mode: scenery ? "mirror" : "edge", shade: scenery ? 0.5 : 0.25, hollow: !whole, tiles, clear, moves,
+    hatch: HATCH.some(pattern => pattern.test(src)) }).then(href => {
     if (image.dataset.framePad === src) image.style.setProperty("--frame-pad", `url("${href}")`);
   }, () => {});
 }

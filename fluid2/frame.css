@@ -66,5 +66,194 @@
   margin-inline-start: calc(-1 * var(--side));
   background: var(--frame-pad, none) center top / auto 100% no-repeat;
 }
+:root[data-frame] img[data-frame-pad][data-frame-whole] { object-position: -100000px 0; }
 :root[data-frame] [data-frame-open] { overflow: visible !important; clip-path: none !important; }
 :root[data-frame] .source-quest-map { background: #000; }
+
+/* Battle: the player's hand plate (the table under the hand) runs from the frame's left edge, where the player's card
+   now stands, to the frame's right edge; the hand and its empty slots start at the plate's left end
+   (quest-battle-move.js questHandCardPosition and the slots in quest-battle-entry.js read frameSide()). The skill row
+   stays where it was. */
+:root[data-frame] .quest-battle-hand-plate > img:first-child {
+  box-sizing: content-box;
+  padding-inline: var(--side);
+  margin-inline-start: calc(-1 * var(--side));
+  object-position: -100000px 0;
+  background: var(--pad-hand-plate, none) center top / auto 100% no-repeat;
+}
+:root[data-frame] :is(#quest-battle-player-character, #quest-battle-reserve-tabs) { translate: calc(-1 * var(--side)) 0; }
+
+/* 16:9 and 2:1 (frame.js frameSplit): the table is split at the stage's right edge into two columns. The hand plate
+   ends there (with its own end), and the right band is the chat box's own column: the box runs from the table's top
+   (440) down to the foot strip (648), the full band wide, over nothing of the frame's art; the All / Chat / Game tabs
+   sit on the foot strip under it, in the order Chat, Game, All (the user's order). The box is drawn from the original ChatBase picture by its border-image slices:
+   the stone field stretched, the input bar (its last 19 rows: without the white row over it, nor the dark row under that, which smoothing bled white from, so the log meets the
+   bar's dark edge) kept at its height, the tab column (its last 52
+   columns) left out. */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-hand-plate > img:first-child {
+  left: calc(168px - var(--side)) !important;
+  top: 464px !important;
+  width: calc(412px + var(--side)) !important;
+  height: 184px !important;
+  box-sizing: border-box !important;
+  padding: 0;
+  margin: 0;
+  /* One plain ground (the plate's own tone, without its patches of diamonds that made the right end look different),
+     its shadow row at the foot; the top line is drawn by #quest-battle-player-character::after to the frame's edge. */
+  background: linear-gradient(#1d1d1d, #1d1d1d) bottom / 100% 1px no-repeat, #2f2f30;
+}
+/* The hand's top line (the plate's light first row), across the hand's column only (card's right edge to 580). */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) #quest-battle-player-character::after {
+  content: "";
+  position: absolute;
+  left: 168px; /* from the card's right edge: the card and the hand are two columns */
+  top: 24px; /* the card's box starts at 440 */
+  width: calc(412px + var(--side));
+  height: 1px;
+  background: #5e5e60;
+  pointer-events: none;
+  z-index: 10;
+}
+/* The hand is a fixed rectangle (quest-battle-move.js HAND_RECT: from the player's card to x 580, rows 464-648); the
+   column beside it (580-760) holds the avatar on its panel and the OK button. */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-avatar-layer > img:first-of-type {
+  left: 580px !important;
+  top: 464px !important;
+  width: 180px !important;
+  /* Scaled so that its line (rows 88-89, the original's edge on the stone strip) ends at 648, the hand's foot: 96 rows
+     drawn 198.5 high from the hand's top (464), its dark row ending at 648 with the hand's; the rows under it cut off. */
+  height: 198.5px !important;
+  object-fit: cover;
+  clip-path: inset(0 0 14.5px 0);
+}
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-avatar-layer > canvas.quest-battle-avatar {
+  /* The original shows the avatar from 473 down to the stage's foot (680, over the foot strip): here it ends at the base
+     line (648) with the same part of it shown (32 px higher, cut at 648). */
+  translate: -8px -32px;
+  clip-path: inset(0 0 243px 0);
+}
+/* The OK button, its locked plate under it (shown while it cannot be pressed) and the draw phase's OK all move
+   together from (540, 574) by (58, 5): the column's foot, on the base line, left of the avatar (moved 10 px right for it)
+   and clear of the hand. */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is([data-move-command="done"], [data-combat-command="done"],
+    :is(#quest-battle-move-controls, #quest-battle-combat-controls, #quest-battle-draw-ok) > img[src*="quest-battle-done-"]) { translate: 58px 5px; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) { --chat-left: 760px; --chat-top: 440px; --chat-width: var(--side); --chat-height: 208px; --chat-bar: 36px; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
+  left: var(--chat-left) !important;
+  top: var(--chat-top) !important;
+  width: var(--chat-width) !important;
+  height: var(--chat-height) !important;
+  box-sizing: border-box;
+  object-position: -100000px 0;
+  border-style: solid;
+  border-image: url("/source-login/quest-art/quest-battle-chat-base.png") 4 52 19 4 fill / 4px 0 var(--chat-bar) 4px / 0 stretch;
+}
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is(.quest-battle-chat-log, #quest-battle-game-log) {
+  left: var(--chat-left) !important;
+  top: var(--chat-top) !important;
+  width: var(--chat-width) !important;
+  height: calc(var(--chat-height) - var(--chat-bar)) !important;
+}
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-game-log-bar {
+  left: calc(var(--chat-left) + var(--chat-width) - 16px) !important;
+  top: var(--chat-top) !important;
+  height: calc(var(--chat-height) - var(--chat-bar)) !important;
+}
+/* Bigger type in the box (the log 10 → 18 px, the input bar 21 → 36 px high with 18 px type) and bigger tabs on the
+   foot strip (80 x 32, 22 px captions), each caption centred in its box. */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) #quest-battle-game-log { font-size: 18px; line-height: 24px; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-chat-input {
+  left: calc(var(--chat-left) + 1px) !important;
+  top: calc(var(--chat-top) + var(--chat-height) - var(--chat-bar) + 3px) !important;
+  width: calc(var(--chat-width) - 4px) !important;
+  height: calc(var(--chat-bar) - 6px) !important;
+  padding-block: 0;
+  font-size: 18px;
+  line-height: calc(var(--chat-bar) - 6px);
+}
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) {
+  top: 648px !important;
+  width: calc(var(--side) / 3) !important;
+  height: 32px !important;
+}
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-chat-label { display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is(.quest-battle-chat-tab[data-tab="chat"], #quest-battle-chat-tab-chat, .quest-battle-chat-label[data-tab="chat"]) { left: 760px !important; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is(.quest-battle-chat-tab[data-tab="game"], #quest-battle-chat-tab-game, .quest-battle-chat-label[data-tab="game"]) { left: calc(760px + var(--side) / 3) !important; }
+:root:is([data-frame="16:9"], [data-frame="2:1"]) :is(.quest-battle-chat-tab[data-tab="all"], #quest-battle-chat-tab-all, .quest-battle-chat-label[data-tab="all"]) { left: calc(760px + var(--side) * 2 / 3) !important; }
+
+
+/* Battle, opponent's side: the top stone strip reaches both frame edges (frame.js TILED). The deck and the turn plate
+   go up one row together with their black bars (base frame rows 56-80, cols 0-120 and 641-760, emptied there by
+   frame.js), onto the two ends of the opponent's footer strip (rows 32-56) at the frame's edges. */
+:root[data-frame] #quest-battle-deck { translate: calc(-1 * var(--side)) -24px; }
+:root[data-frame] #quest-battle-hud > img[src*="quest-battle-turn-"] { translate: var(--side) -24px; }
+:root[data-frame] :is(#quest-battle-deck, #quest-battle-hud)::before {
+  content: "";
+  position: absolute;
+  top: 56px;
+  block-size: 25px;
+  background: url("/source-login/quest-art/quest-battle-base-frame.png") no-repeat;
+  pointer-events: none;
+}
+:root[data-frame] #quest-battle-deck::before { left: 0; inline-size: 120px; background-position: 0 -56px; }
+:root[data-frame] #quest-battle-hud::before {
+  left: 640px;
+  inline-size: 120px;
+  background-position: -640px -56px;
+  translate: var(--side) -24px;
+}
+
+/* The bonus meter goes under the deck, at the frame's left edge. */
+:root[data-frame] #quest-battle-bonus-meter { translate: calc(-1 * var(--side)) -52px; }
+
+/* The phase strip is drawn larger (its row above the field is open now), and the opponent's name is larger and
+   centred in its strip (rows 32-56). */
+:root[data-frame] .quest-battle-phase { transform-origin: 380px 66px; scale: 1.4; translate: 0 7px; }
+:root[data-frame] #quest-battle-opponent-name {
+  top: 32px !important;
+  height: 24px !important;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+/* The stands are drawn 25 % larger about their feet; the band across the field (with the move buttons and cut-ins on
+   it), the phase caption, the move timer and the range plate move up 40 px with them. */
+:root[data-frame] .quest-battle-standees .quest-battle-stand { transform-origin: 50% 100%; scale: 1.25; }
+:root[data-frame] :is(.quest-battle-table, .quest-battle-phase-timer, #quest-battle-cut-ins, img.quest-battle-range) {
+  translate: 0 -40px;
+}
+/* The move buttons (back, stay, change, forward) stand on the table's move panel: they go up with it. The OK button in
+   the same layer keeps its own place (the column beside the hand). */
+:root[data-frame] #quest-battle-move-controls > :not([data-move-command="done"]):not(img[src*="quest-battle-done-"]) {
+  translate: 0 -40px;
+}
+
+/* Phone screens: the backdrop under a character card brought to the middle (card-focus.js). */
+.fluid2-card-focus-backdrop {
+  position: absolute;
+  left: calc(-1 * var(--side, 0px));
+  top: 0;
+  width: calc(760px + 2 * var(--side, 0px));
+  height: 680px;
+  z-index: 1000;
+  background: rgb(0 0 0 / .6);
+  pointer-events: auto;
+  animation: fluid2-focus-in 240ms ease-out;
+}
+@keyframes fluid2-focus-in { from { opacity: 0; } }
+
+/* The move timer's gauges change every frame (scale and colour): on their own layers that repaint touches only them,
+   not the tiles of the large pictures around them. */
+:root[data-frame] .quest-battle-time-gauge { will-change: transform; }
+
+/* Phone screens: a reserve or opponent tab stays where it rests while its card is open (quest-battle-reserve.js slides
+   the tab with the card, by the card's height); card-focus.js brings the card from there to the middle. */
+@media (max-height: 500px) {
+  :root[data-frame] .quest-battle-opponent-tab > div { transform: translateY(-240px) !important; }
+  :root[data-frame] .quest-battle-reserve-tab > div { transform: translateY(240px) !important; }
+}
+
+/* The Chat / Game / All tabs share the column's width equally, a faint line at the left of each (Chat's too, the user's word). */
+:root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-chat-label:is([data-tab="chat"], [data-tab="game"], [data-tab="all"]) {
+  box-shadow: inset 1px 0 rgb(0 0 0 / .28);
+}
