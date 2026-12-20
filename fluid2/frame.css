@@ -257,3 +257,67 @@
 :root:is([data-frame="16:9"], [data-frame="2:1"]) .quest-battle-chat-label:is([data-tab="chat"], [data-tab="game"], [data-tab="all"]) {
   box-shadow: inset 1px 0 rgb(0 0 0 / .28);
 }
+
+/* Touch selection (touch-select.js): long press selects, the square buttons act on the selection. The hand's buttons
+   sit between the TIME gauge (298-300) and the played cards (346-432), 5/6 of the move-phase squares. */
+#quest-map-battle[data-touch-select="on"] .quest-battle-hand-card {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#quest-map-battle[data-touch-select="on"] :is(.quest-battle-card-rotate, .quest-battle-card-hint) { display: none; }
+#quest-map-battle[data-touch-select="on"] .quest-battle-hand-card[data-touch-selected="true"] {
+  outline: 2px solid #ffe14d;
+  outline-offset: 0;
+  box-shadow: 0 0 6px 2px rgba(255, 225, 77, .75);
+  z-index: 1;
+}
+.quest-battle-touch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.quest-battle-touch-layer[hidden] { display: none; }
+.quest-battle-touch-shield {
+  position: absolute;
+  display: none;
+  background: rgba(10, 10, 14, .55);
+  pointer-events: auto;
+  touch-action: none;
+}
+.quest-battle-touch-layer[data-zone="table"] .quest-battle-touch-shield { display: block; }
+.quest-battle-touch-actions {
+  position: absolute;
+  left: 380px;
+  top: var(--touch-actions-top, 323px);
+  display: flex;
+  gap: 7px;
+  translate: -50% -50%;
+  pointer-events: auto;
+}
+.quest-battle-touch-actions[data-busy="true"] { opacity: .6; pointer-events: none; }
+.quest-battle-touch-actions > button {
+  position: relative;
+  width: 40px;
+  height: 45px;
+  padding: 0;
+  border: 0;
+  background: url("/source-login/quest-art/quest-battle-table-mov3on3-09.png") 0 0 / 180px 45px no-repeat, rgba(18, 18, 22, .78);
+  background-clip: border-box;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.quest-battle-touch-actions > button:active { filter: brightness(1.35); }
+.quest-battle-touch-actions > button > img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.quest-battle-touch-actions > button[data-touch-action="play"] > img,
+.quest-battle-touch-actions > button[data-touch-action="take"] > img { width: 30px; height: 30px; translate: -50% -50%; }
+.quest-battle-touch-actions > button[data-touch-action="take"] > img { rotate: 180deg; }
+.quest-battle-touch-actions > button[data-touch-action="rotate"] > img { width: 30px; height: 30px; translate: -50% -50%; }

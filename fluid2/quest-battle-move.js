@@ -2,6 +2,7 @@ import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from 
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { frameSide, frameSplit } from './frame.js';
+import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -477,6 +478,18 @@ export function createQuestBattleMove({
 
   signal.addEventListener('abort', () => clearTimeout(clickGate), { once: true });
 
+  // fluid2: on touch-first devices a long press selects cards and the action buttons play, take back or rotate them
+  // (touch-select.js); the taps on a card and its rotate button are then not used.
+  const touch = createTouchSelect({
+    battle, hands, cards, signal, selectable, canSend,
+    send: (kind, value) => send(kind, value),
+    handRect() {
+      const side = frameSide();
+      if (frameSplit()) return { left: 168 - side, top: HAND_RECT.top, width: HAND_RECT.right - 168 + side, height: HAND_RECT.height };
+      return { left: 172 - side, top: 464, width: 590 + 2 * side, height: 100 };
+    },
+  });
+
   function pauseClicks(milliseconds) {
     clearTimeout(clickGate);
     clickGate = setTimeout(() => {
@@ -595,9 +608,11 @@ export function createQuestBattleMove({
     const record = { node, primary, rotate, hint, entry, zone: 'hand', bornAt: performance.now() };
     cards.set(id, record);
     primary.addEventListener('click', () => {
+      if (touch.enabled) return;
       if (record.entry.playable) void send(record.zone === 'hand' ? 'add' : 'remove', id, primary);
     }, { signal });
     rotate.addEventListener('click', () => {
+      if (touch.enabled) return;
       if (record.entry.playable) void send('rotate', id, rotate);
     }, { signal });
     return record;
@@ -705,6 +720,7 @@ export function createQuestBattleMove({
 
   function updateControls() {
     if (!snapshot) return;
+    touch.sync();
     const enabled = canSend('add');
     const directionsEnabled = canSend('direction');
     const { direction, phase, operation, moveSubmitted } = snapshot;
@@ -947,6 +963,7 @@ export function createQuestBattleMove({
     setDealState(state) { dealState = state; },
     beginCombat(key = snapshot?.exchange?.key ?? `${snapshot?.exchange?.turn}:${snapshot?.exchange?.index}`) {
       if (!live() || (combat && key === exchangeKey)) return;
+      touch.clear();
       combat = true;
       exchangeKey = key;
       combatRole = undefined;
@@ -963,6 +980,7 @@ export function createQuestBattleMove({
       updateControls();
     },
     beginDraw(nextTurn, survivors) {
+      touch.clear();
       combat = false;
       combatRole = undefined;
       moveEnabled = false;
@@ -980,6 +998,7 @@ export function createQuestBattleMove({
       updateControls();
     },
     beginMove(nextTurn) {
+      touch.clear();
       turn = nextTurn;
       moveEnabled = true;
       compactSignature = undefined;
@@ -1004,6 +1023,7 @@ export function createQuestBattleMove({
       update(readBattle());
     },
     onTimeout() {
+      touch.clear();
       timedOut = true;
       if (localAction === 'commit' || ['commit', 'combat-commit'].includes(snapshot?.operation)) autoSent = true;
       update(snapshot);
