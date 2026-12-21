@@ -5,7 +5,7 @@ import { pageZoom } from './stage-zoom.js';
 // natively with its own scrollbar hidden and the wheel moves it by TextField lines; `bar` is a positioned element
 // as tall as the area.
 export function mountFlexScrollBar(bar, root, {
-  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0, container = false,
+  line = 16, arrowHeight = 10, minimumThumb = 12, pageRows = 0, container = false, measureArrow = false,
   retainDraggedOffset = false, repeatDelay = 80, repeatInterval = 80, repeatTrack = false, signal,
 } = {}) {
   bar.hidden = true;
@@ -22,6 +22,7 @@ export function mountFlexScrollBar(bar, root, {
   let draggedScroll;
   let draggedRange;
   const viewportHeight = () => container ? bar.offsetHeight : root.clientHeight;
+  const arrowSize = () => (measureArrow && up.offsetHeight) || arrowHeight;
   const sync = () => {
     const range = root.scrollHeight - root.clientHeight;
     const needed = range > 1;
@@ -33,15 +34,16 @@ export function mountFlexScrollBar(bar, root, {
       draggedOffset = undefined;
       return;
     }
-    const track = bar.offsetHeight - 2 * arrowHeight;
+    const arrow = arrowSize();
+    const track = bar.offsetHeight - 2 * arrow;
     // TextArea supplies wrapped rows. A Flex Container supplies the full viewable panel in pixels.
     const viewport = viewportHeight();
     const fraction = pageRows ? pageRows / (pageRows + Math.round(range / line)) : viewport / (viewport + range);
-    const size = Math.max(minimumThumb, Math.round(fraction * track));
+    const size = Math.max(Math.round(minimumThumb * arrow / arrowHeight), Math.round(fraction * track));
     thumb.style.height = `${size}px`;
     if (root.scrollTop !== draggedScroll || range !== draggedRange) draggedOffset = undefined;
     const offset = draggedOffset ?? Math.round(root.scrollTop / range * (track - size));
-    thumb.style.top = `${arrowHeight + offset}px`;
+    thumb.style.top = `${arrow + offset}px`;
   };
   let repeat;
   const stopRepeat = () => clearTimeout(repeat);
@@ -70,9 +72,10 @@ export function mountFlexScrollBar(bar, root, {
     const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
     const startY = event.clientY;
     const startTop = root.scrollTop;
-    const startOffset = thumb.offsetTop - arrowHeight;
+    const arrow = arrowSize();
+    const startOffset = thumb.offsetTop - arrow;
     const move = moved => {
-      const travel = bar.offsetHeight - 2 * arrowHeight - thumb.offsetHeight;
+      const travel = bar.offsetHeight - 2 * arrow - thumb.offsetHeight;
       if (travel > 0) {
         const displacement = (moved.clientY - startY) / scale;
         const range = root.scrollHeight - root.clientHeight;

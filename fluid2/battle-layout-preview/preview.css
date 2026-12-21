@@ -155,10 +155,15 @@
 :root[data-battle-layout="02"][data-battle-landscape] {
   --layout-header-height: 34px;
   --layout-header-shift: calc(var(--layout-header-height) - 32px);
+  --layout-footer-height: 36px;
   --chat-scrollbar-width: 16px;
 }
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-header {
   height: var(--layout-header-height); background-size: auto, 266px 100%;
+}
+:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-footer {
+  top: calc(var(--bottom-edge) - var(--layout-footer-height));
+  height: var(--layout-footer-height); background-size: auto, 266px 100%;
 }
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field {
   top: var(--layout-header-height); height: calc(440px - var(--layout-header-height));
@@ -171,7 +176,8 @@
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-confirm {
   display: block;
   left: var(--layout-hand-0-right); width: calc(var(--right-edge) - var(--layout-hand-0-right));
-  top: 440px; height: 208px; border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
+  top: 440px; height: calc(var(--layout-hand-0-top) + var(--layout-hand-0-height) - 440px);
+  border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
   background: #c3c3c3 url('./confirm-surface.png') center repeat;
 }
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field::before {
@@ -205,6 +211,16 @@
 /* The same original tab art, text and filter behavior now live in one dropdown beside the input. */
 .quest-battle-chat-menu { display: none; }
 :root[data-battle-layout="02"][data-battle-landscape] { --chat-menu-width: 112px; }
+:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
+  border-image-source: url('./chat-base-seamless.png');
+  border-image-slice: 4 52 18 4 fill;
+}
+/* ChatArea's original 90% black background is shown at 70% opacity.
+   Apply that 63% tint directly over the original texture, at native size. */
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-chat-log {
+  opacity: 1 !important;
+  background: linear-gradient(rgb(0 0 0 / .63), rgb(0 0 0 / .63)), url('./chat-log-surface.png') left top repeat !important;
+}
 :root[data-battle-layout="02"][data-battle-landscape] :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) { display: none !important; }
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] .quest-battle-chat-menu {
   display: block; position: absolute; left: calc(var(--chat-left) + 1px);
@@ -295,11 +311,24 @@
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
   z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7); padding: 6px calc(7px + var(--chat-scrollbar-width)) 5px 7px;
 }
-/* Keep a stable gutter even for a short log. The original arrows and
-   framed track are visible but inactive until the log actually overflows. */
+/* Use the original GameChatScrollBar's black track, blue thumb and
+   disabled skins from UL.css, enlarged proportionally for landscape. */
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar {
+  background: #000;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar > :is(.flex-scrollbar-up, .flex-scrollbar-down) {
+  left: 0; width: 16px; height: 16px; background-size: 100% 100%;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar > .flex-scrollbar-thumb {
+  left: 1.5px; width: 13px; border-width: 5px 5px 5px 3px;
+}
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] .quest-battle-game-log-bar[hidden] {
   display: block !important; pointer-events: none;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar[hidden] > .flex-scrollbar-thumb { display: none; }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar[hidden] > :is(.flex-scrollbar-up, .flex-scrollbar-down) { opacity: .5; }
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar[hidden] > .flex-scrollbar-thumb {
+  top: 16px !important; bottom: 16px; height: auto !important;
+  border-image-source: url('./chat-scroll-cursor0.png');
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar[hidden] > .flex-scrollbar-up { background-image: url('./chat-scroll-up0.png'); }
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar[hidden] > .flex-scrollbar-down { background-image: url('./chat-scroll-down0.png'); }
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }

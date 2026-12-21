@@ -48,10 +48,17 @@ function geometry(count) {
   }
   const gap = layout.id === '02' ? 6 : 8;
   const zones = areas.map(rect => {
-    const targetCount = Math.max(1, Math.min(count, 12));
-    const rowScale = (rect.right - rect.left - 13 - (targetCount - 1) * gap) / (targetCount * 56);
-    const preferredScale = layout.id === '02' ? Math.min(rect.scale, Math.max(1.4, rowScale)) : rect.scale;
-    const scale = Math.min(preferredScale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
+    if (layout.id === '02') {
+      // Choose an integer number of complete slots at every frame width and then
+      // fit their scale to the tray. The OK column never consumes a partial slot.
+      const room = rect.right - rect.left - 12;
+      const maximumScale = Math.min(rect.scale, (rect.height - 12) / 86);
+      const normalColumns = Math.ceil((room + gap) / (56 * maximumScale + gap));
+      const columns = Math.max(normalColumns, Math.min(count, 12));
+      const scale = (room - (columns - 1) * gap) / (columns * 56);
+      return { ...rect, scale, gap, columns, rows: 1, capacity: columns };
+    }
+    const scale = Math.min(rect.scale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
     const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
     const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
     return { ...rect, scale, gap, columns, rows, capacity: columns * rows };

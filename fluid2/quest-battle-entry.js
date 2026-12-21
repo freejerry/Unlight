@@ -1875,7 +1875,9 @@ function renderGameLog(battle, chat, pacer, signal) {
   // The Flex VScrollBar is 16 px wide inside the TextArea; GameChatScrollBar only skins its arrows and thumb.
   const bar = layer(battle, 'quest-battle-game-log-bar flex-scrollbar flex-scrollbar-halo', 17);
   place(bar, area.x + area.width - 16, area.y, 16, area.height);
-  const syncScrollBar = mountFlexScrollBar(bar, root, { line: Number.parseFloat(getComputedStyle(root).lineHeight), signal });
+  const syncScrollBar = mountFlexScrollBar(bar, root, {
+    line: Number.parseFloat(getComputedStyle(root).lineHeight), signal, measureArrow: battleLayoutPreviewEnabled(),
+  });
   if (battleLayoutPreviewEnabled()) {
     window.addEventListener('fluid2handlayoutchange', syncScrollBar, { signal });
   }
