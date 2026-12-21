@@ -186,10 +186,18 @@
   color: #000; cursor: pointer; font: 20px/1 "Bradley Gratis", Georgia, serif; letter-spacing: 2px;
   text-shadow: 1px 0 #eee, -1px 0 #eee, 0 1px #eee, 0 -1px #eee;
 }
-.quest-battle-chat-menu summary { list-style: none; height: 100%; color: #ff3030; gap: 7px; }
+/* The closed selector shares the chat input's original outer frame; only a thin divider separates them. */
+.quest-battle-chat-menu summary {
+  position: relative; list-style: none; height: 100%; color: #ff3030;
+  padding-inline: 7px 23px; background: transparent; border: 0; border-right: 1px solid #333;
+}
 .quest-battle-chat-menu summary::-webkit-details-marker { display: none; }
-.quest-battle-chat-menu summary::after { content: ""; border: 5px solid transparent; border-bottom-color: #353535; translate: 0 -3px; }
-.quest-battle-chat-menu[open] summary::after { rotate: 180deg; translate: 0 2px; }
+.quest-battle-chat-menu summary::after {
+  content: ""; position: absolute; right: 6px; top: 50%; width: 0; height: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 7px solid #353535;
+  transform: translateY(-50%);
+}
+.quest-battle-chat-menu[open] summary::after { transform: translateY(-50%) rotate(180deg); }
 .quest-battle-chat-menu-options { position: absolute; bottom: 100%; width: 100%; display: grid; box-shadow: 0 -3px 9px rgb(0 0 0 / .6); }
 .quest-battle-chat-menu-options button { position: relative !important; pointer-events: auto; }
 .quest-battle-chat-menu-options button[aria-pressed="true"] { color: #ff3030; }
@@ -209,7 +217,7 @@
 }
 :root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > canvas.quest-battle-avatar {
   left: var(--layout-avatar-canvas-x) !important; top: var(--layout-avatar-canvas-y) !important;
-  transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, .84);
+  transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, 2.1);
   clip-path: inset(0 0 var(--layout-avatar-crop, 243px) 0); opacity: .30; pointer-events: none;
 }
 :root[data-battle-layout="02"][data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }

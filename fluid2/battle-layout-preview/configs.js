@@ -12,8 +12,8 @@ export const layouts = [
   },
   {
     id: '02', name: '下方手牌・右側聊天', arena: point(115, 0), field: [0, 990],
-    hand: [rect(168, 464, 1067, 184, 2.0)], character: point(0, 440), avatar: point(1220, 230),
-    reserve: point(168, 648), log: rect(990, 32, 370, 408), done: point(1270, 579), touch: point(495, 310),
+    hand: [rect(168, 464, 1032, 184, 2.0)], character: point(0, 440), avatar: point(1220, 230),
+    reserve: point(168, 648), log: rect(990, 32, 370, 408), done: point(1248, 528), touch: point(495, 310),
   },
   {
     id: '03', name: '左側手牌・下方操作', arena: point(540, 0), field: [475, 1360],

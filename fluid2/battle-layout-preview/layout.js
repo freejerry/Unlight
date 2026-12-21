@@ -43,7 +43,7 @@ export function previewHandRect() { return rects()?.[0] ?? null; }
 function geometry(count) {
   const areas = rects();
   if (!areas) return null;
-  const gap = 8;
+  const gap = layout.id === '02' ? 6 : 8;
   const zones = areas.map(rect => {
     const targetCount = Math.max(1, Math.min(count, 12));
     const rowScale = (rect.right - rect.left - 13 - (targetCount - 1) * gap) / (targetCount * 56);
@@ -115,7 +115,7 @@ function updateToolbar() {
 }
 
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
-// The existing cropped avatar is 70% of its source size; the reviewed version is 20% larger.
+// The reviewed avatar is 2.5 times the preceding 84%-scale version.
 function visibleAvatarBounds(canvas) {
   if (avatarBounds.has(canvas)) return avatarBounds.get(canvas);
   const width = canvas.width;
@@ -191,7 +191,7 @@ function applyLayout() {
     const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
     if (canvas) {
       const { right, bottom, crop } = visibleAvatarBounds(canvas);
-      const scale = .7 * 1.2;
+      const scale = .84 * 2.5;
       property('avatar-canvas-x', (log.x + log.width) * factor - arena.x - right * scale);
       property('avatar-canvas-y', log.y + log.height - barHeight - arena.y - bottom * scale);
       property('avatar-crop', crop);
