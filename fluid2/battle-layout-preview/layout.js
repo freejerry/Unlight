@@ -35,6 +35,7 @@ function rects() {
   }));
 }
 
+export function battleLayoutPreviewEnabled() { return enabled; }
 export function previewHandRects() { return rects(); }
 export function previewHandRect() { return rects()?.[0] ?? null; }
 
@@ -43,7 +44,8 @@ function geometry(count) {
   if (!areas) return null;
   const gap = 8;
   const zones = areas.map(rect => {
-    const scale = Math.min(rect.scale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
+    const preferredScale = layout.id === '02' && count > 6 ? Math.min(rect.scale, 1.9) : rect.scale;
+    const scale = Math.min(preferredScale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
     const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
     const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
     return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
@@ -126,9 +128,14 @@ function applyLayout() {
   position('character', character);
   position('avatar', avatar);
   position('reserve', reserve);
+  if (layout.id === '02') {
+    // The native character card is 168px wide. Keep the dock and skill row flush with that edge at every frame width.
+    property('reserve-x', 168 - arena.x);
+    property('skill-shift', 168 - arena.x - 84);
+  }
   position('done', done);
   position('touch', touch);
-  moves.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
+  moves?.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
   const areas = rects();
   for (let index = 0; index < areas.length; index += 1) {
     const area = areas[index];
@@ -140,9 +147,10 @@ function applyLayout() {
   if (layout.foe) position('foe', layout.foe);
   // Keep the game's existing chat area available as a popover, in the same location in all layouts.
   const log = layout.log ?? { x: 8, y: 470, width: 400, height: 145 };
-  root.style.setProperty('--chat-left', `${log.x * factor - arena.x}px`);
+  const logLeft = layout.id === '02' ? 168 : log.x * factor;
+  root.style.setProperty('--chat-left', `${logLeft - arena.x}px`);
   root.style.setProperty('--chat-top', `${log.y - arena.y}px`);
-  root.style.setProperty('--chat-width', `${log.width * factor}px`);
+  root.style.setProperty('--chat-width', `${(log.x + log.width) * factor - logLeft}px`);
   root.style.setProperty('--chat-height', `${log.height}px`);
   root.style.setProperty('--chat-bar', '36px');
 }

@@ -17,7 +17,7 @@ import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
   rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
-import { previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
+import { battleLayoutPreviewEnabled, previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
@@ -1774,9 +1774,11 @@ const CHAT_TABS = ['all', 'chat', 'game'];
 const CHAT_TAB_COLORS = { selected: '#ff3030', idle: '#000000' }; // SelectedChatTab / ChatTab
 
 // Tab clicks follow ChatBase: the chosen button hides, the others show, and ChatArea shows that log.
-function renderChatTabs(battle, chat, decoration, gameLog) {
+function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compact = false } = {}) {
   if (!decoration || !chat?.tabs?.length) return null;
   const root = layer(battle, 'quest-battle-chat-tabs', 18, 'quest-battle-chat-tabs');
+  let menu;
+  let summary;
   const select = name => {
     battle.dataset.chatTab = name;
     for (const image of decoration.querySelectorAll('.quest-battle-chat-tab')) image.hidden = image.dataset.tab === name;
@@ -1784,8 +1786,15 @@ function renderChatTabs(battle, chat, decoration, gameLog) {
       label.style.color = label.dataset.tab === name ? CHAT_TAB_COLORS.selected : CHAT_TAB_COLORS.idle;
     }
     gameLog?.showTab(name);
+    if (menu && summary) {
+      summary.textContent = chat.labels[CHAT_TABS.indexOf(name)]?.text ?? name;
+      for (const option of menu.querySelectorAll('button[data-tab]')) {
+        option.setAttribute('aria-pressed', String(option.dataset.tab === name));
+      }
+      menu.open = false;
+    }
   };
-  for (const [index, tab] of chat.tabs.entries()) {
+  if (tabs) for (const [index, tab] of chat.tabs.entries()) {
     const name = CHAT_TABS[index];
     const [x, y, width, height] = tab.hit;
     const button = document.createElement('button');
@@ -1805,7 +1814,38 @@ function renderChatTabs(battle, chat, decoration, gameLog) {
     button.addEventListener('click', () => select(name));
     root.append(button);
   }
-  battle.dataset.chatTab = 'all';
+  if (compact) {
+    menu = document.createElement('details');
+    menu.className = 'quest-battle-chat-menu';
+    summary = document.createElement('summary');
+    summary.setAttribute('aria-label', '切換對戰紀錄');
+    const options = document.createElement('div');
+    options.className = 'quest-battle-chat-menu-options';
+    for (const [index, name] of CHAT_TABS.entries()) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.dataset.tab = name;
+      option.textContent = chat.labels[index]?.text ?? name;
+      option.addEventListener('click', () => {
+        select(name);
+        summary.focus({ preventScroll: true });
+      });
+      options.append(option);
+    }
+    menu.append(summary, options);
+    root.append(menu);
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault();
+        menu.open = false;
+        summary.focus({ preventScroll: true });
+      }
+    });
+    battle.addEventListener('pointerdown', event => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    select('all');
+  } else battle.dataset.chatTab = 'all';
   return { root, select };
 }
 
@@ -2259,6 +2299,8 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     const base = sprite(strip, { ...skills.base, x: x + skills.base.x, y: y + skills.base.y });
     const phase = new Image();
     phase.alt = '';
+    base.dataset.skillSide = side;
+    phase.dataset.skillSide = side;
     const name = document.createElement('span');
     name.className = 'quest-battle-skill-name';
     name.dataset.side = side;
@@ -2900,7 +2942,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat, commandPacer);
-  const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
+  const compactChat = battleLayoutPreviewEnabled();
+  const chatTabs = matchPlay || compactChat ? renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay), compact: compactChat }) : null;
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
   const chatInput = raidBoss?.chat ? renderRaidChatInput(battle, raidBoss.chat, gameLog, signal)
     : matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
