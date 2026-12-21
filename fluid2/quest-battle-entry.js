@@ -1618,6 +1618,7 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
 function gaugeLine(parent, { x, y, width, height, direction }) {
   const line = document.createElement('span');
   line.className = 'quest-battle-time-gauge';
+  line.dataset.direction = String(direction);
   line.style.transformOrigin = direction === -1 ? 'right center' : 'left center';
   place(line, direction === -1 ? x - width : x, y, width, height);
   parent.append(line);
@@ -2304,6 +2305,18 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     const x = position.x + centre + position.step * index;
     const y = position.y;
     const base = sprite(strip, { ...skills.base, x: x + skills.base.x, y: y + skills.base.y });
+    // The original frame contains four numbered blank skill slots for each side.
+    // Draw an individual crop only for a vacant slot in the landscape layout.
+    let empty;
+    if (battleLayoutPreviewEnabled()) {
+      empty = sprite(strip, {
+        file: 'quest-battle-base-frame.png', x, y, width: 148, height: 24,
+      });
+      empty.className = 'quest-battle-skill-empty';
+      empty.dataset.skillSide = side;
+      const cropX = side === 'player' ? 168 + index * 148 : 444 - index * 148;
+      empty.style.objectPosition = `-${cropX}px -${side === 'player' ? 440 : 32}px`;
+    }
     const phase = new Image();
     phase.alt = '';
     base.dataset.skillSide = side;
@@ -2316,7 +2329,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     const labelX = x + label.x;
     const labelY = y + label.y;
     place(name, labelX, labelY, label.width, label.height);
-    const row = { base, phase, name, x, y };
+    const row = { base, empty, phase, name, x, y };
     const own = side === 'player';
     const show = () => {
       if (row.caption) showDetails(name, row.caption, labelX - (own ? 12 : 5),
@@ -2362,7 +2375,8 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
       const fallback = defaults[side];
       const card = current ? definitions?.get(actor?.cardId) ?? (actor?.cardId === fallback?.id ? fallback : null) : fallback;
       const count = Math.min(4, card?.skills?.length ?? 0);
-      for (let slot = 0; slot < Math.max(count, rows[side].length); slot += 1) {
+      const slotCount = battleLayoutPreviewEnabled() ? 4 : Math.max(count, rows[side].length);
+      for (let slot = 0; slot < slotCount; slot += 1) {
         const row = rows[side][slot] ??= addRow(side, slot);
         const baseSkill = slot < count ? card.skills[slot] : undefined;
         const replacement = baseSkill && replacementActor?.featReplacements?.[slot];
@@ -2392,6 +2406,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
           }
         }
         row.base.hidden = !baseSkill;
+        if (row.empty) row.empty.hidden = Boolean(baseSkill);
         row.phase.hidden = !marker;
         row.name.hidden = !marker;
         row.name.dataset.rosterIndex = String(index);
@@ -2916,17 +2931,22 @@ async function renderBattleHud(battle, sourceAvatar, {
   function syncHandSlots(max = 5) {
     if (!hud.hand?.slot || !Number.isInteger(max)) return;
     const run = ++handSlotRun;
+    const previousCount = handPlate.dataset.slots;
+    handPlate.dataset.slots = String(Math.max(0, max));
     while (handSlots.length > Math.max(max, 0)) handSlots.pop().remove();
     const added = [];
     while (handSlots.length < max) added.push(addHandSlot());
     layoutHandSlots();
-    handPlate.dataset.slots = String(handSlots.length);
+    if (battleLayoutPreviewEnabled() && previousCount !== handPlate.dataset.slots) {
+      queueMicrotask(() => window.dispatchEvent(new Event('fluid2handlayoutchange')));
+    }
     void added.reduce((previous, index) => previous.then(() => wait(500, signal)).then(() => {
       if (!signal.aborted && run === handSlotRun) playHandSlotAdd(index);
     }), Promise.resolve());
   }
-  if (hud.hand?.slot) for (let index = 0; index < 5; index += 1) addHandSlot();
   if (hud.hand?.slot) {
+    handPlate.dataset.slots = '5';
+    for (let index = 0; index < 5; index += 1) addHandSlot();
     layoutHandSlots();
     window.addEventListener("fluid2handlayoutchange", layoutHandSlots, { signal });
     const unwatch = watchQuestHandCount(layoutHandSlots);

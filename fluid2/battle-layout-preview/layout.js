@@ -43,6 +43,9 @@ export function previewHandRect() { return rects()?.[0] ?? null; }
 function geometry(count) {
   const areas = rects();
   if (!areas) return null;
+  if (layout.id === '02') {
+    count = Math.max(count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
+  }
   const gap = layout.id === '02' ? 6 : 8;
   const zones = areas.map(rect => {
     const targetCount = Math.max(1, Math.min(count, 12));
@@ -54,7 +57,7 @@ function geometry(count) {
     return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
   });
   const capacity = zones.reduce((sum, zone) => sum + zone.capacity, 0);
-  return { zones, capacity, pages: Math.max(1, Math.ceil(count / capacity)) };
+  return { zones, capacity, count, pages: Math.max(1, Math.ceil(count / capacity)) };
 }
 
 function distribute(zones, count) {
@@ -73,7 +76,7 @@ export function previewHandPosition(index, count) {
   const fit = geometry(count);
   if (!fit) return null;
   let local = index % fit.capacity;
-  const pageCount = Math.min(fit.capacity, Math.max(1, count - Math.floor(index / fit.capacity) * fit.capacity));
+  const pageCount = Math.min(fit.capacity, Math.max(1, fit.count - Math.floor(index / fit.capacity) * fit.capacity));
   const counts = distribute(fit.zones, pageCount);
   let zoneIndex = 0;
   while (zoneIndex < counts.length - 1 && local >= counts[zoneIndex]) {
@@ -86,7 +89,7 @@ export function previewHandPosition(index, count) {
   const width = columnCount * 56 * scale + (columnCount - 1) * gap;
   const blockHeight = rowCount * 86 * scale + (rowCount - 1) * gap;
   return {
-    x: Math.round(left + (right - left - width) / 2 + scale * 28 + (local % columns) * (56 * scale + gap)),
+    x: Math.round(left + (layout.id === '02' ? 6 : (right - left - width) / 2) + scale * 28 + (local % columns) * (56 * scale + gap)),
     y: Math.round(top + (height - blockHeight) / 2 + scale * 43 + row * (86 * scale + gap)),
     scale,
   };
@@ -115,7 +118,7 @@ function updateToolbar() {
 }
 
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
-// The reviewed avatar is 2.5 times the preceding 84%-scale version.
+// Keep the visible artwork anchored when its scale changes.
 function visibleAvatarBounds(canvas) {
   if (avatarBounds.has(canvas)) return avatarBounds.get(canvas);
   const width = canvas.width;
@@ -165,6 +168,8 @@ function applyLayout() {
     // The native character card is 168px wide. Keep the dock and skill row flush with that edge at every frame width.
     property('reserve-x', 168 - arena.x);
     property('skill-shift', 168 - arena.x - 84);
+    // Four original 148px slots fit between the deck and the opponent/turn information.
+    property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
   }
   position('done', done);
   position('touch', touch);
@@ -191,7 +196,7 @@ function applyLayout() {
     const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
     if (canvas) {
       const { right, bottom, crop } = visibleAvatarBounds(canvas);
-      const scale = .84 * 2.5;
+      const scale = 1.68;
       property('avatar-canvas-x', (log.x + log.width) * factor - arena.x - right * scale);
       property('avatar-canvas-y', log.y + log.height - barHeight - arena.y - bottom * scale);
       property('avatar-crop', crop);

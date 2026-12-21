@@ -157,9 +157,22 @@
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-lower {
   top: 440px; height: 240px; width: var(--frame-width);
 }
+:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field::before {
+  content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: 24px; background: #292929;
+}
 :root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { visibility: hidden; }
 :root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
   translate: var(--layout-skill-shift) 0;
+}
+:root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="opponent"], #quest-battle-skills > .quest-battle-skill-name[data-side="opponent"], #quest-battle-skill-detail[data-side="opponent"]) {
+  translate: var(--layout-foe-skill-shift) 0;
+}
+.quest-battle-skill-empty { display: none; object-fit: none; }
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-skill-empty:not([hidden]) { display: block; }
+:root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-opponent-name, #match-battle-opponent-name) {
+  left: calc(var(--layout-field-right) - 276px) !important;
+  top: 32px !important; width: 156px !important; height: 24px !important;
+  line-height: 24px; background: #08090b;
 }
 :root[data-battle-layout="02"][data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) -24px; }
 :root[data-battle-layout="02"][data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }
@@ -209,6 +222,29 @@
 }
 :root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"][data-frame-pad] {
   clip-path: inset(0 calc(1060px - var(--layout-field-right)) 0 calc(var(--layout-field-left) + 300px)) !important;
+  /* Continue just the original track's edge pixels past its HP artwork. */
+  --gauge-edge: linear-gradient(to bottom, transparent 40px, rgb(0 0 0 / .65) 40px 41px,
+    rgb(88 88 88 / .77) 41px 42px, rgb(188 188 188 / .77) 42px 43px,
+    #d1d1d1 43px 44px, rgb(34 34 34 / .77) 44px 45px, rgb(0 0 0 / .35) 45px);
+  background: var(--gauge-edge) left top / var(--side) 100% no-repeat,
+    var(--gauge-edge) right top / var(--side) 100% no-repeat;
+}
+:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="1"] {
+  left: var(--layout-field-left) !important; width: calc(354px - var(--layout-field-left)) !important;
+}
+:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="-1"] {
+  width: calc(var(--layout-field-right) - 406px) !important;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > img[data-frame-pad] {
+  --gauge-edge: linear-gradient(to bottom, transparent 1px, #000 1px 3px, #666 3px 5px, #000 5px 7px, transparent 7px);
+  background: var(--gauge-edge) left top / var(--side) 100% no-repeat,
+    var(--gauge-edge) right top / var(--side) 100% no-repeat;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="-1"] {
+  left: var(--layout-field-left) !important; width: calc(355px - var(--layout-field-left)) !important;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="1"] {
+  width: calc(var(--layout-field-right) - 405px) !important;
 }
 
 /* The original avatar is the log's watermark, behind the actual record text and controls. */
@@ -217,11 +253,12 @@
 }
 :root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > canvas.quest-battle-avatar {
   left: var(--layout-avatar-canvas-x) !important; top: var(--layout-avatar-canvas-y) !important;
-  transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, 2.1);
+  transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, 1.68);
   clip-path: inset(0 0 var(--layout-avatar-crop, 243px) 0); opacity: .30; pointer-events: none;
 }
 :root[data-battle-layout="02"][data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
-  z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7);
+  z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7); padding: 6px 7px 5px;
 }
+:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log[data-scrollable="true"] { padding-right: 23px; }
 :root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }
