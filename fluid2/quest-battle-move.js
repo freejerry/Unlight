@@ -2,7 +2,7 @@ import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from 
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { frameSide, frameSplit } from './frame.js';
-import { previewHandPosition, previewHandRect, previewHandHidden, previewPlayerTablePosition, previewOpponentTablePosition } from './battle-layout-preview/layout.js';
+import { previewHandPosition, previewHandRect, previewPlayerTablePosition, previewOpponentTablePosition } from './battle-layout-preview/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
@@ -730,7 +730,6 @@ export function createQuestBattleMove({
       } else apply();
 
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
-      node.toggleAttribute("data-preview-hand-hidden", zone === "hand" && previewHandHidden(i, entries.length, frameSide()));
       if (keepPlacement) return;
       const target = zone === 'hand' ? questHandCardPosition(i, entries.length)
         : questPlayerTableCardPosition(i, entries.length);

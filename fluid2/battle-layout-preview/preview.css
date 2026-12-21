@@ -57,8 +57,6 @@
 }
 
 /* Reuse the plate texture and the actual moving cards. */
-:root[data-battle-landscape] #quest-battle-player-hand > [data-preview-hand-hidden],
-:root[data-battle-landscape] .quest-battle-hand-plate > [data-preview-hand-hidden] { display: none !important; }
 /* The dock itself is the hand plate now, so all of its cards and slots share one material. */
 :root[data-battle-landscape] .quest-battle-hand-plate > img:first-child { visibility: hidden; }
 :root[data-battle-landscape] #quest-battle-player-hand > .quest-battle-hand-card { filter: drop-shadow(0 3px 3px rgb(0 0 0 / .60)); }

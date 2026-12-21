@@ -18,7 +18,7 @@ import {
   questPlayerTableCardPosition, questOpponentTableCardPosition,
   rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
-import { battleLayoutPreviewEnabled, previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
+import { battleLayoutPreviewEnabled, previewHandRect } from './battle-layout-preview/layout.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
@@ -2922,7 +2922,6 @@ async function renderBattleHud(battle, sourceAvatar, {
     handSlots.forEach((image, index) => {
       const { x, y, width, height } = slotBox(hud.hand.slot, index);
       place(image, x, y, width, height);
-      image.toggleAttribute("data-preview-hand-hidden", previewHandHidden(index, Math.max(handSlots.length, questHandCount()), frameSide()));
     });
   };
   function playHandSlotAdd(index) {

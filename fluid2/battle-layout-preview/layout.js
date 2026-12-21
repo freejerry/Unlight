@@ -3,7 +3,6 @@ import { layout } from './configs.js';
 // Opt-in with ?battleLayout=02: the landscape phone battle with the hand dock and the chat column.
 const enabled = new URLSearchParams(location.search).get('battleLayout') === layout.id;
 const root = document.documentElement;
-let page = 0;
 let chatOpen = false;
 let battle;
 let toolbar;
@@ -35,44 +34,36 @@ export function battleLayoutPreviewEnabled() { return enabled; }
 export function previewHandRect() { return handRect(); }
 
 // An integer number of complete slots at every frame width, their scale fitted to the dock (the OK column never takes
-// a partial slot): one row up to 12 cards, then two. The dock always shows the hand's slots, so it lays out for the
-// larger of the cards and the slots; past its capacity the toolbar pages the hand.
+// a partial slot): one row up to 12 cards, then two, with 40 cards as the reviewed layout limit.
+// The dock always shows the hand's slots, so it lays out for the larger of the cards and the slots.
 function geometry(count) {
   const rect = handRect();
   if (!rect) return null;
-  count = Math.max(count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
+  count = Math.max(1, count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
   const gap = 6;
   const room = rect.right - rect.left - 12;
   const rows = count > 12 ? 2 : 1;
   const maximumScale = Math.min(rect.scale, (rect.height - 12 - (rows - 1) * gap) / (86 * rows));
   const normalColumns = Math.ceil((room + gap) / (56 * maximumScale + gap));
-  const columns = rows === 1 ? Math.max(normalColumns, Math.min(count, 12)) : normalColumns;
+  const columns = Math.max(normalColumns, Math.ceil(count / rows));
   const scale = (room - (columns - 1) * gap) / (columns * 56);
-  const capacity = columns * rows;
-  return { ...rect, scale, gap, columns, rows, capacity, count, pages: Math.max(1, Math.ceil(count / capacity)) };
+  return { ...rect, scale, gap, columns, rows, count };
 }
 
 export function previewHandPosition(index, count) {
   const fit = geometry(count);
   if (!fit) return null;
-  const { left, top, height, scale, gap, columns, rows, capacity } = fit;
-  const local = index % capacity;
-  const pageCount = Math.min(capacity, Math.max(1, fit.count - Math.floor(index / capacity) * capacity));
+  const { left, top, height, scale, gap, columns, rows } = fit;
   // A partly filled two-row hand is divided evenly between the rows, from the left.
-  const rowColumns = rows > 1 ? Math.min(columns, Math.ceil(pageCount / rows)) : columns;
-  const row = Math.floor(local / rowColumns);
-  const rowCount = Math.ceil(pageCount / rowColumns);
+  const rowColumns = rows > 1 ? Math.ceil(fit.count / rows) : columns;
+  const row = Math.floor(index / rowColumns);
+  const rowCount = Math.ceil(fit.count / rowColumns);
   const blockHeight = rowCount * 86 * scale + (rowCount - 1) * gap;
   return {
-    x: Math.round(left + 6 + scale * 28 + (local % rowColumns) * (56 * scale + gap)),
+    x: Math.round(left + 6 + scale * 28 + (index % rowColumns) * (56 * scale + gap)),
     y: Math.round(top + (height - blockHeight) / 2 + scale * 43 + row * (86 * scale + gap)),
     scale,
   };
-}
-
-export function previewHandHidden(index, count) {
-  const fit = geometry(count);
-  return fit ? Math.floor(index / fit.capacity) !== Math.min(page, fit.pages - 1) : false;
 }
 
 // The playable table is the strip between the timer and HP gauges. Keep the
@@ -150,11 +141,7 @@ function updateToolbar() {
   if (!battle || !toolbar) return;
   const hand = battle.querySelector('#quest-battle-player-hand');
   const count = Number(hand?.dataset.count ?? hand?.children.length ?? 0);
-  const fit = geometry(count);
-  page = Math.min(page, (fit?.pages ?? 1) - 1);
-  toolbar.querySelector('[data-count]').textContent = `${page + 1}/${fit?.pages ?? 1}・${count} 張`;
-  toolbar.querySelector('[data-page="-1"]').disabled = page === 0;
-  toolbar.querySelector('[data-page="1"]').disabled = page >= (fit?.pages ?? 1) - 1;
+  toolbar.querySelector('[data-count]').textContent = `${count} 張`;
   toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
   toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-preview-toolbar-hidden') ? '版型' : '隱藏';
 }
@@ -253,7 +240,6 @@ function mount(next) {
   toolbar?.remove();
   chrome?.remove();
   battle = next;
-  page = 0;
   chatOpen = true;
   if (!battle) {
     delete root.dataset.battleLayout;
@@ -272,7 +258,7 @@ function mount(next) {
   toolbar = document.createElement('div');
   toolbar.id = 'battle-layout-toolbar';
   toolbar.setAttribute('aria-label', '戰鬥版型工具列');
-  toolbar.innerHTML = '<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換工具列">隱藏</button>';
+  toolbar.innerHTML = '<span data-count></span><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換工具列">隱藏</button>';
   document.body.append(toolbar);
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -282,8 +268,7 @@ function mount(next) {
       changed(true);
       return;
     }
-    if (button.dataset.page) page += Number(button.dataset.page);
-    else if ('chat' in button.dataset) chatOpen = !chatOpen;
+    if ('chat' in button.dataset) chatOpen = !chatOpen;
     changed();
   });
   stageObserver = new MutationObserver(updateToolbar);
