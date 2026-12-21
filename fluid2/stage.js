@@ -104,7 +104,8 @@ function fitFullScreen() {
   if (!width || !height) return;
   const preview = Boolean(root.dataset.battleLayout);
   const landscapePreview = preview && width >= height;
-  const available = Math.max(1, height - (landscapePreview ? 40 : 0));
+  const toolbarHeight = landscapePreview && !root.hasAttribute("data-preview-toolbar-hidden") ? 36 : 0;
+  const available = Math.max(1, height - toolbarHeight);
   root.toggleAttribute("data-battle-landscape", landscapePreview);
   const frame = landscapePreview
     ? { name: "2:1", width: Math.max(1360, Math.min(1760, Math.round(width / available * FRAME_HEIGHT))) }

@@ -15,7 +15,7 @@
 @media (max-width: 710px) { #battle-layout-toolbar [data-name] { display: none; } }
 :root:not([data-battle-landscape]) #battle-layout-toolbar { display: none; }
 
-:root[data-battle-landscape] body { background: url('/source-login/quest-art/quest-battle-hand-base.png') center / auto 194px repeat; }
+:root[data-battle-landscape] body { background: #24282b url('./hand-surface.png') center / 1096px 182px repeat; }
 
 /* Move the entire native stage as a unit. All of the stand, card reveal, dice, skill and damage films retain their positions relative to it. */
 :root[data-battle-landscape] #stage {
@@ -25,29 +25,46 @@
 }
 :root[data-battle-landscape] .source-quest-map { background: transparent; }
 :root[data-battle-landscape] #quest-map-battle { overflow: visible; }
-:root[data-battle-landscape] .quest-battle-table { clip-path: inset(0 calc(760px - var(--layout-field-right)) 0 var(--layout-field-left)) !important; }
+:root[data-battle-landscape] :is(.quest-battle-table, .quest-battle-phase-timer) { clip-path: inset(0 calc(760px - var(--layout-field-right)) 0 var(--layout-field-left)) !important; }
 :root[data-battle-landscape] .fluid2-card-focus-backdrop { left: calc(-1 * var(--layout-arena-x)); top: calc(-1 * var(--layout-arena-y)); width: var(--frame-width); height: 680px; }
-:root[data-battle-landscape] #quest-map-battle::after {
-  content: ""; position: absolute; z-index: 4; pointer-events: none;
-  top: calc(648px - var(--layout-arena-y)); left: calc(-1 * var(--layout-arena-x)); width: var(--frame-width); height: 32px;
-  background: url('/source-login/quest-art/quest-battle-base-frame.png') center bottom / auto 680px repeat-x;
+/* One connected frame surrounds the native field. Its surfaces use cropped original materials,
+   and only cover the portions of the authored stage that a layout has assigned to UI. */
+:root[data-battle-landscape] #battle-layout-chrome {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  --left-edge: calc(-1 * var(--layout-arena-x));
+  --right-edge: calc(var(--frame-width) - var(--layout-arena-x));
+  --top-edge: calc(-1 * var(--layout-arena-y));
+  --bottom-edge: calc(680px - var(--layout-arena-y));
+  --surface: linear-gradient(180deg, rgb(16 21 26 / .30), rgb(10 13 16 / .48)), url('./hand-surface.png') center / 1096px 182px repeat;
+  --edge-color: rgb(201 202 196 / .35);
 }
+#battle-layout-chrome > div { position: absolute; box-sizing: border-box; }
+#battle-layout-chrome :is(.layout-upper, .layout-left, .layout-right, .layout-lower) { background: var(--surface); }
+#battle-layout-chrome .layout-upper { left: var(--left-edge); width: var(--frame-width); top: var(--top-edge); height: var(--layout-arena-y); }
+#battle-layout-chrome .layout-left { left: var(--left-edge); right: calc(760px - var(--layout-field-left)); top: 0; height: 464px; border-right: 1px solid var(--edge-color); }
+#battle-layout-chrome .layout-right { left: var(--layout-field-right); width: calc(var(--right-edge) - var(--layout-field-right)); top: 0; height: 464px; border-left: 1px solid var(--edge-color); }
+#battle-layout-chrome .layout-lower { left: var(--left-edge); width: var(--frame-width); top: 464px; height: max(0px, calc(var(--bottom-edge) - 464px)); border-top: 1px solid var(--edge-color); }
+#battle-layout-chrome :is(.layout-header, .layout-footer) {
+  left: var(--left-edge); width: var(--frame-width); height: 32px;
+  background: linear-gradient(180deg, rgb(30 30 34 / .20), rgb(5 9 14 / .46)), url('./stone-strip.png') center / 266px 32px repeat-x;
+  box-shadow: inset 0 1px rgb(225 225 220 / .26), inset 0 -1px rgb(0 0 0 / .8);
+}
+#battle-layout-chrome .layout-header { top: 0; }
+#battle-layout-chrome .layout-footer { top: calc(var(--bottom-edge) - 32px); }
+#battle-layout-chrome .layout-field {
+  left: var(--layout-field-left); width: calc(var(--layout-field-right) - var(--layout-field-left)); top: 32px; height: 432px;
+  border: 1px solid rgb(199 199 187 / .28); border-top: 0; border-bottom-color: rgb(12 13 16 / .8);
+  box-shadow: inset 0 0 14px rgb(0 0 0 / .20);
+}
+
 
 /* Reuse the plate texture and the actual moving cards. Multi-zone variants have one additional cropped plate. */
 :root[data-battle-landscape] #quest-battle-player-hand > [data-preview-hand-hidden],
 :root[data-battle-landscape] .quest-battle-hand-plate > [data-preview-hand-hidden] { display: none !important; }
-:root[data-battle-landscape] .quest-battle-hand-plate > img:first-child {
-  left: var(--layout-hand-0-left) !important; top: var(--layout-hand-0-top) !important;
-  width: calc(var(--layout-hand-0-right) - var(--layout-hand-0-left)) !important; height: var(--layout-hand-0-height) !important;
-  box-sizing: border-box !important; padding: 0; margin: 0; object-position: -100000px 0;
-  background: url('/source-login/quest-art/quest-battle-hand-base.png') center top / auto 194px repeat;
-}
-:root[data-battle-landscape][data-battle-dual-hand] .quest-battle-hand-plate::before {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
-  left: var(--layout-hand-1-left); top: var(--layout-hand-1-top);
-  width: calc(var(--layout-hand-1-right) - var(--layout-hand-1-left)); height: var(--layout-hand-1-height);
-  background: url('/source-login/quest-art/quest-battle-hand-base.png') center top / auto 194px repeat;
-}
+/* The dock itself is the hand plate now, so all of its cards and slots share one material. */
+:root[data-battle-landscape] .quest-battle-hand-plate > img:first-child { visibility: hidden; }
+:root[data-battle-landscape] #quest-battle-player-hand > .quest-battle-hand-card { filter: drop-shadow(0 3px 3px rgb(0 0 0 / .60)); }
+
 
 /* Character inspection, roster tabs and the original avatar are moved rather than rebuilt. */
 :root[data-battle-landscape] #quest-battle-player-character {
@@ -55,6 +72,10 @@
 }
 :root[data-battle-landscape] #quest-battle-player-character::after { display: none; }
 :root[data-battle-landscape] #quest-battle-reserve-tabs { translate: calc(var(--layout-reserve-x) - 168px) calc(var(--layout-reserve-y) - 648px); }
+:root[data-battle-landscape][data-battle-reserve-stack] #quest-battle-reserve-tabs { translate: var(--layout-reserve-x) calc(var(--layout-reserve-y) - 648px); }
+:root[data-battle-landscape][data-battle-reserve-stack] #quest-battle-reserve-tabs > .quest-battle-reserve-tab { left: 0 !important; }
+:root[data-battle-landscape][data-battle-reserve-stack] #quest-battle-reserve-tabs > .quest-battle-reserve-tab:nth-child(2) { top: 32px !important; }
+:root[data-battle-landscape][data-battle-reserve-stack] #quest-battle-reserve-tabs > .quest-battle-reserve-tab:nth-child(3) { top: 64px !important; }
 :root[data-battle-landscape] .quest-battle-avatar-layer {
   translate: calc(var(--layout-avatar-x) - 580px) calc(var(--layout-avatar-y) - 464px);
   transform-origin: 580px 464px; scale: .7;
@@ -73,15 +94,17 @@
   [src$="quest-battle-table-mov-11.png"], [src$="quest-battle-table-mov-12.png"],
   [src$="quest-battle-table-mov-13.png"]) { visibility: hidden; }
 :root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]) {
-  translate: none; scale: 1.75; transform-origin: 0 0; overflow: hidden;
-  background: url('/source-login/quest-art/quest-battle-table-mov3on3-01.png') center top / auto 80px no-repeat;
+  translate: none !important; scale: 1.75; transform-origin: 0 0; overflow: hidden;
+  background: linear-gradient(180deg, rgb(81 88 91 / .34), rgb(16 19 23 / .36)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
+  border: 1px solid rgb(194 197 198 / .58); border-radius: 2px;
+  box-shadow: inset 0 1px rgb(255 255 255 / .13), inset 0 -2px rgb(0 0 0 / .54), 0 2px 4px rgb(0 0 0 / .42);
 }
 :root[data-battle-landscape] [data-move-command="back"] { left: var(--layout-move-back-x) !important; top: var(--layout-move-back-y) !important; }
 :root[data-battle-landscape] [data-move-command="stay"] { left: var(--layout-move-stay-x) !important; top: var(--layout-move-stay-y) !important; }
 :root[data-battle-landscape] [data-move-command="change"] { left: var(--layout-move-change-x) !important; top: var(--layout-move-change-y) !important; }
 :root[data-battle-landscape] [data-move-command="forward"] { left: var(--layout-move-forward-x) !important; top: var(--layout-move-forward-y) !important; }
 :root[data-battle-landscape] #quest-battle-move-controls > button[data-move-command][aria-pressed="true"][hidden] {
-  display: block !important; pointer-events: none; filter: brightness(1.6); outline: 1px solid #e7b2ea;
+  display: block !important; pointer-events: none; border-color: #d8c5cd; background-color: #683351; box-shadow: inset 0 0 7px rgb(192 110 164 / .45);
 }
 :root[data-battle-landscape] :is([data-move-command="done"], [data-combat-command="done"],
   :is(#quest-battle-move-controls, #quest-battle-combat-controls, #quest-battle-draw-ok) > img[src*="quest-battle-done-"]) {
@@ -104,4 +127,26 @@
   top: 0;
   clip-path: inset(0 calc(780px - var(--frame-width) + var(--layout-arena-x)) 0 calc(-1 * var(--layout-arena-x)));
 }
-:root[data-battle-layout="06"][data-battle-landscape] #stage:has(#quest-battle-dice-roll, #quest-battle-dice-symbols, .quest-battle-feat) #quest-map-battle::after { visibility: hidden; }
+:root[data-battle-layout="06"][data-battle-landscape] #stage:has(#quest-battle-dice-roll, #quest-battle-dice-symbols, .quest-battle-feat) #battle-layout-chrome { visibility: hidden; }
+
+/* Reuse the drawn move glyphs, cropped to the original icon bounds. The neutral metal finish ties them to the OK medallion. */
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]) > img.quest-battle-art-up { clip-path: inset(26px 3px 26px 3px); filter: brightness(0) invert(.76); scale: .78; }
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]):not(:disabled) > img.quest-battle-art-up { visibility: visible !important; }
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]) > :is(.quest-battle-art-over, .quest-battle-art-down) { visibility: hidden !important; }
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]):disabled > img.quest-battle-art-disabled { filter: brightness(0) invert(.43); }
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"])[aria-disabled="true"] { opacity: .65; }
+:root[data-battle-landscape] #quest-battle-move-controls > button:not([data-move-command="done"]):is(:active, :focus-visible) { border-color: #e8dce0; filter: brightness(1.2); }
+:root[data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { filter: brightness(.45) saturate(.75); border: 1px solid rgb(178 181 181 / .35); }
+:root[data-battle-landscape] .quest-battle-touch-actions > button {
+  background: linear-gradient(rgb(80 85 92 / .40), rgb(12 17 22 / .50)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
+  border: 1px solid rgb(194 197 198 / .65); border-radius: 2px; box-shadow: inset 0 1px rgb(255 255 255 / .14);
+}
+:root[data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) { filter: brightness(.65) saturate(.8); }
+:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar { left: 2px; top: 2px; translate: none; height: auto; opacity: .75; }
+:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar > :not([data-ui]) { display: none; }
+:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar > [data-ui] { min-width: auto; min-height: 22px; font-size: 10px; background: #24282c; }
+
+:root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs { translate: var(--layout-foe-x) var(--layout-foe-y); }
+:root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab { left: 0 !important; }
+:root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(2) { top: 32px !important; }
+:root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(3) { top: 64px !important; }

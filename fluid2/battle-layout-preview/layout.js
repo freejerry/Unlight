@@ -12,6 +12,7 @@ let chatOpen = false;
 let battle;
 let toolbar;
 let stageObserver;
+let chrome;
 
 function active() {
   return enabled && root.hasAttribute('data-battle-landscape') && root.hasAttribute('data-battle-layout');
@@ -104,6 +105,7 @@ function updateToolbar() {
   toolbar.querySelector('[data-expand]').textContent = expanded ? '收合' : '展開';
   toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
   toolbar.querySelector('[data-name]').textContent = layout.name;
+  toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-preview-toolbar-hidden') ? '版型' : '隱藏';
   for (const button of toolbar.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String(button.dataset.variant === layout.id));
 }
 
@@ -133,6 +135,9 @@ function applyLayout() {
     for (const key of ['left', 'right', 'top', 'height']) property(`hand-${index}-${key}`, area[key]);
   }
   root.toggleAttribute('data-battle-dual-hand', areas.length > 1);
+  root.toggleAttribute('data-battle-reserve-stack', Boolean(layout.reserveStack));
+  root.toggleAttribute('data-battle-foe-stack', Boolean(layout.foe));
+  if (layout.foe) position('foe', layout.foe);
   // Keep the game's existing chat area available as a popover, in the same location in all layouts.
   const log = layout.log ?? { x: 8, y: 470, width: 400, height: 145 };
   root.style.setProperty('--chat-left', `${log.x * factor - arena.x}px`);
@@ -156,6 +161,7 @@ function changed(resize = false) {
 function mount(next) {
   stageObserver?.disconnect();
   toolbar?.remove();
+  chrome?.remove();
   battle = next;
   page = 0;
   expanded = false;
@@ -166,18 +172,31 @@ function mount(next) {
     root.removeAttribute('data-battle-hand-expanded');
     root.removeAttribute('data-battle-chat-open');
     root.removeAttribute('data-battle-dual-hand');
+    root.removeAttribute('data-battle-reserve-stack');
+    root.removeAttribute('data-battle-foe-stack');
+    root.removeAttribute('data-preview-toolbar-hidden');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
     window.dispatchEvent(new Event('resize'));
     return;
   }
+  chrome = document.createElement('div');
+  chrome.id = 'battle-layout-chrome';
+  chrome.setAttribute('aria-hidden', 'true');
+  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field'].map(part => `<div class="layout-${part}"></div>`).join('');
+  battle.append(chrome);
   toolbar = document.createElement('div');
   toolbar.id = 'battle-layout-toolbar';
   toolbar.setAttribute('aria-label', '手機橫向戰鬥版型');
-  toolbar.innerHTML = `<span data-name></span>${layouts.map(option => `<button type="button" data-variant="${option.id}" title="${option.name}" aria-label="${option.id} ${option.name}">${option.id}</button>`).join('')}<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-expand>展開</button><button type="button" data-chat>紀錄</button>`;
+  toolbar.innerHTML = `<span data-name></span>${layouts.map(option => `<button type="button" data-variant="${option.id}" title="${option.name}" aria-label="${option.id} ${option.name}">${option.id}</button>`).join('')}<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-expand>展開</button><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換版型列">隱藏</button>`;
   document.body.append(toolbar);
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
+    if ('ui' in button.dataset) {
+      root.toggleAttribute('data-preview-toolbar-hidden');
+      changed(true);
+      return;
+    }
     if (button.dataset.variant) {
       layout = layouts.find(option => option.id === button.dataset.variant);
       expanded = false; chatOpen = Boolean(layout.log); page = 0;

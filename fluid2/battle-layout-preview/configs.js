@@ -1,59 +1,59 @@
 // Coordinates are in the landscape frame (1360 × 680), before the game's root zoom.
-// Each rectangle uses the original stage elements; the arena origin moves the entire game stage together.
+// The surrounding rails form one continuous frame; the original arena sits inside its opening.
 const rect = (x, y, width, height, scale = 1.65) => ({ x, y, width, height, scale });
 const point = (x, y) => ({ x, y });
 const moves = (x, y, columns = 4, step = 94) => Array.from({ length: 4 }, (_, i) => point(x + (i % columns) * step, y + Math.floor(i / columns) * step));
 
 export const layouts = [
   {
-    id: '01', name: '全幅下方手牌', arena: point(300, 0), field: [190, 1140],
-    hand: [rect(12, 466, 1130, 178, 1.8)], character: rect(18, 65, 168, 240), avatar: point(18, 315),
-    reserve: point(18, 648), moves: moves(1163, 379, 2), done: point(1220, 590), touch: point(1247, 312),
+    id: '01', name: '中央戰場・下方手牌', arena: point(300, 0), field: [204, 1156],
+    hand: [rect(210, 472, 940, 168, 1.8)], character: point(18, 142), avatar: point(39, 394), foe: point(1174, 72),
+    reserve: point(18, 72), reserveStack: true, moves: moves(1168, 302, 2), done: point(1228, 563), touch: point(1256, 203),
   },
   {
-    id: '02', name: '右側直排手牌', arena: point(60, 0), field: [0, 880],
-    hand: [rect(880, 45, 468, 470, 1.9)], character: rect(12, 438, 168, 240), avatar: point(708, 489),
-    reserve: point(186, 648), log: rect(190, 474, 490, 138), moves: moves(890, 535, 4), done: point(1276, 568), touch: point(1080, 632),
+    id: '02', name: '右側手牌・下方操作', arena: point(60, 0), field: [0, 876],
+    hand: [rect(885, 46, 460, 454, 1.9)], character: point(12, 433), avatar: point(727, 490),
+    reserve: point(185, 648), log: rect(184, 475, 528, 140), moves: moves(893, 519), done: point(1275, 560), touch: point(1080, 633),
   },
   {
-    id: '03', name: '左側直排手牌', arena: point(540, 0), field: [467, 1360],
-    hand: [rect(12, 45, 455, 470, 1.9)], character: rect(1178, 438, 168, 240), avatar: point(476, 486),
-    reserve: point(798, 648), log: rect(637, 474, 513, 138), moves: moves(116, 535, 4), done: point(26, 568), touch: point(251, 632),
+    id: '03', name: '左側手牌・下方操作', arena: point(540, 0), field: [475, 1360],
+    hand: [rect(12, 46, 451, 454, 1.9)], character: point(1178, 433), avatar: point(491, 490),
+    reserve: point(829, 648), log: rect(635, 475, 528, 140), moves: moves(113, 519), done: point(29, 563), touch: point(268, 633),
   },
   {
-    id: '04', name: '右側操作列', arena: point(150, 0), field: [0, 1120],
-    hand: [rect(12, 468, 1018, 176, 1.78)], character: rect(1157, 54, 168, 240), avatar: point(1027, 61),
-    reserve: point(24, 648), moves: moves(1125, 374, 2), done: point(1222, 596), touch: point(1110, 300),
+    id: '04', name: '右側角色與操作', arena: point(150, 0), field: [0, 1140],
+    hand: [rect(164, 472, 963, 168, 1.78)], character: point(1169, 60), avatar: point(18, 486),
+    reserve: point(1169, 305), reserveStack: true, moves: moves(1166, 383, 2), done: point(1230, 599), touch: point(108, 434),
   },
   {
-    id: '05', name: '左右分列手牌', arena: point(300, 0), field: [282, 1080],
-    hand: [rect(10, 45, 272, 395, 1.65), rect(1080, 45, 270, 395, 1.65)], character: rect(22, 438, 168, 240), avatar: point(1205, 480),
-    reserve: point(214, 648), moves: moves(414, 490), done: point(891, 567), touch: point(600, 628),
+    id: '05', name: '兩側手牌・中央操作', arena: point(300, 0), field: [288, 1072],
+    hand: [rect(12, 46, 264, 390, 1.65), rect(1084, 46, 264, 390, 1.65)], character: point(17, 437), avatar: point(1209, 494),
+    reserve: point(189, 648), moves: moves(414, 491), done: point(894, 566), touch: point(600, 625),
   },
   {
-    id: '06', name: '上方手牌／下移戰場', arena: point(300, 195), field: [188, 1150],
-    hand: [rect(15, 7, 1330, 156, 1.72)], character: rect(16, 210, 168, 240), avatar: point(1208, 190),
-    reserve: point(20, 648), moves: moves(1155, 382, 2), done: point(1214, 596), touch: point(1255, 331),
+    id: '06', name: '上方手牌・下移戰場', arena: point(300, 188), field: [204, 1156],
+    hand: [rect(12, 8, 1336, 165, 1.72)], character: point(18, 224), avatar: point(38, 531), foe: point(1174, 206),
+    reserve: point(18, 468), reserveStack: true, moves: moves(1168, 350, 2), done: point(1222, 593), touch: point(1254, 272),
   },
   {
-    id: '07', name: 'L 形手牌', arena: point(66, 0), field: [0, 842],
-    hand: [rect(842, 46, 506, 390, 1.8), rect(192, 462, 830, 180, 1.8)], character: rect(10, 440, 168, 240), avatar: point(748, 80),
-    reserve: point(188, 648), moves: moves(1062, 451, 2), done: point(1260, 597), touch: point(1140, 392),
+    id: '07', name: '右下 L 形手牌', arena: point(66, 0), field: [0, 840],
+    hand: [rect(852, 45, 493, 410, 1.8), rect(192, 472, 680, 168, 1.78)], character: point(12, 433), avatar: point(895, 490),
+    reserve: point(186, 648), moves: moves(1044, 474, 2, 94), done: point(1275, 590), touch: point(1180, 418),
   },
   {
-    id: '08', name: '可展開的大手牌區', arena: point(300, 0), field: [190, 1162],
-    hand: [rect(208, 473, 938, 169, 1.72)],
-    expandedHand: [rect(12, 464, 1336, 185, 2.0)], character: rect(18, 118, 168, 240), avatar: point(1194, 13),
-    reserve: point(20, 648), moves: moves(1162, 274, 2), done: point(1220, 165), touch: point(1096, 205),
+    id: '08', name: '可展開的全幅手牌', arena: point(300, 0), field: [204, 1156],
+    hand: [rect(210, 472, 940, 168, 1.8)], expandedHand: [rect(12, 464, 1336, 184, 1.95)],
+    character: point(18, 222), avatar: point(40, 22), foe: point(1174, 58), reserve: point(18, 155), reserveStack: true,
+    moves: moves(1168, 195, 2), done: point(1224, 388), touch: point(1256, 103),
   },
   {
-    id: '09', name: '左拇指指令／右側角色', arena: point(300, 0), field: [210, 1174],
-    hand: [rect(244, 465, 902, 180, 1.8)], character: rect(1174, 439, 168, 240), avatar: point(1192, 113),
-    reserve: point(699, 648), moves: moves(22, 260, 2), done: point(70, 486), touch: point(103, 593),
+    id: '09', name: '左側指令・右側角色', arena: point(300, 0), field: [204, 1156],
+    hand: [rect(210, 472, 940, 168, 1.8)], character: point(1174, 142), avatar: point(1195, 394), foe: point(18, 72),
+    reserve: point(1174, 72), reserveStack: true, moves: moves(15, 302, 2), done: point(72, 563), touch: point(103, 203),
   },
   {
-    id: '10', name: '對角雙手牌區', arena: point(300, 0), field: [282, 1080],
-    hand: [rect(12, 45, 270, 375, 1.7), rect(1080, 289, 270, 355, 1.7)], character: rect(12, 439, 168, 240), avatar: point(938, 486),
-    reserve: point(216, 648), moves: moves(1115, 62, 2), done: point(213, 510), touch: point(630, 592),
+    id: '10', name: '雙拇指手牌・中央指令', arena: point(300, 0), field: [204, 1156],
+    hand: [rect(12, 472, 450, 168, 1.75), rect(898, 472, 450, 168, 1.75)], character: point(18, 142), avatar: point(1197, 219), foe: point(1174, 72),
+    reserve: point(18, 72), reserveStack: true, moves: moves(481, 478), done: point(649, 590), touch: point(675, 555),
   },
 ];
