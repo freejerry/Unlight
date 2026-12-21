@@ -458,6 +458,9 @@ export function createQuestBattleMove({
   let moveCardsReady = false;
   let dealState;
   let combatDone;
+  // fluid2 touch batches: while held, server snapshots do not re-lay the hand and table; present() has already shown
+  // the batch's end state, card after card, and the release lays out what the server finally holds.
+  let held = false;
 
   function live() { return !signal.aborted && isCurrent(); }
   function combatTurn() {
@@ -471,8 +474,8 @@ export function createQuestBattleMove({
     return combatTurn() && snapshot.exchange.inputAvailable !== false && !snapshot.exchange.submitted &&
       ['attack', 'defense'].includes(combatRole) && snapshot.exchange.phase === combatRole;
   }
-  function canSend(kind) {
-    return live() && drawn && selectable() && !snapshot.operation && !localAction && !clickGate
+  function canSend(kind, batch = false) {
+    return live() && drawn && selectable() && !snapshot.operation && !localAction && (batch || !clickGate)
       && (combat || kind === 'direction' || moveCardsReady);
   }
 
@@ -481,8 +484,16 @@ export function createQuestBattleMove({
   // fluid2: on touch-first devices a long press selects cards and the action buttons play, take back or rotate them
   // (touch-select.js); the taps on a card and its rotate button are then not used.
   const touch = createTouchSelect({
-    battle, hands, cards, signal, selectable, canSend,
-    send: (kind, value) => send(kind, value),
+    battle, hands, cards, signal, selectable,
+    send: (kind, value) => send(kind, value, undefined, true),
+    canSend: (kind) => canSend(kind, true),
+    hold(on) {
+      held = on;
+      if (on) return;
+      compactSignature = undefined;
+      if (live()) update(readBattle());
+    },
+    present,
     handRect() {
       const side = frameSide();
       if (frameSplit()) return { left: 168 - side, top: HAND_RECT.top, width: HAND_RECT.right - 168 + side, height: HAND_RECT.height };
@@ -506,9 +517,9 @@ export function createQuestBattleMove({
     return '';
   }
 
-  async function send(kind, value, origin) {
+  async function send(kind, value, origin, batch = false) {
     const cardAction = kind === 'add' || kind === 'remove' || kind === 'rotate';
-    if (!canSend(kind) || (dealState && cardAction)) return;
+    if (!canSend(kind, batch) || (dealState && cardAction)) return;
     const operation = (combat ? {
       rotate: 'rotateBattleCard', add: 'addBattleCard', remove: 'removeBattleCard', commit: 'commitBattle',
     } : {
@@ -520,7 +531,7 @@ export function createQuestBattleMove({
     const eventDrop = kind === 'add' && (entry?.recovery || entry?.chance);
     const previous = document.activeElement === origin && origin?.matches(':focus-visible');
     localAction = kind;
-    if (kind === 'add' || kind === 'remove') pauseClicks(250);
+    if (!batch && (kind === 'add' || kind === 'remove')) pauseClicks(250);
     status.value = '';
     updateControls();
     try {
@@ -530,6 +541,7 @@ export function createQuestBattleMove({
       if (!live()) return;
       update(next ?? readBattle());
       const ownCard = cards.get(value);
+      if (batch) return;
       if (kind === 'rotate') {
         pauseClicks(150);
         playQuestBattleEffect('rotate', signal);
@@ -718,6 +730,36 @@ export function createQuestBattleMove({
     });
   }
 
+  // fluid2 touch batch: the cards move (or turn) one after another, each two stage frames after the one before, as the
+  // opponent's covered cards leave its hand (createCoveredOpponentCards), while the server takes them one at a time.
+  async function present(kind, ids) {
+    const step = () => 2 * 1000 / stageFpsAt();
+    const entriesOf = parent => [...parent.children].map(node => cards.get(Number(node.dataset.cardId)))
+      .filter(record => record?.node.parentNode === parent).map(record => record.entry);
+    let hand = entriesOf(hands.player);
+    let table = entriesOf(hands.playerTable);
+    for (const [index, id] of ids.entries()) {
+      if (index) await wait(step(), signal);
+      const record = cards.get(id);
+      if (!live() || !record) continue;
+      if (kind === 'rotate') {
+        const entry = { ...record.entry, up: !record.entry.up };
+        record.entry = entry;
+        paintCard(record, entry, true);
+        playQuestBattleEffect('rotate', signal);
+        continue;
+      }
+      const [from, to] = kind === 'add' ? [hand, table] : [table, hand];
+      const entry = from.find(item => item.id === id);
+      if (!entry) continue;
+      if (kind === 'add') { hand = hand.filter(item => item !== entry); table = [...table, entry]; }
+      else { table = table.filter(item => item !== entry); hand = [...hand, entry]; }
+      syncZone(hands.player, hand, 'hand');
+      syncZone(hands.playerTable, table, 'table');
+      if (!(kind === 'add' && (entry.recovery || entry.chance))) playQuestBattleEffect('deal', signal);
+    }
+  }
+
   function updateControls() {
     if (!snapshot) return;
     touch.sync();
@@ -894,7 +936,11 @@ export function createQuestBattleMove({
     const entries = result.hand;
     const table = combat ? result.exchange?.battleTable : result.moveTable;
     const currentMove = moveEnabled && (result.ready?.turn ?? turn) === turn && ['move', 'committing', 'settling'].includes(result.phase);
-    if (drawn && dealState !== 'dealing' && Array.isArray(entries) && Array.isArray(table)
+    if (held && Array.isArray(entries) && Array.isArray(table)) {
+      for (const entry of [...entries, ...table]) {
+        if (cards.has(entry.id)) cards.get(entry.id).entry = { ...entry, up: cards.get(entry.id).entry.up };
+      }
+    } else if (drawn && dealState !== 'dealing' && Array.isArray(entries) && Array.isArray(table)
         && (combat ? combatTurn() && !result.exchange.cards : currentMove)) {
       const sign = (entry) => `${entry.id}:${entry.up}:${cardState(entry)}`;
       const signature = [combat ? result.exchange.phase : '', ...entries.map(sign), '/', ...table.map(sign)].join(',');

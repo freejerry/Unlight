@@ -27,6 +27,13 @@ const questCueFiles = new Map([
 ]);
 const questCueAudio = new Map();
 const playingQuestCues = new Map();
+// fluid2: battle cues play from decoded buffers in the music's audio graph once it runs. A media element per overlapping
+// cue (a dice roll throws one per die) stalls phones, and iOS plays every element at full volume, so the overlapping
+// dice clipped. The buffers share one bus with a limiter; the media elements stay as the fallback.
+const effectBuffers = new Map();
+const playingEffects = new Map();
+let effectBus;
+let effectContext;
 let duelTrack = duelTracks[0];
 const titleMusic = createAudio(theme, audioVolume("bgm"));
 const clickSound = createAudio("/public/sound/se/ulse01.mp3", audioVolume("se"));
@@ -201,7 +208,87 @@ function requestMusic() {
   });
 }
 
+// Its own context, made and resumed inside a gesture (the music's context exists only on some entry paths).
+function armEffects() {
+  if (typeof AudioContext !== "function") return;
+  try {
+    effectContext ??= new AudioContext();
+    if (effectContext.state !== "running") void effectContext.resume().catch(reportAudioError);
+  } catch (error) {
+    reportAudioError(error);
+  }
+}
+
+function effectOutput() {
+  if (!effectContext || effectContext.state !== "running") return null;
+  if (!effectBus) {
+    const limiter = effectContext.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = .002;
+    limiter.release.value = .1;
+    limiter.connect(effectContext.destination);
+    effectBus = limiter;
+  }
+  return effectBus;
+}
+
+function effectBuffer(cue) {
+  const file = questCueFiles.get(cue);
+  if (!file) return null;
+  let entry = effectBuffers.get(cue);
+  if (!entry) {
+    entry = { buffer: null, decoding: null };
+    entry.bytes = fetch(`/public/sound/se/${file}`, { redirect: "error" })
+      .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
+    effectBuffers.set(cue, entry);
+  }
+  if (!entry.buffer && !entry.decoding && effectContext) {
+    const context = effectContext;
+    entry.decoding = entry.bytes.then(bytes => bytes && context.decodeAudioData(bytes.slice(0)))
+      .then(buffer => { entry.buffer = buffer ?? null; })
+      .catch(() => {})
+      .finally(() => { if (!entry.buffer) entry.decoding = null; });
+  }
+  return entry.buffer;
+}
+
+function playEffectBuffer(buffer, output, volume, signal, repeats) {
+  const gain = effectContext.createGain();
+  gain.gain.value = volume;
+  gain.connect(output);
+  let source;
+  function finish() {
+    playingEffects.delete(gain);
+    signal?.removeEventListener("abort", stop);
+    gain.disconnect();
+  }
+  function stop() {
+    if (source) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped */ }
+    }
+    finish();
+  }
+  function start() {
+    source = effectContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
+    source.onended = () => {
+      if (repeats <= 0) return finish();
+      repeats -= 1;
+      start();
+    };
+    source.start();
+  }
+  playingEffects.set(gain, stop);
+  signal?.addEventListener("abort", stop, { once: true });
+  start();
+}
+
 function prepareQuestCue(cue) {
+  effectBuffer(cue);
   const file = questCueFiles.get(cue);
   if (file && !questCueAudio.has(cue)) {
     questCueAudio.set(cue, createAudio(`/public/sound/se/${file}`, audioVolume("se")));
@@ -217,6 +304,16 @@ export function selectQuestDuelMusic(stageNumber, isBoss) {
 export function playQuestBattleEffect(cue, signal, repeats = 0) {
   const volume = audioVolume("se");
   if (!active || !volume || signal?.aborted) return;
+  const output = effectOutput();
+  const buffer = output && effectBuffer(cue);
+  if (buffer) {
+    try {
+      playEffectBuffer(buffer, output, volume, signal, repeats);
+      return;
+    } catch (error) {
+      reportAudioError(error);
+    }
+  }
   const base = prepareQuestCue(cue);
   if (!base || base.error) return;
   // The original multi-play permits successive dealt cards to overlap.
@@ -413,6 +510,7 @@ function watchEntry() {
 
 function playOnGesture(event) {
   if (!active || !event.isTrusted) return;
+  if (event.type !== "pointerdown") armEffects();
   if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
   if (event.type === "pointerup" && event.pointerType === "mouse") return;
   if (sceneEntered()) playSceneMusic();
@@ -448,6 +546,7 @@ window.addEventListener("pagehide", () => {
   }
   clickSound.pause();
   for (const stop of playingQuestCues.values()) stop();
+  for (const stop of playingEffects.values()) stop();
   const playback = alertPlayback;
   alertPlayback = null;
   void playback?.context.close().catch(reportAudioError);
@@ -469,6 +568,7 @@ subscribePreferences((next, previous) => {
     clickSound.volume = audioVolume("se");
     if (alertPlayback) alertPlayback.gain.gain.value = audioVolume("se");
     for (const audio of playingQuestCues.keys()) audio.volume = audioVolume("se");
+    for (const gain of playingEffects.keys()) gain.gain.value = audioVolume("se");
   }
 });
 

@@ -21,7 +21,7 @@ import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js'
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
-import { playQuestDiceRoll } from './quest-dice-roll.js';
+import { playQuestDiceRoll, prepareQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
 import { BATTLE_FPS, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
@@ -4410,6 +4410,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         if (live()) showTable('blank');
       }
       reachStage(active.turn, 1 + 2 * active.index);
+      // fluid2: the dice textures decode before the first roll.
+      prepareQuestDiceRoll(signal);
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showPhase, layer, sprite, place, animate, wait,
         // DuelTable brings the status tables on with each drop phase and off when the battle points are determined.

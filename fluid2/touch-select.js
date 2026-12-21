@@ -8,7 +8,7 @@ const ART = '/source-login/';
 
 export const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-export function createTouchSelect({ battle, hands, cards, send, canSend, selectable, handRect, signal }) {
+export function createTouchSelect({ battle, hands, cards, send, canSend, selectable, handRect, hold, present, signal }) {
   const enabled = coarsePointer();
   const selected = new Set();
   let zone = null;
@@ -115,31 +115,43 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
     return !signal.aborted;
   };
 
-  // One card at a time in table order (left to right), each after the server answered the one before.
+  // The cards move on screen one after another right away (present), each two stage frames after the one before, while
+  // the server gets them one at a time in table order (left to right), each after it answered the one before.
   async function run(kind) {
     if (busy || !zone) return;
     const from = zone;
     const parent = from === 'hand' ? hands.player : hands.playerTable;
-    const order = [...parent.children].map(node => Number(node.dataset.cardId)).filter(id => selected.has(id));
+    const order = [...parent.children].map(node => Number(node.dataset.cardId))
+      .filter(id => selected.has(id) && cards.get(id)?.entry.playable);
+    if (!order.length) return;
     const command = kind === 'rotate' ? 'rotate' : from === 'hand' ? 'add' : 'remove';
     busy = true;
     paint();
+    if (command !== 'rotate') {
+      // The selection ends as the cards leave.
+      selected.clear();
+      zone = null;
+      paint();
+    }
+    hold(true);
+    const shown = present(command, order).catch(() => {});
     try {
       for (const id of order) {
         if (!(await untilReady(command))) break;
-        const record = cards.get(id);
-        if (!record || record.zone !== from || !record.entry.playable) continue;
+        if (!cards.has(id)) continue;
         await send(command, id);
       }
     } finally {
+      await shown;
       busy = false;
+      hold(false);
       if (command !== 'rotate') clear();
       else sync();
     }
   }
 
   function onDown(event) {
-    if (!enabled || event.isPrimary === false) return;
+    if (!enabled || event.isPrimary === false || busy) return;
     if (layer.contains(event.target) && event.target !== shield) return;
     const record = event.target === shield ? null : recordOf(event.target);
     if (zone && record && record.zone === zone) {

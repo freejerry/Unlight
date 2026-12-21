@@ -93,14 +93,21 @@ function diceForSide(values, type) {
   });
 }
 
-async function decodeTexture(file, bonus = false) {
+// fluid2: each texture is fetched and decoded once for the page, so a roll starts without decoding images.
+const decodedTextures = new Map();
+function decodeTexture(file, bonus = false) {
   if (typeof file !== 'string' || !(bonus ? file === 'bonus-sixdice.png' : /^dice-roll-[a-z]+\.png$/.test(file))) {
-    throw new Error('Invalid dice texture');
+    return Promise.reject(new Error('Invalid dice texture'));
   }
-  const image = new Image();
-  image.src = bonus ? new URL(`./quest-result-art/${file}`, import.meta.url).href : BATTLE_CARD_ART + file;
-  await image.decode();
-  return image;
+  const key = `${bonus}:${file}`;
+  if (!decodedTextures.has(key)) {
+    const image = new Image();
+    image.src = bonus ? new URL(`./quest-result-art/${file}`, import.meta.url).href : BATTLE_CARD_ART + file;
+    const decoded = image.decode().then(() => image);
+    decoded.catch(() => decodedTextures.delete(key));
+    decodedTextures.set(key, decoded);
+  }
+  return decodedTextures.get(key);
 }
 
 function initialize(gl, { mesh }, materials, dispose, size, camera) {
@@ -184,6 +191,25 @@ function initialize(gl, { mesh }, materials, dispose, size, camera) {
   };
 }
 
+const diceCamera = { position: [-10, 120, 50], rotation: [60, 90, 0], focus, zoom };
+
+async function diceMaterials(index) {
+  return Promise.all(Object.entries(index.textures).map(async ([name, file]) => [name, await decodeTexture(file)]));
+}
+
+/**
+ * fluid2: decode the roll's textures and make its renderer (context, shaders, uploads) while the exchange opens, so the
+ * throw itself only draws.
+ */
+export function prepareQuestDiceRoll(signal) {
+  void battleExchangeArt(signal).then(async art => {
+    const index = art?.diceRoll;
+    if (!index || signal?.aborted) return;
+    const materials = await diceMaterials(index);
+    if (!signal?.aborted) rollRenderer('dice', index, materials, [width, height], diceCamera);
+  }).catch(() => {});
+}
+
 /** Render the original DAE mesh with the supplied SC56 eyes and attack side. */
 export async function playQuestDiceRoll(canvas, { playerDice, foeDice, playerAttacks }, { signal, onThrow } = {}) {
   if (signal?.aborted || typeof playerAttacks !== 'boolean' || ![playerDice, foeDice].every(list => Array.isArray(list)
@@ -195,10 +221,10 @@ export async function playQuestDiceRoll(canvas, { playerDice, foeDice, playerAtt
   try {
     const index = (await battleExchangeArt(signal))?.diceRoll;
     if (!index || signal?.aborted) return false;
-    const used = new Set(sides.flatMap(side => side.dice.map(die => die.material)));
-    const materials = await Promise.all([...used].map(async name => [name, await decodeTexture(index.textures[name])]));
-    return await playDiceAnimation(canvas, index, materials, sides, {
-      size: [width, height], camera: { position: [-10, 120, 50], rotation: [60, 90, 0], focus, zoom },
+    // Every material is loaded, so the page's one dice renderer serves every roll (playDiceAnimation).
+    const materials = await diceMaterials(index);
+    return await playDiceAnimation(canvas, 'dice', index, materials, sides, {
+      size: [width, height], camera: diceCamera,
       stopAt: duration + Math.max(0, Math.max(playerDice.length, foeDice.length) - 1) * stagger,
       fadeIn: duration, signal, onThrow,
     });
@@ -224,7 +250,7 @@ export async function playQuestBonusDiceRoll(canvas, values, source, { signal, o
   try {
     const texture = await decodeTexture(source.texture, true);
     // ResultDiceManager enables Viewport3D.autoScaleToStage, so the mounted size replaces 300 × 300.
-    return await playDiceAnimation(canvas, source, [['bonus', texture]], [{ dice, x: 0, y: 0 }], {
+    return await playDiceAnimation(canvas, 'bonus', source, [['bonus', texture]], [{ dice, x: 0, y: 0 }], {
       size: [width, height], camera: source.camera, stopAt: duration + stagger + 100,
       fadeIn: 100, signal, onThrow,
     });
@@ -234,17 +260,47 @@ export async function playQuestBonusDiceRoll(canvas, values, source, { signal, o
   }
 }
 
-async function playDiceAnimation(canvas, index, materials, sides, { size, camera, stopAt, fadeIn, signal, onThrow }) {
+// fluid2: one WebGL context per kind of roll for the page (mesh, shaders and textures uploaded once), drawn off screen
+// and copied into each roll's own 2D canvas. A context, its shaders and textures made at every throw stalled phones on
+// the throw's first frames.
+const renderers = new Map();
+function rollRenderer(key, index, materials, size, camera) {
+  let renderer = renderers.get(key);
+  if (renderer && (renderer.gl.isContextLost() || renderer.index !== index
+      || materials.some(([name]) => !renderer.names.has(name)))) {
+    for (const release of renderer.dispose.reverse()) release();
+    renderers.delete(key);
+    renderer = undefined;
+  }
+  if (!renderer) {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = size;
+    const gl = canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    const dispose = [];
+    try {
+      const draw = initialize(gl, index, materials, dispose, size, camera);
+      renderer = { canvas, gl, draw, index, names: new Set(materials.map(([name]) => name)), dispose };
+    } catch (error) {
+      for (const release of dispose.reverse()) release();
+      throw error;
+    }
+    renderers.set(key, renderer);
+  }
+  return renderer;
+}
+
+async function playDiceAnimation(canvas, key, index, materials, sides, { size, camera, stopAt, fadeIn, signal, onThrow }) {
   if (signal?.aborted) return false;
-  const dispose = [];
   try {
     [canvas.width, canvas.height] = size;
-    const gl = canvas.getContext('webgl2', { alpha: true, preserveDrawingBuffer: true });
-    if (!gl) {
+    const renderer = rollRenderer(key, index, materials, size, camera);
+    const view = canvas.getContext('2d');
+    if (!renderer || !view) {
       canvas.dataset.state = 'unavailable';
       return false;
     }
-    const draw = initialize(gl, index, materials, dispose, size, camera);
+    const { gl, draw } = renderer;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     canvas.dataset.state = 'rolling';
     const completed = await new Promise(resolve => {
@@ -268,6 +324,8 @@ async function playDiceAnimation(canvas, index, materials, sides, { size, camera
           gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
           gl.enable(gl.SCISSOR_TEST);
           for (const side of sides) draw(side, elapsed, onThrow, signal);
+          view.clearRect(0, 0, canvas.width, canvas.height);
+          view.drawImage(renderer.canvas, 0, 0);
         } catch {
           return finish(false);
         }
@@ -283,7 +341,5 @@ async function playDiceAnimation(canvas, index, materials, sides, { size, camera
   } catch {
     canvas.dataset.state = signal?.aborted ? 'cancelled' : 'unavailable';
     return false;
-  } finally {
-    for (const release of dispose.reverse()) release();
   }
 }
