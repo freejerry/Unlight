@@ -1,4 +1,3 @@
-import { frameSide, frameSplit } from './frame.js';
 import { createOpeningPop } from './opening-pop.js';
 import { LANG } from './language.js';
 import { replaceAvatarName } from './dialogue-text.js';
@@ -16,9 +15,9 @@ import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
   questPlayerTableCardPosition, questOpponentTableCardPosition,
-  rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
+  rememberPrintedCardFace, watchQuestHandCount, sweepQuestTableCards,
 } from './quest-battle-move.js';
-import { battleLayoutPreviewEnabled, previewHandRect } from './battle-layout-preview/layout.js';
+import { battleHandPosition } from './battle-layout/layout.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
@@ -912,7 +911,7 @@ function renderHealth(layerNode, assets, encounter, definitions, signal, onChang
     ['player', encounter.playerCardIds, encounter.playerDamage, 10],
     ['opponent', encounter.opponentCardIds, encounter.opponentDamage, 600],
   ].entries()) {
-    if (battleLayoutPreviewEnabled() && health?.base) {
+    if (health?.base) {
       // Split the original splashes from the fixed HP track for the wide layout.
       const emblem = sprite(layerNode, { ...health.base, x: index === 0 ? 0 : health.base.width - 90, width: 90, height: 40 });
       emblem.className = 'quest-battle-health-emblem';
@@ -1782,7 +1781,7 @@ const CHAT_TABS = ['all', 'chat', 'game'];
 const CHAT_TAB_COLORS = { selected: '#ff3030', idle: '#000000' }; // SelectedChatTab / ChatTab
 
 // Tab clicks follow ChatBase: the chosen button hides, the others show, and ChatArea shows that log.
-function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compact = false } = {}) {
+function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true } = {}) {
   if (!decoration || !chat?.tabs?.length) return null;
   const root = layer(battle, 'quest-battle-chat-tabs', 18, 'quest-battle-chat-tabs');
   let menu;
@@ -1823,44 +1822,43 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compac
     button.addEventListener('click', () => select(name));
     root.append(button);
   }
-  if (compact) {
-    menu = document.createElement('details');
-    menu.className = 'quest-battle-chat-menu';
-    summary = document.createElement('summary');
-    summary.setAttribute('aria-label', '切換對戰紀錄');
-    summaryLabel = document.createElement('span');
-    summaryLabel.className = 'quest-battle-chat-choice-label';
-    summary.append(summaryLabel);
-    const options = document.createElement('div');
-    options.className = 'quest-battle-chat-menu-options';
-    for (const [index, name] of CHAT_TABS.entries()) {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.dataset.tab = name;
-      const label = document.createElement('span');
-      label.className = 'quest-battle-chat-choice-label';
-      label.textContent = chat.labels[index]?.text ?? name;
-      option.append(label);
-      option.addEventListener('click', () => {
-        select(name);
-        summary.focus({ preventScroll: true });
-      });
-      options.append(option);
+  // fluid2: the three logs are chosen from one compact menu.
+  menu = document.createElement('details');
+  menu.className = 'quest-battle-chat-menu';
+  summary = document.createElement('summary');
+  summary.setAttribute('aria-label', '切換對戰紀錄');
+  summaryLabel = document.createElement('span');
+  summaryLabel.className = 'quest-battle-chat-choice-label';
+  summary.append(summaryLabel);
+  const options = document.createElement('div');
+  options.className = 'quest-battle-chat-menu-options';
+  for (const [index, name] of CHAT_TABS.entries()) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.dataset.tab = name;
+    const label = document.createElement('span');
+    label.className = 'quest-battle-chat-choice-label';
+    label.textContent = chat.labels[index]?.text ?? name;
+    option.append(label);
+    option.addEventListener('click', () => {
+      select(name);
+      summary.focus({ preventScroll: true });
+    });
+    options.append(option);
+  }
+  menu.append(summary, options);
+  root.append(menu);
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      summary.focus({ preventScroll: true });
     }
-    menu.append(summary, options);
-    root.append(menu);
-    menu.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && menu.open) {
-        event.preventDefault();
-        menu.open = false;
-        summary.focus({ preventScroll: true });
-      }
-    });
-    battle.addEventListener('pointerdown', event => {
-      if (menu.open && !menu.contains(event.target)) menu.open = false;
-    });
-    select('all');
-  } else battle.dataset.chatTab = 'all';
+  });
+  battle.addEventListener('pointerdown', event => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  select('all');
   return { root, select };
 }
 
@@ -1877,11 +1875,9 @@ function renderGameLog(battle, chat, pacer, signal) {
   const bar = layer(battle, 'quest-battle-game-log-bar flex-scrollbar flex-scrollbar-halo', 17);
   place(bar, area.x + area.width - 16, area.y, 16, area.height);
   const syncScrollBar = mountFlexScrollBar(bar, root, {
-    line: Number.parseFloat(getComputedStyle(root).lineHeight), signal, measureArrow: battleLayoutPreviewEnabled(),
+    line: Number.parseFloat(getComputedStyle(root).lineHeight), signal, measureArrow: true,
   });
-  if (battleLayoutPreviewEnabled()) {
-    window.addEventListener('fluid2handlayoutchange', syncScrollBar, { signal });
-  }
+  window.addEventListener('fluid2handlayoutchange', syncScrollBar, { signal });
   let shown = 0;
   let last = 0;
   let chatLines = 0;
@@ -2319,17 +2315,14 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     const base = sprite(strip, { ...skills.base, x: x + skills.base.x, y: y + skills.base.y });
     // The original frame contains four numbered blank skill slots for each side.
     // Draw an individual crop only for a vacant slot in the landscape layout.
-    let empty;
-    if (battleLayoutPreviewEnabled()) {
-      empty = sprite(strip, {
-        file: 'quest-battle-base-frame.png', x, y, width: 148, height: 24,
-      });
-      empty.className = 'quest-battle-skill-empty';
-      empty.dataset.skillSide = side;
-      empty.dataset.skillIndex = String(index);
-      const cropX = side === 'player' ? 168 + index * 148 : 444 - index * 148;
-      empty.style.objectPosition = `-${cropX}px -${side === 'player' ? 440 : 32}px`;
-    }
+    const empty = sprite(strip, {
+      file: 'quest-battle-base-frame.png', x, y, width: 148, height: 24,
+    });
+    empty.className = 'quest-battle-skill-empty';
+    empty.dataset.skillSide = side;
+    empty.dataset.skillIndex = String(index);
+    const cropX = side === 'player' ? 168 + index * 148 : 444 - index * 148;
+    empty.style.objectPosition = `-${cropX}px -${side === 'player' ? 440 : 32}px`;
     const phase = new Image();
     phase.alt = '';
     base.dataset.skillSide = side;
@@ -2388,8 +2381,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
       const fallback = defaults[side];
       const card = current ? definitions?.get(actor?.cardId) ?? (actor?.cardId === fallback?.id ? fallback : null) : fallback;
       const count = Math.min(4, card?.skills?.length ?? 0);
-      const slotCount = battleLayoutPreviewEnabled() ? 4 : Math.max(count, rows[side].length);
-      for (let slot = 0; slot < slotCount; slot += 1) {
+      for (let slot = 0; slot < 4; slot += 1) {
         const row = rows[side][slot] ??= addRow(side, slot);
         const baseSkill = slot < count ? card.skills[slot] : undefined;
         const replacement = baseSkill && replacementActor?.featReplacements?.[slot];
@@ -2906,19 +2898,16 @@ async function renderBattleHud(battle, sourceAvatar, {
   for (const common of assets.common) sprite(base, common);
   const handPlate = layer(battle, 'quest-battle-hand-plate', 7);
   sprite(handPlate, hud.hand?.base);
-  // EmptyCardBase: one empty slot per card the hand may hold, at (202 + 60 i, 512); fluid2 moves the row with the
-  // hand to the lengthened plate's left end (frame.js frameSide).
+  // EmptyCardBase: one empty slot per card the hand may hold; fluid2 lays them in the hand dock where the cards go.
   const handSlots = [];
   let handSlotRun = 0;
-  // A slot picture's box: on the split frames (16:9, 2:1) the slots stand where the hand's rectangle lays the cards
-  // (handRectPosition, for the larger of the slots and the cards held), at the cards' scale.
+  // A slot picture's box: where the dock lays a card (battle-layout/layout.js, for the larger of the slots and the
+  // cards held), at the cards' scale.
   const slotBox = (art, index, count = handSlots.length) => {
-    if (!frameSplit() && !previewHandRect(frameSide())) return { ...art, x: art.x + 202 - frameSide() + index * 60, y: art.y + 512 };
-    const { x, y, scale } = handRectPosition(index, Math.max(count, index + 1, questHandCount()), frameSide());
+    const { x, y, scale } = battleHandPosition(index, Math.max(count, index + 1, questHandCount()));
     return { ...art, x: x + art.x * scale, y: y + art.y * scale, width: art.width * scale, height: art.height * scale };
   };
   const layoutHandSlots = () => {
-    if (!frameSplit() && !previewHandRect(frameSide())) return;
     handSlots.forEach((image, index) => {
       const { x, y, width, height } = slotBox(hud.hand.slot, index);
       place(image, x, y, width, height);
@@ -2959,7 +2948,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const added = [];
     while (handSlots.length < max) added.push(addHandSlot());
     layoutHandSlots();
-    if (battleLayoutPreviewEnabled() && previousCount !== handPlate.dataset.slots) {
+    if (previousCount !== handPlate.dataset.slots) {
       queueMicrotask(() => window.dispatchEvent(new Event('fluid2handlayoutchange')));
     }
     void added.reduce((previous, index) => previous.then(() => wait(500, signal)).then(() => {
@@ -2991,8 +2980,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat, commandPacer, signal);
-  const compactChat = battleLayoutPreviewEnabled();
-  const chatTabs = matchPlay || compactChat ? renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay), compact: compactChat }) : null;
+  const chatTabs = renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay) });
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
   const chatInput = raidBoss?.chat ? renderRaidChatInput(battle, raidBoss.chat, gameLog, signal)
     : matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
@@ -3289,25 +3277,23 @@ async function renderBattleHud(battle, sourceAvatar, {
   let activeFace = inspectRosterCard('player', roster, definitions.get(player), player, encounter.playerDamage[0],
     AbortSignal.any([signal, faceScope.signal]));
   const hands = createHands(battle);
-  if (battleLayoutPreviewEnabled()) {
-    window.addEventListener('fluid2handlayoutchange', () => {
-      const cards = [...hands.playerTable.children];
-      cards.forEach((card, index) => {
-        if (!card.classList.contains('quest-battle-reveal-card')) return;
-        const { x, y, scale } = questPlayerTableCardPosition(index, cards.length);
-        place(card, x, y);
-        card.style.scale = String(scale);
-      });
-      const opponents = [...hands.opponentTable.children];
-      opponents.forEach((card, index) => {
-        const covered = card.classList.contains('quest-battle-dealt-back');
-        if (!covered && !card.classList.contains('quest-battle-reveal-card')) return;
-        const { x, y, scale } = questOpponentTableCardPosition(index, opponents.length, covered);
-        place(card, x, y);
-        card.style.scale = String(scale);
-      });
-    }, { signal });
-  }
+  window.addEventListener('fluid2handlayoutchange', () => {
+    const cards = [...hands.playerTable.children];
+    cards.forEach((card, index) => {
+      if (!card.classList.contains('quest-battle-reveal-card')) return;
+      const { x, y, scale } = questPlayerTableCardPosition(index, cards.length);
+      place(card, x, y);
+      card.style.scale = String(scale);
+    });
+    const opponents = [...hands.opponentTable.children];
+    opponents.forEach((card, index) => {
+      const covered = card.classList.contains('quest-battle-dealt-back');
+      if (!covered && !card.classList.contains('quest-battle-reveal-card')) return;
+      const { x, y, scale } = questOpponentTableCardPosition(index, opponents.length, covered);
+      place(card, x, y);
+      card.style.scale = String(scale);
+    });
+  }, { signal });
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);

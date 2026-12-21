@@ -1,7 +1,88 @@
-/* The selector belongs to the local preview, outside the game stage. */
-.layout-preview-launch { margin: 32px; background: #14171c; color: #eee; font: 16px system-ui, sans-serif; }
-.layout-preview-launch main { max-width: 680px; margin: auto; }
-.layout-preview-launch a { display: block; margin: 8px 0; padding: 10px; border: 1px solid #777; color: inherit; text-decoration: none; }
+/* fluid2's battle screen (layout.js sets data-battle-landscape on :root while a battle is up). First the original HUD
+   pieces that keep their own art, enlarged or moved for the wide frame; then the dock layout around them. */
+
+/* The hand plate and the avatar's panel are not drawn: the dock (#battle-layout-chrome) is the hand's ground and the
+   avatar is the log's watermark. */
+:root[data-battle-landscape] :is(.quest-battle-hand-plate > img:first-child, .quest-battle-avatar-layer > img:first-of-type) {
+  display: none;
+}
+
+/* The chat box is drawn from the original ChatBase picture by its border-image slices: the stone field stretched, the
+   input bar kept at its height, the tab column left out (layout.js sets --chat-* to the box's place). */
+:root[data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
+  left: var(--chat-left) !important;
+  top: var(--chat-top) !important;
+  width: var(--chat-width) !important;
+  height: var(--chat-height) !important;
+  box-sizing: border-box;
+  object-position: -100000px 0;
+  border-style: solid;
+  border-image: url("/source-login/quest-art/quest-battle-chat-base.png") 4 52 19 4 fill / 4px 0 var(--chat-bar) 4px / 0 stretch;
+}
+:root[data-battle-landscape] :is(.quest-battle-chat-log, #quest-battle-game-log) {
+  left: var(--chat-left) !important;
+  top: var(--chat-top) !important;
+  width: var(--chat-width) !important;
+  height: calc(var(--chat-height) - var(--chat-bar)) !important;
+}
+:root[data-battle-landscape] .quest-battle-game-log-bar {
+  left: calc(var(--chat-left) + var(--chat-width) - 16px) !important;
+  top: var(--chat-top) !important;
+  height: calc(var(--chat-height) - var(--chat-bar)) !important;
+}
+/* Bigger type in the box: the log 10 → 18 px, the input bar 21 → 36 px high with 18 px type. */
+:root[data-battle-landscape] #quest-battle-game-log { font-size: 18px; line-height: 24px; }
+:root[data-battle-landscape] .quest-battle-chat-input {
+  left: calc(var(--chat-left) + 1px) !important;
+  top: calc(var(--chat-top) + var(--chat-height) - var(--chat-bar) + 3px) !important;
+  width: calc(var(--chat-width) - 4px) !important;
+  height: calc(var(--chat-bar) - 6px) !important;
+  padding-block: 0;
+  font-size: 18px;
+  line-height: calc(var(--chat-bar) - 6px);
+}
+
+/* The deck and the turn plate stand one row up (on the opponent's footer strip) with their black bars (base frame rows
+   56-80, cols 0-120 and 640-760, emptied there by frame.js TILED); the bars are drawn here. */
+:root[data-battle-landscape] :is(#quest-battle-deck, #quest-battle-hud)::before {
+  content: "";
+  position: absolute;
+  top: 56px;
+  block-size: 25px;
+  background: url("/source-login/quest-art/quest-battle-base-frame.png") no-repeat;
+  pointer-events: none;
+}
+:root[data-battle-landscape] #quest-battle-deck::before { left: 0; inline-size: 120px; background-position: 0 -56px; }
+:root[data-battle-landscape] #quest-battle-hud::before { left: 640px; inline-size: 120px; background-position: -640px -56px; }
+
+/* The phase strip is drawn larger, and the opponent's name in larger type. */
+:root[data-battle-landscape] .quest-battle-phase { transform-origin: 380px 66px; scale: 1.4; }
+:root[data-battle-landscape] #quest-battle-opponent-name { font-size: 18px; }
+
+/* The stands are drawn 25 % larger about their feet; the band across the field (with the move buttons and cut-ins on
+   it), the phase caption, the move timer and the range plate move up 40 px with them. */
+:root[data-battle-landscape] .quest-battle-standees .quest-battle-stand { transform-origin: 50% 100%; scale: 1.25; }
+:root[data-battle-landscape] :is(.quest-battle-table, .quest-battle-phase-timer, #quest-battle-cut-ins, img.quest-battle-range) {
+  translate: 0 -40px;
+}
+/* The move buttons (back, stay, change, forward) stand on the table's move panel: they go up with it. The OK button in
+   the same layer keeps its own place (the column beside the hand). */
+:root[data-battle-landscape] #quest-battle-move-controls > :not([data-move-command="done"]):not(img[src*="quest-battle-done-"]) {
+  translate: 0 -40px;
+}
+
+/* The move timer's gauges change every frame (scale and colour): on their own layers that repaint touches only them,
+   not the tiles of the large pictures around them. */
+:root[data-battle-landscape] .quest-battle-time-gauge { will-change: transform; }
+
+/* Phone screens: a reserve or opponent tab stays where it rests while its card is open (quest-battle-reserve.js slides
+   the tab with the card, by the card's height); card-focus.js brings the card from there to the middle. */
+@media (max-height: 500px) {
+  :root[data-battle-landscape] .quest-battle-opponent-tab > div { transform: translateY(-240px) !important; }
+  :root[data-battle-landscape] .quest-battle-reserve-tab > div { transform: translateY(240px) !important; }
+}
+
+
 #battle-layout-toolbar {
   position: fixed; top: 0; left: 50%; translate: -50% 0;
   zoom: calc(1 / var(--frame-zoom, 1)); height: 36px; z-index: 3000;
@@ -9,10 +90,6 @@
   font: 12px system-ui, sans-serif;
 }
 #battle-layout-toolbar button { min-width: 28px; min-height: 32px; padding: 0 6px; background: #242424; border: 1px solid #777; border-radius: 3px; color: #eee; cursor: pointer; }
-#battle-layout-toolbar button[aria-pressed="true"] { border-color: #c6a46d; color: #ffe7af; background: #3c3023; }
-#battle-layout-toolbar button:disabled { opacity: .4; }
-#battle-layout-toolbar button[hidden] { display: none; }
-:root:not([data-battle-landscape]) #battle-layout-toolbar { display: none; }
 
 :root[data-battle-landscape] body { background: #24282b url('./hand-surface.png') center / 1096px 182px repeat; }
 
@@ -56,26 +133,18 @@
   box-shadow: inset 0 0 14px rgb(0 0 0 / .20);
 }
 
-/* Reuse the plate texture and the actual moving cards. */
-/* The dock itself is the hand plate now, so all of its cards and slots share one material. */
-:root[data-battle-landscape] .quest-battle-hand-plate > img:first-child { visibility: hidden; }
 :root[data-battle-landscape] #quest-battle-player-hand > .quest-battle-hand-card { filter: drop-shadow(0 3px 3px rgb(0 0 0 / .60)); }
 
 /* Character inspection, roster tabs and the original avatar are moved rather than rebuilt. */
 :root[data-battle-landscape] #quest-battle-player-character {
   left: var(--layout-character-x) !important; top: var(--layout-character-y) !important; translate: none;
 }
-:root[data-battle-landscape] #quest-battle-player-character::after { display: none; }
 :root[data-battle-landscape] #quest-battle-reserve-tabs { translate: calc(var(--layout-reserve-x) - 168px) calc(var(--layout-reserve-y) - 648px); }
 
 :root[data-battle-landscape] .quest-battle-avatar-layer {
   translate: calc(var(--layout-avatar-x) - 580px) calc(var(--layout-avatar-y) - 464px);
   transform-origin: 580px 464px; scale: .7;
 }
-:root[data-battle-landscape] #quest-battle-deck { translate: 0 -24px; }
-:root[data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
-:root[data-battle-landscape] #quest-battle-hud::before { translate: 0 -24px; }
-:root[data-battle-landscape] #quest-battle-bonus-meter { translate: 0 -52px; }
 
 :root[data-battle-landscape] :is([data-move-command="done"], [data-combat-command="done"],
   :is(#quest-battle-move-controls, #quest-battle-combat-controls, #quest-battle-draw-ok) > img[src*="quest-battle-done-"]) {
@@ -86,26 +155,20 @@
 :root[data-battle-landscape] .quest-battle-touch-layer[data-zone="hand"] .quest-battle-touch-actions {
   left: var(--layout-touch-x) !important; top: var(--layout-touch-y) !important;
 }
-:root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; background-size: 396px 84px; }
+:root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; }
 :root[data-battle-landscape] .quest-battle-touch-actions > button > img { width: 42px; height: 42px; }
 
 /* Original log and tabs can be brought over the deck on demand. */
 :root[data-battle-landscape]:not([data-battle-chat-open]) :is(#quest-battle-chat-decoration, .quest-battle-chat-log, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { visibility: hidden; }
 :root[data-battle-landscape][data-battle-chat-open] :is(#quest-battle-chat-decoration, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 80 !important; }
-:root[data-battle-landscape] :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) { top: calc(var(--chat-top) + var(--chat-height)) !important; width: calc(var(--chat-width) / 3) !important; }
-:root[data-battle-landscape] :is(.quest-battle-chat-tab[data-tab="chat"], #quest-battle-chat-tab-chat, .quest-battle-chat-label[data-tab="chat"]) { left: var(--chat-left) !important; }
-:root[data-battle-landscape] :is(.quest-battle-chat-tab[data-tab="game"], #quest-battle-chat-tab-game, .quest-battle-chat-label[data-tab="game"]) { left: calc(var(--chat-left) + var(--chat-width) / 3) !important; }
-:root[data-battle-landscape] :is(.quest-battle-chat-tab[data-tab="all"], #quest-battle-chat-tab-all, .quest-battle-chat-label[data-tab="all"]) { left: calc(var(--chat-left) + var(--chat-width) * 2 / 3) !important; }
 
-:root[data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { filter: brightness(.45) saturate(.75); border: 1px solid rgb(178 181 181 / .35); }
 :root[data-battle-landscape] .quest-battle-touch-actions > button {
   background: linear-gradient(rgb(80 85 92 / .40), rgb(12 17 22 / .50)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
   border: 1px solid rgb(194 197 198 / .65); border-radius: 2px; box-shadow: inset 0 1px rgb(255 255 255 / .14);
 }
-:root[data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) { filter: brightness(.65) saturate(.8); }
-:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar { left: 2px; top: 2px; translate: none; height: auto; opacity: .75; }
-:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar > :not([data-ui]) { display: none; }
-:root[data-battle-landscape][data-preview-toolbar-hidden] #battle-layout-toolbar > [data-ui] { min-width: auto; min-height: 22px; font-size: 10px; background: #24282c; }
+:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar { left: 2px; top: 2px; translate: none; height: auto; opacity: .75; }
+:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar > :not([data-ui]) { display: none; }
+:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar > [data-ui] { min-width: auto; min-height: 22px; font-size: 10px; background: #24282c; }
 
 /* The field and chat share a common baseline above the full-width hand dock. */
 :root[data-battle-landscape] {
@@ -128,9 +191,7 @@
 :root[data-battle-landscape] #battle-layout-chrome .layout-lower {
   top: 440px; height: 240px; width: var(--frame-width);
 }
-#battle-layout-chrome .layout-confirm { display: none; }
 :root[data-battle-landscape] #battle-layout-chrome .layout-confirm {
-  display: block;
   left: var(--layout-hand-right); width: calc(var(--right-edge) - var(--layout-hand-right));
   top: 440px; height: calc(var(--layout-hand-top) + var(--layout-hand-height) - 440px);
   border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
@@ -139,7 +200,6 @@
 :root[data-battle-landscape] #battle-layout-chrome .layout-field::before {
   content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: 24px; background: #2b2b2d;
 }
-:root[data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { visibility: hidden; }
 :root[data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
   translate: var(--layout-skill-shift) 0;
 }
@@ -170,7 +230,6 @@
 :root[data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
   border-image-source: url('./chat-base-seamless.png');
   border-image-slice: 4 52 18 4 fill;
-  filter: none;
 }
 /* ChatArea's original 90% black background is shown at 70% opacity.
    Apply that 63% tint directly over the original texture, at native size. */

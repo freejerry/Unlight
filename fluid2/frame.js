@@ -171,55 +171,6 @@ function seeThroughSides(context, pad, width, rows) {
   return false;
 }
 
-/** The plate at `url` lengthened by `pad` px at each end: its end caps (`cap` columns) stay, and the columns between
- * them repeat, turned over every other time so each seam meets itself, with the authored run where it was. */
-export function lengthenPlate(url, { pad = MAX_SIDE, cap = 16 } = {}) {
-  const key = `plate|${url}|${pad}|${cap}`;
-  if (!padded.has(key)) {
-    padded.set(key, loadImage(url).then(image => {
-      const width = image.naturalWidth;
-      const rows = image.naturalHeight;
-      const run = width - 2 * cap;
-      const canvas = document.createElement("canvas");
-      canvas.width = width + 2 * pad;
-      canvas.height = rows;
-      const context = canvas.getContext("2d");
-      context.imageSmoothingEnabled = false;
-      const end = canvas.width - cap;
-      // Runs to the left of the authored one, then the authored one and those to its right.
-      for (let index = -Math.ceil(pad / run); pad + cap + index * run < end; index++) {
-        const x = pad + cap + index * run;
-        context.save();
-        context.beginPath();
-        context.rect(cap, 0, end - cap, rows);
-        context.clip();
-        if (index % 2) {
-          context.translate(x + run, 0);
-          context.scale(-1, 1);
-          context.drawImage(image, cap, 0, run, rows, 0, 0, run, rows);
-        } else context.drawImage(image, cap, 0, run, rows, x, 0, run, rows);
-        context.restore();
-      }
-      context.drawImage(image, 0, 0, cap, rows, 0, 0, cap, rows);
-      context.drawImage(image, width - cap, 0, cap, rows, end, 0, cap, rows);
-      return new Promise(resolve => canvas.toBlob(blob => resolve(URL.createObjectURL(blob)), "image/png"));
-    }));
-  }
-  return padded.get(key);
-}
-
-/** The width of each band beside the stage (0 without a frame), in stage px. */
-export function frameSide() {
-  const width = Number.parseFloat(document.documentElement.style.getPropertyValue("--frame-width"));
-  return Number.isFinite(width) ? Math.max(0, (width - 760) / 2) : 0;
-}
-
-/** True on the frames whose bands are wide enough for the battle's two columns (frame.css: the hand plate ends at
- * the stage's right edge and the chat box takes the right band): 16:9 and 2:1. */
-export function frameSplit() {
-  return frameSide() >= 200;
-}
-
 /** Sets --pad-<name> on the root to the padded picture once it is ready. */
 export function providePad(name, url, options) {
   mirrorPad(url, options).then(
@@ -227,11 +178,6 @@ export function providePad(name, url, options) {
     error => console.warn(`fluid2: no padded art for ${name}`, error),
   );
 }
-
-// The battle's hand plate runs from the player's card (moved to the frame's left edge) to the frame's right edge, or
-// to the stage's right edge on the frames split in two columns (frameSplit).
-lengthenPlate("/source-login/quest-art/quest-battle-hand-base.png").then(
-  href => document.documentElement.style.setProperty("--pad-hand-plate", `url("${href}")`), () => {});
 
 // The title (event_title.jpg is the 760x680 picture under the logo) and the Lobby's header and room.
 providePad("title", "/source-login/title-art/event_title.jpg", { blur: 14, shade: 0.6 });

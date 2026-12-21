@@ -102,22 +102,24 @@ function fitFullScreen() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (!width || !height) return;
-  // battle-layout-preview: a landscape battle preview takes a 2:1-or-wider frame under its 36 px toolbar.
-  const landscapePreview = Boolean(root.dataset.battleLayout) && width >= height;
-  const toolbarHeight = landscapePreview && !root.hasAttribute("data-preview-toolbar-hidden") ? 36 : 0;
-  const available = Math.max(1, height - toolbarHeight);
-  root.toggleAttribute("data-battle-landscape", landscapePreview);
-  const frame = landscapePreview
-    ? { name: "2:1", width: Math.max(1360, Math.min(1760, Math.round(width / available * FRAME_HEIGHT))) }
-    : frameFor(width, available);
-  root.toggleAttribute("data-turn", !frame);
-  showTurnPrompt(!frame);
+  // battle-layout/layout.js: a battle takes a 2:1-or-wider frame under its 36 px toolbar, and only sideways. An upright
+  // screen is asked to turn; the frame is fitted as if it were turned, so the battle is laid out for the turned screen.
+  const battle = root.hasAttribute("data-battle-landscape");
+  const turned = battle && width < height;
+  const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
+  const toolbarHeight = battle && !root.hasAttribute("data-battle-toolbar-hidden") ? 36 : 0;
+  const available = Math.max(1, frameHeight - toolbarHeight);
+  const frame = battle
+    ? { name: "2:1", width: Math.max(1360, Math.min(1760, Math.round(frameWidth / available * FRAME_HEIGHT))) }
+    : frameFor(frameWidth, available);
+  root.toggleAttribute("data-turn", turned || !frame);
+  showTurnPrompt(turned || !frame);
   if (!frame) return;
-  const zoom = Math.min(width / frame.width, available / FRAME_HEIGHT);
+  const zoom = Math.min(frameWidth / frame.width, available / FRAME_HEIGHT);
   const values = {
     "--frame-zoom": String(zoom),
     "--frame-width": `${frame.width}px`,
-    "--frame-left": `${(width / zoom - frame.width) / 2}px`,
+    "--frame-left": `${(frameWidth / zoom - frame.width) / 2}px`,
     "--frame-top": `${toolbarHeight / zoom + (available / zoom - FRAME_HEIGHT) / 2}px`,
     "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
   };

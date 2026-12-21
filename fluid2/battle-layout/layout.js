@@ -1,8 +1,8 @@
 import { layout } from './configs.js';
 
-// The battle layout of fluid2 (user 2026-12-22: the only battle screen): the landscape battle with the hand dock and
-// the chat column. An upright screen (tablet held upright) keeps the stage frame.
-const enabled = true;
+// fluid2's battle screen (user 2026-12-22: the only one): a landscape frame with the hand dock and the chat column.
+// While a battle is up, :root has data-battle-landscape (stage.js then fits the 2:1-or-wider frame under the toolbar,
+// and asks an upright screen to turn).
 const root = document.documentElement;
 let chatOpen = false;
 let battle;
@@ -10,10 +10,6 @@ let toolbar;
 let stageObserver;
 let chrome;
 const avatarBounds = new WeakMap();
-
-function active() {
-  return enabled && root.hasAttribute('data-battle-landscape') && root.hasAttribute('data-battle-layout');
-}
 
 function frameFactor() {
   return (parseFloat(root.style.getPropertyValue('--frame-width')) || 1360) / 1360;
@@ -25,21 +21,18 @@ function arenaPosition() {
 
 // The hand dock in stage coordinates: anchored at the character card's edge, running to the OK column.
 function handRect() {
-  if (!active()) return null;
   const { x, y } = arenaPosition();
   const { hand } = layout;
   return { left: hand.x - x, right: (hand.x + hand.width) * frameFactor() - x, top: hand.y - y, height: hand.height, scale: hand.scale };
 }
 
-export function battleLayoutPreviewEnabled() { return enabled; }
-export function previewHandRect() { return handRect(); }
+export function battleHandRect() { return handRect(); }
 
 // An integer number of complete slots at every frame width, their scale fitted to the dock (the OK column never takes
 // a partial slot): one row up to 12 cards, then two, with 40 cards as the reviewed layout limit.
 // The dock always shows the hand's slots, so it lays out for the larger of the cards and the slots.
 function geometry(count) {
   const rect = handRect();
-  if (!rect) return null;
   count = Math.max(1, count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
   const gap = 6;
   const room = rect.right - rect.left - 12;
@@ -51,9 +44,8 @@ function geometry(count) {
   return { ...rect, scale, gap, columns, rows, count };
 }
 
-export function previewHandPosition(index, count) {
+export function battleHandPosition(index, count) {
   const fit = geometry(count);
-  if (!fit) return null;
   const { left, top, height, scale, gap, columns, rows } = fit;
   // A partly filled two-row hand is divided evenly between the rows, from the left.
   const rowColumns = rows > 1 ? Math.ceil(fit.count / rows) : columns;
@@ -69,8 +61,7 @@ export function previewHandPosition(index, count) {
 
 // The playable table is the strip between the timer and HP gauges. Keep the
 // HP labels outside it, with equal insets at both sides of the battlefield.
-function previewTableRect(table) {
-  if (!active() || !layout[table]) return null;
+function tableRect(table) {
   const { inset, top, height } = layout[table];
   const factor = frameFactor();
   const arena = arenaPosition();
@@ -82,12 +73,12 @@ function previewTableRect(table) {
   };
 }
 
-export function previewPlayerTableRect() {
-  return previewTableRect('playerTable');
+function playerTableRect() {
+  return tableRect('playerTable');
 }
 
-export function previewOpponentTableRect() {
-  return previewTableRect('opponentTable');
+function opponentTableRect() {
+  return tableRect('opponentTable');
 }
 
 function fitTablePosition(rect, index, count, direction = 1) {
@@ -118,14 +109,12 @@ function fitTablePosition(rect, index, count, direction = 1) {
   };
 }
 
-export function previewPlayerTablePosition(index, count) {
-  const rect = previewPlayerTableRect();
-  return rect ? fitTablePosition(rect, index, count) : null;
+export function battlePlayerTablePosition(index, count) {
+  return fitTablePosition(playerTableRect(), index, count);
 }
 
-export function previewOpponentTablePosition(index, count, covered = false) {
-  const rect = previewOpponentTableRect();
-  if (!rect) return null;
+export function battleOpponentTablePosition(index, count, covered = false) {
+  const rect = opponentTableRect();
   const room = rect.right - rect.left - 8;
   // The hidden table always keeps the original single, overlapping row.
   // Compress only its spacing if an unusually large drop would clip.
@@ -144,7 +133,7 @@ function updateToolbar() {
   const count = Number(hand?.dataset.count ?? hand?.children.length ?? 0);
   toolbar.querySelector('[data-count]').textContent = `${count} 張`;
   toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
-  toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-preview-toolbar-hidden') ? '版型' : '隱藏';
+  toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-battle-toolbar-hidden') ? '顯示' : '隱藏';
 }
 
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
@@ -178,7 +167,6 @@ function visibleAvatarBounds(canvas) {
 }
 
 function applyLayout() {
-  if (!active()) return;
   const arena = arenaPosition();
   const factor = frameFactor();
   const property = (key, value) => root.style.setProperty('--layout-' + key, value + 'px');
@@ -198,7 +186,7 @@ function applyLayout() {
   property('skill-shift', 168 - arena.x - 84);
   // Four original 148px slots fit between the deck and the opponent/turn information.
   property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
-  const playerTable = previewPlayerTableRect();
+  const playerTable = playerTableRect();
   property('touch-x', (playerTable.left + playerTable.right) / 2);
   property('touch-y', playerTable.top + playerTable.height / 2);
   // The original OK plate and button centre is 28.5px from the button origin.
@@ -228,7 +216,6 @@ function applyLayout() {
 
 function changed(resize = false) {
   if (!battle) return;
-  root.dataset.battleLayout = layout.id;
   root.toggleAttribute('data-battle-chat-open', chatOpen);
   if (resize) window.dispatchEvent(new Event('resize'));
   applyLayout();
@@ -243,14 +230,14 @@ function mount(next) {
   battle = next;
   chatOpen = true;
   if (!battle) {
-    delete root.dataset.battleLayout;
     root.removeAttribute('data-battle-landscape');
     root.removeAttribute('data-battle-chat-open');
-    root.removeAttribute('data-preview-toolbar-hidden');
+    root.removeAttribute('data-battle-toolbar-hidden');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
     window.dispatchEvent(new Event('resize'));
     return;
   }
+  root.setAttribute('data-battle-landscape', '');
   chrome = document.createElement('div');
   chrome.id = 'battle-layout-chrome';
   chrome.setAttribute('aria-hidden', 'true');
@@ -265,7 +252,7 @@ function mount(next) {
     const button = event.target.closest('button');
     if (!button) return;
     if ('ui' in button.dataset) {
-      root.toggleAttribute('data-preview-toolbar-hidden');
+      root.toggleAttribute('data-battle-toolbar-hidden');
       changed(true);
       return;
     }
@@ -277,16 +264,10 @@ function mount(next) {
   changed(true);
 }
 
-if (enabled) {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = '/fluid2/battle-layout-preview/preview.css';
-  document.head.append(link);
-  new MutationObserver(() => {
-    const next = document.querySelector('#quest-map-battle:not([data-phase="opening"]):not([data-phase="terminal"]):has(#quest-battle-player-hand)');
-    if (next !== battle) mount(next);
-  }).observe(document.getElementById('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-phase'] });
-  window.addEventListener('resize', () => {
-    if (battle) requestAnimationFrame(() => changed());
-  });
-}
+new MutationObserver(() => {
+  const next = document.querySelector('#quest-map-battle:has(#quest-battle-player-hand)');
+  if (next !== battle) mount(next);
+}).observe(document.getElementById('stage'), { subtree: true, childList: true });
+window.addEventListener('resize', () => {
+  if (battle) requestAnimationFrame(() => changed());
+});
