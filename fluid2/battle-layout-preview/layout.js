@@ -52,11 +52,12 @@ function geometry(count) {
       // Choose an integer number of complete slots at every frame width and then
       // fit their scale to the tray. The OK column never consumes a partial slot.
       const room = rect.right - rect.left - 12;
-      const maximumScale = Math.min(rect.scale, (rect.height - 12) / 86);
+      const rows = count > 12 ? 2 : 1;
+      const maximumScale = Math.min(rect.scale, (rect.height - 12 - (rows - 1) * gap) / (86 * rows));
       const normalColumns = Math.ceil((room + gap) / (56 * maximumScale + gap));
-      const columns = Math.max(normalColumns, Math.min(count, 12));
+      const columns = rows === 1 ? Math.max(normalColumns, Math.min(count, 12)) : normalColumns;
       const scale = (room - (columns - 1) * gap) / (columns * 56);
-      return { ...rect, scale, gap, columns, rows: 1, capacity: columns };
+      return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
     }
     const scale = Math.min(rect.scale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
     const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
@@ -89,14 +90,18 @@ export function previewHandPosition(index, count) {
   while (zoneIndex < counts.length - 1 && local >= counts[zoneIndex]) {
     local -= counts[zoneIndex++];
   }
-  const { left, right, top, height, scale, gap, columns } = fit.zones[zoneIndex];
-  const row = Math.floor(local / columns);
-  const rowCount = Math.ceil(counts[zoneIndex] / columns);
-  const columnCount = Math.min(columns, counts[zoneIndex] - row * columns);
+  const { left, right, top, height, scale, gap, columns, rows } = fit.zones[zoneIndex];
+  // Divide a partially filled two-row hand evenly, retaining the left alignment
+  // and full-width slot grid for a complete hand.
+  const rowColumns = layout.id === '02' && rows > 1
+    ? Math.min(columns, Math.ceil(counts[zoneIndex] / rows)) : columns;
+  const row = Math.floor(local / rowColumns);
+  const rowCount = Math.ceil(counts[zoneIndex] / rowColumns);
+  const columnCount = Math.min(rowColumns, counts[zoneIndex] - row * rowColumns);
   const width = columnCount * 56 * scale + (columnCount - 1) * gap;
   const blockHeight = rowCount * 86 * scale + (rowCount - 1) * gap;
   return {
-    x: Math.round(left + (layout.id === '02' ? 6 : (right - left - width) / 2) + scale * 28 + (local % columns) * (56 * scale + gap)),
+    x: Math.round(left + (layout.id === '02' ? 6 : (right - left - width) / 2) + scale * 28 + (local % rowColumns) * (56 * scale + gap)),
     y: Math.round(top + (height - blockHeight) / 2 + scale * 43 + row * (86 * scale + gap)),
     scale,
   };
