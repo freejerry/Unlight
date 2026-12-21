@@ -911,6 +911,12 @@ function renderHealth(layerNode, assets, encounter, definitions, signal, onChang
     ['player', encounter.playerCardIds, encounter.playerDamage, 10],
     ['opponent', encounter.opponentCardIds, encounter.opponentDamage, 600],
   ].entries()) {
+    if (battleLayoutPreviewEnabled() && health?.base) {
+      // Split the original splashes from the fixed HP track for the wide layout.
+      const emblem = sprite(layerNode, { ...health.base, x: index === 0 ? 0 : health.base.width - 90, width: 90, height: 40 });
+      emblem.className = 'quest-battle-health-emblem';
+      emblem.dataset.side = side;
+    }
     const gauge = health?.gauges?.[index];
     let line;
     if (gauge) {
@@ -1858,7 +1864,7 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compac
 }
 
 // ChatArea's Game/All TextArea (GameChatArea: white 10px, leading 2, textIndent 1) shows DuelMessage lines.
-function renderGameLog(battle, chat, pacer) {
+function renderGameLog(battle, chat, pacer, signal) {
   const area = chat?.log;
   if (!area) return null;
   const root = layer(battle, 'quest-battle-game-log', 17, 'quest-battle-game-log');
@@ -1869,7 +1875,10 @@ function renderGameLog(battle, chat, pacer) {
   // The Flex VScrollBar is 16 px wide inside the TextArea; GameChatScrollBar only skins its arrows and thumb.
   const bar = layer(battle, 'quest-battle-game-log-bar flex-scrollbar flex-scrollbar-halo', 17);
   place(bar, area.x + area.width - 16, area.y, 16, area.height);
-  mountFlexScrollBar(bar, root, { line: Number.parseFloat(getComputedStyle(root).lineHeight) });
+  const syncScrollBar = mountFlexScrollBar(bar, root, { line: Number.parseFloat(getComputedStyle(root).lineHeight), signal });
+  if (battleLayoutPreviewEnabled()) {
+    window.addEventListener('fluid2handlayoutchange', syncScrollBar, { signal });
+  }
   let shown = 0;
   let last = 0;
   let chatLines = 0;
@@ -2314,6 +2323,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
       });
       empty.className = 'quest-battle-skill-empty';
       empty.dataset.skillSide = side;
+      empty.dataset.skillIndex = String(index);
       const cropX = side === 'player' ? 168 + index * 148 : 444 - index * 148;
       empty.style.objectPosition = `-${cropX}px -${side === 'player' ? 440 : 32}px`;
     }
@@ -2968,7 +2978,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     pacer: commandPacer, signal, onStep: () => { if (conditionViewsReady) refreshConditionViews(); },
   });
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
-  const gameLog = renderGameLog(battle, hud.chat, commandPacer);
+  const gameLog = renderGameLog(battle, hud.chat, commandPacer, signal);
   const compactChat = battleLayoutPreviewEnabled();
   const chatTabs = matchPlay || compactChat ? renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay), compact: compactChat }) : null;
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
