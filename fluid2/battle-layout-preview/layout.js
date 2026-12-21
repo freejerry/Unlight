@@ -1,7 +1,8 @@
 import { layout } from './configs.js';
 
-// Opt-in with ?battleLayout=02: the landscape phone battle with the hand dock and the chat column.
-const enabled = new URLSearchParams(location.search).get('battleLayout') === layout.id;
+// The battle layout of fluid2 (user 2026-12-22: the only battle screen): the landscape battle with the hand dock and
+// the chat column. An upright screen (tablet held upright) keeps the stage frame.
+const enabled = true;
 const root = document.documentElement;
 let chatOpen = false;
 let battle;
