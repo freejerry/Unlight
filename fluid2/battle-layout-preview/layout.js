@@ -171,10 +171,18 @@ function applyLayout() {
     // Four original 148px slots fit between the deck and the opponent/turn information.
     property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
   }
-  position('done', done);
   position('touch', touch);
   moves?.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
   const areas = rects();
+  if (layout.id === '02') {
+    // The original OK plate and button centre is 28.5px from the button origin.
+    // Use the whole confirmation column, from the hand's right edge to the frame.
+    const hand = areas[0];
+    property('done-x', (hand.right + 1360 * factor - arena.x) / 2 - 28.5);
+    property('done-y', (layout.log.y + layout.log.height - arena.y + hand.top + hand.height) / 2 - 28.5);
+  } else {
+    position('done', done);
+  }
   for (let index = 0; index < areas.length; index += 1) {
     const area = areas[index];
     for (const key of ['left', 'right', 'top', 'height']) property(`hand-${index}-${key}`, area[key]);
@@ -240,7 +248,7 @@ function mount(next) {
   chrome = document.createElement('div');
   chrome.id = 'battle-layout-chrome';
   chrome.setAttribute('aria-hidden', 'true');
-  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field'].map(part => `<div class="layout-${part}"></div>`).join('');
+  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'confirm'].map(part => `<div class="layout-${part}"></div>`).join('');
   battle.append(chrome);
   toolbar = document.createElement('div');
   toolbar.id = 'battle-layout-toolbar';

@@ -167,6 +167,13 @@
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-lower {
   top: 440px; height: 240px; width: var(--frame-width);
 }
+#battle-layout-chrome .layout-confirm { display: none; }
+:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-confirm {
+  display: block;
+  left: var(--layout-hand-0-right); width: calc(var(--right-edge) - var(--layout-hand-0-right));
+  top: 440px; height: 208px; border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
+  background: #c3c3c3 url('./confirm-surface.png') center repeat;
+}
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field::before {
   content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: 24px; background: #2b2b2d;
 }
