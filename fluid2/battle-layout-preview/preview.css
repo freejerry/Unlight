@@ -87,33 +87,33 @@
 :root[data-battle-layout="06"][data-battle-landscape] #quest-battle-opponent-hand { translate: 0 32px; }
 
 /* The table's built-in move placeholders are removed only when the live buttons are elsewhere. The purple phase strip is untouched. */
-:root[data-battle-landscape]:not([data-battle-layout="02"]) .quest-battle-table > img:is(
+:root[data-battle-landscape]:not([data-battle-dock]) .quest-battle-table > img:is(
   [src$="quest-battle-table-mov3on3-09.png"], [src$="quest-battle-table-mov3on3-10.png"],
   [src$="quest-battle-table-mov3on3-11.png"], [src$="quest-battle-table-mov3on3-12.png"],
   [src$="quest-battle-table-mov3on3-13.png"], [src$="quest-battle-table-mov-10.png"],
   [src$="quest-battle-table-mov-11.png"], [src$="quest-battle-table-mov-12.png"],
   [src$="quest-battle-table-mov-13.png"]) { visibility: hidden; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]) {
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]) {
   translate: none !important; scale: 1.75; transform-origin: 0 0; overflow: hidden;
   background: linear-gradient(180deg, rgb(81 88 91 / .34), rgb(16 19 23 / .36)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
   border: 1px solid rgb(194 197 198 / .58); border-radius: 2px;
   box-shadow: inset 0 1px rgb(255 255 255 / .13), inset 0 -2px rgb(0 0 0 / .54), 0 2px 4px rgb(0 0 0 / .42);
 }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) [data-move-command="back"] { left: var(--layout-move-back-x) !important; top: var(--layout-move-back-y) !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) [data-move-command="stay"] { left: var(--layout-move-stay-x) !important; top: var(--layout-move-stay-y) !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) [data-move-command="change"] { left: var(--layout-move-change-x) !important; top: var(--layout-move-change-y) !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) [data-move-command="forward"] { left: var(--layout-move-forward-x) !important; top: var(--layout-move-forward-y) !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button[data-move-command][aria-pressed="true"][hidden] {
+:root[data-battle-landscape]:not([data-battle-dock]) [data-move-command="back"] { left: var(--layout-move-back-x) !important; top: var(--layout-move-back-y) !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) [data-move-command="stay"] { left: var(--layout-move-stay-x) !important; top: var(--layout-move-stay-y) !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) [data-move-command="change"] { left: var(--layout-move-change-x) !important; top: var(--layout-move-change-y) !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) [data-move-command="forward"] { left: var(--layout-move-forward-x) !important; top: var(--layout-move-forward-y) !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button[data-move-command][aria-pressed="true"][hidden] {
   display: block !important; pointer-events: none; border-color: #d8c5cd; background-color: #683351; box-shadow: inset 0 0 7px rgb(192 110 164 / .45);
 }
 :root[data-battle-landscape] :is([data-move-command="done"], [data-combat-command="done"],
   :is(#quest-battle-move-controls, #quest-battle-combat-controls, #quest-battle-draw-ok) > img[src*="quest-battle-done-"]) {
   translate: calc(var(--layout-done-x) - 540px) calc(var(--layout-done-y) - 574px); scale: 1.65;
 }
-/* Layout 02's hand-selection controls float over the played-card area.
+/* The dock's hand-selection controls float over the played-card area.
    In table-selection mode touch-select.js centres them over the hand. */
-:root[data-battle-landscape]:not([data-battle-layout="02"]) .quest-battle-touch-actions,
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-touch-layer[data-zone="hand"] .quest-battle-touch-actions {
+:root[data-battle-landscape]:not([data-battle-dock]) .quest-battle-touch-actions,
+:root[data-battle-dock][data-battle-landscape] .quest-battle-touch-layer[data-zone="hand"] .quest-battle-touch-actions {
   left: var(--layout-touch-x) !important; top: var(--layout-touch-y) !important;
 }
 :root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; background-size: 396px 84px; }
@@ -135,12 +135,12 @@
 :root[data-battle-layout="06"][data-battle-landscape] #stage:has(#quest-battle-dice-roll, #quest-battle-dice-symbols, .quest-battle-feat) #battle-layout-chrome { visibility: hidden; }
 
 /* Reuse the drawn move glyphs, cropped to the original icon bounds. The neutral metal finish ties them to the OK medallion. */
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]) > img.quest-battle-art-up { clip-path: inset(26px 3px 26px 3px); filter: brightness(0) invert(.76); scale: .78; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]):not(:disabled) > img.quest-battle-art-up { visibility: visible !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]) > :is(.quest-battle-art-over, .quest-battle-art-down) { visibility: hidden !important; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]):disabled > img.quest-battle-art-disabled { filter: brightness(0) invert(.43); }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"])[aria-disabled="true"] { opacity: .65; }
-:root[data-battle-landscape]:not([data-battle-layout="02"]) #quest-battle-move-controls > button:not([data-move-command="done"]):is(:active, :focus-visible) { border-color: #e8dce0; filter: brightness(1.2); }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]) > img.quest-battle-art-up { clip-path: inset(26px 3px 26px 3px); filter: brightness(0) invert(.76); scale: .78; }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]):not(:disabled) > img.quest-battle-art-up { visibility: visible !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]) > :is(.quest-battle-art-over, .quest-battle-art-down) { visibility: hidden !important; }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]):disabled > img.quest-battle-art-disabled { filter: brightness(0) invert(.43); }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"])[aria-disabled="true"] { opacity: .65; }
+:root[data-battle-landscape]:not([data-battle-dock]) #quest-battle-move-controls > button:not([data-move-command="done"]):is(:active, :focus-visible) { border-color: #e8dce0; filter: brightness(1.2); }
 :root[data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { filter: brightness(.45) saturate(.75); border: 1px solid rgb(178 181 181 / .35); }
 :root[data-battle-landscape] .quest-battle-touch-actions > button {
   background: linear-gradient(rgb(80 85 92 / .40), rgb(12 17 22 / .50)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
@@ -156,84 +156,84 @@
 :root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(2) { top: 32px !important; }
 :root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(3) { top: 64px !important; }
 
-/* 02: The field and chat share a common baseline above the full-width hand dock. */
-:root[data-battle-layout="02"][data-battle-landscape] {
+/* Dock (02): the field and chat share a common baseline above the full-width hand dock. */
+:root[data-battle-dock][data-battle-landscape] {
   --layout-header-height: 34px;
   --layout-header-shift: calc(var(--layout-header-height) - 32px);
   --layout-footer-height: 36px;
   --chat-scrollbar-width: 16px;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-header {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-header {
   height: var(--layout-header-height); background-size: auto, 266px 100%;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-footer {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-footer {
   top: calc(var(--bottom-edge) - var(--layout-footer-height));
   height: var(--layout-footer-height); background-size: auto, 266px 100%;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-field {
   top: var(--layout-header-height); height: calc(440px - var(--layout-header-height));
 }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-right { height: 440px; }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-lower {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-right { height: 440px; }
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-lower {
   top: 440px; height: 240px; width: var(--frame-width);
 }
 #battle-layout-chrome .layout-confirm { display: none; }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-confirm {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-confirm {
   display: block;
   left: var(--layout-hand-0-right); width: calc(var(--right-edge) - var(--layout-hand-0-right));
   top: 440px; height: calc(var(--layout-hand-0-top) + var(--layout-hand-0-height) - 440px);
   border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
   background: #c3c3c3 url('./confirm-surface.png') center repeat;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field::before {
+:root[data-battle-dock][data-battle-landscape] #battle-layout-chrome .layout-field::before {
   content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: 24px; background: #2b2b2d;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { visibility: hidden; }
-:root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { visibility: hidden; }
+:root[data-battle-dock][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
   translate: var(--layout-skill-shift) 0;
 }
-:root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="opponent"], #quest-battle-skills > .quest-battle-skill-name[data-side="opponent"], #quest-battle-skill-detail[data-side="opponent"]) {
+:root[data-battle-dock][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="opponent"], #quest-battle-skills > .quest-battle-skill-name[data-side="opponent"], #quest-battle-skill-detail[data-side="opponent"]) {
   translate: var(--layout-foe-skill-shift) var(--layout-header-shift);
 }
 .quest-battle-skill-empty { display: none; object-fit: none; }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-skill-empty:not([hidden]) { display: block; }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-skill-empty:not([hidden]) { display: block; }
 /* The outer crop ends against the original black opponent-name panel. Remove
    that boundary's antialiased edge where the slot now meets the plain row. */
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-skill-empty[data-skill-side="opponent"][data-skill-index="0"] {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-skill-empty[data-skill-side="opponent"][data-skill-index="0"] {
   clip-path: inset(0 2px 0 0);
 }
-:root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-opponent-name, #match-battle-opponent-name) {
+:root[data-battle-dock][data-battle-landscape] :is(#quest-battle-opponent-name, #match-battle-opponent-name) {
   left: calc(var(--layout-field-right) - 276px) !important;
   top: var(--layout-header-height) !important; width: 156px !important; height: 24px !important;
   line-height: 24px; background: #08090b;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) calc(-24px + var(--layout-header-shift)); }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) calc(-24px + var(--layout-header-shift)); }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase { translate: 0 calc(7px + var(--layout-header-shift)); }
+:root[data-battle-dock][data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) calc(-24px + var(--layout-header-shift)); }
+:root[data-battle-dock][data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) calc(-24px + var(--layout-header-shift)); }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-phase { translate: 0 calc(7px + var(--layout-header-shift)); }
 
 /* The same original tab art, text and filter behavior now live in one dropdown beside the input. */
 .quest-battle-chat-menu { display: none; }
-:root[data-battle-layout="02"][data-battle-landscape] { --chat-menu-width: 112px; }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
+:root[data-battle-dock][data-battle-landscape] { --chat-menu-width: 112px; }
+:root[data-battle-dock][data-battle-landscape] #quest-battle-chat-decoration > img:not(.quest-battle-chat-tab) {
   border-image-source: url('./chat-base-seamless.png');
   border-image-slice: 4 52 18 4 fill;
   filter: none;
 }
 /* ChatArea's original 90% black background is shown at 70% opacity.
    Apply that 63% tint directly over the original texture, at native size. */
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-chat-log {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-chat-log {
   opacity: 1 !important;
   background: linear-gradient(rgb(0 0 0 / .625), rgb(0 0 0 / .625)), url('./chat-log-surface.png') left top repeat !important;
 }
-:root[data-battle-layout="02"][data-battle-landscape] :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) { display: none !important; }
-:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] .quest-battle-chat-menu {
+:root[data-battle-dock][data-battle-landscape] :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) { display: none !important; }
+:root[data-battle-dock][data-battle-landscape][data-battle-chat-open] .quest-battle-chat-menu {
   display: block; position: absolute; left: calc(var(--chat-left) + 1px);
   top: calc(var(--chat-top) + var(--chat-height) - var(--chat-bar) + 1px);
   width: var(--chat-menu-width); height: calc(var(--chat-bar) - 2px); pointer-events: auto; z-index: 2;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-chat-input {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-chat-input {
   left: calc(var(--chat-left) + var(--chat-menu-width) + 4px) !important;
   width: calc(var(--chat-width) - var(--chat-menu-width) - 8px) !important;
 }
@@ -262,14 +262,14 @@
 .quest-battle-chat-menu-options button[aria-pressed="false"] { color: #000; }
 .quest-battle-chat-choice-label { display: block; line-height: 1; translate: 0 3px; }
 .quest-battle-chat-menu :is(summary, button):is(:hover, :focus-visible) { filter: brightness(1.18); }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"]:not(.quest-battle-health-emblem) {
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"]:not(.quest-battle-health-emblem) {
   clip-path: inset(0 calc(760px - var(--layout-field-right)) 0 var(--layout-field-left)) !important;
   /* Keep the track and the original central HP caption; the two splashes
      are separate crops at the outside ends of the live gauges. */
   mask: linear-gradient(transparent 40px, #000 40px) no-repeat,
     linear-gradient(#000, #000) center bottom / 52px 9px no-repeat;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"]:not(.quest-battle-health-emblem)[data-frame-pad] {
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"]:not(.quest-battle-health-emblem)[data-frame-pad] {
   clip-path: inset(0 calc(1060px - var(--layout-field-right)) 0 calc(var(--layout-field-left) + 300px)) !important;
   /* Continue just the original track's edge pixels past its HP artwork. */
   --gauge-edge: linear-gradient(to bottom, transparent 40px, rgb(0 0 0 / .65) 40px 41px,
@@ -279,55 +279,55 @@
     var(--gauge-edge) right top / var(--side) 100% no-repeat;
 }
 .quest-battle-health-emblem { display: none; object-fit: none; }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-health-emblem { display: block; }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-health-emblem[data-side="player"],
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-player-hp { translate: var(--layout-field-left) 0; }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-health-emblem[data-side="opponent"],
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-opponent-hp { translate: calc(var(--layout-field-right) - 760px) 0; }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-health-emblem { display: block; }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-health-emblem[data-side="player"],
+:root[data-battle-dock][data-battle-landscape] #quest-battle-player-hp { translate: var(--layout-field-left) 0; }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-health-emblem[data-side="opponent"],
+:root[data-battle-dock][data-battle-landscape] #quest-battle-opponent-hp { translate: calc(var(--layout-field-right) - 760px) 0; }
 .quest-battle-health-emblem[data-side="player"] { object-position: left top; }
 .quest-battle-health-emblem[data-side="opponent"] { object-position: right top; }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="1"] {
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="1"] {
   left: var(--layout-field-left) !important; width: calc(354px - var(--layout-field-left)) !important;
 }
-:root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="-1"] {
+:root[data-battle-dock][data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="-1"] {
   width: calc(var(--layout-field-right) - 406px) !important;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > img[data-frame-pad] {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-phase-timer > img[data-frame-pad] {
   --gauge-edge: linear-gradient(to bottom, transparent 1px, #000 1px 3px, #666 3px 5px, #000 5px 7px, transparent 7px);
   background: var(--gauge-edge) left top / var(--side) 100% no-repeat,
     var(--gauge-edge) right top / var(--side) 100% no-repeat;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="-1"] {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="-1"] {
   left: var(--layout-field-left) !important; width: calc(355px - var(--layout-field-left)) !important;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="1"] {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="1"] {
   width: calc(var(--layout-field-right) - 405px) !important;
 }
 
 /* The original avatar is the log's watermark, behind the actual record text and controls. */
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer:has(> canvas.quest-battle-avatar) {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-avatar-layer:has(> canvas.quest-battle-avatar) {
   translate: none; scale: none; z-index: 81 !important;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > canvas.quest-battle-avatar {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-avatar-layer > canvas.quest-battle-avatar {
   left: calc(var(--layout-avatar-canvas-x) - var(--chat-scrollbar-width)) !important; top: var(--layout-avatar-canvas-y) !important;
   transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, 1.68);
   clip-path: inset(0 0 var(--layout-avatar-crop, 243px) 0); opacity: .30; pointer-events: none;
 }
-:root[data-battle-layout="02"][data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }
-:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
+:root[data-battle-dock][data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }
+:root[data-battle-dock][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
   z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7); padding: 6px calc(7px + var(--chat-scrollbar-width)) 5px 7px;
 }
 /* Use the original GameChatScrollBar's black track and blue thumb,
    enlarged proportionally for landscape. Flex AUTO hides the bar when
    the text fits; the permanent text padding still reserves its width. */
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-game-log-bar {
   background: #000;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar > :is(.flex-scrollbar-up, .flex-scrollbar-down) {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-game-log-bar > :is(.flex-scrollbar-up, .flex-scrollbar-down) {
   left: 0; width: 16px; height: 16px; background-size: 100% 100%;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-game-log-bar > .flex-scrollbar-thumb {
+:root[data-battle-dock][data-battle-landscape] .quest-battle-game-log-bar > .flex-scrollbar-thumb {
   left: 1.5px; width: 13px; border-width: 5px 5px 5px 3px;
 }
-:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-touch-actions > [data-touch-action="rotate"] { order: -1; }
-:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }
+:root[data-battle-dock][data-battle-landscape] .quest-battle-touch-actions > [data-touch-action="rotate"] { order: -1; }
+:root[data-battle-dock][data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }

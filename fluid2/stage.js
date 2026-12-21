@@ -102,8 +102,8 @@ function fitFullScreen() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (!width || !height) return;
-  const preview = Boolean(root.dataset.battleLayout);
-  const landscapePreview = preview && width >= height;
+  // battle-layout-preview: a landscape battle preview takes a 2:1-or-wider frame under its 36 px toolbar.
+  const landscapePreview = Boolean(root.dataset.battleLayout) && width >= height;
   const toolbarHeight = landscapePreview && !root.hasAttribute("data-preview-toolbar-hidden") ? 36 : 0;
   const available = Math.max(1, height - toolbarHeight);
   root.toggleAttribute("data-battle-landscape", landscapePreview);
@@ -114,14 +114,12 @@ function fitFullScreen() {
   showTurnPrompt(!frame);
   if (!frame) return;
   const zoom = Math.min(width / frame.width, available / FRAME_HEIGHT);
-  const previewHeight = FRAME_HEIGHT;
   const values = {
     "--frame-zoom": String(zoom),
     "--frame-width": `${frame.width}px`,
     "--frame-left": `${(width / zoom - frame.width) / 2}px`,
-    "--frame-top": `${(height - available) / zoom + (available / zoom - previewHeight) / 2}px`,
+    "--frame-top": `${toolbarHeight / zoom + (available / zoom - FRAME_HEIGHT) / 2}px`,
     "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
-    "--preview-height": `${previewHeight}px`,
   };
   if (root.dataset.frame === frame.name &&
       Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;

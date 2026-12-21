@@ -11,7 +11,9 @@ export const layouts = [
     reserve: point(18, 72), reserveStack: true, moves: moves(1168, 302, 2), done: point(1228, 563), touch: point(1256, 203),
   },
   {
-    id: '02', name: '下方手牌・右側聊天', arena: point(115, 0), field: [0, 990],
+    // dock: the hand is a full-width dock of whole card slots from the character card's edge, with the OK column and the
+    // chat (avatar as its watermark) to its right; skills, HP and timers follow the field's edges.
+    id: '02', name: '下方手牌・右側聊天', dock: true, arena: point(115, 0), field: [0, 990],
     hand: [rect(168, 464, 1032, 180, 2.0)], character: point(0, 440), avatar: point(1220, 230),
     reserve: point(168, 646), log: rect(990, 34, 370, 406),
     playerTable: { inset: 56, top: 304, height: 132 },
