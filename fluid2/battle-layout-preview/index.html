@@ -1,14 +1,21 @@
 <!doctype html>
 <html lang="zh-Hant-TW">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>fluid2 戰鬥佈局預覽</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>fluid2 手機橫向戰鬥佈局</title>
 <link rel="stylesheet" href="./preview.css"></head>
 <body class="layout-preview-launch">
   <main>
-    <h1>fluid2 戰鬥佈局</h1>
-    <p>進入原本的遊戲，在戰鬥中切換佈局。直向設計可在戰鬥開始後旋轉裝置檢視。</p>
-    <a href="/fluid2/?lang=zh&battleLayout=a">A 原舞台／操作放大</a>
-    <a href="/fluid2/?lang=zh&battleLayout=b">B 展開手牌</a>
-    <a href="/fluid2/?lang=zh&battleLayout=c">C 寬手牌／紀錄抽屜</a>
+    <h1>手機橫向戰鬥佈局</h1>
+    <p>進入遊戲後，在戰鬥中使用上方 01–10 切換實際版型。</p>
+    <div id="layout-links"></div>
   </main>
+  <script type="module">
+    import { layouts } from './configs.js';
+    for (const layout of layouts) {
+      const link = document.createElement('a');
+      link.href = `/fluid2/?lang=zh&battleLayout=${layout.id}`;
+      link.textContent = `${layout.id} ${layout.name}`;
+      document.querySelector('#layout-links').append(link);
+    }
+  </script>
 </body>
 </html>

@@ -103,14 +103,17 @@ function fitFullScreen() {
   const height = window.innerHeight;
   if (!width || !height) return;
   const preview = Boolean(root.dataset.battleLayout);
-  const portrait = preview && width < height;
-  const available = Math.max(1, height - (preview ? 40 : 0));
-  const frame = portrait ? { name: "portrait-preview", width: 760 } : frameFor(width, available);
+  const landscapePreview = preview && width >= height;
+  const available = Math.max(1, height - (landscapePreview ? 40 : 0));
+  root.toggleAttribute("data-battle-landscape", landscapePreview);
+  const frame = landscapePreview
+    ? { name: "2:1", width: Math.max(1360, Math.min(1760, Math.round(width / available * FRAME_HEIGHT))) }
+    : frameFor(width, available);
   root.toggleAttribute("data-turn", !frame);
   showTurnPrompt(!frame);
   if (!frame) return;
-  const zoom = portrait ? Math.min(width / frame.width, available / 1050) : Math.min(width / frame.width, available / FRAME_HEIGHT);
-  const previewHeight = portrait ? available / zoom : FRAME_HEIGHT;
+  const zoom = Math.min(width / frame.width, available / FRAME_HEIGHT);
+  const previewHeight = FRAME_HEIGHT;
   const values = {
     "--frame-zoom": String(zoom),
     "--frame-width": `${frame.width}px`,

@@ -1,10 +1,11 @@
-// Opt-in layout previews: the battle's own DOM, card and animation renderers stay in use.
-const variants = ['a', 'b', 'c'];
+import { layouts } from './configs.js';
+
 const query = new URLSearchParams(location.search);
-const requested = query.get('battleLayout');
-const enabled = variants.includes(requested);
+const aliases = { a: '01', b: '08', c: '04' };
+const requested = aliases[query.get('battleLayout')] ?? query.get('battleLayout');
+let layout = layouts.find(option => option.id === requested);
+const enabled = Boolean(layout);
 const root = document.documentElement;
-let variant = requested;
 let page = 0;
 let expanded = false;
 let chatOpen = false;
@@ -12,61 +13,81 @@ let battle;
 let toolbar;
 let stageObserver;
 
-export function previewHandRect(side) {
-  if (!root.dataset.battleLayout) return null;
-  if (root.dataset.frame === 'portrait-preview') {
-    const height = parseFloat(root.style.getPropertyValue('--preview-height')) || 1200;
-    const top = 680;
-    return { left: 8, right: 752, top, height: Math.max(100, height - top - 122) };
-  }
-  const split = side >= 200;
-  const left = 168 - side;
-  const right = split ? 580 : 520;
-  if ((variant === 'b' && expanded) || (variant === 'c' && !chatOpen)) {
-    return { left, right: split ? 580 + side : right, top: 464, height: 184 };
-  }
-  return { left, right, top: 464, height: split ? 184 : 92 };
+function active() {
+  return enabled && root.hasAttribute('data-battle-landscape') && root.hasAttribute('data-battle-layout');
 }
 
-function geometry(count, side) {
-  const rect = previewHandRect(side);
-  if (!rect) return null;
-  const gap = 7;
-  const zoom = parseFloat(root.style.getPropertyValue('--frame-zoom')) || 1;
-  const portrait = root.dataset.frame === 'portrait-preview';
-  const maxScale = portrait ? (expanded ? 3.1 : variant === 'c' ? 2.25 : 2.65) : 1.65;
-  const minimum = Math.max(1, 44 / (56 * zoom));
-  const singleRow = (rect.right - rect.left - 12 - Math.max(0, count - 1) * gap) / (Math.max(1, count) * 56);
-  const desired = portrait ? maxScale : Math.max(minimum, Math.min(maxScale, singleRow));
-  const scale = Math.max(.65, Math.min(maxScale, desired, (rect.height - 12) / 86));
-  const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
-  const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
-  const capacity = columns * rows;
-  const pages = Math.max(1, Math.ceil(count / capacity));
-  return { ...rect, gap, scale, columns, rows, capacity, pages };
+function frameFactor() {
+  return (parseFloat(root.style.getPropertyValue('--frame-width')) || 1360) / 1360;
 }
 
-export function previewHandPosition(index, count, side) {
-  const fit = geometry(count, side);
+function arenaPosition() {
+  return { x: (layout.arena.x + 380) * frameFactor() - 380, y: layout.arena.y };
+}
+
+function rects() {
+  if (!active()) return null;
+  const { x, y } = arenaPosition();
+  const factor = frameFactor();
+  return (expanded && layout.expandedHand ? layout.expandedHand : layout.hand).map(rect => ({
+    left: rect.x * factor - x, right: (rect.x + rect.width) * factor - x, top: rect.y - y, height: rect.height, scale: rect.scale,
+  }));
+}
+
+export function previewHandRects() { return rects(); }
+export function previewHandRect() { return rects()?.[0] ?? null; }
+
+function geometry(count) {
+  const areas = rects();
+  if (!areas) return null;
+  const gap = 8;
+  const zones = areas.map(rect => {
+    const scale = Math.min(rect.scale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
+    const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
+    const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
+    return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
+  });
+  const capacity = zones.reduce((sum, zone) => sum + zone.capacity, 0);
+  return { zones, capacity, pages: Math.max(1, Math.ceil(count / capacity)) };
+}
+
+function distribute(zones, count) {
+  const counts = zones.map(() => 0);
+  for (let i = 0; i < count; i += 1) {
+    const target = zones.reduce((best, zone, index) => {
+      if (counts[index] >= zone.capacity) return best;
+      return best === -1 || counts[index] / zone.capacity < counts[best] / zones[best].capacity ? index : best;
+    }, -1);
+    if (target !== -1) counts[target] += 1;
+  }
+  return counts;
+}
+
+export function previewHandPosition(index, count) {
+  const fit = geometry(count);
   if (!fit) return null;
-  const local = index % fit.capacity;
-  const row = Math.floor(local / fit.columns);
+  let local = index % fit.capacity;
   const pageCount = Math.min(fit.capacity, Math.max(1, count - Math.floor(index / fit.capacity) * fit.capacity));
-  const rows = Math.ceil(pageCount / fit.columns);
-  const columns = Math.min(fit.columns, pageCount - row * fit.columns);
-  const blockHeight = rows * 86 * fit.scale + (rows - 1) * fit.gap;
-  const centered = root.dataset.frame === 'portrait-preview';
-  const insetX = centered ? (fit.right - fit.left - columns * 56 * fit.scale - (columns - 1) * fit.gap) / 2 : 6;
-  const insetY = Math.max(6, (fit.height - blockHeight) / 2);
+  const counts = distribute(fit.zones, pageCount);
+  let zoneIndex = 0;
+  while (zoneIndex < counts.length - 1 && local >= counts[zoneIndex]) {
+    local -= counts[zoneIndex++];
+  }
+  const { left, right, top, height, scale, gap, columns } = fit.zones[zoneIndex];
+  const row = Math.floor(local / columns);
+  const rowCount = Math.ceil(counts[zoneIndex] / columns);
+  const columnCount = Math.min(columns, counts[zoneIndex] - row * columns);
+  const width = columnCount * 56 * scale + (columnCount - 1) * gap;
+  const blockHeight = rowCount * 86 * scale + (rowCount - 1) * gap;
   return {
-    x: Math.round(fit.left + insetX + fit.scale * 28 + (local % fit.columns) * (56 * fit.scale + fit.gap)),
-    y: Math.round(fit.top + insetY + fit.scale * 43 + row * (86 * fit.scale + fit.gap)),
-    scale: fit.scale,
+    x: Math.round(left + (right - left - width) / 2 + scale * 28 + (local % columns) * (56 * scale + gap)),
+    y: Math.round(top + (height - blockHeight) / 2 + scale * 43 + row * (86 * scale + gap)),
+    scale,
   };
 }
 
-export function previewHandHidden(index, count, side) {
-  const fit = geometry(count, side);
+export function previewHandHidden(index, count) {
+  const fit = geometry(count);
   return fit ? Math.floor(index / fit.capacity) !== Math.min(page, fit.pages - 1) : false;
 }
 
@@ -74,32 +95,60 @@ function updateToolbar() {
   if (!battle || !toolbar) return;
   const hand = battle.querySelector('#quest-battle-player-hand');
   const count = Number(hand?.dataset.count ?? hand?.children.length ?? 0);
-  const side = Math.max(0, (parseFloat(root.style.getPropertyValue('--frame-width')) - 760) / 2);
-  const fit = geometry(count, side);
+  const fit = geometry(count);
   page = Math.min(page, (fit?.pages ?? 1) - 1);
-  const status = toolbar.querySelector('[data-count]');
-  status.textContent = (page + 1) + '/' + (fit?.pages ?? 1) + '・' + count + ' 張';
+  toolbar.querySelector('[data-count]').textContent = `${page + 1}/${fit?.pages ?? 1}・${count} 張`;
   toolbar.querySelector('[data-page="-1"]').disabled = page === 0;
   toolbar.querySelector('[data-page="1"]').disabled = page >= (fit?.pages ?? 1) - 1;
-  const expand = toolbar.querySelector('[data-expand]');
-  expand.hidden = variant !== 'b';
-  expand.textContent = expanded ? '收合手牌' : '展開手牌';
-  const chat = toolbar.querySelector('[data-chat]');
-  chat.hidden = variant !== 'c' && root.dataset.frame !== 'portrait-preview';
-  chat.textContent = chatOpen ? '收合紀錄' : '紀錄';
-  for (const button of toolbar.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String(button.dataset.variant === variant));
+  toolbar.querySelector('[data-expand]').hidden = !layout.expandedHand;
+  toolbar.querySelector('[data-expand]').textContent = expanded ? '收合' : '展開';
+  toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
+  toolbar.querySelector('[data-name]').textContent = layout.name;
+  for (const button of toolbar.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String(button.dataset.variant === layout.id));
+}
+
+function applyLayout() {
+  if (!active()) return;
+  const { character, avatar, moves, done, reserve, touch } = layout;
+  const arena = arenaPosition();
+  const factor = frameFactor();
+  const property = (key, value) => root.style.setProperty('--layout-' + key, value + 'px');
+  const position = (key, point) => {
+    property(key + '-x', point.x * factor - arena.x);
+    property(key + '-y', point.y - arena.y);
+  };
+  property('arena-x', arena.x);
+  property('arena-y', arena.y);
+  property('field-left', layout.field[0] * factor - arena.x);
+  property('field-right', layout.field[1] * factor - arena.x);
+  position('character', character);
+  position('avatar', avatar);
+  position('reserve', reserve);
+  position('done', done);
+  position('touch', touch);
+  moves.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
+  const areas = rects();
+  for (let index = 0; index < areas.length; index += 1) {
+    const area = areas[index];
+    for (const key of ['left', 'right', 'top', 'height']) property(`hand-${index}-${key}`, area[key]);
+  }
+  root.toggleAttribute('data-battle-dual-hand', areas.length > 1);
+  // Keep the game's existing chat area available as a popover, in the same location in all layouts.
+  const log = layout.log ?? { x: 8, y: 470, width: 400, height: 145 };
+  root.style.setProperty('--chat-left', `${log.x * factor - arena.x}px`);
+  root.style.setProperty('--chat-top', `${log.y - arena.y}px`);
+  root.style.setProperty('--chat-width', `${log.width * factor}px`);
+  root.style.setProperty('--chat-height', `${log.height}px`);
+  root.style.setProperty('--chat-bar', '36px');
 }
 
 function changed(resize = false) {
   if (!battle) return;
-  root.dataset.battleLayout = variant;
+  root.dataset.battleLayout = layout.id;
   root.toggleAttribute('data-battle-hand-expanded', expanded);
   root.toggleAttribute('data-battle-chat-open', chatOpen);
   if (resize) window.dispatchEvent(new Event('resize'));
-  const rect = previewHandRect(Math.max(0, (parseFloat(root.style.getPropertyValue('--frame-width')) - 760) / 2));
-  if (rect) {
-    for (const [key, value] of Object.entries(rect)) root.style.setProperty('--layout-hand-' + key, value + 'px');
-  }
+  applyLayout();
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
   updateToolbar();
 }
@@ -110,29 +159,33 @@ function mount(next) {
   battle = next;
   page = 0;
   expanded = false;
-  chatOpen = false;
+  chatOpen = Boolean(layout.log);
   if (!battle) {
     delete root.dataset.battleLayout;
+    root.removeAttribute('data-battle-landscape');
     root.removeAttribute('data-battle-hand-expanded');
     root.removeAttribute('data-battle-chat-open');
+    root.removeAttribute('data-battle-dual-hand');
+    for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
     window.dispatchEvent(new Event('resize'));
     return;
   }
   toolbar = document.createElement('div');
   toolbar.id = 'battle-layout-toolbar';
-  toolbar.setAttribute('aria-label', '戰鬥佈局預覽');
-  toolbar.innerHTML = '<button type="button" data-variant="a">A</button><button type="button" data-variant="b">B</button><button type="button" data-variant="c">C</button><button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-expand>展開手牌</button><button type="button" data-chat>紀錄</button>';
+  toolbar.setAttribute('aria-label', '手機橫向戰鬥版型');
+  toolbar.innerHTML = `<span data-name></span>${layouts.map(option => `<button type="button" data-variant="${option.id}" title="${option.name}" aria-label="${option.id} ${option.name}">${option.id}</button>`).join('')}<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-expand>展開</button><button type="button" data-chat>紀錄</button>`;
   document.body.append(toolbar);
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.variant) {
-      variant = button.dataset.variant; expanded = false; chatOpen = false; page = 0;
-      query.set('battleLayout', variant);
+      layout = layouts.find(option => option.id === button.dataset.variant);
+      expanded = false; chatOpen = Boolean(layout.log); page = 0;
+      query.set('battleLayout', layout.id);
       history.replaceState(null, '', '?' + query);
     } else if (button.dataset.page) page += Number(button.dataset.page);
     else if ('expand' in button.dataset) { expanded = !expanded; page = 0; }
-    else if ('chat' in button.dataset) { chatOpen = !chatOpen; page = 0; }
+    else if ('chat' in button.dataset) { chatOpen = !chatOpen; }
     changed();
   });
   stageObserver = new MutationObserver(records => {
@@ -143,7 +196,6 @@ function mount(next) {
   });
   stageObserver.observe(battle, { attributes: true, attributeFilter: ['data-phase'] });
   stageObserver.observe(battle.querySelector('#quest-battle-player-hand'), { childList: true, attributes: true, attributeFilter: ['data-count'] });
-  // Close the hands drawer before a confirmed phase advances into the unchanged reveal/dice/feat sequence.
   battle.addEventListener('click', event => {
     if (expanded && event.target.closest('[data-move-command="done"],[data-combat-command="done"]')) {
       expanded = false; page = 0; changed();

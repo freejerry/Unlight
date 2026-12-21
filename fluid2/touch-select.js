@@ -21,6 +21,7 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
   layer.hidden = true;
   const shield = document.createElement('div');
   shield.className = 'quest-battle-touch-shield';
+  const shields = [shield];
   const row = document.createElement('div');
   row.className = 'quest-battle-touch-actions';
   const make = (kind, label, icon) => {
@@ -65,8 +66,19 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
     play.setAttribute('aria-label', zone === 'hand' ? '出牌' : '收牌');
     layer.dataset.zone = zone;
     if (zone === 'table') {
-      const { left, top, width, height } = handRect();
-      Object.assign(shield.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+      const area = handRect();
+      const areas = Array.isArray(area) ? area : [area];
+      while (shields.length > areas.length) shields.pop().remove();
+      while (shields.length < areas.length) {
+        const extra = document.createElement('div');
+        extra.className = shield.className;
+        layer.insertBefore(extra, row);
+        shields.push(extra);
+      }
+      areas.forEach(({ left, top, width, height }, index) => {
+        Object.assign(shields[index].style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+      });
+      const { left, top, width, height } = areas[0];
       row.style.left = `${left + width / 2}px`;
       row.style.top = `${top + height / 2}px`;
     } else {
@@ -152,8 +164,9 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
 
   function onDown(event) {
     if (!enabled || event.isPrimary === false || busy) return;
-    if (layer.contains(event.target) && event.target !== shield) return;
-    const record = event.target === shield ? null : recordOf(event.target);
+    const onShield = shields.includes(event.target);
+    if (layer.contains(event.target) && !onShield) return;
+    const record = onShield ? null : recordOf(event.target);
     if (zone && record && record.zone === zone) {
       if (busy) return;
       const add = !selected.has(record.entry.id);
@@ -163,7 +176,7 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
       return;
     }
     if (zone) {
-      if (event.target === shield) return;
+      if (onShield) return;
       clear();
     }
     if (!record || !record.entry.playable || !selectable()) return;
