@@ -1779,6 +1779,7 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compac
   const root = layer(battle, 'quest-battle-chat-tabs', 18, 'quest-battle-chat-tabs');
   let menu;
   let summary;
+  let summaryLabel;
   const select = name => {
     battle.dataset.chatTab = name;
     for (const image of decoration.querySelectorAll('.quest-battle-chat-tab')) image.hidden = image.dataset.tab === name;
@@ -1786,8 +1787,8 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compac
       label.style.color = label.dataset.tab === name ? CHAT_TAB_COLORS.selected : CHAT_TAB_COLORS.idle;
     }
     gameLog?.showTab(name);
-    if (menu && summary) {
-      summary.textContent = chat.labels[CHAT_TABS.indexOf(name)]?.text ?? name;
+    if (menu && summaryLabel) {
+      summaryLabel.textContent = chat.labels[CHAT_TABS.indexOf(name)]?.text ?? name;
       for (const option of menu.querySelectorAll('button[data-tab]')) {
         option.setAttribute('aria-pressed', String(option.dataset.tab === name));
       }
@@ -1819,13 +1820,19 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, compac
     menu.className = 'quest-battle-chat-menu';
     summary = document.createElement('summary');
     summary.setAttribute('aria-label', '切換對戰紀錄');
+    summaryLabel = document.createElement('span');
+    summaryLabel.className = 'quest-battle-chat-choice-label';
+    summary.append(summaryLabel);
     const options = document.createElement('div');
     options.className = 'quest-battle-chat-menu-options';
     for (const [index, name] of CHAT_TABS.entries()) {
       const option = document.createElement('button');
       option.type = 'button';
       option.dataset.tab = name;
-      option.textContent = chat.labels[index]?.text ?? name;
+      const label = document.createElement('span');
+      label.className = 'quest-battle-chat-choice-label';
+      label.textContent = chat.labels[index]?.text ?? name;
+      option.append(label);
       option.addEventListener('click', () => {
         select(name);
         summary.focus({ preventScroll: true });

@@ -13,6 +13,7 @@ let battle;
 let toolbar;
 let stageObserver;
 let chrome;
+const avatarBounds = new WeakMap();
 
 function active() {
   return enabled && root.hasAttribute('data-battle-landscape') && root.hasAttribute('data-battle-layout');
@@ -31,7 +32,7 @@ function rects() {
   const { x, y } = arenaPosition();
   const factor = frameFactor();
   return (expanded && layout.expandedHand ? layout.expandedHand : layout.hand).map(rect => ({
-    left: rect.x * factor - x, right: (rect.x + rect.width) * factor - x, top: rect.y - y, height: rect.height, scale: rect.scale,
+    left: (layout.id === '02' ? rect.x : rect.x * factor) - x, right: (rect.x + rect.width) * factor - x, top: rect.y - y, height: rect.height, scale: rect.scale,
   }));
 }
 
@@ -44,7 +45,9 @@ function geometry(count) {
   if (!areas) return null;
   const gap = 8;
   const zones = areas.map(rect => {
-    const preferredScale = layout.id === '02' && count > 6 ? Math.min(rect.scale, 1.9) : rect.scale;
+    const targetCount = Math.max(1, Math.min(count, 12));
+    const rowScale = (rect.right - rect.left - 13 - (targetCount - 1) * gap) / (targetCount * 56);
+    const preferredScale = layout.id === '02' ? Math.min(rect.scale, Math.max(1.4, rowScale)) : rect.scale;
     const scale = Math.min(preferredScale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
     const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
     const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
@@ -111,6 +114,36 @@ function updateToolbar() {
   for (const button of toolbar.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String(button.dataset.variant === layout.id));
 }
 
+// Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
+// The existing cropped avatar is 70% of its source size; the reviewed version is 20% larger.
+function visibleAvatarBounds(canvas) {
+  if (avatarBounds.has(canvas)) return avatarBounds.get(canvas);
+  const width = canvas.width;
+  const crop = canvas.height > 243 ? 243 : 0;
+  const height = canvas.height - crop;
+  let right = width;
+  let bottom = height;
+  try {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    let visibleRight = 0;
+    let visibleBottom = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (pixels[(y * width + x) * 4 + 3] < 12) continue;
+        visibleRight = Math.max(visibleRight, x + 1);
+        visibleBottom = y + 1;
+      }
+    }
+    if (visibleRight && visibleBottom) {
+      right = visibleRight;
+      bottom = visibleBottom;
+    }
+  } catch { /* Some imported avatars cannot be read; the native crop still fits the panel. */ }
+  const bounds = { right, bottom, crop };
+  avatarBounds.set(canvas, bounds);
+  return bounds;
+}
+
 function applyLayout() {
   if (!active()) return;
   const { character, avatar, moves, done, reserve, touch } = layout;
@@ -147,12 +180,24 @@ function applyLayout() {
   if (layout.foe) position('foe', layout.foe);
   // Keep the game's existing chat area available as a popover, in the same location in all layouts.
   const log = layout.log ?? { x: 8, y: 470, width: 400, height: 145 };
-  const logLeft = layout.id === '02' ? 168 : log.x * factor;
+  const logLeft = log.x * factor;
   root.style.setProperty('--chat-left', `${logLeft - arena.x}px`);
   root.style.setProperty('--chat-top', `${log.y - arena.y}px`);
   root.style.setProperty('--chat-width', `${(log.x + log.width) * factor - logLeft}px`);
   root.style.setProperty('--chat-height', `${log.height}px`);
-  root.style.setProperty('--chat-bar', '36px');
+  const barHeight = 36;
+  root.style.setProperty('--chat-bar', `${barHeight}px`);
+  if (layout.id === '02') {
+    const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
+    if (canvas) {
+      const { right, bottom, crop } = visibleAvatarBounds(canvas);
+      const scale = .7 * 1.2;
+      property('avatar-canvas-x', (log.x + log.width) * factor - arena.x - right * scale);
+      property('avatar-canvas-y', log.y + log.height - barHeight - arena.y - bottom * scale);
+      property('avatar-crop', crop);
+      root.style.setProperty('--layout-avatar-scale', String(scale));
+    }
+  }
 }
 
 function changed(resize = false) {

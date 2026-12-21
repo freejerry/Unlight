@@ -151,12 +151,11 @@
 :root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(2) { top: 32px !important; }
 :root[data-battle-landscape][data-battle-foe-stack] #quest-battle-opponent-tabs > .quest-battle-opponent-tab:nth-child(3) { top: 64px !important; }
 
-/* 02: The field and lower dock share a flush boundary with the character card.
-   The right rail continues to the foot so it can hold up to three complete rows. */
+/* 02: The field and chat share a common baseline above the full-width hand dock. */
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-field { height: 408px; }
-:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-right { height: 648px; }
+:root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-right { height: 440px; }
 :root[data-battle-layout="02"][data-battle-landscape] #battle-layout-chrome .layout-lower {
-  top: 440px; height: 240px; width: calc(var(--layout-field-right) - var(--left-edge));
+  top: 440px; height: 240px; width: var(--frame-width);
 }
 :root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > img:first-of-type { visibility: hidden; }
 :root[data-battle-layout="02"][data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
@@ -184,16 +183,18 @@
   box-sizing: border-box; display: flex; align-items: center; justify-content: center;
   border: 1px solid #777; border-radius: 0; width: 100%; height: 34px; padding: 0 7px;
   background: url('/source-login/quest-art/quest-battle-chat-tab-a-up.png') center / 100% 100%;
-  color: #111; cursor: pointer; font: 20px/24px "Bradley Gratis", Georgia, serif; letter-spacing: 2px;
+  color: #000; cursor: pointer; font: 20px/1 "Bradley Gratis", Georgia, serif; letter-spacing: 2px;
   text-shadow: 1px 0 #eee, -1px 0 #eee, 0 1px #eee, 0 -1px #eee;
 }
-.quest-battle-chat-menu summary { list-style: none; height: 100%; color: #cf2626; gap: 7px; }
+.quest-battle-chat-menu summary { list-style: none; height: 100%; color: #ff3030; gap: 7px; }
 .quest-battle-chat-menu summary::-webkit-details-marker { display: none; }
 .quest-battle-chat-menu summary::after { content: ""; border: 5px solid transparent; border-bottom-color: #353535; translate: 0 -3px; }
 .quest-battle-chat-menu[open] summary::after { rotate: 180deg; translate: 0 2px; }
 .quest-battle-chat-menu-options { position: absolute; bottom: 100%; width: 100%; display: grid; box-shadow: 0 -3px 9px rgb(0 0 0 / .6); }
 .quest-battle-chat-menu-options button { position: relative !important; pointer-events: auto; }
-.quest-battle-chat-menu-options button[aria-pressed="true"] { color: #cf2626; }
+.quest-battle-chat-menu-options button[aria-pressed="true"] { color: #ff3030; }
+.quest-battle-chat-menu-options button[aria-pressed="false"] { color: #000; }
+.quest-battle-chat-choice-label { display: block; line-height: 1; translate: 0 3px; }
 .quest-battle-chat-menu :is(summary, button):is(:hover, :focus-visible) { filter: brightness(1.18); }
 :root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"] {
   clip-path: inset(0 calc(760px - var(--layout-field-right)) 0 var(--layout-field-left)) !important;
@@ -201,3 +202,18 @@
 :root[data-battle-layout="02"][data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"][data-frame-pad] {
   clip-path: inset(0 calc(1060px - var(--layout-field-right)) 0 calc(var(--layout-field-left) + 300px)) !important;
 }
+
+/* The original avatar is the log's watermark, behind the actual record text and controls. */
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer:has(> canvas.quest-battle-avatar) {
+  translate: none; scale: none; z-index: 81 !important;
+}
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-avatar-layer > canvas.quest-battle-avatar {
+  left: var(--layout-avatar-canvas-x) !important; top: var(--layout-avatar-canvas-y) !important;
+  transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, .84);
+  clip-path: inset(0 0 var(--layout-avatar-crop, 243px) 0); opacity: .30; pointer-events: none;
+}
+:root[data-battle-layout="02"][data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }
+:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
+  z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7);
+}
+:root[data-battle-layout="02"][data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }
