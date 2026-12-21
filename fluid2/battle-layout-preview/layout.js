@@ -112,6 +112,51 @@ export function previewHandHidden(index, count) {
   return fit ? Math.floor(index / fit.capacity) !== Math.min(page, fit.pages - 1) : false;
 }
 
+// The playable table is the strip between the timer and HP gauges. Keep the
+// HP labels outside it, with equal insets at both sides of the battlefield.
+export function previewPlayerTableRect() {
+  if (!active() || !layout.playerTable) return null;
+  const { inset, top, height } = layout.playerTable;
+  const factor = frameFactor();
+  const arena = arenaPosition();
+  return {
+    left: layout.field[0] * factor - arena.x + inset,
+    right: layout.field[1] * factor - arena.x - inset,
+    top: top - arena.y,
+    height,
+  };
+}
+
+export function previewPlayerTablePosition(index, count) {
+  const rect = previewPlayerTableRect();
+  if (!rect) return null;
+  const cardWidth = 56;
+  const cardHeight = 86;
+  const gap = 6;
+  const margin = 4;
+  const width = rect.right - rect.left;
+  let fit;
+  // Prefer the largest card face that fits. More rows are only worthwhile
+  // once they allow larger cards than a single crowded row.
+  for (let rows = 1; rows <= Math.min(3, Math.max(1, count)); rows += 1) {
+    const columns = Math.ceil(Math.max(1, count) / rows);
+    const scale = Math.min(
+      (width - 2 * margin) / (columns * cardWidth + (columns - 1) * gap),
+      (rect.height - 2 * margin) / (rows * cardHeight + (rows - 1) * gap),
+    );
+    if (!fit || scale > fit.scale) fit = { columns, rows, scale };
+  }
+  const { columns, rows, scale } = fit;
+  const row = Math.floor(index / columns);
+  const columnCount = Math.min(columns, count - row * columns);
+  const blockHeight = (rows * cardHeight + (rows - 1) * gap) * scale;
+  return {
+    x: (rect.left + rect.right) / 2 + (index % columns - (columnCount - 1) / 2) * (cardWidth + gap) * scale,
+    y: rect.top + (rect.height - blockHeight) / 2 + (cardHeight / 2 + row * (cardHeight + gap)) * scale,
+    scale,
+  };
+}
+
 function updateToolbar() {
   if (!battle || !toolbar) return;
   const hand = battle.querySelector('#quest-battle-player-hand');
@@ -183,7 +228,13 @@ function applyLayout() {
     // Four original 148px slots fit between the deck and the opponent/turn information.
     property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
   }
-  position('touch', touch);
+  const playerTable = previewPlayerTableRect();
+  if (playerTable) {
+    property('touch-x', (playerTable.left + playerTable.right) / 2);
+    property('touch-y', playerTable.top + playerTable.height / 2);
+  } else {
+    position('touch', touch);
+  }
   moves?.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
   const areas = rects();
   if (layout.id === '02') {

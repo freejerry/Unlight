@@ -14,7 +14,7 @@ import { buffEventDue, createQuestBattleBuffs, createStagedEvents } from './ques
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
-  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
+  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount, questPlayerTableCardPosition,
   rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { battleLayoutPreviewEnabled, previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
@@ -2682,8 +2682,11 @@ function revealMoveCards(hands, result, signal, {
         card.dataset.up = String(up);
       }
       card.dataset.locked = String(locked);
-      const x = cx + (index - (cards.length - 1) / 2) * (foe ? -60 : 60);
-      place(card, x, cy);
+      const { x, y, scale } = foe
+        ? { x: cx - (index - (cards.length - 1) / 2) * 60, y: cy, scale: 1 }
+        : questPlayerTableCardPosition(index, cards.length);
+      place(card, x, y);
+      if (!foe) card.style.scale = String(scale);
       parent.append(card);
       const back = backs[index];
       if (back) {
@@ -3279,6 +3282,17 @@ async function renderBattleHud(battle, sourceAvatar, {
   let activeFace = inspectRosterCard('player', roster, definitions.get(player), player, encounter.playerDamage[0],
     AbortSignal.any([signal, faceScope.signal]));
   const hands = createHands(battle);
+  if (battleLayoutPreviewEnabled()) {
+    window.addEventListener('fluid2handlayoutchange', () => {
+      const cards = [...hands.playerTable.children];
+      cards.forEach((card, index) => {
+        if (!card.classList.contains('quest-battle-reveal-card')) return;
+        const { x, y, scale } = questPlayerTableCardPosition(index, cards.length);
+        place(card, x, y);
+        card.style.scale = String(scale);
+      });
+    }, { signal });
+  }
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
