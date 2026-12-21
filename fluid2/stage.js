@@ -102,17 +102,22 @@ function fitFullScreen() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (!width || !height) return;
-  const frame = frameFor(width, height);
+  const preview = Boolean(root.dataset.battleLayout);
+  const portrait = preview && width < height;
+  const available = Math.max(1, height - (preview ? 40 : 0));
+  const frame = portrait ? { name: "portrait-preview", width: 760 } : frameFor(width, available);
   root.toggleAttribute("data-turn", !frame);
   showTurnPrompt(!frame);
   if (!frame) return;
-  const zoom = Math.min(width / frame.width, height / FRAME_HEIGHT);
+  const zoom = portrait ? Math.min(width / frame.width, available / 1050) : Math.min(width / frame.width, available / FRAME_HEIGHT);
+  const previewHeight = portrait ? available / zoom : FRAME_HEIGHT;
   const values = {
     "--frame-zoom": String(zoom),
     "--frame-width": `${frame.width}px`,
     "--frame-left": `${(width / zoom - frame.width) / 2}px`,
-    "--frame-top": `${(height / zoom - FRAME_HEIGHT) / 2}px`,
+    "--frame-top": `${(height - available) / zoom + (available / zoom - previewHeight) / 2}px`,
     "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
+    "--preview-height": `${previewHeight}px`,
   };
   if (root.dataset.frame === frame.name &&
       Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;

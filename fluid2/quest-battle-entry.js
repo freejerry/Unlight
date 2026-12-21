@@ -17,6 +17,7 @@ import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
   rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
+import { previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
@@ -2825,15 +2826,16 @@ async function renderBattleHud(battle, sourceAvatar, {
   // A slot picture's box: on the split frames (16:9, 2:1) the slots stand where the hand's rectangle lays the cards
   // (handRectPosition, for the larger of the slots and the cards held), at the cards' scale.
   const slotBox = (art, index, count = handSlots.length) => {
-    if (!frameSplit()) return { ...art, x: art.x + 202 - frameSide() + index * 60, y: art.y + 512 };
+    if (!frameSplit() && !previewHandRect(frameSide())) return { ...art, x: art.x + 202 - frameSide() + index * 60, y: art.y + 512 };
     const { x, y, scale } = handRectPosition(index, Math.max(count, index + 1, questHandCount()), frameSide());
     return { ...art, x: x + art.x * scale, y: y + art.y * scale, width: art.width * scale, height: art.height * scale };
   };
   const layoutHandSlots = () => {
-    if (!frameSplit()) return;
+    if (!frameSplit() && !previewHandRect(frameSide())) return;
     handSlots.forEach((image, index) => {
       const { x, y, width, height } = slotBox(hud.hand.slot, index);
       place(image, x, y, width, height);
+      image.toggleAttribute("data-preview-hand-hidden", previewHandHidden(index, Math.max(handSlots.length, questHandCount()), frameSide()));
     });
   };
   function playHandSlotAdd(index) {
@@ -2877,6 +2879,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   if (hud.hand?.slot) for (let index = 0; index < 5; index += 1) addHandSlot();
   if (hud.hand?.slot) {
     layoutHandSlots();
+    window.addEventListener("fluid2handlayoutchange", layoutHandSlots, { signal });
     const unwatch = watchQuestHandCount(layoutHandSlots);
     signal.addEventListener('abort', unwatch, { once: true });
   }

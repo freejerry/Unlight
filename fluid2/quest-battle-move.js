@@ -2,6 +2,7 @@ import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from 
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { frameSide, frameSplit } from './frame.js';
+import { previewHandPosition, previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
@@ -32,6 +33,8 @@ const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 // past that the three rows close up. Nothing outside the rectangle moves with the number of cards.
 export const HAND_RECT = { right: 580, top: 464, height: 184 };
 export function handRectPosition(index, count, side) {
+  const preview = previewHandPosition(index, count, side);
+  if (preview) return preview;
   const left = 168 - side;
   const width = HAND_RECT.right - left;
   const [cardWidth, cardHeight, gap, marginX, marginY] = [56, 86, 4, 6, 6];
@@ -81,7 +84,7 @@ export function questHandCardPosition(index, count, opponent = false) {
     handCount = count;
     for (const watcher of handCountWatchers) watcher(count);
   }
-  if (!opponent && frameSplit()) return handRectPosition(index, count, frameSide());
+  if (!opponent && (frameSplit() || previewHandRect(frameSide()))) return handRectPosition(index, count, frameSide());
   const side = opponent ? 0 : frameSide();
   const width = opponent ? 460 : 560 + side + (frameSplit() ? 0 : side);
   const height = opponent ? 55 : 95;
@@ -496,6 +499,8 @@ export function createQuestBattleMove({
     present,
     handRect() {
       const side = frameSide();
+      const rect = previewHandRect(side);
+      if (rect) return { left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.height };
       if (frameSplit()) return { left: 168 - side, top: HAND_RECT.top, width: HAND_RECT.right - 168 + side, height: HAND_RECT.height };
       return { left: 172 - side, top: 464, width: 590 + 2 * side, height: 100 };
     },
@@ -713,6 +718,7 @@ export function createQuestBattleMove({
       } else apply();
 
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
+      node.toggleAttribute("data-preview-hand-hidden", zone === "hand" && previewHandHidden(i, entries.length, frameSide()));
       if (keepPlacement) return;
       const target = zone === 'hand' ? questHandCardPosition(i, entries.length)
         : { x: 380 + (i - (entries.length - 1) / 2) * 60, y: 389, scale: 1 };
@@ -969,6 +975,13 @@ export function createQuestBattleMove({
       void send('commit');
     }
   }
+
+  window.addEventListener("fluid2handlayoutchange", () => {
+    if (!live()) return;
+    touch.clear();
+    compactSignature = undefined;
+    update(readBattle());
+  }, { signal });
 
   function installCardArt(artwork) {
     cardArt = artwork;
