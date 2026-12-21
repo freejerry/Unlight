@@ -114,9 +114,9 @@ export function previewHandHidden(index, count) {
 
 // The playable table is the strip between the timer and HP gauges. Keep the
 // HP labels outside it, with equal insets at both sides of the battlefield.
-export function previewPlayerTableRect() {
-  if (!active() || !layout.playerTable) return null;
-  const { inset, top, height } = layout.playerTable;
+function previewTableRect(table) {
+  if (!active() || !layout[table]) return null;
+  const { inset, top, height } = layout[table];
   const factor = frameFactor();
   const arena = arenaPosition();
   return {
@@ -127,9 +127,15 @@ export function previewPlayerTableRect() {
   };
 }
 
-export function previewPlayerTablePosition(index, count) {
-  const rect = previewPlayerTableRect();
-  if (!rect) return null;
+export function previewPlayerTableRect() {
+  return previewTableRect('playerTable');
+}
+
+export function previewOpponentTableRect() {
+  return previewTableRect('opponentTable');
+}
+
+function fitTablePosition(rect, index, count, direction = 1) {
   const cardWidth = 56;
   const cardHeight = 86;
   const gap = 6;
@@ -151,10 +157,30 @@ export function previewPlayerTablePosition(index, count) {
   const columnCount = Math.min(columns, count - row * columns);
   const blockHeight = (rows * cardHeight + (rows - 1) * gap) * scale;
   return {
-    x: (rect.left + rect.right) / 2 + (index % columns - (columnCount - 1) / 2) * (cardWidth + gap) * scale,
+    x: (rect.left + rect.right) / 2 + direction * (index % columns - (columnCount - 1) / 2) * (cardWidth + gap) * scale,
     y: rect.top + (rect.height - blockHeight) / 2 + (cardHeight / 2 + row * (cardHeight + gap)) * scale,
     scale,
   };
+}
+
+export function previewPlayerTablePosition(index, count) {
+  const rect = previewPlayerTableRect();
+  return rect ? fitTablePosition(rect, index, count) : null;
+}
+
+export function previewOpponentTablePosition(index, count, covered = false) {
+  const rect = previewOpponentTableRect();
+  if (!rect) return null;
+  const room = rect.right - rect.left - 8;
+  // The hidden table always keeps the original single, overlapping row.
+  // Compress only its spacing if an unusually large drop would clip.
+  if (covered) {
+    const spacing = Math.min(20, Math.max(0, (room - 56) / Math.max(1, count - 1)));
+    return spacing < 20 ? { x: 380 + ((count - 1) / 2 - index) * spacing, y: 127, scale: 1 } : null;
+  }
+  // Keep the authored small, revealed row. Larger hands spread out at
+  // reveal time using the available opponent table, in the original order.
+  return 56 + (count - 1) * 60 <= room ? null : fitTablePosition(rect, index, count, -1);
 }
 
 function updateToolbar() {

@@ -15,6 +15,7 @@ export const layouts = [
     hand: [rect(168, 464, 1032, 180, 2.0)], character: point(0, 440), avatar: point(1220, 230),
     reserve: point(168, 646), log: rect(990, 34, 370, 406),
     playerTable: { inset: 56, top: 304, height: 132 },
+    opponentTable: { inset: 56, top: 84, height: 132 },
   },
   {
     id: '03', name: '左側手牌・下方操作', arena: point(540, 0), field: [475, 1360],

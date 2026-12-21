@@ -2,7 +2,7 @@ import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from 
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { frameSide, frameSplit } from './frame.js';
-import { previewHandPosition, previewHandRect, previewHandRects, previewHandHidden, previewPlayerTablePosition } from './battle-layout-preview/layout.js';
+import { previewHandPosition, previewHandRect, previewHandRects, previewHandHidden, previewPlayerTablePosition, previewOpponentTablePosition } from './battle-layout-preview/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
@@ -101,6 +101,12 @@ export function questHandCardPosition(index, count, opponent = false) {
 export function questPlayerTableCardPosition(index, count) {
   return previewPlayerTablePosition(index, count) ?? {
     x: 380 + (index - (count - 1) / 2) * 60, y: 389, scale: 1,
+  };
+}
+
+export function questOpponentTableCardPosition(index, count, covered = false) {
+  return previewOpponentTablePosition(index, count, covered) ?? {
+    x: 378 + ((count - 1) / 2 - index) * (covered ? 20 : 60), y: 127, scale: 1,
   };
 }
 
@@ -296,7 +302,7 @@ export function createCoveredOpponentCards(hands, signal) {
   const { opponent: hand, opponentTable: table } = hands;
   const active = new Map();
   const positionHand = (index, count) => questHandCardPosition(index, count, true);
-  const positionTable = (index, count) => ({ x: 378 + ((count - 1) / 2 - index) * 20, y: 127, scale: 1 });
+  const positionTable = (index, count) => questOpponentTableCardPosition(index, count, true);
 
   function back() {
     const canvas = document.createElement('canvas');

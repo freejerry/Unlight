@@ -14,7 +14,8 @@ import { buffEventDue, createQuestBattleBuffs, createStagedEvents } from './ques
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
-  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount, questPlayerTableCardPosition,
+  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, questHandCount,
+  questPlayerTableCardPosition, questOpponentTableCardPosition,
   rememberPrintedCardFace, watchQuestHandCount, handRectPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { battleLayoutPreviewEnabled, previewHandRect, previewHandHidden } from './battle-layout-preview/layout.js';
@@ -2655,12 +2656,12 @@ function revealMoveCards(hands, result, signal, {
   // FoeHand.openCardsHandler: an opened card takes the values Duel keeps for a rewritten card.
   const rewritten = new Map(cardValues.map(({ id, ...values }) => [id, values]));
   const rows = [
-    [hands.playerTable, result.playerCards, watchTable && result.playerLocked, 380, 389, false],
-    [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
-  ].filter(([, , , , , foe]) => sides === 'both' || sides === (foe ? 'opponent' : 'player'));
+    [hands.playerTable, result.playerCards, watchTable && result.playerLocked, false],
+    [hands.opponentTable, result.opponentCards, result.opponentLocked, true],
+  ].filter(([, , , foe]) => sides === 'both' || sides === (foe ? 'opponent' : 'player'));
   const definitions = actionCards(rows.flatMap(([, cards, locked]) => locked ? [] : cards.map(card => card.id)), signal);
   // A spectator's AudienceHand opens its table with the same OpenTableCardsThread as FoeHand, before the foe's.
-  const reveal = async ([parent, cards, locked, cx, cy, foe]) => {
+  const reveal = async ([parent, cards, locked, foe]) => {
     const side = !refresh && (foe || openPlayer);
     const backs = refresh ? [] : foe ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back'))
       : side ? cards.map(() => {
@@ -2683,18 +2684,25 @@ function revealMoveCards(hands, result, signal, {
       }
       card.dataset.locked = String(locked);
       const { x, y, scale } = foe
-        ? { x: cx - (index - (cards.length - 1) / 2) * 60, y: cy, scale: 1 }
+        ? questOpponentTableCardPosition(index, cards.length)
         : questPlayerTableCardPosition(index, cards.length);
       place(card, x, y);
-      if (!foe) card.style.scale = String(scale);
+      card.style.scale = String(scale);
       parent.append(card);
       const back = backs[index];
       if (back) {
         const dx = foe ? Number.parseFloat(back.style.left) - x : 0;
+        const dy = foe ? Number.parseFloat(back.style.top) - y : 0;
+        const fromScale = foe ? Number.parseFloat(back.style.scale) || 1 : scale;
         back.classList.remove('quest-battle-dealt-back');
         back.removeAttribute('style');
         card.append(back);
-        if (dx) void animate(card, [{ translate: `${dx}px 0` }, { translate: '0 0' }], 200 / 1.7, signal);
+        if (dx || dy || fromScale !== scale) {
+          void animate(card, [
+            { translate: `${dx}px ${dy}px`, scale: String(fromScale) },
+            { translate: '0 0', scale: String(scale) },
+          ], 200 / 1.7, signal);
+        }
       }
       return card;
     });
@@ -3288,6 +3296,14 @@ async function renderBattleHud(battle, sourceAvatar, {
       cards.forEach((card, index) => {
         if (!card.classList.contains('quest-battle-reveal-card')) return;
         const { x, y, scale } = questPlayerTableCardPosition(index, cards.length);
+        place(card, x, y);
+        card.style.scale = String(scale);
+      });
+      const opponents = [...hands.opponentTable.children];
+      opponents.forEach((card, index) => {
+        const covered = card.classList.contains('quest-battle-dealt-back');
+        if (!covered && !card.classList.contains('quest-battle-reveal-card')) return;
+        const { x, y, scale } = questOpponentTableCardPosition(index, opponents.length, covered);
         place(card, x, y);
         card.style.scale = String(scale);
       });

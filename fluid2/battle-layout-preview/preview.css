@@ -110,7 +110,12 @@
   :is(#quest-battle-move-controls, #quest-battle-combat-controls, #quest-battle-draw-ok) > img[src*="quest-battle-done-"]) {
   translate: calc(var(--layout-done-x) - 540px) calc(var(--layout-done-y) - 574px); scale: 1.65;
 }
-:root[data-battle-landscape] .quest-battle-touch-actions { left: var(--layout-touch-x) !important; top: var(--layout-touch-y) !important; }
+/* Layout 02's hand-selection controls float over the played-card area.
+   In table-selection mode touch-select.js centres them over the hand. */
+:root[data-battle-landscape]:not([data-battle-layout="02"]) .quest-battle-touch-actions,
+:root[data-battle-layout="02"][data-battle-landscape] .quest-battle-touch-layer[data-zone="hand"] .quest-battle-touch-actions {
+  left: var(--layout-touch-x) !important; top: var(--layout-touch-y) !important;
+}
 :root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; background-size: 396px 84px; }
 :root[data-battle-landscape] .quest-battle-touch-actions > button > img { width: 42px; height: 42px; }
 
