@@ -2,7 +2,7 @@ import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from 
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { frameSide, frameSplit } from './frame.js';
-import { previewHandPosition, previewHandRect, previewHandRects, previewHandHidden, previewPlayerTablePosition, previewOpponentTablePosition } from './battle-layout-preview/layout.js';
+import { previewHandPosition, previewHandRect, previewHandHidden, previewPlayerTablePosition, previewOpponentTablePosition } from './battle-layout-preview/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
@@ -511,8 +511,8 @@ export function createQuestBattleMove({
     present,
     handRect() {
       const side = frameSide();
-      const areas = previewHandRects();
-      if (areas) return areas.map(rect => ({ left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.height }));
+      const dock = previewHandRect();
+      if (dock) return { left: dock.left, top: dock.top, width: dock.right - dock.left, height: dock.height };
       if (frameSplit()) return { left: 168 - side, top: HAND_RECT.top, width: HAND_RECT.right - 168 + side, height: HAND_RECT.height };
       return { left: 172 - side, top: 464, width: 590 + 2 * side, height: 100 };
     },

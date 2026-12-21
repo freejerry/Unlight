@@ -5,17 +5,8 @@
 <body class="layout-preview-launch">
   <main>
     <h1>手機橫向戰鬥佈局</h1>
-    <p>進入遊戲後，在戰鬥中使用上方 01–10 切換實際版型。</p>
-    <div id="layout-links"></div>
+    <p>進入遊戲後，戰鬥畫面使用下方手牌與右側聊天的橫向版型。</p>
+    <a href="/fluid2/?lang=zh&amp;battleLayout=02">02 下方手牌・右側聊天</a>
   </main>
-  <script type="module">
-    import { layouts } from './configs.js';
-    for (const layout of layouts) {
-      const link = document.createElement('a');
-      link.href = `/fluid2/?lang=zh&battleLayout=${layout.id}`;
-      link.textContent = `${layout.id} ${layout.name}`;
-      document.querySelector('#layout-links').append(link);
-    }
-  </script>
 </body>
 </html>

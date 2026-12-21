@@ -1,13 +1,9 @@
-import { layouts } from './configs.js';
+import { layout } from './configs.js';
 
-const query = new URLSearchParams(location.search);
-const aliases = { a: '01', b: '08', c: '04' };
-const requested = aliases[query.get('battleLayout')] ?? query.get('battleLayout');
-let layout = layouts.find(option => option.id === requested);
-const enabled = Boolean(layout);
+// Opt-in with ?battleLayout=02: the landscape phone battle with the hand dock and the chat column.
+const enabled = new URLSearchParams(location.search).get('battleLayout') === layout.id;
 const root = document.documentElement;
 let page = 0;
-let expanded = false;
 let chatOpen = false;
 let battle;
 let toolbar;
@@ -27,83 +23,48 @@ function arenaPosition() {
   return { x: (layout.arena.x + 380) * frameFactor() - 380, y: layout.arena.y };
 }
 
-function rects() {
+// The hand dock in stage coordinates: anchored at the character card's edge, running to the OK column.
+function handRect() {
   if (!active()) return null;
   const { x, y } = arenaPosition();
-  const factor = frameFactor();
-  return (expanded && layout.expandedHand ? layout.expandedHand : layout.hand).map(rect => ({
-    left: (layout.dock ? rect.x : rect.x * factor) - x, right: (rect.x + rect.width) * factor - x, top: rect.y - y, height: rect.height, scale: rect.scale,
-  }));
+  const { hand } = layout;
+  return { left: hand.x - x, right: (hand.x + hand.width) * frameFactor() - x, top: hand.y - y, height: hand.height, scale: hand.scale };
 }
 
 export function battleLayoutPreviewEnabled() { return enabled; }
-export function previewHandRects() { return rects(); }
-export function previewHandRect() { return rects()?.[0] ?? null; }
+export function previewHandRect() { return handRect(); }
 
-// The dock lays an integer number of complete slots at every frame width and fits their scale to the tray (the OK
-// column never takes a partial slot): one row up to 12 cards, then two.
-function dockZone(rect, count, gap) {
+// An integer number of complete slots at every frame width, their scale fitted to the dock (the OK column never takes
+// a partial slot): one row up to 12 cards, then two. The dock always shows the hand's slots, so it lays out for the
+// larger of the cards and the slots; past its capacity the toolbar pages the hand.
+function geometry(count) {
+  const rect = handRect();
+  if (!rect) return null;
+  count = Math.max(count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
+  const gap = 6;
   const room = rect.right - rect.left - 12;
   const rows = count > 12 ? 2 : 1;
   const maximumScale = Math.min(rect.scale, (rect.height - 12 - (rows - 1) * gap) / (86 * rows));
   const normalColumns = Math.ceil((room + gap) / (56 * maximumScale + gap));
   const columns = rows === 1 ? Math.max(normalColumns, Math.min(count, 12)) : normalColumns;
   const scale = (room - (columns - 1) * gap) / (columns * 56);
-  return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
-}
-
-function gridZone(rect, gap) {
-  const scale = Math.min(rect.scale, (rect.height - 12) / 86, (rect.right - rect.left - 12) / 56);
-  const columns = Math.max(1, Math.floor((rect.right - rect.left - 12 + gap) / (56 * scale + gap)));
-  const rows = Math.max(1, Math.floor((rect.height - 12 + gap) / (86 * scale + gap)));
-  return { ...rect, scale, gap, columns, rows, capacity: columns * rows };
-}
-
-function geometry(count) {
-  const areas = rects();
-  if (!areas) return null;
-  // The dock always shows the hand's slots, so it lays out for the larger of the cards and the slots.
-  if (layout.dock) count = Math.max(count, Number(battle?.querySelector('.quest-battle-hand-plate')?.dataset.slots) || 0);
-  const gap = layout.dock ? 6 : 8;
-  const zones = areas.map(rect => layout.dock ? dockZone(rect, count, gap) : gridZone(rect, gap));
-  const capacity = zones.reduce((sum, zone) => sum + zone.capacity, 0);
-  return { zones, capacity, count, pages: Math.max(1, Math.ceil(count / capacity)) };
-}
-
-function distribute(zones, count) {
-  const counts = zones.map(() => 0);
-  for (let i = 0; i < count; i += 1) {
-    const target = zones.reduce((best, zone, index) => {
-      if (counts[index] >= zone.capacity) return best;
-      return best === -1 || counts[index] / zone.capacity < counts[best] / zones[best].capacity ? index : best;
-    }, -1);
-    if (target !== -1) counts[target] += 1;
-  }
-  return counts;
+  const capacity = columns * rows;
+  return { ...rect, scale, gap, columns, rows, capacity, count, pages: Math.max(1, Math.ceil(count / capacity)) };
 }
 
 export function previewHandPosition(index, count) {
   const fit = geometry(count);
   if (!fit) return null;
-  let local = index % fit.capacity;
-  const pageCount = Math.min(fit.capacity, Math.max(1, fit.count - Math.floor(index / fit.capacity) * fit.capacity));
-  const counts = distribute(fit.zones, pageCount);
-  let zoneIndex = 0;
-  while (zoneIndex < counts.length - 1 && local >= counts[zoneIndex]) {
-    local -= counts[zoneIndex++];
-  }
-  const { left, right, top, height, scale, gap, columns, rows } = fit.zones[zoneIndex];
-  // Divide a partially filled two-row hand evenly, retaining the left alignment
-  // and full-width slot grid for a complete hand.
-  const rowColumns = layout.dock && rows > 1
-    ? Math.min(columns, Math.ceil(counts[zoneIndex] / rows)) : columns;
+  const { left, top, height, scale, gap, columns, rows, capacity } = fit;
+  const local = index % capacity;
+  const pageCount = Math.min(capacity, Math.max(1, fit.count - Math.floor(index / capacity) * capacity));
+  // A partly filled two-row hand is divided evenly between the rows, from the left.
+  const rowColumns = rows > 1 ? Math.min(columns, Math.ceil(pageCount / rows)) : columns;
   const row = Math.floor(local / rowColumns);
-  const rowCount = Math.ceil(counts[zoneIndex] / rowColumns);
-  const columnCount = Math.min(rowColumns, counts[zoneIndex] - row * rowColumns);
-  const width = columnCount * 56 * scale + (columnCount - 1) * gap;
+  const rowCount = Math.ceil(pageCount / rowColumns);
   const blockHeight = rowCount * 86 * scale + (rowCount - 1) * gap;
   return {
-    x: Math.round(left + (layout.dock ? 6 : (right - left - width) / 2) + scale * 28 + (local % rowColumns) * (56 * scale + gap)),
+    x: Math.round(left + 6 + scale * 28 + (local % rowColumns) * (56 * scale + gap)),
     y: Math.round(top + (height - blockHeight) / 2 + scale * 43 + row * (86 * scale + gap)),
     scale,
   };
@@ -194,12 +155,8 @@ function updateToolbar() {
   toolbar.querySelector('[data-count]').textContent = `${page + 1}/${fit?.pages ?? 1}・${count} 張`;
   toolbar.querySelector('[data-page="-1"]').disabled = page === 0;
   toolbar.querySelector('[data-page="1"]').disabled = page >= (fit?.pages ?? 1) - 1;
-  toolbar.querySelector('[data-expand]').hidden = !layout.expandedHand;
-  toolbar.querySelector('[data-expand]').textContent = expanded ? '收合' : '展開';
   toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
-  toolbar.querySelector('[data-name]').textContent = layout.name;
   toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-preview-toolbar-hidden') ? '版型' : '隱藏';
-  for (const button of toolbar.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String(button.dataset.variant === layout.id));
 }
 
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
@@ -234,7 +191,6 @@ function visibleAvatarBounds(canvas) {
 
 function applyLayout() {
   if (!active()) return;
-  const { character, avatar, moves, done, reserve, touch } = layout;
   const arena = arenaPosition();
   const factor = frameFactor();
   const property = (key, value) => root.style.setProperty('--layout-' + key, value + 'px');
@@ -246,43 +202,24 @@ function applyLayout() {
   property('arena-y', arena.y);
   property('field-left', layout.field[0] * factor - arena.x);
   property('field-right', layout.field[1] * factor - arena.x);
-  position('character', character);
-  position('avatar', avatar);
-  position('reserve', reserve);
-  if (layout.dock) {
-    // The native character card is 168px wide. Keep the dock and skill row flush with that edge at every frame width.
-    property('reserve-x', 168 - arena.x);
-    property('skill-shift', 168 - arena.x - 84);
-    // Four original 148px slots fit between the deck and the opponent/turn information.
-    property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
-  }
+  position('character', layout.character);
+  position('avatar', layout.avatar);
+  property('reserve-y', layout.reserve.y - arena.y);
+  // The native character card is 168px wide. Keep the dock and skill row flush with that edge at every frame width.
+  property('reserve-x', 168 - arena.x);
+  property('skill-shift', 168 - arena.x - 84);
+  // Four original 148px slots fit between the deck and the opponent/turn information.
+  property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
   const playerTable = previewPlayerTableRect();
-  if (playerTable) {
-    property('touch-x', (playerTable.left + playerTable.right) / 2);
-    property('touch-y', playerTable.top + playerTable.height / 2);
-  } else {
-    position('touch', touch);
-  }
-  moves?.forEach((point, index) => position('move-' + ['back', 'stay', 'change', 'forward'][index], point));
-  const areas = rects();
-  if (layout.dock) {
-    // The original OK plate and button centre is 28.5px from the button origin.
-    // Use the whole confirmation column, from the hand's right edge to the frame.
-    const hand = areas[0];
-    property('done-x', (hand.right + 1360 * factor - arena.x) / 2 - 28.5);
-    property('done-y', (layout.log.y + layout.log.height - arena.y + hand.top + hand.height) / 2 - 28.5);
-  } else {
-    position('done', done);
-  }
-  for (let index = 0; index < areas.length; index += 1) {
-    const area = areas[index];
-    for (const key of ['left', 'right', 'top', 'height']) property(`hand-${index}-${key}`, area[key]);
-  }
-  root.toggleAttribute('data-battle-reserve-stack', Boolean(layout.reserveStack));
-  root.toggleAttribute('data-battle-foe-stack', Boolean(layout.foe));
-  if (layout.foe) position('foe', layout.foe);
-  // Keep the game's existing chat area available as a popover, in the same location in all layouts.
-  const log = layout.log ?? { x: 8, y: 470, width: 400, height: 145 };
+  property('touch-x', (playerTable.left + playerTable.right) / 2);
+  property('touch-y', playerTable.top + playerTable.height / 2);
+  // The original OK plate and button centre is 28.5px from the button origin.
+  // Use the whole confirmation column, from the hand's right edge to the frame.
+  const hand = handRect();
+  const { log } = layout;
+  property('done-x', (hand.right + 1360 * factor - arena.x) / 2 - 28.5);
+  property('done-y', (log.y + log.height - arena.y + hand.top + hand.height) / 2 - 28.5);
+  for (const key of ['left', 'right', 'top', 'height']) property(`hand-${key}`, hand[key]);
   const logLeft = log.x * factor;
   root.style.setProperty('--chat-left', `${logLeft - arena.x}px`);
   root.style.setProperty('--chat-top', `${log.y - arena.y}px`);
@@ -290,23 +227,20 @@ function applyLayout() {
   root.style.setProperty('--chat-height', `${log.height}px`);
   const barHeight = 36;
   root.style.setProperty('--chat-bar', `${barHeight}px`);
-  if (layout.dock) {
-    const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
-    if (canvas) {
-      const { right, bottom, crop } = visibleAvatarBounds(canvas);
-      const scale = 1.68;
-      property('avatar-canvas-x', (log.x + log.width) * factor - arena.x - right * scale);
-      property('avatar-canvas-y', log.y + log.height - barHeight - arena.y - bottom * scale);
-      property('avatar-crop', crop);
-      root.style.setProperty('--layout-avatar-scale', String(scale));
-    }
+  const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
+  if (canvas) {
+    const { right, bottom, crop } = visibleAvatarBounds(canvas);
+    const scale = 1.68;
+    property('avatar-canvas-x', (log.x + log.width) * factor - arena.x - right * scale);
+    property('avatar-canvas-y', log.y + log.height - barHeight - arena.y - bottom * scale);
+    property('avatar-crop', crop);
+    root.style.setProperty('--layout-avatar-scale', String(scale));
   }
 }
 
 function changed(resize = false) {
   if (!battle) return;
   root.dataset.battleLayout = layout.id;
-  root.toggleAttribute('data-battle-dock', Boolean(layout.dock));
   root.toggleAttribute('data-battle-chat-open', chatOpen);
   if (resize) window.dispatchEvent(new Event('resize'));
   applyLayout();
@@ -320,15 +254,11 @@ function mount(next) {
   chrome?.remove();
   battle = next;
   page = 0;
-  expanded = false;
-  chatOpen = Boolean(layout.log);
+  chatOpen = true;
   if (!battle) {
     delete root.dataset.battleLayout;
     root.removeAttribute('data-battle-landscape');
-    root.removeAttribute('data-battle-dock');
     root.removeAttribute('data-battle-chat-open');
-    root.removeAttribute('data-battle-reserve-stack');
-    root.removeAttribute('data-battle-foe-stack');
     root.removeAttribute('data-preview-toolbar-hidden');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
     window.dispatchEvent(new Event('resize'));
@@ -341,8 +271,8 @@ function mount(next) {
   battle.append(chrome);
   toolbar = document.createElement('div');
   toolbar.id = 'battle-layout-toolbar';
-  toolbar.setAttribute('aria-label', '手機橫向戰鬥版型');
-  toolbar.innerHTML = `<span data-name></span>${layouts.map(option => `<button type="button" data-variant="${option.id}" title="${option.name}" aria-label="${option.id} ${option.name}">${option.id}</button>`).join('')}<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-expand>展開</button><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換版型列">隱藏</button>`;
+  toolbar.setAttribute('aria-label', '戰鬥版型工具列');
+  toolbar.innerHTML = '<button type="button" data-page="-1" aria-label="上一頁手牌">‹</button><span data-count></span><button type="button" data-page="1" aria-label="下一頁手牌">›</button><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換工具列">隱藏</button>';
   document.body.append(toolbar);
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -352,29 +282,12 @@ function mount(next) {
       changed(true);
       return;
     }
-    if (button.dataset.variant) {
-      layout = layouts.find(option => option.id === button.dataset.variant);
-      expanded = false; chatOpen = Boolean(layout.log); page = 0;
-      query.set('battleLayout', layout.id);
-      history.replaceState(null, '', '?' + query);
-    } else if (button.dataset.page) page += Number(button.dataset.page);
-    else if ('expand' in button.dataset) { expanded = !expanded; page = 0; }
-    else if ('chat' in button.dataset) { chatOpen = !chatOpen; }
+    if (button.dataset.page) page += Number(button.dataset.page);
+    else if ('chat' in button.dataset) chatOpen = !chatOpen;
     changed();
   });
-  stageObserver = new MutationObserver(records => {
-    if (expanded && records.some(record => record.attributeName === 'data-phase')) {
-      expanded = false; page = 0; changed();
-    }
-    updateToolbar();
-  });
-  stageObserver.observe(battle, { attributes: true, attributeFilter: ['data-phase'] });
+  stageObserver = new MutationObserver(updateToolbar);
   stageObserver.observe(battle.querySelector('#quest-battle-player-hand'), { childList: true, attributes: true, attributeFilter: ['data-count'] });
-  battle.addEventListener('click', event => {
-    if (expanded && event.target.closest('[data-move-command="done"],[data-combat-command="done"]')) {
-      expanded = false; page = 0; changed();
-    }
-  }, { capture: true });
   changed(true);
 }
 
