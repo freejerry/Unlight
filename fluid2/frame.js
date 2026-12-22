@@ -15,13 +15,17 @@ const BATTLE_SCENERY_SIDE = 760; // The camera also pans the scenery towards the
 const padded = new Map();
 const pendingPads = new WeakMap();
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Unable to load ${url}`));
-    image.src = url;
-  });
+// Decoded before it is drawn: WebKit (Safari) can draw a picture that has loaded but is still decoding as nothing,
+// which left the battle scenery's bands empty when they were made during the loading screen.
+async function loadImage(url) {
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    throw new Error(`Unable to load ${url}`);
+  }
+  return image;
 }
 
 /** The picture at `url` widened by `pad` px of mirrored edge on each side, as an object URL. */
