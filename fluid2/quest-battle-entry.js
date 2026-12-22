@@ -1285,7 +1285,7 @@ function moveStands(actors, distance, signal, distanceArt) {
     actor.dataset.distance = String(distance);
     if (oldLeft !== nextLeft) shifts.push(animate(actor,
       [{ translate: `${Number.parseFloat(oldLeft) - x + offset}px 0` }, { translate: '0 0' }],
-      distanceArt?.durationMs ?? 300, signal));
+      distanceArt?.durationMs ?? 300, signal, 0, quadIn));
   }
   return Promise.all(shifts);
 }
@@ -1599,35 +1599,23 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   return { scene, upper, lower, namePanel, avatar, opponentAvatar, lineup, openingStands, pop };
 }
 
-function hudRest(node) {
-  const { opacity, transform } = getComputedStyle(node);
-  return { opacity, transform };
-}
-
-function hudMotionFrames(node, rest, opacity = 0) {
-  let displaced = 'none';
-  if (node.matches('.quest-battle-standees')) displaced = 'scale(.96)';
-  else if (node.matches('.quest-battle-avatar-layer, [id*="quest-battle-chat"], [id*="quest-battle-game-log"]')) displaced = 'translateX(72px)';
-  else if (node.matches('.quest-battle-roster, .quest-battle-hand-plate, .quest-battle-hands, .quest-battle-reserve, #battle-layout-chrome')) displaced = 'translateY(40px)';
-  else if (node.matches('.match-battle-opponent, .quest-battle-deck')) displaced = 'translateY(-28px)';
-  const { transform } = rest;
-  const away = { opacity, transform: displaced === 'none' ? transform : `${displaced} ${transform === 'none' ? '' : transform}` };
-  return [away, rest];
-}
-
-function hudMotion(node, entering, signal) {
+// The HUD pieces leave towards their own edge of the frame while they fade.
+function leaveHudPiece(node, signal) {
   if (node.hidden) return Promise.resolve();
-  const [away, rest] = hudMotionFrames(node, hudRest(node));
-  return animate(node, entering ? [away, rest] : [rest, away], entering ? 420 : 300, signal);
+  const { opacity, transform } = getComputedStyle(node);
+  const shift = node.matches('.quest-battle-standees') ? 'scale(.96)'
+    : node.matches('.quest-battle-avatar-layer, [id*="quest-battle-chat"], [id*="quest-battle-game-log"]') ? 'translateX(72px)'
+    : node.matches('.quest-battle-roster, .quest-battle-hand-plate, .quest-battle-hands, .quest-battle-reserve, #battle-layout-chrome') ? 'translateY(40px)'
+    : node.matches('.match-battle-opponent, .quest-battle-deck') ? 'translateY(-28px)' : '';
+  const away = shift ? `${shift} ${transform === 'none' ? '' : transform}` : transform;
+  return animate(node, [{ opacity, transform }, { opacity: 0, transform: away }], 300, signal);
 }
 
 async function bringHudOn(nodes, signal) {
   if (reduced() || signal.aborted) return;
   // Read the destination styles in one batch, before creating the composited animations.
-  const poses = nodes.filter(node => !node.hidden).map(node => {
-    const rest = hudRest(node);
-    return { node, frames: [{ opacity: 0 }, { opacity: rest.opacity }] };
-  });
+  const poses = nodes.filter(node => !node.hidden).map(node =>
+    ({ node, frames: [{ opacity: 0 }, { opacity: getComputedStyle(node).opacity }] }));
   const animations = poses.map(({ node, frames }) => {
     const animation = node.animate(frames, { duration: 500, easing: sineOut, fill: 'both' });
     animation.pause();
@@ -4771,7 +4759,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     for (const node of pieces) node.inert = true;
     chromeLeft = true;
     await Promise.all([passiveBadges?.setShown(false), buffs.leave(), ...pieces.map(async node => {
-      await hudMotion(node, false, signal);
+      await leaveHudPiece(node, signal);
       if (!signal.aborted) node.hidden = true;
     })]);
     if (signal.aborted || !isCurrent()) return false;
@@ -4798,7 +4786,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     standEffectScopes.clear();
     if (!await leaveBattleHud()) return;
     if (!roomOut && !aborted && end) {
-      await transitionBattleLayout(battle, false, signal);
+      transitionBattleLayout(battle, false, signal);
       if (signal.aborted || !isCurrent()) return;
       await playWatchResult(battle, { end, winnerName, signal });
       if (signal.aborted || !isCurrent()) return;
@@ -4831,7 +4819,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     standEffectScopes.clear();
     if (!await leaveBattleHud()) return;
     // The result uses the centred stage, after the battle's dock and all its HUD pieces have faded out.
-    await transitionBattleLayout(battle, false, signal);
+    transitionBattleLayout(battle, false, signal);
     if (signal.aborted || !isCurrent()) return;
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
