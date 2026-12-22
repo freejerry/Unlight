@@ -1029,6 +1029,11 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   transform: translate(-50%, -50%);
 }
 .stage-loading-rose-full .stage-loading-meter { left: calc(50% - 162px); top: calc(50% + 64px); }
+/* stage.js battleLoadingDissolve: while the overlay comes or goes, one canvas draws it through the dissolve mask. */
+.stage-loading-rose-full > canvas.stage-loading-dissolve { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; transform: none; display: none; z-index: 1; }
+.stage-loading-rose-full[data-dissolving] { background: transparent; }
+.stage-loading-rose-full[data-dissolving] > canvas.stage-loading-dissolve { display: block; }
+.stage-loading-rose-full[data-dissolving] > :not(.stage-loading-dissolve) { visibility: hidden; }
 
 /* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
    centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */

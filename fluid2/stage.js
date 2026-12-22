@@ -289,43 +289,95 @@ function playLoading(renderer, movie, assets) {
 
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
 // asset-preload.js): the loading rose fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
-// Transition.as thresholds a fractal grayscale field over the old scene. Apply the
-// same kind of threshold to the loading overlay so both transitions span the viewport.
-function battleLoadingDissolve(overlay) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('width', '0');
-  svg.setAttribute('height', '0');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.style.position = 'absolute';
-  const filter = document.createElementNS(ns, 'filter');
-  const id = `battle-dissolve-${Math.random().toString(36).slice(2)}`;
-  filter.id = id;
-  for (const [name, value] of Object.entries({ x: 0, y: 0, width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' })) {
-    filter.setAttribute(name, value);
+// Transition.as thresholds a fractal grayscale field over the old scene; the battle's loading overlay comes and goes
+// through the same kind of threshold. Performance (user 2026-12-22, the SVG feTurbulence filter stuttered: it
+// recomputed five octaves of noise over the whole screen every frame): the noise is made once, at half the
+// screen's size, each frame thresholds it into a small mask, and one canvas draws the overlay (black matte + rose)
+// through that mask, scaled up smoothly. The edge keeps the filter's 1/24 ramp.
+const DISSOLVE_SCALE = 2;
+const DISSOLVE_FREQUENCY = .01; // the filter's baseFrequency, per CSS px
+const DISSOLVE_OCTAVES = 5;
+
+function fractalNoise(width, height, period, octaves) {
+  const seed = Math.floor(Math.random() * 10000);
+  const values = new Float32Array(width * height);
+  const smooth = t => t * t * (3 - 2 * t);
+  const mix = (a, b, t) => a + (b - a) * t;
+  const gradient = (column, row, octave, dx, dy) => {
+    let hash = Math.imul(column, 374761393) + Math.imul(row, 668265263) + Math.imul(octave + seed, 1442695041);
+    hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+    hash ^= hash >>> 16;
+    const angle = (hash & 1023) / 1024 * Math.PI * 2;
+    return Math.cos(angle) * dx + Math.sin(angle) * dy;
+  };
+  let amplitudes = 0;
+  for (let octave = 0, amplitude = 1; octave < octaves; octave += 1, amplitude /= 2) amplitudes += amplitude;
+  for (let y = 0, pixel = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1, pixel += 1) {
+      let total = 0;
+      for (let octave = 0, frequency = 1 / period, amplitude = 1; octave < octaves; octave += 1, frequency *= 2, amplitude /= 2) {
+        const u = x * frequency;
+        const v = y * frequency;
+        const column = Math.floor(u);
+        const row = Math.floor(v);
+        const dx = u - column;
+        const dy = v - row;
+        const sx = smooth(dx);
+        const top = mix(gradient(column, row, octave, dx, dy), gradient(column + 1, row, octave, dx - 1, dy), sx);
+        const bottom = mix(gradient(column, row + 1, octave, dx, dy - 1), gradient(column + 1, row + 1, octave, dx - 1, dy - 1), sx);
+        total += mix(top, bottom, smooth(dy)) * amplitude;
+      }
+      // fractalNoise: (sum + 1) / 2, about [0, 1].
+      values[pixel] = (total / amplitudes) * 1.4 / 2 + .5;
+    }
   }
-  const noise = document.createElementNS(ns, 'feTurbulence');
-  noise.setAttribute('type', 'fractalNoise');
-  noise.setAttribute('baseFrequency', '.01');
-  noise.setAttribute('numOctaves', '5');
-  noise.setAttribute('seed', String(Math.floor(Math.random() * 10000)));
-  const threshold = document.createElementNS(ns, 'feColorMatrix');
-  threshold.setAttribute('type', 'matrix');
-  threshold.setAttribute('result', 'coverage');
-  const composite = document.createElementNS(ns, 'feComposite');
-  composite.setAttribute('in', 'SourceGraphic');
-  composite.setAttribute('in2', 'coverage');
-  composite.setAttribute('operator', 'in');
-  filter.append(noise, threshold, composite);
-  svg.append(filter);
-  overlay.before(svg);
+  return values;
+}
+
+function battleLoadingDissolve(overlay, picture) {
+  const width = Math.max(1, Math.ceil(window.innerWidth / DISSOLVE_SCALE));
+  const height = Math.max(1, Math.ceil(window.innerHeight / DISSOLVE_SCALE));
+  // The period is matched to the filter's blobs by eye (screenshots side by side).
+  const noise = fractalNoise(width, height, 1 / (1.5 * DISSOLVE_FREQUENCY * DISSOLVE_SCALE), DISSOLVE_OCTAVES);
+  const mask = document.createElement('canvas');
+  mask.width = width;
+  mask.height = height;
+  const maskContext = mask.getContext('2d');
+  const pixels = maskContext.createImageData(width, height);
+  const screen = document.createElement('canvas');
+  screen.className = 'stage-loading-dissolve';
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  screen.width = Math.round(window.innerWidth * ratio);
+  screen.height = Math.round(window.innerHeight * ratio);
+  const context = screen.getContext('2d');
+  overlay.prepend(screen);
   return {
     paint(visibility) {
-      overlay.style.filter = `url(#${id})`;
-      threshold.setAttribute('values', `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  24 0 0 0 ${24 * (visibility - 1)}`);
+      overlay.dataset.dissolving = '';
+      // The filter's alpha row: 24 R + 24 (visibility - 1).
+      const data = pixels.data;
+      const offset = 24 * (visibility - 1);
+      for (let pixel = 0; pixel < noise.length; pixel += 1) {
+        data[pixel * 4 + 3] = Math.max(0, Math.min(255, (24 * noise[pixel] + offset) * 255));
+      }
+      maskContext.putImageData(pixels, 0, 0);
+      context.globalCompositeOperation = 'source-over';
+      context.globalAlpha = 1;
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, screen.width, screen.height);
+      const rose = Number(picture.style.opacity || 1);
+      if (rose > 0) {
+        const box = picture.getBoundingClientRect();
+        context.globalAlpha = rose;
+        context.drawImage(picture, box.left * ratio, box.top * ratio, box.width * ratio, box.height * ratio);
+        context.globalAlpha = 1;
+      }
+      context.globalCompositeOperation = 'destination-in';
+      context.imageSmoothingEnabled = true;
+      context.drawImage(mask, 0, 0, screen.width, screen.height);
     },
-    clear() { overlay.style.filter = ''; },
-    remove() { svg.remove(); },
+    clear() { delete overlay.dataset.dissolving; },
+    remove() { screen.remove(); },
   };
 }
 
@@ -344,7 +396,7 @@ registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
   status.setAttribute("role", "status");
   status.textContent = "Now Loading…";
   parent.append(overlay, status);
-  const dissolve = fullScreen && !reduced.matches ? battleLoadingDissolve(overlay) : null;
+  const dissolve = fullScreen && !reduced.matches ? battleLoadingDissolve(overlay, picture) : null;
   dissolve?.paint(0);
   // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
   const meter = progress ? mountLoadingMeter(overlay, progress) : null;
