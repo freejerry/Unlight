@@ -44,13 +44,14 @@ export function panelLayout(image, width, height, guides, pixelRatio = globalThi
   return { pixelWidth, pixelHeight, imageWidth, imageHeight, slices };
 }
 
-export function drawPanel(canvas, image, width, height, guides, pixelRatio = globalThis.devicePixelRatio || 1) {
+export function drawPanel(canvas, image, width, height, guides, pixelRatio = globalThis.devicePixelRatio || 1, { smooth = false } = {}) {
   const { pixelWidth, pixelHeight, slices } = panelLayout(image, width, height, guides, pixelRatio);
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas2D is unavailable');
-  context.imageSmoothingEnabled = false;
+  context.imageSmoothingEnabled = smooth;
+  if (smooth) context.imageSmoothingQuality = 'high';
 
   for (const { source, destination } of slices) {
     context.drawImage(image, ...source, ...destination);

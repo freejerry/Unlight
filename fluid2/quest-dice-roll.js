@@ -1,4 +1,5 @@
 import { BATTLE_CARD_ART, battleExchangeArt } from './battle-card.js';
+import { artRasterScale } from './art-raster.js';
 
 const width = 780;
 const height = 680;
@@ -110,7 +111,7 @@ function decodeTexture(file, bonus = false) {
   return decodedTextures.get(key);
 }
 
-function initialize(gl, { mesh }, materials, dispose, size, camera) {
+function initialize(gl, { mesh }, materials, dispose, size, camera, scale) {
   const compile = (type, source) => {
     const shader = gl.createShader(type);
     dispose.push(() => gl.deleteShader(shader));
@@ -149,8 +150,8 @@ function initialize(gl, { mesh }, materials, dispose, size, camera) {
     const texture = gl.createTexture();
     dispose.push(() => gl.deleteTexture(texture));
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     return [name, texture];
   }));
@@ -165,11 +166,12 @@ function initialize(gl, { mesh }, materials, dispose, size, camera) {
   gl.uniform1f(uniforms.lens, camera.focus * camera.zoom);
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(0, 0, 0, 0);
-  gl.viewport(0, 0, canvasWidth, canvasHeight);
+  gl.viewport(0, 0, canvasWidth * scale, canvasHeight * scale);
   return (side, elapsed, onThrow, signal) => {
     if (signal?.aborted) return;
     gl.uniform2f(uniforms.centre, side.x, -side.y);
-    gl.scissor(Math.max(0, side.x), Math.max(0, -side.y), canvasWidth - Math.abs(side.x), canvasHeight - Math.abs(side.y));
+    gl.scissor(Math.max(0, side.x) * scale, Math.max(0, -side.y) * scale,
+      (canvasWidth - Math.abs(side.x)) * scale, (canvasHeight - Math.abs(side.y)) * scale);
     for (const die of side.dice) {
       if (elapsed < die.delay) continue;
       if (!die.sounded && elapsed >= die.delay + (die.soundDelay ?? 0)) {
@@ -265,8 +267,10 @@ export async function playQuestBonusDiceRoll(canvas, values, source, { signal, o
 // the throw's first frames.
 const renderers = new Map();
 function rollRenderer(key, index, materials, size, camera) {
+  const scale = artRasterScale();
   let renderer = renderers.get(key);
   if (renderer && (renderer.gl.isContextLost() || renderer.index !== index
+      || renderer.scale !== scale
       || materials.some(([name]) => !renderer.names.has(name)))) {
     for (const release of renderer.dispose.reverse()) release();
     renderers.delete(key);
@@ -274,13 +278,13 @@ function rollRenderer(key, index, materials, size, camera) {
   }
   if (!renderer) {
     const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = size;
-    const gl = canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performance' });
+    [canvas.width, canvas.height] = size.map(length => length * scale);
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
     if (!gl) return null;
     const dispose = [];
     try {
-      const draw = initialize(gl, index, materials, dispose, size, camera);
-      renderer = { canvas, gl, draw, index, names: new Set(materials.map(([name]) => name)), dispose };
+      const draw = initialize(gl, index, materials, dispose, size, camera, scale);
+      renderer = { canvas, gl, draw, index, scale, names: new Set(materials.map(([name]) => name)), dispose };
     } catch (error) {
       for (const release of dispose.reverse()) release();
       throw error;
@@ -293,8 +297,9 @@ function rollRenderer(key, index, materials, size, camera) {
 async function playDiceAnimation(canvas, key, index, materials, sides, { size, camera, stopAt, fadeIn, signal, onThrow }) {
   if (signal?.aborted) return false;
   try {
-    [canvas.width, canvas.height] = size;
     const renderer = rollRenderer(key, index, materials, size, camera);
+    [canvas.width, canvas.height] = size.map(length => length * (renderer?.scale ?? 1));
+    Object.assign(canvas.style, { width: `${size[0]}px`, height: `${size[1]}px` });
     const view = canvas.getContext('2d');
     if (!renderer || !view) {
       canvas.dataset.state = 'unavailable';

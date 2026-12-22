@@ -5,7 +5,8 @@ import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
-import { renderLobbyAvatar } from './lobby-avatar.js';
+import { renderLobbyAvatar, AVATAR_WIDTH, AVATAR_HEIGHT } from './lobby-avatar.js';
+import { prepareArtCanvas } from './art-raster.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
@@ -91,12 +92,13 @@ async function paintUnknownRoomCard(canvas, signal) {
   if (!await renderCharacterCard(canvas, UNKNOWN_CHARACTER_CARD, { signal }) || signal.aborted) return;
   const context = canvas.getContext('2d');
   // ccframe_a_over frame 6, depth 44 applies this ColorMatrix only to the unknown badge.
-  const badge = context.getImageData(2, 2, 42, 42);
+  const scale = canvas.width / 168;
+  const badge = context.getImageData(2 * scale, 2 * scale, 42 * scale, 42 * scale);
   for (let offset = 0; offset < badge.data.length; offset += 4) {
     const gray = Math.round(badge.data[offset] * .3086 + badge.data[offset + 1] * .6094 + badge.data[offset + 2] * .082);
     badge.data[offset] = badge.data[offset + 1] = badge.data[offset + 2] = gray;
   }
-  context.putImageData(badge, 2, 2);
+  context.putImageData(badge, 2 * scale, 2 * scale);
 }
 
 async function readCardDefinitions(ids, signal) {
@@ -715,11 +717,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   function paintSeatPortrait(portrait, seat, index, scope) {
     function draw(source) {
       if (scope.aborted) return;
-      const context = portrait.getContext('2d');
+      const context = prepareArtCanvas(portrait, 98, 120);
       if (!context) return;
       // AvatarClip mirrors the original Match Room crop when placed in the guest seat.
-      context.setTransform(index ? 1 : -1, 0, 0, 1, index ? -82 : 180, -70);
-      context.drawImage(source, 0, 0);
+      context.transform(index ? 1 : -1, 0, 0, 1, index ? -82 : 180, -70);
+      context.drawImage(source, 0, 0, AVATAR_WIDTH, AVATAR_HEIGHT);
       portrait.dataset.avatarState = 'ready';
     }
     if (seat.id === session.initialData.avatar.id) {

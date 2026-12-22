@@ -1,5 +1,6 @@
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, SPEED } from './dialogue-text.js';
 import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
+import { artRasterScale } from './art-raster.js';
 
 const clip = new URL('./story-anim/op_hukidashi.flm', import.meta.url);
 // OpeningPop._DIALOGUE_WAIT and _DIALOGUE_DELAY, both slept through SleepThread.
@@ -26,7 +27,7 @@ export function createOpeningPop(parent, { player = '', foe = '', onPlayerLine, 
   pop.hidden = true;
   parent.append(pop);
   const canvas = document.createElement('canvas');
-  const scale = Math.min(2, Math.max(1, document.defaultView.devicePixelRatio || 1));
+  const scale = artRasterScale(canvas);
   canvas.width = 760 * scale;
   canvas.height = 680 * scale;
   pop.append(canvas);

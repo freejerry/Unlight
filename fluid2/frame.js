@@ -51,7 +51,8 @@ export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, shadeDistance = p
       canvas.width = width + 2 * pad;
       canvas.height = rows;
       const context = canvas.getContext("2d");
-      context.imageSmoothingEnabled = false;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
       context.drawImage(image, 0, top, width, rows, pad, 0, width, rows);
       const edge = mode === "edge" || (mode === "auto" && seeThroughSides(context, pad, width, rows));
       const band = Math.min(pad, width);

@@ -1,4 +1,5 @@
 import { translateText } from './i18n.js';
+import { cardDetailScale, prepareCardRaster } from './card-raster.js';
 // The authored card face uses the CharaCardClip layer order at its 168 × 240 asset size.
 const ART = new URL('./card-art/', import.meta.url);
 const WIDTH = 168;
@@ -162,10 +163,11 @@ function drawSampledNextGrowth(context, requirements, count, step, surfaces) {
   }
   target.putImageData(pixels, 0, 0);
   context.save();
-  context.imageSmoothingEnabled = false;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.shadowColor = 'transparent';
   context.shadowBlur = 0;
-  // Repeat each Flash sample before the common face scales to its display size.
+  // Resample the compact growth indicator into the card backing bitmap.
   const x = Math.floor(nextX / step) * step;
   const y = quarter ? Math.floor(nextY / step) * step : nextY + 1;
   context.drawImage(sampled, x, y, sampled.width * step, sampled.height * step);
@@ -196,7 +198,7 @@ function completeCard(card) {
  * nextGrowthScale can opt a known half- or quarter-size face into the original bitmap sampling.
  * A false result leaves the caller's verified card label available.
  */
-export async function renderCharacterCard(canvas, card, { signal, damage = 0, nextGrowth, nextGrowthScale } = {}) {
+export async function renderCharacterCard(canvas, card, { signal, damage = 0, nextGrowth, nextGrowthScale, enlarged = false } = {}) {
   const request = {};
   pending.set(canvas, request);
   const unknown = card === UNKNOWN_CHARACTER_CARD;
@@ -230,9 +232,8 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     if (!current()) return false;
     if (portrait.naturalWidth !== WIDTH || portrait.naturalHeight !== HEIGHT) throw new Error('Unexpected card illustration dimensions.');
 
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
-    const context = canvas.getContext('2d');
+    const scale = cardDetailScale(canvas, WIDTH, { displayScale: nextGrowthScale, enlarged });
+    const context = prepareCardRaster(canvas, WIDTH, HEIGHT, scale);
     if (!context) return false;
     context.drawImage(base, 0, 0);
     context.drawImage(portrait, 0, 0);
@@ -248,7 +249,7 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
       context.textBaseline = 'alphabetic';
       context.strokeStyle = '#000';
       context.shadowColor = '#000';
-      context.shadowBlur = 2;
+      context.shadowBlur = 2 * scale;
       const hpColor = hp >= card.hp ? '#fff' : hp >= card.hp / 2 ? '#ffff30' : '#ff7070';
       number(context, unknown ? '?' : hp < 100 ? hp : '@', 33, 235, hpColor);
       number(context, unknown ? '?' : card.ap, 81, 235);
@@ -259,7 +260,7 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     context.textBaseline = 'alphabetic';
     context.strokeStyle = '#111';
     context.shadowColor = '#111';
-    context.shadowBlur = 2;
+    context.shadowBlur = 2 * scale;
     nameLabel(context, card.name);
     paintNextGrowth(context, nextGrowth, nextGrowthScale);
     canvas.setAttribute('role', 'img');

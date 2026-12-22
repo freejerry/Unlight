@@ -1,4 +1,5 @@
 import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
+import { artRasterScale } from './art-raster.js';
 import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-feat-art/', import.meta.url);
@@ -141,7 +142,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
     battle.append(node);
     const playMovie = async () => {
       // The opponent's movie is FeatImage at x = 760 with scaleX = -1; anything past the stage edge is cut off.
-      const scale = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+      const scale = artRasterScale(picture);
       picture.width = Math.round(STAGE.width * scale);
       picture.height = Math.round(STAGE.height * scale);
       Object.assign(picture.style, {

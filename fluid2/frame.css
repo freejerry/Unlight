@@ -141,7 +141,6 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  image-rendering: pixelated;
   pointer-events: none;
 }
 .quest-battle-touch-actions > button[data-touch-action="play"] > img,

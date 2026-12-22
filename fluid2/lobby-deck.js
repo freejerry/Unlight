@@ -873,6 +873,7 @@ export function mountLobbyDeck(host, {
         const clone = element(active.ghost, 'canvas', 'lobby-deck-card-face');
         clone.width = card.width;
         clone.height = card.height;
+        clone.style.imageRendering = 'auto';
         clone.getContext('2d')?.drawImage(card, 0, 0);
       } else if (active.row.combined === true) {
         slotFace(active.ghost, active.row, false, .5);

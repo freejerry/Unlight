@@ -1,5 +1,7 @@
-const WIDTH = 290;
-const HEIGHT = 450;
+import { artRasterScale, prepareArtCanvas } from './art-raster.js';
+
+export const AVATAR_WIDTH = 290;
+export const AVATAR_HEIGHT = 450;
 const ORIGIN_X = 130;
 const ORIGIN_Y = 410;
 const PART_FILE = /^public\/image\/avatar_parts\/([A-Za-z0-9_]+_p(\d{1,3}))\.swf$/;
@@ -144,8 +146,8 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
   previews.get(canvas)?.animation?.cancel();
   previews.set(canvas, request);
   const current = () => previews.get(canvas) === request && !signal?.aborted;
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  const scale = artRasterScale(canvas);
+  const context = prepareArtCanvas(canvas, AVATAR_WIDTH, AVATAR_HEIGHT, scale);
   canvas.dataset.avatarParts = partIds.join(",");
   canvas.dataset.avatarLayers = "0";
   delete canvas.dataset.avatarMissingParts;
@@ -170,12 +172,9 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
       return null;
     }));
     if (!current()) return null;
-    const context = canvas.getContext("2d");
     if (!context) throw new Error("Avatar canvas unavailable");
     const container = document.createElement("canvas");
-    container.width = WIDTH;
-    container.height = HEIGHT;
-    const parts = container.getContext("2d");
+    const parts = prepareArtCanvas(container, AVATAR_WIDTH, AVATAR_HEIGHT, scale);
     let layerCount = 0;
     for (const [index, layer] of layers.entries()) {
       if (!artwork[index]) continue;
@@ -184,8 +183,8 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
     }
     // AvatarClip's DrawThread draws the part container into the cached bitmap, and again a second later over the
     // first draw without clearing it, so partly transparent edges are drawn twice.
-    context.drawImage(container, 0, 0);
-    context.drawImage(container, 0, 0);
+    context.drawImage(container, 0, 0, AVATAR_WIDTH, AVATAR_HEIGHT);
+    context.drawImage(container, 0, 0, AVATAR_WIDTH, AVATAR_HEIGHT);
     const missingPartIds = [...new Set(partIds.filter(id => missing.has(id)))];
     if (missingPartIds.length) canvas.dataset.avatarMissingParts = missingPartIds.join(",");
     canvas.dataset.avatarLayers = String(layerCount);
@@ -194,7 +193,7 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
     return { partIds, missingPartIds, layerCount };
   } catch (error) {
     if (!current()) return null;
-    canvas.width = WIDTH;
+    canvas.width = AVATAR_WIDTH * scale;
     canvas.dataset.avatarState = "error";
     throw error;
   }

@@ -28,9 +28,13 @@
 
 *, *::before { box-sizing: border-box; }
 [hidden] { display: none !important; }
-/* Flash draws the SWF's 1x bitmaps without smoothing, so on a HiDPI screen each source pixel stays a sharp block.
-   The browser's default bilinear upscale made the same art look soft next to the original. */
-body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); image-rendering: pixelated; }
+/* Smooth all stage imagery, including CSS backgrounds, sprite sheets, panels and canvas surfaces. */
+body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); image-rendering: auto; }
+/* Retain the logical card size independently of its backing resolution. */
+:where(canvas[data-card-raster]) {
+  width: var(--card-raster-width);
+  height: var(--card-raster-height);
+}
 
 #stage {
   --source-stage-gutter: linear-gradient(
@@ -224,7 +228,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
-  image-rendering: pixelated;
 }
 
 .stage-panel:has(> .stage-panel-skin)::before { content: none; }
@@ -235,7 +238,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
-  image-rendering: pixelated;
   pointer-events: none;
 }
 

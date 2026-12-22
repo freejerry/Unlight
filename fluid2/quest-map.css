@@ -629,7 +629,6 @@
   top: 2px !important;
   width: 100% !important;
   height: calc(100% - 4px) !important;
-  image-rendering: auto;
 }
 .quest-battle-character-reverse-control[data-passive-index]::after {
   content: "";

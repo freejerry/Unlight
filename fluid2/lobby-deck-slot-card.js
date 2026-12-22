@@ -1,5 +1,6 @@
 import { translateText } from './i18n.js';
 import { renderActionCard } from './battle-card.js';
+import { cardDetailScale, prepareCardRaster } from './card-raster.js';
 
 const deck = new URL('./lobby-deck-art/', import.meta.url);
 const shop = new URL('./lobby-shop-art/', import.meta.url);
@@ -149,12 +150,12 @@ function wrapCaption(context, caption) {
   return output;
 }
 
-function drawText(context, name, caption) {
+function drawText(context, name, caption, scale) {
   name = translateText(name);
   caption = translateText(caption);
   context.fillStyle = '#000';
   context.shadowColor = '#fff';
-  context.shadowBlur = 2;
+  context.shadowBlur = 2 * scale;
   context.textAlign = 'center';
   context.textBaseline = 'top';
   context.letterSpacing = '1px';
@@ -201,16 +202,15 @@ export async function renderDeckSlotCard(canvas, card, { signal, compact = false
     const star = !compact && color > 0 && color < 7 ? readImage(cards, `star-${color}.png`) : null;
     const [plate, visible, marker] = await Promise.all([frame, pictures, star, compact ? null : loadSlotFont()]);
     if (!valid() || !visible) return false;
-    canvas.width = compact ? 56 : 168;
-    canvas.height = compact ? 86 : 240;
-    const context = canvas.getContext('2d');
+    const scale = compact ? 1 : cardDetailScale(canvas, 168);
+    const context = prepareCardRaster(canvas, compact ? 56 : 168, compact ? 86 : 240, scale);
     if (!context) return false;
     if (plate) context.drawImage(plate, 0, 0);
     for (const image of visible) context.drawImage(image, x, y);
-    if (!compact) drawText(context, card.name, card.caption);
+    if (!compact) drawText(context, card.name, card.caption, scale);
     if (marker) {
       context.shadowColor = '#222';
-      context.shadowBlur = 2;
+      context.shadowBlur = 2 * scale;
       context.drawImage(marker, 10, 9);
     }
     return true;

@@ -1,5 +1,6 @@
 import { LANG } from './language.js';
 import { translateText } from './i18n.js';
+import { prepareCardRaster } from './card-raster.js';
 export const BATTLE_CARD_ART = '/source-login/battle-card-art/';
 const art = new URL('./battle-card-art/', import.meta.url);
 const SMALL_CARD = [56, 86];
@@ -343,9 +344,7 @@ export async function renderActionCard(canvas, card, {
     }
     const [background, top, bottom, eventFace] = await Promise.all([loadImage(base.file), upper, lower, event]);
     if (signal?.aborted || pending.get(canvas) !== request) return false;
-    canvas.width = base.width;
-    canvas.height = base.height;
-    const context = canvas.getContext('2d');
+    const context = prepareCardRaster(canvas, base.width, base.height);
     if (!context) return false;
     // Base and both asymmetric faces share the original card centre as their rotation origin.
     if (reversed && !back) {

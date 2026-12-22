@@ -8,6 +8,7 @@ import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { getPreferences } from './preferences.js';
+import { prepareArtCanvas } from './art-raster.js';
 
 const artPath = '/source-login/regist-art/';
 const tutorialExitMs = 1500 / 1.7;
@@ -303,9 +304,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     if (!movie?.complete || !movie.naturalWidth) return;
     const canvas = document.createElement('canvas');
     canvas.className = 'regist-prestory-movie';
-    canvas.width = 760;
-    canvas.height = 680;
-    canvas.getContext('2d')?.drawImage(movie, 0, 0);
+    prepareArtCanvas(canvas, 760, 680)?.drawImage(movie, 0, 0, 760, 680);
     movie.replaceWith(canvas);
   }
 

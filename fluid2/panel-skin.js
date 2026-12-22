@@ -38,7 +38,8 @@ function drawShopPanel(canvas, rect, box) {
   // Software Canvas2D keeps the clipped joins opaque when accelerated draws antialias their edges.
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Canvas2D is unavailable');
-  context.imageSmoothingEnabled = false;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
 
   const { slices } = panelLayout(image, rect.width, rect.height, guides, 1);
   for (const { source, destination: [x, y, width, height] } of slices) {
@@ -92,7 +93,7 @@ function paint(panel) {
   const canvas = state.canvas ?? document.createElement('canvas');
   try {
     if (shop) drawShopPanel(canvas, rect, box);
-    else drawPanel(canvas, image, width, height, guides, scale);
+    else drawPanel(canvas, image, width, height, guides, scale, { smooth: true });
   } catch {
     canvas.remove();
     state.canvas = null;

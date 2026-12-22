@@ -1,4 +1,5 @@
 import { battleStands } from './battle-card.js';
+import { prepareArtCanvas } from './art-raster.js';
 
 const hitArt = new URL('./quest-hit-art/', import.meta.url);
 const standArt = new URL('./battle-card-art/', import.meta.url);
@@ -176,10 +177,8 @@ export async function playQuestHealEffect({ side, amount, battle, signal }) {
   canvas.dataset.side = side;
   canvas.dataset.healing = String(amount);
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.width = stageWidth;
-  canvas.height = stageHeight;
   Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none' });
-  const context = canvas.getContext('2d');
+  const context = prepareArtCanvas(canvas, stageWidth, stageHeight);
   if (!context) return false;
 
   const count = amount + 2;
@@ -235,10 +234,8 @@ export async function playQuestHitEffect({ hit, distance, battle, signal, captio
   canvas.dataset.side = side;
   canvas.dataset.effect = distance === 1 ? 'slash' : 'bullet';
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.width = stageWidth;
-  canvas.height = stageHeight;
   Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none' });
-  const context = canvas.getContext('2d');
+  const context = prepareArtCanvas(canvas, stageWidth, stageHeight);
   if (context) bounds.insertBefore(canvas, targets.at(-1)?.nextSibling ?? null);
 
   const token = {};

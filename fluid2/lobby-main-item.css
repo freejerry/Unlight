@@ -158,8 +158,6 @@
   pointer-events: auto;
 }
 
-#lobby-main-item-use-confirm > img { image-rendering: pixelated; }
-
 #lobby-main-item-use-title,
 #lobby-main-item-use-message,
 #lobby-main-item-use-confirm > button {
@@ -219,7 +217,6 @@
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
-  image-rendering: pixelated;
 }
 
 /* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the

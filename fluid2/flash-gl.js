@@ -184,7 +184,7 @@ function createRenderer() {
   };
   const samplers = {
     linear: sampler(gl.LINEAR, gl.CLAMP_TO_EDGE), nearest: sampler(gl.NEAREST, gl.CLAMP_TO_EDGE),
-    linearRepeat: sampler(gl.LINEAR, gl.REPEAT), nearestRepeat: sampler(gl.NEAREST, gl.REPEAT),
+    linearRepeat: sampler(gl.LINEAR, gl.REPEAT),
   };
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const self = { canvas, gl, programs, samplers, cache: new Map(), bytes: 0, frame: 0, now: 0, pool: [], kept: new Set(),
@@ -298,7 +298,7 @@ function bitmapQuad(definition) {
       const [top, bottom] = [...ys].sort((a, b) => a - b).map(value => value / 20);
       const [a, b, c, d, tx, ty] = style.matrix;
       quad = { bitmap: style.bitmap, rect: [left, top, right, bottom], fill: [a / 20, b / 20, c / 20, d / 20, tx, ty],
-        repeat: style.repeat, smooth: style.smooth };
+        repeat: style.repeat };
     }
   }
   quads.set(definition, quad);
@@ -577,7 +577,7 @@ function drawShapeChild(state, target, definition, ratio, matrix, tint) {
     const [left, top, right, bottom] = quadOf.rect;
     const back = inverse(quadOf.fill);
     if (!back) return;
-    const sampler = renderer.samplers[`${quadOf.smooth ? 'linear' : 'nearest'}${quadOf.repeat ? 'Repeat' : ''}`];
+    const sampler = quadOf.repeat ? renderer.samplers.linearRepeat : renderer.samplers.linear;
     const corner = [right - left, 0, 0, bottom - top, left, top];
     const uv = concat([1 / image.width, 0, 0, 1 / image.height, 0, 0], concat(back, corner));
     quad(target, 'draw', concat(matrix, corner), uv, { ...tintUniforms(tint) }, [['source', texture.texture, sampler]], 'over');

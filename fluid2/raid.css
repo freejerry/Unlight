@@ -297,7 +297,6 @@
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
-  image-rendering: pixelated;
 }
 #lobby-raid .raid-flex-panel > *, #lobby-raid .raid-copy-owner > *, #lobby-raid #lobby-raid-start-panel > * {
   position: absolute;

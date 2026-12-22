@@ -1,6 +1,7 @@
 import { BATTLE_CARD_ART } from './battle-card.js';
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
 import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
+import { artRasterScale } from './art-raster.js';
 
 // QuestStoryBGImage.BG_URL_SET, indexed by Quest#storyNo. The gaps (5, 8) name movies the client never had.
 const STORY_MOVIES = [
@@ -46,7 +47,7 @@ function add(parent, type, className) {
 /** One SWF drawn on a stage-sized canvas, stepped at the stage's frame rate. */
 function clipLayer(parent, loaded, className) {
   const canvas = add(parent, 'canvas', className);
-  const scale = Math.min(2, Math.max(1, parent.ownerDocument.defaultView.devicePixelRatio || 1));
+  const scale = artRasterScale(canvas);
   canvas.width = 760 * scale;
   canvas.height = 680 * scale;
   const context = canvas.getContext('2d');

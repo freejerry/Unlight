@@ -3,6 +3,7 @@ import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
 import { createLoadProgress, mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
 import { languageChosen } from "./language.js";
+import { artRasterScale, prepareArtCanvas } from "./art-raster.js";
 
 // The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
 // rose are their vector movies as SVG frames (vector-art.js).
@@ -189,7 +190,7 @@ async function loadBackground(renderer) {
     if (bitmap.width !== ART_WIDTH || bitmap.height !== ART_HEIGHT) {
       throw new Error("Unexpected background image dimensions");
     }
-    return renderer.upload(bitmap, "nearest");
+    return renderer.upload(bitmap);
   } finally {
     bitmap.close();
   }
@@ -211,7 +212,7 @@ function roseFrame(elapsed) {
 
 async function loadTitle(renderer) {
   const loadFrames = async filename => {
-    const movie = await loadVectorFrames(`${TITLE_ART}${filename}`, { fetchBytes });
+    const movie = await loadVectorFrames(`${TITLE_ART}${filename}`, { fetchBytes, scale: renderer.pixelRatio });
     return movie.frames.map(({ image, ...frame }) => ({
       ...frame,
       texture: renderer.upload(image),
@@ -231,11 +232,16 @@ async function loadTitle(renderer) {
   return {
     logo: {
       x: x / scaleX, y: y / scaleY, width: width / scaleX, height: height / scaleY,
-      texture: renderer.upload(image, "nearest"),
+      texture: renderer.upload(image),
     },
     butterfly,
     glow: renderer.upload(createLogoGlow()),
   };
+}
+
+function rasterizeStageFrame(movie, index, scale) {
+  const { image, x, y, width, height } = movie.rasterize(index, { scale });
+  return { image, x: x / scale, y: y / scale, width: width / scale, height: height / scale };
 }
 
 function playLoading(renderer, movie, assets) {
@@ -261,7 +267,7 @@ function playLoading(renderer, movie, assets) {
       const index = roseFrame(elapsed);
       try {
         if (index !== previous) {
-          const { image, ...bounds } = movie.rasterize(index);
+          const { image, ...bounds } = rasterizeStageFrame(movie, index, renderer.pixelRatio);
           frame = { ...bounds, texture: renderer.upload(image, "linear", frame?.texture) };
           previous = index;
           canvas.dataset.loadingFrame = String(index);
@@ -388,8 +394,8 @@ registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
   if (fullScreen) overlay.classList.add('stage-loading-rose-full');
   overlay.setAttribute("aria-hidden", "true");
   const picture = document.createElement("canvas");
-  picture.width = STAGE_WIDTH;
-  picture.height = STAGE_HEIGHT;
+  const scale = artRasterScale(parent);
+  const context = prepareArtCanvas(picture, STAGE_WIDTH, STAGE_HEIGHT, scale);
   overlay.append(picture);
   const status = document.createElement("p");
   status.className = "sr-only";
@@ -400,7 +406,6 @@ registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
   dissolve?.paint(0);
   // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
   const meter = progress ? mountLoadingMeter(overlay, progress) : null;
-  const context = picture.getContext("2d");
   const start = performance.now();
   let movie;
   let previous = -1;
@@ -453,7 +458,7 @@ registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
       const index = reduced.matches ? 0 : roseFrame(elapsed);
       if (index !== previous) {
         try {
-          frame = movie.rasterize(index);
+          frame = rasterizeStageFrame(movie, index, scale);
         } catch {
           frame = null;
         }
@@ -575,7 +580,7 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
         if (movie) {
           const index = roseFrame(elapsed);
           if (index !== previous) {
-            const { image, ...bounds } = movie.rasterize(index);
+            const { image, ...bounds } = rasterizeStageFrame(movie, index, renderer.pixelRatio);
             frame = { ...bounds, texture: renderer.upload(image, "linear", frame?.texture) };
             previous = index;
             canvas.dataset.loadingFrame = String(index);
@@ -816,7 +821,7 @@ async function fetchBytes(path) {
 }
 
 function createStageRenderer() {
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = artRasterScale(canvas);
   canvas.width = Math.round(STAGE_WIDTH * pixelRatio);
   canvas.height = Math.round(STAGE_HEIGHT * pixelRatio);
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });

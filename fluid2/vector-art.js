@@ -61,8 +61,11 @@ function viewBox(svg) {
   return match[1].split(" ").map(Number);
 }
 
-/** Every frame at one stage pixel, as decodeVectorMovie gave them. */
-export async function loadVectorFrames(url, options) {
+/** Rasterize every frame at the requested density and retain its logical placement. */
+export async function loadVectorFrames(url, { scale = 1, ...options } = {}) {
   const { frameRate, frameCount, rasterize } = await loadVectorArt(url, options);
-  return { frameRate, frames: Array.from({ length: frameCount }, (_, index) => rasterize(index)) };
+  return { frameRate, frames: Array.from({ length: frameCount }, (_, index) => {
+    const { image, x, y, width, height } = rasterize(index, { scale });
+    return { image, x: x / scale, y: y / scale, width: width / scale, height: height / scale };
+  }) };
 }

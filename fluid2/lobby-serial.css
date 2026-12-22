@@ -25,7 +25,6 @@
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("./assets/panel_gene.png") 60 42 32 42 fill stretch;
-  image-rendering: pixelated;
 }
 #lobby-serial:focus { outline: none; }
 #lobby-serial > *, #lobby-serial-body > form > * { position: absolute; box-sizing: border-box; margin: 0; }

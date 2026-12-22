@@ -1,4 +1,5 @@
 import { createOpeningPop } from './opening-pop.js';
+import { AVATAR_WIDTH, AVATAR_HEIGHT } from './lobby-avatar.js';
 import { LANG } from './language.js';
 import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
@@ -316,7 +317,7 @@ function mountDeckStock(battle, initialCount, signal) {
   };
 }
 
-function character(parent, definition, id, damage, x, y, scale, signal, { reveal = true, nextGrowth } = {}) {
+function character(parent, definition, id, damage, x, y, scale, signal, { reveal = true, nextGrowth, enlarged = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 168;
   canvas.height = 240;
@@ -326,7 +327,7 @@ function character(parent, definition, id, damage, x, y, scale, signal, { reveal
   place(canvas, x, y, 168 * scale, 240 * scale);
   canvas.hidden = true;
   parent.append(canvas);
-  const ready = renderCharacterCard(canvas, definition, { signal, damage, nextGrowth, nextGrowthScale: scale }).then(painted => {
+  const ready = renderCharacterCard(canvas, definition, { signal, damage, nextGrowth, nextGrowthScale: scale, enlarged }).then(painted => {
     if (painted && reveal && !signal.aborted) canvas.hidden = false;
     return painted;
   });
@@ -576,7 +577,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   parent.append(card);
 
   const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, {
-    reveal: !restoreBack && !recoverFront, nextGrowth: readNextGrowth?.(definition),
+    reveal: !restoreBack && !recoverFront, nextGrowth: readNextGrowth?.(definition), enlarged: true,
   });
   const updateWeaponModifiers = sidebar ? null : mountQuestBattleWeaponModifiers(card, { index: rosterIndex, cardId: id, signal });
   const flip = document.createElement('button');
@@ -1491,7 +1492,7 @@ function cloneAvatar(parent, source, x, y) {
   context.drawImage(source, 0, 0);
   canvas.className = 'quest-battle-avatar';
   canvas.setAttribute('aria-hidden', 'true');
-  place(canvas, x, y);
+  place(canvas, x, y, AVATAR_WIDTH, AVATAR_HEIGHT);
   parent.append(canvas);
   return canvas;
 }

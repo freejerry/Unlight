@@ -198,7 +198,8 @@ function drawShape(context, loaded, definition, ratio, matrix, tint, pixel, cove
       context.fillStyle = fill;
       if (style.type === 'bitmap') {
         context.globalAlpha = clampByte(255 * tint[3] + tint[7]) / 255;
-        context.imageSmoothingEnabled = style.smooth;
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
         context.fill(path, 'evenodd');
         context.globalAlpha = 1;
       } else if (local) {

@@ -26,7 +26,6 @@
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("./assets/panel_gene.png") 60 42 32 42 fill stretch;
-  image-rendering: pixelated;
 }
 
 #lobby-friend-invite-dialog::backdrop { background: transparent; }
