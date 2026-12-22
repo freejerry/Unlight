@@ -21,6 +21,8 @@ const TITLE_FADE_MS = 800 / 1.7;
 const ROSE_IN_MS = 1000;
 const ROSE_HOLD_MS = 4000;
 const ROSE_OUT_MS = 300;
+const BATTLE_DISSOLVE_MS = 900;
+const BATTLE_LOADING_HOLD_MS = 2000;
 const canvas = document.getElementById("stage-background");
 const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -105,11 +107,16 @@ function fitFullScreen() {
   // battle-layout/layout.js: a battle takes a 2:1-or-wider frame and only sideways. An upright
   // screen is asked to turn; the frame is fitted as if it were turned, so the battle is laid out for the turned screen.
   const battle = root.hasAttribute("data-battle-landscape");
-  const turned = battle && width < height;
+  const presentation = root.hasAttribute("data-battle-presentation");
+  const turned = (battle || presentation) && width < height;
   const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
+  const shape = frameFor(frameWidth, frameHeight);
+  const presentationWidth = Math.max(ART_WIDTH, Math.min(1760, frameWidth / frameHeight * FRAME_HEIGHT));
   const frame = battle
-    ? { name: "2:1", width: Math.max(1360, Math.min(1760, Math.round(frameWidth / frameHeight * FRAME_HEIGHT))) }
-    : frameFor(frameWidth, frameHeight);
+    ? { name: "2:1", width: Math.max(1360, presentationWidth) }
+    : presentation
+      ? { name: shape.name, width: presentationWidth }
+      : shape;
   root.toggleAttribute("data-turn", turned || !frame);
   showTurnPrompt(turned || !frame);
   if (!frame) return;
@@ -120,6 +127,7 @@ function fitFullScreen() {
     "--frame-left": `${(frameWidth / zoom - frame.width) / 2}px`,
     "--frame-top": `${(frameHeight / zoom - FRAME_HEIGHT) / 2}px`,
     "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
+    "--battle-background-scale": String(battle ? Math.min(frameWidth / presentationWidth, frameHeight / FRAME_HEIGHT) / zoom : 1),
   };
   if (root.dataset.frame === frame.name &&
       Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
@@ -281,10 +289,51 @@ function playLoading(renderer, movie, assets) {
 
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
 // asset-preload.js): the loading rose fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
-registerLoadingRose((parent, progress) => {
+// Transition.as thresholds a fractal grayscale field over the old scene. Apply the
+// same kind of threshold to the loading overlay so both transitions span the viewport.
+function battleLoadingDissolve(overlay) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  const filter = document.createElementNS(ns, 'filter');
+  const id = `battle-dissolve-${Math.random().toString(36).slice(2)}`;
+  filter.id = id;
+  for (const [name, value] of Object.entries({ x: 0, y: 0, width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' })) {
+    filter.setAttribute(name, value);
+  }
+  const noise = document.createElementNS(ns, 'feTurbulence');
+  noise.setAttribute('type', 'fractalNoise');
+  noise.setAttribute('baseFrequency', '.01');
+  noise.setAttribute('numOctaves', '5');
+  noise.setAttribute('seed', String(Math.floor(Math.random() * 10000)));
+  const threshold = document.createElementNS(ns, 'feColorMatrix');
+  threshold.setAttribute('type', 'matrix');
+  threshold.setAttribute('result', 'coverage');
+  const composite = document.createElementNS(ns, 'feComposite');
+  composite.setAttribute('in', 'SourceGraphic');
+  composite.setAttribute('in2', 'coverage');
+  composite.setAttribute('operator', 'in');
+  filter.append(noise, threshold, composite);
+  svg.append(filter);
+  overlay.before(svg);
+  return {
+    paint(visibility) {
+      overlay.style.filter = `url(#${id})`;
+      threshold.setAttribute('values', `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  24 0 0 0 ${24 * (visibility - 1)}`);
+    },
+    clear() { overlay.style.filter = ''; },
+    remove() { svg.remove(); },
+  };
+}
+
+registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
   // One overlay element holds the rose's canvas and its meter, so both fade and leave together.
   const overlay = document.createElement("div");
   overlay.className = "stage-loading-rose";
+  if (fullScreen) overlay.classList.add('stage-loading-rose-full');
   overlay.setAttribute("aria-hidden", "true");
   const picture = document.createElement("canvas");
   picture.width = STAGE_WIDTH;
@@ -295,6 +344,8 @@ registerLoadingRose((parent, progress) => {
   status.setAttribute("role", "status");
   status.textContent = "Now Loading…";
   parent.append(overlay, status);
+  const dissolve = fullScreen && !reduced.matches ? battleLoadingDissolve(overlay) : null;
+  dissolve?.paint(0);
   // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
   const meter = progress ? mountLoadingMeter(overlay, progress) : null;
   const context = picture.getContext("2d");
@@ -304,18 +355,48 @@ registerLoadingRose((parent, progress) => {
   let frame;
   let exit = null;
   let request = 0;
+  let resolveExit;
+  let resolveCovered;
+  let resolveReady;
+  const covered = new Promise(resolve => { resolveCovered = resolve; });
+  const ready = new Promise(resolve => { resolveReady = resolve; });
+  let coveredAt = dissolve ? null : start;
+  if (!dissolve) resolveCovered();
+  if (!fullScreen || reduced.matches) resolveReady();
+  const exited = new Promise(resolve => { resolveExit = resolve; });
   void loadLoadingMovie().then(value => { movie = value; }, () => {});
   function remove() {
     cancelAnimationFrame(request);
     overlay.remove();
+    dissolve?.remove();
     status.remove();
+    resolveCovered();
+    resolveReady();
+    resolveExit();
   }
   function draw(timestamp) {
     if (!overlay.isConnected) return remove();
     const elapsed = Math.max(0, timestamp - start);
-    const opacity = reduced.matches ? 1 : Math.sin(Math.min(elapsed / ROSE_IN_MS, 1) * Math.PI / 2);
-    const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / ROSE_OUT_MS, 1) * Math.PI / 2);
-    if (exit !== null && timestamp - exit >= ROSE_OUT_MS) return remove();
+    const exitDuration = dissolve ? BATTLE_DISSOLVE_MS : ROSE_OUT_MS;
+    const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / exitDuration, 1) * Math.PI / 2);
+    if (exit !== null && timestamp - exit >= exitDuration) return remove();
+    if (dissolve && exit !== null) {
+      overlay.dataset.transition = 'revealing';
+      dissolve.paint(fade);
+    } else if (dissolve && coveredAt === null) {
+      overlay.dataset.transition = 'covering';
+      const amount = Math.min(elapsed / BATTLE_DISSOLVE_MS, 1);
+      dissolve.paint(amount);
+      if (amount === 1) {
+        coveredAt = timestamp;
+        dissolve.clear();
+        overlay.dataset.transition = 'loading';
+        resolveCovered();
+      }
+    }
+    if (coveredAt !== null && timestamp - coveredAt >= BATTLE_LOADING_HOLD_MS) resolveReady();
+    const roseElapsed = fullScreen ? Math.max(0, timestamp - (coveredAt ?? timestamp)) : elapsed;
+    const opacity = reduced.matches ? 1 : Math.sin(Math.min(roseElapsed / ROSE_IN_MS, 1) * Math.PI / 2);
     if (movie) {
       const index = reduced.matches ? 0 : roseFrame(elapsed);
       if (index !== previous) {
@@ -328,8 +409,9 @@ registerLoadingRose((parent, progress) => {
         picture.dataset.loadingFrame = String(index);
       }
     }
-    overlay.style.opacity = String(opacity * fade);
-    meter?.update();
+    overlay.style.opacity = String(dissolve ? 1 : fullScreen ? fade : opacity * fade);
+    if (fullScreen) picture.style.opacity = String(opacity);
+    meter?.update(fullScreen ? opacity : 1);
     context.fillStyle = "#000";
     context.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
     if (frame) context.drawImage(frame.image, frame.x, frame.y, frame.width, frame.height);
@@ -337,10 +419,12 @@ registerLoadingRose((parent, progress) => {
   }
   request = requestAnimationFrame(draw);
   return {
+    covered, ready,
     stop() {
-      if (exit !== null) return;
+      if (exit !== null) return exited;
       exit = performance.now();
       if (reduced.matches) remove();
+      return exited;
     },
   };
 });

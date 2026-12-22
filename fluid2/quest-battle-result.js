@@ -1,11 +1,14 @@
 import { battleStands } from './battle-card.js';
 import { mountQuestBattleBonus } from './quest-battle-bonus.js';
+import { LANG } from './language.js';
 
 const resultArt = new URL('./quest-result-art/', import.meta.url);
 const standArt = new URL('./battle-card-art/', import.meta.url);
 // ResultImage.RESULT_IDX: dead end and the two deleted results show the lose clip, a Raid time-up its own.
 const resultNames = ['win', 'lose', 'draw', 'lose', 'lose', 'lose', 'timeup'];
 const resultText = ['勝利', '敗北', '平手', '敗北', '敗北', '敗北', '時間到'];
+const resultWordmarks = { win: 'Win', lose: 'Lose', draw: 'Draw', timeup: "Time's Up" };
+const continueText = { zh: '輕觸畫面任一處繼續', en: 'Tap anywhere to continue', ja: '画面をタップして続ける' };
 const awardNames = ['gems', 'exp', 'expBonus', 'gemsPow', 'expPow', 'totalGems', 'totalExp'];
 const sineOut = 'linear(0,.1951,.3827,.5556,.7071,.8315,.9239,.9808,1)';
 const bitmaps = new Map();
@@ -115,8 +118,8 @@ function fade(node, from, to, duration, signal) {
   return tween(node, [{ opacity: String(from) }, { opacity: String(to) }], duration, signal);
 }
 
-function slide(node, axis, from, duration, signal) {
-  return tween(node, [{ transform: `translate${axis}(${from}px)` }, { transform: 'none' }], duration, signal);
+function arrive(node, transform, duration, signal) {
+  return tween(node, [{ opacity: 0, transform }, { opacity: 1, transform: 'none' }], duration, signal);
 }
 
 async function playTrack(node, track, duration, signal) {
@@ -149,30 +152,45 @@ function levelFrom(receipt) {
     ? level - delta + 1 : null;
 }
 
-function scoreNodes(parent, rewards, outcome) {
-  const columns = [83, 161, 225, 305, 378];
+function scoreNodes(parent, outcome) {
+  const detailLabels = ['BASE', 'BONUS', 'ITEM', 'CARD', 'TOTAL'];
+  const operators = ['', '+', '×', '×', '='];
   const values = {
     gems: [['gems', outcome.gems], ['gemsBonus', 0], ['gemsPow', outcome.gemsPow],
       ['gemsCardPower', 100], ['totalGems', outcome.totalGems]],
     exp: [['exp', outcome.exp], ['expBonus', outcome.expBonus], ['expPow', outcome.expPow],
       ['expCardPower', 100], ['totalExp', outcome.totalExp]],
   };
-  return Object.entries(values).map(([key, row], rowIndex) => row.map(([field, value], index) => {
-    const total = index === 4;
-    const geometry = rewards?.labels?.[key]?.[index] ?? {
-      x: columns[index], y: 597 + 45 * rowIndex - (total ? 10 : 0), width: total ? 170 : 60, height: 40,
-    };
-    const node = nodeIn(parent, 'span');
-    node.dataset.award = field;
-    node.textContent = String(value);
-    node.dataset.value = node.textContent;
-    Object.assign(node.style, {
-      font: `${total ? 40 : 30}px/40px "Bradley Gratis", Georgia, serif`, textAlign: 'right', letterSpacing: '2px',
-      color: '#e0e0e0', textShadow: '0 0 2px #000, 0 0 2px #000', opacity: index < 2 ? '1' : '0',
+  return Object.entries(values).map(([key, row]) => {
+    const section = nodeIn(parent, 'section');
+    section.className = 'quest-result-award';
+    const title = nodeIn(section, 'h3');
+    title.className = 'quest-result-award-header';
+    title.textContent = key === 'gems' ? 'Gem' : 'Exp';
+    const details = nodeIn(section, 'div');
+    details.className = 'quest-result-award-details';
+    return row.map(([field, value], index) => {
+      const total = index === 4;
+      const column = 2 * index + 1;
+      const label = nodeIn(details, 'span');
+      label.className = 'quest-result-award-label';
+      label.textContent = detailLabels[index];
+      label.style.gridColumn = String(column);
+      if (operators[index]) {
+        const operator = nodeIn(details, 'span');
+        operator.className = 'quest-result-award-operator';
+        operator.textContent = operators[index];
+        operator.style.gridColumn = String(column - 1);
+      }
+      const node = nodeIn(details, 'span');
+      node.className = total ? 'quest-result-award-total' : 'quest-result-award-value';
+      node.style.gridColumn = String(column);
+      node.dataset.award = field;
+      node.textContent = node.dataset.value = String(value);
+      node.style.opacity = index < 2 ? '1' : '0';
+      return { node };
     });
-    put(node, geometry);
-    return { node, y: geometry.y };
-  }));
+  });
 }
 
 async function revealAwardDetails(rows, signal) {
@@ -218,29 +236,47 @@ export function mountQuestDuelResult(battle, {
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', 'quest-battle-result-title');
   overlay.tabIndex = -1;
-  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'hidden' });
+  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'visible' });
+  const shade = nodeIn(overlay, 'div');
+  Object.assign(shade.style, { position: 'absolute', inset: '0 calc(-1 * var(--side, 0px))', background: '#000', opacity: '0' });
+  const portrait = graphic(overlay, null, 'quest-battle-result-portrait');
+  const ribbon = nodeIn(overlay, 'div', 'quest-battle-result-ribbon');
+  ribbon.hidden = true;
+  ribbon.setAttribute('aria-hidden', 'true');
+  const wordmark = nodeIn(ribbon, 'span', 'quest-battle-result-wordmark');
+  wordmark.textContent = resultWordmarks[resultNames[outcome.result]];
   const heading = nodeIn(overlay, 'h2', 'quest-battle-result-title');
   heading.className = 'sr-only';
   heading.textContent = `對戰結果 ${resultText[outcome.result]}`;
-  const shade = nodeIn(overlay, 'div');
-  Object.assign(shade.style, { position: 'absolute', inset: '0', background: '#000', opacity: '0' });
-  const portrait = graphic(overlay, null, 'quest-battle-result-portrait');
-  const destination = graphic(overlay, null, 'quest-battle-result-call');
-  const rewards = nodeIn(overlay, 'div', 'quest-battle-result-awards');
+  const brand = nodeIn(overlay, 'button', 'quest-battle-result-brand');
+  brand.type = 'button';
+  brand.hidden = true;
+  brand.disabled = true;
+  const stamp = nodeIn(brand, 'span', 'quest-battle-result-stamp');
+  const destination = graphic(stamp, null, 'quest-battle-result-call');
+  const fallback = nodeIn(stamp, 'span');
+  fallback.className = 'quest-battle-result-fallback';
+  fallback.textContent = resultText[outcome.result];
+  fallback.hidden = true;
+  const hint = nodeIn(brand, 'span', 'quest-battle-result-continue');
+  hint.textContent = continueText[LANG];
+  hint.hidden = true;
+  const info = nodeIn(overlay, 'div', 'quest-battle-result-info');
+  const levelLayer = nodeIn(info, 'div', 'quest-battle-result-level');
+  levelLayer.hidden = true;
+  const levelArt = nodeIn(levelLayer, 'div', 'quest-battle-result-level-art');
+  const rewards = nodeIn(info, 'div', 'quest-battle-result-awards');
   rewards.hidden = true;
   rewards.setAttribute('role', 'group');
   rewards.setAttribute('aria-label', 'Gem 和 EXP');
-  const levelLayer = nodeIn(overlay, 'div', 'quest-battle-result-level');
-  levelLayer.hidden = true;
-  if (outcome.bonus) Object.assign(levelLayer.style, { position: 'absolute', inset: '0', zIndex: '1', pointerEvents: 'none' });
-  const button = nodeIn(overlay, 'button', 'quest-battle-result-ok');
+  const confirmation = nodeIn(info, 'div', 'quest-battle-result-confirm');
+  const button = nodeIn(confirmation, 'button', 'quest-battle-result-ok');
   button.type = 'button';
   button.textContent = 'OK';
   button.hidden = true;
   button.disabled = true;
-  button.dataset.confirmation = outcome.bonus ? 'begin' : 'return';
+  button.dataset.confirmation = 'return';
   button.setAttribute('aria-label', 'OK');
-  put(button, { x: 576, y: 600, width: 136, height: 51 });
   overlay.focus({ preventScroll: true });
 
   let returnAllowed = canReturn === true;
@@ -253,7 +289,6 @@ export function mountQuestDuelResult(battle, {
   let levelAP = level === 2;
   let levelTask;
   let levelPlaying = false;
-  let bonusStarted = false;
   let bonus;
   let bonusClaim;
   let showBonusLevel = false;
@@ -264,9 +299,7 @@ export function mountQuestDuelResult(battle, {
   }
 
   function gate() {
-    const offer = outcome.bonus && !bonusStarted;
-    const allowed = offer ? reward?.phase === 'offer' && reward.choices?.length === 4 && typeof runRewardAction === 'function'
-      : returnAllowed && (!outcome.bonus || !!bonusClaim) && typeof onReturn === 'function';
+    const allowed = returnAllowed && (!outcome.bonus || !!bonusClaim) && typeof onReturn === 'function';
     const enable = ready && allowed && !leaving && !levelPlaying;
     const active = overlay.ownerDocument.activeElement;
     const focus = enable && button.disabled && (active === overlay || active?.id === 'quest-battle-bonus');
@@ -288,13 +321,12 @@ export function mountQuestDuelResult(battle, {
     levelTask = (async () => {
       levelLayer.hidden = false;
       const animation = assets?.levelUp;
-      const decoration = graphic(levelLayer, null);
-      const label = nodeIn(levelLayer, 'div');
+      const decoration = graphic(levelArt, null);
+      const label = nodeIn(levelArt, 'div');
       label.textContent = `虛擬人物的等級提升為${level}。${levelAP ? '\n增加1點AP' : ''}`;
       put(label, { x: 192, y: 500, width: 380, height: 80 });
       Object.assign(label.style, { color: '#fff', textAlign: 'center', whiteSpace: 'pre-line', opacity: '0',
-        // LevelUpInfoLabel (UL.css): white mincho (the embedded cwming.ttf) 14, leading 0, letterSpacing 1, centred.
-        font: '14px "Unlight Device", serif', letterSpacing: '1px' });
+        font: '20px/1.3 "Unlight Device", serif', letterSpacing: '1px' });
       if (animation) await playTrack(decoration, animation, animation.waitMs ?? animation.frames.length * 42, visual);
       if (visual.aborted) return;
       await fade(label, 0, 1, 500, visual);
@@ -336,7 +368,11 @@ export function mountQuestDuelResult(battle, {
       const node = rewards.querySelector(`[data-award="${field}"]`);
       node.textContent = node.dataset.value = String(value);
     }
+    rewards.hidden = false;
+    await arrive(rewards, 'translateY(24px)', 280, visual);
+    if (visual.aborted) return;
     await revealAwardDetails(scoreRows, visual);
+    awardsShown = true;
     if (showBonusLevel) await showLevel();
     if (visual.aborted) return;
     button.dataset.confirmation = level && !levelTask ? 'level' : 'return';
@@ -351,31 +387,19 @@ export function mountQuestDuelResult(battle, {
   button.addEventListener('click', async () => {
     if (button.disabled || leaving || visual.aborted) return;
     sound('confirm');
-    if (button.dataset.confirmation === 'begin') {
-      bonusStarted = true;
-      ready = false;
-      overlay.dataset.state = 'bonus';
-      gate();
-      await Promise.all([button, destination].map(node => fade(node, 1, 0, 500 / 1.7, visual)));
-      if (visual.aborted) return;
-      button.hidden = destination.hidden = true;
-      bonus = mountQuestBattleBonus(overlay, {
-        assets, reward, runAction: runRewardAction, loadCards, readNextGrowth, subscribeNextGrowth,
-        signal: visual, onSound: sound, onClaim: showClaim, onAlert,
-      });
-      return;
-    }
     if (button.dataset.confirmation === 'level') {
       ready = false;
-      button.hidden = true;
       gate();
-      await bonus.hideClaimCard();
+      await fade(button, 1, 0, 200, visual);
       if (visual.aborted) return;
+      button.hidden = true;
       showBonusLevel = true;
       await showLevel();
       if (visual.aborted) return;
       button.dataset.confirmation = 'return';
       button.hidden = false;
+      await arrive(button, 'translateY(12px)', 200, visual);
+      if (visual.aborted) return;
       ready = true;
       stableState();
       if (!button.disabled) button.focus({ preventScroll: true });
@@ -412,38 +436,51 @@ export function mountQuestDuelResult(battle, {
 
     overlay.dataset.state = 'outcome';
     const outcomeTrack = assets?.outcomes?.[resultNames[outcome.result]];
-    const call = await playTrack(destination, outcomeTrack, 2000, visual);
+    brand.hidden = false;
+    const shown = await playTrack(destination, outcomeTrack, 2000, visual);
     if (visual.aborted) return false;
-    if (!call) {
+    if (!shown) {
       missingArt = true;
-      heading.className = '';
-      Object.assign(heading.style, { position: 'absolute', top: '220px', width: '100%', textAlign: 'center', color: '#fff' });
+      fallback.hidden = false;
     }
-    if (!outcomeTrack?.holdLast) destination.hidden = true;
-
-    overlay.dataset.state = 'awards';
-    const rewardPlate = await untilAbort(decode(resultArt, assets?.rewards?.plate), visual);
+    hint.hidden = false;
+    await fade(hint, 0, 1, 320, visual);
     if (visual.aborted) return false;
-    missingArt ||= !rewardPlate;
-    const plate = graphic(rewards, rewardPlate);
-    if (!rewardPlate) {
-      for (const [key, y] of [['Gem', 597], ['EXP', 642]]) {
-        const label = nodeIn(rewards, 'span');
-        label.textContent = key;
-        Object.assign(label.style, { position: 'absolute', left: '16px', top: `${y}px`, color: '#fff' });
-      }
-    }
-    scoreRows = scoreNodes(rewards, assets?.rewards, outcome);
+    const advance = untilAbort(new Promise(resolve => {
+      brand.addEventListener('click', () => resolve(true), { once: true, signal: visual });
+    }), visual);
+    brand.disabled = false;
+    brand.focus({ preventScroll: true });
+    const confirmed = await advance;
+    if (!confirmed || visual.aborted) return false;
+    brand.disabled = true;
+    overlay.focus({ preventScroll: true });
+    sound('confirm');
+    const dismissBrand = tween(brand, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], 240, visual)
+      .then(() => { brand.hidden = true; });
+
+    overlay.dataset.state = outcome.bonus ? 'bonus' : 'awards';
+    void untilAbort(character, visual).then(layer => {
+      if (!layer || visual.aborted || leaving) return;
+      paint(portrait, layer);
+      return arrive(portrait, 'translateX(-90px) scale(.96)', 480, visual);
+    });
+    scoreRows = scoreNodes(rewards, outcome);
     if (outcome.bonus) {
       for (const row of scoreRows) for (const { node } of row.slice(2)) node.hidden = true;
     }
-    rewards.hidden = false;
-    await Promise.all([slide(plate, 'Y', 220, 300, visual),
-      ...scoreRows.flatMap(row => row.slice(0, 2).map(({ node, y }) => slide(node, 'Y', 805 - y, 300, visual)))]);
+    if (!outcome.bonus && level) levelLayer.hidden = false;
+    ribbon.hidden = false;
+    const entrances = [dismissBrand, arrive(ribbon, 'translateY(56px)', 300, visual)];
+    if (!outcome.bonus) {
+      rewards.hidden = false;
+      entrances.push(arrive(rewards, 'translateY(24px)', 360, visual));
+    }
+    await Promise.all(entrances);
     if (!outcome.bonus) await revealAwardDetails(scoreRows, visual);
     if (visual.aborted) return false;
 
-    awardsShown = true;
+    awardsShown = !outcome.bonus;
     const buttonLayers = await untilAbort(Promise.all(['up', 'over', 'down'].map(key => decode(resultArt, assets?.ok?.[key]))), visual);
     if (visual.aborted) return false;
     if (!outcome.bonus && level == null && readRewardLevel) {
@@ -458,8 +495,7 @@ export function mountQuestDuelResult(battle, {
     const [up, over, down] = buttonLayers;
     const area = assets?.ok?.hit;
     if (up && Array.isArray(area) && area.length === 4 && area.every(Number.isFinite)) {
-      const [x, y, width, height] = area;
-      put(button, { x, y, width, height });
+      const [x, y] = area;
       button.textContent = '';
       Object.assign(button.style, { background: 'none', border: '0', padding: '0' });
       const relative = layer => ({ ...layer, x: layer.x - x, y: layer.y - y });
@@ -467,16 +503,18 @@ export function mountQuestDuelResult(battle, {
       for (const [event, layer] of [['pointerenter', over], ['pointerdown', down], ['pointerup', over], ['pointerleave', up],
         ['pointercancel', up]]) button.addEventListener(event, () => paint(skin, relative(button.disabled ? up : layer ?? up)), { signal: visual });
     } else missingArt = true;
+    if (outcome.bonus) {
+      bonus = mountQuestBattleBonus(overlay, {
+        assets, reward, runAction: runRewardAction, loadCards, readNextGrowth, subscribeNextGrowth,
+        signal: visual, onSound: sound, onClaim: showClaim, onAlert,
+      });
+      return true;
+    }
     button.hidden = false;
     await fade(button, 0, 1, 500 / 1.7, visual);
     if (visual.aborted) return false;
     ready = true;
     if (!levelPlaying) stableState();
-    void untilAbort(character, visual).then(layer => {
-      if (!layer || visual.aborted || leaving) return;
-      paint(portrait, layer);
-      return slide(portrait, 'X', -500, 1000, visual);
-    });
     return true;
   }
 
@@ -499,11 +537,10 @@ export async function playWatchResult(battle, { end, winnerName = '', signal }) 
   overlay.dataset.result = result;
   overlay.setAttribute('role', 'status');
   overlay.setAttribute('aria-label', result === 'win' ? `勝者 ${name}` : '平手');
-  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'hidden', pointerEvents: 'none' });
+  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'visible', pointerEvents: 'none' });
   const stamp = graphic(overlay, null, 'quest-battle-watch-result-call');
-  stamp.style.translate = `0 ${watch?.stampOffsetY ?? -55}px`;
   const panel = nodeIn(overlay, 'div', 'quest-battle-watch-winner');
-  Object.assign(panel.style, { position: 'absolute', inset: '0', transform: `translateX(${watch?.slide.fromX ?? 1500}px)` });
+  Object.assign(panel.style, { position: 'absolute', inset: '0', opacity: '0' });
   const bar = graphic(panel, await untilAbort(decode(resultArt, watch?.winner), signal));
   bar.classList.add('quest-battle-watch-winner-bar');
   const label = nodeIn(panel, 'div', 'quest-battle-watch-winner-name');
@@ -512,15 +549,15 @@ export async function playWatchResult(battle, { end, winnerName = '', signal }) 
   put(label, box);
   Object.assign(label.style, { fontSize: `${box.fontSize}px`, textAlign: 'center', lineHeight: '26px',
     color: '#0b333c', textShadow: '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff' });
-  const slideMs = watch?.slide.durationMs ?? 200;
+  const slideMs = 280;
   const shown = [playTrack(stamp, assets?.outcomes?.[result], 2000, signal)];
-  if (result === 'win') shown.push(slide(panel, 'X', watch?.slide.fromX ?? 1500, slideMs, signal));
+  if (result === 'win') shown.push(arrive(panel, 'translateY(32px)', slideMs, signal));
   await Promise.all(shown);
   await wait(watch?.holdMs ?? 3000, signal);
   if (signal.aborted) return;
   const hidden = [fade(stamp, 1, 0, 200, signal)];
   if (result === 'win') {
-    hidden.push(tween(panel, [{ transform: 'none' }, { transform: `translateX(${watch?.slide.toX ?? -1500}px)` }],
+    hidden.push(tween(panel, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(32px)' }],
       slideMs, signal));
   }
   await Promise.all(hidden);

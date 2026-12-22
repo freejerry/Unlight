@@ -90,6 +90,22 @@
   margin-left: var(--layout-arena-x); top: var(--layout-arena-y); background: transparent;
   clip-path: inset(calc(-1 * var(--layout-arena-y)) calc(780px - var(--frame-width) + var(--layout-arena-x)) var(--layout-arena-y) calc(-1 * var(--layout-arena-x)));
 }
+/* Keep the scenery centred and at presentation scale even when the HUD's arena is offset or resized. */
+:root[data-battle-landscape] #quest-map-battle > [data-battle-background] {
+  translate: calc(var(--stage-left) - var(--layout-arena-x)) 0;
+  scale: var(--battle-background-scale, 1);
+  transform-origin: calc(380px - var(--battle-background-x, 0px) + var(--battle-background-padding, 0px))
+    calc(340px - var(--battle-background-y, 0px));
+}
+:root[data-battle-landscape] #quest-map-battle > [data-battle-background][data-frame-pad] { --battle-background-padding: var(--side); }
+/* Prepare the battle HUD while the opening remains on screen. */
+#quest-map-battle[data-battle-layout-pending] > [data-battle-hud-layer],
+#quest-map-battle[data-battle-layout-transition] > :is([data-battle-hud-layer]:not(.quest-battle-standees), #battle-layout-chrome) {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+#quest-map-battle[data-battle-hud-entering] >
+  :is([data-battle-hud-layer], #battle-layout-chrome) { will-change: opacity, transform; }
 :root[data-battle-landscape] .source-quest-map { background: transparent; }
 :root[data-battle-landscape] #quest-map-battle { overflow: visible; }
 :root[data-battle-landscape] :is(.quest-battle-table, .quest-battle-phase-timer) { clip-path: inset(0 calc(760px - var(--layout-field-right)) 0 var(--layout-field-left)) !important; }

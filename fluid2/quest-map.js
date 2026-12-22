@@ -530,7 +530,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 
 function setupQuestDetails(view, {
   scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
-  session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
+  session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName, onMapRestored,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -743,7 +743,7 @@ function setupQuestDetails(view, {
   }
 
   function refresh() {
-    if (signal.aborted) return;
+    if (signal.aborted || !board.parentNode) return;
     const { rows, energy, selectedDeck, startState, searchState, deckSelectionState, adventure } = current();
     view.dataset.startState = startState ?? 'unavailable';
     if (adventure) view.dataset.adventureState = adventure.state;
@@ -836,7 +836,7 @@ function setupQuestDetails(view, {
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
           }),
-          onBattleFinish, onBattleSound, onAlert,
+          onBattleFinish, onBattleSound, onAlert, onMapRestored,
           async returnToMap({ stand } = {}) {
             if (battleSignal.aborted || activeBattle !== lifetime || view.inert) return false;
             const restoreFocus = document.activeElement?.matches(':focus-visible');
@@ -856,11 +856,28 @@ function setupQuestDetails(view, {
               cardTreasure?.card ? loadCards([cardTreasure.value]) : null,
             ]);
             if (battleSignal.aborted || activeBattle !== lifetime) return false;
+            // The confirmed map sits above the battlefield; reveal it before disposing of the result scene.
+            board.style.maskImage = '';
+            view.prepend(board);
+            board.hidden = false;
+            onMapRestored?.();
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              const timing = { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'both' };
+              const animations = [board.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
+              const battle = get('#quest-map-battle');
+              if (battle) animations.push(battle.animate([{ opacity: 1 }, { opacity: 0 }], timing));
+              const cancel = () => animations.forEach(animation => animation.cancel());
+              battleSignal.addEventListener('abort', cancel, { once: true });
+              try { await Promise.all(animations.map(animation => animation.finished)); } catch { /* Leaving the map cancels the return animation. */ }
+              finally {
+                battleSignal.removeEventListener('abort', cancel);
+                cancel();
+              }
+            }
+            if (battleSignal.aborted || activeBattle !== lifetime) return false;
             lifetime.abort();
             activeBattle = undefined;
             get('#quest-map-battle')?.remove();
-            board.style.maskImage = '';
-            board.hidden = false;
             // QuestView#questFinishHandler: a won Quest with a story number tells the story before the clear panel.
             const storyNo = settlement.quest?.result === 0 && !continuing ? definitions.get(settlement.questId)?.storyNo : 0;
             onBattleReturn?.(storyNo ? 'story' : undefined);
@@ -1686,6 +1703,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const view = template.content.firstElementChild;
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const board = view.querySelector('.quest-map-board');
   const get = selector => view.querySelector(selector);
   const back = get('#quest-map-back');
   const inventory = get('#quest-map-inventory');
@@ -1735,6 +1753,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound, readAvatarName: () => session.initialData?.avatar?.name ?? '',
+    onMapRestored: () => displaySnapshot(latest, true),
   });
 
   function subscribeNextGrowth(listener, options) {
@@ -1748,6 +1767,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }
 
   const updateTimers = () => {
+    if (!board.parentNode) { clearInterval(timer); return false; }
     let running = false;
     const now = performance.now();
     for (const { remaining, expiry } of timers) {
@@ -1761,6 +1781,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
 
   const paintRows = () => {
     clearInterval(timer);
+    if (!board.parentNode) return;
     timers.length = 0;
     const pages = Math.max(1, Math.ceil(latest.rows.length / pageSize));
     page = Math.min(page, pages - 1);
@@ -1833,7 +1854,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }
 
   function displayDeck() {
-    if (signal.aborted) return;
+    if (signal.aborted || !board.parentNode) return;
     const { selectedDeck, questDeckWounds } = latest;
     const damage = questDeckWounds?.find(deck => deck.deckIndex === selectedDeck?.index)?.damage;
     const { deckCollection, deckChoices } = session.initialData ?? {};
@@ -1843,16 +1864,17 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     void paintDeck(view, selectedDeck, damage, signal, loadCards, readNextGrowth);
   }
 
-  function displaySnapshot(next) {
+  function displaySnapshot(next, force = false) {
     if (signal.aborted) return;
     const previous = latest;
     latest = next;
+    if (!board.parentNode) return;
     back.hidden = !!next.adventure;
     get('#quest-map-detail-back').hidden = !!next.adventure;
     get('.quest-map-list').inert = !!next.adventure;
     displayDeckControls();
     displayDeck();
-    if (view.dataset.searchState !== next.searchState) {
+    if (force || view.dataset.searchState !== next.searchState) {
       view.dataset.searchState = next.searchState;
       searchStatus.textContent = next.searchState === 'busy' ? '正在等待伺服器回覆。' : '';
       for (const button of view.querySelectorAll('.quest-map-landmark-hit:not(:disabled)')) {
@@ -1860,7 +1882,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
         else button.removeAttribute('aria-disabled');
       }
     }
-    const changed = previous.capacity !== next.capacity || previous.rows.length !== next.rows.length ||
+    const changed = force || previous.capacity !== next.capacity || previous.rows.length !== next.rows.length ||
       next.rows.some((item, index) => {
         const old = previous.rows[index];
         return item.inventoryId !== old.inventoryId || item.questId !== old.questId || item.status !== old.status ||

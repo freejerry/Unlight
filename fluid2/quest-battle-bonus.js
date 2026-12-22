@@ -1,6 +1,7 @@
 import { renderCharacterCard } from './character-card.js';
 import { playQuestBonusDiceRoll } from './quest-dice-roll.js';
 import { ERROR_STRINGS } from './error-strings.js';
+import { LANG } from './language.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 
@@ -214,7 +215,7 @@ function createCard(parent, source, assets, { loadCards, readNextGrowth, signal 
 function cardPosition(zone, index, size) {
   switch (zone) {
     case 'current': return [296, 335, 1, 296, 293];
-    case 'claimed': return [296, 190, 1, 315, 408];
+    case 'claimed': return [296, 335, 1, 296, 293];
     case 'next': return [480 + index * 86, 455, .5, 393 + index * 86, 432];
     default: {
       const distance = (size - 1 - index) * 86;
@@ -227,8 +228,10 @@ function positionCard(card, zone, index, size, signal, duration = 0, incoming = 
   const [x, y, scale, labelX, labelY] = cardPosition(zone, index, size);
   const { node, quantity, pose } = card;
   const transform = (a, b, s = 1) => `translate(${a}px,${b}px) scale(${s})`;
-  const target = transform(x, y, scale);
-  const labelTarget = transform(labelX, labelY);
+  const claimedTransform = (a, b, s = 1) => `translate(calc(${a}px + var(--result-claim-card-offset, 0px)),${b}px) scale(${s})`;
+  const nextTransform = zone === 'claimed' ? claimedTransform : transform;
+  const target = nextTransform(x, y, scale);
+  const labelTarget = nextTransform(labelX, labelY);
   node.style.transform = target;
   quantity.style.transform = labelTarget;
   node.dataset.zone = zone;
@@ -236,10 +239,10 @@ function positionCard(card, zone, index, size, signal, duration = 0, incoming = 
   card.pose = [x, y, scale, labelX, labelY];
   if (pose?.[2] !== scale) card.paintFace?.(scale);
   if (!duration) return Promise.resolve();
-  const before = pose ?? (incoming ? [x + 1024, y, scale, labelX + 1024, labelY] : card.pose);
+  const before = pose ?? (incoming ? [x + 120, y, scale * .96, labelX + 120, labelY] : card.pose);
   return Promise.all([
-    motion(node, [{ transform: transform(...before.slice(0, 3)), opacity: pose || incoming ? 1 : 0 }, { transform: target, opacity: 1 }], duration, signal),
-    motion(quantity, [{ transform: transform(...before.slice(3)), opacity: pose || incoming ? 1 : 0 }, { transform: labelTarget, opacity: 1 }], duration, signal),
+    motion(node, [{ transform: transform(...before.slice(0, 3)), opacity: pose ? 1 : 0 }, { transform: target, opacity: 1 }], duration, signal),
+    motion(quantity, [{ transform: transform(...before.slice(3)), opacity: pose ? 1 : 0 }, { transform: labelTarget, opacity: 1 }], duration, signal),
   ]);
 }
 
@@ -437,21 +440,26 @@ export function mountQuestBattleBonus(parent, {
   board.dataset.state = 'loading';
   board.setAttribute('aria-label', 'High／Low');
   board.tabIndex = -1;
-  const panel = draw(board, frame.panel);
+  const panel = draw(board, frame.panel, 'panel');
   const rank = append(board, 'div', 'rank');
   draw(rank, frame.rank?.plate);
   const stars = draw(rank, frame.rank?.stars);
-  const targets = append(board, 'output', 'target');
+  const targetArea = append(board, 'div', 'target-area');
+  const dial = draw(targetArea, frame.panel, 'dial');
+  dial.dataset.frameKeep = '';
+  const targets = append(targetArea, 'output', 'target');
   targets.hidden = true;
   targets.setAttribute('aria-label', '比較骰點');
-  const number = draw(board, null);
+  const number = draw(targetArea, null);
   const cardFrame = draw(board, frame.cards?.frame);
   const cards = append(board, 'div');
   const display = append(board, 'output', 'status');
   display.className = 'sr-only';
   display.setAttribute('role', 'status');
-  const selectedArt = draw(board, null, 'selected');
-  const controls = append(board, 'div');
+  display.value = { zh: '等待獎勵資料…', en: 'Waiting for reward…', ja: '報酬データを待っています…' }[LANG];
+  const clover = append(board, 'div', 'clover');
+  const selectedArt = draw(clover, null, 'selected');
+  const controls = append(clover, 'div');
   controls.className = 'quest-battle-bonus-controls';
   const buttons = Object.fromEntries(Object.keys(names).map(key => [key, createButton(controls, key, frame.controls?.[key], act, signal)]));
   const itemPanel = mountRewardItems(board, frame.itemPanel, { launcher: buttons.item,
@@ -460,7 +468,7 @@ export function mountQuestBattleBonus(parent, {
   const dice = append(board, 'canvas', 'dice');
   dice.hidden = true;
   dice.setAttribute('role', 'img');
-  const verdict = draw(board, null, 'decision');
+  const verdict = draw(targetArea, null, 'decision');
   const claimOutput = append(board, 'output', 'claim');
   claimOutput.className = 'sr-only';
   claimOutput.hidden = true;
@@ -482,24 +490,34 @@ export function mountQuestBattleBonus(parent, {
   let current;
   let upcoming = [];
   let discarded = [];
+  const buttonTransitions = new Map();
 
   function state(next, exposed = [], enabled = []) {
     const changed = board.dataset.state !== next;
     const active = board.ownerDocument.activeElement;
-    const arriving = [];
+    const changing = [];
     board.dataset.state = next;
     for (const [key, button] of Object.entries(buttons)) {
-      const show = button.hidden && exposed.includes(key);
-      button.hidden = !exposed.includes(key);
-      button.disabled = !!pending || !enabled.includes(key);
-      if (show) arriving.push(motion(button, [{ opacity: 0 }, { opacity: 1 }], 200, signal));
+      const show = exposed.includes(key);
+      button.disabled = !show || !!pending || !enabled.includes(key);
+      const previous = buttonTransitions.get(button);
+      if (previous?.show === show || (!previous && show === !button.hidden)) continue;
+      const opacity = button.hidden ? 0 : Number(getComputedStyle(button).opacity);
+      previous?.controller.abort();
+      const controller = new AbortController();
+      buttonTransitions.set(button, { show, controller });
+      if (show) button.hidden = false;
+      const transitionSignal = AbortSignal.any([signal, controller.signal]);
+      changing.push(motion(button, [{ opacity }, { opacity: show ? 1 : 0 }], 180, transitionSignal).then(() => {
+        if (!transitionSignal.aborted && !show) button.hidden = true;
+      }));
     }
     if (changed && (active === board || active === board.ownerDocument.body || controls.contains(active)) &&
         !enabled.includes(active?.dataset?.action)) {
       const focus = enabled.map(key => buttons[key]).find(button => !button.disabled) ?? board;
       focus.focus({ preventScroll: true });
     }
-    return Promise.all(arriving);
+    return Promise.all(changing);
   }
 
   function rankValue(value) {
@@ -517,12 +535,15 @@ export function mountQuestBattleBonus(parent, {
   function target(values) {
     if (!values?.length) return;
     const total = values.reduce((sum, value) => sum + value, 0);
+    const changed = targets.dataset.total !== String(total);
     const shown = image(number, frame.numbers?.[total]);
     targets.hidden = false;
     targets.className = shown ? 'sr-only' : 'quest-battle-bonus-numeric';
     targets.dataset.dice = values.join(',');
     targets.dataset.total = String(total);
     targets.value = String(total);
+    if (entered && changed) void motion(shown ? number : targets,
+      [{ opacity: .2, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 220, signal);
   }
 
   function make(source) {
@@ -532,12 +553,16 @@ export function mountQuestBattleBonus(parent, {
   }
 
   async function bringOn(snapshot) {
+    board.dataset.state = 'entering';
+    display.value = '';
     current = make(snapshot.choices[0]);
     upcoming = snapshot.choices.slice(1).map(make);
     rankValue(snapshot.rank);
+    target(snapshot.baseDice);
     await Promise.all([
       motion(panel, [{ opacity: 0 }, { opacity: 1 }], 300, signal),
-      motion(rank, [{ opacity: 0 }, { opacity: 1 }], 2000 / resultSpeed, signal),
+      motion(rank, [{ opacity: 0, transform: 'translateY(-24px)' }, { opacity: 1, transform: 'none' }], 2000 / resultSpeed, signal),
+      motion(targetArea, [{ opacity: 0, transform: 'translateY(-24px) scale(.96)' }, { opacity: 1, transform: 'none' }], 2000 / resultSpeed, signal),
       motion(cardFrame, [{ opacity: 0 }, { opacity: 1 }], 2000 / resultSpeed, signal),
       positionCard(current, 'current', 0, 1, signal, 2000 / resultSpeed),
       ...upcoming.map((card, index) => positionCard(card, 'next', index, upcoming.length, signal, 2000 / resultSpeed, true)),
@@ -634,9 +659,9 @@ export function mountQuestBattleBonus(parent, {
       }
       if (decision.next) upcoming.push(make(decision.next));
       await Promise.all([
-        positionCard(current, 'current', 0, 1, signal, 1000 / resultSpeed),
-        ...upcoming.map((card, index) => positionCard(card, 'next', index, upcoming.length, signal, 1000 / resultSpeed)),
-        ...discarded.map((card, index) => positionCard(card, 'previous', index, discarded.length, signal, 1000 / resultSpeed)),
+        positionCard(current, 'current', 0, 1, signal, 260),
+        ...upcoming.map((card, index) => positionCard(card, 'next', index, upcoming.length, signal, 260)),
+        ...discarded.map((card, index) => positionCard(card, 'previous', index, discarded.length, signal, 260)),
       ]);
     }
     resultReady = true;
@@ -652,7 +677,7 @@ export function mountQuestBattleBonus(parent, {
     });
     claimOutput.value = claim.reward ? cardName(claim.reward) : '未獲得額外獎勵';
     if (!claim.reward) board.dataset.claimTransition = 'rank';
-    await motion(rank, [{ opacity: 1 }, { opacity: 0 }], 200 / resultSpeed, signal);
+    await motion(rank, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-24px)' }], 220, signal);
     rank.hidden = true;
     if (claim.reward) {
       const hold = pause(1000, signal);
@@ -664,8 +689,10 @@ export function mountQuestBattleBonus(parent, {
       if (current) remaining.push(current);
       current = claim.reward ? make(claim.reward) : undefined;
     }
-    const slideOff = nodes => nodes.map(node =>
-      motion(node, [{ transform: 'translateX(0)' }, { transform: 'translateX(-1024px)' }], 200, signal));
+    const slideOff = nodes => nodes.map(async node => {
+      await motion(node, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(60px)' }], 260, signal);
+      if (!signal.aborted) node.hidden = true;
+    });
     if (!claim.reward) {
       // The original empty receipt hides the verdict, finishes the dice, then clears the cards and buttons.
       board.dataset.claimTransition = 'verdict';
@@ -681,7 +708,7 @@ export function mountQuestBattleBonus(parent, {
     await Promise.all([
       ...remaining.flatMap(({ node, quantity }) => [fadeOut(node, 500 / (claim.reward ? 1.7 : resultSpeed)),
         fadeOut(quantity, 500 / 1.7)]),
-      ...(claim.reward ? slideOff([number, dice, verdict, controls]) : []),
+      ...(claim.reward ? slideOff([targetArea, dice, clover, panel]) : []),
       fadeOut(cardFrame, 500 / resultSpeed),
     ]);
     if (signal.aborted) return;
@@ -691,12 +718,12 @@ export function mountQuestBattleBonus(parent, {
     }
     if (!claim.reward) {
       board.dataset.claimTransition = 'controls';
-      await Promise.all(slideOff([number, controls]));
+      await Promise.all(slideOff([targetArea, clover, panel]));
       if (signal.aborted) return;
       delete board.dataset.claimTransition;
     }
-    for (const layer of [number, targets, dice, verdict, controls, cardFrame]) layer.hidden = true;
-    if (current) await positionCard(current, 'claimed', 0, 1, signal, 500 / resultSpeed);
+    for (const layer of [panel, targetArea, dice, controls, cardFrame]) layer.hidden = true;
+    if (current) await positionCard(current, 'claimed', 0, 1, signal, 320);
     if (signal.aborted) return;
     state('claimed');
     await onClaim(claim);
@@ -711,6 +738,7 @@ export function mountQuestBattleBonus(parent, {
     await Promise.all([buttons.item, buttons.exit].map(button =>
       motion(button, [{ opacity: 1 }, { opacity: 0 }], 200, signal)));
     if (signal.aborted || latest?.phase === 'uncertain') return;
+    buttons.item.hidden = buttons.exit.hidden = true;
     board.dataset.itemTransition = 'incoming';
     await state('using-item', ['high', 'low']);
     if (signal.aborted || latest?.phase === 'uncertain') return;
@@ -805,12 +833,5 @@ export function mountQuestBattleBonus(parent, {
   advance();
   return {
     update(snapshot) { latest = snapshot; advance(); },
-    async hideClaimCard() {
-      if (!current || signal.aborted) return;
-      const { node, quantity } = current;
-      await Promise.all([node, quantity].map(layer =>
-        motion(layer, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal)));
-      if (!signal.aborted) node.hidden = quantity.hidden = true;
-    },
   };
 }

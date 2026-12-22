@@ -36,6 +36,12 @@
 .quest-battle-layer button { padding: 0; border: 0; background: none; }
 .quest-battle-layer button img { position: absolute; }
 #quest-battle-intro .quest-battle-avatar { z-index: 7; transform-origin: left top; }
+#quest-battle-intro .quest-battle-stand { z-index: 0; }
+#quest-battle-intro .quest-battle-opening-blood { z-index: 2; }
+:root[data-frame] #quest-battle-intro :is(.quest-battle-avatar[data-side="player"], .quest-battle-opening-blood) {
+  translate: calc(-0.77 * var(--side)) 0;
+}
+:root[data-frame] #quest-battle-intro :is(.quest-battle-avatar, .quest-battle-opening-blood)[data-side="opponent"] { translate: calc(0.77 * var(--side)) 0; }
 #quest-battle-intro .quest-battle-character-card { z-index: 9; }
 .quest-battle-hp, .quest-battle-deck-count, .quest-battle-opening-name {
   color: #fff;
@@ -50,7 +56,68 @@
   font-family: "Bradley Gratis", Georgia, serif;
   line-height: 23px;
 }
-#quest-battle-bonus { position: absolute; inset: 0; pointer-events: none; outline: none; }
+#quest-battle-bonus {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: none;
+  --bonus-clover-scale: 1;
+  --bonus-clover-y: 20px;
+  --bonus-rank-scale: 1.15;
+  --bonus-dial-scale: 1;
+  --bonus-dial-y: 32px;
+}
+#quest-battle-bonus[data-state="loading"] > :not(#quest-battle-bonus-status) { visibility: hidden; }
+#quest-battle-bonus[data-state="loading"] > #quest-battle-bonus-status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: auto;
+  block-size: auto;
+  clip-path: none;
+  color: #f5f0e7;
+  font-size: 24px;
+  white-space: nowrap;
+}
+:root[data-frame="16:10"] #quest-battle-bonus {
+  --bonus-clover-scale: 1.2;
+  --bonus-clover-y: 30px;
+  --bonus-rank-scale: 1.2;
+  --bonus-dial-y: 0px;
+}
+:root[data-frame="16:9"] #quest-battle-bonus {
+  --bonus-clover-scale: 1.3;
+  --bonus-clover-y: 40px;
+  --bonus-rank-scale: 1.3;
+  --bonus-dial-y: 0px;
+}
+:root[data-frame="2:1"] #quest-battle-bonus {
+  --bonus-clover-scale: 1.5;
+  --bonus-clover-y: 66px;
+  --bonus-rank-scale: 1.4;
+  --bonus-dial-scale: 1.1;
+  --bonus-dial-y: 0px;
+}
+/* The panel combines a full-width top strip and the dice dial in one image. Move the dial with its numbers. */
+#quest-battle-bonus-panel { clip-path: inset(0 0 calc(100% - 25px) 0); }
+#quest-battle-bonus-dial { clip-path: inset(25px 0 0 0); }
+#quest-battle-bonus :is(#quest-battle-bonus-clover, #quest-battle-bonus-target-area, #quest-battle-bonus-rank) { position: absolute; inset: 0; }
+#quest-battle-bonus-clover {
+  transform-origin: 380px 189px;
+  translate: max(0px, calc(var(--side, 0px) - 40px)) var(--bonus-clover-y);
+  scale: var(--bonus-clover-scale);
+}
+#quest-battle-bonus-target-area {
+  transform-origin: 593px 136px;
+  translate: var(--side, 0px) var(--bonus-dial-y);
+  scale: var(--bonus-dial-scale);
+}
+#quest-battle-bonus-rank {
+  transform-origin: 327.45px 23px;
+  translate: 52.55px 35px;
+  scale: var(--bonus-rank-scale);
+}
 #quest-battle-bonus img { max-width: none; pointer-events: none; }
 #quest-battle-bonus :is(.quest-battle-bonus-controls, #quest-battle-bonus-item-panel) button {
   background: none;
@@ -91,8 +158,246 @@
 }
 #quest-battle-bonus #quest-battle-bonus-decision { pointer-events: auto; }
 #quest-battle-bonus-decision:hover { opacity: .2; }
-#quest-battle-bonus-dice { pointer-events: none; }
-#quest-battle-result-ok { z-index: 1; }
+#quest-battle-bonus-dice {
+  pointer-events: none;
+  transform-origin: 530px 300px;
+  translate: -100px -70px;
+  scale: .85;
+}
+:root[data-frame="16:9"] #quest-battle-bonus-dice {
+  translate: calc(var(--side, 0px) * .65 + 45px) 155px;
+  scale: .8;
+}
+:root[data-frame="2:1"] #quest-battle-bonus-dice {
+  translate: calc(var(--side, 0px) * .75 + 70px) 160px;
+  scale: 1;
+}
+#quest-battle-result {
+  --result-half: calc(380px + var(--side, 0px));
+  --result-brand-width: min(416px, calc(var(--result-half) - 32px));
+  --result-info-start: calc(380px - (var(--result-half) - var(--result-brand-width)) / 2 - 10px);
+  --result-info-end: calc(755px + var(--side, 0px));
+  --result-info-width: calc(var(--result-half) - 52px);
+  --result-claim-card-offset: calc((var(--result-info-start) + var(--result-info-end) - var(--result-info-width)) / 2 - 168px - 24px - 296px);
+  --result-ribbon-height: 56px;
+}
+#quest-battle-result-portrait {
+  left: calc(20px - var(--side, 0px)) !important;
+  top: auto !important;
+  bottom: 0;
+  width: calc(var(--result-half) - 40px) !important;
+  height: 620px !important;
+  object-fit: contain;
+  object-position: left bottom;
+  transform-origin: left bottom;
+}
+/* The original reward plate's diamond texture and RESULT lettering are separate so the shorter band keeps their proportions. */
+#quest-battle-result-ribbon {
+  position: absolute;
+  left: calc(-1 * var(--side, 0px));
+  right: calc(-1 * var(--side, 0px));
+  bottom: 0;
+  height: var(--result-ribbon-height);
+  background: #272a30 url('/source-login/quest-result-art/result-ribbon.png') repeat-x left top;
+  pointer-events: none;
+}
+#quest-battle-result-ribbon::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  height: 32px;
+  aspect-ratio: 78 / 17;
+  translate: 0 -50%;
+  background: url('/source-login/quest-result-art/result-wordmark.png') center / contain no-repeat;
+}
+#quest-battle-result-wordmark {
+  position: absolute;
+  left: 32px;
+  bottom: 16px;
+  color: #f5ead5;
+  font: 64px/1.2 "Bradley Gratis", Georgia, serif;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #161419;
+  text-shadow: 0 2px 4px #000;
+}
+#quest-battle-result[data-result="0"] #quest-battle-result-wordmark { color: #e0413b; }
+#quest-battle-result-brand {
+  position: absolute;
+  left: calc(-1 * var(--side, 0px));
+  top: 0;
+  width: calc(2 * var(--result-half));
+  height: 100%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 36px;
+  padding: 52px 0 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#quest-battle-result-brand:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
+#quest-battle-result-brand:disabled { cursor: default; }
+#quest-battle-result-stamp {
+  position: relative;
+  display: block;
+  flex: none;
+  width: min(462.4px, calc(100% - 32px));
+  aspect-ratio: 320 / 312;
+}
+#quest-battle-result-call {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+}
+.quest-battle-result-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 38px;
+  color: #f4dfb2;
+  text-shadow: 0 2px 4px #000;
+}
+#quest-battle-result-continue {
+  color: #f5f0e7;
+  font: 26px/1.3 "Unlight Device", Georgia, serif;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+}
+#quest-battle-result-info {
+  position: absolute;
+  top: 0;
+  bottom: var(--result-ribbon-height);
+  /* Keep the information in the approved position beside the character portrait. */
+  left: var(--result-info-start);
+  right: calc(760px - var(--result-info-end));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  pointer-events: none;
+}
+#quest-battle-result-info > div { width: min(100%, var(--result-info-width)); }
+#quest-battle-result-awards {
+  display: grid;
+  gap: 10px;
+  color: #f5f0e7;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+}
+.quest-result-award {
+  padding: 0 8px 6px;
+  border-bottom: 1px solid #b9a88a70;
+}
+.quest-result-award-header {
+  margin: 0;
+  font: 44px/1.1 "Bradley Gratis", Georgia, serif;
+  color: #d9bc71;
+}
+.quest-result-award-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr);
+  column-gap: 4px;
+  align-items: baseline;
+  margin-top: 2px;
+  text-align: center;
+}
+.quest-result-award-operator {
+  color: #d0c0a3;
+  font-size: 20px;
+}
+.quest-result-award-label {
+  grid-row: 1;
+  color: #d1c6b1;
+  font: 18px/1.2 Georgia, serif;
+  letter-spacing: 1px;
+}
+.quest-result-award-details :is(.quest-result-award-value, .quest-result-award-total, .quest-result-award-operator) { grid-row: 2; }
+.quest-result-award-value, .quest-result-award-total {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 36px/1.1 "Bradley Gratis", Georgia, serif;
+}
+.quest-result-award-total { font-size: clamp(36px, calc(36px + var(--side, 0px) / 16), 54px); }
+#quest-battle-result-level {
+  position: relative;
+  flex: 0 0 140px;
+  z-index: 1;
+  pointer-events: none;
+}
+/* Reserve the upgrade and pending award slots to keep all settled results in the same positions. */
+#quest-battle-result-level[hidden], #quest-battle-result-awards [data-award][hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+#quest-battle-result-level-art {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 760px;
+  height: 680px;
+  translate: -380px -428px;
+  transform-origin: 380px 448px;
+  scale: 1.1;
+}
+#quest-battle-result-confirm {
+  flex: 0 0 84px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+#quest-battle-result-ok {
+  position: relative;
+  z-index: 1;
+  width: min(360px, 100%);
+  height: 84px;
+  border: 0;
+  color: #f5f0e7;
+  background: #33383d;
+  font: 32px "Bradley Gratis", Georgia, serif;
+  pointer-events: auto;
+}
+#quest-battle-result-ok:not(:disabled) { cursor: pointer; }
+#quest-battle-result-ok > img {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+}
+#quest-battle-watch-result-call {
+  left: 50% !important;
+  top: 52px !important;
+  width: 462.4px !important;
+  height: auto !important;
+  translate: -50% 0;
+}
+#quest-battle-watch-result { --watch-bar-width: max(1520px, calc(760px + 2 * var(--side, 0px))); }
+.quest-battle-watch-winner-bar {
+  left: 50% !important;
+  top: 572px !important;
+  width: var(--watch-bar-width) !important;
+  height: 80px !important;
+  translate: -50% 0;
+}
+#quest-battle-watch-winner-name {
+  left: calc(380px - var(--watch-bar-width) * 55 / 760) !important;
+  top: 572px !important;
+  width: calc(var(--watch-bar-width) * 180 / 760) !important;
+  height: 80px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px !important;
+  line-height: 1.2 !important;
+  overflow-wrap: anywhere;
+}
 .quest-battle-bonus-numeric {
   position: absolute;
   left: 559px;

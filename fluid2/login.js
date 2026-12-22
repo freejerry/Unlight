@@ -18,7 +18,7 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { createLoadProgress, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
+import { beginBattleLoading, createLoadProgress, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
@@ -772,8 +772,15 @@ async function openLobbyScene(session, name) {
         receipt.play?.subscribeOperationChecks?.(() => {
           if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
         }, { signal: openingSignal });
+        const loading = beginBattleLoading(openingSignal);
+        match.inert = true;
+        await loading.covered;
+        if (openingSignal.aborted) return;
+        match.hidden = true;
+        changeSoundscape('silent');
         const prepare = prepareMatchOpening(receipt, {
           document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
+          loading,
           onBattleFinish() {
             if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
           },
@@ -789,14 +796,9 @@ async function openLobbyScene(session, name) {
           },
           returnFromBattle,
         });
-        match.inert = true;
-        changeSoundscape('silent');
         try {
-          const [open] = await Promise.all([prepare,
-            animateLobbyScene(route, match, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs),
-          ]);
+          const open = await prepare;
           if (openingSignal.aborted) return;
-          match.hidden = true;
           route.animation?.cancel();
           route.animation = undefined;
           postLogin.append(view);
@@ -813,9 +815,11 @@ async function openLobbyScene(session, name) {
           match.inert = false;
           setScreen('match', 'match');
           throw error;
+        } finally {
+          await loading.stop();
         }
       },
-      // RaidView.loading … exitGame: the Raid scene burns away to the boss duel and fades back in after its result.
+      // RaidView.loading … exitGame: the loading overlay leads into the boss duel.
       async onRaidDuel(receipt, { raidView, sourceAvatar, restore, raidHud }) {
         const duelScope = new AbortController();
         const openingSignal = AbortSignal.any([signal, duelScope.signal]);
@@ -847,24 +851,41 @@ async function openLobbyScene(session, name) {
         receipt.play.subscribeOperationChecks?.(() => {
           if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
         }, { signal: openingSignal });
-        const open = await prepareRaidOpening(receipt, {
-          raidView, sourceAvatar, signal: openingSignal, session,
-          onBattleFinish() {
-            if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
-          },
-          onBattleSound(cue) {
-            if (openingSignal.aborted || lobbyRoute !== route) return;
-            if (cue === 'confirm') playBackClick();
-            else playQuestBattleEffect(cue, openingSignal);
-          },
-          returnFromBattle, raidHud,
-        });
+        const loading = beginBattleLoading(openingSignal);
+        raidView.inert = true;
+        await loading.covered;
         if (openingSignal.aborted) return;
-        // The duel sits under the Raid scene while the burn mask eats the scene away.
-        postLogin.insertBefore(view, raidView);
-        selectQuestDuelMusic(receipt.opening.stage, false);
-        setScreen('raid-duel', 'match-duel');
-        void open(view).catch(() => {});
+        raidView.hidden = true;
+        try {
+          const open = await prepareRaidOpening(receipt, {
+            raidView, sourceAvatar, signal: openingSignal, session, loading,
+            onBattleFinish() {
+              if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
+            },
+            onBattleSound(cue) {
+              if (openingSignal.aborted || lobbyRoute !== route) return;
+              if (cue === 'confirm') playBackClick();
+              else playQuestBattleEffect(cue, openingSignal);
+            },
+            returnFromBattle, raidHud,
+          });
+          if (openingSignal.aborted) return;
+          postLogin.insertBefore(view, raidView);
+          selectQuestDuelMusic(receipt.opening.stage, false);
+          setScreen('raid-duel', 'match-duel');
+          await open(view);
+        } catch (error) {
+          if (openingSignal.aborted) return;
+          duelScope.abort();
+          view.remove();
+          raidView.hidden = false;
+          raidView.inert = false;
+          restore();
+          setScreen('raid', 'match');
+          throw error;
+        } finally {
+          await loading.stop();
+        }
       },
       onMonsterFirst(focus) {
         showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');

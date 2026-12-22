@@ -17,7 +17,7 @@ const SETTLED_REWARD = Object.freeze({
 
 /** RaidView.loading: the stage, cards and stands of the boss duel a verified sc_determine_session opened. */
 export async function prepareRaidOpening(duel, {
-  raidView, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle, raidHud, session,
+  raidView, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle, raidHud, session, loading,
 }) {
   const { opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, opponentName } = opening;
@@ -53,15 +53,15 @@ export async function prepareRaidOpening(duel, {
     // RaidServer queues the one start dialogue, which RaidController sends empty.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
   };
-  // RaidView#loading: the whole duel loads under the Raid scene; the burn to the duel starts once it is ready.
-  const prepared = await prepareOpeningArtwork(battle, Promise.resolve(definitions), signal, undefined, { raid: true });
+  // Keep the loading overlay in place until the prepared duel stage is mounted.
+  const prepared = await prepareOpeningArtwork(battle, Promise.resolve(definitions), signal, undefined, { raid: true, progress: loading?.progress });
   signal.throwIfAborted();
   return view => {
     // RaidView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
     session?.sortAvatarItems?.();
     return mountRaidBattleEntry(view, raidView, {
       assets: battle, layers, encounter, definitions, signal, matchPlay: play, sourceAvatar,
-      loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud, prepared,
+      loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud, prepared, loading,
     });
   };
 }

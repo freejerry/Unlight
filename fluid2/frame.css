@@ -67,6 +67,7 @@
   background: var(--frame-pad, none) center top / auto 100% no-repeat;
 }
 :root[data-frame] img[data-frame-pad][data-frame-whole] { object-position: -100000px 0; }
+:root[data-frame] img[data-battle-scenery][data-frame-pad] { --side: 760px; }
 :root[data-frame] [data-frame-open] { overflow: visible !important; clip-path: none !important; }
 :root[data-frame] .source-quest-map { background: #000; }
 

@@ -8,7 +8,7 @@ async function readOpeningData(path, signal) {
   return response.json();
 }
 
-export async function prepareMatchOpening(duel, { document, session, sourceAvatar, signal, onBattleFinish, onBattleSound, onAlert, returnFromBattle }) {
+export async function prepareMatchOpening(duel, { document, session, sourceAvatar, signal, onBattleFinish, onBattleSound, onAlert, returnFromBattle, loading }) {
   const { room, role, opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, multi, opponentName } = opening;
   const ids = [...new Set([...playerCardIds, ...opponentCardIds].filter(id => id > 0))];
@@ -60,8 +60,8 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     // GameServer and WatchServer queue one Dialogue, which OpeningPop shows in the player's balloon.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '', playerId: opening.startDialogueId ?? 0 },
   };
-  // GameView#loading: the whole duel loads while the Match room is still up; the duel stage follows once ready.
-  const prepared = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  // The loading overlay remains until the prepared duel stage is mounted.
+  const prepared = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal, undefined, { progress: loading?.progress });
   signal.throwIfAborted();
   return view => {
     // GameView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
@@ -71,7 +71,7 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
       sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
       watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
       loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
-      avatarName: session.initialData?.avatar?.name ?? '', prepared,
+      avatarName: session.initialData?.avatar?.name ?? '', prepared, loading,
     });
   };
 }

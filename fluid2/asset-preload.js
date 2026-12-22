@@ -289,19 +289,29 @@ export function registerLoadingRose(factory) {
   rose = factory;
 }
 
-export function showLoadingRose(parent, { delayMs = 400, signal, progress } = {}) {
+export function showLoadingRose(parent, { delayMs = 400, signal, progress, fullScreen = false } = {}) {
   let overlay = null;
   let stopped = false;
-  const timer = setTimeout(() => {
+  let stopTask;
+  const show = () => {
     if (stopped || signal?.aborted || !rose || !parent.isConnected) return;
-    overlay = rose(parent, progress);
-  }, delayMs);
+    overlay = rose(parent, progress, { fullScreen });
+  };
+  const timer = delayMs > 0 ? setTimeout(show, delayMs) : null;
+  if (timer === null) show();
   const stop = () => {
-    if (stopped) return;
+    if (stopped) return stopTask;
     stopped = true;
     clearTimeout(timer);
-    overlay?.stop();
+    stopTask = Promise.resolve(overlay?.stop());
+    return stopTask;
   };
   signal?.addEventListener('abort', stop, { once: true });
-  return { stop, get shown() { return !!overlay; } };
+  return { stop, get shown() { return !!overlay; }, get covered() { return overlay?.covered; }, get ready() { return overlay?.ready; } };
+}
+
+export function beginBattleLoading(signal) {
+  const progress = createLoadProgress();
+  const overlay = showLoadingRose(document.body, { delayMs: 0, signal, progress, fullScreen: true });
+  return { progress, covered: overlay.covered, ready: overlay.ready, stop: overlay.stop };
 }

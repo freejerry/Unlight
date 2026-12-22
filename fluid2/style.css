@@ -1015,6 +1015,20 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   opacity: 0;
 }
 .stage-loading-rose > canvas { position: absolute; inset: 0; inline-size: 780px; block-size: 680px; }
+.stage-loading-rose-full {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  background: #000;
+  opacity: 1;
+  z-index: 100000;
+}
+.stage-loading-rose-full > canvas {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+.stage-loading-rose-full .stage-loading-meter { left: calc(50% - 162px); top: calc(50% + 64px); }
 
 /* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
    centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */

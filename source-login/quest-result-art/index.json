@@ -1986,6 +1986,28 @@
       "sourceSprite": 61,
       "sourceFrame": 1
     },
+    "result-ribbon.png": {
+      "source": "data/image/game/result/result_ch.swf",
+      "sourceSha256": "7e7b71f9e2539620ed6e0faee0f18adc67ef9fd0e5bd089b72d4663da6d499f0",
+      "sha256": "143773f302acfb22c9d188f5ccbf79d1c56af841c10c87022f84b0ede8eedba0",
+      "sourceBitmap": 59,
+      "sourceInstance": "text_result",
+      "sourceSprite": 61,
+      "sourceFrame": 1,
+      "derivedFrom": "reward-plate.png",
+      "transformation": "Crop the unobstructed diamond pattern and mirror it horizontally for repetition."
+    },
+    "result-wordmark.png": {
+      "source": "data/image/game/result/result_ch.swf",
+      "sourceSha256": "7e7b71f9e2539620ed6e0faee0f18adc67ef9fd0e5bd089b72d4663da6d499f0",
+      "sha256": "700250fef3202f3530f52f97a946ed0c8d9d4f545e228be980db1f2c08a630e6",
+      "sourceBitmap": 59,
+      "sourceInstance": "text_result",
+      "sourceSprite": 61,
+      "sourceFrame": 1,
+      "derivedFrom": "reward-plate.png",
+      "transformation": "Crop the RESULT lettering and isolate its silver and red pixels from the diamond field."
+    },
     "duel-ok-up.png": {
       "source": "data/image/game/result/result_ok.swf",
       "sourceSha256": "313d69ab0e025130b96dcf836cb7d52d9b4cf7e4241acf34b0124777e5def82a",

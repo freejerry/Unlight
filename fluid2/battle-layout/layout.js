@@ -227,10 +227,28 @@ function mount(next) {
   updateLayout();
 }
 
-new MutationObserver(() => {
-  const next = document.querySelector('#quest-map-battle:has(#quest-battle-player-hand)');
+function syncBattleLayout() {
+  const scene = document.getElementById('quest-map-battle');
+  const next = scene?.querySelector('#quest-battle-player-hand') &&
+    !scene.hasAttribute('data-battle-layout-pending') && !scene.hasAttribute('data-result-presentation') ? scene : null;
+  const presentation = !!scene && !next;
+  const presentationChanged = root.hasAttribute('data-battle-presentation') !== presentation;
+  root.toggleAttribute('data-battle-presentation', presentation);
   if (next !== battle) mount(next);
-}).observe(document.getElementById('stage'), { subtree: true, childList: true });
+  else if (presentationChanged) window.dispatchEvent(new Event('resize'));
+}
+
+// Switch the HUD layout atomically. The scenery has its own centred anchor, independent of the arena.
+export function transitionBattleLayout(scene, gameplay, signal) {
+  if (signal.aborted) return;
+  if (gameplay) delete scene.dataset.battleLayoutPending;
+  else scene.dataset.resultPresentation = '';
+  syncBattleLayout();
+}
+
+new MutationObserver(syncBattleLayout).observe(document.getElementById('stage'), {
+  subtree: true, childList: true, attributes: true, attributeFilter: ['data-battle-layout-pending', 'data-result-presentation'],
+});
 window.addEventListener('resize', () => {
   if (battle) requestAnimationFrame(updateLayout);
 });
