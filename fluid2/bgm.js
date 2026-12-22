@@ -1,4 +1,5 @@
 import { getPreferences, subscribePreferences } from "./preferences.js";
+import { armAudio, audioContext, BufferSound, loadBuffer } from "./web-audio.js";
 
 const stage = document.getElementById("stage");
 const theme = "/public/sound/bgm/ulbgm01.mp3";
@@ -25,30 +26,18 @@ const questCueFiles = new Map([
   ["deck-growth", "ulse24.mp3"],
   ["reveal-locked", "ulse28.mp3"], ["reveal", "ulse29.mp3"], ["trap", "ulse20.mp3"],
 ]);
-const questCueAudio = new Map();
-const playingQuestCues = new Map();
-// fluid2: battle cues play from decoded buffers in the music's audio graph once it runs. A media element per overlapping
-// cue (a dice roll throws one per die) stalls phones, and iOS plays every element at full volume, so the overlapping
-// dice clipped. The buffers share one bus with a limiter; the media elements stay as the fallback.
+// fluid2: battle cues play from decoded buffers (web-audio.js). A media element per overlapping cue (a dice roll throws
+// one per die) stalled phones, and iOS played every element at full volume, so the overlapping dice clipped. The
+// buffers share one bus with a limiter.
 const effectBuffers = new Map();
 const playingEffects = new Map();
 let effectBus;
-let effectContext;
 let duelTrack = duelTracks[0];
 const titleMusic = createAudio(theme, audioVolume("bgm"));
-const clickSound = createAudio("/public/sound/se/ulse01.mp3", audioVolume("se"));
-const alertBytes = fetch("/public/sound/se/ulse02.mp3", { redirect: "error" })
-  .then(response => {
-    if (!response.ok) throw new Error(`Title alert returned HTTP ${response.status}`);
-    return response.arrayBuffer();
-  }).catch(error => {
-    reportAudioError(error);
-    return null;
-  });
+const clickSound = createAudio("/public/sound/se/ulse01.mp3", audioVolume("se"), true);
+const alertUrl = "/public/sound/se/ulse02.mp3";
 let music = titleMusic;
 let active = true;
-let musicContext;
-const musicOutputs = new WeakMap();
 const sceneFades = new Map();
 let titleFade;
 let warmingMusic = false;
@@ -60,37 +49,19 @@ function audioVolume(key) {
   return getPreferences()[key] / 100;
 }
 
-function createAudio(path, volume) {
-  const audio = document.createElement("audio");
-  audio.preload = "auto";
-  audio.volume = volume;
-  audio.src = path;
-  return audio;
+function createAudio(path, volume, cache = false) {
+  return new BufferSound(path, volume, { cache });
 }
 
 function mountMusic(audio, scene) {
-  audio.hidden = true;
   audio.loop = true;
   audio.dataset.bgmScene = scene;
   audio.addEventListener("playing", () => confirmMusicPlaying(audio));
   audio.addEventListener("seeked", () => confirmMusicPlaying(audio));
-  stage.prepend(audio);
-}
-
-function connectMusic(audio, volume) {
-  const gain = musicContext.createGain();
-  gain.gain.value = volume;
-  const source = musicContext.createMediaElementSource(audio);
-  gain.connect(musicContext.destination);
-  source.connect(gain);
-  musicOutputs.set(audio, { source, gain });
-  audio.volume = 1;
 }
 
 function setMusicVolume(audio, volume) {
-  const output = musicOutputs.get(audio);
-  if (output) output.gain.gain.value = volume;
-  else audio.volume = volume;
+  audio.volume = volume;
 }
 
 function updateMusicVolume(audio) {
@@ -100,11 +71,6 @@ function updateMusicVolume(audio) {
 }
 
 function discardSceneMusic(audio) {
-  audio.pause();
-  const output = musicOutputs.get(audio);
-  output?.source.disconnect();
-  output?.gain.disconnect();
-  musicOutputs.delete(audio);
   audio.remove();
 }
 
@@ -192,7 +158,7 @@ function sceneEntered() {
 function confirmMusicPlaying(audio = music) {
   if (!active || !audio || audio !== music || !sceneEntered() || audio.paused || audio.seeking
       || audio.readyState < audio.HAVE_FUTURE_DATA) return;
-  if (musicOutputs.has(audio) && musicContext.state !== "running") return;
+  if (audioContext().state !== "running") return;
   updateMusicVolume(audio);
   stage.dataset.musicState = "playing";
 }
@@ -208,27 +174,17 @@ function requestMusic() {
   });
 }
 
-// Its own context, made and resumed inside a gesture (the music's context exists only on some entry paths).
-function armEffects() {
-  if (typeof AudioContext !== "function") return;
-  try {
-    effectContext ??= new AudioContext();
-    if (effectContext.state !== "running") void effectContext.resume().catch(reportAudioError);
-  } catch (error) {
-    reportAudioError(error);
-  }
-}
-
 function effectOutput() {
-  if (!effectContext || effectContext.state !== "running") return null;
+  const context = audioContext();
+  if (context.state !== "running") return null;
   if (!effectBus) {
-    const limiter = effectContext.createDynamicsCompressor();
+    const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -6;
     limiter.knee.value = 0;
     limiter.ratio.value = 20;
     limiter.attack.value = .002;
     limiter.release.value = .1;
-    limiter.connect(effectContext.destination);
+    limiter.connect(context.destination);
     effectBus = limiter;
   }
   return effectBus;
@@ -237,24 +193,16 @@ function effectOutput() {
 function effectBuffer(cue) {
   const file = questCueFiles.get(cue);
   if (!file) return null;
-  let entry = effectBuffers.get(cue);
-  if (!entry) {
-    entry = { buffer: null, decoding: null };
-    entry.bytes = fetch(`/public/sound/se/${file}`, { redirect: "error" })
-      .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
+  if (!effectBuffers.has(cue)) {
+    const entry = { buffer: null };
     effectBuffers.set(cue, entry);
+    loadBuffer(`/public/sound/se/${file}`).then(buffer => { entry.buffer = buffer; }, () => effectBuffers.delete(cue));
   }
-  if (!entry.buffer && !entry.decoding && effectContext) {
-    const context = effectContext;
-    entry.decoding = entry.bytes.then(bytes => bytes && context.decodeAudioData(bytes.slice(0)))
-      .then(buffer => { entry.buffer = buffer ?? null; })
-      .catch(() => {})
-      .finally(() => { if (!entry.buffer) entry.decoding = null; });
-  }
-  return entry.buffer;
+  return effectBuffers.get(cue).buffer;
 }
 
 function playEffectBuffer(buffer, output, volume, signal, repeats) {
+  const effectContext = audioContext();
   const gain = effectContext.createGain();
   gain.gain.value = volume;
   gain.connect(output);
@@ -289,11 +237,6 @@ function playEffectBuffer(buffer, output, volume, signal, repeats) {
 
 function prepareQuestCue(cue) {
   effectBuffer(cue);
-  const file = questCueFiles.get(cue);
-  if (file && !questCueAudio.has(cue)) {
-    questCueAudio.set(cue, createAudio(`/public/sound/se/${file}`, audioVolume("se")));
-  }
-  return questCueAudio.get(cue);
 }
 
 export function selectQuestDuelMusic(stageNumber, isBoss) {
@@ -306,46 +249,13 @@ export function playQuestBattleEffect(cue, signal, repeats = 0) {
   if (!active || !volume || signal?.aborted) return;
   const output = effectOutput();
   const buffer = output && effectBuffer(cue);
-  if (buffer) {
-    try {
-      playEffectBuffer(buffer, output, volume, signal, repeats);
-      return;
-    } catch (error) {
-      reportAudioError(error);
-    }
+  // Before its file has loaded (or before any gesture) a cue is silent, as a media element would have been then.
+  if (!buffer) return;
+  try {
+    playEffectBuffer(buffer, output, volume, signal, repeats);
+  } catch (error) {
+    reportAudioError(error);
   }
-  const base = prepareQuestCue(cue);
-  if (!base || base.error) return;
-  // The original multi-play permits successive dealt cards to overlap.
-  const audio = playingQuestCues.has(base) ? base.cloneNode() : base;
-  audio.volume = volume;
-  audio.currentTime = 0;
-  const listeners = new AbortController();
-  function finish() {
-    playingQuestCues.delete(audio);
-    listeners.abort();
-    signal?.removeEventListener("abort", stop);
-  }
-  function stop() {
-    audio.pause();
-    finish();
-  }
-  function playCue() {
-    playAudio(audio, () => {}, error => {
-      finish();
-      reportAudioError(error);
-    });
-  }
-  playingQuestCues.set(audio, stop);
-  audio.addEventListener("ended", () => {
-    if (repeats <= 0) return finish();
-    repeats -= 1;
-    audio.currentTime = 0;
-    playCue();
-  }, { signal: listeners.signal });
-  audio.addEventListener("error", finish, { once: true, signal: listeners.signal });
-  signal?.addEventListener("abort", stop, { once: true });
-  playCue();
 }
 
 function playSceneMusic() {
@@ -402,13 +312,6 @@ function playSceneMusic() {
     if (music === titleMusic && !titleFade) titleMusic.pause();
     clearSceneFades(scene);
     music = createAudio(path, audioVolume("bgm"));
-    if (musicContext) {
-      try {
-        connectMusic(music, audioVolume("bgm"));
-      } catch (error) {
-        reportAudioError(error);
-      }
-    }
     mountMusic(music, scene);
     delete stage.dataset.musicState;
   } else if (music.getAttribute("src") !== path) {
@@ -425,50 +328,35 @@ function playSceneMusic() {
 }
 
 function warmMusic() {
-  if (!music || music.error || typeof AudioContext !== "function") return;
-  if (!musicContext) {
-    // Attenuate in the audio graph so an early gesture stays silent on iOS too.
-    try {
-      musicContext = new AudioContext();
-      connectMusic(music, 0);
-      resumeMusicOutput();
-      musicContext.addEventListener("statechange", () => confirmMusicPlaying());
-    } catch (error) {
-      void musicContext?.close().catch(reportAudioError);
-      musicContext = undefined;
-      reportAudioError(error);
-      return;
-    }
-  } else {
-    resumeMusicOutput();
-  }
+  if (!music || music.error) return;
+  // Silent until the title is entered (updateMusicVolume while warming): the gesture starts the context.
+  resumeMusicOutput();
   warmingMusic = true;
   if (music.paused) requestMusic();
 }
 
+let watchingContext = false;
 function resumeMusicOutput() {
-  const context = musicContext;
-  if (!context || context.state === "running") return;
   try {
-    void context.resume().catch(reportAudioError);
+    const context = armAudio();
+    if (!watchingContext) {
+      watchingContext = true;
+      context.addEventListener("statechange", () => confirmMusicPlaying());
+    }
   } catch (error) {
     reportAudioError(error);
   }
 }
 
 function armTitleAlert() {
-  if (alertPlayback || typeof AudioContext !== "function") return;
-
-  const context = new AudioContext();
+  if (alertPlayback) return;
+  const context = armAudio();
   const gain = context.createGain();
   gain.gain.value = audioVolume("se");
   gain.connect(context.destination);
   // The login reply can arrive after the button's browser activation expires.
-  const buffer = Promise.all([
-    context.resume(),
-    alertBytes.then(bytes => bytes && context.decodeAudioData(bytes.slice(0))),
-  ]).then(([, decoded]) => decoded).catch(error => {
-    if (alertPlayback?.context === context) reportAudioError(error);
+  const buffer = loadBuffer(alertUrl).catch(error => {
+    reportAudioError(error);
     return null;
   });
   alertPlayback = { context, gain, buffer };
@@ -510,7 +398,7 @@ function watchEntry() {
 
 function playOnGesture(event) {
   if (!active || !event.isTrusted) return;
-  if (event.type !== "pointerdown") armEffects();
+  if (event.type !== "pointerdown") resumeMusicOutput();
   if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
   if (event.type === "pointerup" && event.pointerType === "mouse") return;
   if (sceneEntered()) playSceneMusic();
@@ -545,11 +433,10 @@ window.addEventListener("pagehide", () => {
     music.pause();
   }
   clickSound.pause();
-  for (const stop of playingQuestCues.values()) stop();
   for (const stop of playingEffects.values()) stop();
-  const playback = alertPlayback;
+  alertPlayback?.gain.disconnect();
   alertPlayback = null;
-  void playback?.context.close().catch(reportAudioError);
+  void audioContext().suspend().catch(reportAudioError);
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
@@ -567,7 +454,6 @@ subscribePreferences((next, previous) => {
   if (next.se !== previous.se) {
     clickSound.volume = audioVolume("se");
     if (alertPlayback) alertPlayback.gain.gain.value = audioVolume("se");
-    for (const audio of playingQuestCues.keys()) audio.volume = audioVolume("se");
     for (const gain of playingEffects.keys()) gain.gain.value = audioVolume("se");
   }
 });

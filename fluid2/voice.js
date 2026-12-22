@@ -1,6 +1,7 @@
 // Voice.as, BaseSound.as and sound/voice/*.as with CONFIG::VOICE_ON, as the TCN build compiles them. The voices load
 // from /public/sound/voice/…; the mirrored assets carry none, so these requests end as in Flash, without sound.
 import { getPreferences, subscribePreferences } from './preferences.js';
+import { BufferSound } from './web-audio.js';
 
 /** Const.VOICE_SITUATION_*: [mode, situation]. */
 export const VOICE_SITUATION = Object.freeze({
@@ -62,12 +63,8 @@ export const storyVoiceUrl = id => `/public/sound/voice/story/jp/${id}.mp3`;
 const playList = [];
 const channels = new Set();
 let currentVoice = null;
-let createElement = url => {
-  const audio = document.createElement('audio');
-  audio.preload = 'auto';
-  audio.src = url;
-  return audio;
-};
+// fluid2: a buffer, not an <audio> element (web-audio.js: no media controls on the lock screen).
+let createElement = url => new BufferSound(url);
 
 const voiceVolume = () => getPreferences().cv / 100;
 
