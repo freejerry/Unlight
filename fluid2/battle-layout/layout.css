@@ -82,15 +82,6 @@
   :root[data-battle-landscape] .quest-battle-reserve-tab > div { transform: translateY(240px) !important; }
 }
 
-
-#battle-layout-toolbar {
-  position: fixed; top: 0; left: 50%; translate: -50% 0;
-  zoom: calc(1 / var(--frame-zoom, 1)); height: 36px; z-index: 3000;
-  display: flex; gap: 3px; align-items: center; white-space: nowrap; color: #eee;
-  font: 12px system-ui, sans-serif;
-}
-#battle-layout-toolbar button { min-width: 28px; min-height: 32px; padding: 0 6px; background: #242424; border: 1px solid #777; border-radius: 3px; color: #eee; cursor: pointer; }
-
 :root[data-battle-landscape] body { background: #24282b url('./hand-surface.png') center / 1096px 182px repeat; }
 
 /* Move the entire native stage as a unit. All of the stand, card reveal, dice, skill and damage films retain their positions relative to it. */
@@ -158,17 +149,13 @@
 :root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; }
 :root[data-battle-landscape] .quest-battle-touch-actions > button > img { width: 42px; height: 42px; }
 
-/* Original log and tabs can be brought over the deck on demand. */
-:root[data-battle-landscape]:not([data-battle-chat-open]) :is(#quest-battle-chat-decoration, .quest-battle-chat-log, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { visibility: hidden; }
-:root[data-battle-landscape][data-battle-chat-open] :is(#quest-battle-chat-decoration, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 80 !important; }
+/* Chat stays visible in the right-hand column. */
+:root[data-battle-landscape] :is(#quest-battle-chat-decoration, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 80 !important; }
 
 :root[data-battle-landscape] .quest-battle-touch-actions > button {
   background: linear-gradient(rgb(80 85 92 / .40), rgb(12 17 22 / .50)), url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
   border: 1px solid rgb(194 197 198 / .65); border-radius: 2px; box-shadow: inset 0 1px rgb(255 255 255 / .14);
 }
-:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar { left: 2px; top: 2px; translate: none; height: auto; opacity: .75; }
-:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar > :not([data-ui]) { display: none; }
-:root[data-battle-landscape][data-battle-toolbar-hidden] #battle-layout-toolbar > [data-ui] { min-width: auto; min-height: 22px; font-size: 10px; background: #24282c; }
 
 /* The field and chat share a common baseline above the full-width hand dock. */
 :root[data-battle-landscape] {
@@ -238,7 +225,7 @@
   background: linear-gradient(rgb(0 0 0 / .625), rgb(0 0 0 / .625)), url('./chat-log-surface.png') left top repeat !important;
 }
 :root[data-battle-landscape] :is(.quest-battle-chat-tab, .quest-battle-chat-tab-button, .quest-battle-chat-label) { display: none !important; }
-:root[data-battle-landscape][data-battle-chat-open] .quest-battle-chat-menu {
+:root[data-battle-landscape] .quest-battle-chat-menu {
   display: block; position: absolute; left: calc(var(--chat-left) + 1px);
   top: calc(var(--chat-top) + var(--chat-height) - var(--chat-bar) + 1px);
   width: var(--chat-menu-width); height: calc(var(--chat-bar) - 2px); pointer-events: auto; z-index: 2;
@@ -323,8 +310,7 @@
   transform-origin: 0 0; translate: none !important; scale: var(--layout-avatar-scale, 1.68);
   clip-path: inset(0 0 var(--layout-avatar-crop, 243px) 0); opacity: .30; pointer-events: none;
 }
-:root[data-battle-landscape]:not([data-battle-chat-open]) .quest-battle-avatar-layer { visibility: hidden; }
-:root[data-battle-landscape][data-battle-chat-open] #quest-battle-game-log {
+:root[data-battle-landscape] #quest-battle-game-log {
   z-index: 82 !important; text-shadow: 0 1px 2px rgb(0 0 0 / .7); padding: 6px calc(7px + var(--chat-scrollbar-width)) 5px 7px;
 }
 /* Use the original GameChatScrollBar's black track and blue thumb,
@@ -340,4 +326,4 @@
   left: 1.5px; width: 13px; border-width: 5px 5px 5px 3px;
 }
 :root[data-battle-landscape] .quest-battle-touch-actions > [data-touch-action="rotate"] { order: -1; }
-:root[data-battle-landscape][data-battle-chat-open] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }
+:root[data-battle-landscape] :is(.quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 83 !important; }

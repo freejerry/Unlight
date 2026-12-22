@@ -1,13 +1,10 @@
 import { layout } from './configs.js';
 
 // fluid2's battle screen (user 2026-12-22: the only one): a landscape frame with the hand dock and the chat column.
-// While a battle is up, :root has data-battle-landscape (stage.js then fits the 2:1-or-wider frame under the toolbar,
+// While a battle is up, :root has data-battle-landscape (stage.js then fits the 2:1-or-wider frame,
 // and asks an upright screen to turn).
 const root = document.documentElement;
-let chatOpen = false;
 let battle;
-let toolbar;
-let stageObserver;
 let chrome;
 const avatarBounds = new WeakMap();
 
@@ -127,15 +124,6 @@ export function battleOpponentTablePosition(index, count, covered = false) {
   return 56 + (count - 1) * 60 <= room ? null : fitTablePosition(rect, index, count, -1);
 }
 
-function updateToolbar() {
-  if (!battle || !toolbar) return;
-  const hand = battle.querySelector('#quest-battle-player-hand');
-  const count = Number(hand?.dataset.count ?? hand?.children.length ?? 0);
-  toolbar.querySelector('[data-count]').textContent = `${count} 張`;
-  toolbar.querySelector('[data-chat]').textContent = chatOpen ? '收合紀錄' : '紀錄';
-  toolbar.querySelector('[data-ui]').textContent = root.hasAttribute('data-battle-toolbar-hidden') ? '顯示' : '隱藏';
-}
-
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
 // Keep the visible artwork anchored when its scale changes.
 function visibleAvatarBounds(canvas) {
@@ -214,25 +202,17 @@ function applyLayout() {
   }
 }
 
-function changed(resize = false) {
+function updateLayout() {
   if (!battle) return;
-  root.toggleAttribute('data-battle-chat-open', chatOpen);
-  if (resize) window.dispatchEvent(new Event('resize'));
   applyLayout();
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
-  updateToolbar();
 }
 
 function mount(next) {
-  stageObserver?.disconnect();
-  toolbar?.remove();
   chrome?.remove();
   battle = next;
-  chatOpen = true;
   if (!battle) {
     root.removeAttribute('data-battle-landscape');
-    root.removeAttribute('data-battle-chat-open');
-    root.removeAttribute('data-battle-toolbar-hidden');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
     window.dispatchEvent(new Event('resize'));
     return;
@@ -243,25 +223,8 @@ function mount(next) {
   chrome.setAttribute('aria-hidden', 'true');
   chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'confirm'].map(part => `<div class="layout-${part}"></div>`).join('');
   battle.append(chrome);
-  toolbar = document.createElement('div');
-  toolbar.id = 'battle-layout-toolbar';
-  toolbar.setAttribute('aria-label', '戰鬥版型工具列');
-  toolbar.innerHTML = '<span data-count></span><button type="button" data-chat>紀錄</button><button type="button" data-ui aria-label="切換工具列">隱藏</button>';
-  document.body.append(toolbar);
-  toolbar.addEventListener('click', event => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    if ('ui' in button.dataset) {
-      root.toggleAttribute('data-battle-toolbar-hidden');
-      changed(true);
-      return;
-    }
-    if ('chat' in button.dataset) chatOpen = !chatOpen;
-    changed();
-  });
-  stageObserver = new MutationObserver(updateToolbar);
-  stageObserver.observe(battle.querySelector('#quest-battle-player-hand'), { childList: true, attributes: true, attributeFilter: ['data-count'] });
-  changed(true);
+  window.dispatchEvent(new Event('resize'));
+  updateLayout();
 }
 
 new MutationObserver(() => {
@@ -269,5 +232,5 @@ new MutationObserver(() => {
   if (next !== battle) mount(next);
 }).observe(document.getElementById('stage'), { subtree: true, childList: true });
 window.addEventListener('resize', () => {
-  if (battle) requestAnimationFrame(() => changed());
+  if (battle) requestAnimationFrame(updateLayout);
 });
