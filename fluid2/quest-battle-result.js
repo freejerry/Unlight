@@ -194,13 +194,20 @@ function scoreNodes(parent, outcome) {
 }
 
 async function revealAwardDetails(rows, signal) {
-  for (const column of [2, 3, 4]) {
+  for (const column of [2, 3]) {
     if (signal.aborted) return;
     await Promise.all(rows.map(row => {
       const { node } = row[column];
       node.hidden = false;
       return fade(node, 0, 1, 300, signal);
     }));
+  }
+  // Settle Gem first, then EXP after its total has finished appearing.
+  for (const row of rows) {
+    if (signal.aborted) return;
+    const { node } = row[4];
+    node.hidden = false;
+    await fade(node, 0, 1, 300, signal);
   }
 }
 
@@ -216,7 +223,7 @@ async function portraitLayer(playerCardId, signal, openingPortrait) {
 
 /** Show the original Quest battle awards and any confirmed bonus before returning to the map. */
 export function mountQuestDuelResult(battle, {
-  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, onReturn, onSound, reward, runRewardAction,
+  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, settlementState, onReturn, onSound, reward, runRewardAction,
   loadCards, readNextGrowth, subscribeNextGrowth, onAlert, readRewardLevel,
 }) {
   const controller = new AbortController();
@@ -282,16 +289,14 @@ export function mountQuestDuelResult(battle, {
   let returnAllowed = canReturn === true;
   let ready = false;
   let leaving = false;
-  let awardsShown = false;
   let assets;
   let missingArt = false;
   let level = levelFrom(receipt);
   let levelAP = level === 2;
-  let levelTask;
-  let levelPlaying = false;
+  let resolveLevel;
+  const levelKnown = new Promise(resolve => { resolveLevel = resolve; });
   let bonus;
   let bonusClaim;
-  let showBonusLevel = false;
   let scoreRows;
 
   function sound(cue) {
@@ -300,7 +305,7 @@ export function mountQuestDuelResult(battle, {
 
   function gate() {
     const allowed = returnAllowed && (!outcome.bonus || !!bonusClaim) && typeof onReturn === 'function';
-    const enable = ready && allowed && !leaving && !levelPlaying;
+    const enable = ready && allowed && !leaving;
     const active = overlay.ownerDocument.activeElement;
     const focus = enable && button.disabled && (active === overlay || active?.id === 'quest-battle-bonus');
     button.disabled = !enable;
@@ -312,55 +317,71 @@ export function mountQuestDuelResult(battle, {
     gate();
   }
 
-  function showLevel() {
-    if (!level || !awardsShown || leaving || visual.aborted) return levelTask;
-    if (levelTask) return levelTask;
-    levelPlaying = true;
+  async function showLevel() {
+    if (!level || visual.aborted) return;
     overlay.dataset.state = 'level-up';
-    gate();
-    levelTask = (async () => {
-      levelLayer.hidden = false;
-      const animation = assets?.levelUp;
-      const decoration = graphic(levelArt, null);
-      const label = nodeIn(levelArt, 'div');
-      label.textContent = `虛擬人物的等級提升為${level}。${levelAP ? '\n增加1點AP' : ''}`;
-      put(label, { x: 192, y: 500, width: 380, height: 80 });
-      Object.assign(label.style, { color: '#fff', textAlign: 'center', whiteSpace: 'pre-line', opacity: '0',
-        font: '20px/1.3 "Unlight Device", serif', letterSpacing: '1px' });
-      if (animation) await playTrack(decoration, animation, animation.waitMs ?? animation.frames.length * 42, visual);
-      if (visual.aborted) return;
-      await fade(label, 0, 1, 500, visual);
-    })().catch(() => {}).finally(() => {
-      levelPlaying = false;
-      if (ready && !visual.aborted && !leaving) stableState();
-    });
-    return levelTask;
+    levelLayer.hidden = false;
+    const animation = assets?.levelUp;
+    const decoration = graphic(levelArt, null);
+    const label = nodeIn(levelArt, 'div');
+    label.textContent = `虛擬人物的等級提升為${level}。${levelAP ? '\n增加1點AP' : ''}`;
+    put(label, { x: 192, y: 500, width: 380, height: 80 });
+    Object.assign(label.style, { color: '#fff', textAlign: 'center', whiteSpace: 'pre-line', opacity: '0',
+      font: '20px/1.3 "Unlight Device", serif', letterSpacing: '1px' });
+    if (animation) await playTrack(decoration, animation, animation.waitMs ?? animation.frames.length * 42, visual);
+    if (visual.aborted) return;
+    await fade(label, 0, 1, 500, visual);
   }
 
-  function setCanReturn(value) { returnAllowed = value === true; gate(); }
-  function setLevelUp(next) {
-    if (!levelTask && !readRewardLevel) {
-      level = levelFrom(next) ?? level;
-      levelAP = level === 2;
-    }
-    if (!outcome.bonus || showBonusLevel) void showLevel();
+  function setCanReturn(value) {
+    returnAllowed = value === true;
+    if (returnAllowed) resolveLevel();
+    gate();
   }
+  function setLevelUp(next, state) {
+    if (readRewardLevel) return;
+    level = levelFrom(next) ?? level;
+    levelAP = level === 2;
+    // Quest receipts can arrive after the outcome announcement. Wait for settlement before revealing awards.
+    if (next || returnAllowed || !['awaiting-settlement', 'bonus-pending'].includes(state)) resolveLevel();
+  }
+  setLevelUp(receipt, settlementState);
+
   function setReward(next) {
     reward = next;
     bonus?.update(next);
     gate();
   }
 
-  async function showClaim(claim) {
-    if (visual.aborted) return;
+  async function showAwards(totalExp) {
     if (readRewardLevel) {
-      const reached = await readRewardLevel(claim);
-      if (visual.aborted) return;
+      // Match and Raid calculate the level from the final award, including any claimed card multiplier.
+      const reached = await untilAbort(Promise.resolve().then(() => readRewardLevel({ totalExp })).catch(() => null), visual);
       level = reached?.level ?? null;
       levelAP = reached?.apAdded === true;
+    } else {
+      await untilAbort(levelKnown, visual);
     }
+    if (visual.aborted) return false;
+    await showLevel();
+    if (visual.aborted) return false;
+    overlay.dataset.state = 'awards';
+    rewards.hidden = false;
+    await arrive(rewards, 'translateY(24px)', 280, visual);
+    await revealAwardDetails(scoreRows, visual);
+    if (visual.aborted) return false;
+    button.hidden = false;
+    await fade(button, 0, 1, 500 / 1.7, visual);
+    if (visual.aborted) return false;
+    ready = true;
+    stableState();
+    if (!button.disabled) button.focus({ preventScroll: true });
+    return true;
+  }
+
+  async function showClaim(claim) {
+    if (visual.aborted) return;
     bonusClaim = claim;
-    showBonusLevel = !claim.reward;
     const values = { totalGems: claim.totalGems, totalExp: claim.totalExp };
     if (claim.reward?.genre === 0) values.expCardPower = claim.reward.amount;
     if (claim.reward?.genre === 1) values.gemsCardPower = claim.reward.amount;
@@ -368,43 +389,12 @@ export function mountQuestDuelResult(battle, {
       const node = rewards.querySelector(`[data-award="${field}"]`);
       node.textContent = node.dataset.value = String(value);
     }
-    rewards.hidden = false;
-    await arrive(rewards, 'translateY(24px)', 280, visual);
-    if (visual.aborted) return;
-    await revealAwardDetails(scoreRows, visual);
-    awardsShown = true;
-    if (showBonusLevel) await showLevel();
-    if (visual.aborted) return;
-    button.dataset.confirmation = level && !levelTask ? 'level' : 'return';
-    button.hidden = false;
-    await fade(button, 0, 1, 500 / 1.7, visual);
-    if (visual.aborted) return;
-    ready = true;
-    stableState();
-    if (!button.disabled) button.focus({ preventScroll: true });
+    await showAwards(claim.totalExp);
   }
 
   button.addEventListener('click', async () => {
     if (button.disabled || leaving || visual.aborted) return;
     sound('confirm');
-    if (button.dataset.confirmation === 'level') {
-      ready = false;
-      gate();
-      await fade(button, 1, 0, 200, visual);
-      if (visual.aborted) return;
-      button.hidden = true;
-      showBonusLevel = true;
-      await showLevel();
-      if (visual.aborted) return;
-      button.dataset.confirmation = 'return';
-      button.hidden = false;
-      await arrive(button, 'translateY(12px)', 200, visual);
-      if (visual.aborted) return;
-      ready = true;
-      stableState();
-      if (!button.disabled) button.focus({ preventScroll: true });
-      return;
-    }
     leaving = true;
     overlay.dataset.state = 'leaving';
     gate();
@@ -469,28 +459,11 @@ export function mountQuestDuelResult(battle, {
     if (outcome.bonus) {
       for (const row of scoreRows) for (const { node } of row.slice(2)) node.hidden = true;
     }
-    if (!outcome.bonus && level) levelLayer.hidden = false;
     ribbon.hidden = false;
-    const entrances = [dismissBrand, arrive(ribbon, 'translateY(56px)', 300, visual)];
-    if (!outcome.bonus) {
-      rewards.hidden = false;
-      entrances.push(arrive(rewards, 'translateY(24px)', 360, visual));
-    }
-    await Promise.all(entrances);
-    if (!outcome.bonus) await revealAwardDetails(scoreRows, visual);
+    await Promise.all([dismissBrand, arrive(ribbon, 'translateY(56px)', 300, visual)]);
     if (visual.aborted) return false;
 
-    awardsShown = !outcome.bonus;
     const buttonLayers = await untilAbort(Promise.all(['up', 'over', 'down'].map(key => decode(resultArt, assets?.ok?.[key]))), visual);
-    if (visual.aborted) return false;
-    if (!outcome.bonus && level == null && readRewardLevel) {
-      // A Raid duel and a Match without the bonus game settle at once: the result's EXP alone can raise the level.
-      const reached = await readRewardLevel({ totalExp: outcome.totalExp }).catch(() => null);
-      if (visual.aborted) return false;
-      level = reached?.level ?? null;
-      levelAP = reached?.apAdded === true;
-    }
-    if (!outcome.bonus) await showLevel();
     if (visual.aborted) return false;
     const [up, over, down] = buttonLayers;
     const area = assets?.ok?.hit;
@@ -510,12 +483,7 @@ export function mountQuestDuelResult(battle, {
       });
       return true;
     }
-    button.hidden = false;
-    await fade(button, 0, 1, 500 / 1.7, visual);
-    if (visual.aborted) return false;
-    ready = true;
-    if (!levelPlaying) stableState();
-    return true;
+    return showAwards(outcome.totalExp);
   }
 
   return { ready: present(), setCanReturn, setLevelUp, setReward, dispose };

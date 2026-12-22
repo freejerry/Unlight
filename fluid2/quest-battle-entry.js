@@ -402,7 +402,7 @@ function fitCharacterFeatNames(labels, signal) {
   if (!labels.length || !document.fonts) return;
   const style = getComputedStyle(labels[0]);
   const baseSize = Number.parseFloat(style.fontSize);
-  const top = Number.parseFloat(style.paddingTop);
+  const horizontalPadding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
   const { fontWeight, fontFamily, letterSpacing } = style;
   const fontAt = size => `${fontWeight} ${size}px ${fontFamily}`;
   const sample = labels.map(label => label.textContent).join('');
@@ -414,15 +414,19 @@ function fitCharacterFeatNames(labels, signal) {
     for (const label of labels) {
       let size = baseSize;
       measure.font = fontAt(size);
-      // CharaCardFrame fits against its 140px label minus the 3px Flex text allowance.
-      while (size > 6 && measure.measureText(label.textContent).width > 137) {
+      const available = Number.parseFloat(label.style.width) - horizontalPadding - 1;
+      while (size > 6 && measure.measureText(label.textContent).width > available) {
         size -= 1;
         measure.font = fontAt(size);
       }
       if (size < baseSize) {
         label.style.setProperty('--quest-card-feat-name-size', `${size}px`);
-        label.style.setProperty('--quest-card-feat-name-top', `${top + baseSize - size}px`);
       }
+      // Center the painted glyphs as well as the line box. Different names have different ink bounds.
+      const metrics = measure.measureText(label.textContent);
+      const offset = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent
+        - metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent) / 2;
+      if (Number.isFinite(offset)) label.style.setProperty('--quest-card-feat-name-offset', `${offset}px`);
     }
   }
   const font = fontAt(baseSize);
@@ -439,6 +443,47 @@ function skinCharacterReverseControl(button, { hit, ...artwork }, offsetY = 0) {
   }
 }
 
+function characterDescription(parent) {
+  const description = document.createElement('div');
+  description.className = 'quest-battle-character-description';
+  description.setAttribute('role', 'region');
+  description.setAttribute('aria-label', '技能說明');
+  place(description, 4, 146, 160, 90);
+  parent.append(description);
+  return description;
+}
+
+function fitCharacterDescription(description) {
+  if (!description?.clientHeight) return;
+  description.style.removeProperty('--quest-card-description-size');
+  let size = Number.parseFloat(getComputedStyle(description).fontSize);
+  // CharaCardFrame reduces the caption's font one point at a time until the full text fits.
+  while (description.scrollHeight > description.clientHeight && size > 1) {
+    size -= 1;
+    description.style.setProperty('--quest-card-description-size', `${size}px`);
+  }
+}
+
+function paintCharacterDescription(description, text, signal) {
+  const [effect, ...story] = text.split('\n');
+  const paragraph = document.createElement('p');
+  paragraph.textContent = effect;
+  description.replaceChildren(paragraph);
+  if (story.length) {
+    const flavor = document.createElement('p');
+    flavor.className = 'quest-battle-character-flavor';
+    flavor.textContent = story.join('\n');
+    description.append('\n', flavor);
+  }
+  fitCharacterDescription(description);
+  if (!document.fonts) return;
+  const { fontWeight, fontSize, fontFamily } = getComputedStyle(description);
+  const font = `${fontWeight} ${fontSize} ${fontFamily}`;
+  if (!document.fonts.check(font, text)) void document.fonts.load(font, text).then(() => {
+    if (!signal.aborted && description.isConnected) fitCharacterDescription(description);
+  }, () => {});
+}
+
 function mountPassiveSkillReview(card, rear, active, passives, art, { view, signal, canSelect }) {
   sprite(rear, art.plate, BATTLE_CARD_ART);
   active.id = `${card.id}-active-skills`;
@@ -447,10 +492,6 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
   pane.className = 'quest-battle-character-passives';
   pane.hidden = true;
   rear.append(pane);
-  const description = document.createElement('p');
-  description.className = 'quest-battle-character-description';
-  description.id = `${card.id}-passive-description`;
-  place(description, 4, 146, 160, 100);
   const buttonClass = 'quest-battle-character-reverse-control';
   const rows = passives.map((skill, index) => {
     const button = document.createElement('button');
@@ -462,7 +503,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
     const name = document.createElement('span');
     name.className = 'quest-battle-character-feat-name quest-battle-character-passive-name';
     name.textContent = skill.name;
-    place(name, 6 - art.tab.hit.x, 26 - art.tab.hit.y, 140, 65);
+    place(name, 6 - art.tab.hit.x, 0, 140, art.tab.hit.height);
     button.append(name);
     button.addEventListener('click', event => {
       event.stopPropagation();
@@ -473,7 +514,8 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
     pane.append(button);
     return { button, name };
   });
-  pane.append(description);
+  const description = characterDescription(pane);
+  description.id = `${card.id}-passive-description`;
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = buttonClass;
@@ -490,7 +532,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
     }
     description.dataset.passiveId = String(skill.id);
     // CharaCardFrame removes the optional leading group and replaces the first pipe only.
-    description.textContent = skill.caption.replace(/^\[[^\]]*\](?=[\s\S])/, '').replace('|', '\n');
+    paintCharacterDescription(description, skill.caption.replace(/^\[[^\]]*\](?=[\s\S])/, '').replace('|', '\n'), signal);
   }
 
   function showTab() {
@@ -507,6 +549,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
       skinCharacterReverseControl(toggle, passive ? art.switches.feat : art.switches.passive);
     }
     if (passive) selectPassive();
+    else fitCharacterDescription(active.querySelector('.quest-battle-character-description'));
   }
 
   toggle.addEventListener('click', event => {
@@ -564,6 +607,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     const showRear = sidebar ? back && frontReady : back || (rearState === 'ready' && frontUnavailable);
     canvas.hidden = showRear || !frontReady;
     rear.hidden = !showRear;
+    if (showRear) rear.querySelectorAll('.quest-battle-character-description').forEach(fitCharacterDescription);
     rear.style.transform = mirrored ? 'scaleX(-1)' : '';
     card.dataset.face = showRear ? 'back' : 'front';
     flip.setAttribute('aria-pressed', String(showRear));
@@ -683,7 +727,8 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         const name = document.createElement('span');
         name.className = 'quest-battle-character-feat-name';
         name.textContent = skill.name;
-        place(name, -1 - hit.x, -2 - hit.y, 154, 18);
+        // The unselected tab artwork begins at the condition strip, below the name's own row.
+        place(name, -1 - hit.x, -hit.y, 154, art.tab.up.y);
         feat.append(name);
         feat.addEventListener('click', event => {
           event.stopPropagation();
@@ -702,11 +747,10 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         groups.push({ i, skill, label: feat, name, holder, selected });
         content.append(feat, holder);
         if (!selected || !skill.detail) return;
-        const description = document.createElement('p');
-        description.className = 'quest-battle-character-description';
-        description.textContent = skill.detail.description;
-        place(description, 4, 146, 160, 100);
-        content.append(description);
+        const description = characterDescription(content);
+        description.id = `${requirementsId}-description`;
+        feat.setAttribute('aria-describedby', `${holder.id} ${description.id}`);
+        paintCharacterDescription(description, skill.detail.description, signal);
       });
       refreshConditions();
       fitCharacterFeatNames(groups.map(({ name }) => name), signal);
@@ -4743,7 +4787,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const outcomeState = matchPlay && reward?.phase === 'claimed' ? 'settled'
       : matchPlay && reward?.phase === 'uncertain' ? 'uncertain' : outcome.state;
     battle.dataset.outcomeState = outcomeState;
-    duelResult?.setLevelUp?.(outcome.receipt);
+    duelResult?.setLevelUp?.(outcome.receipt, outcome.state);
     duelResult?.setReward(reward);
     duelResult?.setCanReturn(canLeaveResult());
     if (!resultStatus) return;
@@ -4825,7 +4869,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return;
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
-      outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
+      outcome: duel, receipt, settlementState: latest.outcome.state, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
       onSound: onBattleSound, reward: currentReward(), loadCards,
       // GameServer has no item-used notice; its errors still go through BaseCtrl#errorAlert.
       onAlert: matchPlay ? (kind, ...rest) => kind !== 'quest-reward-item-used' && onAlert?.(kind, ...rest) : onAlert, readRewardLevel,

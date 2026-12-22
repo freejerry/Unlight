@@ -292,6 +292,10 @@
   color: #f5f0e7;
   text-shadow: 0 1px 3px #000, 0 0 2px #000;
 }
+#quest-battle-result-awards[hidden] {
+  display: grid !important;
+  visibility: hidden;
+}
 .quest-result-award {
   padding: 0 8px 6px;
   border-bottom: 1px solid #b9a88a70;
@@ -579,22 +583,28 @@
   overflow: visible;
 }
 .quest-battle-character-feat-name {
+  --quest-card-feat-name-center: calc(var(--quest-card-feat-name-offset, 0px) + .5px);
   position: absolute;
   box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
-  padding: var(--quest-card-feat-name-top, 2px) 0 0 2px;
+  align-items: center;
+  padding: max(0px, calc(2 * var(--quest-card-feat-name-center))) 0
+    max(0px, calc(-2 * var(--quest-card-feat-name-center))) 2px;
   color: inherit;
   text-align: left;
-  font: var(--quest-card-feat-name-size, 11px)/calc(var(--quest-card-feat-name-size, 11px) + 2px)
+  font: var(--quest-card-feat-name-size, 12px)/calc(var(--quest-card-feat-name-size, 12px) + 2px)
     "Unlight Card Mincho", "Noto Serif TC", serif;
   font-synthesis: none;
-  letter-spacing: 2px;
+  letter-spacing: .6px;
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
 }
 .quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
+/* Give every active skill the same visible name area above its condition strip. */
+.quest-battle-character-inspect .quest-battle-character-feat[aria-pressed="false"] {
+  background: linear-gradient(to bottom, #3f4348 0 17px, transparent 17px);
+}
 /* Button 24's over and down states: shape 22, a 1px #8DA6B1 rounded outline on the 158x28 hit rectangle. */
 .quest-battle-character-inspect .quest-battle-character-feat[aria-pressed="false"]:is(:hover, :focus-visible, :active)::after {
   content: "";
@@ -608,7 +618,30 @@
   border-radius: 2.5px;
   pointer-events: none;
 }
-.quest-battle-character-passive-name { --quest-card-feat-name-size: 14px; }
+.quest-battle-character-passive-name {
+  --quest-card-feat-name-size: 14px;
+  --quest-card-feat-name-center: calc(var(--quest-card-feat-name-offset, 0px) + 1.25px);
+  padding-left: 7px;
+}
+/* All four passive rows have the same visible bounds, including hover and selected art. */
+.quest-battle-character-reverse-control[data-passive-index] > img[data-art-state] {
+  left: 0 !important;
+  top: 2px !important;
+  width: 100% !important;
+  height: calc(100% - 4px) !important;
+  image-rendering: auto;
+}
+.quest-battle-character-reverse-control[data-passive-index]::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border: 1px solid #50575d;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.quest-battle-character-reverse-control[data-passive-index][aria-pressed="true"]::after {
+  border-color: #627e8e;
+}
 .quest-battle-character-reverse-control [data-art-state] { visibility: hidden; }
 .quest-battle-character-reverse-control:not([aria-pressed="true"]) [data-art-state="up"],
 .quest-battle-character-reverse-control:not([aria-pressed="true"]):is(:hover, :focus-visible) [data-art-state="over"],
@@ -633,13 +666,16 @@
 }
 .quest-battle-character-description {
   box-sizing: border-box;
-  padding: 2px;
-  font: 10px/10px "Unlight Card Description Mincho", "Noto Serif TC", serif;
+  padding: 3px 4px 2px;
+  font: var(--quest-card-description-size, 11px)/1.36 "Unlight Card Description Mincho", "Noto Serif TC", serif;
   font-synthesis: none;
-  letter-spacing: 1px;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
+  letter-spacing: .3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
 }
+.quest-battle-character-description p { margin: 0; white-space: pre-wrap; }
+.quest-battle-character-description .quest-battle-character-flavor { margin-top: .45em; color: #d0d7dc; }
 .quest-battle-hands ol { inset: 0; margin: 0; padding: 0; list-style: none; }
 .quest-battle-hand-card, .quest-battle-dealt-back {
   position: absolute;
