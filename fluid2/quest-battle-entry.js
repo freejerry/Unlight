@@ -4537,7 +4537,9 @@ async function renderBattleHud(battle, sourceAvatar, {
       const sheet = sprite(mask, { file, x: 0, y: 0 });
       sheet.decode().then(() => {
         if (signal.aborted || mask.parentElement !== table || mask.hasAttribute('data-table-exiting')) return;
-        image.hidden = true;
+        // fluid2: the atlas plays over the picture's own pixels, which go; the picture stays for its continuation
+        // into the frame's bands (frame.js), so an animated phase table reaches the edges like a still one.
+        image.style.objectPosition = '-100000px 0';
         const rows = Math.ceil(frameCount / columns);
         place(sheet, 0, 0, width * columns, height * rows);
         const frames = Array.from({ length: frameCount }, (_, i) => ({

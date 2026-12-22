@@ -4,6 +4,8 @@
 // controls for a running context.
 const cachedBuffers = new Map();
 let context;
+let master;
+let suspendTimer;
 
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
@@ -12,10 +14,51 @@ export function audioContext() {
   return context;
 }
 
+/** Every sound's way out: one gain, so that leaving the page can fade them all together. */
+export function audioOutput() {
+  const shared = audioContext();
+  if (!master) {
+    master = shared.createGain();
+    master.connect(shared.destination);
+  }
+  return master;
+}
+
+// Stopping the output in the middle of a waveform is heard as a click or a burst of noise (on iPhone when the game was
+// swiped away), so the output fades over a few milliseconds before the context is suspended, and back in after.
+const FADE_OUT_S = .05;
+const FADE_IN_S = .15;
+
+function rampOutput(to, seconds) {
+  const gain = audioOutput().gain;
+  const now = context.currentTime;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(to, now + seconds);
+}
+
+function quiet() {
+  if (!context) return;
+  clearTimeout(suspendTimer);
+  if (context.state !== "running") {
+    void context.suspend().catch(() => {});
+    return;
+  }
+  rampOutput(0, FADE_OUT_S);
+  suspendTimer = setTimeout(() => void context.suspend().catch(() => {}), FADE_OUT_S * 1000 + 30);
+}
+
+function wake() {
+  if (!context || document.visibilityState !== "visible") return;
+  clearTimeout(suspendTimer);
+  const resumed = context.state === "running" ? Promise.resolve() : context.resume();
+  void resumed.then(() => rampOutput(1, FADE_IN_S), () => {});
+}
+
 /** Inside a gesture: a browser starts an AudioContext only from one. */
 export function armAudio() {
   const shared = audioContext();
-  if (shared.state !== "running" && document.visibilityState === "visible") void shared.resume().catch(() => {});
+  if (shared.state !== "running") wake();
   return shared;
 }
 
@@ -175,7 +218,7 @@ export class BufferSound extends EventTarget {
     const shared = audioContext();
     if (!this.#gain) {
       this.#gain = shared.createGain();
-      this.#gain.connect(shared.destination);
+      this.#gain.connect(audioOutput());
     }
     this.#gain.gain.value = this.#volume;
     const source = shared.createBufferSource();
@@ -207,9 +250,12 @@ export class BufferSound extends EventTarget {
 }
 
 if (typeof document !== "undefined") {
-  document.addEventListener("visibilitychange", () => {
-    if (!context) return;
-    if (document.visibilityState === "hidden") void context.suspend().catch(() => {});
-    else void context.resume().catch(() => {});
-  });
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? quiet() : wake()));
+  window.addEventListener("pagehide", quiet);
+  // A phone leaving for the app switcher blurs the window before the page is hidden; a desktop window that loses focus
+  // keeps playing.
+  if (matchMedia("(pointer: coarse)").matches) {
+    window.addEventListener("blur", quiet);
+    window.addEventListener("focus", wake);
+  }
 }

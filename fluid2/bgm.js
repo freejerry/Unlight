@@ -1,5 +1,5 @@
 import { getPreferences, subscribePreferences } from "./preferences.js";
-import { armAudio, audioContext, BufferSound, loadBuffer } from "./web-audio.js";
+import { armAudio, audioContext, audioOutput, BufferSound, loadBuffer } from "./web-audio.js";
 
 const stage = document.getElementById("stage");
 const theme = "/public/sound/bgm/ulbgm01.mp3";
@@ -184,7 +184,7 @@ function effectOutput() {
     limiter.ratio.value = 20;
     limiter.attack.value = .002;
     limiter.release.value = .1;
-    limiter.connect(context.destination);
+    limiter.connect(audioOutput());
     effectBus = limiter;
   }
   return effectBus;
@@ -353,7 +353,7 @@ function armTitleAlert() {
   const context = armAudio();
   const gain = context.createGain();
   gain.gain.value = audioVolume("se");
-  gain.connect(context.destination);
+  gain.connect(audioOutput());
   // The login reply can arrive after the button's browser activation expires.
   const buffer = loadBuffer(alertUrl).catch(error => {
     reportAudioError(error);
@@ -423,20 +423,19 @@ window.addEventListener("pagehide", () => {
   musicRequest += 1;
   warmingMusic = false;
   clearTitleFade();
-  clearSceneFades();
   delete stage.dataset.musicState;
   entryObserver.disconnect();
-  setMusicVolume(titleMusic, 0);
-  titleMusic.pause();
-  if (music && music !== titleMusic) {
-    setMusicVolume(music, 0);
-    music.pause();
-  }
-  clickSound.pause();
-  for (const stop of playingEffects.values()) stop();
   alertPlayback?.gain.disconnect();
   alertPlayback = null;
-  void audioContext().suspend().catch(reportAudioError);
+  // The sounds stop once web-audio.js has faded the output (stopping them at once is heard as a click).
+  setTimeout(() => {
+    if (active) return;
+    clearSceneFades();
+    titleMusic.pause();
+    if (music && music !== titleMusic) music.pause();
+    clickSound.pause();
+    for (const stop of playingEffects.values()) stop();
+  }, 100);
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
