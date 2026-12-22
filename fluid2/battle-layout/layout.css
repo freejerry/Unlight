@@ -145,6 +145,8 @@
 /* Character inspection, roster tabs and the original avatar are moved rather than rebuilt. */
 :root[data-battle-landscape] #quest-battle-player-character {
   left: var(--layout-character-x) !important; top: var(--layout-character-y) !important; translate: none;
+  /* Enlarged with the taller player skill row, its foot on the frame's bottom (layout.js characterScale). */
+  scale: var(--layout-character-scale, 1); transform-origin: 0 100%;
 }
 :root[data-battle-landscape] #quest-battle-reserve-tabs { translate: calc(var(--layout-reserve-x) - 168px) calc(var(--layout-reserve-y) - 648px); }
 
@@ -188,26 +190,35 @@
   height: var(--layout-footer-height); background-size: auto, 266px 100%;
 }
 :root[data-battle-landscape] #battle-layout-chrome .layout-field {
-  top: var(--layout-header-height); height: calc(440px - var(--layout-header-height));
+  top: var(--layout-header-height); height: calc(var(--layout-player-top) - var(--layout-header-height));
 }
-:root[data-battle-landscape] #battle-layout-chrome .layout-right { height: 440px; }
+:root[data-battle-landscape] #battle-layout-chrome .layout-right { height: var(--layout-player-top); }
 :root[data-battle-landscape] #battle-layout-chrome .layout-lower {
-  top: 440px; height: 240px; width: var(--frame-width);
+  top: var(--layout-player-top); height: calc(680px - var(--layout-player-top)); width: var(--frame-width);
 }
 :root[data-battle-landscape] #battle-layout-chrome .layout-confirm {
   left: var(--layout-hand-right); width: calc(var(--right-edge) - var(--layout-hand-right));
-  top: 440px; height: calc(var(--layout-hand-top) + var(--layout-hand-height) - 440px);
+  top: var(--layout-player-top); height: calc(var(--layout-hand-top) + var(--layout-hand-height) - var(--layout-player-top));
   border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
   background: #c3c3c3 url('./confirm-surface.png') center repeat;
 }
 :root[data-battle-landscape] #battle-layout-chrome .layout-field::before {
-  content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: 24px; background: #2b2b2d;
+  content: ""; position: absolute; top: 0; left: -1px; right: -1px; height: var(--layout-foe-row-height, 24px); background: #2b2b2d;
 }
-:root[data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"], #quest-battle-skill-detail[data-side="player"]) {
+:root[data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="player"], #quest-battle-skills > .quest-battle-skill-name[data-side="player"]) {
   translate: var(--layout-skill-shift) 0;
+  scale: var(--layout-skill-scale, 1); transform-origin: var(--skill-origin, 0 0);
 }
-:root[data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="opponent"], #quest-battle-skills > .quest-battle-skill-name[data-side="opponent"], #quest-battle-skill-detail[data-side="opponent"]) {
+:root[data-battle-landscape] :is(#quest-battle-skills > [data-skill-side="opponent"], #quest-battle-skills > .quest-battle-skill-name[data-side="opponent"]) {
   translate: var(--layout-foe-skill-shift) var(--layout-header-shift);
+  scale: var(--layout-foe-skill-scale, 1); transform-origin: var(--skill-origin, 0 0);
+}
+/* The skill's description keeps its size and follows its row's edge. */
+:root[data-battle-landscape] #quest-battle-skill-detail[data-side="player"] {
+  translate: var(--layout-skill-shift) calc(-1 * var(--layout-skill-rise));
+}
+:root[data-battle-landscape] #quest-battle-skill-detail[data-side="opponent"] {
+  translate: var(--layout-foe-skill-shift) calc(var(--layout-header-shift) + var(--layout-foe-row-height) - 24px);
 }
 .quest-battle-skill-empty { display: none; object-fit: none; }
 :root[data-battle-landscape] .quest-battle-skill-empty:not([hidden]) { display: block; }
@@ -218,8 +229,8 @@
 }
 :root[data-battle-landscape] :is(#quest-battle-opponent-name, #match-battle-opponent-name) {
   left: calc(var(--layout-field-right) - 276px) !important;
-  top: var(--layout-header-height) !important; width: 156px !important; height: 24px !important;
-  line-height: 24px; background: #08090b;
+  top: var(--layout-header-height) !important; width: 156px !important; height: var(--layout-foe-row-height, 24px) !important;
+  line-height: var(--layout-foe-row-height, 24px); background: #08090b;
 }
 :root[data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) calc(-24px + var(--layout-header-shift)); }
 :root[data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }

@@ -6,6 +6,7 @@ import { layout } from './configs.js';
 const root = document.documentElement;
 let battle;
 let chrome;
+let skillObserver;
 const avatarBounds = new WeakMap();
 
 function frameFactor() {
@@ -16,11 +17,29 @@ function arenaPosition() {
   return { x: (layout.arena.x + 380) * frameFactor() - 380, y: layout.arena.y };
 }
 
+// The skill rows are 24 px high (quest-battle-entry.js renderSkills); the player's sits on the hand, the character
+// card beside them spans the row and the hand (440-680), so a taller row raises the card's top and enlarges it.
+const SKILL_ROW = 24;
+const ROW_WIDTH = 4 * 148;
+function playerTop() {
+  return layout.hand.y - SKILL_ROW * layout.skillScale;
+}
+function characterScale() {
+  return (680 - playerTop()) / 240;
+}
+// The opponent's row stands between the deck (120 px) and the name and turn plates (276 px from the field's right);
+// a frame too narrow for the whole enlargement gets as much of it as fits.
+function opponentSkillScale() {
+  const room = layout.field[1] * frameFactor() - 398;
+  return Math.max(1, Math.min(layout.skillScale, room / ROW_WIDTH));
+}
+
 // The hand dock in stage coordinates: anchored at the character card's edge, running to the OK column.
 function handRect() {
   const { x, y } = arenaPosition();
   const { hand } = layout;
-  return { left: hand.x - x, right: (hand.x + hand.width) * frameFactor() - x, top: hand.y - y, height: hand.height, scale: hand.scale };
+  const left = 168 * characterScale();
+  return { left: left - x, right: (hand.x + hand.width) * frameFactor() - x, top: hand.y - y, height: hand.height, scale: hand.scale };
 }
 
 export function battleHandRect() { return handRect(); }
@@ -169,11 +188,20 @@ function applyLayout() {
   position('character', layout.character);
   position('avatar', layout.avatar);
   property('reserve-y', layout.reserve.y - arena.y);
-  // The native character card is 168px wide. Keep the dock and skill row flush with that edge at every frame width.
-  property('reserve-x', 168 - arena.x);
-  property('skill-shift', 168 - arena.x - 84);
-  // Four original 148px slots fit between the deck and the opponent/turn information.
-  property('foe-skill-shift', 120 + (990 * factor - 988) / 2 - arena.x);
+  // The native character card is 168px wide, scaled with the taller player row. Keep the dock and skill row flush with
+  // that edge at every frame width.
+  const cardRight = 168 * characterScale();
+  root.style.setProperty('--layout-character-scale', String(characterScale()));
+  property('player-top', playerTop() - arena.y);
+  property('reserve-x', cardRight - arena.x);
+  property('skill-shift', cardRight - arena.x - 84);
+  root.style.setProperty('--layout-skill-scale', String(layout.skillScale));
+  property('skill-rise', SKILL_ROW * (layout.skillScale - 1));
+  // Four original 148px slots, centred between the deck and the opponent/turn information.
+  const foeScale = opponentSkillScale();
+  root.style.setProperty('--layout-foe-skill-scale', String(foeScale));
+  property('foe-row-height', SKILL_ROW * foeScale);
+  property('foe-skill-shift', 121 + (layout.field[1] * factor - 398 - ROW_WIDTH * foeScale) / 2 - arena.x);
   const playerTable = playerTableRect();
   property('touch-x', (playerTable.left + playerTable.right) / 2);
   property('touch-y', playerTable.top + playerTable.height / 2);
@@ -202,14 +230,27 @@ function applyLayout() {
   }
 }
 
+// The skill pictures and names are placed one by one (left/top); each scales about its row's own corner, the player's
+// bottom left (on the hand) and the opponent's top left, so the rows grow as wholes.
+function syncSkillOrigins() {
+  for (const node of battle?.querySelectorAll('#quest-battle-skills > *') ?? []) {
+    const opponent = (node.dataset.skillSide ?? node.dataset.side) === 'opponent';
+    const [x, y] = opponent ? [0, 32] : [84, 464];
+    const origin = `${x - (parseFloat(node.style.left) || 0)}px ${y - (parseFloat(node.style.top) || 0)}px`;
+    if (node.style.getPropertyValue('--skill-origin') !== origin) node.style.setProperty('--skill-origin', origin);
+  }
+}
+
 function updateLayout() {
   if (!battle) return;
   applyLayout();
+  syncSkillOrigins();
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
 }
 
 function mount(next) {
   chrome?.remove();
+  skillObserver?.disconnect();
   battle = next;
   if (!battle) {
     root.removeAttribute('data-battle-landscape');
@@ -223,6 +264,11 @@ function mount(next) {
   chrome.setAttribute('aria-hidden', 'true');
   chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'confirm'].map(part => `<div class="layout-${part}"></div>`).join('');
   battle.append(chrome);
+  const skills = battle.querySelector('#quest-battle-skills');
+  if (skills) {
+    skillObserver = new MutationObserver(syncSkillOrigins);
+    skillObserver.observe(skills, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  }
   window.dispatchEvent(new Event('resize'));
   updateLayout();
 }

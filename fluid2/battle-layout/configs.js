@@ -13,4 +13,6 @@ export const layout = {
   reserve: point(168, 646), log: rect(990, 34, 370, 406),
   playerTable: { inset: 56, top: 304, height: 132 },
   opponentTable: { inset: 56, top: 84, height: 132 },
+  // Both skill rows (user 2026-12-22: 10 % larger); the player's grows upward over the field, the hand keeps its height.
+  skillScale: 1.1,
 };
