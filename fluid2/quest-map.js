@@ -24,11 +24,12 @@ const resultArt = '/source-login/quest-result-art/';
 const rowStatus = ['new', '', 'active', '', 'wait', '', 'present'];
 const rowStatusNames = ['新任務', '未完成', '進行中', '已完成', '搜尋中', '失敗', '受贈'];
 const rowKind = ['adventure', 'treasure', 'boss'];
-const pageSize = 10;
 const pickerPositions = [[64, 128], [144, 128], [224, 128], [304, 128], [64, 208], [144, 208]];
 const detailStatuses = new Set([0, 1, 2, 6]);
 const detailColumns = [88, 184, 280];
 const detailRows = [100, 180, 260, 340, 420];
+// The entrance bitmap has 31 transparent rows before the arrow. A pawn at the entrance can extend to y=41.
+const detailRouteMaxHeight = detailRows.at(-1) + 64 - 41 + 16;
 const bossLandEvent = 1;
 const terrainInputDelay = 1200;
 const terrainEventDelay = 1200;
@@ -84,27 +85,36 @@ const layout = `
         <button id="quest-map-region-open" class="quest-map-art-button" type="button" aria-label="選擇地圖" aria-haspopup="dialog" aria-controls="quest-map-region-picker">
           <img src="${art}quest-select-map-up.png" width="56" height="56" alt="">
           <img class="quest-map-art-over" src="${art}quest-select-map-over.png" width="56" height="56" alt="">
+          <span class="quest-map-region-open-label" aria-hidden="true"><span>MAP</span></span>
         </button>
         <div class="quest-map-detail-layout">
-          <div class="quest-map-detail-copy" hidden>
-            <div class="quest-map-detail-heading">
-              <h2 id="quest-map-detail-title"></h2>
-              <p id="quest-map-detail-region"></p>
-              <p id="quest-map-detail-points"></p>
-            </div>
-            <p id="quest-map-detail-sender" hidden></p>
-            <p id="quest-map-detail-caption"></p>
-          </div>
           <section id="quest-map-detail" aria-labelledby="quest-map-detail-title" hidden>
-            <div class="quest-map-detail-route"></div>
-            <div id="quest-map-detail-pawn" aria-label="角色的當前位置" role="img" hidden></div>
-            <div class="quest-map-detail-data-art" aria-hidden="true"></div>
             <div class="quest-map-detail-commands"></div>
-            <section id="quest-map-detail-land-data" aria-labelledby="quest-map-detail-land-name" hidden>
-              <div class="quest-map-detail-land-art"></div>
-              <h3 id="quest-map-detail-land-name"></h3>
-            </section>
-            <p id="quest-map-detail-land-caption"></p>
+            <div class="quest-map-detail-route-frame">
+              <div class="quest-map-detail-route-layer">
+                <div class="quest-map-detail-route"></div>
+                <div id="quest-map-detail-pawn" aria-label="角色的當前位置" role="img" hidden></div>
+              </div>
+            </div>
+            <aside class="quest-map-detail-info">
+              <div class="quest-map-detail-copy" hidden>
+                <div class="quest-map-detail-heading">
+                  <h2 id="quest-map-detail-title"></h2>
+                  <p id="quest-map-detail-region"></p>
+                  <p id="quest-map-detail-points"></p>
+                  <p id="quest-map-detail-sender" hidden></p>
+                  <p id="quest-map-detail-caption"></p>
+                </div>
+              </div>
+              <div class="quest-map-detail-data-art">
+                <h3 lang="en">Land Data</h3>
+                <section id="quest-map-detail-land-data" aria-labelledby="quest-map-detail-land-name" hidden>
+                  <h4 id="quest-map-detail-land-name"></h4>
+                  <div class="quest-map-detail-land-art"></div>
+                  <p id="quest-map-detail-land-caption"></p>
+                </section>
+              </div>
+            </aside>
             <p id="quest-map-detail-status" class="sr-only" role="status"></p>
           </section>
         </div>
@@ -117,12 +127,8 @@ const layout = `
             <h2 id="quest-map-list-title" lang="en">Quest List</h2>
             <span id="quest-map-capacity"></span>
           </header>
-          <ol id="quest-map-inventory"></ol>
-          <div class="quest-map-pages" hidden>
-            <button class="quest-map-page-prev" type="button" aria-label="上一頁"></button>
-            <output id="quest-map-list-page" aria-live="polite"></output>
-            <button class="quest-map-page-next" type="button" aria-label="下一頁"></button>
-          </div>
+          <ol id="quest-map-inventory" tabindex="0" aria-labelledby="quest-map-list-title"></ol>
+          <div class="quest-map-list-lock" aria-hidden="true"></div>
         </section>
         <section id="quest-map-deck" aria-labelledby="quest-map-deck-title">
           <header class="quest-map-panel-heading">
@@ -173,22 +179,24 @@ const layout = `
       <div class="quest-map-region-options"></div>
     </dialog>
     <dialog id="quest-map-search-preview" class="quest-map-dialog" aria-labelledby="quest-map-search-title">
-      <h2 id="quest-map-search-title" class="sr-only">開始搜索</h2>
+      <h2 id="quest-map-search-title">開始搜尋</h2>
       <img src="${art}quest-search-plate.png" width="368" height="152" alt="">
-      <button id="quest-map-search-close" class="quest-map-art-button" type="button" aria-label="關閉搜尋預覽" autofocus>
-        <img src="${art}quest-search-close-up.png" width="24" height="24" alt="">
-        <img class="quest-map-art-over" src="${art}quest-search-close-over.png" width="24" height="24" alt="">
-      </button>
+      <button id="quest-map-search-close" class="quest-map-art-button" type="button" aria-label="關閉搜尋預覽" autofocus>×</button>
       <p id="quest-map-search-name"></p>
       <img id="quest-map-search-thumbnail" width="88" height="44" alt="" hidden>
-      <label class="sr-only" for="quest-map-search-time">決定搜索時的消費時間</label>
-      <output id="quest-map-search-time-value" for="quest-map-search-time" aria-hidden="true"></output>
+      <div class="quest-map-search-time-copy">
+        <label id="quest-map-search-time-label" for="quest-map-search-time">選擇搜尋時間</label>
+        <output id="quest-map-search-time-value" for="quest-map-search-time" aria-hidden="true"></output>
+      </div>
       <span class="quest-map-search-ticks" aria-hidden="true"></span>
       <input id="quest-map-search-time" type="range" min="0" max="10" step="1">
-      <output id="quest-map-search-ap" aria-label="搜尋消耗 AP"></output>
+      <div class="quest-map-search-cost">
+        <span><img src="${art}quest-row-ap.png" alt=""> × <output id="quest-map-search-ap" aria-label="搜尋消耗 AP"></output> <span>消耗</span></span>
+      </div>
       <button id="quest-map-search-confirm" class="quest-map-art-button" type="button" aria-label="確認搜尋" disabled>
         <img src="${art}quest-search-ok-up.png" width="160" height="40" alt="">
         <img class="quest-map-art-over" src="${art}quest-search-ok-over.png" width="160" height="40" alt="">
+        <span class="quest-map-search-confirm-label" aria-hidden="true">OK</span>
       </button>
     </dialog>
     <dialog id="quest-map-search-result" class="quest-map-dialog stage-panel" aria-labelledby="quest-map-search-result-title" aria-describedby="quest-map-search-result-name quest-map-search-result-message">
@@ -215,7 +223,7 @@ function image(file, className) {
   return img;
 }
 
-function setupDialog(dialog, view, origin, signal, { slide = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss } = {}) {
+function setupDialog(dialog, view, origin, signal, { slide = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss, fitWithin } = {}) {
   const closeButton = dialog.querySelector('button');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
@@ -225,8 +233,23 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
 
   function position() {
     if (!dialog.open) return;
+    if (fitWithin) {
+      const { element, width, height, widthFraction = 1 } = fitWithin;
+      const box = stageRect(element);
+      const scale = Math.min(box.width * widthFraction / width, box.height / height);
+      const panelWidth = width * scale;
+      const panelHeight = height * scale;
+      dialog.style.setProperty('--quest-dialog-scale', scale);
+      place(dialog, [box.left + (box.width - panelWidth) / 2, box.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
+      return;
+    }
     const { left, top } = stageRect(view);
     place(dialog, [left + origin[0], top + origin[1]]);
+  }
+
+  function slideStart() {
+    if (!fitWithin) return -500;
+    return stageRect(fitWithin.element).top - Number.parseFloat(dialog.style.top) - dialog.offsetHeight;
   }
 
   function animate(from, to) {
@@ -235,8 +258,9 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
     // as the Flash stage does to QuestSelectMapWindow while it travels from y -500.
     // The offset is a margin, not a transform: a transform runs on the compositor and can get ahead of the clip while the
     // main thread is busy, which showed the window above the stage for a frame.
+    const clipTop = fitWithin ? stageRect(fitWithin.element).top - Number.parseFloat(dialog.style.top) : -origin[1];
     const frame = offset => ({
-      marginTop: `${offset}px`, clipPath: `inset(${-(origin[1] + offset)}px -100px -100px -100px)`,
+      marginTop: `${offset}px`, clipPath: `inset(${clipTop - offset}px -100px -100px -100px)`,
     });
     animation = dialog.animate([frame(from), frame(to)], { duration: 300, easing: sineOut, fill: 'both' });
     return animation;
@@ -259,7 +283,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
     onDismiss?.();
     if (slide && !reducedMotion.matches) {
       const offset = stageRect(dialog).top - Number.parseFloat(dialog.style.top);
-      const leaving = animate(offset, -500);
+      const leaving = animate(offset, slideStart());
       await leaving.finished.catch(() => {});
       if (signal.aborted) return;
     }
@@ -276,6 +300,11 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
   }, { signal });
   window.addEventListener('resize', position, { signal });
   window.addEventListener('scroll', position, { signal, passive: true });
+  if (fitWithin) {
+    const observer = new ResizeObserver(position);
+    observer.observe(fitWithin.element);
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  }
   signal.addEventListener('abort', () => {
     animation?.cancel();
     dialog.close();
@@ -288,7 +317,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
       if (modal) dialog.showModal();
       else dialog.show();
       position();
-      if (slide && !reducedMotion.matches) animate(-500, 0);
+      if (slide && !reducedMotion.matches) animate(slideStart(), 0);
       closeButton.focus({ preventScroll: true });
     },
     dismiss,
@@ -515,7 +544,7 @@ function appendTerrainArt(parent, assets, land, x, y, enabled = false, cleared =
   return terrain;
 }
 
-function paintDetailRoute(route, positions, assets, setHover, reachableSlots, progress, visibleEventSlot, enterLand) {
+function paintDetailRoute(route, positions, assets, setHover, reachableSlots, progress, visibleEventSlot, enterLand, selectLand) {
   route.replaceChildren();
   if (!Array.isArray(positions) || !assets) return;
   const bySlot = new Map(positions.map(land => [land.slot, land]));
@@ -554,7 +583,6 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
     hit.tabIndex = 0;
     if (enabled) {
       hit.type = 'button';
-      hit.addEventListener('click', () => enterLand(slot, hit));
     } else {
       hit.setAttribute('role', 'img');
     }
@@ -564,12 +592,26 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
     const [offsetX, offsetY, width, height] = (enabled ? assets.terrain[land.stage].hit : assets.terrain[land.stage].disabledHit)
       ?? [terrain.x, terrain.y, terrain.width, terrain.height];
     place(hit, [x + 40 + offsetX, y + 56 + offsetY, width, height]);
-    const activate = () => setHover(land);
-    const deactivate = () => { if (!hit.matches(':hover, :focus-visible')) setHover(null); };
-    hit.addEventListener('mouseenter', activate);
-    hit.addEventListener('mouseleave', deactivate);
-    hit.addEventListener('focus', () => { if (hit.matches(':focus-visible')) activate(); });
-    hit.addEventListener('blur', deactivate);
+    let pointerType;
+    hit.addEventListener('pointerdown', event => { pointerType = event.pointerType; });
+    hit.addEventListener('click', event => {
+      const source = (event.detail > 0 ? pointerType : '') || event.pointerType;
+      pointerType = undefined;
+      if (source === 'touch' || source === 'pen') selectLand(land, hit, enabled);
+      else if (enabled) enterLand(slot, hit);
+    });
+    hit.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse') return;
+      hit.dataset.hovered = '';
+      setHover(land);
+    });
+    hit.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'mouse') return;
+      delete hit.dataset.hovered;
+      if (!hit.matches(':focus-visible')) setHover(null);
+    });
+    hit.addEventListener('focus', () => { if (hit.matches(':focus-visible')) setHover(land); });
+    hit.addEventListener('blur', () => { if (!hit.hasAttribute('data-hovered')) setHover(null); });
     cell.append(hit);
   }
 }
@@ -585,6 +627,7 @@ function setupQuestDetails(view, {
   const copy = get('.quest-map-detail-copy');
   const localBack = get('#quest-map-detail-back');
   const route = get('.quest-map-detail-route');
+  const routeLayer = get('.quest-map-detail-route-layer');
   const pawn = get('#quest-map-detail-pawn');
   const commands = get('.quest-map-detail-commands');
   const panel = get('#quest-map-detail-land-data');
@@ -612,6 +655,7 @@ function setupQuestDetails(view, {
   let pawnOrigin;
   let pawnRestart;
   let rendered;
+  let touchSelectedSlot;
 
   signal.addEventListener('abort', () => clearTimeout(terrainInputTimer), { once: true });
 
@@ -637,8 +681,48 @@ function setupQuestDetails(view, {
     panel.dataset.slot = String(land.slot);
     get('#quest-map-detail-land-name').textContent = land.name;
     get('#quest-map-detail-land-caption').textContent = land.caption;
-    appendTerrainArt(panelArt, assets, land, 512, 403);
+    appendTerrainArt(panelArt, assets, land, 40, 62);
   }
+
+  function selectedLand() {
+    return rendered?.definition?.positions?.find(land => land.slot === touchSelectedSlot);
+  }
+
+  function syncTouchSelection() {
+    for (const hit of route.querySelectorAll('.quest-map-detail-land')) {
+      hit.toggleAttribute('data-selected', Number(hit.dataset.slot) === touchSelectedSlot);
+    }
+    setHover(selectedLand());
+  }
+
+  function clearTouchSelection() {
+    touchSelectedSlot = undefined;
+    syncTouchSelection();
+  }
+
+  function fitDetailRoute(positions, pawnAtEntrance = false) {
+    if (!positions?.length) return;
+    const slots = positions.map(land => land.slot).filter(slot => Number.isInteger(slot) && slot >= 0 && slot < 15);
+    const deepest = Math.floor(Math.max(0, ...slots) / 3);
+    const top = pawnAtEntrance ? 41 : 67;
+    const bottom = detailRows[deepest] + 64;
+    routeLayer.style.setProperty('--quest-route-height', `${bottom - top + 16}px`);
+    routeLayer.style.setProperty('--quest-route-top', `${8 - top}px`);
+  }
+
+  function selectLand(land, hit, enabled) {
+    if (touchSelectedSlot === land.slot) {
+      if (enabled) void enterLand(land.slot, hit);
+      return;
+    }
+    touchSelectedSlot = land.slot;
+    syncTouchSelection();
+  }
+
+  get('.quest-map-map-pane').addEventListener('click', event => {
+    if (detail.hidden || event.target.closest('.quest-map-detail-land, .quest-map-detail-info, .quest-map-detail-commands')) return;
+    clearTouchSelection();
+  }, { signal });
 
   function close(restoreFocus = true) {
     if (current().adventure) return;
@@ -654,7 +738,7 @@ function setupQuestDetails(view, {
     delete detail.dataset.questStatus;
     delete detail.dataset.confirmationState;
     delete detail.dataset.progress;
-    setHover(null);
+    clearTouchSelection();
     route.replaceChildren();
     const row = get(`#quest-map-inventory > li[data-inventory-id="${closed}"]`);
     row?.querySelector('.quest-map-row-open')?.removeAttribute('aria-current');
@@ -682,7 +766,10 @@ function setupQuestDetails(view, {
     void loadCards([cardId]).then(cards => {
       if (signal.aborted || pawnCard !== cardId) return;
       const layer = assets.pawns?.[cards.get(cardId)?.characterId]?.frames?.[0];
-      if (appendDetailArt(pawn, layer)) pawn.hidden = false;
+      if (appendDetailArt(pawn, layer)) {
+        pawn.hidden = false;
+        fitDetailRoute(rendered?.definition?.positions, current().adventure?.slot === null);
+      }
     });
   }
 
@@ -805,6 +892,7 @@ function setupQuestDetails(view, {
     const definition = definitions.get(row.questId);
     const firstLand = definition?.firstLand;
     const positions = definition?.positions;
+    fitDetailRoute(positions, ownAdventure?.slot === null && !pawn.hidden);
     const firstReady = canEnterFirstLand(definition);
     detail.dataset.inventoryId = String(row.inventoryId);
     detail.dataset.questStatus = String(row.status);
@@ -856,8 +944,8 @@ function setupQuestDetails(view, {
     if (rendered?.definition !== definition || rendered?.assets !== assets || rendered?.reachableKey !== reachableKey ||
         rendered?.progress !== progress || rendered?.visibleEventSlot !== visibleEventSlot) {
       rendered = { definition, assets, reachableKey, reachableSlots, progress, visibleEventSlot };
-      setHover(null);
-      paintDetailRoute(route, positions, assets, setHover, reachableSlots, progress, visibleEventSlot, enterLand);
+      paintDetailRoute(route, positions, assets, land => setHover(land ?? selectedLand()), reachableSlots, progress, visibleEventSlot, enterLand, selectLand);
+      syncTouchSelection();
     }
     if (focusNextLand && ownAdventure?.state === 'between-lands' && reachableSlots.size) {
       focusNextLand = false;
@@ -928,7 +1016,7 @@ function setupQuestDetails(view, {
             const storyNo = settlement.quest?.result === 0 && !continuing ? definitions.get(settlement.questId)?.storyNo : 0;
             onBattleReturn?.(storyNo ? 'story' : undefined);
             if (continuing) {
-              setHover(null);
+              clearTouchSelection();
               board.inert = returned.state === 'terrain-reward';
               refresh();
               if (restoreFocus && !board.inert) route.querySelector('button.quest-map-detail-land')?.focus({ preventScroll: true });
@@ -1216,15 +1304,7 @@ function setupQuestDetails(view, {
     if (signal.aborted || !source) return;
     assets = source;
     battleAssets = battle;
-    function applyButtonArt(button, { up, over, hit }) {
-      place(button, hit);
-      appendDetailArt(button, up, -hit[0], -hit[1]);
-      if (over) {
-        appendDetailArt(button, over, -hit[0], -hit[1]);
-        button.lastElementChild.classList.add('quest-map-art-over');
-      }
-    }
-    for (const [key, label] of [['start', '開始'], ['drop', '丟棄'], ['present', '贈送'], ['quit', '放棄']]) {
+    for (const [key, label, title] of [['start', '開始', 'START'], ['drop', '丟棄', 'DELETE'], ['present', '贈送', 'PRESENT'], ['quit', '放棄', 'GIVEUP']]) {
       if (!assets.commands?.[key]) continue;
       const command = document.createElement('button');
       command.className = 'quest-map-art-button';
@@ -1232,14 +1312,20 @@ function setupQuestDetails(view, {
       command.disabled = true;
       command.dataset.questCommand = key;
       command.setAttribute('aria-label', label);
-      applyButtonArt(command, assets.commands[key]);
+      const { up, over } = assets.commands[key];
+      command.append(image(up.file, ''));
+      if (over) command.append(image(over.file, 'quest-map-art-over'));
+      const text = document.createElement('span');
+      text.className = 'quest-map-command-label';
+      text.textContent = title;
+      text.setAttribute('aria-hidden', 'true');
+      command.append(text);
       if (key === 'start') command.addEventListener('click', () => startQuest(command), { signal });
       if (key === 'drop') command.addEventListener('click', () => dropQuest(command), { signal });
       if (key === 'quit') command.addEventListener('click', () => quitQuest(command), { signal });
       if (key === 'present') command.addEventListener('click', () => presentQuest(command), { signal });
       commands.append(command);
     }
-    for (const layer of assets.data ?? []) appendDetailArt(get('.quest-map-detail-data-art'), layer);
     refresh();
   }).catch(() => {
     // Authoritative names and captions remain available when art cannot be loaded.
@@ -1254,7 +1340,10 @@ function setupQuestDetails(view, {
       const row = rows.find(item => item.inventoryId === id);
       if (!row || !detailStatuses.has(row.status) || row.questId <= 0 || adventure || starting) return;
       get(`#quest-map-inventory > li[data-inventory-id="${selectedId}"] .quest-map-row-open`)?.removeAttribute('aria-current');
-      if (selectedId !== id) world.removeAttribute('data-flag-redraw');
+      if (selectedId !== id) {
+        world.removeAttribute('data-flag-redraw');
+        clearTouchSelection();
+      }
       selectedId = id;
       get(`#quest-map-inventory > li[data-inventory-id="${id}"] .quest-map-row-open`)?.setAttribute('aria-current', 'true');
       detail.hidden = copy.hidden = false;
@@ -1314,7 +1403,10 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefi
   const time = dialog.querySelector('#quest-map-search-time-value');
   const ap = dialog.querySelector('#quest-map-search-ap');
   const confirm = dialog.querySelector('#quest-map-search-confirm');
-  const panel = setupDialog(dialog, view, [270, 280], signal, { onDismiss: playBackClick });
+  const panel = setupDialog(dialog, view, [270, 280], signal, {
+    onDismiss: playBackClick,
+    fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: 368, height: 152, widthFraction: .8 },
+  });
   const uncertainMessage = '無法確認搜尋結果。重新登入後請先查看任務清單。';
   // QuestWorldMap gives the whole GetSendPanel this help text (toolTipOwnerArray), shown while Option help is on.
   attachFlexComponentToolTip(dialog, {
@@ -1388,7 +1480,7 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefi
     updateConfirm();
     dialog.dataset.mapId = String(map.id);
     name.textContent = map.name;
-    ap.textContent = map.ap > 0 ? String(map.ap) : '';
+    ap.textContent = String(map.ap);
     ap.setAttribute('aria-label', `搜尋消耗 ${map.ap} AP`);
     const file = thumbnails[map.id];
     if (file) thumbnail.src = art + file;
@@ -1411,7 +1503,8 @@ function addPickerButton(options, region, slot, type, signal, choose) {
   button.dataset.regionType = type;
   button.disabled = !region.geography || !region.mapIds.length;
   button.setAttribute('aria-label', name);
-  place(button, [x - 32 + 12, y - 64 + 8, 56, 60]);
+  button.style.setProperty('--quest-picker-x', `${x - 32 + 12}px`);
+  button.style.setProperty('--quest-picker-y', `${y - 64 + 8}px`);
   button.append(image(`quest-picker-${stem}-up.png`, ''), image(`quest-picker-${stem}-over.png`, 'quest-map-art-over'));
   button.addEventListener('click', () => choose(region), { signal });
   options.append(button);
@@ -1487,7 +1580,10 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   }
   if (signal.aborted) return;
 
-  const pickerPanel = setupDialog(picker, view, [32, 64], signal, { slide: true });
+  const pickerPanel = setupDialog(picker, view, [32, 64], signal, {
+    slide: true,
+    fitWithin: { element: get('.quest-map-map-pane'), width: 384, height: 384 },
+  });
   const openPreview = setupSearchPreview(view, geography.searchThumbnails ?? {}, signal, search);
   opener.addEventListener('click', () => pickerPanel.show(opener), { signal });
   opener.disabled = false;
@@ -1758,6 +1854,7 @@ async function paintDeck(view, selected, damage, signal, loadCards, readNextGrow
 function fitQuestWorkspace(view, signal) {
   const map = view.querySelector('.quest-map-map-pane');
   const world = map.querySelector('#quest-map-world');
+  const routeFrame = map.querySelector('.quest-map-detail-route-frame');
   const board = view.querySelector('.quest-map-board');
   const preview = view.querySelector('.quest-map-deck-preview');
   const viewport = mountQuestMapViewport(map, { signal,
@@ -1766,12 +1863,16 @@ function fitQuestWorkspace(view, signal) {
   const fit = () => {
     if (!map.clientWidth || !map.clientHeight || !preview.clientWidth || !preview.clientHeight) return;
     viewport.resize();
-    map.style.setProperty('--quest-detail-scale', Math.min(map.clientWidth / 600, map.clientHeight / 540));
+    if (routeFrame.clientWidth && routeFrame.clientHeight) {
+      // All five rows of the authored route, including the start, goal and event markers, fit in this extent.
+      routeFrame.style.setProperty('--quest-detail-scale', Math.min(routeFrame.clientWidth / 304, routeFrame.clientHeight / detailRouteMaxHeight));
+    }
     preview.style.setProperty('--quest-deck-scale', Math.min(preview.clientWidth / 329, preview.clientHeight / 156));
     view.style.setProperty('--quest-map-pane-width', `${map.clientWidth}px`);
   };
   const observer = new ResizeObserver(fit);
   observer.observe(map);
+  observer.observe(routeFrame);
   observer.observe(preview);
   signal.addEventListener('abort', () => observer.disconnect(), { once: true });
   fit();
@@ -1788,9 +1889,6 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const get = selector => view.querySelector(selector);
   const back = get('#quest-map-back');
   const inventory = get('#quest-map-inventory');
-  const pageControls = get('.quest-map-pages');
-  const prevPage = get('.quest-map-page-prev');
-  const nextPage = get('.quest-map-page-next');
   const capacity = get('#quest-map-capacity');
   const searchStatus = get('#quest-map-search-status');
   const deckControls = [[get('#quest-map-deck-previous'), -1], [get('#quest-map-deck-next'), 1]];
@@ -1814,13 +1912,18 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['#quest-map-deck :is(.quest-map-deck-case, .quest-map-deck-tab, .quest-map-deck-tab > img)', '所擁有的牌組。\n顯示牌組中的卡片。'],
       ['#quest-map-active-deck-name', '在任務中使用的牌組。'],
       // A row's mouse area starts at x24 (its ::before); the state icon left of it belongs to QuestList.
-      ['#quest-map-inventory > li', (node, x) => (x < 24 ? '' : node.dataset.help || null)],
+      ['#quest-map-inventory > li', (node, x, y) => {
+        const viewport = stageRect(inventory);
+        const pointerY = stageRect(node).top + y;
+        return x < 24 || pointerY < viewport.top || pointerY >= viewport.bottom ? '' : node.dataset.help || null;
+      }],
       ['.quest-map-list', '現在可以開始的任務一覽。'],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
     ],
     enabled: () => getPreferences().toolTip && board.isConnected && !board.inert && !closeDeckInspection &&
       !board.hasAttribute('data-story-playing') && !view.querySelector('dialog:modal'), signal,
   });
+  inventory.addEventListener('scroll', hideMapHelp, { signal, passive: true });
   const definitions = new Map();
   const definitionRequests = new Map();
   const showObtained = setupQuestObtained(view, signal, definitions, loadDefinitions);
@@ -1828,7 +1931,6 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const cardRequests = new Map();
   const timers = [];
   let latest = snapshot;
-  let page = 0;
   let timer;
   let selectingDeck = false;
   let deckPreview;
@@ -1922,23 +2024,21 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     clearInterval(timer);
     if (!board.parentNode) return;
     timers.length = 0;
-    const pages = Math.max(1, Math.ceil(latest.rows.length / pageSize));
-    page = Math.min(page, pages - 1);
-    const pageRows = latest.rows.slice(page * pageSize, (page + 1) * pageSize);
+    const scrollTop = inventory.scrollTop;
+    const anchor = scrollTop > 0 && [...inventory.children].find(row => row.offsetTop + row.offsetHeight > scrollTop);
+    const anchorOffset = anchor ? anchor.offsetTop - scrollTop : 0;
     const focused = document.activeElement;
     const rowFocus = inventory.contains(focused) ? focused.closest('li')?.dataset.inventoryId : null;
-    const items = pageRows.map(row => createQuestRow(row, definitions, latest.receivedAt, timers, details.inventoryId));
+    const items = latest.rows.map(row => createQuestRow(row, definitions, latest.receivedAt, timers, details.inventoryId));
     inventory.replaceChildren(...items);
+    const restoredAnchor = anchor && items.find(item => item.dataset.inventoryId === anchor.dataset.inventoryId);
+    inventory.scrollTop = restoredAnchor ? restoredAnchor.offsetTop - anchorOffset : scrollTop;
     if (rowFocus) {
       const restored = items.find(item => item.dataset.inventoryId === rowFocus);
       (restored?.querySelector('.quest-map-row-open') ?? restored)?.focus({ preventScroll: true });
     }
     capacity.textContent = `${latest.rows.length}/${latest.capacity}`;
     capacity.classList.toggle('quest-map-capacity-full', latest.rows.length >= latest.capacity);
-    get('#quest-map-list-page').textContent = `${page + 1}/${pages}`;
-    prevPage.hidden = page === 0;
-    nextPage.hidden = page + 1 === pages;
-    pageControls.hidden = pages === 1;
     if (updateTimers()) timer = setInterval(updateTimers, 1000);
   };
 
@@ -1988,7 +2088,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     view.dataset.deckSelectionState = state;
     for (const [button] of deckControls) {
       button.hidden = !!latest.adventure;
-      button.setAttribute('aria-disabled', String(state !== 'ready' || latest.searchState === 'busy' || selectingDeck || !scene));
+      button.setAttribute('aria-disabled', String(!!latest.adventure || state !== 'ready' || latest.searchState === 'busy' || selectingDeck || !scene));
     }
   }
 
@@ -2036,15 +2136,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     details.refresh();
   }
 
-  const changePage = delta => {
-    page += delta;
-    paintRows();
-    const focused = delta < 0 ? prevPage : nextPage;
-    if (focused.hidden) (delta < 0 ? nextPage : prevPage).focus({ preventScroll: true });
-  };
-  prevPage.addEventListener('click', () => changePage(-1), { signal });
-  nextPage.addEventListener('click', () => changePage(1), { signal });
   inventory.addEventListener('click', event => {
+    if (latest.adventure) return;
     const button = event.target.closest('.quest-map-row-open');
     if (!button) return;
     const row = button.closest('li');
@@ -2053,7 +2146,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }, { signal });
   for (const [button, delta] of deckControls) {
     button.addEventListener('click', async () => {
-      if (!scene || selectingDeck || latest.deckSelectionState !== 'ready' || latest.searchState === 'busy') return;
+      if (!scene || latest.adventure || selectingDeck || latest.deckSelectionState !== 'ready' || latest.searchState === 'busy') return;
       selectingDeck = true;
       displayDeckControls();
       try {
@@ -2082,7 +2175,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const itemTrigger = get('#quest-map-item-open');
   const itemDrawer = mountLobbyItem(view, { session, signal, trigger: itemTrigger, itemKind: 1,
     fitWithin: get('.quest-map-workspace'),
-    canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
+    canOpen: () => !board.inert && !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,
     async onUse(row, { signal: itemSignal, itemName, itemType }) {

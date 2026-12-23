@@ -394,7 +394,16 @@
 :root[data-frame="4:3"] .avatar-layer[data-status-layout="top"] .avatar-status {
   grid-template-columns: minmax(0, 1.95fr) minmax(0, 1.5fr) minmax(0, 1.8fr) minmax(0, 1.25fr) minmax(0, .85fr);
 }
-.avatar-layer[data-status-layout="top"] .avatar-status::before { content: none; }
+.avatar-layer[data-status-layout="top"] .avatar-status::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--avatar-topbar-back-width);
+  z-index: 0;
+  background: url("./topbar-rose.svg") center / auto 78% no-repeat;
+  pointer-events: none;
+}
+.quest-map-board:has(> .avatar-topbar-back:not([hidden])) .avatar-status::before { content: none; }
 .avatar-layer[data-status-layout="top"] .avatar-status > div {
   position: relative;
   top: auto;

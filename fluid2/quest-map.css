@@ -19,6 +19,7 @@
   width: var(--frame-width, 760px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(400px, 36%, 520px);
+  grid-template-rows: minmax(0, 1fr);
   background: #29292d;
 }
 .quest-map-map-pane {
@@ -89,15 +90,12 @@
 .source-quest-map[data-detail-open] #quest-map-region-name { opacity: .35; }
 .quest-map-detail-layout {
   position: absolute;
-  width: 600px;
-  height: 540px;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%) scale(var(--quest-detail-scale, 1));
+  inset: 0;
   pointer-events: none;
 }
 .quest-map-sidebar {
   min-width: 0;
+  min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   border-inline-start: 1px solid #8e8065;
@@ -952,10 +950,9 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 40px minmax(0, 1fr) 28px;
+  grid-template-rows: 40px minmax(0, 1fr);
   background: #34363a;
 }
-.quest-map-list:has(.quest-map-pages[hidden]) { grid-template-rows: 40px minmax(0, 1fr) 0; }
 .quest-map-list::before, .quest-map-list::after {
   content: '';
   position: absolute;
@@ -979,20 +976,44 @@
   background-position: left 93.5829%;
   background-size: calc(100% * 296 / 239) calc(100% * 216 / 29);
 }
-.source-quest-map[data-adventure-state] #quest-map-inventory { filter: brightness(.5); }
+.quest-map-list-lock { display: none; }
+.quest-map-list[inert] .quest-map-list-lock {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(0 0 0 / .45);
+  pointer-events: none;
+}
 #quest-map-inventory {
+  position: relative;
   display: grid;
-  grid-template-rows: repeat(10, minmax(0, 1fr));
+  grid-auto-rows: 32px;
+  align-content: start;
   margin: 0;
   padding: 4px 0;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #82858b #303236;
+  scrollbar-gutter: stable;
   list-style: none;
   color: #e5e2dc;
   font: 18px/1.2 var(--interface-font);
 }
+@supports selector(::-webkit-scrollbar) {
+  #quest-map-inventory { scrollbar-width: auto; scrollbar-color: auto; }
+  #quest-map-inventory::-webkit-scrollbar { width: 10px; }
+  #quest-map-inventory::-webkit-scrollbar-track { background: #303236; }
+  #quest-map-inventory::-webkit-scrollbar-thumb { background: #82858b; border: 2px solid #303236; border-radius: 4px; }
+}
+#quest-map-inventory:empty { grid-template-rows: minmax(0, 1fr); }
 #quest-map-inventory:empty::before {
   content: '尚無任務';
-  grid-row: 1 / -1;
   place-self: center;
   color: #a6a8ad;
   font-size: 19px;
@@ -1027,12 +1048,6 @@
 #quest-map-capacity { font: 600 20px/1.2 "Unlight Status Digits", var(--interface-font); font-variant-numeric: tabular-nums; }
 .quest-map-list .quest-map-panel-heading h2 { font-size: 30px; }
 #quest-map-capacity.quest-map-capacity-full { color: #f66; }
-.quest-map-pages { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.quest-map-pages > button { width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer; background: transparent center / contain no-repeat; }
-.quest-map-pages > .quest-map-page-prev { background-image: url("./quest-art/quest-list-page-back.png"); }
-.quest-map-pages > .quest-map-page-next { background-image: url("./quest-art/quest-list-page-next.png"); }
-.quest-map-pages > button[hidden] { display: block !important; visibility: hidden; }
-#quest-map-list-page { min-width: 48px; text-align: center; font: 17px/1.2 var(--interface-font); }
 #quest-map-deck {
   position: relative;
   isolation: isolate;
@@ -1094,23 +1109,65 @@
   outline-offset: -2px;
 }
 
-.quest-map-detail-copy,
 #quest-map-detail,
-.quest-map-detail-heading,
-#quest-map-detail-caption,
-#quest-map-detail-sender,
 .quest-map-detail-sprite,
-.quest-map-detail-land,
-#quest-map-detail-land-name,
-#quest-map-detail-land-caption {
+.quest-map-detail-land {
   position: absolute;
 }
 
-.quest-map-detail-copy, #quest-map-detail { inset: 0; pointer-events: none; }
-.quest-map-detail-copy { z-index: 2; color: #fff; }
-#quest-map-detail { z-index: 7; }
-.quest-map-detail-land { pointer-events: auto; }
-.quest-map-detail-commands > :enabled { pointer-events: auto; }
+#quest-map-detail {
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: clamp(64px, 12%, 88px) minmax(0, 1fr) clamp(142px, 28%, 242px);
+  gap: 12px;
+  padding: 0 8px;
+  pointer-events: none;
+}
+.quest-map-detail-route-frame { position: relative; min-width: 0; min-height: 0; }
+.quest-map-detail-route-layer {
+  position: absolute;
+  width: 304px;
+  height: var(--quest-route-height, 433px);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(var(--quest-detail-scale, 1));
+}
+.quest-map-detail-route, #quest-map-detail-pawn { position: absolute; left: -80px; top: var(--quest-route-top, -59px); }
+.quest-map-detail-land { pointer-events: auto; touch-action: manipulation; }
+.quest-map-detail-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: start;
+  padding-top: 56px;
+}
+.quest-map-detail-commands > button {
+  position: relative;
+  aspect-ratio: 44 / 32;
+  width: 100%;
+  pointer-events: auto;
+  background: linear-gradient(transparent 73%, rgb(0 0 0 / .30) 73%);
+  touch-action: manipulation;
+}
+.quest-map-detail-commands > button > img {
+  width: 100%;
+  height: 100%;
+  clip-path: inset(0 0 27% 0);
+  image-rendering: pixelated;
+}
+.quest-map-detail-commands > button:not(:disabled):is(:hover, :focus-visible, :active) {
+  background: linear-gradient(transparent 73%, rgb(53 53 53 / .30) 73%);
+}
+.quest-map-command-label {
+  position: absolute;
+  inset: auto 0 2px;
+  color: #fff;
+  font: 700 13px/1 "Arial Narrow", var(--interface-font);
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
 .quest-map-detail-sprite { pointer-events: none; }
 .quest-map-detail-loop { background-repeat: no-repeat; }
 
@@ -1122,14 +1179,15 @@ button.quest-map-detail-land {
 }
 
 .quest-map-terrain-over { visibility: hidden; }
-.quest-map-terrain-cell:has(> button.quest-map-detail-land:is(:hover, :focus-visible, :active))
+.quest-map-terrain-cell:has(> button.quest-map-detail-land:is([data-hovered], [data-selected], :focus-visible, :active))
   :is(.quest-map-terrain-up, .quest-map-terrain-pulse) { visibility: hidden; }
-.quest-map-terrain-cell:has(> button.quest-map-detail-land:is(:hover, :focus-visible, :active))
+.quest-map-terrain-cell:has(> button.quest-map-detail-land:is([data-hovered], [data-selected], :focus-visible, :active))
   .quest-map-terrain-over { visibility: visible; }
+.quest-map-terrain-cell:has(> span.quest-map-detail-land[data-selected]) .quest-map-terrain-up {
+  filter: brightness(1.28) drop-shadow(0 0 2px #f5da8d);
+}
 
 #quest-map-detail-pawn {
-  position: absolute;
-  inset: 0 auto auto 0;
   pointer-events: none;
   transition-property: transform;
   transition-timing-function: cubic-bezier(.445, .05, .55, .95);
@@ -1147,46 +1205,90 @@ button.quest-map-detail-land {
   font-display: swap;
 }
 
+.quest-map-detail-info {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 78px;
+  color: #fff;
+}
+.quest-map-detail-copy {
+  width: 100%;
+  padding-inline: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
 .quest-map-detail-heading {
-  top: 12px;
-  left: 350px;
-  width: 235px;
-  padding-inline: 3px;
-  font: 10px/1.35 "Unlight Quest Caption Mincho", var(--interface-font);
-  text-align: right;
-  letter-spacing: 2px;
+  font: 17px/1.35 "Unlight Quest Caption Mincho", var(--interface-font);
+  text-align: left;
+  letter-spacing: .5px;
+  overflow-wrap: anywhere;
   /* GlowFilter(0x000000, 1, 4, 4, 3): a 4px box blur at three times the strength. */
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
 }
 
-.quest-map-detail-heading > *, :is(#quest-map-detail-caption, #quest-map-detail-sender) { margin: 0; font-weight: normal; }
-#quest-map-detail-title { font-size: 19px; }
-/* The 10px lines keep the 16px line's leading in Flash (the line break sits outside the FONT tag): measured 20px and 18px. */
-#quest-map-detail-region { margin-block-start: 2px; }
-#quest-map-detail-points { margin-block-start: 6px; }
-
+.quest-map-detail-heading > * { margin: 0; font-weight: normal; }
+#quest-map-detail-title { font-size: 27px; }
+#quest-map-detail-region, #quest-map-detail-points { margin-block-start: 5px; }
 #quest-map-detail-caption, #quest-map-detail-sender {
-  left: 12px;
-  width: 570px;
-  font: 13px/1.3 "Unlight Quest Caption Mincho", var(--interface-font);
+  margin-block-start: 12px;
+  font-size: 19px;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  text-align: start;
 }
 
-#quest-map-detail-caption { top: 505px; }
-#quest-map-detail-sender { top: 486px; }
-
+.quest-map-detail-data-art {
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 258px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: rgb(0 0 0 / .30);
+  pointer-events: auto;
+}
+.quest-map-detail-data-art > h3 {
+  margin: 0;
+  font: 18px/1.2 Palatino, "Palatino Linotype", var(--interface-font);
+  text-align: left;
+}
+#quest-map-detail-land-data {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.quest-map-detail-land-art {
+  position: relative;
+  width: 80px;
+  height: 64px;
+  align-self: center;
+  flex: none;
+  zoom: 1.5;
+}
 #quest-map-detail-land-name, #quest-map-detail-land-caption {
   margin: 0;
   color: #fff;
-  font: 10px/1.28 Palatino, "Palatino Linotype", var(--interface-font);
+  font: 18px/1.35 Palatino, "Palatino Linotype", var(--interface-font);
+  overflow-wrap: anywhere;
 }
-
-#quest-map-detail-land-name { left: 468px; top: 335px; width: 90px; }
-/* QuestDataClip._dataText is a selectable mx Text, 80x70: an I-beam over the whole box, even when empty. */
+#quest-map-detail-land-name { font-size: 20px; text-align: left; }
 #quest-map-detail-land-caption {
-  left: 473px; top: 412px; width: 80px; height: 70px; white-space: pre-wrap; overflow-wrap: anywhere;
-  pointer-events: auto; cursor: text; user-select: text;
+  padding-top: 8px;
+  border-top: 1px solid #9a9181;
+  white-space: pre-wrap;
+  cursor: text;
+  user-select: text;
 }
 
 #quest-map-deck-previous[aria-disabled="true"], #quest-map-deck-next[aria-disabled="true"] { cursor: default; }
@@ -1198,6 +1300,34 @@ button.quest-map-detail-land {
 
 #quest-map-region-open { bottom: 9px; left: 8px; z-index: 3; width: 128px; height: 128px; }
 #quest-map-region-open > img { width: 100%; height: 100%; object-fit: contain; }
+.quest-map-region-open-label {
+  position: absolute;
+  inset: 34% 20%;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: #513813;
+  font: italic 700 24px/1 Georgia, serif;
+  pointer-events: none;
+}
+.quest-map-region-open-label > span {
+  transform: scaleY(1.18);
+  text-shadow: 0 0 1.5px color-mix(in srgb, currentColor 65%, transparent), 0 1px 1px #a58a55;
+}
+/* The original 56px scroll includes a rasterized MAP label. Blend a matching
+   parchment tone over its lettering and render the label at its actual size. */
+.quest-map-region-open-label::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/source-login/quest-art/quest-select-map-up.png") 50% 67.3% / 166.667% 1400%;
+  mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
+}
+#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label { color: #98621f; }
+#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label::before { background-image: url("/source-login/quest-art/quest-select-map-over.png"); }
 .source-quest-map:has(#quest-map-region-picker[open]) #quest-map-region-open { visibility: hidden; }
 
 .quest-map-dialog {
@@ -1227,14 +1357,150 @@ button.quest-map-detail-land {
 #quest-map-treasure[data-art="unavailable"] p { position: relative; margin: 0 0 5px; }
 #quest-map-treasure[data-art="unavailable"] button { position: relative; min-width: 60px; }
 
-#quest-map-region-picker { width: 384px; height: 384px; }
-#quest-map-region-close { top: 12px; left: 332px; width: 24px; height: 24px; }
-.quest-map-region-option > img { top: -8px; left: -12px; width: 80px; height: 80px; }
+#quest-map-region-picker { width: 384px; height: 384px; --quest-dialog-scale: 1; }
+#quest-map-region-picker > img:first-of-type { width: 100%; height: 100%; }
+#quest-map-region-close {
+  top: calc(12px * var(--quest-dialog-scale));
+  left: calc(332px * var(--quest-dialog-scale));
+  width: calc(24px * var(--quest-dialog-scale));
+  height: calc(24px * var(--quest-dialog-scale));
+}
+#quest-map-region-close > img { width: 100%; height: 100%; }
+.quest-map-region-option {
+  top: calc(var(--quest-picker-y) * var(--quest-dialog-scale));
+  left: calc(var(--quest-picker-x) * var(--quest-dialog-scale));
+  width: calc(56px * var(--quest-dialog-scale));
+  height: calc(60px * var(--quest-dialog-scale));
+}
+.quest-map-region-option > img {
+  top: calc(-8px * var(--quest-dialog-scale));
+  left: calc(-12px * var(--quest-dialog-scale));
+  width: calc(80px * var(--quest-dialog-scale));
+  height: calc(80px * var(--quest-dialog-scale));
+}
 
-#quest-map-search-preview { width: 368px; height: 152px; }
-#quest-map-search-close { top: 4.5px; left: 344.5px; width: 23px; height: 23px; }
-#quest-map-search-close > img { top: -4.5px; left: -4.5px; }
-#quest-map-search-confirm { top: 112px; left: 104px; width: 160px; height: 40px; }
+#quest-map-search-preview {
+  width: 368px;
+  height: 152px;
+  --quest-dialog-scale: 1;
+  --search-unit: calc(1px * var(--quest-dialog-scale));
+}
+#quest-map-search-preview > img:first-of-type { width: 100%; height: 100%; }
+#quest-map-search-title, .quest-map-search-cost {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff;
+  font: calc(13 * var(--search-unit))/1.15 "Unlight Quest Caption Mincho", var(--interface-font);
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  /* Reuse a clear area of the original textured plate under the live labels. */
+  background-image: url("/source-login/quest-art/quest-search-plate.png");
+  background-size: calc(368 * var(--search-unit)) calc(152 * var(--search-unit));
+  pointer-events: none;
+}
+#quest-map-search-title {
+  top: calc(2 * var(--search-unit));
+  left: calc(146 * var(--search-unit));
+  width: calc(76 * var(--search-unit));
+  height: calc(20 * var(--search-unit));
+  background-position: calc(-146 * var(--search-unit)) calc(-48 * var(--search-unit));
+  font-size: calc(15 * var(--search-unit));
+}
+.quest-map-search-time-copy {
+  position: absolute;
+  top: calc(25 * var(--search-unit));
+  left: calc(23 * var(--search-unit));
+  width: calc(200 * var(--search-unit));
+  height: calc(44 * var(--search-unit));
+  z-index: 1;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--search-unit));
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  font: calc(13 * var(--search-unit))/1.15 "Unlight Quest Caption Mincho", var(--interface-font);
+  pointer-events: none;
+}
+/* Cover the plate's original heading while the live label and value sit in the middle of the available area. */
+.quest-map-search-time-copy::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(16 * var(--search-unit));
+  z-index: -1;
+  background-image: url("/source-login/quest-art/quest-search-plate.png");
+  background-size: calc(368 * var(--search-unit)) calc(152 * var(--search-unit));
+  background-position: calc(-23 * var(--search-unit)) calc(-48 * var(--search-unit));
+}
+#quest-map-search-time-value { font-size: calc(12 * var(--search-unit)); line-height: calc(16 * var(--search-unit)); }
+.quest-map-search-cost {
+  top: calc(88 * var(--search-unit));
+  left: calc(23 * var(--search-unit));
+  width: calc(200 * var(--search-unit));
+  height: calc(22 * var(--search-unit));
+  background-position: calc(-23 * var(--search-unit)) calc(-44 * var(--search-unit));
+}
+.quest-map-search-cost > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--search-unit));
+  width: calc(112 * var(--search-unit));
+  height: calc(22 * var(--search-unit));
+  background: rgb(255 255 255 / .035);
+}
+.quest-map-search-cost img { width: calc(16 * var(--search-unit)); height: calc(16 * var(--search-unit)); object-fit: contain; }
+#quest-map-search-close {
+  top: 0;
+  left: calc(340 * var(--search-unit));
+  width: calc(28 * var(--search-unit));
+  height: calc(28 * var(--search-unit));
+  display: grid;
+  place-items: center;
+  color: #dedede;
+  font: calc(24 * var(--search-unit))/1 Arial, sans-serif;
+}
+#quest-map-search-close:is(:hover, :focus-visible, :active) { color: #e80000; }
+#quest-map-search-confirm {
+  top: calc(112 * var(--search-unit));
+  left: calc(104 * var(--search-unit));
+  width: calc(160 * var(--search-unit));
+  height: calc(40 * var(--search-unit));
+}
+#quest-map-search-confirm > img { width: 100%; height: 100%; }
+.quest-map-search-confirm-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: #eee;
+  font: calc(17 * var(--search-unit))/1 Georgia, serif;
+  letter-spacing: calc(2 * var(--search-unit));
+  text-shadow: 0 1px 2px #19191b;
+  pointer-events: none;
+}
+.quest-map-search-confirm-label::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(10 * var(--search-unit));
+  left: calc(62 * var(--search-unit));
+  width: calc(36 * var(--search-unit));
+  height: calc(20 * var(--search-unit));
+  background: url("/source-login/quest-art/quest-search-ok-up.png") calc(-29 * var(--search-unit)) calc(-10 * var(--search-unit)) / calc(160 * var(--search-unit)) calc(40 * var(--search-unit));
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
+#quest-map-search-confirm:not(:disabled):is(:hover, :focus-visible, :active) .quest-map-search-confirm-label::before {
+  background-image: url("/source-login/quest-art/quest-search-ok-over.png");
+}
 #quest-map-search-confirm:disabled { opacity: .68; }
 .quest-map-landmark-hit[aria-disabled="true"] { cursor: progress; }
 
@@ -1272,38 +1538,39 @@ button.quest-map-detail-land {
 
 #quest-map-search-result-ok:hover { background: #fff; }
 
-#quest-map-search-name,
-#quest-map-search-time-value {
+#quest-map-search-name {
   position: absolute;
   margin: 0;
   color: #fff;
   text-align: center;
-  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
+  font: calc(12 * var(--search-unit))/calc(16 * var(--search-unit)) "Unlight Quest Caption Mincho", var(--interface-font);
   text-shadow: 0 0 2px #000, 0 0 2px #000;
 }
 
-#quest-map-search-name { top: 30px; left: 230px; width: 135px; }
-#quest-map-search-time-value { top: 43px; left: 25px; width: 200px; }
-#quest-map-search-thumbnail { position: absolute; top: 58px; left: 252px; }
+#quest-map-search-name { top: calc(30 * var(--search-unit)); left: calc(230 * var(--search-unit)); width: calc(135 * var(--search-unit)); }
+#quest-map-search-thumbnail {
+  position: absolute;
+  top: calc(58 * var(--search-unit));
+  left: calc(252 * var(--search-unit));
+  width: calc(88 * var(--search-unit));
+  height: calc(44 * var(--search-unit));
+}
 
 #quest-map-search-ap {
-  position: absolute;
-  top: 87px;
-  left: 100px;
-  width: 28px;
-  color: #000;
-  font: 20px/25px "Bradley Gratis", Georgia, serif;
+  min-width: calc(20 * var(--search-unit));
+  color: #fff;
+  font: calc(16 * var(--search-unit))/1 "Bradley Gratis", Georgia, serif;
   text-align: center;
-  text-shadow: 0 0 2px #fff, 0 0 4px #fff;
+  font-variant-numeric: tabular-nums;
 }
 
 #quest-map-search-time {
   position: absolute;
-  top: 64px;
-  left: 23px;
+  top: calc(64 * var(--search-unit));
+  left: calc(23 * var(--search-unit));
   appearance: none;
-  width: 200px;
-  height: 28px;
+  width: calc(200 * var(--search-unit));
+  height: calc(28 * var(--search-unit));
   margin: 0;
   background: transparent;
   cursor: default;
@@ -1312,19 +1579,19 @@ button.quest-map-detail-land {
 .quest-map-search-ticks {
   position: absolute;
   /* Flex Slider ticks as Flash draws them: eleven soft 2 px marks centred on the thumb's stops. */
-  top: 69px;
-  left: 28px;
-  width: 190px;
-  height: 5px;
-  background: repeating-linear-gradient(to right, rgb(0 0 0 / 55%) 0 2px, transparent 2px 18.8px);
+  top: calc(69 * var(--search-unit));
+  left: calc(28 * var(--search-unit));
+  width: calc(190 * var(--search-unit));
+  height: calc(5 * var(--search-unit));
+  background: repeating-linear-gradient(to right, rgb(0 0 0 / 55%) 0 calc(2 * var(--search-unit)), transparent calc(2 * var(--search-unit)) calc(18.8 * var(--search-unit)));
   pointer-events: none;
 }
 
 #quest-map-search-time::-webkit-slider-runnable-track {
   /* The thumb's centre travels x 299 to 487; the Halo track is drawn one pixel inside both ends. */
-  height: 3px;
-  background: linear-gradient(#dd0d0d 0 1px, #f00 1px 2px) 6px 1px / calc(var(--quest-time-complete, 0%) * .94) 2px no-repeat,
-    linear-gradient(#4b4b4b 0 1px, #444 1px 2px, #979797 2px 3px) 7px 0 / 187px 100% no-repeat;
+  height: calc(3 * var(--search-unit));
+  background: linear-gradient(#dd0d0d 0 50%, #f00 50% 100%) calc(6 * var(--search-unit)) var(--search-unit) / calc(var(--quest-time-complete, 0%) * .94) calc(2 * var(--search-unit)) no-repeat,
+    linear-gradient(#4b4b4b 0 33%, #444 33% 66%, #979797 66% 100%) calc(7 * var(--search-unit)) 0 / calc(187 * var(--search-unit)) 100% no-repeat;
 }
 
 /* SliderThumbSkin (12 x 12), from tools/legacy-web/halo_skins.py. */
@@ -1336,28 +1603,28 @@ button.quest-map-detail-land {
 
 #quest-map-search-time::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: 2px;
-  background: var(--thumb-up);
+  width: calc(12 * var(--search-unit));
+  height: calc(12 * var(--search-unit));
+  margin-top: calc(2 * var(--search-unit));
+  background: var(--thumb-up) center / 100% 100% no-repeat;
 }
 
-#quest-map-search-time:hover::-webkit-slider-thumb { background: var(--thumb-over); }
-#quest-map-search-time:active::-webkit-slider-thumb { background: var(--thumb-down); }
+#quest-map-search-time:hover::-webkit-slider-thumb { background-image: var(--thumb-over); }
+#quest-map-search-time:active::-webkit-slider-thumb { background-image: var(--thumb-down); }
 
-#quest-map-search-time::-moz-range-track { height: 2px; background: #a5a9a9; }
-#quest-map-search-time::-moz-range-progress { height: 2px; background: #d00; }
+#quest-map-search-time::-moz-range-track { height: calc(2 * var(--search-unit)); background: #a5a9a9; }
+#quest-map-search-time::-moz-range-progress { height: calc(2 * var(--search-unit)); background: #d00; }
 #quest-map-search-time::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: calc(12 * var(--search-unit));
+  height: calc(12 * var(--search-unit));
   border: 0;
   border-radius: 0;
-  background: var(--thumb-up);
-  transform: translateY(7px);
+  background: var(--thumb-up) center / 100% 100% no-repeat;
+  transform: translateY(calc(7 * var(--search-unit)));
 }
 
-#quest-map-search-time:hover::-moz-range-thumb { background: var(--thumb-over); }
-#quest-map-search-time:active::-moz-range-thumb { background: var(--thumb-down); }
+#quest-map-search-time:hover::-moz-range-thumb { background-image: var(--thumb-over); }
+#quest-map-search-time:active::-moz-range-thumb { background-image: var(--thumb-down); }
 
 @media (forced-colors: active) {
   #quest-map-search-time { appearance: auto; }

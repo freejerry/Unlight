@@ -10871,14 +10871,16 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open' || scene.itemFenceUncertain || !initialData
         || avatarItemStatus !== 'ready' || item?.state !== 0) return false;
     const active = activeSceneAdventure(scene);
+    // The original ItemListButton stays available on the quest map during exploration. Its
+    // WindowItemListPanel routes BASIS items to Lobby and AUTO_PLAY items to Quest.
+    if (active && !['started', 'between-lands', 'progress'].includes(scene.adventure.state)) return false;
     if (QUEST_FIRST_AID.has(item.itemId) || item.itemId === QUEST_RESTART_DOOR
         || item.itemId === QUEST_CLEAR_COUNT_DOOR || item.itemId === QUEST_REGION_UNLOCK_ITEM
         || item.itemId === QUEST_BOSS_COMPASS || QUEST_EX_PASSES.has(item.itemId)) {
-      return (!active || ['started', 'between-lands', 'progress'].includes(scene.adventure.state))
-        && !blockedQuestItems.has(inventoryId);
+      return !blockedQuestItems.has(inventoryId);
     }
-    if (isQuestLobbyAPItem(item.itemId)) return !active && canUseLobbyAvatarItem(inventoryId);
-    return !active && QUEST_TIME_HOURGLASS_ITEMS.has(item.itemId) && !blockedQuestItems.has(inventoryId);
+    if (isQuestLobbyAPItem(item.itemId)) return canUseLobbyAvatarItem(inventoryId);
+    return QUEST_TIME_HOURGLASS_ITEMS.has(item.itemId) && !blockedQuestItems.has(inventoryId);
   }
 
   function rememberQuestDeckWounds({ deckIndex, status, damage }) {
