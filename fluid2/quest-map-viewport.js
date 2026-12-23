@@ -1,10 +1,60 @@
 const mapWidth = 760;
 const mapHeight = 444;
-// Approximate a complete geographic tile (including its ribbon) in the map artwork.
-const tileWidth = 320;
-const tileHeight = 280;
-const maxTileCoverage = .85;
+const mapTop = 32;
+const gridSize = 100;
+const overviewMargin = gridSize / 2;
+const maxTileHeightCoverage = .9;
 const dragThreshold = 8;
+
+// Visible terrain outlines on the original 760 × 444 parchment, before landmark overlays.
+// Some continents continue to the edges of their source bitmap.
+const terrainBounds = {
+  HexRealm: [110, 115, 341, 326],
+  ShadowLand: [0, 38, 436, 444],
+  MoonLand: [48, 41, 461, 444],
+  Anemonea: [55, 0, 454, 420],
+  AngelLand: [0, 0, 432, 403],
+  'The Throne': [13, 0, 440, 444],
+  MemoryLand: [60, 71, 403, 372],
+};
+
+function union(rects) {
+  return [Math.min(...rects.map(rect => rect[0])), Math.min(...rects.map(rect => rect[1])),
+    Math.max(...rects.map(rect => rect[2])), Math.max(...rects.map(rect => rect[3]))];
+}
+
+function artRect({ x, y, width, height }) {
+  return [x, y - mapTop, x + width, y - mapTop + height];
+}
+
+const progressRect = ([x, y]) => [x - 26, y - mapTop, x + 38, y - mapTop + 39];
+
+export function questMapGeometry(geography) {
+  const tiles = geography.landmarks.map(({ id, base, up, over, progress }) => {
+    const rects = [base, up, over].filter(Boolean).map(artRect);
+    if (progress) rects.push(progressRect(progress));
+    return { id, bounds: union(rects) };
+  });
+  const markers = [geography.previous?.up, geography.next?.up, ...geography.layers.slice(1)].filter(Boolean).map(artRect);
+  for (const { up, progress } of geography.landmarks) {
+    if (up) markers.push(artRect(up));
+    if (progress) markers.push(progressRect(progress));
+  }
+  const terrain = terrainBounds[geography.name] ?? [0, 0, mapWidth, mapHeight];
+  const [left, top, right, bottom] = union([terrain, ...markers]);
+  const content = union([[left, top, right, bottom], ...tiles.map(tile => tile.bounds)]);
+  const [x1, y1, x2, y2] = content;
+  // Apply half-cell margins to the visible geography and markers when there is room on the original paper.
+  // Large maps already fill the original map height, including any landmark art beyond its edge.
+  const margin = left >= overviewMargin && top >= overviewMargin &&
+    right <= mapWidth - overviewMargin && bottom <= mapHeight - overviewMargin ? overviewMargin : 0;
+  const bounds = margin
+    ? union([content, [left - margin, top - margin, right + margin, bottom + margin]])
+    : [x1, Math.min(0, y1), x2, Math.max(mapHeight, y2)];
+  const maxTileWidth = Math.max(...tiles.map(({ bounds }) => bounds[2] - bounds[0]));
+  const maxTileHeight = Math.max(...tiles.map(({ bounds }) => bounds[3] - bounds[1]));
+  return { bounds, tiles, margin, maxTileWidth, maxTileHeight };
+}
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -21,6 +71,7 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
   let zoom = 1;
   let left = 0;
   let top = 0;
+  let geometry = { bounds: [0, 0, mapWidth, mapHeight], tiles: [], maxTileWidth: mapWidth, maxTileHeight: mapHeight };
   let pinch;
   let suppressClick = false;
 
@@ -32,21 +83,23 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
       y: (event.clientY - bounds.top) * height / bounds.height };
   };
 
-  function boundOffset(offset, viewport, content) {
-    return content <= viewport ? (viewport - content) / 2 : clamp(offset, viewport - content, 0);
+  function boundOffset(offset, viewport, start, end) {
+    const content = (end - start) * scale();
+    return content <= viewport || zoom === 1
+      ? (viewport - content) / 2 - start * scale()
+      : clamp(offset, viewport - end * scale(), -start * scale());
   }
 
   function paint() {
-    if (zoom === 1) {
-      left = Math.max(0, (width - mapWidth * baseScale) / 2);
-      top = (height - mapHeight * baseScale) / 2;
-    } else {
-      left = boundOffset(left, width, mapWidth * scale());
-      top = boundOffset(top, height, mapHeight * scale());
-    }
+    const [x1, y1, x2, y2] = geometry.bounds;
+    left = boundOffset(left, width, x1, x2);
+    top = boundOffset(top, height, y1, y2);
     art.style.left = `${left}px`;
     art.style.top = `${top}px`;
     art.style.scale = String(scale());
+    // The blank parchment crop is two grid cells wide and shares the source map's grid offset.
+    pane.style.setProperty('--quest-map-paper-size', `${2 * gridSize * scale()}px`);
+    pane.style.setProperty('--quest-map-paper-position', `${left + 82 * scale()}px ${top + 82 * scale()}px`);
     pane.dataset.mapZoom = String(zoom);
     pane.dataset.mapMaxZoom = String(maxZoom);
   }
@@ -58,10 +111,10 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
     paint();
   }
 
-  function resize() {
+  function resize(force = false) {
     const nextWidth = pane.clientWidth;
     const nextHeight = pane.clientHeight;
-    if (!nextWidth || !nextHeight || (width === nextWidth && height === nextHeight)) return;
+    if (!nextWidth || !nextHeight || (!force && width === nextWidth && height === nextHeight)) return;
     if (pointers.size) {
       clearPointers();
       suppressClick = true;
@@ -69,10 +122,10 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
     const anchor = mapPoint({ x: width / 2, y: height / 2 });
     width = nextWidth;
     height = nextHeight;
-    // At 100%, retain the opening framing and the first 510 authored columns containing all landmarks.
-    baseScale = Math.min(height / mapHeight, width / 510);
-    maxZoom = Math.max(1, Math.min(width * maxTileCoverage / tileWidth,
-      height * maxTileCoverage / tileHeight) / baseScale);
+    const [x1, y1, x2, y2] = geometry.bounds;
+    baseScale = Math.min(height / (y2 - y1), width / (x2 - x1));
+    maxZoom = Math.max(1, Math.min(width / geometry.maxTileWidth,
+      height * maxTileHeightCoverage / geometry.maxTileHeight) / baseScale);
     zoomTo(zoom, anchor, { x: width / 2, y: height / 2 });
   }
 
@@ -150,11 +203,17 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
 
   return {
     resize,
-    reset() {
+    reset(geography) {
       clearPointers();
       suppressClick = false;
       zoom = 1;
-      paint();
+      if (geography) {
+        geometry = questMapGeometry(geography);
+        pane.dataset.mapBounds = JSON.stringify(geometry.bounds);
+        pane.dataset.mapTiles = JSON.stringify(geometry.tiles);
+        pane.dataset.mapMargin = String(geometry.margin);
+      }
+      resize(true);
     },
   };
 }

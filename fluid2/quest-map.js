@@ -1538,7 +1538,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   }
 
   async function showRegion(region) {
-    if (activeRegion !== region) search.resetMapViewport();
+    if (activeRegion !== region) search.resetMapViewport(region?.geography);
     activeRegion = region;
     activeProgress = null;
     const selection = menu.get(region);

@@ -18,7 +18,7 @@
   left: calc(-1 * var(--side, 0px));
   width: var(--frame-width, 760px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(370px, 33.5%, 471px);
+  grid-template-columns: minmax(0, 1fr) clamp(400px, 36%, 520px);
   background: #29292d;
 }
 .quest-map-map-pane {
@@ -28,6 +28,17 @@
   background: radial-gradient(ellipse at center, #4d463a, #26272a 90%);
   touch-action: none;
   user-select: none;
+}
+.quest-map-map-pane[data-map-bounds] {
+  background-color: #fff;
+  background-image: url("./quest-map-paper.png");
+  background-size: var(--quest-map-paper-size, 200px);
+  background-position: var(--quest-map-paper-position, 0 0);
+  background-repeat: repeat;
+  background-blend-mode: multiply;
+}
+.source-quest-map[data-detail-open] .quest-map-map-pane[data-map-bounds]:has(.quest-map-world:not([data-flag-redraw])) {
+  background-color: #4d4d4d;
 }
 .quest-map-map-art {
   position: absolute;
@@ -866,6 +877,11 @@
 .source-quest-map[data-detail-open] .quest-map-world[data-flag-redraw] > #quest-map-progress { filter: brightness(.3); }
 .quest-map-frame { inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
 .quest-map-world img { pointer-events: none; }
+.quest-map-map-pane[data-map-bounds] .quest-map-world-layer:first-child {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent),
+    linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-composite: intersect;
+}
 .quest-map-landmark-hit, .quest-map-art-button {
   display: block;
   padding: 0;
@@ -972,19 +988,19 @@
   min-height: 0;
   list-style: none;
   color: #e5e2dc;
-  font: 16px/1.25 var(--interface-font);
+  font: 18px/1.2 var(--interface-font);
 }
 #quest-map-inventory:empty::before {
   content: '尚無任務';
   grid-row: 1 / -1;
   place-self: center;
   color: #a6a8ad;
-  font-size: 17px;
+  font-size: 19px;
 }
 #quest-map-inventory > li {
   position: relative;
   display: grid;
-  grid-template-columns: 22px 22px 40px minmax(0, 1fr) 20px 21px 20px 29px;
+  grid-template-columns: 24px 24px 46px minmax(0, 1fr) 22px 24px 22px 32px;
   align-items: center;
   min-width: 0;
   padding: 0 8px;
@@ -996,26 +1012,27 @@
 #quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:is(:focus-visible, [aria-current="true"]))) {
   background: #4a6270;
 }
-#quest-map-inventory > li > img { width: 20px; height: 20px; object-fit: contain; }
+#quest-map-inventory > li > img { width: 22px; height: 22px; object-fit: contain; }
 .quest-map-row-state { grid-column: 1; grid-row: 1; }
 .quest-map-row-kind { grid-column: 2; grid-row: 1; }
-.quest-map-row-level { grid-column: 3; grid-row: 1; font-size: 13px; white-space: nowrap; }
+.quest-map-row-level { grid-column: 3; grid-row: 1; font-size: 15px; white-space: nowrap; }
 .quest-map-row-label { grid-column: 4; grid-row: 1; display: flex; align-items: center; min-width: 0; gap: 6px; }
 .quest-map-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.quest-map-row-timer { flex: none; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quest-map-row-timer { flex: none; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .quest-map-row-rarity-art { grid-column: 5; grid-row: 1; }
 .quest-map-row-rarity { grid-column: 6; grid-row: 1; text-align: center; }
 .quest-map-row-ap-art { grid-column: 7; grid-row: 1; }
 .quest-map-row-ap { grid-column: 8; grid-row: 1; white-space: nowrap; }
 .quest-map-row-open { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-#quest-map-capacity { font: 600 18px/1.2 "Unlight Status Digits", var(--interface-font); font-variant-numeric: tabular-nums; }
+#quest-map-capacity { font: 600 20px/1.2 "Unlight Status Digits", var(--interface-font); font-variant-numeric: tabular-nums; }
+.quest-map-list .quest-map-panel-heading h2 { font-size: 30px; }
 #quest-map-capacity.quest-map-capacity-full { color: #f66; }
 .quest-map-pages { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .quest-map-pages > button { width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer; background: transparent center / contain no-repeat; }
 .quest-map-pages > .quest-map-page-prev { background-image: url("./quest-art/quest-list-page-back.png"); }
 .quest-map-pages > .quest-map-page-next { background-image: url("./quest-art/quest-list-page-next.png"); }
 .quest-map-pages > button[hidden] { display: block !important; visibility: hidden; }
-#quest-map-list-page { min-width: 48px; text-align: center; font: 15px/1.2 var(--interface-font); }
+#quest-map-list-page { min-width: 48px; text-align: center; font: 17px/1.2 var(--interface-font); }
 #quest-map-deck {
   position: relative;
   isolation: isolate;
