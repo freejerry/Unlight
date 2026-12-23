@@ -1347,10 +1347,146 @@ button.quest-map-detail-land {
 .quest-map-dialog::backdrop { background: transparent; }
 .quest-map-dialog > img:first-of-type { position: absolute; top: 0; left: 0; pointer-events: none; }
 
-#quest-map-settlement { width: 760px; height: 680px; }
+#quest-map-settlement {
+  --quest-dialog-scale: 1;
+  --settlement-unit: calc(1px * var(--quest-dialog-scale));
+}
+#quest-map-settlement[data-result='clear'] {
+  --settlement-plate: url('/source-login/quest-result-art/quest-clear.png');
+  --settlement-plate-height: 144;
+  --settlement-blank-y: 108;
+}
+#quest-map-settlement[data-result='failed'] {
+  --settlement-plate: url('/source-login/quest-result-art/quest-failed.png');
+  --settlement-plate-height: 104;
+  --settlement-blank-y: 68;
+}
+/* The quest_result SWF has rasterized labels. Sample the empty portion of each
+   plate behind live text, leaving the original flourishes and dividers visible. */
+.quest-map-settlement-heading,
+.quest-map-settlement-message,
+.quest-map-settlement-confirm-label {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  margin: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.quest-map-settlement-heading::before,
+.quest-map-settlement-message::before,
+.quest-map-settlement-confirm-label::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent),
+    linear-gradient(transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+}
+.quest-map-settlement-heading::before,
+.quest-map-settlement-message::before {
+  background-image: var(--settlement-plate);
+  background-size: calc(368 * var(--settlement-unit)) calc(var(--settlement-plate-height) * var(--settlement-unit));
+}
+.quest-map-settlement-heading {
+  top: calc(5 * var(--settlement-unit));
+  left: calc(80 * var(--settlement-unit));
+  width: calc(208 * var(--settlement-unit));
+  height: calc(34 * var(--settlement-unit));
+  font: bold calc(26 * var(--settlement-unit))/1 'Times New Roman', serif;
+}
+.quest-map-settlement-heading::before {
+  background-position: calc(-80 * var(--settlement-unit)) calc(-1 * var(--settlement-blank-y) * var(--settlement-unit));
+}
+.quest-map-settlement-heading > span,
+.quest-map-settlement-message > span {
+  color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 calc(1 * var(--settlement-unit)) calc(.7 * var(--settlement-unit)) #151516)
+    drop-shadow(0 0 calc(.6 * var(--settlement-unit)) #171718);
+}
+.quest-map-settlement-heading > span {
+  transform: translateY(calc(-1 * var(--settlement-unit))) scaleX(.85);
+  background-image: linear-gradient(#f5f5f5, #e8e8e8 24%, #cecece 55%, #acacac 87%, #a4a4a4);
+}
+#quest-map-settlement[data-result='failed'] .quest-map-settlement-heading > span {
+  background-image: linear-gradient(#b42e45, #980d28 22%, #8b071d 50%, #85031b 78%, #9a1a32);
+}
+#quest-map-settlement[data-result='clear'] .quest-map-settlement-message {
+  top: calc(47 * var(--settlement-unit));
+  left: calc(38 * var(--settlement-unit));
+  width: calc(292 * var(--settlement-unit));
+  height: calc(51 * var(--settlement-unit));
+  font: bold calc(36 * var(--settlement-unit))/1 'Times New Roman', serif;
+}
+#quest-map-settlement[data-result='clear'] .quest-map-settlement-message::before {
+  background-size: calc(368 * var(--settlement-unit)) calc(216 * var(--settlement-unit));
+  background-position: calc(-38 * var(--settlement-unit)) calc(-162 * var(--settlement-unit));
+}
+#quest-map-settlement[data-result='clear'] .quest-map-settlement-message::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(38 * var(--settlement-unit));
+  left: calc(8 * var(--settlement-unit));
+  right: calc(8 * var(--settlement-unit));
+  height: calc(1.5 * var(--settlement-unit));
+  background: linear-gradient(90deg, transparent, #a87a18 12%, #e4aa30 50%, #a87a18 88%, transparent);
+  filter: drop-shadow(0 calc(1 * var(--settlement-unit)) calc(.5 * var(--settlement-unit)) #171819);
+}
+#quest-map-settlement[data-result='clear'] .quest-map-settlement-message > span {
+  transform: translateY(calc(-2 * var(--settlement-unit))) scaleX(.96);
+  background-image: linear-gradient(#f6ce7d, #ecb331 23%, #e7a91c 46%, #b18120 66%, #eab33e 82%, #a77a1e);
+  filter: drop-shadow(0 calc(1 * var(--settlement-unit)) 0 #18191a)
+    drop-shadow(0 0 calc(.9 * var(--settlement-unit)) #241d0e);
+}
+#quest-map-settlement[data-result='failed'] .quest-map-settlement-message {
+  top: calc(41 * var(--settlement-unit));
+  left: calc(105 * var(--settlement-unit));
+  width: calc(158 * var(--settlement-unit));
+  height: calc(22 * var(--settlement-unit));
+  font: calc(13 * var(--settlement-unit))/1 'Unlight Quest Caption Mincho', var(--interface-font);
+}
+#quest-map-settlement[data-result='failed'] .quest-map-settlement-message::before {
+  background-position: calc(-105 * var(--settlement-unit)) calc(-70 * var(--settlement-unit));
+}
+#quest-map-settlement[data-result='failed'] .quest-map-settlement-message > span {
+  transform: translateY(var(--settlement-unit)) scaleX(.9);
+  background-image: linear-gradient(#b3b3b3, #9f9f9f 45%, #999 80%, #858585);
+}
+.quest-map-settlement-confirm-label {
+  inset: 0;
+  color: #c1bfbf;
+  font: calc(15 * var(--settlement-unit))/1 'Times New Roman', serif;
+  letter-spacing: calc(2.4 * var(--settlement-unit));
+  text-indent: calc(2.4 * var(--settlement-unit));
+  text-shadow: 0 0 calc(.7 * var(--settlement-unit)) #959393, 0 0 calc(1 * var(--settlement-unit)) #19191b;
+}
+.quest-map-settlement-confirm-label::before {
+  inset: calc(9 * var(--settlement-unit)) calc(62 * var(--settlement-unit)) calc(9 * var(--settlement-unit));
+  background: url('/source-login/quest-result-art/quest-ok-up.png') calc(-29 * var(--settlement-unit)) calc(-9 * var(--settlement-unit)) / calc(160 * var(--settlement-unit)) calc(40 * var(--settlement-unit));
+}
+#quest-map-settlement-ok:is(:hover, :focus-visible, :active) .quest-map-settlement-confirm-label {
+  color: #f6f6f6;
+  text-shadow: 0 0 calc(1.3 * var(--settlement-unit)) #fff;
+}
+#quest-map-settlement-ok:is(:hover, :focus-visible, :active) .quest-map-settlement-confirm-label::before {
+  background-image: url('/source-login/quest-result-art/quest-ok-over.png');
+}
 #quest-map-settlement[data-interactive-map] { z-index: 3; pointer-events: none; }
 #quest-map-settlement[data-interactive-map] > :is(img, button) { pointer-events: auto; }
-#quest-map-settlement[data-art="unavailable"] { padding: 184px 48px 0; }
+#quest-map-settlement[data-art="unavailable"] {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(8px * var(--quest-dialog-scale));
+  background: #303135;
+  font-size: calc(14px * var(--quest-dialog-scale));
+}
+#quest-map-settlement[data-art="unavailable"] > h2 { margin: 0; }
 #quest-map-settlement[data-art="unavailable"] > button { position: static; padding: 4px 16px; color: inherit; background: #252525; }
 
 #quest-map-treasure[data-art="unavailable"] { width: 224px; height: 152px; padding: 39px 12px 12px; text-align: center; }

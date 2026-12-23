@@ -18,6 +18,7 @@ import {
 } from './quest-preview-data.js';
 import { EX_MOONLAND_MAP_ID } from '/quest-data.js';
 import { stageRect } from './stage-zoom.js';
+import { LANG } from './language.js';
 
 const art = '/source-login/quest-art/';
 const resultArt = '/source-login/quest-result-art/';
@@ -378,19 +379,49 @@ function showQuestSettlement(view, settlement, assets, signal, onDismiss, { inte
   button.setAttribute('aria-label', 'OK');
   button.className = 'quest-map-art-button';
   const { panel, ok } = assets?.quest?.[result] ?? {};
+  function placeScaled(node, bounds) {
+    for (const [index, property] of ['left', 'top', 'width', 'height'].entries()) {
+      node.style[property] = `calc(${bounds[index]}px * var(--quest-dialog-scale))`;
+    }
+  }
   function appendArt(parent, asset, className = '', x = 0, y = 0) {
     const img = document.createElement('img');
     img.className = className;
     img.src = resultArt + asset.file;
     img.alt = '';
-    place(img, [asset.x - x, asset.y - y, asset.width, asset.height]);
+    placeScaled(img, [asset.x - x, asset.y - y, asset.width, asset.height]);
     parent.append(img);
   }
   if (panel && ok?.up && ok?.hit) {
-    appendArt(dialog, panel);
-    place(button, ok.hit);
+    appendArt(dialog, panel, '', panel.x, panel.y);
+    title.className = 'quest-map-settlement-heading';
+    title.setAttribute('aria-label', title.textContent);
+    title.lang = 'en';
+    const heading = document.createElement('span');
+    heading.textContent = result === 'clear' ? 'QUEST CLEAR !' : 'QUEST FAILED !';
+    title.replaceChildren(heading);
+    const message = document.createElement('p');
+    message.className = 'quest-map-settlement-message';
+    const copy = document.createElement('span');
+    if (result === 'clear') {
+      message.lang = 'en';
+      copy.textContent = 'Congratulations!';
+    } else {
+      // The original English SWF also uses the Japanese failure message.
+      message.lang = LANG === 'zh' ? 'zh-Hant-TW' : 'ja';
+      copy.textContent = LANG === 'zh' ? '任務失敗了。。。！' : 'クエストに失敗しました...';
+    }
+    message.append(copy);
+    dialog.append(message);
+    placeScaled(button, [ok.hit[0] - panel.x, ok.hit[1] - panel.y, ok.hit[2], ok.hit[3]]);
     appendArt(button, ok.up, '', ok.hit[0], ok.hit[1]);
     if (ok.over) appendArt(button, ok.over, 'quest-map-art-over', ok.hit[0], ok.hit[1]);
+    const label = document.createElement('span');
+    label.className = 'quest-map-settlement-confirm-label';
+    label.lang = 'en';
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = 'OK';
+    button.append(label);
   } else {
     dialog.dataset.art = 'unavailable';
     title.className = '';
@@ -401,7 +432,11 @@ function showQuestSettlement(view, settlement, assets, signal, onDismiss, { inte
   const lifetime = new AbortController();
   const cleanup = () => lifetime.abort();
   signal.addEventListener('abort', cleanup, { once: true });
-  const { show } = setupDialog(dialog, view, [0, 0], lifetime.signal, { modal: !interactiveMap, dismissOnEscape: false });
+  const { show } = setupDialog(dialog, view, [0, 0], lifetime.signal, {
+    modal: !interactiveMap, dismissOnEscape: false,
+    fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: panel?.width ?? 368,
+      height: panel?.height ?? 104, widthFraction: .8 },
+  });
   dialog.addEventListener('close', () => {
     signal.removeEventListener('abort', cleanup);
     cleanup();
