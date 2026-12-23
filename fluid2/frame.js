@@ -201,12 +201,9 @@ export function providePad(name, url, options) {
   );
 }
 
-// The title (event_title.jpg is the 760x680 picture under the logo) and the Lobby's header and room.
+// The title (event_title.jpg is the 760x680 picture under the logo) and the Lobby's room.
 providePad("title", "/source-login/title-art/event_title.jpg", { blur: 14, shade: 0.6 });
-providePad("lobby-header", "/source-login/lobby-art/header.png", { shade: 0.3 });
-providePad("lobby-room", "/source-login/lobby-art/background.png", { shade: 0.5 });
-// The entrance banner (SHOP … LIBRARY, rows 32-144 of the entrance picture) continues as a soft band.
-providePad("lobby-banner", "/source-login/lobby-art/entrances-blank.png", { top: 32, height: 112, blur: 24, shade: 0.6 });
+providePad("lobby-room", "/source-login/lobby-art/background.png", { pad: BATTLE_MAX_SIDE, shade: 0.5 });
 
 // Screens draw their backgrounds as <img> elements the stage's width (760 px at the stage's left edge): each of those
 // gets a band element under it that continues it into the frame's sides, following the image when its file changes
@@ -233,9 +230,6 @@ function isStageWide(node, stage) {
 // captions and frames near its sides, and gets its outer column stretched instead, so nothing shows twice or reversed.
 const SCENERY = [/\/quest-battle-stage\d+-/, /\/lobby-darkroom-art\/background\./];
 
-// Pictures that are not backgrounds although they are the stage's size: the Lobby's entrance base (its banner row is
-// continued by frame.css from the banner itself).
-const KEEP = [/\/lobby-art\/hover\/entrances-base/];
 // The battle's health base is continued hatched (mirrorPad `hatch`), at the user's word: the track to the frame's edges,
 // dim and striped so that a full gauge does not look half empty.
 const HATCH = [/\/quest-battle-health-base\./];
@@ -291,7 +285,7 @@ function extend(image, stage) {
   const wide = STAGE_WIDTHS.some(width => near(image.naturalWidth, width) ||
     near(Number.parseFloat(image.style.width), width));
   const stageBackground = image.hasAttribute('data-battle-background') && near(Number.parseFloat(image.style.left), 0);
-  if (image.dataset.framePad === undefined && (!src || !wide || KEEP.some(pattern => pattern.test(src)) ||
+  if (image.dataset.framePad === undefined && (!src || !wide ||
       (!stageBackground && !isStageWide(image, stage)))) return;
   if (!src) return;
   image.dataset.framePad = src;

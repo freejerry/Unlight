@@ -12,8 +12,11 @@ function add(parent, tag, name, className) {
   return node;
 }
 
-function place(node, x, y, width, height) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+const pixels = value => `${value}px`;
+const itemLength = value => `calc(${value}px * var(--lobby-item-scale, 1))`;
+
+function place(node, x, y, width, height, length = itemLength) {
+  Object.assign(node.style, { left: length(x), top: length(y), width: length(width), height: length(height) });
 }
 
 function sprite(parent, layer, { skin, anchor, dx = 0, dy = 0 } = {}) {
@@ -21,7 +24,7 @@ function sprite(parent, layer, { skin, anchor, dx = 0, dy = 0 } = {}) {
   const image = add(parent, layer.atlas ? 'span' : 'img', null, 'lobby-item-art');
   const url = layer.url ?? new URL(layer.file, art).href;
   const { x = 0, y = 0, scale = 1 } = anchor ?? {};
-  if (layer.atlas) paintItemAtlas(image, layer, url, scale);
+  if (layer.atlas) paintItemAtlas(image, layer, url, scale, itemLength);
   else {
     image.alt = '';
     image.src = url;
@@ -102,7 +105,7 @@ function followQuickTiles(saved, session, definitions, itemKind) {
 }
 
 export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse,
-  itemKind = 0, canUseItem = row => session?.canUseLobbyAvatarItem?.(row.inventoryId), listenTrigger = true } = {}) {
+  itemKind = 0, canUseItem = row => session?.canUseLobbyAvatarItem?.(row.inventoryId), listenTrigger = true, fitWithin } = {}) {
   const lifetime = new AbortController();
   const shared = listStates.get(session) ?? { tabs: new Map(), unconfirmed: new Set(), lastUseAt: -Infinity };
   if (session) listStates.set(session, shared);
@@ -127,7 +130,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
   async function close() {
     const instance = current;
     if (!instance || instance.panel.dataset.state === 'closing') return false;
-    const { shell, panel, controller, opening, x, start } = instance;
+    const { shell, panel, controller, opening, geometry: { x, start } } = instance;
     const xOffset = stageRect(panel).left - stageRect(shell).left - x;
     panel.dataset.state = 'closing';
     panel.inert = true;
@@ -166,7 +169,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const [x, y] = manifest.origin;
     const { initialX, openMs } = manifest.motion;
     const { step, maxRows, x: listX, y: listY } = manifest.list;
-    const start = initialX - x;
+    const geometry = { x, start: initialX - x };
     const controller = new AbortController();
     const opening = new AbortController();
     const scope = controller.signal;
@@ -175,17 +178,33 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     shell.setAttribute('aria-label', '道具');
     const panel = add(shell, 'section', true);
     panel.dataset.state = 'opening';
-    panel.style.transform = `translateX(${start}px)`;
-    place(panel, x, y, manifest.plate.width, manifest.plate.height);
     const stage = view.closest('#stage') ?? view;
     const window = view.ownerDocument.defaultView;
     function position() {
-      const box = stageRect(stage);
-      place(shell, box.left, box.top, 780, 680);
+      const box = stageRect(fitWithin ?? stage);
+      const { width, height } = manifest.plate;
+      if (fitWithin) {
+        const scale = Math.min(box.height / height, box.width / width);
+        const panelWidth = width * scale;
+        geometry.x = box.width - panelWidth;
+        geometry.start = panelWidth;
+        panel.style.setProperty('--lobby-item-scale', scale);
+        place(shell, box.left, box.top, box.width, box.height, pixels);
+        place(panel, geometry.x, 0, panelWidth, height * scale, pixels);
+      } else {
+        place(shell, box.left, box.top, 780, 680, pixels);
+        place(panel, x, y, width, height, pixels);
+      }
     }
     window.addEventListener('resize', position, { signal: scope });
     window.addEventListener('scroll', position, { capture: true, signal: scope });
     position();
+    panel.style.transform = `translateX(${geometry.start}px)`;
+    if (fitWithin) {
+      const observer = new ResizeObserver(position);
+      observer.observe(fitWithin);
+      scope.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
 
     sprite(panel, manifest.plate);
     const rows = add(panel, 'div', 'rows');
@@ -210,7 +229,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     let groups = groupItems(snapshot, manifest.items, saved.tiles);
     let cooldown = 0;
     let pointerUsed = false;
-    const instance = { shell, panel, controller, opening, x, start, refreshSelection };
+    const instance = { shell, panel, controller, opening, geometry, refreshSelection };
     current = instance;
 
     function canUse(group) {
@@ -333,7 +352,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     shell.showModal();
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
-    if (!await slide(panel, start, 0, openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
+    if (!await slide(panel, geometry.start, 0, openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
     panel.dataset.state = 'open';
     refreshSelection();
     closeButton.focus({ preventScroll: true });

@@ -10,15 +10,15 @@ export async function loadItemInventoryData(signal) {
 }
 
 /** Paint one original icon from the shared, lossless item atlas. */
-export function paintItemAtlas(image, layer, url, scale) {
+export function paintItemAtlas(image, layer, url, scale, length = value => `${value}px`) {
   const { atlas } = layer;
   const sx = layer.width * scale / atlas.width;
   const sy = layer.height * scale / atlas.height;
   image.setAttribute('aria-hidden', 'true');
   image.dataset.atlasSource = url;
   image.style.backgroundImage = `url("${url}")`;
-  image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
-  image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
+  image.style.backgroundSize = `${length(atlas.sheetWidth * sx)} ${length(atlas.sheetHeight * sy)}`;
+  image.style.backgroundPosition = `${length(-atlas.x * sx)} ${length(-atlas.y * sy)}`;
   image.style.backgroundRepeat = 'no-repeat';
 }
 

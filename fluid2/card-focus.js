@@ -28,6 +28,7 @@ function pair(value, fallback) {
 }
 
 function bring(card, { close } = {}) {
+  if (focused) release(focused, { immediate: true });
   const layer = card.closest(".quest-battle-layer");
   // The backdrop is a sibling of the battle's layers, so their depths compare with it.
   const battle = layer?.parentElement ?? card.parentElement;
@@ -64,6 +65,7 @@ function bring(card, { close } = {}) {
   focused = state;
   // Taps on the backdrop are handled with every other tap outside the card (the document's click listener below).
   backdrop.addEventListener("contextmenu", event => event.preventDefault());
+  return state;
 }
 
 function release(state, { immediate = false } = {}) {
@@ -84,11 +86,20 @@ function release(state, { immediate = false } = {}) {
     back.cancel();
     finish();
     state.close?.();
-  }, finish);
+  }, () => {
+    finish();
+    state.close?.();
+  });
+}
+
+// Quest deck cards use the same full-frame motion on every screen size.
+export function focusQuestDeckCard(card, close) {
+  const state = bring(card, { close });
+  return () => release(state, { immediate: true });
 }
 
 document.addEventListener("click", event => {
-  if (!PHONE.matches || !(event.target instanceof Element)) return;
+  if (!(event.target instanceof Element)) return;
   if (focused && !focused.card.isConnected) release(focused, { immediate: true });
   // While a card is in the middle, a tap anywhere but on it (the letterbox beside the frame too) puts it back.
   if (focused && !focused.card.contains(event.target)) {
@@ -97,6 +108,7 @@ document.addEventListener("click", event => {
     release(focused);
     return;
   }
+  if (!PHONE.matches) return;
   // The player's card in its corner: the first tap brings it to the middle instead of turning it.
   const own = event.target.closest("#quest-battle-player-character");
   if (own && !focused) {

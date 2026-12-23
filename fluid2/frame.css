@@ -23,41 +23,20 @@
   z-index: -1;
 }
 
-/* Lobby: header strip and room continue to the frame's edges; the 20 px gutter is gone. */
+/* Lobby: the room continues to the frame's edges; the header has its own full-width status bar. */
 :root[data-frame] .source-lobby {
   overflow: visible;
   background: #000;
 }
-:root[data-frame] .source-lobby::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto auto calc(-1 * var(--side));
-  inline-size: calc(760px + 2 * var(--side));
-  block-size: 32px;
-  background: var(--pad-lobby-header, url("/source-login/lobby-art/header.png")) center top / auto 32px no-repeat;
-  z-index: -1;
-}
 :root[data-frame] .source-lobby .lobby-backdrop {
   left: calc(-1 * var(--side));
   width: calc(760px + 2 * var(--side));
-  background: var(--pad-lobby-room, url("/source-login/lobby-art/background.png")) center top / auto 496px no-repeat, #202a36;
 }
 :root[data-frame] #stage-background { clip-path: inset(0 20px 0 0); }
-:root[data-frame] .source-lobby .entrance-layer::before {
-  content: "";
-  position: absolute;
-  inset: 32px auto auto calc(-1 * var(--side));
-  inline-size: calc(760px + 2 * var(--side));
-  block-size: 112px;
-  background: var(--pad-lobby-banner, none) center top / auto 112px no-repeat;
-  pointer-events: none;
-}
-/* Edge widgets go to the frame's edges: the ranking to the left, the record / friend / item buttons, the AP gauge
-   and its tooltip to the right. */
-:root[data-frame] .source-lobby .lower-slot.ranking { translate: calc(-1 * var(--side)) 0; }
+/* Other AvatarViews keep their authored edge widgets until they adopt the shared status bar. */
 @property --frame-shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
-:root[data-frame] :is(#lobby-record-open, #lobby-friend-open, #lobby-item-open, #lobby-ap-gauge, #lobby-ap-tooltip,
-    .avatar-layer .side-entries) { --frame-shift: var(--side); translate: var(--frame-shift) 0; }
+:root[data-frame] .avatar-layer .side-entries { --frame-shift: var(--side); translate: var(--frame-shift) 0; }
+:root[data-frame] .source-lobby .avatar-layer .side-entries { --frame-shift: 0px; translate: none; }
 
 /* Stage-wide background pictures continued into the bands (frame.js extend). */
 :root[data-frame] img[data-frame-pad] {
@@ -69,7 +48,7 @@
 :root[data-frame] img[data-frame-pad][data-frame-whole] { object-position: -100000px 0; }
 :root[data-frame] img[data-battle-scenery][data-frame-pad] { --side: 760px; }
 :root[data-frame] [data-frame-open] { overflow: visible !important; clip-path: none !important; }
-:root[data-frame] .source-quest-map { background: #000; }
+:root[data-frame] .source-quest-map { background: #000; overflow: visible; }
 
 /* Phone screens: the backdrop under a character card brought to the middle (card-focus.js). */
 .fluid2-card-focus-backdrop {

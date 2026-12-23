@@ -819,8 +819,8 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
 }
 
 export function mountDeckCharacterInspection(parent, definition, signal, view,
-  { readNextGrowth, showTurnCue, elementId = 'lobby-deck-preview-character' }) {
-  const inspection = inspectCharacter(parent, definition, definition.id, 0, signal, 0, elementId, view,
+  { readNextGrowth, showTurnCue, elementId = 'lobby-deck-preview-character', damage = 0 }) {
+  const inspection = inspectCharacter(parent, definition, definition.id, damage, signal, 0, elementId, view,
     { sidebar: true, recoverFront: true, readNextGrowth, showTurnCue });
   // DataArea / RequirementsView show this card with getShowThread (_GAME_HELP): the card has no tip, but its Flex
   // name label (32,10 110x20) and HP/ATK/DEF labels (18/66/127,214 30x20) do. They lie over the turn button, so the

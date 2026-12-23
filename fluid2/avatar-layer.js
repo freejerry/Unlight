@@ -12,12 +12,16 @@ const sideEntries = `
     <li data-symbol="item"><span class="sr-only">道具</span><img class="item-art" src="/source-login/lobby-art/item.png" width="48" height="32" alt="" /></li>
   </ul>`;
 
-// AvatarView carries ActionPointGauge into every scene that shows the player's status. The lobby and the darkroom
-// place their own gauge; Raid has no AvatarView.
-const apTooltipScenes = new Set(['options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
+// AvatarView carries ActionPointGauge into the scenes that show the player's status. The darkroom places its own.
+const apTooltipScenes = new Set(['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
   'lobby-tutorial', 'lobby-match']);
 
-function avatarMarkup(idPrefix) {
+function avatarMarkup(idPrefix, topbar) {
+  const gauge = apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
+    aria-describedby="${idPrefix}-ap-tooltip"></button>` : '';
+  const tooltip = gauge ? `<span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : '';
+  const resourceLabel = topbar ? '' : ' class="sr-only"';
+  const liquid = '<span class="lobby-ap-liquid" aria-hidden="true"></span>';
   return `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
@@ -27,22 +31,21 @@ function avatarMarkup(idPrefix) {
       <dt class="sr-only">Name</dt>
       <dd><span id="${idPrefix}-level-label" hidden>Lv.<span id="${idPrefix}-level"></span> </span><span id="${idPrefix}-avatar-name"></span></dd>
     </div>
-    <div class="gem"><dt class="sr-only">Gem</dt><dd id="${idPrefix}-gems"></dd></div>
-    <div class="exp"><dt class="sr-only">Exp</dt><dd><span id="${idPrefix}-exp"></span><span id="${idPrefix}-exp-next"></span></dd></div>
+    <div class="gem"><dt${resourceLabel}>Gem</dt><dd id="${idPrefix}-gems"></dd></div>
+    <div class="exp"><dt${resourceLabel}>Exp</dt><dd><span id="${idPrefix}-exp"></span><span id="${idPrefix}-exp-next"></span></dd></div>
     <div class="ap">
-      <dt class="sr-only">AP</dt>
-      <dd><span class="lobby-ap-liquid" aria-hidden="true"></span><span id="${idPrefix}-energy" class="avatar-energy"></span></dd>
+      <dt${resourceLabel}>AP</dt>
+      <dd>${topbar ? `<span class="avatar-ap-icon" aria-hidden="true">${liquid}</span>` : liquid}<span id="${idPrefix}-energy" class="avatar-energy"></span>
+        ${topbar ? gauge + tooltip : ''}</dd>
     </div>
     <div class="free-duel" hidden>
-      <dt class="sr-only">不消耗AP可進行的對戰次數</dt>
-      <dd><span id="${idPrefix}-free-duel-count" class="sr-only"></span><img id="${idPrefix}-free-duel-stars" class="avatar-free-duel-stars" width="43" height="13" alt="" /></dd>
+      <dt${resourceLabel}>${topbar ? '免費對戰' : '不消耗AP可進行的對戰次數'}</dt>
+      <dd><span id="${idPrefix}-free-duel-count" class="sr-only"></span><img id="${idPrefix}-free-duel-stars" class="avatar-free-duel-stars" width="43" height="13" alt="" />
+        ${topbar ? '<button class="avatar-free-duel-gauge" type="button" aria-label="免費對戰"></button>' : ''}</dd>
     </div>
     <div id="${idPrefix}-deck-row" hidden><dt>牌組</dt><dd id="${idPrefix}-deck-name"></dd></div>
   </dl>
-  ${idPrefix === 'lobby' ? '<span id="lobby-ap-tooltip" role="tooltip" data-visible="false"></span>' : ''}
-  ${apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
-    aria-describedby="${idPrefix}-ap-tooltip"></button>
-  <span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : ''}
+  ${topbar ? '' : gauge + tooltip}
   <span id="${idPrefix}-player-id" hidden></span>
   <span id="${idPrefix}-avatar-id" hidden></span>`;
 }
@@ -101,24 +104,26 @@ export async function prepareLobbyArt(view, signal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     });
     if (!response.ok) return;
-    const { entrancesBase, buttons } = await response.json();
+    const { buttons } = await response.json();
     const anchors = view.querySelectorAll('.entrance-layer [data-symbol], .avatar-layer [data-symbol]');
-    const entranceArt = view.querySelector('.entrance-art');
-    const [base, ...sprites] = await Promise.all([
-      entranceArt && loadHoverImage(entrancesBase, 760, 680),
-      ...Array.from(anchors, async anchor => {
-        const { x, y, width, height, up, over, animation } = buttons[anchor.dataset.symbol];
-        if (![x, y, width, height].every(Number.isSafeInteger) ||
-            x < 0 || y < 0 || width < 1 || height < 1 || x + width > 780 || y + height > 680) {
-          throw new Error('Invalid lobby artwork bounds.');
-        }
-        const [idle, hovered] = await Promise.all([loadHoverImage(up, width, height), loadHoverImage(over, width, height)]);
-        return { anchor, x, y, idle, hovered, animation };
-      }),
-    ]);
+    const sprites = await Promise.all(Array.from(anchors, async anchor => {
+      const { x, y, width, height, up, over, animation } = buttons[anchor.dataset.symbol];
+      if (![x, y, width, height].every(Number.isSafeInteger) ||
+          x < 0 || y < 0 || width < 1 || height < 1 || x + width > 780 || y + height > 680) {
+        throw new Error('Invalid lobby artwork bounds.');
+      }
+      const [idle, hovered] = await Promise.all([loadHoverImage(up, width, height), loadHoverImage(over, width, height)]);
+      return { anchor, x, y, idle, hovered, animation };
+    }));
     if (signal.aborted) return;
 
     const scene = stageRect(view);
+    const responsiveLobby = view.classList.contains('source-lobby');
+    const fits = new Map();
+    const observer = responsiveLobby ? new ResizeObserver(entries => {
+      for (const { target } of entries) fits.get(target)?.();
+    }) : null;
+    if (observer) signal.addEventListener('abort', () => observer.disconnect(), { once: true });
     // fluid2: frame.css moves some edge widgets sideways (--frame-shift, a translate); the art is placed as if they
     // had not moved, and moves with them, so it lands on its anchor wherever the frame puts it.
     const frameShift = (node) => {
@@ -129,18 +134,40 @@ export async function prepareLobbyArt(view, signal) {
       return { left, top: 0 };
     };
     for (const { anchor, x, y, idle, hovered, animation } of sprites) {
-      const moved = stageRect(anchor);
-      const shift = frameShift(anchor);
-      const bounds = { left: moved.left - shift.left, top: moved.top - shift.top };
       const oldArt = anchor.querySelector(':scope > img');
       const overLayer = document.createElement('span');
       idle.className = 'lobby-art-up';
       overLayer.className = 'lobby-art-over';
       hovered.className = 'lobby-art-still';
       overLayer.append(hovered);
-      for (const layer of [idle, overLayer]) {
-        layer.style.left = `${x - (bounds.left - scene.left)}px`;
-        layer.style.top = `${y - (bounds.top - scene.top)}px`;
+      const layers = [idle, overLayer];
+      if (responsiveLobby) {
+        const menuTile = !!anchor.closest('.top-entries');
+        const utilityTile = !!anchor.closest('.utility-entries');
+        const width = idle.naturalWidth;
+        const height = idle.naturalHeight;
+        const trimLeft = menuTile ? Number(getComputedStyle(anchor).getPropertyValue('--menu-trim-left')) : 0;
+        const fit = () => {
+          const { width: targetWidth, height: targetHeight } = stageRect(anchor);
+          if (!(targetWidth > 0 && targetHeight > 0)) return;
+          const scale = menuTile ? targetHeight / (height - 2) : Math.min((targetWidth - (utilityTile ? 16 : 0)) / width, targetHeight / height);
+          const left = menuTile ? -trimLeft * scale : (targetWidth - width * scale) / 2;
+          const top = menuTile ? -scale : (targetHeight - height * scale) / 2;
+          for (const layer of layers) {
+            Object.assign(layer.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`,
+              height: `${height}px`, transformOrigin: 'top left', transform: `scale(${scale})` });
+          }
+        };
+        fits.set(anchor, fit);
+        observer.observe(anchor);
+      } else {
+        const moved = stageRect(anchor);
+        const shift = frameShift(anchor);
+        const bounds = { left: moved.left - shift.left, top: moved.top - shift.top };
+        for (const layer of layers) {
+          layer.style.left = `${x - (bounds.left - scene.left)}px`;
+          layer.style.top = `${y - (bounds.top - scene.top)}px`;
+        }
       }
       if (oldArt) {
         idle.classList.add(...oldArt.classList);
@@ -148,20 +175,22 @@ export async function prepareLobbyArt(view, signal) {
       } else {
         anchor.append(idle, overLayer);
       }
+      fits.get(anchor)?.();
       if (animation) {
-        overLayer.style.width = `${hovered.width}px`;
-        overLayer.style.height = `${hovered.height}px`;
-        void prepareHoverMotion(overLayer, animation, hovered.width, hovered.height, signal);
+        overLayer.style.width = `${hovered.naturalWidth}px`;
+        overLayer.style.height = `${hovered.naturalHeight}px`;
+        void prepareHoverMotion(overLayer, animation, hovered.naturalWidth, hovered.naturalHeight, signal);
       }
-    }
-    if (base) {
-      base.className = 'entrance-art';
-      entranceArt.replaceWith(base);
     }
     view.dataset.hoverArt = 'ready';
   } catch {
     // Keep the approved default artwork if the optional state bundle is incomplete.
   }
+}
+
+function freeDuelCaption(count) {
+  if (!Number.isSafeInteger(count) || count < 0 || count > 3) return '';
+  return count ? `今日還可免費對戰 ${count} 次。` : '今日免費對戰次數已用盡。';
 }
 
 function displayProfile(layer, idPrefix, playerId, avatar) {
@@ -193,6 +222,11 @@ function displayProfile(layer, idPrefix, playerId, avatar) {
   const hasCount = Number.isSafeInteger(freeDuelCount) && freeDuelCount >= 0 && freeDuelCount <= 3;
   count.textContent = hasCount ? freeDuelCount : '';
   count.closest('.free-duel').hidden = !hasCount;
+  const freeDuelGauge = layer.querySelector('.avatar-free-duel-gauge');
+  if (freeDuelGauge) {
+    freeDuelGauge.disabled = !hasCount;
+    freeDuelGauge.setAttribute('aria-label', freeDuelCaption(freeDuelCount) || '免費對戰');
+  }
   if (hasCount) {
     const art = `/source-login/lobby-art/duel-stars-${freeDuelCount}.png`;
     if (stars.getAttribute('src') !== art) stars.src = art;
@@ -219,12 +253,58 @@ export async function loadExperienceTable(signal) {
   }
 }
 
+function mountTopbarAmounts(layer, signal) {
+  const bar = layer.querySelector('.avatar-status');
+  const name = bar.querySelector('.name dd > :last-child');
+  const slots = bar.querySelectorAll('.name dd > :last-child, .gem dd, .exp dd, .avatar-energy');
+  const fit = () => {
+    if (signal.aborted || !layer.isConnected) return;
+    for (const slot of slots) {
+      // The grid fixes the slot width; only very long values need a smaller font.
+      slot.style.fontSize = '';
+      if (slot === name) slot.style.whiteSpace = '';
+      const available = slot.getBoundingClientRect().width;
+      if (!available) continue;
+      const range = slot.ownerDocument.createRange();
+      range.selectNodeContents(slot);
+      const required = range.getBoundingClientRect().width;
+      if (required > available) {
+        const size = Number.parseFloat(getComputedStyle(slot).fontSize);
+        const fitted = Math.floor(size * available / required * 10) / 10;
+        if (slot === name && fitted < 21) {
+          // A maximum-length name can use two lines inside the same fixed-height slot.
+          slot.style.whiteSpace = 'normal';
+          let wrappedSize = Math.min(21, Math.floor(fitted * 1.9 * 10) / 10);
+          slot.style.fontSize = `${wrappedSize}px`;
+          while (range.getBoundingClientRect().height > slot.getBoundingClientRect().height && wrappedSize > 8) {
+            wrappedSize -= .5;
+            slot.style.fontSize = `${wrappedSize}px`;
+          }
+        } else {
+          slot.style.fontSize = `${fitted}px`;
+        }
+      }
+    }
+  };
+  const resize = new ResizeObserver(fit);
+  resize.observe(bar);
+  const content = new MutationObserver(fit);
+  for (const slot of slots) content.observe(slot, { childList: true, characterData: true, subtree: true });
+  const doc = layer.ownerDocument.defaultView ? layer.ownerDocument : document;
+  doc.fonts?.addEventListener('loadingdone', fit, { signal });
+  signal.addEventListener('abort', () => {
+    resize.disconnect();
+    content.disconnect();
+  }, { once: true });
+  fit();
+}
+
 const SPEED = 1.7;
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
 // `firstShow` is the Lobby right after login, where the new AvatarClip slides in. Every later view only gets
 // AvatarView#getShowThread: the whole view fades in over 1.5 / SPEED after 0.2 / SPEED.
-export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false }) {
+export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom' }) {
   const avatar = session.initialData?.avatar;
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
@@ -236,10 +316,13 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   if (signal.aborted) return Promise.resolve();
 
   layer.dataset.avatarMode = idPrefix;
-  layer.innerHTML = avatarMarkup(idPrefix);
+  layer.dataset.statusLayout = statusLayout;
+  const topbar = statusLayout === 'top';
+  layer.innerHTML = avatarMarkup(idPrefix, topbar);
+  if (topbar) mountTopbarAmounts(layer, signal);
   if (apTooltipScenes.has(idPrefix)) {
     mountLobbyApTooltip(layer, { session, signal, gauge: layer.querySelector(`#${idPrefix}-ap-gauge`),
-      tooltip: layer.querySelector(`#${idPrefix}-ap-tooltip`) });
+      tooltip: layer.querySelector(`#${idPrefix}-ap-tooltip`), touchToggle: topbar });
   }
   const avatarName = layer.querySelector(`#${idPrefix}-avatar-name`);
   const freeDuel = layer.querySelector('.free-duel');
@@ -285,13 +368,24 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
     else avatarName.removeAttribute('title');
   };
   // FreeDuelCountScene: created at stage x 541, 32 px above the roll-over point, only while Option help is on.
-  attachFlexToolTip(freeDuel, {
-    stage: layer, text: '不消耗AP可進行的對戰次數', place: (x, y) => [541, y - 32],
-    enabled: () => getPreferences().toolTip, signal,
+  const freeDuelGauge = freeDuel.querySelector('.avatar-free-duel-gauge');
+  const hideFreeDuelTip = attachFlexToolTip(freeDuelGauge ?? freeDuel, {
+    stage: layer, text: () => {
+      const count = layer.querySelector(`#${idPrefix}-free-duel-count`).textContent;
+      return topbar ? (count === '' ? '' : freeDuelCaption(Number(count))) : '不消耗AP可進行的對戰次數';
+    }, place: (x, y) => topbar
+      ? [stageRect(freeDuel).right - stageRect(layer).left - 280, stageRect(freeDuel).bottom - stageRect(layer).top + 8]
+      : [541, y - 32],
+    enabled: () => getPreferences().toolTip, touchToggle: topbar, signal,
   });
+  let displayedFreeDuelCount;
   const paint = snapshot => {
     if (signal.aborted || snapshot?.id !== avatar.id) return;
     displayProfile(layer, idPrefix, session.playerId, snapshot);
+    if (displayedFreeDuelCount !== snapshot.freeDuelCount) {
+      hideFreeDuelTip();
+      displayedFreeDuelCount = snapshot.freeDuelCount;
+    }
     applyHints(getPreferences());
     if (idPrefix === 'lobby-main-item' && snapshot.equippedPartIds !== drawnParts) void drawPortrait(snapshot.equippedPartIds);
     const { level, exp } = snapshot;

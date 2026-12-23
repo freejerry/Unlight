@@ -958,9 +958,7 @@ function mountQuestWait(route) {
   view.id = 'quest-pending-view';
   view.innerHTML = `
     <p class="sr-only" role="status">正在連線至任務。</p>
-    <button id="quest-pending-back" type="button" aria-label="返回大廳">
-      <img src="/source-login/option-art/back.png" width="48" height="32" alt="">
-      <img class="quest-pending-back-over" src="/source-login/option-art/back-over.png" width="48" height="32" alt="">
+    <button id="quest-pending-back" class="avatar-topbar-back" type="button" aria-label="返回大廳">
     </button>`;
   const back = view.querySelector('button');
   back.addEventListener('click', () => {

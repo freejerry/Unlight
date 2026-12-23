@@ -6,12 +6,13 @@ import { ERROR_STRINGS } from './error-strings.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
 import { mountLobbyAchievementNotices } from './lobby-achievement.js';
-import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyFriend } from './lobby-friend.js';
+
+const entryArt = symbol => `<img class="lobby-entry-idle" src="/source-login/lobby-art/hover/${symbol}-up.png" alt="" draggable="false">`;
 
 const layout = `
   <section id="lobby-view" class="source-lobby lobby-stage" aria-labelledby="lobby-title">
@@ -21,7 +22,6 @@ const layout = `
     <div class="art-slot standing-character"></div>
     <div class="avatar-layer"></div>
     <div id="lobby-entries" class="entrance-layer" role="group" aria-label="大廳入口">
-      <img class="entrance-art" src="/source-login/lobby-art/entrances-blank.png" width="760" height="680" alt="" />
       <!-- Entrance.initSaleMC: the entrance SWF's sale ribbon with the discount and remaining-time Labels. -->
       <div class="lobby-sale" role="status" hidden>
         <img class="lobby-sale-ribbon" src="/source-login/lobby-art/sale.png" width="192" height="24" alt="" />
@@ -30,33 +30,40 @@ const layout = `
       </div>
       <!-- EntranceSet.as binds these instance names from the TCN entrance SWF. -->
       <ul class="top-entries" aria-label="館舍入口">
-        <li data-symbol="btn_i"><button id="lobby-shop-open" class="source-lobby-hall-entry" type="button" aria-label="商店"></button></li>
-        <li data-symbol="btn_j"><button id="lobby-darkroom-open" class="source-lobby-hall-entry" type="button" aria-label="暗房"></button></li>
-        <li data-symbol="btn_g"><button id="lobby-deck-open" class="source-lobby-hall-entry" type="button" aria-label="牌組"></button></li>
-        <li data-symbol="btn_e"><button id="lobby-main-item-open" class="source-lobby-hall-entry" type="button" aria-label="道具"></button></li>
-        <li data-symbol="btn_c"><button id="lobby-library-open" class="source-lobby-hall-entry" type="button" aria-label="圖書館"></button></li>
+        <li data-symbol="btn_i">${entryArt('btn_i')}<button id="lobby-shop-open" class="source-lobby-hall-entry" type="button" aria-label="商店"></button></li>
+        <li data-symbol="btn_j">${entryArt('btn_j')}<button id="lobby-darkroom-open" class="source-lobby-hall-entry" type="button" aria-label="暗房"></button></li>
+        <li data-symbol="btn_g">${entryArt('btn_g')}<button id="lobby-deck-open" class="source-lobby-hall-entry" type="button" aria-label="牌組"></button></li>
+        <li data-symbol="btn_e">${entryArt('btn_e')}<button id="lobby-main-item-open" class="source-lobby-hall-entry" type="button" aria-label="道具"></button></li>
+        <li data-symbol="btn_c">${entryArt('btn_c')}<button id="lobby-library-open" class="source-lobby-hall-entry" type="button" aria-label="圖書館"></button></li>
       </ul>
       <ul class="play-entries" aria-label="遊戲入口">
-        <li class="duel" data-symbol="btn_f"><button id="lobby-match-open" class="source-lobby-hall-entry" type="button" aria-label="對戰"></button></li>
+        <li class="duel" data-symbol="btn_f">${entryArt('btn_f')}<button id="lobby-match-open" class="source-lobby-hall-entry" type="button" aria-label="對戰"></button></li>
         <li class="quest" data-symbol="btn_b">
+          ${entryArt('btn_b')}
           <button id="lobby-quest-load" class="source-lobby-quest-entry" type="button" aria-label="任務"></button>
         </li>
-        <li class="raid" data-symbol="btn_k"><button id="lobby-raid-open" class="source-lobby-hall-entry" type="button" aria-label="襲擊"></button></li>
+        <li class="raid" data-symbol="btn_k">${entryArt('btn_k')}<button id="lobby-raid-open" class="source-lobby-hall-entry" type="button" aria-label="襲擊"></button></li>
       </ul>
       <ul class="utility-entries" aria-label="輔助入口">
         <li class="options" data-symbol="btn_h">
+          ${entryArt('btn_h')}
           <button id="lobby-option-open" class="source-lobby-option-entry" type="button" aria-label="設定"></button>
         </li>
-        <li class="tutorial" data-symbol="btn_d"><button id="lobby-tutorial-open" class="source-lobby-hall-entry" type="button" aria-label="遊戲教學"></button></li>
-        <li class="serial" data-symbol="btn_serial"><button id="lobby-serial-open" class="source-lobby-hall-entry" type="button" aria-label="虛擬寶物序號輸入"></button></li>
+        <li class="tutorial" data-symbol="btn_d">${entryArt('btn_d')}<button id="lobby-tutorial-open" class="source-lobby-hall-entry" type="button" aria-label="遊戲教學"></button></li>
+        <li class="serial"><button id="lobby-serial-open" class="source-lobby-hall-entry" type="button" aria-label="虛擬寶物序號輸入">虛擬寶物<br>序號輸入</button></li>
+        <li><button id="lobby-ranking-open" class="source-lobby-hall-entry" type="button" aria-label="排行榜" aria-haspopup="dialog" disabled>排行榜</button></li>
       </ul>
-      <div class="lower-slot ranking" role="img" aria-label="排行榜外框" data-source="entrance_rank.swf"></div>
     </div>
-    <div class="lower-slot chat" aria-hidden="true"></div>
-    <button id="lobby-ap-gauge" type="button" aria-label="AP" aria-describedby="lobby-ap-tooltip"></button>
     <button id="lobby-record-open" class="source-record-open" type="button" aria-label="紀錄" aria-haspopup="dialog" disabled></button>
     <button id="lobby-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog" disabled></button>
     <button id="lobby-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog" disabled></button>
+    <dialog id="lobby-ranking-dialog" aria-labelledby="lobby-ranking-title">
+      <header class="lobby-ranking-heading">
+        <h2 id="lobby-ranking-title">排行榜</h2>
+        <form method="dialog"><button id="lobby-ranking-close" type="submit" aria-label="關閉排行榜" autofocus>×</button></form>
+      </header>
+      <div class="lobby-ranking-panel"><div class="lobby-ranking-slot" aria-label="排行榜" data-source="entrance_rank.swf"></div></div>
+    </dialog>
     <!-- LoginInfoPanel in its update-information mode: info_login.swf, the title, the Flex TextArea and btn_ok. -->
     <dialog id="lobby-news" aria-labelledby="lobby-news-title" data-state="loading">
       <div class="lobby-news-stage">
@@ -171,6 +178,10 @@ export function bindLobbyFriendIndicator(trigger, { session, signal }) {
 
 function mountLobbyFavorite(view, session, signal) {
   const stand = view.querySelector('.standing-character');
+  const backdrop = view.querySelector('.lobby-backdrop');
+  const menu = view.querySelector('.top-entries');
+  const utilities = view.querySelector('.utility-entries');
+  const modes = view.querySelector('.play-entries');
   const art = new URL('./lobby-art/', import.meta.url);
   const reducedMotion = view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   const catalogue = fetch(new URL('favorite-stands.json', art), {
@@ -179,6 +190,27 @@ function mountLobbyFavorite(view, session, signal) {
   let choice;
   let revision = 0;
   let entrance;
+  let selectedPortrait;
+  const fit = () => {
+    if (!selectedPortrait || !menu.offsetHeight || !modes.offsetWidth) return;
+    const heightRatio = Number.parseFloat(getComputedStyle(view).getPropertyValue('--lobby-favorite-height-ratio')) || .9;
+    const compact = backdrop.offsetWidth < 1100;
+    // On a compact stage the portrait continues behind the upper-left controls and the empty corners of the round buttons.
+    const left = compact ? backdrop.offsetLeft + 8 : utilities.offsetLeft + utilities.offsetWidth + 12;
+    const right = modes.offsetLeft - modes.offsetWidth / 2 - 12 + (compact ? modes.offsetWidth / 4.36 : 0);
+    const availableWidth = Math.max(1, right - left);
+    const availableHeight = view.clientHeight - menu.offsetTop - menu.offsetHeight;
+    const scale = Math.min(availableHeight * heightRatio / selectedPortrait.height, availableWidth / selectedPortrait.width);
+    stand.style.left = `${left + (availableWidth - selectedPortrait.width * scale) / 2 - selectedPortrait.x * scale}px`;
+    stand.style.scale = String(scale);
+    stand.style.translate = `0 ${(680 - selectedPortrait.y - selectedPortrait.height) * scale}px`;
+  };
+  const resize = new ResizeObserver(fit);
+  resize.observe(backdrop);
+  resize.observe(menu);
+  resize.observe(utilities);
+  resize.observe(modes);
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 
   async function paint() {
     const assets = await catalogue;
@@ -194,6 +226,7 @@ function mountLobbyFavorite(view, session, signal) {
     const request = ++revision;
     entrance?.cancel();
     stand.replaceChildren();
+    selectedPortrait = undefined;
     stand.dataset.characterId = String(characterId);
     delete stand.dataset.source;
     if (!base) {
@@ -223,6 +256,8 @@ function mountLobbyFavorite(view, session, signal) {
     stand.dataset.state = 'ready';
     stand.dataset.source = selected.source.split('/').at(-1);
     stand.append(image);
+    selectedPortrait = selected;
+    fit();
     if (reducedMotion.matches) return;
     // LobbyStandChara moves the whole up clip from -580 to -80 at SPEED 1.7.
     entrance = stand.animate([{ transform: 'translateX(-500px)' }, { transform: 'translateX(0)' }],
@@ -300,9 +335,9 @@ function mountLobbySale(view, session, signal) {
 
 const SPEED = 1.7;
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
-const lobbyPlanes = view => view.querySelectorAll(':scope > :is(.lobby-backdrop, .entrance-layer, .lower-slot)');
+const lobbyPlanes = view => view.querySelectorAll(':scope > :is(.lobby-backdrop, .entrance-layer)');
 const lobbyAvatarParts = view => view.querySelectorAll(
-  ':scope > :is(.avatar-layer, #lobby-ap-gauge, #lobby-record-open, #lobby-friend-open, #lobby-item-open)');
+  ':scope > :is(.avatar-layer, #lobby-record-open, #lobby-friend-open, #lobby-item-open)');
 
 function together(animations) {
   return {
@@ -346,12 +381,15 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const focus = (returnFocus && view.querySelector(returnFocus)) || title;
   const news = view.querySelector('#lobby-news');
   const syncNewsScroll = mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), news.querySelector('#lobby-news-content'), { line: 17 });
-  const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, firstShow: !returnFocus });
+  const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), {
+    session, signal, firstShow: !returnFocus, statusLayout: 'top',
+  });
   host.append(view);
   mountLobbyFavorite(view, session, signal);
   mountLobbySale(view, session, signal);
-  void mountLobbyRanking(view.querySelector('.lower-slot.ranking'), session, signal);
-  mountLobbyApTooltip(view, { session, signal });
+  const ranking = view.querySelector('#lobby-ranking-dialog');
+  const rankingTrigger = view.querySelector('#lobby-ranking-open');
+  void mountLobbyRanking(view.querySelector('.lobby-ranking-slot'), session, signal);
   // Entrance.as: each tip is created at the roll-over point, shifted left by the button's own offset and 8 px down.
   for (const [id, text, offsetX] of [
     ['lobby-deck-open', '牌組編輯。可以瀏覽和編輯卡組。', 85],
@@ -390,7 +428,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const recordTrigger = view.querySelector('#lobby-record-open');
   const friendTrigger = view.querySelector('#lobby-friend-open');
   const itemTrigger = view.querySelector('#lobby-item-open');
-  const canOpenSidePanel = () => ready && !checkingAchievements && !news.open && !achievements.hasPending();
+  const canOpenSidePanel = () => ready && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
   const record = mountLobbyRecord(view, {
     session, trigger: recordTrigger, signal,
     canOpen: () => canOpenSidePanel() && !item.isOpen() && !friend.isOpen(),
@@ -413,10 +451,19 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     onConfirm: onFriendConfirm,
     onError: onFriendError,
   });
+  rankingTrigger.addEventListener('click', () => {
+    if (!canOpenSidePanel() || record.isOpen() || item.isOpen() || friend.isOpen()) return;
+    playLobbyClick();
+    ranking.showModal();
+  }, { signal });
+  ranking.addEventListener('close', () => {
+    rankingTrigger.focus({ preventScroll: true });
+    presentNotices();
+  }, { signal });
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
 
   function presentNotices() {
-    if (!ready || checkingAchievements || signal.aborted || news.open || record.isOpen() || item.isOpen() || friend.isOpen()) return;
+    if (!ready || checkingAchievements || signal.aborted || news.open || ranking.open || record.isOpen() || item.isOpen() || friend.isOpen()) return;
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
     } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
@@ -494,6 +541,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     recordTrigger.disabled = false;
     friendTrigger.disabled = false;
     itemTrigger.disabled = false;
+    rankingTrigger.disabled = false;
     if (document.activeElement === title) focus.focus({ preventScroll: true });
     session.refreshLobbyAvatar?.();
     session.subscribeLobbyAchievementEvents(event => {

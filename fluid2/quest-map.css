@@ -10,6 +10,113 @@
   font: 12px/1.3 Verdana, var(--interface-font);
 }
 
+/* The board owns the two-pane layout; battle and story coordinates remain on the stage. */
+.quest-map-workspace {
+  position: absolute;
+  top: var(--avatar-topbar-height);
+  bottom: 0;
+  left: calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(370px, 33.5%, 471px);
+  background: #29292d;
+}
+.quest-map-map-pane {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  background: radial-gradient(ellipse at center, #4d463a, #26272a 90%);
+  touch-action: none;
+  user-select: none;
+}
+.quest-map-map-art {
+  position: absolute;
+  width: 760px;
+  height: 444px;
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+}
+.source-quest-map:not([data-detail-open]) .quest-map-map-pane[data-map-zoom]:not([data-map-zoom="1"]) { cursor: grab; }
+.quest-map-title-paper {
+  position: absolute;
+  pointer-events: none;
+  background-size: 760px 444px;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 4px, #000 calc(100% - 4px), transparent),
+    linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 4px), transparent);
+  mask-composite: intersect;
+}
+#quest-map-region-name {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 2;
+  margin: 0;
+  isolation: isolate;
+  color: transparent;
+  font: italic 700 36px/1.15 Georgia, serif;
+  background: linear-gradient(#160b06 20%, #382011 55%, #69442c 83%);
+  background-clip: text;
+  pointer-events: none;
+}
+#quest-map-region-name::before {
+  content: attr(data-name);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: #382011;
+  -webkit-text-stroke: 5.5px #e9d5a6;
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px #6b4a2e;
+}
+#quest-map-region-name > span {
+  position: relative;
+  background: inherit;
+  background-clip: text;
+}
+.source-quest-map[data-detail-open] #quest-map-region-name { opacity: .35; }
+.quest-map-detail-layout {
+  position: absolute;
+  width: 600px;
+  height: 540px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(var(--quest-detail-scale, 1));
+  pointer-events: none;
+}
+.quest-map-sidebar {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  border-inline-start: 1px solid #8e8065;
+  background: #303236;
+}
+.quest-map-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px 12px;
+  color: #e9dcc1;
+  background: linear-gradient(#414449, #27292d);
+  border-bottom: 1px solid #545355;
+}
+.quest-map-panel-heading h2 { margin: 0; font: 28px/1 "Bradley Gratis", Georgia, serif; }
+.quest-map-board > .avatar-layer .avatar-status { z-index: 10; }
+.quest-map-board > .avatar-layer .avatar-portrait { z-index: 3; }
+.quest-map-board:not([data-story-playing]) > .avatar-layer .avatar-portrait { visibility: hidden; }
+.quest-map-board > .avatar-layer .avatar-state {
+  z-index: 3;
+  translate: calc(var(--quest-map-pane-width, 760px) - var(--side, 0px) - 760px) 0;
+}
+.quest-map-board .quest-map-frame { display: none; }
+.quest-map-board[data-story-playing] .quest-map-workspace { visibility: hidden; }
+.quest-map-board[data-story-playing] .quest-map-frame { display: block; clip-path: inset(0 0 20px); }
+.quest-map-board[data-story-playing] > .avatar-layer .avatar-state { translate: none; }
+.source-quest-map[data-detail-open] #quest-map-back,
+.source-quest-map:not([data-detail-open]) #quest-map-detail-back { display: none; }
+
 .quest-map-board, #quest-map-battle {
   position: absolute;
   inset: 0;
@@ -750,33 +857,14 @@
 .quest-map-landmark-hit,
 .quest-map-frame,
 .quest-map-art-button,
-.quest-map-item-art,
 #quest-map-progress,
-.quest-map-list,
-.quest-map-list-art,
-#quest-map-inventory,
-#quest-map-capacity,
-.quest-map-pages > *,
-#quest-map-deck,
 .quest-map-deck-case,
-#quest-map-active-deck-name,
-#quest-map-deck-cards > li,
-#quest-map-status,
-#quest-map-back {
-  position: absolute;
-}
+#quest-map-status { position: absolute; }
 
-.quest-map-world { inset: 0 auto 0 0; z-index: 0; width: 760px; }
+.quest-map-world { inset: -32px auto 0 0; z-index: 0; width: 760px; }
 .source-quest-map[data-detail-open] .quest-map-world:not([data-flag-redraw]),
 .source-quest-map[data-detail-open] .quest-map-world[data-flag-redraw] > #quest-map-progress { filter: brightness(.3); }
 .quest-map-frame { inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
-#quest-map-deck-previous, #quest-map-deck-next { top: 632px; z-index: 2; width: 16px; height: 24px; }
-#quest-map-deck-previous { left: 8px; }
-#quest-map-deck-next { left: 40px; }
-.quest-map-item-art { top: 576px; left: 712px; z-index: 8; pointer-events: none; }
-.quest-map-item-over { display: none; }
-.quest-map-board:has(> #quest-map-item-open:not(:disabled):is(:hover, :focus-visible)) .quest-map-item-over { display: block; }
-.quest-map-board > #quest-map-item-open { z-index: 8; }
 .quest-map-world img { pointer-events: none; }
 .quest-map-landmark-hit, .quest-map-art-button {
   display: block;
@@ -841,152 +929,148 @@
   text-align: center;
 }
 
-.quest-map-board > .avatar-layer { z-index: 3; }
-.quest-map-list { top: 36px; left: 464px; width: 296px; height: 216px; z-index: 4; }
-.source-quest-map[data-adventure-state] .quest-map-list { filter: brightness(.5); }
-.quest-map-list-art { inset: 0 auto auto 0; pointer-events: none; }
-
-#quest-map-inventory {
-  top: 8px;
-  width: 296px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  /* QuestItem sets its labels to #AAAAAA; a Flex Label draws its text 2px inside its box. */
-  font: 10px/14px Verdana, var(--interface-font);
-  color: #aaa;
-}
-
-#quest-map-inventory > li {
+.quest-map-board > .avatar-layer { z-index: auto; }
+.quest-map-list {
   position: relative;
-  height: 16px;
-  pointer-events: none;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) 28px;
+  background: #34363a;
 }
-
-/* QuestItem's mouse area is its row art (from x 24) and its 20 px Labels, so it starts right of the state icon and
-   reaches 4 px into the next row; a later row lies on top of the one before. */
-#quest-map-inventory > li::before {
+.quest-map-list:has(.quest-map-pages[hidden]) { grid-template-rows: 40px minmax(0, 1fr) 0; }
+.quest-map-list::before, .quest-map-list::after {
   content: '';
   position: absolute;
-  left: 24px;
-  top: 0;
+  left: 0;
   right: 0;
-  height: 21px; /* Flash's hit test takes the Label's bottom edge too */
-  pointer-events: auto;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("/source-login/quest-art/quest-list-01.png");
+  background-repeat: no-repeat;
 }
-
-#quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:focus-visible)) {
-  background: url("./quest-art/quest-row-selected.png") 24px top no-repeat;
+/* Keep the original paper and bloodstain, excluding the baked header, footer rule and counter. */
+.quest-map-list::before {
+  top: 40px;
+  bottom: calc((100% - 40px) * 29 / 170);
+  background-position: left 40%;
+  background-size: calc(100% * 296 / 239) calc(100% * 216 / 141);
 }
-
-#quest-map-inventory > li > :not(.sr-only) {
-  position: absolute;
-  white-space: nowrap;
+.quest-map-list::after {
+  bottom: 0;
+  height: calc((100% - 40px) * 29 / 170);
+  background-position: left 93.5829%;
+  background-size: calc(100% * 296 / 239) calc(100% * 216 / 29);
 }
-
-.quest-map-row-state { top: 0; left: 5px; width: 16px; height: 16px; }
-.quest-map-row-kind { top: 0; left: 24px; width: 16px; height: 16px; }
-.quest-map-row-rarity-art { top: 0; left: 224px; width: 16px; height: 16px; }
-.quest-map-row-ap-art { top: 0; left: 256px; width: 16px; height: 16px; }
-.quest-map-row-level { left: 40px; width: 34px; font-size: 8px; }
-.quest-map-row-name { left: 74px; width: 148px; overflow: hidden; text-overflow: ellipsis; }
-.quest-map-row-rarity { left: 235px; width: 20px; text-align: center; }
-.quest-map-row-ap { left: 272px; width: 24px; }
-.quest-map-row-timer { left: 100px; width: 100px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; }
-
-.quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: default; pointer-events: auto; }
-
-#quest-map-capacity {
-  top: 174px;
-  left: 246px;
-  width: 50px;
-  color: #fff;
-  font: 12px/16px "Unlight Reward Item Mincho", serif;
-  font-kerning: normal;
-  text-align: center;
-  text-shadow: 0 0 1px rgb(0 0 0 / 70%), 0 0 1px rgb(0 0 0 / 70%);
+.source-quest-map[data-adventure-state] #quest-map-inventory { filter: brightness(.5); }
+#quest-map-inventory {
+  display: grid;
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  margin: 0;
+  padding: 4px 0;
+  min-height: 0;
+  list-style: none;
+  color: #e5e2dc;
+  font: 16px/1.25 var(--interface-font);
 }
-
-#quest-map-capacity.quest-map-capacity-full { color: #f00; }
-.quest-map-pages > * { top: 176px; }
-/* QuestList._pageNo (560,210 60x20): PageLabel, the Flex default 10px device font in #000 under
-   GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); drawn like the binder page number, whose label y is its glyph box top. */
-#quest-map-list-page {
-  top: 174px;
-  left: 96px;
-  width: 60px;
-  color: #000;
-  font: 10px/14px var(--interface-font);
-  text-align: center;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
+#quest-map-inventory:empty::before {
+  content: '尚無任務';
+  grid-row: 1 / -1;
+  place-self: center;
+  color: #a6a8ad;
+  font-size: 17px;
 }
-.quest-map-pages > button { width: 16px; height: 16px; padding: 0; border: 0; cursor: pointer; }
-.quest-map-page-prev { left: 24px; background: url("./quest-art/quest-list-page-back.png") no-repeat; }
-.quest-map-page-next { left: 216px; background: url("./quest-art/quest-list-page-next.png") no-repeat; }
-
-#quest-map-deck { inset: 0; z-index: 5; pointer-events: none; }
-.quest-map-deck-case { top: 475px; left: 25px; }
-/* DeckCase tabs at (305, 10/57/102) of the case: SimpleButtons that only change to their over skin here. */
-.quest-map-deck-tab { position: absolute; left: 330px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
-.quest-map-deck-tab[data-tab='character'] { top: 485px; height: 47px; }
-.quest-map-deck-tab[data-tab='weapon'] { top: 532px; height: 45px; }
-.quest-map-deck-tab[data-tab='event'] { top: 577px; height: 47px; }
+#quest-map-inventory > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px 22px 40px minmax(0, 1fr) 20px 21px 20px 29px;
+  align-items: center;
+  min-width: 0;
+  padding: 0 8px;
+  column-gap: 3px;
+  border-bottom: 1px solid rgb(255 255 255 / .035);
+  background: rgb(0 0 0 / .12);
+}
+#quest-map-inventory > li:nth-child(even) { background: rgb(255 255 255 / .035); }
+#quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:is(:focus-visible, [aria-current="true"]))) {
+  background: #4a6270;
+}
+#quest-map-inventory > li > img { width: 20px; height: 20px; object-fit: contain; }
+.quest-map-row-state { grid-column: 1; grid-row: 1; }
+.quest-map-row-kind { grid-column: 2; grid-row: 1; }
+.quest-map-row-level { grid-column: 3; grid-row: 1; font-size: 13px; white-space: nowrap; }
+.quest-map-row-label { grid-column: 4; grid-row: 1; display: flex; align-items: center; min-width: 0; gap: 6px; }
+.quest-map-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-map-row-timer { flex: none; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quest-map-row-rarity-art { grid-column: 5; grid-row: 1; }
+.quest-map-row-rarity { grid-column: 6; grid-row: 1; text-align: center; }
+.quest-map-row-ap-art { grid-column: 7; grid-row: 1; }
+.quest-map-row-ap { grid-column: 8; grid-row: 1; white-space: nowrap; }
+.quest-map-row-open { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+#quest-map-capacity { font: 600 18px/1.2 "Unlight Status Digits", var(--interface-font); font-variant-numeric: tabular-nums; }
+#quest-map-capacity.quest-map-capacity-full { color: #f66; }
+.quest-map-pages { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.quest-map-pages > button { width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer; background: transparent center / contain no-repeat; }
+.quest-map-pages > .quest-map-page-prev { background-image: url("./quest-art/quest-list-page-back.png"); }
+.quest-map-pages > .quest-map-page-next { background-image: url("./quest-art/quest-list-page-next.png"); }
+.quest-map-pages > button[hidden] { display: block !important; visibility: hidden; }
+#quest-map-list-page { min-width: 48px; text-align: center; font: 15px/1.2 var(--interface-font); }
+#quest-map-deck {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 40px auto 26px;
+  border-top: 1px solid #8e8065;
+  background: #29252c;
+}
+#quest-map-deck .quest-map-panel-heading { padding-block: 0; padding-inline-end: 0; }
+.quest-map-deck-select {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  gap: 10px;
+  align-items: center;
+  padding-inline: 10px;
+  background: #303236;
+}
+#quest-map-active-deck-name { min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e9dcc1; font: 600 18px/1.2 var(--interface-font); }
+#quest-map-deck-previous, #quest-map-deck-next { position: relative; width: 38px; height: 26px; }
+#quest-map-deck-previous { grid-column: 1; }
+#quest-map-deck-next { grid-column: 3; }
+#quest-map-active-deck-name { grid-column: 2; grid-row: 1; }
+#quest-map-deck-previous > img, #quest-map-deck-next > img { inset: 50% auto auto 50%; translate: -50% -50%; }
+#quest-map-deck-previous[aria-disabled="true"], #quest-map-deck-next[aria-disabled="true"] { opacity: .5; }
+#quest-map-deck #quest-map-item-open { position: relative; inset: auto; width: 58.5px; height: 100%; }
+#quest-map-item-open > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#quest-map-item-open:not(:disabled):is(:hover, :focus-visible, :active) > img:first-child { visibility: hidden; }
+#quest-map-item-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-art-over { visibility: visible; }
+.quest-map-deck-preview {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  aspect-ratio: 329 / 156;
+  /* Crop the original map footer to its diamond pattern and scale it uniformly. */
+  background: url("/source-login/quest-art/quest-base.png") center 91.0816% /
+    auto calc(100% * 680 / 153) no-repeat;
+}
+.quest-map-deck-art { position: absolute; width: 329px; height: 156px; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(var(--quest-deck-scale, 1)); }
+.quest-map-deck-case { top: 0; left: 0; }
+.quest-map-deck-tab { position: absolute; left: 305px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.quest-map-deck-tab[data-tab='character'] { top: 10px; height: 47px; }
+.quest-map-deck-tab[data-tab='weapon'] { top: 57px; height: 45px; }
+.quest-map-deck-tab[data-tab='event'] { top: 102px; height: 47px; }
 .quest-map-deck-tab > img { position: absolute; inset: 0; visibility: hidden; }
 .quest-map-deck-tab:is(:hover, :active) > img { visibility: visible; }
-#quest-map-active-deck-name {
-  top: 636px; /* the label's y 635 plus the TextField gutter the device font leaves above the glyphs */
-  left: 65px;
-  width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding-left: 2px;
-  color: #f00;
-  /* CurrentQuestDeckNameLabel under GlowFilter(0xffffff, 1, 2, 2, 16, 1): strength 16 turns the blur into an outline. */
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
-  font-size: 10px;
-}
-
 #quest-map-deck-cards { margin: 0; padding: 0; list-style: none; }
-#quest-map-deck-cards > li {
-  width: 84px;
-  padding: 4px 2px;
-  color: #111;
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
+#quest-map-deck-cards > li { position: absolute; width: 84px; padding: 4px 2px; color: #111; font-size: 11px; overflow-wrap: anywhere; }
 #quest-map-deck-cards > li:has(.quest-map-card-face) { padding: 0; }
+.quest-map-card-open { display: block; width: 84px; height: 120px; padding: 0; border: 0; background: none; cursor: pointer; }
+.quest-map-card-inspection .quest-battle-character-inspect { pointer-events: auto; }
 .quest-map-card-face { display: block; width: 84px; height: 120px; }
-
-#quest-map-status {
-  z-index: 6;
-  top: 5px;
-  left: 16px;
-  width: 680px;
-  margin: 0;
-  color: #fff4d7;
-  line-height: 22px;
-}
-
-#quest-map-back {
-  z-index: 6;
-  top: 0;
-  left: 712px;
-  width: 48px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-#quest-map-back img { position: absolute; inset: 0; }
-.quest-map-back-over { visibility: hidden; }
-#quest-map-back:is(:hover, :focus-visible, :active) .quest-map-back-over { visibility: visible; }
-#quest-map-back:disabled { cursor: default; }
+#quest-map-status { z-index: 6; top: 12px; left: 16px; right: 16px; margin: 0; color: #fff4d7; font-size: 17px; line-height: 1.4; }
 
 .source-quest-map :is(button, input, [tabindex]):focus-visible {
   outline: 2px solid #ffdf9c;
@@ -1008,11 +1092,10 @@
 .quest-map-detail-copy, #quest-map-detail { inset: 0; pointer-events: none; }
 .quest-map-detail-copy { z-index: 2; color: #fff; }
 #quest-map-detail { z-index: 7; }
-.quest-map-detail-land, #quest-map-detail-back { pointer-events: auto; }
+.quest-map-detail-land { pointer-events: auto; }
 .quest-map-detail-commands > :enabled { pointer-events: auto; }
 .quest-map-detail-sprite { pointer-events: none; }
 .quest-map-detail-loop { background-repeat: no-repeat; }
-#quest-map-detail-back { left: 8px; top: 40px; width: 88px; height: 24px; color: #fff; }
 
 button.quest-map-detail-land {
   padding: 0;
@@ -1048,9 +1131,9 @@ button.quest-map-detail-land {
 }
 
 .quest-map-detail-heading {
-  top: 33px;
-  left: 201px;
-  width: 250px;
+  top: 12px;
+  left: 350px;
+  width: 235px;
   padding-inline: 3px;
   font: 10px/1.35 "Unlight Quest Caption Mincho", var(--interface-font);
   text-align: right;
@@ -1060,21 +1143,21 @@ button.quest-map-detail-land {
 }
 
 .quest-map-detail-heading > *, :is(#quest-map-detail-caption, #quest-map-detail-sender) { margin: 0; font-weight: normal; }
-#quest-map-detail-title { font-size: 16px; }
+#quest-map-detail-title { font-size: 19px; }
 /* The 10px lines keep the 16px line's leading in Flash (the line break sits outside the FONT tag): measured 20px and 18px. */
 #quest-map-detail-region { margin-block-start: 2px; }
 #quest-map-detail-points { margin-block-start: 6px; }
 
 #quest-map-detail-caption, #quest-map-detail-sender {
   left: 12px;
-  width: 400px;
+  width: 570px;
   font: 13px/1.3 "Unlight Quest Caption Mincho", var(--interface-font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-#quest-map-detail-caption { top: 447px; }
-#quest-map-detail-sender { top: 421px; }
+#quest-map-detail-caption { top: 505px; }
+#quest-map-detail-sender { top: 486px; }
 
 #quest-map-detail-land-name, #quest-map-detail-land-caption {
   margin: 0;
@@ -1096,8 +1179,8 @@ button.quest-map-detail-land {
 .quest-map-art-button:not(:disabled):is(:hover, :focus-visible, :active) > img:first-child { visibility: hidden; }
 .quest-map-art-button:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-art-over { visibility: visible; }
 
-#quest-map-region-open { top: 422px; left: 8px; z-index: 2; width: 40px; height: 44px; }
-#quest-map-region-open > img { top: -6px; left: -8px; }
+#quest-map-region-open { bottom: 9px; left: 8px; z-index: 3; width: 128px; height: 128px; }
+#quest-map-region-open > img { width: 100%; height: 100%; object-fit: contain; }
 .source-quest-map:has(#quest-map-region-picker[open]) #quest-map-region-open { visibility: hidden; }
 
 .quest-map-dialog {

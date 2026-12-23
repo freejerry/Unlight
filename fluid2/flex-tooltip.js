@@ -3,14 +3,15 @@
 //
 // Deliberate difference (user request 2026-12-12): in Flash a Lobby Entrance tip whose button still had the pointer
 // when the scene faded out was never destroyed and stayed over the next scenes. Here every tip goes with its scene.
-export function attachFlexToolTip(owner, { stage, text, place, enabled = () => true, signal }) {
+export function attachFlexToolTip(owner, { stage, text, place, enabled = () => true, touchToggle = false, signal }) {
   let tip;
+  let openedByPress = false;
   const hide = () => {
     tip?.remove();
     tip = undefined;
+    openedByPress = false;
   };
-  owner.addEventListener('pointerenter', event => {
-    if (tip || event.pointerType === 'touch' || !enabled()) return;
+  const show = event => {
     const caption = typeof text === 'function' ? text() : text;
     if (!caption) return;
     const origin = stage.getBoundingClientRect();
@@ -23,8 +24,29 @@ export function attachFlexToolTip(owner, { stage, text, place, enabled = () => t
     tip.style.left = `${Math.round(x) + 3}px`;
     tip.style.top = `${Math.round(y) + 1}px`;
     stage.append(tip);
+  };
+  owner.addEventListener('pointerenter', event => {
+    if (tip || event.pointerType === 'touch' || !enabled()) return;
+    show(event);
   }, { signal });
-  owner.addEventListener('pointerleave', hide, { signal });
+  owner.addEventListener('pointerleave', () => {
+    if (!openedByPress) hide();
+  }, { signal });
+  if (touchToggle) {
+    const doc = owner.ownerDocument.defaultView ? owner.ownerDocument : document;
+    owner.addEventListener('click', event => {
+      if (openedByPress) hide();
+      else {
+        hide();
+        show(event);
+        openedByPress = !!tip;
+      }
+    }, { signal });
+    owner.addEventListener('blur', hide, { signal });
+    doc.addEventListener('pointerdown', event => {
+      if (!owner.contains(event.target)) hide();
+    }, { signal, capture: true });
+  }
   signal?.addEventListener('abort', hide, { once: true });
   return hide;
 }

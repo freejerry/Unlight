@@ -72,6 +72,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   scene.dataset.storyNo = String(storyNo);
   scene.dataset.storyState = 'caption';
   board.querySelector('.quest-map-frame')?.before(scene);
+  board.dataset.storyPlaying = '';
   // setStoryVisible(false): the world map and the Quest list leave while the story shows.
   const hidden = [...board.querySelectorAll('.quest-map-world, .quest-map-list')].filter(node => !node.hidden);
   for (const node of hidden) node.hidden = true;
@@ -299,6 +300,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     onMusic?.('story-end');
     if (fadeOut && !signal.aborted) await fade(scene, 1, 0, 500, 400, signal);
     scene.remove();
+    delete board.dataset.storyPlaying;
     for (const node of hidden) node.hidden = false;
     for (const node of blocked) node.inert = false;
   }

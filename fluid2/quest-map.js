@@ -7,9 +7,11 @@ import { attachFlexComponentToolTip, attachFlexComponentToolTips } from './flex-
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
-import { mountQuestBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
+import { mountDeckCharacterInspection, mountQuestBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
+import { focusQuestDeckCard } from './card-focus.js';
 import { mountQuestTreasurePanel } from './quest-treasure-panel.js';
 import { playQuestStory } from './quest-story.js';
+import { mountQuestMapViewport } from './quest-map-viewport.js';
 import {
   DEFAULT_QUEST_SEARCH_TIME, QUEST_SEARCH_TIMES, ordinaryQuestProgressMap, ordinaryQuestRegions,
   questProgressAtCap, tutorialQuestProgressMap, tutorialQuestRegion,
@@ -33,6 +35,16 @@ const terrainEventDelay = 1200;
 const terrainTreasureDelay = 1500;
 const outerPassFrames = [0, 0, 0, 2, 0, 1, 3, 4];
 const centerPassFrames = [0, 0, 0, 3, 0, 1, 10, 5, 0, 2, 8, 6, 9, 4, 11, 7];
+// The region names are printed into these map bitmaps. The unprinted paper
+// 200 pixels to the right shares the same grid and can cover each title.
+const mapTitleBounds = {
+  'map01.jpg': [300, 400, 140, 36],
+  'map02.jpg': [270, 400, 170, 36],
+  'map03.jpg': [294, 400, 146, 36],
+  'map04.jpg': [296, 400, 144, 36],
+  'map05.png': [300, 400, 140, 36],
+  'map-tutorial.png': [264, 400, 176, 36],
+};
 const searchRejections = new Map([
   [1, 'AP不足'],
   [30, '因任務數量已達到上限，所以不能再取得任務'],
@@ -58,77 +70,98 @@ const layout = `
   <section id="quest-map-view" class="source-quest-map" aria-labelledby="quest-map-title">
     <h1 id="quest-map-title" class="sr-only">任務地圖</h1>
     <div class="quest-map-board">
-    <div id="quest-map-world" class="quest-map-world" hidden>
-      <div class="quest-map-world-art"></div>
-      <div id="quest-map-progress" hidden>
-        <progress aria-label="當前攻略地區的任務完成度"></progress>
-        <span aria-hidden="true"></span>
-      </div>
-    </div>
-    <img class="quest-map-frame" src="${art}quest-base.png" width="760" height="680" alt="">
-    <div class="quest-map-detail-copy" hidden>
-      <div class="quest-map-detail-heading">
-        <h2 id="quest-map-detail-title"></h2>
-        <p id="quest-map-detail-region"></p>
-        <p id="quest-map-detail-points"></p>
-      </div>
-      <p id="quest-map-detail-sender" hidden></p>
-      <p id="quest-map-detail-caption"></p>
-    </div>
-    <button id="quest-map-region-open" class="quest-map-art-button" type="button" aria-label="選擇地圖" aria-haspopup="dialog" aria-controls="quest-map-region-picker">
-      <img src="${art}quest-select-map-up.png" width="56" height="56" alt="">
-      <img class="quest-map-art-over" src="${art}quest-select-map-over.png" width="56" height="56" alt="">
-    </button>
-    <button id="quest-map-deck-previous" class="quest-map-art-button" type="button" aria-label="上一個牌組" aria-disabled="true">
-      <img src="${art}quest-deck-back-up.png" width="16" height="24" alt="">
-      <img class="quest-map-art-over" src="${art}quest-deck-back-over.png" width="16" height="24" alt="">
-    </button>
-    <button id="quest-map-deck-next" class="quest-map-art-button" type="button" aria-label="下一個牌組" aria-disabled="true">
-      <img src="${art}quest-deck-next-up.png" width="16" height="24" alt="">
-      <img class="quest-map-art-over" src="${art}quest-deck-next-over.png" width="16" height="24" alt="">
-    </button>
-    <div class="avatar-layer"></div>
-    <section class="quest-map-list" aria-label="目前持有的任務">
-      <img class="quest-map-list-art" alt="" hidden>
-      <ol id="quest-map-inventory"></ol>
-      <span id="quest-map-capacity"></span>
-      <div class="quest-map-pages" hidden>
-        <button class="quest-map-page-prev" type="button" aria-label="上一頁"></button>
-        <output id="quest-map-list-page" aria-live="polite"></output>
-        <button class="quest-map-page-next" type="button" aria-label="下一頁"></button>
-      </div>
-    </section>
-    <section id="quest-map-deck" aria-label="在任務中使用的牌組">
-      <img class="quest-map-deck-case" src="${art}quest-deck-case.png" width="329" height="156" alt="">
-      <!-- DeckCase keeps tab_chara/tab_equip/tab_event as live SimpleButtons; QuestDeck never calls initializeEvent,
-           so they only hover. -->
-      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="character"><img src="/source-login/lobby-deck-art/case-character-over.png" width="24" height="47" alt=""></button>
-      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="weapon"><img src="/source-login/lobby-deck-art/case-weapon-over.png" width="24" height="45" alt=""></button>
-      <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="event"><img src="/source-login/lobby-deck-art/case-event-over.png" width="24" height="47" alt=""></button>
-      <span id="quest-map-active-deck-name"></span>
-      <ol id="quest-map-deck-cards"></ol>
-    </section>
-    <section id="quest-map-detail" aria-labelledby="quest-map-detail-title" hidden>
-      <button id="quest-map-detail-back" class="quest-map-art-button" type="button" aria-label="返回地圖"><span>返回地圖</span></button>
-      <div class="quest-map-detail-route"></div>
-      <div id="quest-map-detail-pawn" aria-label="角色的當前位置" role="img" hidden></div>
-      <div class="quest-map-detail-data-art" aria-hidden="true"></div>
-      <div class="quest-map-detail-commands"></div>
-      <section id="quest-map-detail-land-data" aria-labelledby="quest-map-detail-land-name" hidden>
-        <div class="quest-map-detail-land-art"></div>
-        <h3 id="quest-map-detail-land-name"></h3>
+    <div class="quest-map-workspace" data-frame-keep>
+      <section class="quest-map-map-pane" aria-label="地圖">
+        <div class="quest-map-map-art">
+          <div id="quest-map-world" class="quest-map-world" hidden>
+            <div class="quest-map-world-art"></div>
+            <div id="quest-map-progress" hidden>
+              <progress aria-label="當前攻略地區的任務完成度"></progress>
+              <span aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+        <button id="quest-map-region-open" class="quest-map-art-button" type="button" aria-label="選擇地圖" aria-haspopup="dialog" aria-controls="quest-map-region-picker">
+          <img src="${art}quest-select-map-up.png" width="56" height="56" alt="">
+          <img class="quest-map-art-over" src="${art}quest-select-map-over.png" width="56" height="56" alt="">
+        </button>
+        <div class="quest-map-detail-layout">
+          <div class="quest-map-detail-copy" hidden>
+            <div class="quest-map-detail-heading">
+              <h2 id="quest-map-detail-title"></h2>
+              <p id="quest-map-detail-region"></p>
+              <p id="quest-map-detail-points"></p>
+            </div>
+            <p id="quest-map-detail-sender" hidden></p>
+            <p id="quest-map-detail-caption"></p>
+          </div>
+          <section id="quest-map-detail" aria-labelledby="quest-map-detail-title" hidden>
+            <div class="quest-map-detail-route"></div>
+            <div id="quest-map-detail-pawn" aria-label="角色的當前位置" role="img" hidden></div>
+            <div class="quest-map-detail-data-art" aria-hidden="true"></div>
+            <div class="quest-map-detail-commands"></div>
+            <section id="quest-map-detail-land-data" aria-labelledby="quest-map-detail-land-name" hidden>
+              <div class="quest-map-detail-land-art"></div>
+              <h3 id="quest-map-detail-land-name"></h3>
+            </section>
+            <p id="quest-map-detail-land-caption"></p>
+            <p id="quest-map-detail-status" class="sr-only" role="status"></p>
+          </section>
+        </div>
+        <p id="quest-map-region-name" lang="en" hidden><span></span></p>
+        <p id="quest-map-status" role="status" hidden></p>
       </section>
-      <p id="quest-map-detail-land-caption"></p>
-      <p id="quest-map-detail-status" class="sr-only" role="status"></p>
-    </section>
-    <img class="quest-map-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
-    <img class="quest-map-item-art quest-map-item-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
-    <button id="quest-map-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog"></button>
-    <p id="quest-map-status" role="status" hidden></p>
+      <aside class="quest-map-sidebar" aria-label="任務與牌組">
+        <section class="quest-map-list" aria-labelledby="quest-map-list-title">
+          <header class="quest-map-panel-heading">
+            <h2 id="quest-map-list-title" lang="en">Quest List</h2>
+            <span id="quest-map-capacity"></span>
+          </header>
+          <ol id="quest-map-inventory"></ol>
+          <div class="quest-map-pages" hidden>
+            <button class="quest-map-page-prev" type="button" aria-label="上一頁"></button>
+            <output id="quest-map-list-page" aria-live="polite"></output>
+            <button class="quest-map-page-next" type="button" aria-label="下一頁"></button>
+          </div>
+        </section>
+        <section id="quest-map-deck" aria-labelledby="quest-map-deck-title">
+          <header class="quest-map-panel-heading">
+            <h2 id="quest-map-deck-title" lang="en">Deck</h2>
+            <button id="quest-map-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog">
+              <img src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
+              <img class="quest-map-art-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
+            </button>
+          </header>
+          <div class="quest-map-deck-preview">
+            <div class="quest-map-deck-art">
+              <img class="quest-map-deck-case" src="${art}quest-deck-case.png" width="329" height="156" alt="">
+              <!-- These case tabs select the editor's inventory type. QuestDeck has no editor inventory pane. -->
+              <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="character"><img src="/source-login/lobby-deck-art/case-character-over.png" width="24" height="47" alt=""></button>
+              <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="weapon"><img src="/source-login/lobby-deck-art/case-weapon-over.png" width="24" height="45" alt=""></button>
+              <button class="quest-map-deck-tab" type="button" tabindex="-1" aria-hidden="true" data-tab="event"><img src="/source-login/lobby-deck-art/case-event-over.png" width="24" height="47" alt=""></button>
+              <ol id="quest-map-deck-cards"></ol>
+            </div>
+          </div>
+          <div class="quest-map-deck-select">
+            <button id="quest-map-deck-previous" class="quest-map-art-button" type="button" aria-label="上一個牌組" aria-disabled="true">
+              <img src="${art}quest-deck-back-up.png" width="16" height="24" alt="">
+              <img class="quest-map-art-over" src="${art}quest-deck-back-over.png" width="16" height="24" alt="">
+            </button>
+            <span id="quest-map-active-deck-name"></span>
+            <button id="quest-map-deck-next" class="quest-map-art-button" type="button" aria-label="下一個牌組" aria-disabled="true">
+              <img src="${art}quest-deck-next-up.png" width="16" height="24" alt="">
+              <img class="quest-map-art-over" src="${art}quest-deck-next-over.png" width="16" height="24" alt="">
+            </button>
+          </div>
+        </section>
+      </aside>
+    </div>
+    <img class="quest-map-frame" data-frame-keep src="${art}quest-base.png" width="760" height="680" alt="">
+    <div class="avatar-layer"></div>
     <p id="quest-map-search-status" class="sr-only" role="status"></p>
-    <button id="quest-map-back" type="button" aria-label="返回大廳">
-      <img src="/source-login/option-art/back.png" width="48" height="32" alt="">
-      <img class="quest-map-back-over" src="/source-login/option-art/back-over.png" width="48" height="32" alt="">
+    <button id="quest-map-back" class="avatar-topbar-back" type="button" aria-label="返回大廳">
+    </button>
+    <button id="quest-map-detail-back" class="avatar-topbar-back" type="button" aria-label="返回地圖">
     </button>
     <dialog id="quest-map-region-picker" class="quest-map-dialog" aria-labelledby="quest-map-region-title">
       <h2 id="quest-map-region-title" class="sr-only">選擇地圖</h2>
@@ -358,6 +391,19 @@ function placeWorldImage(layer, className) {
 
 function appendLandmarks(world, { geography, mapIds, type }, signal, openPreview) {
   world.replaceChildren(...geography.layers.map(layer => placeWorldImage(layer, 'quest-map-world-layer')));
+  const background = geography.layers.find(layer => mapTitleBounds[layer.file]);
+  if (background) {
+    const [x, y, width, height] = mapTitleBounds[background.file];
+    const paper = document.createElement('span');
+    paper.className = 'quest-map-title-paper';
+    paper.setAttribute('aria-hidden', 'true');
+    place(paper, [background.x + x, background.y + y, width, height]);
+    paper.style.backgroundImage = `url("${art}${background.file}")`;
+    paper.style.backgroundPosition = `${-(x + 200)}px ${-y}px`;
+    // Some unlocked terrain bitmaps also contain a fragment of the printed title.
+    paper.style.zIndex = '90';
+    world.append(paper);
+  }
   const areas = new Map();
   for (const { id, base, up, over, hit } of geography.landmarks) {
     const unlocked = mapIds.includes(id);
@@ -1178,10 +1224,6 @@ function setupQuestDetails(view, {
         button.lastElementChild.classList.add('quest-map-art-over');
       }
     }
-    if (assets.back) {
-      localBack.replaceChildren();
-      applyButtonArt(localBack, assets.back);
-    }
     for (const [key, label] of [['start', '開始'], ['drop', '丟棄'], ['present', '贈送'], ['quit', '放棄']]) {
       if (!assets.commands?.[key]) continue;
       const command = document.createElement('button');
@@ -1402,6 +1444,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   const worldArt = world.querySelector('.quest-map-world-art');
   const progress = get('#quest-map-progress');
   const status = get('#quest-map-status');
+  const regionName = get('#quest-map-region-name');
   const opener = get('#quest-map-region-open');
   const picker = get('#quest-map-region-picker');
   const options = picker.querySelector('.quest-map-region-options');
@@ -1495,6 +1538,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   }
 
   async function showRegion(region) {
+    if (activeRegion !== region) search.resetMapViewport();
     activeRegion = region;
     activeProgress = null;
     const selection = menu.get(region);
@@ -1502,6 +1546,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
     selection?.setAttribute('aria-current', 'true');
     world.hidden = true;
     progress.hidden = true;
+    regionName.hidden = true;
     arrows = {};
     if (!region?.geography || !region.mapIds.length) {
       delete view.dataset.mapId;
@@ -1511,6 +1556,9 @@ async function mountQuestRegions(view, snapshot, signal, search) {
       return;
     }
     const { geography: artPage, index, mapIds, type } = region;
+    regionName.dataset.name = artPage.name;
+    regionName.firstElementChild.textContent = artPage.name;
+    regionName.hidden = false;
     view.dataset.mapId = String(mapIds.at(-1));
     view.dataset.regionPage = selection.dataset.regionPage;
     view.dataset.mapType = type;
@@ -1608,7 +1656,10 @@ function createQuestRow(item, definitions, receiptTime, timers, selectedId) {
     rowText(row, 'quest-map-row-level', undiscovered ? 'Lv ?' : `Lv ${definition.difficulty}`);
   }
   const name = definition?.name || (undiscovered ? '搜索中' : `任務 ${item.questId}`);
-  rowText(row, 'quest-map-row-name', name);
+  const label = document.createElement('div');
+  label.className = 'quest-map-row-label';
+  rowText(label, 'quest-map-row-name', name);
+  row.append(label);
   if (undiscovered || Number.isInteger(definition?.rarity)) {
     row.append(image('quest-row-rarity.png', 'quest-map-row-rarity-art'));
     rowText(row, 'quest-map-row-rarity', undiscovered ? '?' : String(definition.rarity));
@@ -1644,7 +1695,7 @@ function createQuestRow(item, definitions, receiptTime, timers, selectedId) {
   const expiry = (item.receivedAt ?? receiptTime) + Math.max(0, item.findSeconds) * 1000;
   if (item.status === 4 && Number.isFinite(expiry)) {
     row.dataset.expiry = String(expiry);
-    const remaining = rowText(row, 'quest-map-row-timer', '');
+    const remaining = rowText(label, 'quest-map-row-timer', '');
     remaining.setAttribute('role', 'timer');
     remaining.setAttribute('aria-live', 'off');
     timers.push({ remaining, expiry });
@@ -1652,7 +1703,7 @@ function createQuestRow(item, definitions, receiptTime, timers, selectedId) {
   return row;
 }
 
-async function paintDeck(view, selected, damage, signal, loadCards, readNextGrowth) {
+async function paintDeck(view, selected, damage, signal, loadCards, readNextGrowth, inspect) {
   const deck = view.querySelector('#quest-map-deck');
   const name = deck.querySelector('#quest-map-active-deck-name');
   const cards = deck.querySelector('#quest-map-deck-cards');
@@ -1674,7 +1725,7 @@ async function paintDeck(view, selected, damage, signal, loadCards, readNextGrow
     slot.dataset.inventoryId = String(inventoryId);
     slot.dataset.position = String(position);
     slot.textContent = `#${cardId}`;
-    place(slot, [53 + 89 * position, 495]);
+    place(slot, [28 + 89 * position, 20]);
     cards.append(slot);
     if (!slots.has(cardId)) slots.set(cardId, []);
     slots.get(cardId).push({ slot, position });
@@ -1691,10 +1742,40 @@ async function paintDeck(view, selected, damage, signal, loadCards, readNextGrow
       canvas.className = 'quest-map-card-face';
       canvas.dataset.cardId = String(id);
       void renderCharacterCard(canvas, definition, { signal, damage: damage?.[position], nextGrowth, nextGrowthScale: .5 }).then(painted => {
-        if (painted && !signal.aborted && slot.parentElement === cards) slot.replaceChildren(canvas);
+        if (!painted || signal.aborted || slot.parentElement !== cards) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'quest-map-card-open';
+        button.setAttribute('aria-label', `檢視${definition.name || '角色卡'}`);
+        button.append(canvas);
+        button.addEventListener('click', () => inspect(button, definition, damage?.[position] ?? 0), { signal });
+        slot.replaceChildren(button);
       });
     }
   }
+}
+
+function fitQuestWorkspace(view, signal) {
+  const map = view.querySelector('.quest-map-map-pane');
+  const world = map.querySelector('#quest-map-world');
+  const board = view.querySelector('.quest-map-board');
+  const preview = view.querySelector('.quest-map-deck-preview');
+  const viewport = mountQuestMapViewport(map, { signal,
+    canInteract: () => board.isConnected && !board.inert && !view.inert && !world.hidden && !world.inert &&
+      !board.hasAttribute('data-story-playing') && !view.querySelector('dialog:modal') });
+  const fit = () => {
+    if (!map.clientWidth || !map.clientHeight || !preview.clientWidth || !preview.clientHeight) return;
+    viewport.resize();
+    map.style.setProperty('--quest-detail-scale', Math.min(map.clientWidth / 600, map.clientHeight / 540));
+    preview.style.setProperty('--quest-deck-scale', Math.min(preview.clientWidth / 329, preview.clientHeight / 156));
+    view.style.setProperty('--quest-map-pane-width', `${map.clientWidth}px`);
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(map);
+  observer.observe(preview);
+  signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  fit();
+  return viewport.reset;
 }
 
 export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound }) {
@@ -1713,9 +1794,11 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const capacity = get('#quest-map-capacity');
   const searchStatus = get('#quest-map-search-status');
   const deckControls = [[get('#quest-map-deck-previous'), -1], [get('#quest-map-deck-next'), 1]];
+  let closeDeckInspection;
   // QuestList, QuestDeck (with its CharaCardClips in _EDIT_HELP) and QuestClearGauge each own a Flex help tip.
-  attachFlexComponentToolTips(view, {
-    stage: view,
+  const hideMapHelp = attachFlexComponentToolTips(view, {
+    stage: () => get('.quest-map-workspace'),
+    host: view,
     regions: true,
     rules: [
       ['#quest-map-deck-cards > li', '所擁有的角色卡。'],
@@ -1724,9 +1807,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['#quest-map-detail-pawn > *', '角色的當前位置。'],
       ['#quest-map-detail-land-data > *, #quest-map-detail-land-caption', '地形的詳細資訊。'],
       // QuestPassClip and a QuestLandClip that cannot be entered set an empty tip, which stops the walk up to
-      // QuestMapClip. Its Back button and QuestDataClip's command buttons have no tip and show the map's.
+      // QuestMapClip. QuestDataClip's command buttons show the map's tip.
       ['.quest-map-detail-route > *', null],
-      ['#quest-map-detail-back, .quest-map-detail-commands > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
+      ['.quest-map-detail-commands > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
       // QuestDeck holds a CharaCardDeckClip with its own tip; the deck name label falls back to QuestDeck's.
       ['#quest-map-deck :is(.quest-map-deck-case, .quest-map-deck-tab, .quest-map-deck-tab > img)', '所擁有的牌組。\n顯示牌組中的卡片。'],
       ['#quest-map-active-deck-name', '在任務中使用的牌組。'],
@@ -1735,7 +1818,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['.quest-map-list', '現在可以開始的任務一覽。'],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
     ],
-    enabled: () => getPreferences().toolTip && !view.querySelector('dialog:modal'), signal,
+    enabled: () => getPreferences().toolTip && board.isConnected && !board.inert && !closeDeckInspection &&
+      !board.hasAttribute('data-story-playing') && !view.querySelector('dialog:modal'), signal,
   });
   const definitions = new Map();
   const definitionRequests = new Map();
@@ -1749,6 +1833,61 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   let selectingDeck = false;
   let deckPreview;
   const readNextGrowth = card => readCharacterNextGrowth(session.initialData, card);
+
+  async function inspectDeckCard(opener, definition, damage) {
+    if (closeDeckInspection || signal.aborted || board.inert || !board.isConnected) return;
+    const scope = new AbortController();
+    const layer = document.createElement('div');
+    layer.className = 'quest-battle-layer quest-map-card-inspection';
+    layer.setAttribute('role', 'dialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', `檢視${definition.name || '角色卡'}`);
+    layer.tabIndex = -1;
+    layer.style.visibility = 'hidden';
+    board.append(layer);
+    let returnCard;
+    let controls = [];
+    const observer = new MutationObserver(() => {
+      if (board.inert || !board.isConnected || board.hasAttribute('data-story-playing')) close();
+    });
+    const cleanup = () => {
+      if (scope.signal.aborted) return;
+      scope.abort();
+      observer.disconnect();
+      layer.remove();
+      for (const [control, inert] of controls) control.inert = inert;
+      signal.removeEventListener('abort', close);
+      if (closeDeckInspection === close) closeDeckInspection = undefined;
+      if (opener.isConnected && !board.inert && !signal.aborted) opener.focus({ preventScroll: true });
+    };
+    const close = () => {
+      returnCard?.();
+      if (!scope.signal.aborted) cleanup();
+    };
+    closeDeckInspection = close;
+    hideMapHelp();
+    signal.addEventListener('abort', close, { once: true });
+    observer.observe(board, { attributes: true, attributeFilter: ['inert', 'data-story-playing'] });
+    observer.observe(view, { childList: true });
+    const inspection = mountDeckCharacterInspection(layer, definition, scope.signal,
+      { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' },
+      { elementId: 'quest-map-inspected-character', readNextGrowth, damage, showTurnCue: true });
+    const painted = await inspection.ready;
+    if (scope.signal.aborted) return;
+    if (!painted || !opener.isConnected || board.inert || !board.isConnected) { close(); return; }
+    const box = stageRect(opener);
+    const origin = stageRect(layer);
+    const scale = box.height / 240;
+    place(inspection.card, [box.x - origin.x + box.width / 2 - 80 - 4 * scale,
+      box.y - origin.y + box.height / 2 - 120, 168, 240]);
+    inspection.card.style.scale = String(scale);
+    controls = [...board.querySelectorAll(':scope > .quest-map-workspace, :scope > .avatar-layer, :scope > .avatar-topbar-back')]
+      .map(control => [control, control.inert]);
+    for (const [control] of controls) control.inert = true;
+    layer.style.visibility = '';
+    layer.focus({ preventScroll: true });
+    returnCard = focusQuestDeckCard(inspection.card, cleanup);
+  }
   const details = setupQuestDetails(view, {
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
@@ -1860,8 +1999,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     const { deckCollection, deckChoices } = session.initialData ?? {};
     if (deckPreview && deckPreview.selectedDeck === selectedDeck && deckPreview.deckCollection === deckCollection
         && deckPreview.deckChoices === deckChoices && deckPreview.damage === damage) return;
+    closeDeckInspection?.();
     deckPreview = { selectedDeck, deckCollection, deckChoices, damage };
-    void paintDeck(view, selectedDeck, damage, signal, loadCards, readNextGrowth);
+    void paintDeck(view, selectedDeck, damage, signal, loadCards, readNextGrowth, inspectDeckCard);
   }
 
   function displaySnapshot(next, force = false) {
@@ -1935,17 +2075,13 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     onBack();
   }, { signal });
 
-  if (snapshot.capacity > 0) {
-    const plate = get('.quest-map-list-art');
-    plate.src = `${art}quest-list-${String(Math.min(snapshot.capacity, pageSize)).padStart(2, '0')}.png`;
-    plate.hidden = false;
-  }
   paintRows();
-  void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
+  void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map', statusLayout: 'top' });
   // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
   // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
   const itemTrigger = get('#quest-map-item-open');
   const itemDrawer = mountLobbyItem(view, { session, signal, trigger: itemTrigger, itemKind: 1,
+    fitWithin: get('.quest-map-workspace'),
     canOpen: () => !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,
@@ -1980,11 +2116,12 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   });
   displayDeck();
   host.append(view);
+  const resetMapViewport = fitQuestWorkspace(view, signal);
   back.focus({ preventScroll: true });
   displaySnapshot(scene?.snapshot ?? snapshot);
   scene?.subscribe(displaySnapshot, { signal });
   session.subscribeAvatar?.(displayDeck, { signal });
-  void mountQuestRegions(view, snapshot, signal, { scene, onAlert, loadDefinitions, showObtained });
+  void mountQuestRegions(view, snapshot, signal, { scene, onAlert, loadDefinitions, showObtained, resetMapViewport });
   void loadDefinitions(latest.rows.map(row => row.questId));
 
   return () => {

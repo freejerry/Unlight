@@ -113,10 +113,13 @@ function fitFullScreen() {
   const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
   const shape = frameFor(frameWidth, frameHeight);
   const presentationWidth = Math.max(ART_WIDTH, Math.min(1760, frameWidth / frameHeight * FRAME_HEIGHT));
+  const fullWidthScene = ["lobby", "quest-map", "quest-pending", "quest-exiting"].includes(stage?.dataset.screen) && width >= height;
   const frame = battle
     ? { name: "2:1", width: Math.max(1360, presentationWidth) }
     : presentation
       ? { name: shape.name, width: presentationWidth }
+      : fullWidthScene
+        ? { name: shape.name, width: Math.max(ART_WIDTH, width / height * FRAME_HEIGHT) }
       : shape;
   root.toggleAttribute("data-turn", turned || !frame);
   showTurnPrompt(turned || !frame);
@@ -140,6 +143,7 @@ function fitFullScreen() {
 fitFullScreen();
 document.addEventListener("fullscreenchange", fitFullScreen);
 window.addEventListener("resize", fitFullScreen);
+stage?.addEventListener("game-screen-change", fitFullScreen);
 
 // FULL_SCREEN (not FULL_SCREEN_INTERACTIVE) takes no typed text: text fields keep focus but get no characters.
 document.addEventListener("beforeinput", (event) => {
