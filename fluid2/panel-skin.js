@@ -125,7 +125,7 @@ function ensureSkin() {
 
 function panelSelector() {
   const ratio = pixelRatio * pageZoom();
-  if (!Number.isInteger(ratio)) return '.stage-panel';
+  if (!Number.isInteger(ratio)) return '.stage-panel:not(.message-plate)';
   // An integer DPR can still put the centered Shop at a fractional CSS origin.
   return ratio > 1 ? '#lobby-shop-buy-confirm' : null;
 }

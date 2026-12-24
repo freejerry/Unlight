@@ -1,7 +1,6 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { mountLobby, playLobbyExit } from './lobby.js';
-import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
@@ -32,6 +31,8 @@ const stage = document.querySelector('#stage');
 listenNewsChange();
 startAnnounce(stage);
 const postLogin = document.querySelector('#post-login');
+const loginEntry = document.querySelector('#login-entry');
+const loginDialog = document.querySelector('#login-dialog');
 const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
 const title = document.querySelector('#login-title');
@@ -43,11 +44,6 @@ const confirmation = document.querySelector('#confirm-password');
 const email = document.querySelector('#email');
 const status = document.querySelector('#login-status');
 const serverNotice = document.querySelector('#login-server-notice');
-const loginScroll = document.querySelector('.login-body');
-mountFlexScrollBar(document.querySelector('#login-maintenance-scrollbar'), loginScroll, {
-  line: 5, arrowHeight: 16, minimumThumb: 10, container: true,
-  retainDraggedOffset: true, repeatDelay: 500, repeatInterval: 35, repeatTrack: true,
-});
 const titleServerState = fetch('/public/config.xml', { cache: 'no-store', signal: AbortSignal.timeout(3500) })
   .then(async response => {
     if (!response.ok) return '1';
@@ -462,6 +458,7 @@ function setScreen(screen, soundscape) {
   postLogin.hidden = screen === 'title';
   postLogin.dataset.screen = screen;
   stage.dataset.screen = screen;
+  if (screen !== 'title' && loginDialog.open) loginDialog.close();
   updateRaidHelp();
   changeSoundscape(soundscape);
 }
@@ -506,7 +503,7 @@ function returnToTitle(session, reason, focus = true) {
     const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
     showError(kind, failureMessages[kind], username);
   } else if (focus) {
-    focusForKeyboard(username);
+    focusForKeyboard(loginDialog.open ? username : loginEntry);
   }
 }
 
@@ -1085,6 +1082,12 @@ function showPostLogin(session) {
     throw new SessionError('protocol');
   }
 }
+
+loginEntry.addEventListener('click', () => {
+  if (!loginDialog.open) openDialog(loginDialog);
+});
+loginDialog.addEventListener('cancel', event => event.preventDefault());
+loginEntry.hidden = false;
 
 accountMode.addEventListener('click', () => {
   if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;

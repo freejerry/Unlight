@@ -118,6 +118,26 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   pointer-events: none;
 }
 
+#stage[data-screen="title"] { --title-edge-inset: 20px; }
+
+#title-backdrop {
+  position: absolute;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  inline-size: calc(760px + 2 * var(--side, 0px));
+  /* The 760×680 source has 510 px of artwork between its two black bands. */
+  background: url("/source-login/title-art/event_title.jpg") center / max(100%, calc(680px * 760 / 510)) auto no-repeat;
+  pointer-events: none;
+}
+
+#title-ribbon {
+  position: absolute;
+  inset: 50% auto auto 380px;
+  inline-size: min(1160px, calc(760px + 2 * var(--side, 0px) - 48px));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+}
+
 #stage-background-status {
   position: absolute;
   inset: 12px auto auto 15px;
@@ -143,9 +163,11 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 @keyframes login-destination-in { from { opacity: 0; } }
 
-#stage:not([data-screen="title"]) > :is(#stage-background-status, #login, #news, #title-copyright),
+#stage:not([data-screen="title"]) > :is(#title-backdrop, #title-ribbon, #stage-background-status, #login-dialog, #news, #title-copyright),
 #stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
-#stage[data-login-transition="rose"] > :is(#stage-background-status, #login, #news, #title-copyright) {
+#stage[data-entry="loading"] > :is(#title-backdrop, #title-ribbon),
+#stage[data-login-transition="rose"] > :is(#title-backdrop, #title-ribbon, #stage-background-status, #login-dialog, #news, #title-copyright),
+:root[data-turn] #login-dialog {
   display: none;
 }
 
@@ -176,11 +198,12 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 [data-entry="language"] > :is(.stage-panel, #title-copyright),
 [data-entry="language"] + .attribution { visibility: hidden; }
 
-/* Not in Flash: the user asked for a cache reset on the login page (2026-12-13). Top-left corner, in the black band
-   above the art, away from the login panel (x 500+) and the news panel (bottom left). */
 #title-cache-clear {
   position: absolute;
-  inset: 12px auto auto 25px;
+  inset-block-start: var(--title-edge-inset);
+  inset-inline-start: calc(var(--title-edge-inset) - var(--side, 0px));
+  scale: 1.5;
+  transform-origin: left top;
   /* Above the language gate's veil (z-index 20), so a stale cache can be cleared before choosing a language. */
   z-index: 21;
   padding: 5px 10px;
@@ -204,18 +227,46 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   isolation: isolate;
 }
 
-#login {
-  inset-block-start: 20px;
-  inset-inline-start: 500px;
-  inline-size: 220px;
-  min-block-size: 215px;
+#login-entry {
+  display: none;
+  position: absolute;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  inline-size: calc(760px + 2 * var(--side, 0px));
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
 }
 
-#login[data-mode="register"] { min-block-size: 300px; }
+#stage[data-screen="title"][data-entry="ready"]:not([data-login-transition]) > #login-entry { display: block; }
+#login-entry:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -4px; }
 
-.LoginPanel { font-family: "Bradley Gratis", Georgia, serif; }
+#login-dialog {
+  --message-unit: calc(1px / var(--frame-zoom, 1));
+  --message-frame-width: calc(4 * var(--message-unit));
+  --message-flourish-max-unit: var(--message-unit);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  inline-size: min(calc(416 * var(--message-unit)), calc(100% - 32 * var(--message-unit)));
+  max-inline-size: none;
+  max-block-size: calc(100% - 24 * var(--message-unit));
+  padding: 0;
+  outline: none;
+}
 
-.stage-panel::before {
+#login-dialog[open] { display: flex; }
+
+#login {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  min-block-size: 0;
+  font: calc(14 * var(--message-unit))/1.35 system-ui, var(--interface-font);
+}
+
+.stage-panel:not(.message-plate)::before {
   position: absolute;
   z-index: -1;
   inset: 0;
@@ -244,247 +295,130 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   font: 700 10px/1.3 Verdana, Arial, sans-serif;
 }
 
-#login-title { font-size: 9px; letter-spacing: 2px; }
-
-.login-body { padding: 17px 14px 6px; }
-
-/* The maintenance VBox adds a second child to the original, fixed-height Flex panel. */
-#login[data-server-state="0"] #login-title { min-block-size: 31px; }
-
-#login[data-server-state="0"] .login-body {
-  max-block-size: 184px;
-  margin-inline-end: 16px;
-  padding-block-start: 24px;
-  padding-inline-end: 8px;
-  overflow: hidden;
-  background: linear-gradient(#fff, #fff) 10px 24px / calc(100% - 15px) calc(100% - 29px) no-repeat local;
+#login-title {
+  flex: none;
+  margin: 0;
+  padding: calc(11 * var(--message-unit)) calc(22 * var(--message-unit));
+  color: #19222f;
+  font-size: calc(22 * var(--message-unit));
+  line-height: 1.2;
 }
 
-#login[data-mode="register"][data-server-state="0"] .login-body { max-block-size: 269px; }
-
-#login-maintenance-scrollbar {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 16px;
-  user-select: none;
-  background:
-    linear-gradient(#b5b5b5, #5c5c5c) left / 1px 100% no-repeat,
-    linear-gradient(#b5b5b5, #5c5c5c) right / 1px 100% no-repeat,
-    linear-gradient(90deg, #999, #e7e7e7);
+.login-body {
+  min-block-size: 0;
+  padding: calc(18 * var(--message-unit));
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
-#login-maintenance-scrollbar > span {
-  position: absolute;
-  inset-inline-start: 0;
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  border: 1px solid;
-  border-color: #b5b5b5 #999 #8a8a8a;
-  background: linear-gradient(#fff 12%, #ebebeb 85%);
-}
-
-#login-maintenance-scrollbar > span:hover { background: linear-gradient(#fff, #dadada); }
-#login-maintenance-scrollbar > span:active { background: linear-gradient(#d1d1d1, #eee); }
-
-#login-maintenance-scrollbar .flex-scrollbar-thumb {
-  inset-inline-start: 1px;
-  width: 14px;
-  border-color: #b7b7b7 #aaa #777;
-  box-shadow: inset -1px 0 1px #aaa, 1px 1px 2px #8a8a8a;
-  background: linear-gradient(#fff, #ebebeb 92%);
-}
-
-#login-maintenance-scrollbar .flex-scrollbar-thumb::after {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 6px;
-  height: 9px;
-  background: repeating-linear-gradient(#aaa 0 1px, #fff 1px 2px, transparent 2px 3px);
-  transform: translate(-50%, -50%);
-  content: "";
-}
-
-#login-maintenance-scrollbar :is(.flex-scrollbar-up, .flex-scrollbar-down)::after {
-  position: absolute;
-  inset: 5px auto auto 4px;
-  border: solid transparent;
-  border-width: 0 3px 4px;
-  border-bottom-color: #111;
-  content: "";
-}
-
-#login-maintenance-scrollbar .flex-scrollbar-down::after { transform: rotate(180deg); }
-
-/* LoginPanel's VBox (paddingTop 10) of HBoxes: a 50 px LoginLabel, an 8 px gap and a 130 px TextInput (percentWidth
-   65 of the 200 px content), then the 80×22 Button and the 170 px "RegistCB" LinkButton. The rows are placed where
-   the original Flex layout puts them (measured in the original client, panel-relative: inputs at x 68, y 55 / 87 for
-   Login and y 55 / 92 / 123 / 158 for Register; the button at (74, 119) / (74, 193)). The fieldset starts at
-   panel (14, 55). Its height keeps the maintenance form's original scroll range (25 px from Login, 4 px from
-   Register). */
 #login-fields {
-  position: relative;
-  display: block;
-  block-size: 132px;
+  display: grid;
+  gap: calc(12 * var(--message-unit));
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-#login[data-mode="register"] #login-fields { block-size: 196px; }
-
-#login-fields > :is(.LoginLabel, #login-submit, #account-mode) { position: absolute; margin: 0; }
-
 .LoginLabel {
   display: grid;
-  grid-template-columns: 50px 130px;
-  column-gap: 8px;
-  align-items: start;
-  inset-inline-start: -4px;
-  color: #fff;
-  font-size: 16px;
-  letter-spacing: 1px;
-  line-height: 1;
-  text-align: center;
+  gap: calc(5 * var(--message-unit));
+  color: #edf2f9;
 }
 
-.LoginLabel[hidden] { display: none; }
-.LoginLabel > span { padding-block-start: 5px; }
-.LoginLabel[for="username"] { inset-block-start: 0; }
-.LoginLabel[for="password"] { inset-block-start: 32px; }
-#login[data-mode="register"] .LoginLabel[for="email"] { inset-block-start: 37px; }
-#login[data-mode="register"] .LoginLabel[for="password"] { inset-block-start: 68px; }
-#login[data-mode="register"] .LoginLabel[for="confirm-password"] { inset-block-start: 103px; }
-
-/* _emailLabel has no LoginLabel styleName of its own: it inherits the HBox's font but not its paddingTop 4. */
-.LoginLabel[for="email"] > span { padding-block-start: 3px; }
-/* 確認 asks for minchoB 15, which the TCN build lacks for these glyphs, so Flash draws the device font. */
-/* The JP and EN builds embed a Japanese minchoB that has 確認 / Confirm; i18n/fonts.css (ja and en only) declares
-   "Unlight Login Confirm" for it. The Label is 50 px wide and Flex truncates what does not fit. */
-.LoginLabel[for="confirm-password"] { font-family: "Unlight Login Confirm", "Unlight Device", var(--interface-font); font-size: 15px; }
-.LoginLabel[for="confirm-password"] > span {
-  padding-block-start: 6px; max-inline-size: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.LoginLabel > span {
+  font: calc(17 * var(--message-unit))/1.15 "Bradley Gratis", Georgia, serif;
 }
 
-/* Halo TextInput: 22 px high, a 1 px grey inset border, white, 12 px Arial (LoginText). */
 #login input {
-  box-sizing: border-box;
-  inline-size: 130px;
-  block-size: 22px;
+  inline-size: 100%;
   min-inline-size: 0;
-  margin: 0;
-  padding: 1px 2px;
-  border: 1px solid;
-  border-color: #6e7273 #aab3b3 #c5ccd0;
-  border-radius: 0;
-  background: #fff;
-  color: #000;
-  font: 12px Arial, sans-serif;
-  letter-spacing: normal;
-  text-align: left;
+  min-block-size: calc(44 * var(--message-unit));
+  padding: calc(8 * var(--message-unit)) calc(12 * var(--message-unit));
+  border: var(--message-unit) solid #73869e;
+  border-radius: calc(6 * var(--message-unit));
+  background: #131f2e;
+  color: #f5f8fd;
+  font: 400 calc(16 * var(--message-unit))/1.25 system-ui, var(--interface-font);
 }
 
-#login-submit {
-  padding: 0 6px;
-  border: 1px solid #656565;
-  border-radius: 3px;
-  background: linear-gradient(#d9dbe0, #818894 52%, #666e7b);
-  color: #000;
-  font: 700 12px/20px Palatino, "Palatino Linotype", Georgia, serif;
-  letter-spacing: 1px;
-  cursor: default;
-  inset-block-start: 64px;
-  inset-inline-start: 60px;
-  box-sizing: border-box;
-  inline-size: 80px;
-  block-size: 22px;
-}
-
-#login[data-mode="register"] #login-submit { inset-block-start: 138px; }
-
-/* The LinkButton's font (bradley, bold) is not embedded in bold, so Flash draws it in the device serif; the
-   LoginPanel's letterSpacing 2 does not reach it (RegistCB sets none), the measured advance is 1 px. */
-#account-mode {
-  inset-block-start: 103px;
-  inset-inline-start: 15px;
+.login-actions {
   display: grid;
-  place-content: center;
-  box-sizing: border-box;
-  inline-size: 170px;
-  block-size: 18px;
-  padding: 4px 0 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #fff;
-  font: 12px/1 "Unlight Device", serif;
-  letter-spacing: 1px;
+  grid-column: 1 / -1;
+  gap: calc(8 * var(--message-unit));
+}
+
+.login-actions button {
+  min-block-size: calc(44 * var(--message-unit));
+  padding: calc(6 * var(--message-unit)) calc(10 * var(--message-unit));
+  border: var(--message-unit) solid #77899e;
+  border-radius: calc(6 * var(--message-unit));
+  font: calc(18 * var(--message-unit))/1.2 "Bradley Gratis", Georgia, serif;
   cursor: pointer;
 }
 
-#login[data-mode="register"] #account-mode { inset-block-start: 183px; }
-
-#login-submit:hover:not(:disabled) { background: #fff; }
-/* LinkButton rollover, measured in the original: a 170×18 rgb(209,178,178) box. */
-#account-mode:hover:not(:disabled) { background: rgb(209 178 178); }
-/* LoginPanel.panelEditable(false) only stops typing: the panel looks the same while a request is out. */
-#login-fields:disabled button { cursor: default; }
-
-#login-status, #login noscript p {
-  margin: 6px 0 0;
-  color: #e5edf9;
-  font-family: var(--interface-font);
-  font-size: .8rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+#login-submit {
+  background: linear-gradient(#e4e8ed, #b8c5d2);
+  color: #152333;
 }
 
-#login-server-notice {
-  margin: 22px 0 0;
-  padding-block-start: 4px;
-  color: #fff;
-  font-size: 16px;
-  line-height: 1.3;
+#account-mode {
+  background: #23354c;
+  color: #edf2f9;
+}
+
+.login-actions button:active:not(:disabled) { filter: brightness(0.9); }
+.login-actions button:disabled { cursor: default; opacity: 0.6; }
+
+@media (hover: hover) {
+  .login-actions button:hover:not(:disabled) { filter: brightness(1.12); }
+}
+
+@media (min-width: 380px) {
+  #login[data-mode="register"] #login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 380px) and (max-height: 360px) {
+  .login-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+#login-status, #login-server-notice, #login noscript p {
+  margin: calc(12 * var(--message-unit)) 0 0;
+  color: #e5edf9;
+  overflow-wrap: anywhere;
 }
 
 #login-status:empty { margin: 0; }
 #login-status[data-state="success"] { color: #a8efe0; }
 #login-status[data-state="error"] { color: #ffd1ca; }
 
-#login :focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
+#login :is(input, button):focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
   outline: 2px solid #ffdf9c;
   outline-offset: 2px;
 }
 
 #news {
-  inset-inline-start: 15px;
-  inset-block-start: 480px;
+  inset-inline-start: calc(var(--title-edge-inset) - var(--side, 0px));
+  inset-block-end: var(--title-edge-inset);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   inline-size: 220px;
   block-size: 200px;
 }
 
-#news-title { letter-spacing: 4px; }
+#news-title {
+  font-size: 15px;
+  letter-spacing: 4px;
+}
 
-/* TitleView._copyRight: a 490×30 Label at (260,645) in FeatInfoLabel (#C0C0C0 minchoB 15, centred), fading with the
-   background. The text is "ver" + Main.VERSION + "_d" of the build (Version.as "Community 1." + "." + "Test"), which
-   the Label truncates to fit (stage.js). */
 #title-copyright {
   position: absolute;
-  inset-block-start: 645px;
-  inset-inline-start: 260px;
-  inline-size: 490px;
-  block-size: 30px;
+  inset-block-end: var(--title-edge-inset);
+  inset-inline-end: calc(20px + var(--title-edge-inset) - var(--side, 0px));
   margin: 0;
-  padding: 2px;
-  box-sizing: border-box;
   font: 15px/1 "Unlight Dialogue Mincho", var(--interface-font);
   color: #c0c0c0;
-  text-align: center;
-  white-space: pre;
-  overflow: hidden;
+  white-space: nowrap;
   pointer-events: none;
   opacity: 0;
 }
@@ -493,7 +427,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  padding: 3px 14px 10px;
+  padding: 3px 10px 6px;
   color: #f5f6fa;
   font-size: .8125rem;
   line-height: 1.5;
@@ -514,11 +448,19 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #news-content :is(ol, ul) { padding-inline-start: 1.2em; }
 #news-content li + li { margin-block-start: .48rem; }
 
-/* Alerts and confirmations share a CSS plate. Only the two corner flourishes use source artwork. */
-.message-dialog {
+/* Only the two corner flourishes of the CSS plate use source artwork. */
+:is(.message-dialog, .message-plate) {
   --message-unit: 1px;
   --message-frame-width: calc(3 * var(--message-unit));
   --message-frame-color: #e6e6e6;
+  overflow: hidden;
+  border: calc(1 * var(--message-unit)) solid #0b0e14;
+  border-radius: calc(6 * var(--message-unit));
+  box-shadow: 0 calc(5 * var(--message-unit)) calc(18 * var(--message-unit)) rgb(0 0 0 / 45%);
+  background: #212e44;
+}
+
+.message-dialog {
   --message-font-size: 13;
   --message-title-height: 30;
   --message-padding: 14;
@@ -534,20 +476,19 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   block-size: fit-content;
   max-block-size: calc(100% - 24 * var(--message-unit));
   padding: 0;
-  overflow: hidden;
-  border: calc(1 * var(--message-unit)) solid #0b0e14;
-  border-radius: calc(6 * var(--message-unit));
-  box-shadow: 0 calc(5 * var(--message-unit)) calc(18 * var(--message-unit)) rgb(0 0 0 / 45%);
-  background: #212e44;
   color: #f3f0ea;
   font: calc(var(--message-font-size) * var(--message-unit))/1.45 var(--interface-font);
 }
 
 .message-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 
-.message-dialog::backdrop {
+.message-dialog::backdrop, #login-dialog::backdrop {
   background: rgb(10 14 22 / 58%);
   animation: message-dialog-fade-in 100ms ease-out both;
+}
+
+:is(.message-dialog, .message-plate) > h2, #login-title {
+  background: linear-gradient(#f8f8f8, var(--message-frame-color));
 }
 
 .message-dialog > h2 {
@@ -557,7 +498,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   min-block-size: calc(var(--message-title-height) * var(--message-unit));
   margin: 0;
   padding: calc(4 * var(--message-unit)) calc(var(--message-padding) * var(--message-unit));
-  background: linear-gradient(#f8f8f8, var(--message-frame-color));
   color: #19222f;
   font: 700 1em/1.35 var(--interface-font);
   overflow-wrap: anywhere;
@@ -565,10 +505,16 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 .message-dialog > h2:empty { display: none; }
 
-.message-dialog-body {
-  grid-row: 2;
+:is(.message-dialog-body, .message-plate-body) {
   position: relative;
   isolation: isolate;
+  border: var(--message-frame-width) solid var(--message-frame-color);
+  border-block-start: 0;
+  background: radial-gradient(ellipse 85% 60% at 5% 0%, #304565, transparent), #212e44;
+}
+
+.message-dialog-body {
+  grid-row: 2;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: calc(var(--message-gap) * var(--message-unit));
@@ -576,9 +522,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   min-height: 0;
   padding: calc(var(--message-padding) * var(--message-unit) - var(--message-frame-width));
   padding-block-start: calc(var(--message-padding) * var(--message-unit));
-  border: var(--message-frame-width) solid var(--message-frame-color);
-  border-block-start: 0;
-  background: radial-gradient(ellipse 85% 60% at 5% 0%, #304565, transparent), #212e44;
 }
 
 .message-dialog-flourishes {
@@ -591,7 +534,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 .message-dialog-flourishes::before, .message-dialog-flourishes::after {
   /* The 37 × 27 crops leave one source pixel at the outside and bottom edges. */
-  --flourish-unit: min(calc(50cqh / 37), calc(50cqw / 38));
+  --flourish-unit: min(calc(50cqh / 37), calc(50cqw / 38), var(--message-flourish-max-unit, 100cqh));
   content: '';
   position: absolute;
   inset-block-end: var(--flourish-unit);
@@ -671,7 +614,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 @keyframes message-dialog-fade-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .message-dialog::backdrop { animation: none; }
+  .message-dialog::backdrop, #login-dialog::backdrop { animation: none; }
 }
 
 [data-entry="loading"] > .stage-panel,

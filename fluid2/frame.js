@@ -201,8 +201,6 @@ export function providePad(name, url, options) {
   );
 }
 
-// The title (event_title.jpg is the 760x680 picture under the logo) and the Lobby's room.
-providePad("title", "/source-login/title-art/event_title.jpg", { blur: 14, shade: 0.6 });
 providePad("lobby-room", "/source-login/lobby-art/background.png", { pad: BATTLE_MAX_SIDE, shade: 0.5 });
 
 // Screens draw their backgrounds as <img> elements the stage's width (760 px at the stage's left edge): each of those

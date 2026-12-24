@@ -12,17 +12,6 @@
 :root[data-frame] #stage:is([data-option-transition], [data-item-transition], [data-lobby-transition],
     [data-quest-transition], [data-screen="quest-pending"], [data-screen="quest-exiting"]) { background: #000; }
 
-/* Title: the picture continues into the bands behind the WebGL stage (which paints only the 760 columns). */
-:root[data-frame] #stage[data-screen="title"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 calc(-1 * var(--side));
-  inline-size: calc(760px + 2 * var(--side));
-  background: var(--pad-title, none) center top / auto 680px no-repeat;
-  pointer-events: none;
-  z-index: -1;
-}
-
 /* Lobby: the room continues to the frame's edges; the header has its own full-width status bar. */
 :root[data-frame] .source-lobby {
   overflow: visible;

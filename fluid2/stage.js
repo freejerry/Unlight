@@ -5,18 +5,15 @@ import { createLoadProgress, mountLoadingMeter, registerLoadingRose } from "./as
 import { languageChosen } from "./language.js";
 import { artRasterScale, prepareArtCanvas } from "./art-raster.js";
 
-// The title background is event_title.swf's embedded JPEG, baked out by bake_swf_art.mjs; the logo, butterfly and
-// rose are their vector movies as SVG frames (vector-art.js).
+// The logo, butterfly and rose are their vector movies as SVG frames (vector-art.js).
 const TITLE_ART = "/source-login/title-art/";
 const STAGE_WIDTH = 780;
 const STAGE_HEIGHT = 680;
 const ART_WIDTH = 760;
 const ART_HEIGHT = 680;
-const GLOW_RECT_Y = 340;
 const GLOW_RECT_HEIGHT = 50;
 const GLOW_BLUR_Y = 110;
 const GLOW_STRENGTH = 4;
-const GLOW_TOP = GLOW_RECT_Y - GLOW_BLUR_Y / 2;
 const GLOW_HEIGHT = GLOW_RECT_HEIGHT + GLOW_BLUR_Y;
 const TITLE_FADE_MS = 800 / 1.7;
 const ROSE_IN_MS = 1000;
@@ -113,7 +110,7 @@ function fitFullScreen() {
   const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
   const shape = frameFor(frameWidth, frameHeight);
   const presentationWidth = Math.max(ART_WIDTH, Math.min(1760, frameWidth / frameHeight * FRAME_HEIGHT));
-  const fullWidthScene = ["lobby", "quest-map", "quest-pending", "quest-exiting"].includes(stage?.dataset.screen) && width >= height;
+  const fullWidthScene = ["title", "lobby", "quest-map", "quest-pending", "quest-exiting"].includes(stage?.dataset.screen) && width >= height;
   const frame = battle
     ? { name: "2:1", width: Math.max(1360, presentationWidth) }
     : presentation
@@ -161,13 +158,7 @@ async function loadStage() {
   stage.dataset.entry = "language";
   const renderer = createStageRenderer();
   titleProgress = createLoadProgress();
-  const backgroundLoad = loadBackground(renderer);
-  const assets = Promise.allSettled([backgroundLoad, loadTitle(renderer)]);
-  const chosen = languageChosen.then(() => true);
-  const plain = await Promise.race([backgroundLoad.then(texture => texture, () => null), chosen]);
-  if (plain !== true && plain) {
-    renderer.paint(drawLayer => drawLayer(plain, 0, 0, ART_WIDTH, ART_HEIGHT, 1));
-  }
+  const assets = Promise.allSettled([loadTitle(renderer)]);
   await languageChosen;
   stage.dataset.entry = "loading";
   if (!reduced.matches) {
@@ -178,26 +169,12 @@ async function loadStage() {
       console.warn("Source loading animation unavailable", error);
     }
   }
-  const [background, title] = await assets;
+  const [title] = await assets;
   if (canvas.dataset.state === "error") return;
-  if (background.status === "rejected") throw background.reason;
   canvas.dataset.state = "ready";
   canvas.dataset.titleState = title.status === "fulfilled" ? "ready" : "error";
   if (title.status === "rejected") reportStatus("標題動畫無法載入，仍可登入。", title.reason);
-  showTitle(renderer, background.value, title.status === "fulfilled" ? title.value : null);
-}
-
-async function loadBackground(renderer) {
-  const bytes = await fetchBytes(`${TITLE_ART}event_title.jpg`);
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
-  try {
-    if (bitmap.width !== ART_WIDTH || bitmap.height !== ART_HEIGHT) {
-      throw new Error("Unexpected background image dimensions");
-    }
-    return renderer.upload(bitmap);
-  } finally {
-    bitmap.close();
-  }
+  showTitle(renderer, title.status === "fulfilled" ? title.value : null);
 }
 
 function loadLoadingMovie() {
@@ -226,12 +203,12 @@ async function loadTitle(renderer) {
     loadVectorArt(`${TITLE_ART}logo.json`, { fetchBytes }), loadFrames("ageha.json"),
   ]);
   if (logo.frameCount !== 1 || butterfly.length !== 4) throw new Error("Unexpected title asset timeline");
-  // Antialias the vector directly in its authored stage position to avoid a second resampling.
+  // Rasterize the scaled logo directly at the center of the visible stage.
   const { pixelRatio } = renderer;
   const scaleX = canvas.width / STAGE_WIDTH;
   const scaleY = canvas.height / STAGE_HEIGHT;
   const { image, x, y, width, height } = logo.rasterize(0, {
-    scale: 0.7 * pixelRatio, x: 390 * scaleX, y: 370 * scaleY,
+    scale: 0.84 * pixelRatio, x: ART_WIDTH / 2 * scaleX, y: STAGE_HEIGHT / 2 * scaleY,
   });
   return {
     logo: {
@@ -239,7 +216,6 @@ async function loadTitle(renderer) {
       texture: renderer.upload(image),
     },
     butterfly,
-    glow: renderer.upload(createLogoGlow()),
   };
 }
 
@@ -590,7 +566,7 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
             canvas.dataset.loadingFrame = String(index);
           }
         }
-        renderer.paint(frame ? drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, opacity) : null, true);
+        renderer.paint(frame ? drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, opacity) : null, { transitionMatte: true });
         if (elapsed >= ROSE_IN_MS) mountDestination();
         let shown = opacity;
         if (revealed) {
@@ -638,37 +614,22 @@ function playLoginTransition(renderer, drawDeparture, restore, signal) {
   };
 }
 
-// UITextField.truncateToFit: while the shown text and its 5 px padding are wider than the field, drop the last
-// character and append "..." (the Flex 3 "ballpark" slice is computed but discarded, so it starts from the full text).
-async function truncateFlexLabel(label, width) {
-  const text = label.textContent;
-  const style = getComputedStyle(label);
-  await document.fonts.load(style.font, text).catch(() => {});
-  const context = document.createElement("canvas").getContext("2d");
-  context.font = style.font;
-  const tooWide = value => context.measureText(value).width + 5 > width;
-  let kept = text;
-  let shown = text;
-  while (kept.length > 1 && tooWide(shown)) {
-    kept = kept.slice(0, -1);
-    shown = `${kept}...`;
-  }
-  label.textContent = shown;
-}
-
-function showTitle(renderer, background, title) {
+function showTitle(renderer, title) {
   const butterfly = title?.butterfly ?? [];
   const motion = createTitleMotion(butterfly.length);
   const start = performance.now();
-  const login = document.getElementById("login");
+  const login = document.getElementById("login-dialog");
   const news = document.getElementById("news");
   const credits = document.querySelector(".attribution");
   const copyright = document.getElementById("title-copyright");
-  truncateFlexLabel(copyright, 490);
+  const backdrop = document.getElementById("title-backdrop");
+  const ribbon = title && createLogoGlow();
+  if (ribbon) backdrop.after(ribbon);
   let pointer = null;
   let request = 0;
   let activeTransition;
   let latestMotion;
+  backdrop.style.opacity = "0";
   stage.dataset.entry = "entering";
 
   stage.addEventListener("pointermove", event => {
@@ -687,16 +648,16 @@ function showTitle(renderer, background, title) {
     const state = frozenMotion ?? motion(elapsed, pointer, reduced.matches);
     latestMotion = state;
     if (stage.dataset.entry === "entering" || departure > 0) {
+      backdrop.style.opacity = String(intro * faded);
       login.style.opacity = String(intro * faded);
       news.style.opacity = String(intro * faded * 0.8);
       credits.style.opacity = String(intro * faded);
       copyright.style.opacity = String(intro * faded);
       if (intro === 1) stage.dataset.entry = "ready";
     }
+    if (ribbon) ribbon.style.opacity = String(state.glowOpacity * faded);
     renderer.paint(drawLayer => {
-      drawLayer(background, 0, 0, ART_WIDTH, ART_HEIGHT, intro * faded);
       if (!title) return;
-      drawLayer(title.glow, 0, GLOW_TOP, ART_WIDTH, GLOW_HEIGHT, state.glowOpacity * faded);
       drawAsset(drawLayer, title.logo, 0, 0, 1, state.logoOpacity * Math.cos(departure * Math.PI / 2));
       if (state.butterfly) {
         const { x, y, frame } = state.butterfly;
@@ -704,7 +665,7 @@ function showTitle(renderer, background, title) {
         const wing = frozenMotion ? Math.floor(elapsed * 24 / 1000) % butterfly.length : frame;
         drawAsset(drawLayer, butterfly[wing], x, departY, 0.9, 1);
       }
-    }, departure > 0);
+    }, { transparent: true });
     return intro;
   }
   function draw(timestamp) {
@@ -726,6 +687,7 @@ function showTitle(renderer, background, title) {
     const frozenMotion = latestMotion;
     activeTransition = playLoginTransition(renderer, (time, fade) => paintTitle(time, fade, frozenMotion), () => {
       activeTransition = undefined;
+      backdrop.style.opacity = "1";
       login.style.opacity = "1";
       news.style.opacity = "0.8";
       credits.style.opacity = "1";
@@ -764,19 +726,26 @@ function drawAsset(drawLayer, frame, x, y, scale, alpha) {
 function createLogoGlow() {
   // Logo.as applies one vertical blur pass, then multiplies its alpha by strength.
   const image = document.createElement("canvas");
-  image.width = 1;
+  image.id = "title-ribbon";
+  image.setAttribute("aria-hidden", "true");
+  image.width = 96;
   image.height = GLOW_HEIGHT;
+  image.style.blockSize = `${GLOW_HEIGHT}px`;
   const context = image.getContext("2d");
-  const pixels = context.createImageData(1, image.height);
+  const pixels = context.createImageData(image.width, image.height);
   const radius = GLOW_BLUR_Y / 2;
   const taps = GLOW_BLUR_Y + 1; // Both endpoints of the 110-pixel filter span.
-  const rectBottom = GLOW_RECT_Y + GLOW_RECT_HEIGHT;
   for (let row = 0; row < image.height; row += 1) {
-    const y = GLOW_TOP + row + 0.5;
-    const overlap = Math.min(rectBottom, y + radius) - Math.max(GLOW_RECT_Y, y - radius);
+    const y = row + 0.5 - GLOW_HEIGHT / 2;
+    const overlap = Math.min(GLOW_RECT_HEIGHT / 2, y + radius) - Math.max(-GLOW_RECT_HEIGHT / 2, y - radius);
     const blurredAlpha = Math.round(255 * overlap / taps);
     const alpha = Math.min(255, blurredAlpha * GLOW_STRENGTH);
-    pixels.data.set([238, 238, 238, alpha], row * 4);
+    for (let col = 0; col < image.width; col += 1) {
+      const edge = Math.min(col, image.width - col - 1);
+      const fade = Math.min(1, edge / 24);
+      const opacity = fade * fade * (3 - 2 * fade);
+      pixels.data.set([238, 238, 238, Math.round(alpha * opacity)], (row * image.width + col) * 4);
+    }
   }
   context.putImageData(pixels, 0, 0);
   return image;
@@ -828,7 +797,7 @@ function createStageRenderer() {
   const pixelRatio = artRasterScale(canvas);
   canvas.width = Math.round(STAGE_WIDTH * pixelRatio);
   canvas.height = Math.round(STAGE_HEIGHT * pixelRatio);
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error("WebGL 2 is unavailable");
 
   const vertex = compileShader(gl, gl.VERTEX_SHADER, `#version 300 es
@@ -865,7 +834,7 @@ function createStageRenderer() {
   const opacity = gl.getUniformLocation(program, "opacity");
   gl.disable(gl.DITHER);
   gl.enable(gl.BLEND);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let gutter;
 
   function upload(image, mode = "linear", texture = gl.createTexture()) {
@@ -887,8 +856,10 @@ function createStageRenderer() {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  return { pixelRatio, upload, release: texture => gl.deleteTexture(texture), paint(drawLayers, transitionMatte = false) {
-    if (transitionMatte) gl.clearColor(0, 0, 0, 1);
+  return { pixelRatio, upload, release: texture => gl.deleteTexture(texture),
+    paint(drawLayers, { transitionMatte = false, transparent = false } = {}) {
+    if (transparent) gl.clearColor(0, 0, 0, 0);
+    else if (transitionMatte) gl.clearColor(0, 0, 0, 1);
     else gl.clearColor(14 / 255, 12 / 255, 16 / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (transitionMatte) {

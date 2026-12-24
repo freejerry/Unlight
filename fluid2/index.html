@@ -51,46 +51,53 @@
   </head>
   <body>
     <main id="stage" data-screen="title" aria-label="Unlight">
+      <div id="title-backdrop" aria-hidden="true"></div>
       <canvas id="stage-background" width="780" height="680" aria-hidden="true"></canvas>
+      <button id="login-entry" type="button" aria-label="開啟登入視窗" aria-haspopup="dialog" aria-controls="login-dialog" hidden></button>
       <p id="stage-background-status" role="status" hidden></p>
-      <form id="login" class="stage-panel LoginPanel" method="post" aria-labelledby="login-title" data-mode="login" novalidate>
-        <h1 id="login-title" class="stage-panel-title" lang="en">Login</h1>
-        <div class="login-body">
-          <fieldset id="login-fields" disabled>
-            <legend class="sr-only">帳號資料</legend>
-            <label for="username" class="LoginLabel" lang="en">
-              <span>Name:</span>
-              <input id="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" required />
-            </label>
-            <label for="email" class="LoginLabel" lang="en" hidden>
-              <span>Email:</span>
-              <input id="email" type="text" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" disabled />
-            </label>
-            <label for="password" class="LoginLabel" lang="en">
-              <span>Pass:</span>
-              <input id="password" type="password" autocomplete="current-password" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" required />
-            </label>
-            <label for="confirm-password" class="LoginLabel" hidden>
-              <span>確認</span>
-              <input id="confirm-password" type="password" autocomplete="new-password" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" disabled />
-            </label>
-            <button id="login-submit" type="submit" lang="en">Login</button>
-            <button id="account-mode" type="button" aria-controls="email confirm-password" lang="en">Create New Account</button>
-          </fieldset>
-          <p id="login-server-notice" hidden>跟伺服器連接中</p>
-          <p id="login-status" role="status" aria-atomic="true" tabindex="-1" data-state="idle"></p>
-          <noscript><p>請啟用 JavaScript 以登入。</p><p lang="ja">ログインするには JavaScript を有効にしてください。</p><p lang="en">Enable JavaScript to log in.</p></noscript>
-        </div>
-        <div id="login-maintenance-scrollbar" aria-hidden="true" hidden></div>
-      </form>
-      <section id="news" class="stage-panel" data-state="loading">
+      <dialog id="login-dialog" class="message-plate" aria-labelledby="login-title" closedby="none">
+        <form id="login" method="post" aria-labelledby="login-title" data-mode="login" novalidate>
+          <h1 id="login-title" lang="en">Login</h1>
+          <div class="login-body message-plate-body">
+            <span class="message-dialog-flourishes" aria-hidden="true"></span>
+            <fieldset id="login-fields" disabled>
+              <legend class="sr-only">帳號資料</legend>
+              <label for="username" class="LoginLabel" lang="en">
+                <span>Name:</span>
+                <input id="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" required />
+              </label>
+              <label for="email" class="LoginLabel" lang="en" hidden>
+                <span>Email:</span>
+                <input id="email" type="text" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" disabled />
+              </label>
+              <label for="password" class="LoginLabel" lang="en">
+                <span>Pass:</span>
+                <input id="password" type="password" autocomplete="current-password" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" required />
+              </label>
+              <label for="confirm-password" class="LoginLabel" lang="en" hidden>
+                <span>Confirm:</span>
+                <input id="confirm-password" type="password" autocomplete="new-password" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" disabled />
+              </label>
+              <div class="login-actions">
+                <button id="login-submit" type="submit" lang="en">Login</button>
+                <button id="account-mode" type="button" aria-controls="email confirm-password" lang="en">Create New Account</button>
+              </div>
+            </fieldset>
+            <p id="login-server-notice" hidden>跟伺服器連接中</p>
+            <p id="login-status" role="status" aria-atomic="true" tabindex="-1" data-state="idle"></p>
+            <noscript><p>請啟用 JavaScript 以登入。</p><p lang="ja">ログインするには JavaScript を有効にしてください。</p><p lang="en">Enable JavaScript to log in.</p></noscript>
+          </div>
+        </form>
+      </dialog>
+      <section id="news" class="stage-panel message-plate" data-state="loading">
         <h2 id="news-title" class="stage-panel-title" lang="en">News</h2>
-        <div class="news-body">
+        <div class="news-body message-plate-body">
+          <span class="message-dialog-flourishes" aria-hidden="true"></span>
           <p id="news-status" role="status" aria-atomic="true">正在讀取最新消息…</p>
           <div id="news-content" role="region" aria-labelledby="news-title" tabindex="0" hidden></div>
         </div>
       </section>
-      <p id="title-copyright" lang="en" aria-hidden="true">Copyright 2019 CPA All Rights Reserved. verCommunity 1..Test_d</p>
+      <p id="title-copyright" lang="en" aria-hidden="true">Copyright 2019 CPA All Rights Reserved.</p>
       <button id="title-cache-clear" type="button" title="清除瀏覽器快取並從伺服器重新下載資源">清除快取</button>
       <div id="post-login" hidden></div>
       <template id="lobby-friend-invite-template">
