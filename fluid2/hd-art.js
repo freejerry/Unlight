@@ -1,6 +1,8 @@
 // Retina copies of selected 1x originals (card frames, back / MAP / record / friend / item buttons, the Lobby's
-// tutorial and option entries): waifu2x-ncnn-vulkan models-cunet, noise 1, 4x, then Lanczos to exactly 3x the original
-// size. They live under /fluid2/hd/ at the original's path below /source-login/ and are drawn at the original's size.
+// tutorial and option entries), exactly 3x the original size: IllustrationJaNai V1 DAT2 (4x, Lanczos to 3x). On the
+// six labelled buttons only the icon is upscaled; the pixel-font labels (record, FRIENDLIST, ITEM, BACK) are the
+// original pixels enlarged 3x without smoothing, and TUTORIAL / OPTION keep the original lettering smoothly enlarged.
+// They live under /fluid2/hd/ at the original's path below /source-login/ and are drawn at the original's size.
 export const HD_SCALE = 3;
 const HD = new Set([
   'battle-card-art/action-back-large-locked.png',
