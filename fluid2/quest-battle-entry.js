@@ -788,10 +788,12 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     let animation;
     if (!reduced()) {
       if (!showRear) rear.style.transform = 'scaleX(-1)';
+      // The battle layout scales from the bottom-left, while the flip turns about the card's middle.
+      const offset = card.offsetWidth / 2 - Number.parseFloat(getComputedStyle(card).transformOrigin);
       const frames = Array.from({ length: 31 }, (_, index) => {
         const part = index / 30;
         const angle = part < 1 ? 1 - 2 ** (-10 * part) : 1;
-        return { transform: `rotateY(${start + angle * 180}deg)` };
+        return { transform: `translateX(${offset}px) rotateY(${start + angle * 180}deg) translateX(${-offset}px)` };
       });
       animation = card.animate(frames, { duration: characterFlipTime, fill: 'both' });
       await wait(characterFlipSwap, signal);

@@ -380,7 +380,7 @@
   width: calc(760px + 2 * var(--side, 0px));
   height: var(--avatar-topbar-height, 56px);
   display: grid;
-  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1.4fr) minmax(0, 1.85fr) minmax(0, 1.2fr) minmax(0, .85fr);
+  grid-template-columns: minmax(0, 2.1fr) repeat(2, minmax(0, 1.76fr)) minmax(170px, 1.78fr);
   container: avatar-status / inline-size;
   align-items: stretch;
   padding: 0 18px 0 var(--avatar-topbar-back-width);
@@ -392,7 +392,7 @@
   z-index: 4;
 }
 :root[data-frame="4:3"] .avatar-layer[data-status-layout="top"] .avatar-status {
-  grid-template-columns: minmax(0, 1.95fr) minmax(0, 1.5fr) minmax(0, 1.8fr) minmax(0, 1.25fr) minmax(0, .85fr);
+  grid-template-columns: minmax(0, 1.95fr) repeat(2, minmax(0, 1.8fr)) minmax(170px, 1.8fr);
 }
 .avatar-layer[data-status-layout="top"] .avatar-status::before {
   content: '';
@@ -432,7 +432,7 @@
   min-width: 0;
   max-width: 100%;
 }
-.avatar-layer[data-status-layout="top"] .avatar-status :is(.gem, .exp, .ap) {
+.avatar-layer[data-status-layout="top"] .avatar-status :is(.gem, .exp) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px;
@@ -498,20 +498,39 @@
   height: var(--avatar-topbar-icon-height);
   background: url("/source-login/quest-result-art/treasure-gem-icon.png") center / contain no-repeat;
 }
+.avatar-layer[data-status-layout="top"] .avatar-status > .avatar-activity {
+  display: grid;
+  align-items: stretch;
+  padding: 0 8px;
+}
+.avatar-activity > dd > dl {
+  display: grid;
+  grid-template-columns: minmax(0, 148px) minmax(48px, 78px);
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  margin: 0;
+}
 .avatar-layer[data-status-layout="top"] .avatar-status .ap {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  top: auto;
+  left: auto;
+  width: auto;
+  height: auto;
   background: none;
   isolation: auto;
   pointer-events: auto;
-  gap: 5px;
-  padding-inline: 8px;
+  gap: 4px;
 }
 .avatar-layer[data-status-layout="top"] .avatar-status .ap::after { content: none; }
 .avatar-layer[data-status-layout="top"] .avatar-status .ap dd {
-  position: relative;
   display: grid;
-  grid-template-columns: calc(var(--avatar-topbar-icon-height) * 90 / 65) minmax(0, 1fr);
+  grid-template-columns: minmax(0, calc(var(--avatar-topbar-icon-height) * 90 / 65)) minmax(32px, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   width: 100%;
   min-width: 0;
   height: var(--avatar-topbar-icon-height);
@@ -519,7 +538,7 @@
 }
 .avatar-layer[data-status-layout="top"] .avatar-ap-icon {
   position: relative;
-  height: var(--avatar-topbar-icon-height);
+  aspect-ratio: 90 / 65;
   background: url("./lobby-art/ap.png") center / 100% 100% no-repeat;
 }
 .avatar-layer[data-status-layout="top"] .avatar-ap-icon::after {
@@ -556,15 +575,18 @@
   z-index: 5;
 }
 .avatar-layer[data-status-layout="top"] .avatar-status .free-duel {
-  gap: 0;
-  padding-inline: 8px;
+  position: relative;
+  top: auto;
+  left: auto;
+  display: grid;
+  place-items: center;
 }
 .avatar-layer[data-status-layout="top"] .avatar-status .free-duel[hidden] {
-  display: flex !important;
-  pointer-events: none;
+  display: grid !important;
+  visibility: hidden;
 }
-.avatar-layer[data-status-layout="top"] .avatar-status .free-duel[hidden] > * { visibility: hidden; }
-.avatar-layer[data-status-layout="top"] .avatar-free-duel-stars { width: 78px; height: auto; margin-top: -3px; }
+.avatar-activity .free-duel > dd { width: 100%; }
+.avatar-activity .avatar-free-duel-stars { width: 100%; height: auto; }
 .avatar-layer[data-status-layout="top"] .avatar-free-duel-gauge {
   position: absolute;
   inset: 0;
@@ -584,12 +606,6 @@
 
 :root[data-frame="4:3"] .avatar-layer[data-status-layout="top"] .avatar-status .ap {
   --avatar-topbar-icon-height: 40px;
-  padding-inline: 6px;
-  gap: 4px;
-}
-:root[data-frame="4:3"] .avatar-layer[data-status-layout="top"] .avatar-status .ap dd {
-  height: 48px;
-  column-gap: 5px;
 }
 
 .source-lobby .avatar-layer .side-entries {

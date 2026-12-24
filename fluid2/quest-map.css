@@ -670,9 +670,9 @@
   visibility: visible;
 }
 .quest-battle-character-inspect, .quest-battle-character-review { position: absolute; }
-.quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
+.quest-battle-character-inspect { transform-origin: 80px 120px; }
 .quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }
-.quest-battle-character-review { pointer-events: none; }
+.quest-battle-character-review { pointer-events: none; transform-origin: center; }
 .quest-battle-weapon-modifiers {
   position: absolute;
   inset: 0;
@@ -1509,21 +1509,163 @@ button.quest-map-detail-land {
 #quest-map-settlement[data-art="unavailable"] > h2 { margin: 0; }
 #quest-map-settlement[data-art="unavailable"] > button { position: static; padding: 4px 16px; color: inherit; background: #252525; }
 
+#quest-map-treasure { overflow: hidden; }
+#quest-map-treasure-plate {
+  position: absolute;
+  /* The texture's centered 168 × 240 recess starts at y=32, including the outer border. */
+  grid-template-rows: calc(31 * var(--treasure-unit)) calc(240 * var(--treasure-unit)) minmax(0, 1fr);
+}
+
+.quest-treasure-plate {
+  --treasure-unit: 1px;
+  --treasure-texture: url('/source-login/quest-result-art/quest-treasure.png');
+  --treasure-texture-size: calc(224 * var(--treasure-unit)) calc(320 * var(--treasure-unit));
+  isolation: isolate;
+  grid-template-rows: calc(43 * var(--treasure-unit)) minmax(0, 1fr) calc(35 * var(--treasure-unit));
+  justify-items: center;
+  padding: 0 calc(12 * var(--treasure-unit));
+  border: var(--treasure-unit) solid #161515;
+  background: #303032;
+  color: #f0ede7;
+}
+
+.quest-treasure-plate:not(dialog), .quest-treasure-plate[open] { display: grid; }
+
+/* Keep the source texture and trim. Fill the title band from an unlettered part of the same plate. */
+.quest-treasure-plate::before, .quest-treasure-plate::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--treasure-texture);
+  background-size: var(--treasure-texture-size);
+  background-repeat: no-repeat;
+}
+.quest-treasure-plate::before {
+  inset: calc(20 * var(--treasure-unit)) 0 0;
+  background-position: center calc(100% + var(--treasure-unit));
+}
+.quest-treasure-plate::after {
+  inset: 0 0 auto;
+  height: calc(20 * var(--treasure-unit));
+  background-position: center calc(-25 * var(--treasure-unit));
+}
+
+.quest-treasure-heading {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 100%;
+  min-height: calc(24 * var(--treasure-unit));
+  margin: 0;
+  font: 700 calc(14 * var(--treasure-unit))/1.25 var(--interface-font);
+  text-align: center;
+  text-shadow: 0 1px 2px #151515;
+}
+
+.quest-treasure-heading::before, .quest-treasure-heading::after {
+  content: '';
+  position: absolute;
+  top: calc(3 * var(--treasure-unit));
+  width: calc(64 * var(--treasure-unit));
+  height: calc(17 * var(--treasure-unit));
+  background: var(--treasure-texture) no-repeat;
+  background-size: var(--treasure-texture-size);
+  pointer-events: none;
+}
+.quest-treasure-heading::before {
+  left: calc(-3 * var(--treasure-unit));
+  background-position: calc(-10 * var(--treasure-unit)) calc(-4 * var(--treasure-unit));
+}
+.quest-treasure-heading::after {
+  right: calc(-3 * var(--treasure-unit));
+  background-position: calc(-150 * var(--treasure-unit)) calc(-4 * var(--treasure-unit));
+}
+
+.quest-treasure-card-slot { display: grid; place-items: center; width: 100%; min-height: 0; pointer-events: none; }
+#quest-map-treasure-plate .quest-treasure-card-slot { width: calc(168 * var(--treasure-unit)); }
+.quest-treasure-card-frame { position: relative; perspective: 2962px; }
+.quest-treasure-card-turn { position: absolute; inset: 0; transform-style: preserve-3d; }
+
+.quest-treasure-confirm {
+  --treasure-ok-art: url('/source-login/quest-result-art/quest-ok-up.png');
+  --treasure-ok-edge: #575759;
+  --treasure-ok-fill: linear-gradient(#424244, #39393b 24%, #3b3b3d 88%, #48484a);
+  position: relative;
+  align-self: end;
+  width: min(calc(160 * var(--treasure-unit)), 100%);
+  height: calc(40 * var(--treasure-unit));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c5c4c4;
+  cursor: pointer;
+}
+
+/* The visible face is 152 × 24 in the original 160 × 40 hit area. */
+.quest-treasure-confirm-face {
+  position: absolute;
+  inset-inline: calc(4 * var(--treasure-unit));
+  bottom: calc(7 * var(--treasure-unit));
+  height: calc(24 * var(--treasure-unit));
+  display: grid;
+  place-items: center;
+  border: var(--treasure-unit) solid var(--treasure-ok-edge);
+  border-radius: 999px;
+  background: var(--treasure-ok-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 1px 1px rgb(0 0 0 / .28);
+  font: calc(15 * var(--treasure-unit))/1 'Times New Roman', serif;
+  letter-spacing: calc(2.4 * var(--treasure-unit));
+  text-indent: calc(2.4 * var(--treasure-unit));
+  text-shadow: 0 0 1px #8e8e8e;
+  pointer-events: none;
+}
+
+.quest-treasure-confirm-face::before, .quest-treasure-confirm-face::after {
+  content: '';
+  position: absolute;
+  top: calc(2 * var(--treasure-unit));
+  width: calc(19 * var(--treasure-unit));
+  height: calc(18 * var(--treasure-unit));
+  background: var(--treasure-ok-art) no-repeat;
+  background-size: calc(160 * var(--treasure-unit)) calc(40 * var(--treasure-unit));
+}
+.quest-treasure-confirm-face::before {
+  left: calc(4 * var(--treasure-unit));
+  background-position: calc(-9 * var(--treasure-unit)) calc(-11 * var(--treasure-unit));
+}
+.quest-treasure-confirm-face::after {
+  right: calc(4 * var(--treasure-unit));
+  background-position: calc(-132 * var(--treasure-unit)) calc(-11 * var(--treasure-unit));
+}
+
+.quest-treasure-confirm:not(:disabled):is(:hover, :focus-visible, :active) {
+  --treasure-ok-art: url('/source-login/quest-result-art/quest-ok-over.png');
+  --treasure-ok-edge: #7a849a;
+  --treasure-ok-fill: linear-gradient(#616a7e, #596279 24%, #5b6479 88%, #687187);
+  color: #fff;
+}
+.quest-treasure-confirm:not(:disabled):is(:hover, :focus-visible) .quest-treasure-confirm-face {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 0 4px 2px rgb(102 127 154 / .45);
+  text-shadow: 0 0 2px #fff;
+}
+.quest-treasure-confirm:focus-visible { outline: none; }
+.quest-treasure-confirm:focus-visible .quest-treasure-confirm-face { outline: 2px solid #ecd19a; outline-offset: 2px; }
+.quest-treasure-confirm:disabled { cursor: default; }
+
+@media (pointer: coarse), (max-height: 500px) {
+  #quest-map-treasure-plate .quest-treasure-confirm { height: clamp(40px, var(--treasure-tap-target), 72px); }
+}
+
 #quest-map-treasure[data-art="unavailable"] {
-  --receipt-unit: calc(1px * var(--quest-dialog-scale, 1));
-  padding: calc(39 * var(--receipt-unit)) calc(12 * var(--receipt-unit)) calc(12 * var(--receipt-unit));
-  font-size: calc(12 * var(--receipt-unit));
+  --treasure-unit: calc(1px * var(--quest-dialog-scale, 1));
+  font-size: calc(14 * var(--treasure-unit));
   text-align: center;
 }
-#quest-map-treasure[data-art="unavailable"]::before {
-  border-width: calc(60 * var(--receipt-unit)) calc(42 * var(--receipt-unit)) calc(32 * var(--receipt-unit));
-}
-#quest-map-treasure[data-art="unavailable"] h2 {
-  min-block-size: calc(38 * var(--receipt-unit));
-  font-size: calc(10 * var(--receipt-unit));
-}
-#quest-map-treasure[data-art="unavailable"] p { position: relative; margin: 0 0 calc(5 * var(--receipt-unit)); }
-#quest-map-treasure[data-art="unavailable"] button { position: relative; min-width: calc(60 * var(--receipt-unit)); font-size: inherit; }
+.quest-treasure-copy { align-self: center; }
+.quest-treasure-copy p { margin: 0; }
+.quest-treasure-copy p + p { margin-top: calc(5 * var(--treasure-unit)); }
 
 #quest-map-region-picker { width: 384px; height: 384px; --quest-dialog-scale: 1; }
 #quest-map-region-picker > img:first-of-type { width: 100%; height: 100%; }

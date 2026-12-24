@@ -22,6 +22,19 @@ function avatarMarkup(idPrefix, topbar) {
   const tooltip = gauge ? `<span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : '';
   const resourceLabel = topbar ? '' : ' class="sr-only"';
   const liquid = '<span class="lobby-ap-liquid" aria-hidden="true"></span>';
+  const gem = `<div class="gem"><dt${resourceLabel}>Gem</dt><dd id="${idPrefix}-gems"></dd></div>`;
+  const exp = `<div class="exp"><dt${resourceLabel}>Exp</dt><dd><span id="${idPrefix}-exp"></span><span id="${idPrefix}-exp-next"></span></dd></div>`;
+  const activity = `
+    <div class="ap">
+      <dt${resourceLabel}>AP</dt>
+      <dd>${topbar ? `<span class="avatar-ap-icon" aria-hidden="true">${liquid}</span>` : liquid}<span id="${idPrefix}-energy" class="avatar-energy"></span>
+        ${topbar ? gauge + tooltip : ''}</dd>
+    </div>
+    <div class="free-duel" hidden>
+      <dt class="sr-only">不消耗AP可進行的對戰次數</dt>
+      <dd><span id="${idPrefix}-free-duel-count" class="sr-only"></span><img id="${idPrefix}-free-duel-stars" class="avatar-free-duel-stars" width="43" height="13" alt="" />
+        ${topbar ? '<button class="avatar-free-duel-gauge" type="button" aria-label="免費對戰"></button>' : ''}</dd>
+    </div>`;
   return `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
@@ -31,18 +44,8 @@ function avatarMarkup(idPrefix, topbar) {
       <dt class="sr-only">Name</dt>
       <dd><span id="${idPrefix}-level-label" hidden>Lv.<span id="${idPrefix}-level"></span> </span><span id="${idPrefix}-avatar-name"></span></dd>
     </div>
-    <div class="gem"><dt${resourceLabel}>Gem</dt><dd id="${idPrefix}-gems"></dd></div>
-    <div class="exp"><dt${resourceLabel}>Exp</dt><dd><span id="${idPrefix}-exp"></span><span id="${idPrefix}-exp-next"></span></dd></div>
-    <div class="ap">
-      <dt${resourceLabel}>AP</dt>
-      <dd>${topbar ? `<span class="avatar-ap-icon" aria-hidden="true">${liquid}</span>` : liquid}<span id="${idPrefix}-energy" class="avatar-energy"></span>
-        ${topbar ? gauge + tooltip : ''}</dd>
-    </div>
-    <div class="free-duel" hidden>
-      <dt${resourceLabel}>${topbar ? '免費對戰' : '不消耗AP可進行的對戰次數'}</dt>
-      <dd><span id="${idPrefix}-free-duel-count" class="sr-only"></span><img id="${idPrefix}-free-duel-stars" class="avatar-free-duel-stars" width="43" height="13" alt="" />
-        ${topbar ? '<button class="avatar-free-duel-gauge" type="button" aria-label="免費對戰"></button>' : ''}</dd>
-    </div>
+    ${topbar ? exp + gem : gem + exp}
+    ${topbar ? `<div class="avatar-activity"><dt class="sr-only">行動狀態</dt><dd><dl>${activity}</dl></dd></div>` : activity}
     <div id="${idPrefix}-deck-row" hidden><dt>牌組</dt><dd id="${idPrefix}-deck-name"></dd></div>
   </dl>
   ${topbar ? '' : gauge + tooltip}

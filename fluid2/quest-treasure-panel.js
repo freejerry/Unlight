@@ -1,12 +1,11 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
-import { stageRect } from './stage-zoom.js';
+import { pageZoom, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
-const width = 780;
-const height = 680;
-const focalLength = width / (2 * Math.tan(15 * Math.PI / 360));
+const panelWidth = 224;
+const panelHeight = 320;
 const gemNameFont = 'Unlight Treasure Mincho';
 const gemFonts = new WeakMap();
 const presentations = new WeakMap();
@@ -208,7 +207,6 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   const dialog = add(view, 'dialog', 'quest-map-treasure');
   dialog.className = 'quest-map-dialog';
   dialog.setAttribute('aria-labelledby', 'quest-map-treasure-title');
-  dialog.style.overflow = 'hidden';
   Object.assign(dialog.dataset, { state: 'loading', treasureId: String(treasure.treasureId),
     type: String(isGem ? 5 : treasure.type), value: String(isGem ? treasure.amount : treasure.value) });
   if (treasure.slotType !== undefined) dialog.dataset.slotType = String(treasure.slotType);
@@ -216,13 +214,11 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   if (isGem) dialog.dataset.gemBalance = String(treasure.balance);
   else if (physical) dialog.dataset.grantInventoryId = String(treasure.grant.inventoryId);
   else Object.assign(dialog.dataset, { cardId: String(card.id), cardInventoryId: String(treasure.card.inventoryId) });
-  const title = add(dialog, 'h2', 'quest-map-treasure-title');
-  title.className = 'sr-only';
-  title.tabIndex = -1;
+  const content = add(dialog, 'div', 'quest-map-treasure-plate');
+  content.className = 'quest-treasure-plate';
+  const title = add(content, 'h2', 'quest-map-treasure-title');
+  title.className = 'quest-treasure-heading';
   title.textContent = '獲得寶箱';
-  const content = add(dialog, 'div');
-  Object.assign(content.style, { position: 'absolute', width: `${width}px`, height: `${height}px`, pointerEvents: 'none',
-    perspective: `${focalLength}px`, perspectiveOrigin: `${width / 2}px ${height / 2}px` });
   const face = view.ownerDocument.createElement(card ? 'canvas' : 'div');
   face.id = isGem ? 'quest-map-treasure-gem' : 'quest-map-treasure-card';
   if (card) face.dataset.cardId = String(card.id);
@@ -241,39 +237,42 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
 
   async function show() {
     const source = await liveResult(loadArt(assets, visual), visual);
-    if (!source?.motion || !validArea(source.panel) || !validArea(source.card?.face)) return false;
-    const { panel, ok, card: layers, motion } = source;
-    const [pivotX, pivotY] = layers.pivot ?? [];
-    if (![pivotX, pivotY, motion.slideFromY, motion.flipDegrees, motion.showFaceAtDeg].every(Number.isFinite)
-        || ![motion.slideDelayMs, motion.slideDurationMs, motion.holdMs, motion.flipDurationMs].every(ms => Number.isFinite(ms) && ms > 0)
-        || !Array.isArray(ok?.hit) || ok.hit.length !== 4 || !ok.hit.every(Number.isFinite)) return false;
+    if (!source?.motion || !validArea(source.card?.face)) return false;
+    const { card: layers, motion } = source;
+    if (![motion.slideFromY, motion.flipDegrees, motion.showFaceAtDeg].every(Number.isFinite)
+        || ![motion.slideDelayMs, motion.slideDurationMs, motion.holdMs, motion.flipDurationMs].every(ms => Number.isFinite(ms) && ms > 0)) return false;
 
     const loaded = await liveResult(Promise.all([
-      prepareLayer(panel), prepareLayer(layers.back), prepareLayer(ok.up), prepareLayer(ok.over), prepareLayer(ok.down),
+      prepareLayer(layers.back),
       isGem ? prepareGemFace(face, source.gem, treasure.amount)
         : physical ? prepareGrantedFace(face, treasure, visual) : renderCharacterCard(face, card, { signal: visual, enlarged: true }),
     ]), visual);
-    if (!loaded || visual.aborted || !loaded[0] || !loaded[1] || !loaded[2] || !loaded[5]) return false;
-    const [plate, backArt, up, over, down] = loaded;
-    graphic(content, plate, 'quest-map-treasure-plate');
+    if (!loaded || visual.aborted || !loaded.every(Boolean)) return false;
+    const [backArt] = loaded;
+    const cardWidth = layers.face.width;
+    const cardHeight = layers.face.height;
+    const slot = add(content, 'div');
+    slot.className = 'quest-treasure-card-slot';
+    const frame = add(slot, 'div');
+    frame.className = 'quest-treasure-card-frame';
+    Object.assign(frame.style, { width: `${cardWidth}px`, height: `${cardHeight}px` });
+    const pivot = add(frame, 'div');
+    pivot.className = 'quest-treasure-card-turn';
+    const cardBox = { x: 0, y: 0, width: cardWidth, height: cardHeight };
+    const back = graphic(pivot, { ...backArt, ...cardBox }, 'quest-map-treasure-back');
+    pivot.append(face);
+    put(face, cardBox);
+    face.style.transform = 'scaleX(-1)';
+    face.hidden = true;
 
     const button = add(content, 'button', 'quest-map-treasure-ok');
+    button.className = 'quest-treasure-confirm';
     button.type = 'button';
+    button.lang = 'en';
+    const label = add(button, 'span');
+    label.className = 'quest-treasure-confirm-face';
+    label.textContent = 'OK';
     button.disabled = true;
-    button.setAttribute('aria-label', 'OK');
-    Object.assign(button.style, { border: '0', padding: '0', background: 'transparent', pointerEvents: 'auto' });
-    const [x, y, buttonWidth, buttonHeight] = ok.hit;
-    put(button, { x, y, width: buttonWidth, height: buttonHeight });
-    const buttons = layer => ({ ...layer, x: layer.x - x, y: layer.y - y });
-    const skin = graphic(button, buttons(up));
-    for (const [event, layer] of [['pointerenter', over], ['pointerdown', down], ['pointerup', over], ['pointerleave', up],
-      ['pointercancel', up]]) {
-      button.addEventListener(event, () => {
-        const selected = buttons(button.disabled ? up : layer ?? up);
-        skin.src = selected.src;
-        put(skin, selected);
-      }, { signal: visual });
-    }
     async function confirmReward() {
       let confirmed;
       try { confirmed = await onConfirm(); }
@@ -301,40 +300,43 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
       onConfirm();
     }, { signal: visual });
 
-    const pivot = add(content, 'div');
-    Object.assign(pivot.style, { position: 'absolute', inset: '0', transformOrigin: `${pivotX}px ${pivotY}px` });
-    const back = graphic(pivot, backArt, 'quest-map-treasure-back');
-    pivot.append(face);
-    const reverse = { ...layers.face, x: 2 * pivotX - layers.face.x - layers.face.width };
-    put(face, reverse);
-    face.style.transform = 'scaleX(-1)';
-    face.hidden = true;
-
     function position() {
       const box = stageRect(map);
       if (!box.width || !box.height) return;
       // The dialog clips the slide to the map. Layout zoom keeps the artwork, live text and hit areas in sync.
-      const scale = .8 * Math.min(box.width / plate.width, box.height / plate.height);
+      const scale = .8 * Math.min(box.width / panelWidth, box.height / panelHeight);
       Object.assign(dialog.style, { left: `${box.left}px`, top: `${box.top}px`,
         width: `${box.width}px`, height: `${box.height}px` });
       Object.assign(content.style, {
         zoom: String(scale),
-        left: `${(box.width / scale - plate.width) / 2 - plate.x}px`,
-        top: `${(box.height / scale - plate.height) / 2 - plate.y}px`,
+        width: `${panelWidth}px`, height: `${panelHeight}px`,
+        left: `${(box.width / scale - panelWidth) / 2}px`,
+        top: `${(box.height / scale - panelHeight) / 2}px`,
       });
+      content.style.setProperty('--treasure-tap-target', `${44 / (scale * pageZoom(map))}px`);
+    }
+
+    function sizeCard() {
+      const scale = Math.min(slot.clientWidth / cardWidth, slot.clientHeight / cardHeight);
+      if (scale > 0) frame.style.zoom = String(scale);
     }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     content.style.transform = reduced ? 'none' : `translateY(${motion.slideFromY}px)`;
     dialog.dataset.state = 'entering';
     position();
     openDialog(dialog);
-    title.focus({ preventScroll: true });
+    sizeCard();
     const window = view.ownerDocument.defaultView;
     window?.addEventListener('resize', position, { signal: visual });
     window?.addEventListener('scroll', position, { signal: visual, passive: true });
     const observer = new ResizeObserver(position);
     observer.observe(map);
-    visual.addEventListener('abort', () => observer.disconnect(), { once: true });
+    const cardObserver = new ResizeObserver(sizeCard);
+    cardObserver.observe(slot);
+    visual.addEventListener('abort', () => {
+      observer.disconnect();
+      cardObserver.disconnect();
+    }, { once: true });
 
     if (!reduced) {
       if (!await wait(motion.slideDelayMs, visual) || !await tween(motion.slideDurationMs, visual, ratio => {
@@ -357,18 +359,10 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
     if (visual.aborted) return false;
 
     pivot.style.transform = face.style.transform = 'none';
-    put(face, layers.face);
     back.hidden = true;
     face.hidden = false;
     dialog.dataset.state = 'ready';
     button.disabled = false;
-    button.style.cursor = 'pointer';
-    if (over && button.matches(':hover')) {
-      const selected = buttons(over);
-      skin.src = selected.src;
-      put(skin, selected);
-    }
-    focusForKeyboard(button);
     return true;
   }
 

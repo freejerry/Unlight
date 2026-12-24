@@ -331,7 +331,7 @@ const peacefulLand = land => land?.enemyId === 0 && Boolean(land.emptyTerrain ||
 function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, confirmDismiss, onDismiss) {
   const dialog = document.createElement('dialog');
   dialog.id = 'quest-map-treasure';
-  dialog.className = 'quest-map-dialog stage-panel';
+  dialog.className = 'quest-map-dialog quest-treasure-plate';
   const isCard = !!treasure.card || !!treasure.grant;
   Object.assign(dialog.dataset, { art: 'unavailable', state: 'ready', treasureId: String(treasure.treasureId),
     type: String(treasure.type), slotType: String(treasure.slotType), value: String(treasure.value),
@@ -339,9 +339,9 @@ function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, con
   if (treasure.card) Object.assign(dialog.dataset, { cardId: String(treasure.card.cardId), cardInventoryId: String(treasure.card.inventoryId) });
   else if (!isCard) dialog.dataset.gemBalance = String(treasure.balance);
   dialog.setAttribute('aria-labelledby', 'quest-map-treasure-title');
-  dialog.innerHTML = `<h2 id="quest-map-treasure-title" class="stage-panel-title">寶箱</h2>
-    <p id="quest-map-treasure-${isCard ? 'card' : 'gem'}"></p>${isCard ? '' : '<p id="quest-map-treasure-balance"></p>'}
-    <button id="quest-map-treasure-ok" type="button" lang="en">OK</button>`;
+  dialog.innerHTML = `<h2 id="quest-map-treasure-title" class="quest-treasure-heading">獲得寶箱</h2>
+    <div class="quest-treasure-copy"><p id="quest-map-treasure-${isCard ? 'card' : 'gem'}"></p>${isCard ? '' : '<p id="quest-map-treasure-balance"></p>'}</div>
+    <button id="quest-map-treasure-ok" class="quest-treasure-confirm" type="button" lang="en"><span class="quest-treasure-confirm-face">OK</span></button>`;
   if (isCard) dialog.querySelector('#quest-map-treasure-card').textContent = card?.name || (treasure.card ? `角色卡 ${treasure.card.cardId}` : '獲得寶物');
   else {
     dialog.querySelector('#quest-map-treasure-gem').textContent = `${treasure.amount} Gem`;
