@@ -2,6 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { formatPartDuration, loadItemInventoryData, paintItemAtlas, projectMainItemInventory } from './item-inventory-data.js';
 import { focusForKeyboard } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const art = new URL('./lobby-main-item-art/', import.meta.url);
 const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
@@ -37,7 +38,7 @@ function sprite(parent, layer, { skin, dx = 0, dy = 0, scale = 1 } = {}) {
   } else {
     image.alt = '';
     image.draggable = false;
-    image.src = url;
+    image.src = artUrl(url);
   }
   if (skin) image.dataset.skin = skin;
   place(image, dx + layer.x * scale, dy + layer.y * scale, layer.width * scale, layer.height * scale);

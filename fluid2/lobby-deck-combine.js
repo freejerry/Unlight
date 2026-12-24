@@ -11,6 +11,7 @@ import {
   invalidCombineMaterials, materialQuantityLimit, SET_ERR_SAME_CHARA,
 } from './lobby-deck-combine-rules.js';
 import { focusForKeyboard } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
@@ -59,7 +60,7 @@ function draw(parent, layer, relativeX = 0, relativeY = 0) {
   const image = node(parent, 'img', null, 'lobby-deck-art');
   image.alt = '';
   image.draggable = false;
-  image.src = layerURL(layer);
+  image.src = artUrl(layerURL(layer));
   place(image, layer.x + relativeX, layer.y + relativeY, layer.width, layer.height);
   return image;
 }

@@ -134,9 +134,9 @@
   top: 0;
   width: 48px;
   height: 32px;
-  background: url('./option-art/back.png') no-repeat;
+  background: url('/fluid2/hd/option-art/back.png') 0 0 / 100% 100% no-repeat;
 }
-#lobby-raid #lobby-raid-back:not(:disabled):is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+#lobby-raid #lobby-raid-back:not(:disabled):is(:hover, :focus-visible) { background-image: url('/fluid2/hd/option-art/back-over.png'); }
 
 #lobby-raid .raid-status {
   left: 230px;

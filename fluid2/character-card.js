@@ -1,5 +1,6 @@
 import { translateText } from './i18n.js';
 import { cardDetailScale, prepareCardRaster } from './card-raster.js';
+import { artImage, drawArt } from './hd-art.js';
 // The authored card face uses the CharaCardClip layer order at its 168 × 240 asset size.
 const ART = new URL('./card-art/', import.meta.url);
 const WIDTH = 168;
@@ -39,8 +40,7 @@ function loadArtwork() {
 
 function cardImage(url) {
   if (!images.has(url.href)) {
-    const image = new Image();
-    image.src = url.href;
+    const image = artImage(url.href);
     const request = image.decode().then(() => image).catch(error => {
       if (images.get(url.href) === request) images.delete(url.href);
       throw error;
@@ -235,16 +235,16 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     const scale = cardDetailScale(canvas, WIDTH, { displayScale: nextGrowthScale, enlarged });
     const context = prepareCardRaster(canvas, WIDTH, HEIGHT, scale);
     if (!context) return false;
-    context.drawImage(base, 0, 0);
+    drawArt(context, base, 0, 0);
     context.drawImage(portrait, 0, 0);
     context.lineJoin = 'round';
     context.lineWidth = 2;
 
     const hp = card.hp - damage;
     if (overlay) {
-      context.drawImage(overlay, 0, 0);
-      context.drawImage(emptySlots, 96, 24);
-      stars.forEach((star, position) => context.drawImage(star, 96 + starX[position], 24));
+      drawArt(context, overlay, 0, 0);
+      drawArt(context, emptySlots, 96, 24);
+      stars.forEach((star, position) => drawArt(context, star, 96 + starX[position], 24));
       context.textAlign = 'center';
       context.textBaseline = 'alphabetic';
       context.strokeStyle = '#000';

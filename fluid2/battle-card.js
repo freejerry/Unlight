@@ -1,6 +1,7 @@
 import { LANG } from './language.js';
 import { translateText } from './i18n.js';
-import { prepareCardRaster } from './card-raster.js';
+import { cardDetailScale, prepareCardRaster } from './card-raster.js';
+import { artImage, drawArt } from './hd-art.js';
 export const BATTLE_CARD_ART = '/source-login/battle-card-art/';
 const art = new URL('./battle-card-art/', import.meta.url);
 const SMALL_CARD = [56, 86];
@@ -198,8 +199,7 @@ export async function battleExchangeArt(signal) {
 function loadImage(file) {
   if (typeof file !== 'string' || !/^[a-z0-9_-]+\.png$/.test(file)) throw new Error('Invalid original battle asset path.');
   if (!images.has(file)) {
-    const image = new Image();
-    image.src = new URL(file, art).href;
+    const image = artImage(new URL(file, art).href);
     images.set(file, image.decode().then(() => image).catch(error => {
       images.delete(file);
       throw error;
@@ -344,24 +344,26 @@ export async function renderActionCard(canvas, card, {
     }
     const [background, top, bottom, eventFace] = await Promise.all([loadImage(base.file), upper, lower, event]);
     if (signal?.aborted || pending.get(canvas) !== request) return false;
-    const context = prepareCardRaster(canvas, base.width, base.height);
+    // The frame has a retina copy (hd-art.js), so the card is painted at the screen's density like the other cards.
+    const scale = cardDetailScale(canvas, base.width);
+    const context = prepareCardRaster(canvas, base.width, base.height, scale);
     if (!context) return false;
     // Base and both asymmetric faces share the original card centre as their rotation origin.
     if (reversed && !back) {
-      context.translate(canvas.width, canvas.height);
+      context.translate(base.width, base.height);
       context.rotate(Math.PI);
     }
-    context.drawImage(background, 0, 0);
+    drawArt(context, background, 0, 0);
     if (eventFace) paintSide(context, eventFace);
     else if (!back) {
       paintSide(context, top);
-      context.translate(canvas.width, canvas.height);
+      context.translate(base.width, base.height);
       context.rotate(Math.PI);
       paintSide(context, bottom);
     }
     if (!back && card.caption) {
       context.setTransform(1, 0, 0, 1, 0, 0);
-      innerGlow(context, canvas.width, canvas.height);
+      innerGlow(context, canvas.width, canvas.height, { size: 3 * scale });
     }
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', back ? '背面卡片' : (card.caption || `行動卡 ${card.id}`));

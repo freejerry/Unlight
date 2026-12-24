@@ -1341,13 +1341,13 @@ button.quest-map-detail-land {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("/source-login/quest-art/quest-select-map-up.png") 50% 67.3% / 166.667% 1400%;
+  background: url("/fluid2/hd/quest-art/quest-select-map-up.png") 50% 67.3% / 166.667% 1400%;
   mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent),
     linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
   mask-composite: intersect;
 }
 #quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label { color: #98621f; }
-#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label::before { background-image: url("/source-login/quest-art/quest-select-map-over.png"); }
+#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label::before { background-image: url("/fluid2/hd/quest-art/quest-select-map-over.png"); }
 .source-quest-map:has(#quest-map-region-picker[open]) #quest-map-region-open { visibility: hidden; }
 
 .quest-map-dialog {

@@ -195,8 +195,8 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     </section>
     <button id="lobby-raid-chat-open" type="button" aria-label="開啟聊天" aria-expanded="false" disabled></button>
     <button id="lobby-raid-chat-close" type="button" aria-label="關閉聊天" hidden></button>
-    <img class="raid-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
-    <img class="raid-item-art raid-item-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
+    <img class="raid-item-art" src="/fluid2/hd/lobby-art/hover/item-up.png" width="48" height="32" alt="">
+    <img class="raid-item-art raid-item-over" src="/fluid2/hd/lobby-art/hover/item-over.png" width="48" height="32" alt="">
     <button id="lobby-raid-item-open" class="source-item-open" type="button" aria-label="道具" disabled></button>
     <button id="lobby-raid-back" type="button" aria-label="返回大廳" disabled></button>
     <div class="raid-mini-info" aria-hidden="true" hidden>

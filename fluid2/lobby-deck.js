@@ -22,6 +22,7 @@ import {
 import { flashWheelDelta } from './flex-scrollbar.js';
 import { stagePoint, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -343,7 +344,7 @@ function draw(parent, layer, left = 0, top = 0) {
   const node = element(parent, 'img', 'lobby-deck-art');
   node.alt = '';
   node.draggable = false;
-  node.src = layer.url ?? new URL(layer.file, art).href;
+  node.src = artUrl(layer.url ?? new URL(layer.file, art).href);
   place(node, layer.x - left, layer.y - top, layer.width, layer.height);
   return node;
 }
