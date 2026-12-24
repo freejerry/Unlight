@@ -44,12 +44,11 @@ function artButton(parent, id, label, source, dx = 0, dy = 0) {
   return button;
 }
 
-// ItemListView slides between x798 and x498 with separate source eases.
-function slide(panel, from, to, duration, easing, signal) {
+function slide(panel, axis, from, to, duration, easing, signal) {
   return new Promise(resolve => {
     let frame;
     const start = performance.now();
-    const move = value => { panel.style.transform = `translateX(${value}px)`; };
+    const move = value => { panel.style.transform = `translate${axis}(${value}px)`; };
     function finish(completed) {
       cancelAnimationFrame(frame);
       signal.removeEventListener('abort', cancel);
@@ -106,8 +105,10 @@ function followQuickTiles(saved, session, definitions, itemKind) {
 }
 
 export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse,
-  itemKind = 0, canUseItem = row => session?.canUseLobbyAvatarItem?.(row.inventoryId), listenTrigger = true, fitWithin } = {}) {
+  itemKind = 0, canUseItem = row => session?.canUseLobbyAvatarItem?.(row.inventoryId), listenTrigger = true,
+  fitWithin, fitBelow, slideFromTop = false } = {}) {
   const lifetime = new AbortController();
+  const axis = slideFromTop ? 'Y' : 'X';
   const shared = listStates.get(session) ?? { tabs: new Map(), unconfirmed: new Set(), lastUseAt: -Infinity };
   if (session) listStates.set(session, shared);
   const saved = shared.tabs.get(itemKind) ?? { page: 0 };
@@ -132,11 +133,13 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const instance = current;
     if (!instance || instance.panel.dataset.state === 'closing') return false;
     const { shell, panel, controller, opening, geometry: { x, start } } = instance;
-    const xOffset = stageRect(panel).left - stageRect(shell).left - x;
+    const panelBox = stageRect(panel);
+    const shellBox = stageRect(shell);
+    const offset = slideFromTop ? panelBox.top - shellBox.top : panelBox.left - shellBox.left - x;
     panel.dataset.state = 'closing';
     panel.inert = true;
     opening.abort();
-    if (!await slide(panel, xOffset, start, manifest.motion.closeMs, time => Math.sin(time * Math.PI / 2), controller.signal)) return false;
+    if (!await slide(panel, axis, offset, start, manifest.motion.closeMs, time => Math.sin(time * Math.PI / 2), controller.signal)) return false;
     controller.abort();
     shell.remove();
     current = null;
@@ -185,13 +188,15 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       const box = stageRect(fitWithin ?? stage);
       const { width, height } = manifest.plate;
       if (fitWithin) {
-        const scale = Math.min(box.height / height, box.width / width);
+        const top = fitBelow ? Math.max(box.top, stageRect(fitBelow).bottom) : box.top;
+        const scale = Math.min((box.bottom - top) / height, box.width / width);
         const panelWidth = width * scale;
+        const panelHeight = height * scale;
         geometry.x = box.width - panelWidth;
-        geometry.start = panelWidth;
+        geometry.start = slideFromTop ? stageRect(stage).top - top - panelHeight : panelWidth;
         panel.style.setProperty('--lobby-item-scale', scale);
-        place(shell, box.left, box.top, box.width, box.height, pixels);
-        place(panel, geometry.x, 0, panelWidth, height * scale, pixels);
+        place(shell, box.left, top, box.width, box.bottom - top, pixels);
+        place(panel, geometry.x, 0, panelWidth, panelHeight, pixels);
       } else {
         place(shell, box.left, box.top, 780, 680, pixels);
         place(panel, x, y, width, height, pixels);
@@ -200,10 +205,11 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     window.addEventListener('resize', position, { signal: scope });
     window.addEventListener('scroll', position, { capture: true, signal: scope });
     position();
-    panel.style.transform = `translateX(${geometry.start}px)`;
+    panel.style.transform = `translate${axis}(${geometry.start}px)`;
     if (fitWithin) {
       const observer = new ResizeObserver(position);
       observer.observe(fitWithin);
+      if (fitBelow) observer.observe(fitBelow);
       scope.addEventListener('abort', () => observer.disconnect(), { once: true });
     }
 
@@ -353,7 +359,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
-    if (!await slide(panel, geometry.start, 0, openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
+    if (!await slide(panel, axis, geometry.start, 0, openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
     panel.dataset.state = 'open';
     refreshSelection();
     return true;

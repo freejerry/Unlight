@@ -240,7 +240,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
     const source = await liveResult(loadArt(assets, visual), visual);
     if (!source?.motion || !validArea(source.card?.face)) return false;
     const { card: layers, motion } = source;
-    if (![motion.slideFromY, motion.flipDegrees, motion.showFaceAtDeg].every(Number.isFinite)
+    if (![motion.flipDegrees, motion.showFaceAtDeg].every(Number.isFinite)
         || ![motion.slideDelayMs, motion.slideDurationMs, motion.holdMs, motion.flipDurationMs].every(ms => Number.isFinite(ms) && ms > 0)) return false;
 
     const loaded = await liveResult(Promise.all([
@@ -301,28 +301,38 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
       onConfirm();
     }, { signal: visual });
 
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let slideFrom = 0;
+    let slideProgress = reduced ? 1 : 0;
+    function moveTo(progress) {
+      slideProgress = progress;
+      content.style.transform = progress === 1 ? 'none' : `translateY(${slideFrom * (1 - progress)}px)`;
+    }
+
     function position() {
       const box = stageRect(map);
       if (!box.width || !box.height) return;
-      // The dialog clips the slide to the map. Layout zoom keeps the artwork, live text and hit areas in sync.
+      const stageTop = stageRect(view).top;
+      // Center the card over the map and clip the slide at the top of the stage.
       const scale = .8 * Math.min(box.width / panelWidth, box.height / panelHeight);
-      Object.assign(dialog.style, { left: `${box.left}px`, top: `${box.top}px`,
-        width: `${box.width}px`, height: `${box.height}px` });
+      const top = (box.top - stageTop + (box.height - panelHeight * scale) / 2) / scale;
+      Object.assign(dialog.style, { left: `${box.left}px`, top: `${stageTop}px`,
+        width: `${box.width}px`, height: `${box.bottom - stageTop}px` });
       Object.assign(content.style, {
         zoom: String(scale),
         width: `${panelWidth}px`, height: `${panelHeight}px`,
         left: `${(box.width / scale - panelWidth) / 2}px`,
-        top: `${(box.height / scale - panelHeight) / 2}px`,
+        top: `${top}px`,
       });
       content.style.setProperty('--treasure-tap-target', `${44 / (scale * pageZoom(map))}px`);
+      slideFrom = -(top + panelHeight);
+      moveTo(slideProgress);
     }
 
     function sizeCard() {
       const scale = Math.min(slot.clientWidth / cardWidth, slot.clientHeight / cardHeight);
       if (scale > 0) frame.style.zoom = String(scale);
     }
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    content.style.transform = reduced ? 'none' : `translateY(${motion.slideFromY}px)`;
     dialog.dataset.state = 'entering';
     position();
     openDialog(dialog);
@@ -341,10 +351,8 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
 
     if (!reduced) {
       if (!await wait(motion.slideDelayMs, visual) || !await tween(motion.slideDurationMs, visual, ratio => {
-        const y = ratio < 1 ? motion.slideFromY * (1 - Math.sin(Math.PI * ratio / 2)) : 0;
-        content.style.transform = `translateY(${y}px)`;
+        moveTo(Math.sin(Math.PI * ratio / 2));
       })) return false;
-      content.style.transform = 'none';
       dialog.dataset.state = 'holding';
       if (!await wait(motion.holdMs, visual)) return false;
     }

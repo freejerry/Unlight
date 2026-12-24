@@ -220,7 +220,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     if (lifetime.signal.aborted || !view.isConnected || canOpen?.() === false) return false;
 
     const [x, y] = manifest.origin;
-    const start = manifest.motion.initialY - y;
+    const start = (present ? -manifest.panel.height : manifest.motion.initialY) - y;
     const pageSize = manifest.grid.columns * manifest.grid.rows;
     const controller = new AbortController();
     const opening = new AbortController();

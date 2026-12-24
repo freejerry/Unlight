@@ -2,6 +2,7 @@
 // interface languages. Choosing one starts the original entrance (loading rose, title fade) and, because the choice is
 // a user gesture, lets the title music start without a separate "enable music" button.
 import { chooseLanguage, languageChosen } from './language.js';
+import { playBackClick } from './bgm.js';
 import { loadTranslations, observeTranslations } from './i18n.js';
 
 const stage = document.getElementById('stage');
@@ -65,6 +66,7 @@ function showGate() {
     button.dataset.lang = lang;
     button.textContent = label;
     button.addEventListener('click', () => {
+      playBackClick();
       gate.remove();
       chooseLanguage(lang);
     });

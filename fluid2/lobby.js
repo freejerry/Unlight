@@ -438,6 +438,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   });
   const item = mountLobbyItem(view, {
     session, trigger: itemTrigger, signal,
+    fitWithin: view.querySelector('.lobby-backdrop'),
+    fitBelow: view.querySelector('.avatar-status'),
     canOpen: () => canOpenSidePanel() && !record.isOpen() && !friend.isOpen(),
     onClose: presentNotices,
     onRowClick: playBackClick,

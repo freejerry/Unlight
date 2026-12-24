@@ -1084,7 +1084,9 @@ function showPostLogin(session) {
 }
 
 loginEntry.addEventListener('click', () => {
-  if (!loginDialog.open) openDialog(loginDialog);
+  if (loginDialog.open) return;
+  playBackClick();
+  openDialog(loginDialog);
 });
 loginDialog.addEventListener('cancel', event => event.preventDefault());
 loginEntry.hidden = false;

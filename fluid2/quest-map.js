@@ -224,7 +224,9 @@ function image(file, className) {
   return img;
 }
 
-function setupDialog(dialog, view, origin, signal, { slide = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss, fitWithin } = {}) {
+function setupDialog(dialog, view, origin, signal, {
+  slide = true, slideOnClose = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss, fitWithin,
+} = {}) {
   const closeButton = dialog.querySelector('button');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
@@ -248,18 +250,20 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
     place(dialog, [left + origin[0], top + origin[1]]);
   }
 
+  function stageTopOffset() {
+    return stageRect(view).top - Number.parseFloat(dialog.style.top);
+  }
+
   function slideStart() {
-    if (!fitWithin) return -500;
-    return stageRect(fitWithin.element).top - Number.parseFloat(dialog.style.top) - dialog.offsetHeight;
+    return stageTopOffset() - dialog.offsetHeight;
   }
 
   function animate(from, to) {
     animation?.cancel();
-    // A modal dialog sits in the top layer, outside the stage's clip. Cut off whatever is above the stage's top edge,
-    // as the Flash stage does to QuestSelectMapWindow while it travels from y -500.
+    // Top-layer dialogs need their own clip as they cross the stage's top edge.
     // The offset is a margin, not a transform: a transform runs on the compositor and can get ahead of the clip while the
     // main thread is busy, which showed the window above the stage for a frame.
-    const clipTop = fitWithin ? stageRect(fitWithin.element).top - Number.parseFloat(dialog.style.top) : -origin[1];
+    const clipTop = stageTopOffset();
     const frame = offset => ({
       marginTop: `${offset}px`, clipPath: `inset(${clipTop - offset}px -100px -100px -100px)`,
     });
@@ -282,7 +286,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
       }
     }
     onDismiss?.();
-    if (slide && !reducedMotion.matches) {
+    if (slideOnClose && !reducedMotion.matches) {
       const offset = stageRect(dialog).top - Number.parseFloat(dialog.style.top);
       const leaving = animate(offset, slideStart());
       await leaving.finished.catch(() => {});
@@ -317,7 +321,12 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
       opener = target;
       openDialog(dialog, { modal });
       position();
-      if (slide && !reducedMotion.matches) animate(slideStart(), 0);
+      if (slide && !reducedMotion.matches) {
+        const entering = animate(slideStart(), 0);
+        void entering.finished.then(() => {
+          if (animation === entering) entering.cancel();
+        }, () => {});
+      }
     },
     dismiss,
   };
@@ -1408,7 +1417,7 @@ function setupQuestObtained(view, signal, definitions, loadDefinitions) {
   const dialog = view.querySelector('#quest-map-search-result');
   const title = dialog.querySelector('#quest-map-search-result-title');
   const name = dialog.querySelector('#quest-map-search-result-name');
-  const result = setupDialog(dialog, view, [270, 280], signal, { dismissOnEscape: false, onDismiss: playBackClick });
+  const result = setupDialog(dialog, view, [270, 280], signal, { slide: false, dismissOnEscape: false, onDismiss: playBackClick });
   return function showObtained(row, opener, fromItem = false) {
     const inventoryId = String(row.inventoryId);
     const fallback = fromItem ? '新的任務' : `任務 ${row.questId}`;
@@ -1616,7 +1625,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   if (signal.aborted) return;
 
   const pickerPanel = setupDialog(picker, view, [32, 64], signal, {
-    slide: true,
+    slideOnClose: true,
     fitWithin: { element: get('.quest-map-map-pane'), width: 384, height: 384 },
   });
   const openPreview = setupSearchPreview(view, geography.searchThumbnails ?? {}, signal, search);
@@ -2209,7 +2218,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
   const itemTrigger = get('#quest-map-item-open');
   const itemDrawer = mountLobbyItem(view, { session, signal, trigger: itemTrigger, itemKind: 1,
-    fitWithin: get('.quest-map-workspace'),
+    fitWithin: get('.quest-map-workspace'), slideFromTop: true,
     canOpen: () => !board.inert && !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,

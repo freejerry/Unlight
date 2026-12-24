@@ -1,4 +1,5 @@
 import { getPreferences, subscribePreferences } from "./preferences.js";
+import { languageChosen } from "./language.js";
 import { armAudio, audioContext, audioOutput, BufferSound, loadBuffer } from "./web-audio.js";
 
 const stage = document.getElementById("stage");
@@ -40,10 +41,8 @@ let music = titleMusic;
 let active = true;
 const sceneFades = new Map();
 let titleFade;
-let warmingMusic = false;
 let musicRequest = 0;
 let alertPlayback;
-const entryObserver = new MutationObserver(playSceneMusic);
 
 function audioVolume(key) {
   return getPreferences()[key] / 100;
@@ -67,7 +66,7 @@ function setMusicVolume(audio, volume) {
 function updateMusicVolume(audio) {
   const departure = audio === titleMusic ? titleFade : sceneFades.get(audio);
   const fade = (10 - (departure?.step ?? 0)) / 10;
-  setMusicVolume(audio, warmingMusic ? 0 : audioVolume("bgm") * fade);
+  setMusicVolume(audio, audioVolume("bgm") * fade);
 }
 
 function discardSceneMusic(audio) {
@@ -151,12 +150,12 @@ function playAudio(audio, onPlaying, onError = reportAudioError) {
   }
 }
 
-function sceneEntered() {
-  return stage.dataset.screen !== "title" || stage.dataset.entry === "entering" || stage.dataset.entry === "ready";
+function canPlaySceneMusic() {
+  return stage.dataset.screen !== "title" || Boolean(document.documentElement.dataset.lang);
 }
 
 function confirmMusicPlaying(audio = music) {
-  if (!active || !audio || audio !== music || !sceneEntered() || audio.paused || audio.seeking
+  if (!active || !audio || audio !== music || !canPlaySceneMusic() || audio.paused || audio.seeking
       || audio.readyState < audio.HAVE_FUTURE_DATA) return;
   if (audioContext().state !== "running") return;
   updateMusicVolume(audio);
@@ -165,11 +164,10 @@ function confirmMusicPlaying(audio = music) {
 
 function requestMusic() {
   const request = ++musicRequest;
-  const entered = sceneEntered();
   const audio = music;
   playAudio(audio, () => confirmMusicPlaying(audio), error => {
     if (!active || request !== musicRequest) return;
-    if (entered && error.name === "NotAllowedError") stage.dataset.musicState = "blocked";
+    if (error.name === "NotAllowedError") stage.dataset.musicState = "blocked";
     reportAudioError(error);
   });
 }
@@ -259,7 +257,7 @@ export function playQuestBattleEffect(cue, signal, repeats = 0) {
 }
 
 function playSceneMusic() {
-  if (!active || !sceneEntered()) return;
+  if (!active || !canPlaySceneMusic()) return;
   const scene = stage.dataset.soundscape ?? "title";
   if (scene === "quest" || scene === "lobby") prepareQuestCue("flip");
   if (scene === "lobby") {
@@ -269,9 +267,6 @@ function playSceneMusic() {
     prepareQuestCue("lobby-choice");
   }
   if (scene === "title" && music === titleMusic && titleFade) return;
-  entryObserver.disconnect();
-  const wasWarming = warmingMusic;
-  warmingMusic = false;
   const departingScene = music?.dataset.bgmScene;
   if (scene === "silent") {
     if (["lobby", "match", "quest", "quest-duel", "match-duel", "quest-story"].includes(departingScene)) fadeSceneMusic();
@@ -319,20 +314,10 @@ function playSceneMusic() {
     music.pause();
     music.src = path;
     delete stage.dataset.musicState;
-  } else if (wasWarming) {
-    music.currentTime = 0;
   }
   music.dataset.bgmScene = scene;
   resumeMusicOutput();
-  if ((music.paused || wasWarming) && !music.error) requestMusic();
-}
-
-function warmMusic() {
-  if (!music || music.error) return;
-  // Silent until the title is entered (updateMusicVolume while warming): the gesture starts the context.
-  resumeMusicOutput();
-  warmingMusic = true;
-  if (music.paused) requestMusic();
+  if (music.paused && !music.error) requestMusic();
 }
 
 let watchingContext = false;
@@ -391,18 +376,12 @@ export function playBackClick() {
   playAudio(clickSound);
 }
 
-function watchEntry() {
-  entryObserver.observe(stage, { attributes: true, attributeFilter: ["data-entry"] });
-  playSceneMusic();
-}
-
 function playOnGesture(event) {
   if (!active || !event.isTrusted) return;
   if (event.type !== "pointerdown") resumeMusicOutput();
   if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
   if (event.type === "pointerup" && event.pointerType === "mouse") return;
-  if (sceneEntered()) playSceneMusic();
-  else if (navigator.userActivation?.isActive !== false) warmMusic();
+  playSceneMusic();
 }
 
 for (const event of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) {
@@ -421,10 +400,8 @@ document.getElementById("login-submit").addEventListener("click", event => {
 window.addEventListener("pagehide", () => {
   active = false;
   musicRequest += 1;
-  warmingMusic = false;
   clearTitleFade();
   delete stage.dataset.musicState;
-  entryObserver.disconnect();
   alertPlayback?.gain.disconnect();
   alertPlayback = null;
   // The sounds stop once web-audio.js has faded the output (stopping them at once is heard as a click).
@@ -440,7 +417,7 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
     active = true;
-    watchEntry();
+    playSceneMusic();
   }
 });
 
@@ -458,4 +435,5 @@ subscribePreferences((next, previous) => {
 });
 
 mountMusic(titleMusic, "title");
-watchEntry();
+// Language selection and the loading rose lead into the same title track.
+void languageChosen.then(playSceneMusic);
