@@ -1,6 +1,7 @@
 // TreasureCardClip: the card a treasure of TG_CHARA_CARD, TG_SLOT_CARD, TG_AVATAR_ITEM or TG_AVATAR_PART shows.
 import { renderCharacterCard } from './character-card.js';
 import { renderDeckSlotCard } from './lobby-deck-slot-card.js';
+import { artUrl } from './hd-art.js';
 
 const itemFrame = '/source-login/lobby-shop-art/card-frame-0.png'; // CardFrame.FRAME_GREEN
 const catalogs = new Map();
@@ -17,7 +18,7 @@ export function picture(document, url, x, y, width, height) {
   const image = document.createElement('img');
   image.alt = '';
   image.draggable = false;
-  image.src = url;
+  image.src = artUrl(url);
   return box(image, x, y, width, height);
 }
 

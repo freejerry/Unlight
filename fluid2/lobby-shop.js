@@ -11,6 +11,7 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { focusForKeyboard } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const artPath = new URL('./lobby-shop-art/', import.meta.url);
 const display = {
@@ -58,7 +59,7 @@ function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1, variant = '')
   } else {
     image.alt = '';
     image.draggable = false;
-    image.src = url;
+    image.src = artUrl(url);
   }
   place(image, layer.x * scale + offsetX, layer.y * scale + offsetY, layer.width * scale, layer.height * scale);
   return image;

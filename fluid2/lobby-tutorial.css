@@ -79,10 +79,10 @@
   left: 712px;
   width: 48px;
   height: 32px;
-  background: url('./option-art/back.png') no-repeat;
+  background: url('/fluid2/hd/option-art/back.png') 0 0 / 100% 100% no-repeat;
 }
 
-#lobby-tutorial-back:is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+#lobby-tutorial-back:is(:hover, :focus-visible) { background-image: url('/fluid2/hd/option-art/back-over.png'); }
 
 #lobby-tutorial-back, .lobby-tutorial-topic { padding: 0; border: 0; cursor: pointer; }
 .lobby-tutorial-topic { background: transparent; pointer-events: auto; }

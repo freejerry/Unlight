@@ -365,11 +365,11 @@
   height: var(--avatar-topbar-back-height);
   padding: 0;
   border: 0;
-  background: url("/source-login/option-art/back.png") center / 100% 100% no-repeat;
+  background: url("/fluid2/hd/option-art/back.png") center / 100% 100% no-repeat;
   cursor: pointer;
   z-index: 11;
 }
-.avatar-topbar-back:not(:disabled):is(:hover, :focus-visible, :active) { background-image: url("/source-login/option-art/back-over.png"); }
+.avatar-topbar-back:not(:disabled):is(:hover, :focus-visible, :active) { background-image: url("/fluid2/hd/option-art/back-over.png"); }
 .avatar-topbar-back:disabled { cursor: default; opacity: .5; }
 
 /* Shared full-width status bar, used by AvatarView when a scene opts into its upper layout. */

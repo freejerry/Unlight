@@ -12,8 +12,9 @@ import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
-const entryArt = symbol => `<img class="lobby-entry-idle" src="/source-login/lobby-art/hover/${symbol}-up.png" alt="" draggable="false">`;
+const entryArt = symbol => `<img class="lobby-entry-idle" src="${artUrl(`/source-login/lobby-art/hover/${symbol}-up.png`)}" alt="" draggable="false">`;
 
 const layout = `
   <section id="lobby-view" class="source-lobby lobby-stage" aria-labelledby="lobby-title">
