@@ -20,6 +20,7 @@ import {
 } from './quest-battle-move.js';
 import { battleHandPosition, transitionBattleLayout } from './battle-layout/layout.js';
 import { openingLayout } from './battle-layout/configs.js';
+import { createBattleRibbon } from './battle-layout/ribbon.js';
 import { prepareBattleFrameImages, prepareBattleOpeningBands } from './frame.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
@@ -1385,11 +1386,14 @@ function openingNames(parent, encounter, definitions, signal, match) {
 function bringOnStands(nodes, signal, framesPerSecond) {
   return Promise.all(nodes.map(({ image, part, foe }) => {
     const frames = part.frames.slice(0, part.settledFrame);
+    const settledX = frames.at(-1)?.[2] ?? 0;
+    const spread = settledX * (openingLayout.portraitSpread - 1);
     const rawTransform = (value) => {
       if (!value) return { visibility: 'hidden' };
       const [scaleX, scaleY, tx, ty] = value;
+      const x = (foe ? -1 : 1) * (tx + spread);
       return { visibility: 'visible',
-        transform: `translate(${foe ? -tx : tx}px,${ty}px) scale(${foe ? -scaleX : scaleX},${scaleY})` };
+        transform: `translate(${x}px,${ty}px) scale(${foe ? -scaleX : scaleX},${scaleY})` };
     };
     const pose = rawTransform(frames.at(-1));
     image.style.transform = pose.transform;
@@ -1607,7 +1611,9 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   battle.dataset.intro = 'roster';
   const names = openingNames(namePanel, encounter, definitions, signal, match);
   const lineup = [];
-  const cardScale = .5 * openingLayout.scale;
+  const baseCardScale = .5 * openingLayout.scale;
+  const cardScale = baseCardScale * openingLayout.rosterScale;
+  const cardCenterOffset = 168 * (cardScale - baseCardScale) / 2;
   const lineupY = 680 - Math.ceil(openingLayout.footerHeight * openingLayout.scale) - 240 * cardScale - 7;
   for (const [side, ids, damage, x, step, readGrowth] of [
     ['player', encounter.playerCardIds, encounter.playerDamage, 272, -56, readNextGrowth],
@@ -1617,7 +1623,7 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
     for (let index = ids.length - 1; index >= 0; index -= 1) {
       const id = ids[index];
       const definition = match && id === 0 ? UNKNOWN_CHARACTER_CARD : definitions.get(id);
-      const cardX = 380 + (x + index * step - 380) * openingLayout.scale;
+      const cardX = 380 + (x + index * step - 380) * openingLayout.scale - cardCenterOffset;
       const { canvas, ready } = character(scene, definition, id, damage[index], cardX, lineupY, cardScale, signal, {
         reveal: false, nextGrowth: readGrowth?.(definition),
       });
@@ -2448,13 +2454,13 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     // fluid2: the player's row stands in the middle of the whole frame (its middle on the stage's, x 380).
     const centre = side === 'player' ? 380 - (position.x + position.step * 2) : 0;
     const x = position.x + centre + position.step * index;
-    const y = position.y;
-    const base = sprite(strip, { ...skills.base, x: x + skills.base.x, y: y + skills.base.y });
+    // The player's slot art starts on row 440 of the frame, one pixel below the authored skill coordinate.
+    const y = side === 'player' ? position.y + 1 : position.y;
+    const slot = { ...skills.base, x: x + skills.base.x, y: y + skills.base.y };
+    const base = sprite(strip, slot);
     // The original frame contains four numbered blank skill slots for each side.
     // Draw an individual crop only for a vacant slot in the landscape layout.
-    const empty = sprite(strip, {
-      file: 'quest-battle-base-frame.png', x, y, width: 148, height: 24,
-    });
+    const empty = sprite(strip, { ...slot, file: 'quest-battle-base-frame.png' });
     empty.className = 'quest-battle-skill-empty';
     empty.dataset.skillSide = side;
     empty.dataset.skillIndex = String(index);
@@ -2471,8 +2477,10 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     const label = skills.labelOffset;
     const labelX = x + label.x;
     const labelY = y + label.y;
-    place(name, labelX, labelY, label.width, label.height);
-    const row = { base, empty, phase, name, x, y };
+    place(name, slot.x, slot.y, slot.width, slot.height);
+    name.style.paddingInline = `${label.x}px ${slot.width - label.x - label.width}px`;
+    name.style.lineHeight = `${slot.height}px`;
+    const row = { base, empty, phase, name, slot };
     const own = side === 'player';
     const show = () => {
       if (row.caption) showDetails(name, row.caption, labelX - (own ? 12 : 5),
@@ -2544,7 +2552,9 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
           else row.name.removeAttribute('tabindex');
           if (marker) {
             row.phase.src = new URL(marker.file, art);
-            place(row.phase, row.x + marker.x, row.y + marker.y, marker.width, marker.height);
+            const height = Math.min(marker.height, row.slot.height);
+            const top = Math.max(0, Math.min(marker.y, row.slot.height - height));
+            place(row.phase, row.slot.x + marker.x, row.slot.y + top, marker.width, height);
           }
         }
         row.base.hidden = !baseSkill;
@@ -2977,7 +2987,7 @@ async function showMoveArrows(battle, assets, result, signal) {
       if (!source) continue;
       const side = [];
       for (let i = 0; i < Math.abs(power); i += 1) {
-        const image = sprite(graphics, { ...source, x: x + i * dx + source.x, y: y + source.y });
+        const image = sprite(graphics, { ...source, x: x + i * dx + source.x - source.width / 2, y: y + source.y });
         side.push(image);
         // MoveArrow's GlowFilter grows from its default red to pale yellow, then contracts at full opacity.
         // CSS drop-shadow approximates the Flash blur. The reveal timing uses the original linear tween.
@@ -2997,7 +3007,7 @@ async function showMoveArrows(battle, assets, result, signal) {
       const pairsToCancel = Math.min(...pairs.map(side => side.length));
       const canceled = pairs.flatMap(side => side.slice(-pairsToCancel).reverse());
       await Promise.all(canceled.map(async (arrow, i) => {
-        const dx = cancelTargetX - Number.parseFloat(arrow.style.left);
+        const dx = cancelTargetX - (Number.parseFloat(arrow.style.left) + arrow.width / 2);
         // A heavily staggered arrow can still be fading in when the cancellation group takes its starting values.
         const opacity = Number(getComputedStyle(arrow).opacity);
         await animate(arrow, [{ opacity }, { opacity: 0, translate: `${dx}px 0` }],
@@ -3268,7 +3278,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       ['.quest-battle-phase > img', () => phaseHelp(phaseSprites.dataset.phaseKey)],
       ['.quest-battle-range', '玩家之間的距離。\n影響各種行動。'],
       ['.quest-battle-chat-log', matchPlay?.chat?.audience ? '觀戰聊天室' : '對戰記錄。'],
-      ['.quest-battle-table > img', '出行動卡的地方。\n依照卡片的組合來行動。'],
+      ['.quest-battle-table > :is(img, canvas)', '出行動卡的地方。\n依照卡片的組合來行動。'],
     ],
     enabled: () => getPreferences().toolTip, signal,
   });
@@ -4569,6 +4579,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (table.dataset.tableState === state) return;
     table.dataset.tableState = state;
     tableLoop?.cancel();
+    tableLoop = undefined;
     for (const node of [...table.children]) {
       if (!crossfade || reduced() || node.hasAttribute('data-table-exiting')) node.remove();
       else {
@@ -4578,32 +4589,20 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     const { layers = [], animation } = hud.table?.[state] ?? {};
     for (const [index, tableArt] of layers.entries()) {
+      if (index === 0 && tableArt.width === 760) {
+        const timeline = animation?.layerIndex === index && !reduced() ? animation : undefined;
+        tableLoop = createBattleRibbon(art, tableArt, timeline);
+        table.append(tableLoop.canvas);
+        if (crossfade) void animate(tableLoop.canvas, [{ opacity: 0 }, { opacity: 1 }], 180, signal);
+        continue;
+      }
       const image = sprite(table, tableArt);
-      if (tableArt.blend) image.style.mixBlendMode = tableArt.blend;
+      if (tableArt.blend) {
+        image.style.mixBlendMode = tableArt.blend;
+        if (tableArt.x === 0) image.dataset.tableEdge = 'player';
+        if (tableArt.x + tableArt.width === 760) image.dataset.tableEdge = 'opponent';
+      }
       if (crossfade) void animate(image, [{ opacity: 0 }, { opacity: 1 }], 180, signal);
-      if (!animation || index !== animation.layerIndex || reduced()) continue;
-      const { x, y, width, height, columns, frameCount, framesPerSecond, loop, file } = animation;
-      const mask = document.createElement('div');
-      mask.className = 'quest-battle-table-loop';
-      place(mask, x, y, width, height);
-      table.append(mask);
-      const sheet = sprite(mask, { file, x: 0, y: 0 });
-      sheet.decode().then(() => {
-        if (signal.aborted || mask.parentElement !== table || mask.hasAttribute('data-table-exiting')) return;
-        // fluid2: the atlas plays over the picture's own pixels, which go; the picture stays for its continuation
-        // into the frame's bands (frame.js), so an animated phase table reaches the edges like a still one.
-        image.style.objectPosition = '-100000px 0';
-        const rows = Math.ceil(frameCount / columns);
-        place(sheet, 0, 0, width * columns, height * rows);
-        const frames = Array.from({ length: frameCount }, (_, i) => ({
-          translate: `${-(i % columns) * width}px ${-Math.floor(i / columns) * height}px`, easing: 'steps(1, end)',
-        }));
-        frames.push(frames[0]);
-        // DropTableClip stops the root label; its child keeps playing one atlas drawing every two stage frames.
-        tableLoop = followStageRate(sheet.animate(frames, {
-          duration: frameCount * 1000 / framesPerSecond, iterations: loop ? Infinity : 1,
-        }), BATTLE_FPS);
-      }).catch(() => mask.remove());
     }
   }
 

@@ -200,11 +200,15 @@ const layout = `
         <span class="quest-map-search-confirm-label" aria-hidden="true">OK</span>
       </button>
     </dialog>
-    <dialog id="quest-map-search-result" class="quest-map-dialog stage-panel" aria-labelledby="quest-map-search-result-title" aria-describedby="quest-map-search-result-name quest-map-search-result-message">
-      <h2 id="quest-map-search-result-title" class="stage-panel-title" tabindex="-1">確認</h2>
-      <p id="quest-map-search-result-name"></p>
-      <p id="quest-map-search-result-message">取得</p>
-      <button id="quest-map-search-result-ok" type="button" lang="en">OK</button>
+    <dialog id="quest-map-search-result" class="message-dialog" aria-labelledby="quest-map-search-result-title" aria-describedby="quest-map-search-result-message">
+      <h2 id="quest-map-search-result-title">確認</h2>
+      <div class="message-dialog-body">
+        <span class="message-dialog-flourishes" aria-hidden="true"></span>
+        <p id="quest-map-search-result-message"><span id="quest-map-search-result-name"></span><br>取得</p>
+        <div class="message-dialog-actions">
+          <button id="quest-map-search-result-ok" type="button" lang="en">OK</button>
+        </div>
+      </div>
     </dialog>
     </div>
   </section>`;
@@ -224,7 +228,7 @@ function image(file, className) {
   return img;
 }
 
-function setupDialog(dialog, view, origin, signal, {
+function setupDialog(dialog, view, signal, {
   slide = true, slideOnClose = false, modal = true, dismissOnEscape = true, onDismiss, confirmDismiss, fitWithin,
 } = {}) {
   const closeButton = dialog.querySelector('button');
@@ -235,19 +239,14 @@ function setupDialog(dialog, view, origin, signal, {
   let closing = false;
 
   function position() {
-    if (!dialog.open) return;
-    if (fitWithin) {
-      const { element, width, height, widthFraction = 1, heightFraction = 1 } = fitWithin;
-      const box = stageRect(element);
-      const scale = Math.min(box.width * widthFraction / width, box.height * heightFraction / height);
-      const panelWidth = width * scale;
-      const panelHeight = height * scale;
-      dialog.style.setProperty('--quest-dialog-scale', scale);
-      place(dialog, [box.left + (box.width - panelWidth) / 2, box.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
-      return;
-    }
-    const { left, top } = stageRect(view);
-    place(dialog, [left + origin[0], top + origin[1]]);
+    if (!dialog.open || !fitWithin) return;
+    const { element, width, height, widthFraction = 1, heightFraction = 1 } = fitWithin;
+    const box = stageRect(element);
+    const scale = Math.min(box.width * widthFraction / width, box.height * heightFraction / height);
+    const panelWidth = width * scale;
+    const panelHeight = height * scale;
+    dialog.style.setProperty('--quest-dialog-scale', scale);
+    place(dialog, [box.left + (box.width - panelWidth) / 2, box.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
   }
 
   function stageTopOffset() {
@@ -363,7 +362,7 @@ function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, con
     lifetime.abort();
     if (!signal.aborted) onDismiss?.();
   }, { once: true });
-  setupDialog(dialog, view, [0, 0], visual, {
+  setupDialog(dialog, view, visual, {
     dismissOnEscape: false, confirmDismiss,
     fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: 224, height: 152, widthFraction: .8, heightFraction: .8 },
   }).show();
@@ -442,7 +441,7 @@ function showQuestSettlement(view, settlement, assets, signal, onDismiss, { inte
   const lifetime = new AbortController();
   const cleanup = () => lifetime.abort();
   signal.addEventListener('abort', cleanup, { once: true });
-  const { show } = setupDialog(dialog, view, [0, 0], lifetime.signal, {
+  const { show } = setupDialog(dialog, view, lifetime.signal, {
     modal: !interactiveMap, dismissOnEscape: false,
     fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: panel?.width ?? 368,
       height: panel?.height ?? 104, widthFraction: .8 },
@@ -1417,7 +1416,7 @@ function setupQuestObtained(view, signal, definitions, loadDefinitions) {
   const dialog = view.querySelector('#quest-map-search-result');
   const title = dialog.querySelector('#quest-map-search-result-title');
   const name = dialog.querySelector('#quest-map-search-result-name');
-  const result = setupDialog(dialog, view, [270, 280], signal, { slide: false, dismissOnEscape: false, onDismiss: playBackClick });
+  const result = setupDialog(dialog, view, signal, { slide: false, dismissOnEscape: false, onDismiss: playBackClick });
   return function showObtained(row, opener, fromItem = false) {
     const inventoryId = String(row.inventoryId);
     const fallback = fromItem ? '新的任務' : `任務 ${row.questId}`;
@@ -1447,7 +1446,7 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefi
   const time = dialog.querySelector('#quest-map-search-time-value');
   const ap = dialog.querySelector('#quest-map-search-ap');
   const confirm = dialog.querySelector('#quest-map-search-confirm');
-  const panel = setupDialog(dialog, view, [270, 280], signal, {
+  const panel = setupDialog(dialog, view, signal, {
     onDismiss: playBackClick,
     fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: 368, height: 152, widthFraction: .8 },
   });
@@ -1624,7 +1623,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   }
   if (signal.aborted) return;
 
-  const pickerPanel = setupDialog(picker, view, [32, 64], signal, {
+  const pickerPanel = setupDialog(picker, view, signal, {
     slideOnClose: true,
     fitWithin: { element: get('.quest-map-map-pane'), width: 384, height: 384 },
   });

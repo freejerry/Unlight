@@ -20,6 +20,9 @@ function arenaPosition() {
 // card beside them spans the row and the hand (440-680), so a taller row raises the card's top and enlarges it.
 const SKILL_ROW = 24;
 const ROW_WIDTH = 4 * 148;
+const HEADER_END_WIDTH = 120; // Deck at the left, turn plate at the right.
+const OPPONENT_NAME_WIDTH = 156;
+const SKILL_ROW_GAP = 4;
 function playerSkillScale() {
   const baseCardWidth = (680 - layout.hand.y) * 168 / 240;
   const room = layout.field[1] * frameFactor() - baseCardWidth;
@@ -29,15 +32,9 @@ function playerTop() {
   return layout.hand.y - SKILL_ROW * playerSkillScale();
 }
 function characterScale() {
-  return (680 - playerTop()) / 240;
+  // The HP track's artwork ends at y = 440.65.
+  return (680 - Math.max(playerTop(), 441)) / 240;
 }
-// The opponent's row stands between the deck (120 px) and the name and turn plates (276 px from the field's right);
-// a frame too narrow for the whole enlargement gets as much of it as fits.
-function opponentSkillScale() {
-  const room = layout.field[1] * frameFactor() - 398;
-  return Math.min(layout.skillScale, room / ROW_WIDTH);
-}
-
 // The hand dock in stage coordinates: anchored at the character card's edge, running to the OK column.
 function handRect() {
   const { x, y } = arenaPosition();
@@ -79,8 +76,8 @@ export function battleHandPosition(index, count) {
   };
 }
 
-// The playable table is the strip between the timer and HP gauges. Keep the
-// HP labels outside it, with equal insets at both sides of the battlefield.
+// The played rows sit above the phase ribbon and below its timer, with
+// equal insets from the edges of the battlefield.
 function tableRect(table) {
   const { inset, top, height } = layout[table];
   const factor = frameFactor();
@@ -136,15 +133,18 @@ export function battlePlayerTablePosition(index, count) {
 export function battleOpponentTablePosition(index, count, covered = false) {
   const rect = opponentTableRect();
   const room = rect.right - rect.left - 8;
+  const center = (rect.left + rect.right) / 2;
+  const y = rect.top + rect.height / 2;
   // The hidden table always keeps the original single, overlapping row.
   // Compress only its spacing if an unusually large drop would clip.
   if (covered) {
     const spacing = Math.min(20, Math.max(0, (room - 56) / Math.max(1, count - 1)));
-    return spacing < 20 ? { x: 380 + ((count - 1) / 2 - index) * spacing, y: 127, scale: 1 } : null;
+    return { x: center + ((count - 1) / 2 - index) * spacing, y, scale: 1 };
   }
   // Keep the authored small, revealed row. Larger hands spread out at
   // reveal time using the available opponent table, in the original order.
-  return 56 + (count - 1) * 60 <= room ? null : fitTablePosition(rect, index, count, -1);
+  if (56 + (count - 1) * 60 <= room) return { x: center + ((count - 1) / 2 - index) * 60, y, scale: 1 };
+  return fitTablePosition(rect, index, count, -1);
 }
 
 // Anchor the visible portion of the original avatar, rather than the transparent canvas around it.
@@ -187,8 +187,10 @@ function applyLayout() {
   };
   property('arena-x', arena.x);
   property('arena-y', arena.y);
-  property('field-left', layout.field[0] * factor - arena.x);
-  property('field-right', layout.field[1] * factor - arena.x);
+  const fieldLeft = layout.field[0] * factor - arena.x;
+  const fieldRight = layout.field[1] * factor - arena.x;
+  property('field-left', fieldLeft);
+  property('field-right', fieldRight);
   position('character', layout.character);
   position('avatar', layout.avatar);
   property('reserve-y', layout.reserve.y - arena.y);
@@ -202,14 +204,17 @@ function applyLayout() {
   const playerScale = playerSkillScale();
   root.style.setProperty('--layout-skill-scale', String(playerScale));
   property('skill-rise', SKILL_ROW * (playerScale - 1));
-  // Four original 148px slots, centred between the deck and the opponent/turn information.
-  const foeScale = opponentSkillScale();
+  property('skill-end', cardRight - arena.x + ROW_WIDTH * playerScale);
+  // Centre the four slots in the space between the deck and the name, with a gap at each end.
+  const foeNameLeft = fieldRight - HEADER_END_WIDTH - OPPONENT_NAME_WIDTH;
+  const foeSkillsLeft = fieldLeft + HEADER_END_WIDTH + SKILL_ROW_GAP;
+  const foeSkillsRoom = foeNameLeft - SKILL_ROW_GAP - foeSkillsLeft;
+  const foeScale = Math.min(playerScale, foeSkillsRoom / ROW_WIDTH);
+  property('foe-name-left', foeNameLeft);
+  property('foe-name-width', OPPONENT_NAME_WIDTH);
+  property('foe-row-height', SKILL_ROW * playerScale);
+  property('foe-skill-shift', foeSkillsLeft + (foeSkillsRoom - ROW_WIDTH * foeScale) / 2);
   root.style.setProperty('--layout-foe-skill-scale', String(foeScale));
-  property('foe-row-height', SKILL_ROW * foeScale);
-  property('foe-skill-shift', 121 + (layout.field[1] * factor - 398 - ROW_WIDTH * foeScale) / 2 - arena.x);
-  const playerTable = playerTableRect();
-  property('touch-x', (playerTable.left + playerTable.right) / 2);
-  property('touch-y', playerTable.top + playerTable.height / 2);
   // The original OK plate and button centre is 28.5px from the button origin.
   // Use the whole confirmation column, from the hand's right edge to the frame.
   const hand = handRect();
@@ -267,7 +272,8 @@ function mount(next) {
   chrome = document.createElement('div');
   chrome.id = 'battle-layout-chrome';
   chrome.setAttribute('aria-hidden', 'true');
-  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'confirm'].map(part => `<div class="layout-${part}"></div>`).join('');
+  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'skill-trim', 'confirm']
+    .map(part => `<div class="layout-${part}"></div>`).join('');
   battle.append(chrome);
   const skills = battle.querySelector('#quest-battle-skills');
   if (skills) {

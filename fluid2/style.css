@@ -566,7 +566,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   text-align: center;
 }
 
-.message-dialog-body > form {
+.message-dialog-body > :is(form, .message-dialog-actions) {
   display: flex;
   justify-content: center;
   gap: calc(var(--message-gap) * var(--message-unit));

@@ -63,15 +63,11 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
     battle.dataset.touchZone = zone;
     play.dataset.touchAction = zone === 'hand' ? 'play' : 'take';
     play.setAttribute('aria-label', zone === 'hand' ? '出牌' : '收牌');
+    if (layer.dataset.zone !== zone) row.prepend(zone === 'hand' ? play : rotate);
     layer.dataset.zone = zone;
     if (zone === 'table') {
       const { left, top, width, height } = handRect();
       Object.assign(shield.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
-      row.style.left = `${left + width / 2}px`;
-      row.style.top = `${top + height / 2}px`;
-    } else {
-      row.style.left = '';
-      row.style.top = '';
     }
     row.dataset.busy = String(busy);
   }
@@ -208,7 +204,11 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
     document.addEventListener('pointermove', onMove, { capture: true, signal });
     document.addEventListener('pointerup', onUp, { capture: true, signal });
     document.addEventListener('pointercancel', onUp, { capture: true, signal });
-    signal.addEventListener('abort', () => { if (press) clearTimeout(press.timer); layer.remove(); }, { once: true });
+    signal.addEventListener('abort', () => {
+      if (press) clearTimeout(press.timer);
+      delete battle.dataset.touchZone;
+      layer.remove();
+    }, { once: true });
   }
 
   return { enabled, sync, clear, active: () => Boolean(zone) };

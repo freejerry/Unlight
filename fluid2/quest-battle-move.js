@@ -66,9 +66,7 @@ export function questPlayerTableCardPosition(index, count) {
 }
 
 export function questOpponentTableCardPosition(index, count, covered = false) {
-  return battleOpponentTablePosition(index, count, covered) ?? {
-    x: 378 + ((count - 1) / 2 - index) * (covered ? 20 : 60), y: 127, scale: 1,
-  };
+  return battleOpponentTablePosition(index, count, covered);
 }
 
 function position(node, x, y, width, height) {

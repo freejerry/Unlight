@@ -858,12 +858,7 @@
   background: rgb(0 0 0 / 80%);
   text-align: center;
 }
-.quest-battle-table-loop {
-  position: absolute;
-  overflow: clip;
-  pointer-events: none;
-}
-.quest-battle-table-loop > img { position: absolute; }
+.quest-battle-ribbon { position: absolute; pointer-events: none; }
 .quest-battle-dice-roll { position: absolute; inset: 0; z-index: 34; width: 780px; height: 680px; pointer-events: none; }
 .quest-battle-point-line { position: absolute; inset: 0; }
 .quest-battle-point-line > img { position: absolute; }
@@ -1797,40 +1792,6 @@ button.quest-map-detail-land {
 }
 #quest-map-search-confirm:disabled { opacity: .68; }
 .quest-map-landmark-hit[aria-disabled="true"] { cursor: progress; }
-
-#quest-map-search-result { width: 250px; height: 130px; }
-
-/* Flash stretches the full panel bitmap at this size; the user asked for the proper nine-slice (2026-12-02). */
-
-#quest-map-search-result :is(p, button) { position: absolute; margin: 0; }
-
-#quest-map-search-result :is(#quest-map-search-result-name, #quest-map-search-result-message) {
-  width: 200px;
-  color: #fff;
-  text-align: center;
-  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
-}
-
-#quest-map-search-result-name { top: 45px; left: 24px; }
-#quest-map-search-result-message { top: 60px; left: 28px; }
-
-#quest-map-search-result-ok {
-  top: 80px;
-  left: 95px;
-  width: 60px;
-  height: 23px;
-  padding: 2px 6px;
-  border: 1px solid #656565;
-  border-bottom-color: #343434;
-  border-radius: 3px;
-  background: linear-gradient(#dcdee2, #838994 50%, #646c79);
-  color: #000;
-  font: 12px/1.3 Arial, sans-serif;
-  letter-spacing: normal;
-  cursor: default;
-}
-
-#quest-map-search-result-ok:hover { background: #fff; }
 
 #quest-map-search-name {
   position: absolute;
