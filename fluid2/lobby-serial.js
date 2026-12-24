@@ -1,4 +1,5 @@
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 // SerialInputPanel: the Flex TitleWindow behind the lobby's btn_serial, with the three LOCALE_TCN tabs.
 const tabs = [
   // [label, message, serial length, serial pattern, has a password row]
@@ -92,9 +93,8 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
     if (signal?.aborted || dialog.open || !view.isConnected || !canOpen()) return false;
     position();
     // TopView.enable(false): the scene below stops taking input; the window itself appears at once.
-    dialog.showModal();
+    openDialog(dialog);
     // SerialInputPanel never calls setFocus: the window opens with no field focused and no caret.
-    dialog.focus({ preventScroll: true });
     return true;
   }
 
@@ -104,7 +104,7 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
   win.addEventListener('resize', position, { signal });
   dialog.querySelector('#lobby-serial-close').addEventListener('click', () => dialog.close(), { signal });
   dialog.addEventListener('close', () => {
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected) focusForKeyboard(trigger);
   }, { signal });
   trigger?.addEventListener('click', open, { signal });
   signal?.addEventListener('abort', () => {

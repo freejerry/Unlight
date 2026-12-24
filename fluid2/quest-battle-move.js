@@ -4,6 +4,7 @@ import { getPreferences } from './preferences.js';
 import { battleHandPosition, battleHandRect, battlePlayerTablePosition, battleOpponentTablePosition } from './battle-layout/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const directions = [
@@ -524,9 +525,9 @@ export function createQuestBattleMove({
       if (previous && kind === 'direction') {
         status.value = directions.find(([, , direction]) => direction === value)?.[1] ?? '';
         const alternative = [...buttons.values()].find(button => !button.hidden && !button.disabled);
-        alternative?.focus({ preventScroll: true });
+        focusForKeyboard(alternative);
       } else if (previous && ownCard && (kind === 'add' || kind === 'remove')) {
-        ownCard.primary.focus({ preventScroll: true });
+        focusForKeyboard(ownCard.primary);
       } else if (previous && kind === 'commit') {
         status.focus({ preventScroll: true });
       }

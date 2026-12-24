@@ -1,4 +1,5 @@
 import { stageMsBetween } from './stage-clock.js';
+import { focusForKeyboard } from './input-focus.js';
 const art = new URL('./quest-art/', import.meta.url);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -237,8 +238,8 @@ export function createQuestBattleChange(battle, {
     battle.append(root);
     if (status) status.value = change.playerDone ? '等待對手更換角色。' : '選擇出戰角色。';
     paint(view);
-    if (startedFromKeyboard) (view.controls.find(({ node }) => !node.disabled && node.dataset.slot)
-      ?? view.controls.find(({ node }) => !node.disabled))?.node.focus({ preventScroll: true });
+    if (startedFromKeyboard) focusForKeyboard((view.controls.find(({ node }) => !node.disabled && node.dataset.slot)
+      ?? view.controls.find(({ node }) => !node.disabled))?.node);
     const duration = artSet.animation?.openMs ?? 500;
     void animate(panel, [{ opacity: 0 }, { opacity: 1 }], duration, signal);
     for (const { preview, x, y, fromX } of view.previews) {

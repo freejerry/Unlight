@@ -8,6 +8,7 @@ import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./lobby-darkroom-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -537,7 +538,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
         syncDrawControls();
         if (checkAchievementsAfterDraw) checkFriendAchievements();
         if (restoreKeyboard && document.activeElement === document.body) {
-          (view.dataset.drawState === 'rejected' ? button : title).focus({ preventScroll: true });
+          focusForKeyboard(view.dataset.drawState === 'rejected' ? button : title);
         }
       }
 

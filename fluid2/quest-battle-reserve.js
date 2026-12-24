@@ -1,4 +1,5 @@
 import { renderCharacterCard } from './character-card.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const cardWidth = 168;
@@ -80,7 +81,7 @@ export function createQuestBattleReserve(battle, {
     if (active !== slot) return;
     active = undefined;
     if (expandedCards.get(battle) === closeActive) expandedCards.delete(battle);
-    if (returnFocus && slot.inspector?.card.contains(document.activeElement)) slot.trigger.focus({ preventScroll: true });
+    if (returnFocus && slot.inspector?.card.contains(document.activeElement)) focusForKeyboard(slot.trigger);
     setOpen(slot, false, { immediate, reposition });
   }
 
@@ -291,7 +292,7 @@ export function createQuestBattleReserve(battle, {
         slots.set(row.index, slot);
         updateSlot(slot, row, column, order);
       });
-      if (enabled && focus !== document.activeElement && root.contains(focus)) focus.focus({ preventScroll: true });
+      if (enabled && focus !== document.activeElement && root.contains(focus)) focusForKeyboard(focus);
     },
   };
 }

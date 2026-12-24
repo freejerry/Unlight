@@ -1,6 +1,7 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const width = 780;
@@ -193,7 +194,8 @@ function rewardKey(treasure, card, land) {
 /** Present a confirmed fixed treasure and acknowledge it locally before advancing the quest. */
 export function mountQuestTreasurePanel(view, { treasure, card, land, assets, signal, onConfirm, onSound }) {
   const key = rewardKey(treasure, card, land);
-  if (!view || signal?.aborted || !key || typeof onConfirm !== 'function') return unavailable;
+  const map = view?.querySelector('.quest-map-map-pane');
+  if (!map || signal?.aborted || !key || typeof onConfirm !== 'function') return unavailable;
   const physical = !card && granted(treasure);
   const isGem = !card && !physical;
   const state = presentations.get(view) ?? { active: null, acknowledged: new Set() };
@@ -206,7 +208,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   const dialog = add(view, 'dialog', 'quest-map-treasure');
   dialog.className = 'quest-map-dialog';
   dialog.setAttribute('aria-labelledby', 'quest-map-treasure-title');
-  Object.assign(dialog.style, { width: `${width}px`, height: `${height}px`, overflow: 'hidden' });
+  dialog.style.overflow = 'hidden';
   Object.assign(dialog.dataset, { state: 'loading', treasureId: String(treasure.treasureId),
     type: String(isGem ? 5 : treasure.type), value: String(isGem ? treasure.amount : treasure.value) });
   if (treasure.slotType !== undefined) dialog.dataset.slotType = String(treasure.slotType);
@@ -219,7 +221,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   title.tabIndex = -1;
   title.textContent = '獲得寶箱';
   const content = add(dialog, 'div');
-  Object.assign(content.style, { position: 'absolute', inset: '0', pointerEvents: 'none',
+  Object.assign(content.style, { position: 'absolute', width: `${width}px`, height: `${height}px`, pointerEvents: 'none',
     perspective: `${focalLength}px`, perspectiveOrigin: `${width / 2}px ${height / 2}px` });
   const face = view.ownerDocument.createElement(card ? 'canvas' : 'div');
   face.id = isGem ? 'quest-map-treasure-gem' : 'quest-map-treasure-card';
@@ -237,15 +239,9 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   signal?.addEventListener('abort', dispose, { once: true });
   dialog.addEventListener('cancel', event => event.preventDefault(), { signal: visual });
 
-  function position() {
-    const { left, top } = stageRect(view);
-    dialog.style.left = `${left}px`;
-    dialog.style.top = `${top}px`;
-  }
-
   async function show() {
     const source = await liveResult(loadArt(assets, visual), visual);
-    if (!source?.motion || !validArea(source.card?.face)) return false;
+    if (!source?.motion || !validArea(source.panel) || !validArea(source.card?.face)) return false;
     const { panel, ok, card: layers, motion } = source;
     const [pivotX, pivotY] = layers.pivot ?? [];
     if (![pivotX, pivotY, motion.slideFromY, motion.flipDegrees, motion.showFaceAtDeg].every(Number.isFinite)
@@ -255,7 +251,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
     const loaded = await liveResult(Promise.all([
       prepareLayer(panel), prepareLayer(layers.back), prepareLayer(ok.up), prepareLayer(ok.over), prepareLayer(ok.down),
       isGem ? prepareGemFace(face, source.gem, treasure.amount)
-        : physical ? prepareGrantedFace(face, treasure, visual) : renderCharacterCard(face, card, { signal: visual }),
+        : physical ? prepareGrantedFace(face, treasure, visual) : renderCharacterCard(face, card, { signal: visual, enlarged: true }),
     ]), visual);
     if (!loaded || visual.aborted || !loaded[0] || !loaded[1] || !loaded[2] || !loaded[5]) return false;
     const [plate, backArt, up, over, down] = loaded;
@@ -285,7 +281,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
       if (confirmed === false) {
         if (!visual.aborted) {
           button.disabled = false;
-          button.focus({ preventScroll: true });
+          focusForKeyboard(button);
         }
         return;
       }
@@ -314,15 +310,31 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
     face.style.transform = 'scaleX(-1)';
     face.hidden = true;
 
+    function position() {
+      const box = stageRect(map);
+      if (!box.width || !box.height) return;
+      // The dialog clips the slide to the map. Layout zoom keeps the artwork, live text and hit areas in sync.
+      const scale = .8 * Math.min(box.width / plate.width, box.height / plate.height);
+      Object.assign(dialog.style, { left: `${box.left}px`, top: `${box.top}px`,
+        width: `${box.width}px`, height: `${box.height}px` });
+      Object.assign(content.style, {
+        zoom: String(scale),
+        left: `${(box.width / scale - plate.width) / 2 - plate.x}px`,
+        top: `${(box.height / scale - plate.height) / 2 - plate.y}px`,
+      });
+    }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     content.style.transform = reduced ? 'none' : `translateY(${motion.slideFromY}px)`;
     dialog.dataset.state = 'entering';
     position();
-    dialog.showModal();
+    openDialog(dialog);
     title.focus({ preventScroll: true });
     const window = view.ownerDocument.defaultView;
     window?.addEventListener('resize', position, { signal: visual });
     window?.addEventListener('scroll', position, { signal: visual, passive: true });
+    const observer = new ResizeObserver(position);
+    observer.observe(map);
+    visual.addEventListener('abort', () => observer.disconnect(), { once: true });
 
     if (!reduced) {
       if (!await wait(motion.slideDelayMs, visual) || !await tween(motion.slideDurationMs, visual, ratio => {
@@ -356,7 +368,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
       skin.src = selected.src;
       put(skin, selected);
     }
-    button.focus({ preventScroll: true });
+    focusForKeyboard(button);
     return true;
   }
 

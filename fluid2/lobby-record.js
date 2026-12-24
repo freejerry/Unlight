@@ -1,5 +1,6 @@
 import { LANG } from './language.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 const art = new URL('./lobby-record-art/', import.meta.url);
 const categories = [
   ['all', 'ALL', null], ['avatar', 'Avatar', 0], ['duel', 'Duel', 1],
@@ -112,7 +113,7 @@ function categoryChooser(panel, current, signal, onChange) {
 
   function choose(index) {
     toggle(false);
-    trigger.focus({ preventScroll: true });
+    focusForKeyboard(trigger);
     if (index === current) return;
     current = index;
     commitLabel();
@@ -253,7 +254,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     shell.remove();
     current = null;
     trigger?.setAttribute('aria-expanded', 'false');
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected) focusForKeyboard(trigger);
     onClose?.();
     return true;
   }
@@ -406,7 +407,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         endValue.textContent = deadlineText(time);
         endValue.classList.toggle('lobby-record-red', Boolean(time) && row.state === 2);
         button.addEventListener('click', () => selectRecord(row, entry));
-        if (id === focusedId) button.focus({ preventScroll: true });
+        if (id === focusedId) focusForKeyboard(button);
       }
     }
 
@@ -433,8 +434,8 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       next.hidden = index >= max - 1;
       page.textContent = `${index + 1}/${max}`;
       for (const [i, button] of tabButtons.entries()) button.setAttribute('aria-pressed', String(display.tab === i));
-      if (focused === prev && prev.hidden) (next.hidden ? category : next).focus({ preventScroll: true });
-      if (focused === next && next.hidden) (prev.hidden ? category : prev).focus({ preventScroll: true });
+      if (focused === prev && prev.hidden) focusForKeyboard(next.hidden ? category : next);
+      if (focused === next && next.hidden) focusForKeyboard(prev.hidden ? category : prev);
       paintRows(index);
       showDetails();
       showHeading();
@@ -463,12 +464,11 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       snapshot = nextSnapshot;
       render();
     }, { signal: modal });
-    shell.showModal();
+    openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
     if (!await animate(panel, -220, 0, 300, time => 1 - (1 - time) ** 2, transition.signal)) return false;
     panel.dataset.state = 'open';
-    closeButton.focus({ preventScroll: true });
     return true;
   }
 

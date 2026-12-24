@@ -19,6 +19,7 @@ import {
 import { EX_MOONLAND_MAP_ID } from '/quest-data.js';
 import { stageRect } from './stage-zoom.js';
 import { LANG } from './language.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = '/source-login/quest-art/';
 const resultArt = '/source-login/quest-result-art/';
@@ -173,7 +174,7 @@ const layout = `
     <dialog id="quest-map-region-picker" class="quest-map-dialog" aria-labelledby="quest-map-region-title">
       <h2 id="quest-map-region-title" class="sr-only">選擇地圖</h2>
       <img src="${art}quest-picker-plate.png" width="384" height="384" alt="">
-      <button id="quest-map-region-close" class="quest-map-art-button" type="button" aria-label="關閉地圖選單" autofocus>
+      <button id="quest-map-region-close" class="quest-map-art-button" type="button" aria-label="關閉地圖選單">
         <img src="${art}quest-picker-close-up.png" width="24" height="24" alt="">
         <img class="quest-map-art-over" src="${art}quest-picker-close-over.png" width="24" height="24" alt="">
       </button>
@@ -182,7 +183,7 @@ const layout = `
     <dialog id="quest-map-search-preview" class="quest-map-dialog" aria-labelledby="quest-map-search-title">
       <h2 id="quest-map-search-title">開始搜尋</h2>
       <img src="${art}quest-search-plate.png" width="368" height="152" alt="">
-      <button id="quest-map-search-close" class="quest-map-art-button" type="button" aria-label="關閉搜尋預覽" autofocus>×</button>
+      <button id="quest-map-search-close" class="quest-map-art-button" type="button" aria-label="關閉搜尋預覽">×</button>
       <p id="quest-map-search-name"></p>
       <img id="quest-map-search-thumbnail" width="88" height="44" alt="" hidden>
       <div class="quest-map-search-time-copy">
@@ -204,7 +205,7 @@ const layout = `
       <h2 id="quest-map-search-result-title" class="stage-panel-title" tabindex="-1">確認</h2>
       <p id="quest-map-search-result-name"></p>
       <p id="quest-map-search-result-message">取得</p>
-      <button id="quest-map-search-result-ok" type="button" lang="en" autofocus>OK</button>
+      <button id="quest-map-search-result-ok" type="button" lang="en">OK</button>
     </dialog>
     </div>
   </section>`;
@@ -235,9 +236,9 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
   function position() {
     if (!dialog.open) return;
     if (fitWithin) {
-      const { element, width, height, widthFraction = 1 } = fitWithin;
+      const { element, width, height, widthFraction = 1, heightFraction = 1 } = fitWithin;
       const box = stageRect(element);
-      const scale = Math.min(box.width * widthFraction / width, box.height / height);
+      const scale = Math.min(box.width * widthFraction / width, box.height * heightFraction / height);
       const panelWidth = width * scale;
       const panelHeight = height * scale;
       dialog.style.setProperty('--quest-dialog-scale', scale);
@@ -277,7 +278,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
       closeButton.disabled = false;
       if (!confirmed) {
         closing = false;
-        closeButton.focus({ preventScroll: true });
+        focusForKeyboard(closeButton);
         return;
       }
     }
@@ -290,7 +291,7 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
     }
     dialog.close();
     animation?.cancel();
-    opener?.focus({ preventScroll: true });
+    focusForKeyboard(opener);
     closing = false;
   }
 
@@ -315,11 +316,9 @@ function setupDialog(dialog, view, origin, signal, { slide = false, modal = true
     show(target) {
       if (dialog.open) return;
       opener = target;
-      if (modal) dialog.showModal();
-      else dialog.show();
+      openDialog(dialog, { modal });
       position();
       if (slide && !reducedMotion.matches) animate(slideStart(), 0);
-      closeButton.focus({ preventScroll: true });
     },
     dismiss,
   };
@@ -356,7 +355,10 @@ function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, con
     lifetime.abort();
     if (!signal.aborted) onDismiss?.();
   }, { once: true });
-  setupDialog(dialog, view, [120, 96], visual, { dismissOnEscape: false, confirmDismiss }).show();
+  setupDialog(dialog, view, [0, 0], visual, {
+    dismissOnEscape: false, confirmDismiss,
+    fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: 224, height: 152, widthFraction: .8, heightFraction: .8 },
+  }).show();
 }
 
 function showQuestSettlement(view, settlement, assets, signal, onDismiss, { interactiveMap = false } = {}) {
@@ -777,7 +779,7 @@ function setupQuestDetails(view, {
     route.replaceChildren();
     const row = get(`#quest-map-inventory > li[data-inventory-id="${closed}"]`);
     row?.querySelector('.quest-map-row-open')?.removeAttribute('aria-current');
-    if (restoreFocus) (row?.querySelector('.quest-map-row-open') ?? picker).focus({ preventScroll: true });
+    if (restoreFocus) focusForKeyboard(row?.querySelector('.quest-map-row-open') ?? picker);
   }
 
   function drawPawn(adventure, deck, firstLand) {
@@ -943,6 +945,7 @@ function setupQuestDetails(view, {
     const sender = get('#quest-map-detail-sender');
     sender.hidden = !row.senderName;
     sender.textContent = row.senderName ? `[送礼来的大小姐]：${row.senderName}` : '';
+    route.inert = terrainInputTimer !== undefined || ownAdventure?.state === 'terrain-reward';
     for (const button of commands.children) {
       const command = button.dataset.questCommand;
       button.hidden = row.status === 2 ? command !== 'quit' : command === 'quit' ||
@@ -961,7 +964,6 @@ function setupQuestDetails(view, {
           (startState !== 'ready' && !(emptyDeck && startState === 'unavailable'));
       }
     }
-    route.inert = terrainInputTimer !== undefined || ownAdventure?.state === 'terrain-reward';
     const progress = ownAdventure?.progress ?? null;
     if (Number.isInteger(progress)) detail.dataset.progress = String(progress);
     else delete detail.dataset.progress;
@@ -984,7 +986,7 @@ function setupQuestDetails(view, {
     }
     if (focusNextLand && ownAdventure?.state === 'between-lands' && reachableSlots.size) {
       focusNextLand = false;
-      route.querySelector('button.quest-map-detail-land')?.focus({ preventScroll: true });
+      focusForKeyboard(route.querySelector('button.quest-map-detail-land'));
     }
     drawPawn(ownAdventure, selectedDeck, firstLand);
     if (!activeBattle && ownAdventure?.state === 'encounter' && ownAdventure.encounter) {
@@ -1054,7 +1056,7 @@ function setupQuestDetails(view, {
               clearTouchSelection();
               board.inert = returned.state === 'terrain-reward';
               refresh();
-              if (restoreFocus && !board.inert) route.querySelector('button.quest-map-detail-land')?.focus({ preventScroll: true });
+              if (restoreFocus && !board.inert) focusForKeyboard(route.querySelector('button.quest-map-detail-land'));
               return true;
             }
             pawn.hidden = true;
@@ -1069,7 +1071,7 @@ function setupQuestDetails(view, {
               if (interactiveMap) board.inert = false;
               showQuestSettlement(view, settlement, assets, signal, () => {
                 board.inert = false;
-                get('#quest-map-back').focus({ preventScroll: true });
+                focusForKeyboard(get('#quest-map-back'));
               }, { interactiveMap });
             };
             const slot = ownAdventure.slot;
@@ -1122,7 +1124,7 @@ function setupQuestDetails(view, {
     try {
       await scene.start(selectedId);
       if (!signal.aborted && !view.inert && restore && document.activeElement === document.body) {
-        route.querySelector('button.quest-map-detail-land')?.focus({ preventScroll: true });
+        focusForKeyboard(route.querySelector('button.quest-map-detail-land'));
       }
     } catch (error) {
       if (signal.aborted || view.inert) return;
@@ -1239,7 +1241,7 @@ function setupQuestDetails(view, {
       if (signal.aborted) return;
       showQuestSettlement(view, { inventoryId, quest: { result: result.result, inventoryId } }, assets, signal, () => {
         board.inert = false;
-        get('#quest-map-back').focus({ preventScroll: true });
+        focusForKeyboard(get('#quest-map-back'));
       });
     }, 1500);
     signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
@@ -1288,7 +1290,7 @@ function setupQuestDetails(view, {
       if (interactiveMap) board.inert = false;
       showQuestSettlement(view, { inventoryId, quest: finish }, assets, signal, () => {
         board.inert = false;
-        get('#quest-map-back').focus({ preventScroll: true });
+        focusForKeyboard(get('#quest-map-back'));
       }, { interactiveMap });
     };
     const treasure = fixedGemTreasure ?? cardTreasure;
@@ -1387,7 +1389,7 @@ function setupQuestDetails(view, {
       view.dataset.detailOpen = '';
       refresh();
       playBackClick();
-      localBack.focus({ preventScroll: true });
+      focusForKeyboard(localBack);
       void loadDefinitions([row.questId]);
       if (!scene || row.status !== 0 || row.confirmationState === 'uncertain' || acknowledging) return;
       acknowledging = id;
@@ -1665,7 +1667,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   function changeRegion(region, direction) {
     if (direction === 'next') capHidesProgress = questProgressAtCap(region?.type, flagOf(region));
     void showRegion(region);
-    (arrows[direction] ?? opener).focus({ preventScroll: true });
+    focusForKeyboard(arrows[direction] ?? opener);
   }
 
   async function showRegion(region) {
@@ -1902,7 +1904,7 @@ function fitQuestWorkspace(view, signal) {
       // All five rows of the authored route, including the start, goal and event markers, fit in this extent.
       routeFrame.style.setProperty('--quest-detail-scale', Math.min(routeFrame.clientWidth / 304, routeFrame.clientHeight / detailRouteMaxHeight));
     }
-    preview.style.setProperty('--quest-deck-scale', Math.min(preview.clientWidth / 329, preview.clientHeight / 156));
+    preview.style.setProperty('--quest-deck-scale', stageRect(preview).width / 325);
     view.style.setProperty('--quest-map-pane-width', `${map.clientWidth}px`);
   };
   const observer = new ResizeObserver(fit);
@@ -1995,7 +1997,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       for (const [control, inert] of controls) control.inert = inert;
       signal.removeEventListener('abort', close);
       if (closeDeckInspection === close) closeDeckInspection = undefined;
-      if (opener.isConnected && !board.inert && !signal.aborted) opener.focus({ preventScroll: true });
+      if (opener.isConnected && !board.inert && !signal.aborted) focusForKeyboard(opener);
     };
     const close = () => {
       returnCard?.();
@@ -2070,7 +2072,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     inventory.scrollTop = restoredAnchor ? restoredAnchor.offsetTop - anchorOffset : scrollTop;
     if (rowFocus) {
       const restored = items.find(item => item.dataset.inventoryId === rowFocus);
-      (restored?.querySelector('.quest-map-row-open') ?? restored)?.focus({ preventScroll: true });
+      focusForKeyboard(restored?.querySelector('.quest-map-row-open') ?? restored);
     }
     capacity.textContent = `${latest.rows.length}/${latest.capacity}`;
     capacity.classList.toggle('quest-map-capacity-full', latest.rows.length >= latest.capacity);
@@ -2245,7 +2247,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   displayDeck();
   host.append(view);
   const resetMapViewport = fitQuestWorkspace(view, signal);
-  back.focus({ preventScroll: true });
+  focusForKeyboard(back);
   displaySnapshot(scene?.snapshot ?? snapshot);
   scene?.subscribe(displaySnapshot, { signal });
   session.subscribeAvatar?.(displayDeck, { signal });

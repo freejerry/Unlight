@@ -29,6 +29,7 @@ import { playQuestDiceRoll, prepareQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
 import { BATTLE_FPS, SPEED, createCommandPacer, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 // op_down.swf: the original blood_p bitmap, extracted from DefineBitsLossless2 character 4.
@@ -736,7 +737,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
           if (signal.aborted || flipping || selected) return;
           view.featIndex = i;
           select(i);
-          content.querySelectorAll('button')[i].focus({ preventScroll: true });
+          focusForKeyboard(content.querySelectorAll('button')[i]);
         });
         const holder = document.createElement('div');
         holder.id = `${requirementsId}-${i}`;
@@ -1455,13 +1456,13 @@ function renderWatchAvatar(battle, parent, art, { ownerName = '', leave }, signa
     if (panel.hidden) return;
     panel.hidden = true;
     out.disabled = !enabled;
-    if (enabled) out.focus({ preventScroll: true });
+    if (enabled) focusForKeyboard(out);
   };
   out.addEventListener('click', () => {
     if (!enabled) return;
     out.disabled = true;
     panel.hidden = false;
-    buttons[0].focus({ preventScroll: true });
+    focusForKeyboard(buttons[0]);
   }, { signal });
   buttons[0].addEventListener('click', () => {
     if (panel.hidden) return;
@@ -1971,7 +1972,7 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true } = {})
     option.append(label);
     option.addEventListener('click', () => {
       select(name);
-      summary.focus({ preventScroll: true });
+      focusForKeyboard(summary);
     });
     options.append(option);
   }
@@ -1981,7 +1982,7 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true } = {})
     if (event.key === 'Escape' && menu.open) {
       event.preventDefault();
       menu.open = false;
-      summary.focus({ preventScroll: true });
+      focusForKeyboard(summary);
     }
   });
   battle.addEventListener('pointerdown', event => {

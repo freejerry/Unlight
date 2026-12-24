@@ -1,5 +1,6 @@
 import { playStoryVoice } from './voice.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard } from './input-focus.js';
 const assets = new URL('./lobby-story-art/', import.meta.url);
 const frameMs = 1000 / 24;
 const viewport = [38, 113, 695, 475];
@@ -218,7 +219,7 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
 }
 
 function moveFocus(target) {
-  target?.focus({ preventScroll: true });
+  focusForKeyboard(target);
 }
 
 export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, onRaidHelpUpdate }) {

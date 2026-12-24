@@ -11,6 +11,7 @@ import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyFriend } from './lobby-friend.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const entryArt = symbol => `<img class="lobby-entry-idle" src="/source-login/lobby-art/hover/${symbol}-up.png" alt="" draggable="false">`;
 
@@ -60,7 +61,7 @@ const layout = `
     <dialog id="lobby-ranking-dialog" aria-labelledby="lobby-ranking-title">
       <header class="lobby-ranking-heading">
         <h2 id="lobby-ranking-title">排行榜</h2>
-        <form method="dialog"><button id="lobby-ranking-close" type="submit" aria-label="關閉排行榜" autofocus>×</button></form>
+        <form method="dialog"><button id="lobby-ranking-close" type="submit" aria-label="關閉排行榜">×</button></form>
       </header>
       <div class="lobby-ranking-panel"><div class="lobby-ranking-slot" aria-label="排行榜" data-source="entrance_rank.swf"></div></div>
     </dialog>
@@ -74,7 +75,7 @@ const layout = `
         <div id="lobby-news-content" role="region" aria-labelledby="lobby-news-title" tabindex="0" hidden></div>
         <div id="lobby-news-scroll" class="flex-scrollbar"></div>
         <form method="dialog">
-          <button id="lobby-news-close" type="submit" aria-label="OK" autofocus></button>
+          <button id="lobby-news-close" type="submit" aria-label="OK"></button>
         </form>
       </div>
     </dialog>
@@ -454,10 +455,10 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   rankingTrigger.addEventListener('click', () => {
     if (!canOpenSidePanel() || record.isOpen() || item.isOpen() || friend.isOpen()) return;
     playLobbyClick();
-    ranking.showModal();
+    openDialog(ranking);
   }, { signal });
   ranking.addEventListener('close', () => {
-    rankingTrigger.focus({ preventScroll: true });
+    focusForKeyboard(rankingTrigger);
     presentNotices();
   }, { signal });
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
@@ -468,7 +469,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
       achievements.enqueue(waitingNotices.splice(0));
     } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
       fillNews(view, takePendingNews());
-      news.showModal();
+      openDialog(news);
       // The text has no height until the panel opens: measure it now and start at the first line, as the TextArea does.
       syncNewsScroll();
       news.querySelector('#lobby-news-content').scrollTop = 0;
@@ -542,7 +543,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     friendTrigger.disabled = false;
     itemTrigger.disabled = false;
     rankingTrigger.disabled = false;
-    if (document.activeElement === title) focus.focus({ preventScroll: true });
+    if (document.activeElement === title) focusForKeyboard(focus);
     session.refreshLobbyAvatar?.();
     session.subscribeLobbyAchievementEvents(event => {
       if (!['achievement', 'new-achievement', 'selectable-achievement', 'quest-present', 'lobby-notice'].includes(event.kind)) return;

@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="337.2 271.01 76 76" fill-rule="evenodd">
+  <!-- Loading.swf repeats frames 23–99 at 24 fps. The loading caption is outside this crop. -->
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      g > path { animation-duration: 3.208333333s; animation-timing-function: steps(1, end); animation-iteration-count: infinite; }
+      g:nth-of-type(1) > path { animation-name: petal-1; }
+      @keyframes petal-1 {
+        0%, 87.013%, 100% { fill-opacity: 1; }
+        37.662% { fill-opacity: 0.95703; }
+        38.961% { fill-opacity: 0.91797; }
+        40.26%, 84.416% { fill-opacity: 0.875; }
+        41.558% { fill-opacity: 0.83203; }
+        42.857% { fill-opacity: 0.79297; }
+        44.156%, 81.818% { fill-opacity: 0.75; }
+        45.455% { fill-opacity: 0.70703; }
+        46.753% { fill-opacity: 0.66797; }
+        48.052%, 79.221% { fill-opacity: 0.625; }
+        49.351% { fill-opacity: 0.58203; }
+        50.649% { fill-opacity: 0.54297; }
+        51.948% { fill-opacity: 0.5; }
+        77.922% { fill-opacity: 0.5625; }
+        80.519% { fill-opacity: 0.6875; }
+        83.117% { fill-opacity: 0.8125; }
+        85.714% { fill-opacity: 0.9375; }
+      }
+      g:nth-of-type(2) > path { animation-name: petal-2; }
+      @keyframes petal-2 {
+        0%, 93.506%, 100% { fill-opacity: 1; }
+        41.558% { fill-opacity: 0.95703; }
+        42.857% { fill-opacity: 0.91797; }
+        44.156%, 90.909% { fill-opacity: 0.875; }
+        45.455% { fill-opacity: 0.83203; }
+        46.753% { fill-opacity: 0.79297; }
+        48.052%, 88.312% { fill-opacity: 0.75; }
+        49.351% { fill-opacity: 0.70703; }
+        50.649% { fill-opacity: 0.66797; }
+        51.948%, 85.714% { fill-opacity: 0.625; }
+        53.247% { fill-opacity: 0.58203; }
+        54.545% { fill-opacity: 0.54297; }
+        55.844% { fill-opacity: 0.5; }
+        84.416% { fill-opacity: 0.5625; }
+        87.013% { fill-opacity: 0.6875; }
+        89.61% { fill-opacity: 0.8125; }
+        92.208% { fill-opacity: 0.9375; }
+      }
+      g:nth-of-type(3) > path { animation-name: petal-3; }
+      @keyframes petal-3 {
+        0% { fill-opacity: 1; }
+        46.753% { fill-opacity: 0.95703; }
+        48.052% { fill-opacity: 0.91797; }
+        49.351%, 97.403% { fill-opacity: 0.875; }
+        50.649% { fill-opacity: 0.83203; }
+        51.948% { fill-opacity: 0.79297; }
+        53.247%, 94.805% { fill-opacity: 0.75; }
+        54.545% { fill-opacity: 0.70703; }
+        55.844% { fill-opacity: 0.66797; }
+        57.143%, 92.208% { fill-opacity: 0.625; }
+        58.442% { fill-opacity: 0.58203; }
+        59.74% { fill-opacity: 0.54297; }
+        61.039% { fill-opacity: 0.5; }
+        90.909% { fill-opacity: 0.5625; }
+        93.506% { fill-opacity: 0.6875; }
+        96.104% { fill-opacity: 0.8125; }
+        98.701%, 100% { fill-opacity: 0.9375; }
+      }
+      g:nth-of-type(4) > path { animation-name: petal-4; }
+      @keyframes petal-4 {
+        0% { fill-opacity: 0.6875; }
+        1.2987%, 58.442% { fill-opacity: 0.75; }
+        2.5974% { fill-opacity: 0.8125; }
+        3.8961%, 54.545% { fill-opacity: 0.875; }
+        5.1948% { fill-opacity: 0.9375; }
+        6.4935% { fill-opacity: 1; }
+        51.948% { fill-opacity: 0.95703; }
+        53.247% { fill-opacity: 0.91797; }
+        55.844% { fill-opacity: 0.83203; }
+        57.143% { fill-opacity: 0.79297; }
+        59.74% { fill-opacity: 0.70703; }
+        61.039% { fill-opacity: 0.66797; }
+        62.338%, 98.701%, 100% { fill-opacity: 0.625; }
+        63.636% { fill-opacity: 0.58203; }
+        64.935% { fill-opacity: 0.54297; }
+        66.234% { fill-opacity: 0.5; }
+        97.403% { fill-opacity: 0.5625; }
+      }
+      g:nth-of-type(5) > path { animation-name: petal-5; }
+      @keyframes petal-5 {
+        0%, 72.727%, 100% { fill-opacity: 0.5; }
+        3.8961% { fill-opacity: 0.5625; }
+        5.1948%, 68.831% { fill-opacity: 0.625; }
+        6.4935% { fill-opacity: 0.6875; }
+        7.7922%, 64.935% { fill-opacity: 0.75; }
+        9.0909% { fill-opacity: 0.8125; }
+        10.39%, 61.039% { fill-opacity: 0.875; }
+        11.688% { fill-opacity: 0.9375; }
+        12.987% { fill-opacity: 1; }
+        58.442% { fill-opacity: 0.95703; }
+        59.74% { fill-opacity: 0.91797; }
+        62.338% { fill-opacity: 0.83203; }
+        63.636% { fill-opacity: 0.79297; }
+        66.234% { fill-opacity: 0.70703; }
+        67.532% { fill-opacity: 0.66797; }
+        70.13% { fill-opacity: 0.58203; }
+        71.429% { fill-opacity: 0.54297; }
+      }
+      g:nth-of-type(6) > path { animation-name: petal-6; }
+      @keyframes petal-6 {
+        0%, 79.221%, 100% { fill-opacity: 0.5; }
+        10.39% { fill-opacity: 0.5625; }
+        11.688%, 75.325% { fill-opacity: 0.625; }
+        12.987% { fill-opacity: 0.6875; }
+        14.286%, 71.429% { fill-opacity: 0.75; }
+        15.584% { fill-opacity: 0.8125; }
+        16.883%, 67.532% { fill-opacity: 0.875; }
+        18.182% { fill-opacity: 0.9375; }
+        19.481% { fill-opacity: 1; }
+        64.935% { fill-opacity: 0.95703; }
+        66.234% { fill-opacity: 0.91797; }
+        68.831% { fill-opacity: 0.83203; }
+        70.13% { fill-opacity: 0.79297; }
+        72.727% { fill-opacity: 0.70703; }
+        74.026% { fill-opacity: 0.66797; }
+        76.623% { fill-opacity: 0.58203; }
+        77.922% { fill-opacity: 0.54297; }
+      }
+      g:nth-of-type(7) > path { animation-name: petal-7; }
+      @keyframes petal-7 {
+        0%, 85.714%, 100% { fill-opacity: 0.5; }
+        16.883% { fill-opacity: 0.5625; }
+        18.182%, 81.818% { fill-opacity: 0.625; }
+        19.481% { fill-opacity: 0.6875; }
+        20.779%, 77.922% { fill-opacity: 0.75; }
+        22.078% { fill-opacity: 0.8125; }
+        23.377%, 74.026% { fill-opacity: 0.875; }
+        24.675% { fill-opacity: 0.9375; }
+        25.974% { fill-opacity: 1; }
+        71.429% { fill-opacity: 0.95703; }
+        72.727% { fill-opacity: 0.91797; }
+        75.325% { fill-opacity: 0.83203; }
+        76.623% { fill-opacity: 0.79297; }
+        79.221% { fill-opacity: 0.70703; }
+        80.519% { fill-opacity: 0.66797; }
+        83.117% { fill-opacity: 0.58203; }
+        84.416% { fill-opacity: 0.54297; }
+      }
+      g:nth-of-type(8) > path { animation-name: petal-8; }
+      @keyframes petal-8 {
+        0%, 92.208%, 100% { fill-opacity: 0.5; }
+        23.377% { fill-opacity: 0.5625; }
+        24.675%, 88.312% { fill-opacity: 0.625; }
+        25.974% { fill-opacity: 0.6875; }
+        27.273%, 84.416% { fill-opacity: 0.75; }
+        28.571% { fill-opacity: 0.8125; }
+        29.87%, 80.519% { fill-opacity: 0.875; }
+        31.169% { fill-opacity: 0.9375; }
+        32.468% { fill-opacity: 1; }
+        77.922% { fill-opacity: 0.95703; }
+        79.221% { fill-opacity: 0.91797; }
+        81.818% { fill-opacity: 0.83203; }
+        83.117% { fill-opacity: 0.79297; }
+        85.714% { fill-opacity: 0.70703; }
+        87.013% { fill-opacity: 0.66797; }
+        89.61% { fill-opacity: 0.58203; }
+        90.909% { fill-opacity: 0.54297; }
+      }
+      g:nth-of-type(9) > path { animation-name: petal-9; }
+      @keyframes petal-9 {
+        0%, 98.701%, 100% { fill-opacity: 0.5; }
+        29.87% { fill-opacity: 0.5625; }
+        31.169%, 94.805% { fill-opacity: 0.625; }
+        32.468% { fill-opacity: 0.6875; }
+        33.766%, 90.909% { fill-opacity: 0.75; }
+        35.065% { fill-opacity: 0.8125; }
+        36.364%, 87.013% { fill-opacity: 0.875; }
+        37.662% { fill-opacity: 0.9375; }
+        38.961% { fill-opacity: 1; }
+        84.416% { fill-opacity: 0.95703; }
+        85.714% { fill-opacity: 0.91797; }
+        88.312% { fill-opacity: 0.83203; }
+        89.61% { fill-opacity: 0.79297; }
+        92.208% { fill-opacity: 0.70703; }
+        93.506% { fill-opacity: 0.66797; }
+        96.104% { fill-opacity: 0.58203; }
+        97.403% { fill-opacity: 0.54297; }
+      }
+    }
+  </style>
+  <g transform="matrix(0.01 0 0 0.01 376.87002 316.299924)"><path fill="#ffffff" d="M-472 -455Q-322 -591 -128 -650Q-42 -599 -94 -512Q-122 -466 -125 -410Q-137 -208 -23 -41Q62 84 205 123Q448 185 700 177Q629 566 226 631Q19 667 -191 633Q-444 593 -587 376Q-635 303 -668 220L-679 217Q-773 -180 -472 -455Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 383.089925 310.730009)"><path fill="#ffffff" d="M-176 106Q-56 -267 -162 -646Q108 -683 315 -530Q362 -496 399 -448Q661 -109 583 308Q577 337 558 363Q326 694 -83 646Q-193 634 -299 603Q-503 544 -601 354Q-355 351 -209 169Q-187 141 -176 106Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 374.620055 307.110065)"><path fill="#ffffff" d="M-132 -496Q190 -618 439 -374Q668 -146 624 172Q618 213 585 222Q422 233 286 116L89 131Q-3 147 -89 190Q-358 322 -574 536Q-688 243 -574 -50Q-449 -372 -132 -496Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 369.790128 318.789886)"><path fill="#ffffff" fill-opacity="0.6875" d="M-588 -1272L-433 -1418Q-325 -1524 -190 -1502Q-111 -1437 -156 -1342Q-323 -991 -296 -600Q-263 -135 15 245Q196 492 418 706Q610 892 852 997Q921 1026 994 1038Q1155 1060 1208 1207Q1116 1320 987 1381Q582 1568 143 1475Q-60 1431 -250 1341Q-568 1190 -860 995Q-990 909 -1062 771Q-1188 532 -1205 259Q-1233 -173 -1071 -575Q-908 -978 -588 -1272Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 388.089849 317.23991)"><path fill="#ffffff" fill-opacity="0.5" d="M428 -334Q541 -563 541 -818Q572 -1042 564 -1274Q563 -1295 577 -1308Q677 -1395 787 -1281Q890 -1176 964 -1050Q1204 -641 1221 -169Q1226 -13 1185 138Q1024 735 695 1261Q679 1286 651 1292Q372 1345 90 1344Q-394 1373 -802 1120L-1039 970Q-1168 885 -1221 742L-1065 728Q-687 661 -362 442Q-230 155 45 5L213 -92Q354 -183 428 -334Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 376.650024 299.56018)"><path fill="#ffffff" fill-opacity="0.5" d="M989 374L527 251Q475 235 429 209Q145 50 -175 18Q-304 2 -434 31Q-1125 190 -1577 751Q-1687 279 -1481 -157Q-1308 -526 -986 -779Q-668 -1028 -282 -1139Q-152 -1180 -18 -1189Q179 -1203 373 -1130Q691 -1006 961 -796Q1570 -325 1599 446L1611 670Q1631 951 1502 1191Q1404 1172 1374 1076Q1351 1003 1338 922Q1279 565 989 374Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 352.980385 316.529921)"><path fill="#ffffff" fill-opacity="0.5" d="M1318 -2791Q1353 -2797 1370 -2766L1361 -2715Q1353 -2676 1326 -2654Q1127 -2483 950 -2284Q824 -2143 743 -1972Q487 -1429 483 -823Q482 -753 461 -688L358 -355Q313 -204 283 -48Q211 332 271 715Q329 1080 524 1395Q680 1646 816 1909Q860 1994 921 2068Q1188 2397 1450 2733Q1417 2794 1345 2792Q943 2781 650 2513Q560 2500 472 2476Q190 2406 -49 2244Q-282 2085 -455 1865Q-789 1439 -930 913Q-1295 734 -1450 374Q-1306 141 -1110 -46L-966 -790Q-879 -1156 -709 -1491Q-515 -1872 -185 -2145Q133 -2410 516 -2567Q903 -2725 1318 -2791Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 386.999866 326.299772)"><path fill="#ffffff" fill-opacity="0.5" d="M2000 -1552Q1998 -1779 2072 -1983L2087 -2003Q2127 -2011 2145 -1974Q2248 -1758 2326 -1536Q2598 -763 2423 28Q2326 467 2051 829Q1699 1293 1531 1848Q1513 1906 1450 1913Q1132 1942 815 1875L638 1867Q211 1942 -217 1990Q-754 2045 -1270 1904Q-1544 1828 -1775 1669Q-2338 1283 -2492 616L-2400 610Q-2372 617 -2351 634Q-2130 803 -1877 915Q-1701 991 -1510 992Q-956 994 -473 716Q-19 759 434 716Q673 697 852 545Q1278 185 1387 -364Q1536 -499 1655 -662Q1914 -1018 1991 -1453L2000 -1552Z" /></g>
+  <g transform="matrix(0.01 0 0 0.01 378.989988 294.270261)"><path fill="#ffffff" fill-opacity="0.5" d="M1080 -1783Q1432 -1658 1733 -1443Q2060 -1185 2303 -839Q2558 -477 2690 -56Q2819 353 2797 779Q2788 948 2765 1117Q2740 1304 2729 1490Q2715 1743 2621 1975Q2552 2147 2408 2260Q2355 2193 2347 2112Q2323 1882 2277 1658Q2197 1270 1969 950Q1835 761 1689 583Q1650 537 1623 483Q1428 101 1136 -210Q1003 -353 856 -471Q515 -743 99 -852Q-4 -879 -108 -867Q-755 -828 -1392 -709Q-2038 -593 -2587 -238Q-2653 -196 -2720 -157Q-2752 -137 -2792 -148Q-2816 -237 -2765 -324Q-2629 -554 -2452 -747Q-2404 -800 -2375 -863Q-2240 -1160 -1979 -1359Q-1533 -1698 -990 -1843Q-608 -1945 -211 -1940Q-25 -2074 184 -2159Q351 -2228 528 -2260Q791 -2043 1041 -1807Q1058 -1791 1080 -1783Z" /></g>
+</svg>

@@ -1,3 +1,5 @@
+import { focusForKeyboard } from './input-focus.js';
+
 const onboardingArtPath = '/source-login/onboarding-tutorial-art/';
 const lobbyArtPath = '/source-login/lobby-tutorial-art/';
 
@@ -529,7 +531,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     }
     if (refocus && !ending) {
       const firstChoice = [...choices.values()].find(({ target }) => Number.isInteger(target))?.button;
-      (canAdvance ? advance : firstChoice ?? (outer.disabled ? heading : outer)).focus({ preventScroll: true });
+      focusForKeyboard(canAdvance ? advance : firstChoice ?? (outer.disabled ? heading : outer));
     }
     if (holdLayers) void holdLayers.then(images => {
       if (signal.aborted || movie.firstElementChild !== base || view.dataset.state === 'loading'

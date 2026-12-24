@@ -2,6 +2,7 @@ import { BATTLE_CARD_ART } from './battle-card.js';
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
 import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
 import { artRasterScale } from './art-raster.js';
+import { focusForKeyboard } from './input-focus.js';
 
 // QuestStoryBGImage.BG_URL_SET, indexed by Quest#storyNo. The gaps (5, 8) name movies the client never had.
 const STORY_MOVIES = [
@@ -178,7 +179,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     const stopped = Boolean(captionStopped());
     if (captionNext.hidden === stopped) {
       captionNext.hidden = !stopped;
-      if (stopped && scene.contains(scene.ownerDocument.activeElement)) captionNext.focus({ preventScroll: true });
+      if (stopped && scene.contains(scene.ownerDocument.activeElement)) focusForKeyboard(captionNext);
     }
     const button = bg.clip.child('btn_next');
     if (button) button.buttonState = captionNext.matches(':hover, :focus-visible') ? 2 : 1;
@@ -275,7 +276,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
     await tween(0, 1, first ? 1000 : 300, first ? 100 : 10, value => alpha(nextButton, value));
     if (playbackSignal.aborted) return;
     dialogueNext.hidden = false;
-    dialogueNext.focus({ preventScroll: true });
+    focusForKeyboard(dialogueNext);
   }
   dialogueNext.addEventListener('click', () => {
     if (playbackSignal.aborted || dialogueNext.hidden) return;

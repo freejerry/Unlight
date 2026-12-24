@@ -10,6 +10,7 @@ import {
   checkCombineCardSet, combineInventoryIds, COMBINE_SET_MESSAGES, COMBINE_USE_MAX_NUM, flashWeaponCard,
   invalidCombineMaterials, materialQuantityLimit, SET_ERR_SAME_CHARA,
 } from './lobby-deck-combine-rules.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
@@ -384,7 +385,7 @@ export function mountLobbyDeckCombine(view, {
   function goToPage(next) {
     page = next;
     paintBinder();
-    binder.querySelector('button[data-inventory-id]')?.focus({ preventScroll: true });
+    focusForKeyboard(binder.querySelector('button[data-inventory-id]'));
   }
 
   function paintBinder() {
@@ -430,7 +431,7 @@ export function mountLobbyDeckCombine(view, {
       order = sort.value;
       page = 0;
       paintBinder();
-      binder.querySelector('select')?.focus({ preventScroll: true });
+      focusForKeyboard(binder.querySelector('select'));
     });
   }
 
@@ -506,7 +507,7 @@ export function mountLobbyDeckCombine(view, {
           if (state !== 'ready') return;
           changeQuantity(group, increment);
           paintBoard();
-          (root.querySelector(`#${button.id}`) ?? root.querySelector(`[data-combine-slot="${index}"]`))?.focus({ preventScroll: true });
+          focusForKeyboard(root.querySelector(`#${button.id}`) ?? root.querySelector(`[data-combine-slot="${index}"]`));
         });
       }
     }
@@ -659,7 +660,7 @@ export function mountLobbyDeckCombine(view, {
     showSelected(row);
     paintBoard();
     setState('ready');
-    reset.focus({ preventScroll: true });
+    focusForKeyboard(reset);
   }
 
   function portrait(parent, row, y, id) {
@@ -804,7 +805,7 @@ export function mountLobbyDeckCombine(view, {
       effect?.remove();
       if (signal.aborted) return;
       ok.disabled = false;
-      ok.focus({ preventScroll: true });
+      focusForKeyboard(ok);
     }
 
     listen(skip, 'click', () => { if (!skip.disabled) void finish(true); });
@@ -812,7 +813,7 @@ export function mountLobbyDeckCombine(view, {
       finish();
       return;
     }
-    if (!skip.disabled) skip.focus({ preventScroll: true });
+    if (!skip.disabled) focusForKeyboard(skip);
     const earned = data.exp - old.exp;
     const duration = earned >= 200 ? 3000 : earned >= 100 ? 2000 : 1000;
     let start;
@@ -843,7 +844,7 @@ export function mountLobbyDeckCombine(view, {
       popup.dataset.expState = 'counting';
       if (skip.disabled) {
         skip.disabled = false;
-        skip.focus({ preventScroll: true });
+        focusForKeyboard(skip);
       }
       animationFrame = win.requestAnimationFrame(frame);
     });
@@ -861,7 +862,7 @@ export function mountLobbyDeckCombine(view, {
     face.id = 'lobby-deck-combine-created-weapon';
     const ok = control(popup, 'presentation-ok', 'OK', manifest.buttons.presentationOk);
     listen(ok, 'click', () => comparison(before, after));
-    ok.focus({ preventScroll: true });
+    focusForKeyboard(ok);
     void waitAnimation(popup, 500 / 1.7, 0, 1);
   }
 
@@ -896,7 +897,7 @@ export function mountLobbyDeckCombine(view, {
         paintBoard();
         setState('ready');
         if (error.kind?.endsWith('-rejected')) onRejected?.(submit, signal);
-        else submit.focus({ preventScroll: true });
+        else focusForKeyboard(submit);
       }
     }
   });

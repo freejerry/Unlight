@@ -16,6 +16,7 @@ import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { mountRaidNotice } from './raid-notice.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artwork = '/source-login/raid-art/';
 // QuestDeck places the tray 100 px left of its clip origin and the three cards inside it.
@@ -1007,7 +1008,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     if (!opening) chatType?.close();
     if (reducedMotion.matches) {
       showChatFrame(frames.at(-1));
-      (opening ? chatClose : chatOpen).focus({ preventScroll: true });
+      focusForKeyboard(opening ? chatClose : chatOpen);
       return;
     }
     let index = 0;
@@ -1016,7 +1017,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       index += 1;
       if (index < frames.length) chatTimer = window.setTimeout(step, 1000 / stageFpsAt());
       else if (view.contains(document.activeElement) || document.activeElement === document.body) {
-        (opening ? chatClose : chatOpen).focus({ preventScroll: true });
+        focusForKeyboard(opening ? chatClose : chatOpen);
       }
     };
     step();
@@ -1029,7 +1030,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     modalReturn = document.activeElement;
     applyInert();
     panel.hidden = false;
-    (focus ?? panel.querySelector('button')).focus({ preventScroll: true });
+    focusForKeyboard(focus ?? panel.querySelector('button'));
     return true;
   }
 
@@ -1039,7 +1040,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     modal.hidden = true;
     modal = null;
     applyInert();
-    if (modalReturn?.isConnected && !modalReturn.hidden) modalReturn.focus({ preventScroll: true });
+    if (modalReturn?.isConnected && !modalReturn.hidden) focusForKeyboard(modalReturn);
     modalReturn = null;
   }
 

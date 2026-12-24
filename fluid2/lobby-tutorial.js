@@ -5,6 +5,7 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artPath = '/source-login/lobby-tutorial-art/';
 const outline = [{ chapter: 0 }, ...[1, 2, 3].map(chapter => ({ chapter, progress: chapter }))];
@@ -104,7 +105,7 @@ export function mountLobbyTutorial(host, {
     menu.inert = false;
     status.textContent = message;
     status.hidden = !message;
-    button.focus({ preventScroll: true });
+    focusForKeyboard(button);
   }
 
   function play(topic, films, button, index = 0) {

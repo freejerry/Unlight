@@ -1,6 +1,7 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./lobby-deck-growth-art/', import.meta.url);
 const targetPositions = [[246], [142, 350], [38, 246, 454], [142, 246, 350, 454], [38, 142, 246, 350, 454]];
@@ -184,7 +185,7 @@ export function mountLobbyDeckGrowth(view, {
     amount += delta;
     syncControls();
     if (button.hidden && view.ownerDocument.activeElement === button) {
-      (opposite.hidden ? unlock : opposite).focus({ preventScroll: true });
+      focusForKeyboard(opposite.hidden ? unlock : opposite);
     }
   }
 
@@ -309,7 +310,7 @@ export function mountLobbyDeckGrowth(view, {
     } else {
       setState('result', outcome === 'uncertain' ? '部分卡片成長尚未確認。請重新登入查看。' : '');
       syncControls();
-      ok.focus({ preventScroll: true });
+      focusForKeyboard(ok);
     }
   }
 
@@ -359,7 +360,6 @@ export function mountLobbyDeckGrowth(view, {
     no.type = 'submit';
     no.value = 'no';
     no.textContent = 'NO';
-    no.autofocus = true;
 
     function position() {
       const stage = stageRect(view);
@@ -389,7 +389,7 @@ export function mountLobbyDeckGrowth(view, {
       actions.replaceChildren();
       unlock = increase = decrease = quantity = null;
       setState('browse');
-      focus?.focus({ preventScroll: true });
+      focusForKeyboard(focus);
     }
     buttons.addEventListener('submit', event => {
       event.preventDefault();
@@ -399,12 +399,11 @@ export function mountLobbyDeckGrowth(view, {
     win.addEventListener('resize', position, { signal: modalSignal });
     win.addEventListener('scroll', position, { capture: true, signal: modalSignal });
     position();
-    dialog.showModal();
+    openDialog(dialog);
     const measured = new ResizeObserver(fitPanel);
     measured.observe(message);
     modalSignal.addEventListener('abort', () => measured.disconnect(), { once: true });
     fitPanel();
-    no.focus({ preventScroll: true });
   }
 
   function requestUpgrade() {
@@ -519,7 +518,7 @@ export function mountLobbyDeckGrowth(view, {
     });
     setState(session.getLobbyDeckGrowthState?.() === 'uncertain' ? 'uncertain' : 'browse');
     const focused = view.ownerDocument.activeElement;
-    if (focused === fallbackFocus || !view.contains(focused)) controls.values().next().value?.focus({ preventScroll: true });
+    if (focused === fallbackFocus || !view.contains(focused)) focusForKeyboard(controls.values().next().value);
     void animate(targets, 0, 1, 200 / 1.7);
   }).catch(() => {
     if (!signal.aborted && growth.dataset.state === 'loading') setState('unavailable', '無法讀取卡片成長資料。');

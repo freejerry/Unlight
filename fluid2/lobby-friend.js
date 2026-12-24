@@ -2,6 +2,7 @@ import { renderLobbyAvatar } from './lobby-avatar.js';
 import { playBackClick } from './bgm.js';
 import { mountLobbyFriendInvite } from './lobby-friend-invite.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./lobby-friend-art/', import.meta.url);
 const tabs = [
@@ -197,7 +198,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     shell.remove();
     current = null;
     trigger?.setAttribute('aria-expanded', 'false');
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected) focusForKeyboard(trigger);
     onClose?.();
     return true;
   }
@@ -351,7 +352,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       saved.uncertainWrite = false;
       const matches = row => row.playerId === result.playerId && row.avatarId === result.avatarId;
       const focus = saved.write?.focus;
-      if (focus && rows.contains(focus)) tabButtons[selectedTab].focus({ preventScroll: true });
+      if (focus && rows.contains(focus)) focusForKeyboard(tabButtons[selectedTab]);
       if (selectedTab === 3) {
         if (searchData?.rows.some(matches)) {
           searchData.rows = searchData.rows.filter(row => !matches(row));
@@ -390,7 +391,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       } finally {
         if (saved.write === write) saved.write = null;
         saved.updateWriteControls?.();
-        if (!confirmed && !writeSignal.aborted && rows.contains(focus)) focus.focus({ preventScroll: true });
+        if (!confirmed && !writeSignal.aborted && rows.contains(focus)) focusForKeyboard(focus);
       }
     }
     let presenting = false;
@@ -499,7 +500,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       if (retain && (ordered.length !== currentCards.length || ordered.some((card, index) => card !== currentCards[index]))) {
         const refocus = rows.contains(focused);
         rows.replaceChildren(...ordered);
-        if (refocus) (rows.contains(focused) ? focused : tabButtons[selectedTab]).focus({ preventScroll: true });
+        if (refocus) focusForKeyboard(rows.contains(focused) ? focused : tabButtons[selectedTab]);
       }
     }
 
@@ -705,7 +706,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       void close();
     });
     panel.dataset.searchState = saved.uncertainSearch ? 'uncertain' : 'idle';
-    shell.showModal();
+    openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
     if (writeSignal.aborted) return false;
@@ -717,7 +718,6 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     if (!await slide(panel, start, 0, manifest.motion.openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
     panel.dataset.state = 'open';
     updateWriteControls();
-    closeButton.focus({ preventScroll: true });
     return true;
   }
 

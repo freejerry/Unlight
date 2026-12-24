@@ -21,6 +21,7 @@ import {
 } from './lobby-deck-combine.js';
 import { flashWheelDelta } from './flex-scrollbar.js';
 import { stagePoint, stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -388,12 +389,11 @@ function mountDupeSendPanel(view, signal) {
       answer = null;
       listeners.abort();
       if (dialog.open) dialog.close();
-      if (!signal.aborted && focus?.isConnected) focus.focus({ preventScroll: true });
+      if (!signal.aborted && focus?.isConnected) focusForKeyboard(focus);
       resolve(confirmed && !signal.aborted);
     };
     position();
-    dialog.showModal();
-    no.focus({ preventScroll: true });
+    openDialog(dialog);
   });
 }
 
@@ -1326,7 +1326,7 @@ export function mountLobbyDeck(host, {
         }
       }
       paintCaseTabs(main, true);
-      if (focusedTab) party.querySelector(`[data-case-category="${focusedTab}"][tabindex="0"]`)?.focus({ preventScroll: true });
+      if (focusedTab) focusForKeyboard(party.querySelector(`[data-case-category="${focusedTab}"][tabindex="0"]`));
       deckName.firstElementChild.textContent = `${deck.index}. `;
       // DeckArea.loadDeckName rewrites the field on every reload, dropping an unsent edit.
       deckName.lastElementChild.value = deck.name;
@@ -1382,7 +1382,7 @@ export function mountLobbyDeck(host, {
           ? identifySlot({ ...current, slotKey: `party-${physicalId}` })
           : slotBinderRows(0).find(row => row.physicalInventoryId === physicalId);
         selectCard(selected, false);
-        if (selected && focused === String(physicalId)) view.querySelector(`button[data-slot-key="${selected.slotKey}"]`)?.focus({ preventScroll: true });
+        if (selected && focused === String(physicalId)) focusForKeyboard(view.querySelector(`button[data-slot-key="${selected.slotKey}"]`));
       }
     }
 
@@ -1792,7 +1792,7 @@ export function mountLobbyDeck(host, {
           view.dataset.growthOpen = 'true';
           binder.inert = party.inert = preview.inert = true;
           back.setAttribute('aria-label', '返回編輯牌組');
-          back.focus({ preventScroll: true });
+          focusForKeyboard(back);
           growth = mountLobbyDeckGrowth(view, {
             source, session, manifest: growthArt, signal, paintCard: cardFace,
             inspectCard: (host, definition, inspectSignal) => mountDeckCharacterInspection(host, definition, inspectSignal,
@@ -1824,7 +1824,7 @@ export function mountLobbyDeck(host, {
               const activeCopy = decks[deckIndex]?.cards.find(card => card.inventoryId === source.inventoryId);
               selectCard(activeCopy && row ? { ...row, ...activeCopy } : row, false);
               const focus = entry.hidden ? binder.querySelector('button:not(:disabled)') ?? back : entry;
-              focus.focus({ preventScroll: true });
+              focusForKeyboard(focus);
             },
           });
         });
@@ -1852,7 +1852,7 @@ export function mountLobbyDeck(host, {
           binder.inert = party.inert = preview.inert = true;
           for (const tab of tabs.values()) tab.disabled = true;
           back.setAttribute('aria-label', '返回編輯牌組');
-          back.focus({ preventScroll: true });
+          focusForKeyboard(back);
           combine = mountLobbyDeckCombine(view, {
             source, session, manifest: combineArt, signal,
             paintWeapon(parent, row) { slotFace(parent, row); },
@@ -1878,7 +1878,7 @@ export function mountLobbyDeck(host, {
               const row = slotBinderRows(0).find(candidate => candidate.inventoryId === (baseInventoryId ?? selectedId));
               selectCard(row, false);
               const focus = entry.hidden ? binder.querySelector('button:not(:disabled)') ?? back : entry;
-              focus.focus({ preventScroll: true });
+              focusForKeyboard(focus);
             },
           });
         });

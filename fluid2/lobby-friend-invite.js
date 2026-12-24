@@ -1,6 +1,7 @@
 import { encodeFriendInviteCode } from './friend-invite-code.js';
 import { playBackClick } from './bgm.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const duration = 50;
 // Original immediate ease-out curves sampled at eighths for browser interpolation.
@@ -31,7 +32,7 @@ export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen,
     instance.dialog.remove();
     trigger?.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !lifetime.signal.aborted) {
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+      if (trigger?.isConnected) focusForKeyboard(trigger);
       onClose?.();
     }
   }
@@ -90,10 +91,9 @@ export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen,
 
     stage.append(dialog);
     position();
-    dialog.showModal();
+    openDialog(dialog);
     instance.animation = fade(dialog, 0, 1, quadOut);
     trigger?.setAttribute('aria-expanded', 'true');
-    closeButton.focus({ preventScroll: true });
     onOpen?.();
     try {
       await instance.animation.finished;

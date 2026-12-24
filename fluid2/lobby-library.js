@@ -2,6 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artRoot = new URL('./lobby-library-art/', import.meta.url);
 const headerArt = { x: 0, y: 0, width: 760, height: 32,
@@ -515,7 +516,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
       if (focusId) {
         const control = document.getElementById(focusId) ?? document.getElementById(active.dataset.focusCard)
           ?? nav[tab === 'reborn' ? 'character' : tab];
-        control.focus({ preventScroll: true });
+        focusForKeyboard(control);
       }
     }
 

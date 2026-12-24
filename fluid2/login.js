@@ -23,8 +23,8 @@ import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
-import { stageRect } from './stage-zoom.js';
 import { ERROR_STRINGS } from './error-strings.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -64,7 +64,6 @@ const friendConfirm = document.querySelector('#lobby-friend-confirm');
 const friendConfirmForm = friendConfirm.querySelector('form');
 const friendConfirmMessage = document.querySelector('#lobby-friend-confirm-message');
 const friendConfirmTitle = document.querySelector('#lobby-friend-confirm-title');
-const friendConfirmNo = document.querySelector('#lobby-friend-confirm-no');
 
 // A slow or failing file never holds the rose for good; the Lobby then loads the rest as it shows.
 const LOBBY_PRELOAD_LIMIT_MS = 30_000;
@@ -158,20 +157,13 @@ function showStatus(state, message = '', kind) {
   else delete status.dataset.errorKind;
 }
 
-function openAlert(kind, heading, message, field = null, layout = '') {
+function openAlert(kind, heading, message, field = null) {
   loginAlert.dataset.kind = kind;
-  loginAlert.dataset.layout = layout;
   loginAlertTitle.textContent = heading;
   loginAlertTitle.lang = heading === 'Error' ? 'en' : 'zh-Hant-TW';
   loginAlertMessage.textContent = message;
   alertReturnFocus = field;
-  loginAlert.style.removeProperty('inline-size');
-  loginAlert.showModal();
-  // A max-content alert is centred with translate(-50%): keep it a whole, even width so the nine-slice
-  // border-image lands on device pixels instead of leaving hairline seams between its slices.
-  const width = stageRect(loginAlert).width;
-  const even = Math.ceil(width / 2) * 2;
-  if (width && even !== width) loginAlert.style.inlineSize = `${even}px`;
+  openDialog(loginAlert);
   playTitleAlert();
 }
 
@@ -187,7 +179,6 @@ function showNoOperationClosed() {
   if (loginAlert.open && loginAlert.dataset.kind === 'no-operation-closed') return;
   if (loginAlert.open) loginAlert.close();
   openAlert('no-operation-closed', '警告', NO_OPERATION_CLOSED);
-  loginAlertOK.focus({ preventScroll: true });
   // Closing an earlier alert queues its own close event; only a close that leaves this alert shut reloads.
   loginAlert.addEventListener('close', function reload() {
     if (loginAlert.open) return;
@@ -203,7 +194,6 @@ function checkDuelOperation(session) {
     void session.leaveMatchChannel?.().catch(() => {});
   } else if (idleLongerThan(DUEL_NO_OP_ALERT_TIME) && !loginAlert.open) {
     openAlert('no-operation-warning', '警告', NO_OPERATION_WARNING);
-    loginAlertOK.focus({ preventScroll: true });
   }
 }
 
@@ -234,7 +224,6 @@ function showReloadAlert(kind) {
     return;
   }
   openAlert(kind, 'Error', RELOAD_ALERTS[kind]);
-  loginAlertOK.focus({ preventScroll: true });
   reloadOnClose();
 }
 
@@ -243,10 +232,9 @@ function showError(kind, message, field, alertKind = 'error') {
   openAlert(alertKind, 'Error', message, field);
 }
 
-function showScopedAlert(kind, heading, message, field, signal, layout) {
+function showScopedAlert(kind, heading, message, field, signal) {
   if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
-  openAlert(kind, heading, message, field, layout);
-  loginAlertOK.focus({ preventScroll: true });
+  openAlert(kind, heading, message, field);
   return new Promise(resolve => {
     const listeners = new AbortController();
     function finish(acknowledged) {
@@ -288,8 +276,7 @@ function askConfirmPanel(action, heading, message, { focus, signal }) {
   friendConfirm.dataset.action = action;
   friendConfirmTitle.textContent = heading;
   friendConfirmMessage.textContent = message;
-  friendConfirm.showModal();
-  friendConfirmNo.focus({ preventScroll: true });
+  openDialog(friendConfirm);
   return new Promise(resolve => {
     const listeners = new AbortController();
     function finish(answer, clicked) {
@@ -298,7 +285,7 @@ function askConfirmPanel(action, heading, message, { focus, signal }) {
       delete friendConfirm.dataset.action;
       friendConfirmMessage.textContent = '';
       if (clicked) playBackClick();
-      if (!signal.aborted && focus?.isConnected) focus.focus({ preventScroll: true });
+      if (!signal.aborted && focus?.isConnected) focusForKeyboard(focus);
       resolve(answer && !signal.aborted);
     }
     friendConfirmForm.addEventListener('submit', event => {
@@ -319,7 +306,6 @@ function askConfirmPanel(action, heading, message, { focus, signal }) {
 function confirmLobbyReward({ name }, signal) {
   if (signal.aborted || loginAlert.open) return Promise.resolve();
   openAlert('lobby-selectable-reward', '情報', `獲得了${name}。`);
-  loginAlertOK.focus({ preventScroll: true });
   return new Promise(resolve => {
     const listeners = new AbortController();
     function finish() {
@@ -520,7 +506,7 @@ function returnToTitle(session, reason, focus = true) {
     const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
     showError(kind, failureMessages[kind], username);
   } else if (focus) {
-    username.focus({ preventScroll: true });
+    focusForKeyboard(username);
   }
 }
 
@@ -549,7 +535,7 @@ function showLobby(session, returnFocus) {
     onFriendConfirm: confirmLobbyFriend,
     onFriendError: showFriendWarning,
     onSerialResult(heading, message, { focus, signal }) {
-      showScopedAlert('lobby-serial-result', heading, message, focus, signal, 'lobby-message');
+      showScopedAlert('lobby-serial-result', heading, message, focus, signal);
     },
   });
   // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
@@ -633,7 +619,7 @@ async function switchMainItem(session, opening) {
       showScopedAlert('lobby-main-item-used', '訊息', `使用了${name}`, focus, signal);
     },
     onPartAlert(heading, message, focus) {
-      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal, 'lobby-message');
+      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal);
     },
     confirmPart: (heading, message, { focus, signal: viewSignal }) =>
       askConfirmPanel('main-item-part', heading, message, { focus, signal: AbortSignal.any([signal, viewSignal]) }),
@@ -729,10 +715,10 @@ async function openLobbyScene(session, name) {
       onFriendError: showFriendWarning,
       // Alerter.showWithSize and BaseCtrl.errorAlert over DeckEditView.
       onDeckMessage(kind, heading, message, focus) {
-        if (lobbyRoute === route && !route.leaving) void showScopedAlert(kind, heading, message, focus, signal, 'lobby-message');
+        if (lobbyRoute === route && !route.leaving) void showScopedAlert(kind, heading, message, focus, signal);
       },
       onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
-        return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
+        return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope);
       },
       async onMatchDuel(receipt, connectionSignal, restoreMatchRooms) {
         const match = postLogin.querySelector('#lobby-match');
@@ -762,7 +748,7 @@ async function openLobbyScene(session, name) {
             route.animation = undefined;
             delete stage.dataset.lobbyTransition;
             connectionSignal.throwIfAborted();
-            match.querySelector('#lobby-match-cancel-entry')?.focus({ preventScroll: true });
+            focusForKeyboard(match.querySelector('#lobby-match-cancel-entry'));
           });
           if (restored && !connectionSignal.aborted && lobbyRoute === route) {
             match.querySelector('#lobby-match-room-title')?.focus({ preventScroll: true });
@@ -791,8 +777,8 @@ async function openLobbyScene(session, name) {
           },
           onAlert(kind, message) {
             // BaseCtrl#errorAlert: Const.ERROR_STR under the「警告」title.
-            // Flex Alert as elsewhere in the lobby: one line of text sets the width. It outlives the duel view.
-            if (lobbyRoute === route) void showScopedAlert(kind, '警告', message, null, signal, 'lobby-message');
+            // The shared alert outlives the duel view.
+            if (lobbyRoute === route) void showScopedAlert(kind, '警告', message, null, signal);
           },
           returnFromBattle,
         });
@@ -888,37 +874,37 @@ async function openLobbyScene(session, name) {
         }
       },
       onMonsterFirst(focus) {
-        showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
+        showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal);
       },
       onDeckDuplicateCharacter(focus, serverRejected = false) {
         const message = serverRejected ? '牌組裡已有同樣的角色卡' : '無法放入相同的角色';
-        showScopedAlert('lobby-deck-duplicate-character', '警告', message, focus, signal, 'lobby-message');
+        showScopedAlert('lobby-deck-duplicate-character', '警告', message, focus, signal);
       },
       onDeckSlotRejected({ code, focus }) {
         if (Number.isInteger(code) && Object.hasOwn(deckSlotWarnings, code)) {
-          showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal, 'lobby-message');
+          showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal);
         }
       },
       onDeckGrowthRejected(focus, scope) {
-        showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal, 'lobby-message');
+        showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal);
       },
       onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false, parameterUp = false } = {}) {
         const kind = parameterUp && levelUp ? 'lobby-deck-combine-level-parameter-notice'
           : parameterUp ? 'lobby-deck-combine-parameter-notice'
           : levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
-        return showScopedAlert(kind, title, message, focus, scope ?? signal, 'lobby-message');
+        return showScopedAlert(kind, title, message, focus, scope ?? signal);
       },
       onPurchaseSuccess({ message, focus }) {
-        showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');
+        showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal);
       },
       onPurchaseError({ message, focus }) {
-        showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal, 'lobby-message');
+        showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal);
       },
       onItemUsed({ name, focus }) {
-        showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal, 'lobby-message');
+        showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal);
       },
       onRejected(focus) {
-        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal, 'lobby-message');
+        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal);
       },
     });
     route.scene = scene;
@@ -970,7 +956,7 @@ function mountQuestWait(route) {
     if (event.key === 'Escape') back.click();
   });
   postLogin.append(view);
-  back.focus({ preventScroll: true });
+  focusForKeyboard(back);
   return () => view.remove();
 }
 
@@ -1057,11 +1043,8 @@ async function openQuest(session) {
           'quest-reward-item-rejected', 'quest-item-rejected', 'quest-present-rejected'];
         let heading = warning.includes(kind) ? '警告' : 'Error';
         const usedItem = kind === 'quest-reward-item-used' || kind === 'quest-item-used';
-        const drawerMessage = kind === 'quest-item-used' || kind === 'quest-item-rejected';
         if (usedItem) heading = '信息';
-        openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'),
-          drawerMessage ? 'lobby-message' : '');
-        if (usedItem || drawerMessage) loginAlertOK.focus({ preventScroll: true });
+        openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'));
       },
     });
     void route.scene.closed.then(() => {
@@ -1096,7 +1079,6 @@ function showPostLogin(session) {
       onAlert: (kind, heading, message, focus) => {
         if (activeSession !== session || loginAlert.open) return;
         openAlert(kind, heading, message, focus?.isConnected ? focus : null);
-        loginAlertOK.focus({ preventScroll: true });
       },
     });
   } else {
@@ -1109,13 +1091,13 @@ accountMode.addEventListener('click', () => {
   const restoreFocus = document.activeElement === accountMode;
   setMode(form.dataset.mode === 'register' ? 'login' : 'register');
   showStatus('idle');
-  if (restoreFocus) username.focus({ preventScroll: true });
+  if (restoreFocus) focusForKeyboard(username);
 });
 
 loginAlert.addEventListener('close', () => {
   if (loginAlert.open) return;
   delete loginAlert.dataset.kind;
-  alertReturnFocus?.focus({ preventScroll: true });
+  focusForKeyboard(alertReturnFocus);
   alertReturnFocus = null;
 });
 
@@ -1204,8 +1186,7 @@ form.addEventListener('submit', async event => {
       if (event.kind !== 'part-expired' || activeSession !== session) return;
       void loadItemInventoryData(helpScope.signal).then(data => {
         if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
-        openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`, null, 'lobby-message');
-        loginAlertOK.focus({ preventScroll: true });
+        openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`);
       }, () => {});
     }, { signal: helpScope.signal });
     void session.closed.then(reason => {
@@ -1285,7 +1266,7 @@ form.addEventListener('submit', async event => {
       if (failure) {
         showError(failure.kind, failure.message, target, failure.alertKind);
       } else if (focusAfterDismissal || (restoreFocus && document.activeElement === status)) {
-        target.focus({ preventScroll: true });
+        focusForKeyboard(target);
       }
     }
   }

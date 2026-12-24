@@ -28,6 +28,16 @@
 
 *, *::before { box-sizing: border-box; }
 [hidden] { display: none !important; }
+
+/* Dialog labels and their fallback anchors are outside the tab order. */
+.dialog-focus-anchor { position: absolute; inset: 0 auto auto 0; }
+dialog [autofocus]:focus, #language-gate:focus { outline: none; }
+:root:not([data-keyboard-navigation]) :is(button, select, summary, a[href], [role="button"], [role="tab"], [role="option"],
+  [tabindex]:not(input, textarea, [contenteditable]),
+  input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"])):focus {
+  outline: none !important;
+}
+
 /* Smooth all stage imagery, including CSS backgrounds, sprite sheets, panels and canvas surfaces. */
 body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); image-rendering: auto; }
 /* Retain the logical card size independently of its backing resolution. */
@@ -375,34 +385,23 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   text-align: left;
 }
 
-#login-submit, #login-alert-ok {
-  padding: 2px 6px;
+#login-submit {
+  padding: 0 6px;
   border: 1px solid #656565;
   border-radius: 3px;
   background: linear-gradient(#d9dbe0, #818894 52%, #666e7b);
   color: #000;
-  font: 700 12px/1.3 Palatino, "Palatino Linotype", Georgia, serif;
+  font: 700 12px/20px Palatino, "Palatino Linotype", Georgia, serif;
   letter-spacing: 1px;
   cursor: default;
-}
-
-#login-submit {
   inset-block-start: 64px;
   inset-inline-start: 60px;
   box-sizing: border-box;
   inline-size: 80px;
   block-size: 22px;
-  padding-block: 0;
-  line-height: 20px;
 }
 
 #login[data-mode="register"] #login-submit { inset-block-start: 138px; }
-
-#login-alert-ok {
-  inline-size: 65px;
-  min-block-size: 22px;
-  color: #0b333c;
-}
 
 /* The LinkButton's font (bradley, bold) is not embedded in bold, so Flash draws it in the device serif; the
    LoginPanel's letterSpacing 2 does not reach it (RegistCB sets none), the measured advance is 1 px. */
@@ -426,7 +425,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login[data-mode="register"] #account-mode { inset-block-start: 183px; }
 
-#login-submit:hover:not(:disabled), #login-alert-ok:hover { background: #fff; }
+#login-submit:hover:not(:disabled) { background: #fff; }
 /* LinkButton rollover, measured in the original: a 170×18 rgb(209,178,178) box. */
 #account-mode:hover:not(:disabled) { background: rgb(209 178 178); }
 /* LoginPanel.panelEditable(false) only stops typing: the panel looks the same while a request is out. */
@@ -453,7 +452,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-status[data-state="success"] { color: #a8efe0; }
 #login-status[data-state="error"] { color: #ffd1ca; }
 
-#login :focus-visible, #login-alert-ok:focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
+#login :focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
   outline: 2px solid #ffdf9c;
   outline-offset: 2px;
 }
@@ -515,355 +514,164 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #news-content :is(ol, ul) { padding-inline-start: 1.2em; }
 #news-content li + li { margin-block-start: .48rem; }
 
-/* The Flex ConfirmPanel positions children directly on its 150px frame. */
-#lobby-friend-confirm {
-  inset: auto;
-  inset-block-start: calc(var(--stage-top) + 280px);
-  inset-inline-start: max(380px, calc(50% - 10px));
+/* Alerts and confirmations share a CSS plate. Only the two corner flourishes use source artwork. */
+.message-dialog {
+  --message-unit: 1px;
+  --message-frame-width: calc(3 * var(--message-unit));
+  --message-frame-color: #e6e6e6;
+  --message-font-size: 13;
+  --message-title-height: 30;
+  --message-padding: 14;
+  --message-gap: 10;
+  --message-action-height: 26;
+  --message-action-width: 74;
+  position: fixed;
+  inset: 0;
+  margin: auto;
   inline-size: max-content;
-  min-inline-size: 140px;
-  max-inline-size: none;
-  block-size: 150px;
-  margin: 0;
+  min-inline-size: 174px;
+  max-inline-size: min(376px, calc(100% - 32px));
+  block-size: fit-content;
+  max-block-size: calc(100% - 24 * var(--message-unit));
   padding: 0;
-  transform: translateX(-50%);
-  border: 0;
-  background: transparent;
-  color: #000;
+  overflow: hidden;
+  border: calc(1 * var(--message-unit)) solid #0b0e14;
+  border-radius: calc(6 * var(--message-unit));
+  box-shadow: 0 calc(5 * var(--message-unit)) calc(18 * var(--message-unit)) rgb(0 0 0 / 45%);
+  background: #212e44;
+  color: #f3f0ea;
+  font: calc(var(--message-font-size) * var(--message-unit))/1.45 var(--interface-font);
 }
 
-/* Flash scales the bitmap as a single plate here; the user asked for the proper nine-slice (2026-12-02). */
+.message-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 
-#lobby-friend-confirm > .stage-panel-skin { display: none; }
-
-#lobby-friend-confirm::backdrop {
-  clip-path: inset(var(--stage-top) calc(max(0px, (100vw - 780px) / 2) + 20px)
-    max(0px, calc(100vh - 680px - var(--stage-top))) max(0px, calc((100vw - 780px) / 2)));
-  background: rgb(51 51 51 / 50%);
+.message-dialog::backdrop {
+  background: rgb(10 14 22 / 58%);
+  animation: message-dialog-fade-in 100ms ease-out both;
 }
 
-/* ConfirmPanel uses non-selectable Flex Labels for the title and message. */
-#lobby-friend-confirm :is(h2, p) {
-  cursor: default;
-  user-select: none;
-}
-
-#lobby-friend-confirm-title {
-  position: absolute;
-  inset: 6px auto auto 10px;
+.message-dialog > h2 {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  min-block-size: calc(var(--message-title-height) * var(--message-unit));
   margin: 0;
-  font: 12px/16px Verdana, 'Unlight Friend Ming', serif;
+  padding: calc(4 * var(--message-unit)) calc(var(--message-padding) * var(--message-unit));
+  background: linear-gradient(#f8f8f8, var(--message-frame-color));
+  color: #19222f;
+  font: 700 1em/1.35 var(--interface-font);
+  overflow-wrap: anywhere;
 }
 
-#lobby-friend-confirm-message {
+.message-dialog > h2:empty { display: none; }
+
+.message-dialog-body {
+  grid-row: 2;
   position: relative;
-  inset-block-start: 70px;
-  margin: 0;
-  padding-inline: 30px;
-  transform: translateY(-50%);
-  color: #fff;
-  font: 12px/16px 'Unlight Friend Ming', serif;
-  letter-spacing: 1px;
-  text-align: center;
-  white-space: pre;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: calc(var(--message-gap) * var(--message-unit));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--message-padding) * var(--message-unit) - var(--message-frame-width));
+  padding-block-start: calc(var(--message-padding) * var(--message-unit));
+  border: var(--message-frame-width) solid var(--message-frame-color);
+  border-block-start: 0;
+  background: radial-gradient(ellipse 85% 60% at 5% 0%, #304565, transparent), #212e44;
 }
 
-#lobby-friend-confirm form {
+.message-dialog-flourishes {
   position: absolute;
-  inset: 100px 0 auto;
+  z-index: -1;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+
+.message-dialog-flourishes::before, .message-dialog-flourishes::after {
+  /* The 37 × 27 crops leave one source pixel at the outside and bottom edges. */
+  --flourish-unit: min(calc(50cqh / 37), calc(50cqw / 38));
+  content: '';
+  position: absolute;
+  inset-block-end: var(--flourish-unit);
+  inline-size: calc(37 * var(--flourish-unit));
+  block-size: calc(27 * var(--flourish-unit));
+  background: url("/source-login/assets/panel_gene.png") no-repeat;
+  background-size: calc(120 * var(--flourish-unit)) calc(96 * var(--flourish-unit));
+  mask-image: linear-gradient(transparent, #000 15%);
+}
+
+.message-dialog-flourishes::before {
+  inset-inline-start: var(--flourish-unit);
+  background-position: calc(-5 * var(--flourish-unit)) calc(-64 * var(--flourish-unit));
+}
+.message-dialog-flourishes::after {
+  inset-inline-end: var(--flourish-unit);
+  background-position: calc(-78 * var(--flourish-unit)) calc(-64 * var(--flourish-unit));
+}
+
+.message-dialog-body > p {
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: center;
+}
+
+.message-dialog-body > form {
   display: flex;
   justify-content: center;
-  gap: 10px;
+  gap: calc(var(--message-gap) * var(--message-unit));
 }
 
-#lobby-friend-confirm button {
-  width: 60px;
-  height: 23px;
-  padding: 2px;
-  border: 1px solid;
-  border-color: #666 #555 #333;
-  border-radius: 3px;
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
-    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
-  color: #000;
-  font: 12px/1 Palatino, Georgia, serif;
-  letter-spacing: 1px;
-  cursor: default;
-}
-
-#lobby-friend-confirm button:hover {
-  border-color: #600 #500 #4c0000;
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
-    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
-  color: #fff;
-}
-
-#lobby-friend-confirm button:active {
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
-  color: #600;
-}
-
-#lobby-friend-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
-
-#login-alert {
-  inset: auto;
-  inset-block-start: calc(var(--stage-top) + 340px);
-  inset-inline-start: max(390px, 50%);
-  inline-size: 174px;
-  min-block-size: 100px;
-  max-inline-size: none;
-  margin: 0;
-  padding: 0;
-  transform: translate(-50%, -50%);
-  border: 0;
-  background: transparent;
-  color: inherit;
-}
-
-#login-alert::backdrop { background: transparent; }
-#login-alert-title { font-size: 12px; }
-
-.login-alert-body {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 5px 12px 8px;
-  font-size: .8125rem;
-  line-height: 1.45;
-  text-align: center;
-}
-
-#login-alert-message { margin: 0; overflow-wrap: anywhere; }
-/* Flex Alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for the
-   focus rectangle). Measured on「登錄完畢」, the login「Error」, the 150px registration「Error」, the quest「AP不足」warning
-   and the 198px wide opponent-quit alert: the panel is as wide as the message plus 11px a side (174px at least), the message block is
-   centred between y 38 and the button with its lines left-aligned, and the 64×22 button ends 10px above the foot. */
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) {
-  --alert-height: 100px;
-  inline-size: max-content;
-  min-inline-size: 174px;
-  max-inline-size: 376px;
-  min-block-size: var(--alert-height);
-}
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-title { padding-block-start: 3px; }
-#login-alert[data-kind="registration-success"] #login-alert-title {
-  padding-block-start: 2px;
-  color: #000;
-  font-family: var(--interface-font);
-  font-weight: 400;
-}
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) .login-alert-body {
+.message-dialog button {
   box-sizing: border-box;
-  min-block-size: calc(var(--alert-height) - 48px);
-  grid-template-rows: 1fr 22px;
-  align-items: center;
-  gap: 0;
-  margin-block-end: 10px;
-  padding: 0 11px;
-  color: #999;
-  font-size: 11px;
-  line-height: 13.33px;
-}
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-message {
-  inline-size: max-content;
-  max-inline-size: 354px;
-  text-align: left;
-  white-space: pre-line;
-}
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-ok {
-  inline-size: 64px;
-  padding: 1px 5px;
-  border-width: 2px;
-}
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
-    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
-    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
-    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"], [data-kind="double-login"], [data-kind="disconnected"]) #login-alert-ok:focus {
-  border-color: #650000 #640000 #4d0000;
-  outline: none;
-}
-/* Alerter.showWithSize(…, 150) for a rejected registration and (…, 110) for the idle warnings. */
-#login-alert[data-kind="registration-error"] { --alert-height: 150px; }
-#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind="double-login"]) { --alert-height: 110px; }
-
-/* Compact Flex alerts: Flash stretches one plate; the user asked for the proper nine-slice (2026-12-02). */
-
-#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
-    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) > .stage-panel-skin { display: none; }
-
-#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
-    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) #login-alert-ok {
-  position: absolute;
-  top: 68px;
-  left: 55px;
-  width: 64px;
-  height: 22px;
-  padding: 0;
-  border: 2px solid #656565;
-  border-radius: 3px;
-  background: linear-gradient(#d2d5d9, #8b919c 47%, #6c7380);
-  color: #0b333c;
-  font: 12px/1.3 Arial, sans-serif;
-  letter-spacing: 1px;
+  min-inline-size: calc(var(--message-action-width) * var(--message-unit));
+  min-block-size: calc(var(--message-action-height) * var(--message-unit));
+  padding: calc(4 * var(--message-unit)) calc(12 * var(--message-unit));
+  border: calc(1 * var(--message-unit)) solid #778697;
+  border-radius: calc(4 * var(--message-unit));
+  background: linear-gradient(#e4e8ed, #b8c5d2);
+  color: #152333;
+  font: 700 .94em/1.35 system-ui, sans-serif;
+  cursor: pointer;
 }
 
-#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
-    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) #login-alert-ok:focus {
-  border-color: #650000 #640000 #4d0000;
-  outline: none;
+.message-dialog button[value="no"] {
+  border-color: #77899e;
+  background: #2b3e58;
+  color: #f3f0ea;
 }
 
-#stage:has(#login-alert[open]:not(:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])))::after {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  content: "";
-  background: rgb(221 221 221 / 50%);
-  backdrop-filter: blur(3px);
-  animation: login-scrim-in 100ms ease-out both;
+.message-dialog button:is(:hover, :active) { filter: brightness(1.1); }
+.message-dialog button:focus-visible { outline: calc(2 * var(--message-unit)) solid #efd393; outline-offset: calc(2 * var(--message-unit)); }
+
+@media (pointer: coarse), (max-height: 500px) {
+  .message-dialog {
+    --message-unit: calc(1px / var(--frame-zoom, 1));
+    --message-frame-width: calc(4 * var(--message-unit));
+    --message-font-size: 16;
+    --message-title-height: 43;
+    --message-padding: 18;
+    --message-gap: 14;
+    --message-action-height: 44;
+    --message-action-width: 44;
+    inline-size: calc(340 * var(--message-unit));
+    min-inline-size: 0;
+    max-inline-size: calc(100% - 32 * var(--message-unit));
+  }
+
+  .message-dialog button { flex: 1; }
 }
 
-#stage:has(#login-alert[open]:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"],
-    [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"], [data-kind="error"],
-    [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"],
-    [data-kind="no-operation-closed"], [data-kind^="quest-search-"], [data-kind="quest-error"],
-    [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"], [data-kind="quest-land-rejected"],
-    [data-kind="match-duel-aborted"]))::after {
-  backdrop-filter: blur(1px);
-}
-
-#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])::backdrop {
-  clip-path: inset(var(--stage-top) max(0px, calc((100vw - 780px) / 2))
-    max(0px, calc(100vh - 680px - var(--stage-top))));
-  background: rgb(221 221 221 / 50%);
-  backdrop-filter: blur(1px);
-  animation: login-scrim-in 100ms ease-out both;
-}
-
-#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) #login-alert-title {
-  padding-block-start: 2px;
-  color: #000;
-  /* friend-mincho is a cwTeXMing subset; Unlight Device is the full cwTeXMing for every other message. */
-  font: 12px/1.3 'Unlight Friend Ming', var(--interface-font);
-}
-
-/* Alerter.showWithSize centres the message between the 38px header and the OK button at y68. */
-#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body {
-  box-sizing: border-box;
-  min-block-size: 30px;
-  align-content: center;
-  padding-block: 0;
-  color: #999;
-  font: 11px/1.3 'Unlight Friend Ming', var(--interface-font);
-}
-#login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]) .login-alert-body > form { display: contents; }
-
-#login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) {
-  inline-size: max-content;
-  min-inline-size: 174px;
-  max-inline-size: 376px;
-}
-
-#login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
-
-/* Measured with the message line top at y47, 1px under the centred default. */
-#login-alert:is([data-kind="lobby-deck-combine-rejected"], [data-kind="lobby-deck-duplicate-character"]) .login-alert-body { padding-block-start: 2px; }
-
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"]) {
-  inline-size: 174px;
-  block-size: 150px;
-}
-
-#login-alert[data-kind="lobby-deck-combine-level-parameter-notice"] { inline-size: 176px; }
-
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"])::before {
-  border: solid transparent;
-  border-width: 60px 42px 32px;
-  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
-  background: none;
-}
-
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"]):has(> .stage-panel-skin)::before { content: none; }
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"]) > .stage-panel-skin { display: block; }
-
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-message {
-  position: absolute;
-  inset-block-start: 79px;
-  inset-inline: 23px 12px;
-  transform: translateY(-50%);
-  font: 11px/13px 'Unlight Synthesis Ming', 'Unlight Card Description Mincho', serif;
-  text-align: left;
-  white-space: pre-line;
-}
-
-#login-alert:is([data-kind="lobby-deck-combine-parameter-notice"], [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-message {
-  inset-inline: 21px 10px;
-  font-size: 10px;
-  white-space: pre;
-}
-
-#login-alert[data-kind="lobby-deck-combine-level-parameter-notice"] #login-alert-title { white-space: nowrap; }
-
-#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"],
-    [data-kind="lobby-deck-combine-level-parameter-notice"]) #login-alert-ok { top: 118px; }
-
-#login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
-
-#login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) .login-alert-body {
-  padding-block-start: 2px;
-  font-family: 'Unlight Card Description Mincho', 'Noto Serif TC', serif;
-}
-
-#login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) #login-alert-ok {
-  left: calc(50% - 32.5px);
-  width: 65px;
-  font-family: 'Unlight Card Description Mincho', serif;
-}
-
-#login-alert[data-kind="lobby-main-item-used"] #login-alert-title {
-  padding-block-start: 4px;
-  color: #000;
-  font: 12px/1.3 'Unlight Main Item Title', serif;
-}
-
-#login-alert[data-kind="lobby-main-item-used"] .login-alert-body {
-  color: #999;
-  font: 11px/1.3 'Unlight Main Item Detail', serif;
-}
-
-/* Flash's message line sits 3px lower and 1px further left than the shared body (measured 2026-12-04). */
-#login-alert[data-kind="lobby-main-item-used"] #login-alert-message { position: relative; top: 3px; left: -1px; }
-
-#login-alert[data-kind="lobby-main-item-used"] #login-alert-ok {
-  width: 65px;
-  font-family: 'Unlight Main Item Detail', serif;
-}
-
-@keyframes login-scrim-in { from { opacity: 0; } }
+@keyframes message-dialog-fade-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  #stage:has(#login-alert[open])::after,
-  #login-alert:is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])::backdrop { animation: none; }
+  .message-dialog::backdrop { animation: none; }
 }
 
 [data-entry="loading"] > .stage-panel,

@@ -51,7 +51,6 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
   select.addEventListener('mousedown', event => {
     if (event.button !== 0) return;
     event.preventDefault();
-    select.focus({ preventScroll: true });
     if (!list.hidden) return close();
     // ComboBox.displayDropdown starts one row above the selected index.
     top = [...select.children].findIndex(option => option.value === select.value) - 1;
@@ -95,6 +94,12 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
       if (drag?.id === event.pointerId) drag = undefined;
     }, { signal });
   }
+  select.ownerDocument.addEventListener('pointerdown', event => {
+    if (!list.hidden && !list.contains(event.target) && event.target !== select) close();
+  }, { capture: true, signal });
+  select.ownerDocument.addEventListener('keydown', event => {
+    if (event.key === 'Escape' || event.key === 'Tab') close();
+  }, { capture: true, signal });
   select.addEventListener('blur', close, { signal });
   select.addEventListener('keydown', close, { signal });
   list.addEventListener('mousedown', event => {

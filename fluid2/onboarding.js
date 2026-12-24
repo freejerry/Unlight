@@ -9,6 +9,7 @@ import { renderLobbyAvatar } from './lobby-avatar.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { getPreferences } from './preferences.js';
 import { prepareArtCanvas } from './art-raster.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artPath = '/source-login/regist-art/';
 const tutorialExitMs = 1500 / 1.7;
@@ -249,7 +250,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
       updateArrows();
       setPhase(0);
       showScene(nameScene);
-      name.focus({ preventScroll: true });
+      focusForKeyboard(name);
     } else if (registState === EDIT_AVATAR) {
       updateArrows();
       showScene(avatarScene);
@@ -576,7 +577,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     tutorialSkip.hidden = last;
     root.dataset.step = 'tutorial';
     guidance.hidden = false;
-    tutorialNext.focus();
+    focusForKeyboard(tutorialNext);
   }
 
   function showGuidance(chapterNumber, reason) {

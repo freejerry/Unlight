@@ -10,6 +10,7 @@ import { bindLobbyFriendIndicator } from './lobby.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artPath = new URL('./lobby-shop-art/', import.meta.url);
 const display = {
@@ -250,7 +251,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const canMutate = () => !pending;
     const options = {
       session, canOpen, canMutate, listenTrigger: false,
-      onClose: () => { if (offer) quoteNo.focus({ preventScroll: true }); },
+      onClose: () => { if (offer) focusForKeyboard(quoteNo); },
     };
     function connectDrawer(trigger, mount, events) {
       const entry = {};
@@ -491,13 +492,13 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         paintConfirmation();
       }
       setPurchaseState();
-      no.focus({ preventScroll: true });
+      focusForKeyboard(no);
     }
 
     function restorePurchaseFocus(product, trigger) {
       const focus = trigger.hidden ? view.querySelector(`#lobby-shop-product-${product.kind}-${product.id}`) ?? title
         : trigger.disabled ? title : trigger;
-      focus.focus({ preventScroll: true });
+      focusForKeyboard(focus);
       return focus;
     }
 
@@ -755,14 +756,14 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
           state.page = state.pages[kind] ?? 0;
           playBackClick();
           render();
-          view.querySelector(`#lobby-shop-subtab-${index}`).focus({ preventScroll: true });
+          focusForKeyboard(view.querySelector(`#lobby-shop-subtab-${index}`));
         }, { signal });
       }
       const filtered = rows(state);
       const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
       for (const key of ['first', 'previous']) pager[key].hidden = state.page === 0;
       for (const key of ['next', 'last']) pager[key].hidden = state.page === last;
-      if (pagerFocus && pager[pagerFocus].hidden) subtabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      if (pagerFocus && pager[pagerFocus].hidden) focusForKeyboard(subtabs.querySelector('[aria-pressed="true"]'));
       products.replaceChildren();
       products.dataset.page = String(state.page);
       products.dataset.total = String(filtered.length);
@@ -786,7 +787,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
           state.showBuy = null;
           playBackClick();
           render();
-          view.querySelector(`#${id}`).focus({ preventScroll: true });
+          focusForKeyboard(view.querySelector(`#${id}`));
         }, { signal });
       }
       details.replaceChildren();

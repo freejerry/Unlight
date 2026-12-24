@@ -2,6 +2,7 @@ import { playQuestBattleEffect } from './bgm.js';
 import { loadTreasureArt, renderGemCardFace } from './quest-treasure-panel.js';
 import { box, picture, readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
 import { PROFOUND_NOTICE, profoundNoticePage, profoundRewardName } from '/raid-data.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const raidArt = '/source-login/raid-art/';
 const stage = { width: 780, height: 680 };
@@ -304,7 +305,7 @@ export function mountRaidNotice(view, { art, session, signal, onNext }) {
     root.dataset.profoundId = String(notice.profoundId);
     root.dataset.state = 'showing';
     slide(lobby ? 0 : art.notice.origin[1], 300, 'cubic-bezier(.25, .46, .45, .94)');
-    if (lobby) lobbyOk.focus({ preventScroll: true });
+    if (lobby) focusForKeyboard(lobbyOk);
     if (treasure) {
       const built = await face;
       if (scope.aborted) return;
@@ -329,7 +330,7 @@ export function mountRaidNotice(view, { art, session, signal, onNext }) {
     }
     ok.hidden = false;
     root.dataset.state = 'ready';
-    (lobby ? lobbyOk : ok).focus({ preventScroll: true });
+    focusForKeyboard(lobby ? lobbyOk : ok);
   }
 
   /** ProfoundNoticePanel.hide. */

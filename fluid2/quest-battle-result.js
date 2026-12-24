@@ -1,6 +1,7 @@
 import { battleStands } from './battle-card.js';
 import { mountQuestBattleBonus } from './quest-battle-bonus.js';
 import { LANG } from './language.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const resultArt = new URL('./quest-result-art/', import.meta.url);
 const standArt = new URL('./battle-card-art/', import.meta.url);
@@ -309,7 +310,7 @@ export function mountQuestDuelResult(battle, {
     const active = overlay.ownerDocument.activeElement;
     const focus = enable && button.disabled && (active === overlay || active?.id === 'quest-battle-bonus');
     button.disabled = !enable;
-    if (focus) button.focus({ preventScroll: true });
+    if (focus) focusForKeyboard(button);
   }
 
   function stableState() {
@@ -375,7 +376,7 @@ export function mountQuestDuelResult(battle, {
     if (visual.aborted) return false;
     ready = true;
     stableState();
-    if (!button.disabled) button.focus({ preventScroll: true });
+    if (!button.disabled) focusForKeyboard(button);
     return true;
   }
 
@@ -404,7 +405,7 @@ export function mountQuestDuelResult(battle, {
     if (visual.aborted) return;
     leaving = false;
     stableState();
-    if (!button.disabled) button.focus({ preventScroll: true });
+    if (!button.disabled) focusForKeyboard(button);
   }, { signal: visual });
 
   function dispose() {
@@ -440,7 +441,7 @@ export function mountQuestDuelResult(battle, {
       brand.addEventListener('click', () => resolve(true), { once: true, signal: visual });
     }), visual);
     brand.disabled = false;
-    brand.focus({ preventScroll: true });
+    focusForKeyboard(brand);
     const confirmed = await advance;
     if (!confirmed || visual.aborted) return false;
     brand.disabled = true;

@@ -1,5 +1,6 @@
 import { loadItemInventoryData, paintItemAtlas } from './item-inventory-data.js';
 import { stageRect } from './stage-zoom.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 const art = new URL('./lobby-item-art/', import.meta.url);
 const listStates = new WeakMap();
 const empty = { status: 'unknown', rows: [] };
@@ -140,7 +141,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     shell.remove();
     current = null;
     trigger?.setAttribute('aria-expanded', 'false');
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected) focusForKeyboard(trigger);
     onClose?.();
     return true;
   }
@@ -287,7 +288,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
         });
         if (id === focused) focusedRow = button;
       }
-      if (focused) (focusedRow ?? closeButton).focus({ preventScroll: true });
+      if (focused) focusForKeyboard(focusedRow ?? closeButton);
       if (!groups.has(selected)) selected = null;
       prev.hidden = next.hidden = pageCount <= 1;
       fields.page.textContent = pageCount > 1 ? `${saved.page + 1}/${pageCount}` : '';
@@ -349,13 +350,12 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
       groups = groupItems(snapshot, manifest.items, saved.tiles);
       paint();
     }, { signal: scope });
-    shell.showModal();
+    openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
     if (!await slide(panel, geometry.start, 0, openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
     panel.dataset.state = 'open';
     refreshSelection();
-    closeButton.focus({ preventScroll: true });
     return true;
   }
 

@@ -4,6 +4,7 @@ import { ERROR_STRINGS } from './error-strings.js';
 import { LANG } from './language.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const resultSpeed = 5; // ResultScene.as truncates Unlight.SPEED + 4 to an int.
@@ -411,10 +412,10 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
       panel.hidden = false;
       const offset = (openedBefore ? hiddenX : initialX) - x;
       openedBefore = true;
-      if (focus) (currentRows.get(selected) ?? currentRows.values().next().value ?? closeButton).focus({ preventScroll: true });
+      if (focus) focusForKeyboard(currentRows.get(selected) ?? currentRows.values().next().value ?? closeButton);
       await motion(panel, [{ opacity: 0, translate: `${offset}px 0` }, { opacity: 1, translate: '0 0' }], durationMs, signal);
     } else {
-      if (focus && !launcher.disabled && !launcher.hidden) launcher.focus({ preventScroll: true });
+      if (focus && !launcher.disabled && !launcher.hidden) focusForKeyboard(launcher);
       await motion(panel, [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: `${hiddenX - x}px 0` }], durationMs, signal);
       if (!signal.aborted && revision === motionRevision) panel.hidden = true;
     }
@@ -515,7 +516,7 @@ export function mountQuestBattleBonus(parent, {
     if (changed && (active === board || active === board.ownerDocument.body || controls.contains(active)) &&
         !enabled.includes(active?.dataset?.action)) {
       const focus = enabled.map(key => buttons[key]).find(button => !button.disabled) ?? board;
-      focus.focus({ preventScroll: true });
+      focusForKeyboard(focus);
     }
     return Promise.all(changing);
   }

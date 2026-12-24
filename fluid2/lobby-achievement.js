@@ -2,6 +2,7 @@ import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 import { stageRect } from './stage-zoom.js';
 import { mountFlexListScroll } from './flex-combo.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -391,7 +392,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
   function choose(position) {
     if (combo.disabled || menu.hidden) return;
     close();
-    combo.focus({ preventScroll: true });
+    focusForKeyboard(combo);
     if (position === selected) return;
     selected = position;
     for (const [rowIndex, row] of rows.entries()) row.setAttribute('aria-selected', String(rowIndex === position));
@@ -526,10 +527,12 @@ export function mountLobbyAchievementNotices(view, {
     let arrival;
     if (entering) {
       dialog.dataset.state = 'entering';
-      dialog.showModal();
+      openDialog(dialog);
       arrival = slide(modal, 0, 300, ratio => 1 - (1 - ratio) ** 2);
-    } else dialog.dataset.state = 'waiting';
-    focus.focus({ preventScroll: true });
+    } else {
+      dialog.dataset.state = 'waiting';
+      focusForKeyboard(focus);
+    }
     return arrival;
   }
 
@@ -653,7 +656,7 @@ export function mountLobbyAchievementNotices(view, {
     status.hidden = false;
     ok.disabled = false;
     entry.choiceControl.lock(entry.blocked);
-    ok.focus({ preventScroll: true });
+    focusForKeyboard(ok);
   }
 
   async function closeNotice() {
@@ -661,7 +664,7 @@ export function mountLobbyAchievementNotices(view, {
     await slide(modal, -120, 150, ratio => Math.sin(Math.PI * ratio / 2));
     if (visual.aborted) return;
     finishClose();
-    (returnFocus ?? view.querySelector('#lobby-title'))?.focus({ preventScroll: true });
+    focusForKeyboard(returnFocus ?? view.querySelector('#lobby-title'));
   }
 
   async function claimSelectable(entry) {

@@ -18,7 +18,7 @@
   left: calc(-1 * var(--side, 0px));
   width: var(--frame-width, 760px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(400px, 36%, 520px);
+  grid-template-columns: minmax(0, 1fr) clamp(400px, 37%, 552px);
   grid-template-rows: minmax(0, 1fr);
   background: #29292d;
 }
@@ -98,7 +98,6 @@
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  border-inline-start: 1px solid #8e8065;
   background: #303236;
 }
 .quest-map-panel-heading {
@@ -113,6 +112,11 @@
 }
 .quest-map-panel-heading h2 { margin: 0; font: 28px/1 "Bradley Gratis", Georgia, serif; }
 .quest-map-board > .avatar-layer .avatar-status { z-index: 10; }
+.quest-map-board .avatar-layer[data-status-layout="top"] .avatar-status::before {
+  inset-block: calc(5px / var(--frame-zoom, 1));
+  background-image: url("./topbar-rose-loop.svg");
+  background-size: auto 100%;
+}
 .quest-map-board > .avatar-layer .avatar-portrait { z-index: 3; }
 .quest-map-board:not([data-story-playing]) > .avatar-layer .avatar-portrait { visibility: hidden; }
 .quest-map-board > .avatar-layer .avatar-state {
@@ -951,6 +955,7 @@
   min-height: 0;
   display: grid;
   grid-template-rows: 40px minmax(0, 1fr);
+  border-inline-start: 1px solid #8e8065;
   background: #34363a;
 }
 .quest-map-list::before, .quest-map-list::after {
@@ -1074,8 +1079,17 @@
 #quest-map-active-deck-name { grid-column: 2; grid-row: 1; }
 #quest-map-deck-previous > img, #quest-map-deck-next > img { inset: 50% auto auto 50%; translate: -50% -50%; }
 #quest-map-deck-previous[aria-disabled="true"], #quest-map-deck-next[aria-disabled="true"] { opacity: .5; }
-#quest-map-deck #quest-map-item-open { position: relative; inset: auto; width: 58.5px; height: 100%; }
-#quest-map-item-open > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#quest-map-deck #quest-map-item-open {
+  position: relative;
+  inset: auto;
+  width: 58.5px;
+  height: 100%;
+  appearance: none;
+  border-radius: 0;
+  background: #b1b1b1;
+}
+#quest-map-deck #quest-map-item-open:not(:disabled):is(:hover, :focus-visible, :active) { background: #8a8a8a; }
+#quest-map-item-open > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #quest-map-item-open:not(:disabled):is(:hover, :focus-visible, :active) > img:first-child { visibility: hidden; }
 #quest-map-item-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-art-over { visibility: visible; }
 .quest-map-deck-preview {
@@ -1083,12 +1097,18 @@
   min-width: 0;
   min-height: 0;
   width: 100%;
-  aspect-ratio: 329 / 156;
-  /* Crop the original map footer to its diamond pattern and scale it uniformly. */
-  background: url("/source-login/quest-art/quest-base.png") center 91.0816% /
-    auto calc(100% * 680 / 153) no-repeat;
+  /* The case occupies x=3…327 and y=7…152 in the 329×156 source. */
+  aspect-ratio: 325 / 146;
+  overflow: hidden;
 }
-.quest-map-deck-art { position: absolute; width: 329px; height: 156px; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(var(--quest-deck-scale, 1)); }
+.quest-map-deck-art {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 329px;
+  height: 156px;
+  transform-origin: top left;
+  transform: scale(var(--quest-deck-scale, 1)) translate(-3px, -7px);
+}
 .quest-map-deck-case { top: 0; left: 0; }
 .quest-map-deck-tab { position: absolute; left: 305px; width: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .quest-map-deck-tab[data-tab='character'] { top: 10px; height: 47px; }
@@ -1489,9 +1509,21 @@ button.quest-map-detail-land {
 #quest-map-settlement[data-art="unavailable"] > h2 { margin: 0; }
 #quest-map-settlement[data-art="unavailable"] > button { position: static; padding: 4px 16px; color: inherit; background: #252525; }
 
-#quest-map-treasure[data-art="unavailable"] { width: 224px; height: 152px; padding: 39px 12px 12px; text-align: center; }
-#quest-map-treasure[data-art="unavailable"] p { position: relative; margin: 0 0 5px; }
-#quest-map-treasure[data-art="unavailable"] button { position: relative; min-width: 60px; }
+#quest-map-treasure[data-art="unavailable"] {
+  --receipt-unit: calc(1px * var(--quest-dialog-scale, 1));
+  padding: calc(39 * var(--receipt-unit)) calc(12 * var(--receipt-unit)) calc(12 * var(--receipt-unit));
+  font-size: calc(12 * var(--receipt-unit));
+  text-align: center;
+}
+#quest-map-treasure[data-art="unavailable"]::before {
+  border-width: calc(60 * var(--receipt-unit)) calc(42 * var(--receipt-unit)) calc(32 * var(--receipt-unit));
+}
+#quest-map-treasure[data-art="unavailable"] h2 {
+  min-block-size: calc(38 * var(--receipt-unit));
+  font-size: calc(10 * var(--receipt-unit));
+}
+#quest-map-treasure[data-art="unavailable"] p { position: relative; margin: 0 0 calc(5 * var(--receipt-unit)); }
+#quest-map-treasure[data-art="unavailable"] button { position: relative; min-width: calc(60 * var(--receipt-unit)); font-size: inherit; }
 
 #quest-map-region-picker { width: 384px; height: 384px; --quest-dialog-scale: 1; }
 #quest-map-region-picker > img:first-of-type { width: 100%; height: 100%; }

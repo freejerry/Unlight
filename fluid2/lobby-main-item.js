@@ -1,6 +1,7 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { formatPartDuration, loadItemInventoryData, paintItemAtlas, projectMainItemInventory } from './item-inventory-data.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const art = new URL('./lobby-main-item-art/', import.meta.url);
 const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
@@ -320,7 +321,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       confirmation = { inventoryId: group.row.inventoryId, itemId: group.id, name: group.definition.name };
       playBackClick();
       paintUseControls();
-      no.focus({ preventScroll: true });
+      focusForKeyboard(no);
     });
 
     listen(actions.remove, 'click', () => {
@@ -450,7 +451,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       using = accepted && mayUse(group) && group.id === item.itemId && group.row.inventoryId === item.inventoryId;
       paintUseControls();
       if (!using) {
-        (actions.use.disabled ? back : actions.use).focus({ preventScroll: true });
+        focusForKeyboard(actions.use.disabled ? back : actions.use);
         return;
       }
       let receipt;
@@ -473,7 +474,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
         onItemUsed?.({ name: item.name, inventoryId: receipt.inventoryId }, focus, lifetime);
       } else if (fullAP && selectedItem()?.row.inventoryId === item.inventoryId) {
         const { activeElement, body } = view.ownerDocument;
-        if (activeElement === yes || activeElement === body) focus.focus({ preventScroll: true });
+        if (activeElement === yes || activeElement === body) focusForKeyboard(focus);
       }
     }
 
@@ -562,9 +563,9 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
         const amount = add(button, 'span', null, 'lobby-main-item-tile-count');
         place(amount, 7 - hitX, 72 - hitY, 80, 30);
         amount.textContent = `x${group.count}`;
-        if (prior === button.dataset.groupId) button.focus({ preventScroll: true });
+        if (prior === button.dataset.groupId) focusForKeyboard(button);
       });
-      if (prior && !rows.contains(view.ownerDocument.activeElement)) innerButtons[pane.inner].button.focus({ preventScroll: true });
+      if (prior && !rows.contains(view.ownerDocument.activeElement)) focusForKeyboard(innerButtons[pane.inner].button);
       for (const control of pagers) control.hidden = pageCount < 2;
       page.textContent = pageCount > 1 ? `${index + 1}/${pageCount}` : '';
       const { count, capacity: max } = inventory.partCapacity;

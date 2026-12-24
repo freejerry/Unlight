@@ -14,6 +14,7 @@ import { mountFlexComboBox as mountRoomPicker } from './flex-combo.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
+import { focusForKeyboard } from './input-focus.js';
 
 const artwork = '/source-login/match-art/';
 const channelLimit = 14;
@@ -471,7 +472,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     if (lifetime.aborted) return;
     if (lobby) return onBack();
     setPhase(message ? 'error' : 'channels', message);
-    (focus ?? back).focus({ preventScroll: true });
+    focusForKeyboard(focus ?? back);
   }
 
   function watchDuel(opened, connectionSignal, channelButton) {
@@ -545,7 +546,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     view.dataset.channelId = String(channel.id);
     roomTitle.textContent = channel.name;
     setPhase('entering');
-    cancelEntry.focus({ preventScroll: true });
+    focusForKeyboard(cancelEntry);
     try {
       const opened = await session.enterMatchChannel(channel.id, { signal: connectionSignal });
       if (connectionSignal.aborted) return;
@@ -711,7 +712,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       }
       roomList.append(row);
     }
-    if (view.dataset.phase === 'rooms') nextFocus?.focus({ preventScroll: true });
+    if (view.dataset.phase === 'rooms') focusForKeyboard(nextFocus);
   }
 
   function paintSeatPortrait(portrait, seat, index, scope) {
@@ -811,7 +812,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     setRoomSelection(undefined);
     setPhase('rooms');
     updateRoomList(opened.readRooms?.() ?? opened.rooms);
-    create.focus({ preventScroll: true });
+    focusForKeyboard(create);
   }
 
   listen(roomList, 'click', event => {
@@ -880,7 +881,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       setPhase('rooms');
       updateRoomList(opened.readRooms?.() ?? opened.rooms);
       const focus = join.hidden ? roomTitle : join;
-      focus.focus({ preventScroll: true });
+      focusForKeyboard(focus);
       warn('警告', roomRejections[error.code] ?? '無法進入此房間', focus);
       return;
     }
@@ -897,7 +898,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       return;
     }
     setPhase('create');
-    nameInput.focus({ preventScroll: true });
+    focusForKeyboard(nameInput);
   }
 
   function cancelDraft() {
@@ -905,7 +906,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     stageChoice.close();
     ruleChoice.close();
     setPhase('rooms');
-    create.focus({ preventScroll: true });
+    focusForKeyboard(create);
   }
 
   async function createRoom(event) {
@@ -928,7 +929,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     } catch (error) {
       if (scope.aborted || opened !== receipt || error.kind === 'match-room-uncertain') return;
       setPhase('rooms');
-      create.focus({ preventScroll: true });
+      focusForKeyboard(create);
       warn('警告', roomRejections[error.code] ?? '無法創建對戰室。', create);
       return;
     }
@@ -936,7 +937,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     hosting = created;
     view.dataset.hostRoomId = String(created.id);
     setPhase('hosting');
-    hostCancel.focus({ preventScroll: true });
+    focusForKeyboard(hostCancel);
     startWaiting();
     playQuestBattleEffect('lobby-choice', scope);
     setRoomSelection(created);
@@ -947,13 +948,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   function showWatchConfirm() {
     if (view.dataset.phase !== 'rooms' || drawerOpen() || warningOpen || !receipt || !canWatch(selectedRoom())) return;
     setPhase('watch-confirm');
-    watchYes.focus({ preventScroll: true });
+    focusForKeyboard(watchYes);
   }
 
   function closeWatchConfirm() {
     if (view.dataset.phase !== 'watch-confirm') return;
     setPhase('rooms');
-    (watchButton.hidden ? roomTitle : watchButton).focus({ preventScroll: true });
+    focusForKeyboard(watchButton.hidden ? roomTitle : watchButton);
   }
 
   // MatchView#roomWatchStartHandler acts only while the room is still full; WatchWaitingView shows the waiting panel.
@@ -965,7 +966,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     hostDescription.textContent = roomArt.watchText;
     setPhase('watching');
     startWaiting();
-    hostCancel.focus({ preventScroll: true });
+    focusForKeyboard(hostCancel);
     let watched;
     try {
       watched = await session.watchMatchRoom(room.id, { signal: connectionSignal });
@@ -1010,14 +1011,14 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     hostDescription.textContent = roomArt.waitingText;
     setPhase('quick-wait');
     startWaiting();
-    hostCancel.focus({ preventScroll: true });
+    focusForKeyboard(hostCancel);
     const result = await wait.ended;
     if (scope.aborted || opened !== receipt || handedOff) return;
     // MatchView.connection: the wait ended without a duel, so the hall takes clicks again with no join or watch button.
     setPhase('rooms');
     updateRoomList(opened.readRooms?.() ?? roomRows);
     join.hidden = watchButton.hidden = true;
-    quick.focus({ preventScroll: true });
+    focusForKeyboard(quick);
     // MatchServer.scErrorNo: the panel goes and BaseCtrl.errorAlert names the error.
     if (result.kind === 'rejected') warn('警告', roomRejections[result.code] ?? '無法進入此房間', quick);
   }
@@ -1040,7 +1041,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     } catch (error) {
       if (scope.aborted || opened !== receipt || error.kind === 'match-room-uncertain') return;
       setPhase('hosting');
-      hostCancel.focus({ preventScroll: true });
+      focusForKeyboard(hostCancel);
       warn('警告', roomRejections[error.code] ?? '無法關閉對戰室。', hostCancel);
       return;
     }
@@ -1065,7 +1066,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   listen(nameInput, 'keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
-    stagePicker.focus({ preventScroll: true });
+    focusForKeyboard(stagePicker);
   });
   listen(nameInput, 'input', () => {
     if (!/[",]/.test(nameInput.value)) return;

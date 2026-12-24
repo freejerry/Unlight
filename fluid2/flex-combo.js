@@ -1,4 +1,6 @@
 // A scrollable Flash List uses the Halo bar and moves by whole rows.
+import { focusForKeyboard } from './input-focus.js';
+
 export function mountFlexListScroll(options, rowHeight, signal) {
   const document = options.ownerDocument;
   const hide = () => { if (bar) bar.hidden = true; };
@@ -116,7 +118,7 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
     option.textContent = value;
     option.addEventListener('pointermove', () => setActive(index), { signal });
     option.addEventListener('pointerdown', event => event.preventDefault(), { signal });
-    option.addEventListener('click', () => { select(index); trigger.focus({ preventScroll: true }); }, { signal });
+    option.addEventListener('click', () => { select(index); focusForKeyboard(trigger); }, { signal });
     choices.push(option);
   }
   options.replaceChildren(...choices);
