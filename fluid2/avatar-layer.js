@@ -4,6 +4,7 @@ import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 import { stageRect } from './stage-zoom.js';
+import { artImage, artSize } from './hd-art.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
@@ -59,11 +60,13 @@ async function loadHoverImage(filename, width, height) {
   if (typeof filename !== 'string' || !/^[a-zA-Z0-9_-]+\.png$/.test(filename)) {
     throw new Error('Invalid lobby artwork filename.');
   }
-  const image = new Image(width, height);
+  const image = artImage(new URL(hoverArtPath + filename, location.href).href);
+  image.width = width;
+  image.height = height;
   image.alt = '';
-  image.src = hoverArtPath + filename;
   await image.decode();
-  if (image.naturalWidth !== width || image.naturalHeight !== height) {
+  const [naturalWidth, naturalHeight] = artSize(image);
+  if (naturalWidth !== width || naturalHeight !== height) {
     throw new Error('Invalid lobby artwork size.');
   }
   return image;
@@ -147,8 +150,7 @@ export async function prepareLobbyArt(view, signal) {
       if (responsiveLobby) {
         const menuTile = !!anchor.closest('.top-entries');
         const utilityTile = !!anchor.closest('.utility-entries');
-        const width = idle.naturalWidth;
-        const height = idle.naturalHeight;
+        const [width, height] = artSize(idle);
         const trimLeft = menuTile ? Number(getComputedStyle(anchor).getPropertyValue('--menu-trim-left')) : 0;
         const fit = () => {
           const { width: targetWidth, height: targetHeight } = stageRect(anchor);
@@ -180,9 +182,10 @@ export async function prepareLobbyArt(view, signal) {
       }
       fits.get(anchor)?.();
       if (animation) {
-        overLayer.style.width = `${hovered.naturalWidth}px`;
-        overLayer.style.height = `${hovered.naturalHeight}px`;
-        void prepareHoverMotion(overLayer, animation, hovered.naturalWidth, hovered.naturalHeight, signal);
+        const [overWidth, overHeight] = artSize(hovered);
+        overLayer.style.width = `${overWidth}px`;
+        overLayer.style.height = `${overHeight}px`;
+        void prepareHoverMotion(overLayer, animation, overWidth, overHeight, signal);
       }
     }
     view.dataset.hoverArt = 'ready';

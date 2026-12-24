@@ -12,16 +12,7 @@
 :root[data-frame] #stage:is([data-option-transition], [data-item-transition], [data-lobby-transition],
     [data-quest-transition], [data-screen="quest-pending"], [data-screen="quest-exiting"]) { background: #000; }
 
-/* Lobby: the room continues to the frame's edges; the header has its own full-width status bar. */
-:root[data-frame] .source-lobby {
-  overflow: visible;
-  background: #000;
-}
-:root[data-frame] .source-lobby .lobby-backdrop {
-  left: calc(-1 * var(--side));
-  width: calc(760px + 2 * var(--side));
-}
-:root[data-frame] #stage-background { clip-path: inset(0 20px 0 0); }
+:root[data-viewport-scene] #stage { clip-path: none; }
 /* Other AvatarViews keep their authored edge widgets until they adopt the shared status bar. */
 @property --frame-shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
 :root[data-frame] .avatar-layer .side-entries { --frame-shift: var(--side); translate: var(--frame-shift) 0; }
@@ -35,7 +26,6 @@
   background: var(--frame-pad, none) center top / auto 100% no-repeat;
 }
 :root[data-frame] img[data-frame-pad][data-frame-whole] { object-position: -100000px 0; }
-:root[data-frame] img[data-battle-scenery][data-frame-pad] { --side: 760px; }
 :root[data-frame] [data-frame-open] { overflow: visible !important; clip-path: none !important; }
 :root[data-frame] .source-quest-map { background: #000; overflow: visible; }
 

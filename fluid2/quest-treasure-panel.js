@@ -2,6 +2,7 @@ import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
 import { pageZoom, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const panelWidth = 224;
@@ -30,7 +31,7 @@ function validArea(layer) {
 
 function layerSource(layer) {
   return validArea(layer) && typeof layer.file === 'string' && /^[a-zA-Z0-9_-]+\.png$/.test(layer.file)
-    ? new URL(layer.file, art).href : null;
+    ? artUrl(new URL(layer.file, art)) : null;
 }
 
 async function prepareLayer(layer) {

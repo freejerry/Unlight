@@ -43,18 +43,7 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-// fluid2: the page is always fitted like F12 full screen, but into a frame of one of a few fixed shapes instead of the
-// stage's own 760x680, so a screen is only ever laid out for those shapes. The frame is 680 stage pixels high and as
-// wide as its shape; the original 760-wide stage sits in its middle until a screen is laid out for the wider frame.
-// CSS `zoom` on the root scales everything, so client boxes and pointers stay readable through stage-zoom.js.
-//
-// The shapes cover the landscape screens the game meets: 4:3 (iPad), 16:10 (Android tablets, laptops), 16:9 (desktop
-// monitors, Android tablets) and 2:1 (phones on their side; a phone is about 19.5:9, less its browser bars or notch).
-// The window gets the shape nearest its own (by ratio), so at most a thin black band is left; a window wider than 2:1
-// or narrower than 4:3 is banded more. The window's inner size is measured on every resize, so a browser tab and an
-// installed app (no address bar) each get what they actually show.
-// Upright: a tablet (short side 600 px or more) shows the 4:3 frame across its width; a phone is asked to turn,
-// because the game's screens cannot be read at the size a 680-high frame would get on a phone held upright.
+// Redrawn landscape screens use the viewport width. The named ratios still select compact component variants.
 const FRAME_HEIGHT = ART_HEIGHT;
 const FRAMES = [
   { name: "4:3", ratio: 4 / 3 },
@@ -63,6 +52,11 @@ const FRAMES = [
   { name: "2:1", ratio: 2 },
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
+const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'quest-map', 'quest-pending', 'quest-exiting']);
+
+function currentFrameWidth() {
+  return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;
+}
 
 function frameFor(width, height) {
   const ratio = width / height;
@@ -102,22 +96,14 @@ function fitFullScreen() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (!width || !height) return;
-  // battle-layout/layout.js: a battle takes a 2:1-or-wider frame and only sideways. An upright
-  // screen is asked to turn; the frame is fitted as if it were turned, so the battle is laid out for the turned screen.
   const battle = root.hasAttribute("data-battle-landscape");
   const presentation = root.hasAttribute("data-battle-presentation");
   const turned = (battle || presentation) && width < height;
   const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
   const shape = frameFor(frameWidth, frameHeight);
-  const presentationWidth = Math.max(ART_WIDTH, Math.min(1760, frameWidth / frameHeight * FRAME_HEIGHT));
-  const fullWidthScene = ["title", "lobby", "quest-map", "quest-pending", "quest-exiting"].includes(stage?.dataset.screen) && width >= height;
-  const frame = battle
-    ? { name: "2:1", width: Math.max(1360, presentationWidth) }
-    : presentation
-      ? { name: shape.name, width: presentationWidth }
-      : fullWidthScene
-        ? { name: shape.name, width: Math.max(ART_WIDTH, width / height * FRAME_HEIGHT) }
-      : shape;
+  const fullWidthScene = battle || presentation || (width >= height && VIEWPORT_SCREENS.has(stage?.dataset.screen));
+  const frame = shape && fullWidthScene ? { name: shape.name, width: frameWidth / frameHeight * FRAME_HEIGHT } : shape;
+  root.toggleAttribute('data-viewport-scene', fullWidthScene);
   root.toggleAttribute("data-turn", turned || !frame);
   showTurnPrompt(turned || !frame);
   if (!frame) return;
@@ -128,7 +114,7 @@ function fitFullScreen() {
     "--frame-left": `${(frameWidth / zoom - frame.width) / 2}px`,
     "--frame-top": `${(frameHeight / zoom - FRAME_HEIGHT) / 2}px`,
     "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
-    "--battle-background-scale": String(battle ? Math.min(frameWidth / presentationWidth, frameHeight / FRAME_HEIGHT) / zoom : 1),
+    "--battle-background-scale": String(Math.max(1, frame.width / ART_WIDTH)),
   };
   if (root.dataset.frame === frame.name &&
       Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
@@ -205,14 +191,12 @@ async function loadTitle(renderer) {
   if (logo.frameCount !== 1 || butterfly.length !== 4) throw new Error("Unexpected title asset timeline");
   // Rasterize the scaled logo directly at the center of the visible stage.
   const { pixelRatio } = renderer;
-  const scaleX = canvas.width / STAGE_WIDTH;
-  const scaleY = canvas.height / STAGE_HEIGHT;
   const { image, x, y, width, height } = logo.rasterize(0, {
-    scale: 0.84 * pixelRatio, x: ART_WIDTH / 2 * scaleX, y: STAGE_HEIGHT / 2 * scaleY,
+    scale: 0.84 * pixelRatio, x: ART_WIDTH / 2 * pixelRatio, y: STAGE_HEIGHT / 2 * pixelRatio,
   });
   return {
     logo: {
-      x: x / scaleX, y: y / scaleY, width: width / scaleX, height: height / scaleY,
+      x: x / pixelRatio, y: y / pixelRatio, width: width / pixelRatio, height: height / pixelRatio,
       texture: renderer.upload(image),
     },
     butterfly,
@@ -635,17 +619,20 @@ function showTitle(renderer, title) {
   stage.addEventListener("pointermove", event => {
     if (stage.dataset.screen !== "title") return;
     const bounds = canvas.getBoundingClientRect();
+    const width = currentFrameWidth();
     pointer = {
-      x: (event.clientX - bounds.left) * STAGE_WIDTH / bounds.width,
+      x: (event.clientX - bounds.left) * width / bounds.width + (ART_WIDTH - width) / 2,
       y: (event.clientY - bounds.top) * STAGE_HEIGHT / bounds.height,
     };
   });
+  stage.addEventListener('pointerleave', () => { pointer = null; });
 
   function paintTitle(timestamp, departure = 0, frozenMotion) {
     const elapsed = Math.max(0, timestamp - start);
     const intro = reduced.matches ? 1 : Math.sin(Math.min(elapsed / TITLE_FADE_MS, 1) * Math.PI / 2);
     const faded = 1 - Math.sin(departure * Math.PI / 2);
-    const state = frozenMotion ?? motion(elapsed, pointer, reduced.matches);
+    const width = currentFrameWidth();
+    const state = frozenMotion ?? motion(elapsed, pointer, reduced.matches, { width, left: (ART_WIDTH - width) / 2 });
     latestMotion = state;
     if (stage.dataset.entry === "entering" || departure > 0) {
       backdrop.style.opacity = String(intro * faded);
@@ -711,6 +698,7 @@ function showTitle(renderer, title) {
     stop();
   });
   window.addEventListener("pageshow", resume);
+  window.addEventListener("resize", resume);
   reduced.addEventListener("change", () => {
     if (reduced.matches) activeTransition?.skip();
     resume();
@@ -751,19 +739,6 @@ function createLogoGlow() {
   return image;
 }
 
-function flexGutter() {
-  // Same authored Halo gray bands as the stage edge in the lobby.
-  const bandEnds = [3, 48, 93, 138, 183, 228, 274, 319, 364, 409, 454, 499, 545, 590, 635, 680];
-  const pixels = new ImageData(1, STAGE_HEIGHT);
-  let band = 0;
-  for (let row = 0; row < STAGE_HEIGHT; row += 1) {
-    if (row === bandEnds[band]) band += 1;
-    const gray = 15 - band;
-    pixels.data.set([gray, gray, gray, 255], row * 4);
-  }
-  return pixels;
-}
-
 async function fetchBytes(path) {
   const stream = titleProgress?.stream(path);
   try {
@@ -795,7 +770,6 @@ async function fetchBytes(path) {
 
 function createStageRenderer() {
   const pixelRatio = artRasterScale(canvas);
-  canvas.width = Math.round(STAGE_WIDTH * pixelRatio);
   canvas.height = Math.round(STAGE_HEIGHT * pixelRatio);
   const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error("WebGL 2 is unavailable");
@@ -835,7 +809,7 @@ function createStageRenderer() {
   gl.disable(gl.DITHER);
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  let gutter;
+  let frameWidth;
 
   function upload(image, mode = "linear", texture = gl.createTexture()) {
     const filter = mode === "nearest" ? gl.NEAREST : gl.LINEAR;
@@ -851,21 +825,24 @@ function createStageRenderer() {
 
   function draw(texture, x, y, width, height, alpha) {
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.uniform4f(bounds, x / STAGE_WIDTH, y / STAGE_HEIGHT, width / STAGE_WIDTH, height / STAGE_HEIGHT);
+    gl.uniform4f(bounds, (x + (frameWidth - ART_WIDTH) / 2) / frameWidth,
+      y / STAGE_HEIGHT, width / frameWidth, height / STAGE_HEIGHT);
     gl.uniform1f(opacity, alpha);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   return { pixelRatio, upload, release: texture => gl.deleteTexture(texture),
     paint(drawLayers, { transitionMatte = false, transparent = false } = {}) {
+    frameWidth = currentFrameWidth();
+    const pixels = Math.round(frameWidth * pixelRatio);
+    if (canvas.width !== pixels) {
+      canvas.width = pixels;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
     if (transparent) gl.clearColor(0, 0, 0, 0);
     else if (transitionMatte) gl.clearColor(0, 0, 0, 1);
     else gl.clearColor(14 / 255, 12 / 255, 16 / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (transitionMatte) {
-      gutter ??= upload(flexGutter(), "nearest");
-      draw(gutter, ART_WIDTH, 0, STAGE_WIDTH - ART_WIDTH, STAGE_HEIGHT, 1);
-    }
     drawLayers?.(draw);
   } };
 }

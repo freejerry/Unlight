@@ -9,6 +9,7 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { focusForKeyboard } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const art = new URL('./lobby-darkroom-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -47,7 +48,7 @@ function place(node, x, y, width, height) {
 
 function image(parent, layer, base = art) {
   const node = add(parent, 'img', 'lobby-darkroom-art');
-  node.src = layer.url ?? new URL(layer.file, base);
+  node.src = artUrl(layer.url ?? new URL(layer.file, base));
   node.alt = '';
   node.draggable = false;
   place(node, layer.x, layer.y, layer.width, layer.height);

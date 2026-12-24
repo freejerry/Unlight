@@ -85,9 +85,8 @@ const layout = `
           </div>
         </div>
         <button id="quest-map-region-open" class="quest-map-art-button" type="button" aria-label="選擇地圖" aria-haspopup="dialog" aria-controls="quest-map-region-picker">
-          <img src="${art}quest-select-map-up.png" width="56" height="56" alt="">
-          <img class="quest-map-art-over" src="${art}quest-select-map-over.png" width="56" height="56" alt="">
-          <span class="quest-map-region-open-label" aria-hidden="true"><span>MAP</span></span>
+          <img src="/fluid2/hd/quest-art/quest-select-map-up.png" width="56" height="56" alt="">
+          <img class="quest-map-art-over" src="/fluid2/hd/quest-art/quest-select-map-over.png" width="56" height="56" alt="">
         </button>
         <div class="quest-map-detail-layout">
           <section id="quest-map-detail" aria-labelledby="quest-map-detail-title" hidden>
@@ -136,8 +135,8 @@ const layout = `
           <header class="quest-map-panel-heading">
             <h2 id="quest-map-deck-title" lang="en">Deck</h2>
             <button id="quest-map-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog">
-              <img src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
-              <img class="quest-map-art-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
+              <img src="/fluid2/hd/lobby-art/hover/item-up.png" width="48" height="32" alt="">
+              <img class="quest-map-art-over" src="/fluid2/hd/lobby-art/hover/item-over.png" width="48" height="32" alt="">
             </button>
           </header>
           <div class="quest-map-deck-preview">
@@ -1028,7 +1027,6 @@ function setupQuestDetails(view, {
             ]);
             if (battleSignal.aborted || activeBattle !== lifetime) return false;
             // The confirmed map sits above the battlefield; reveal it before disposing of the result scene.
-            board.style.maskImage = '';
             view.prepend(board);
             board.hidden = false;
             onMapRestored?.();

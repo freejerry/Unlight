@@ -1,8 +1,7 @@
 import { layout } from './configs.js';
 
 // fluid2's battle screen (user 2026-12-22: the only one): a landscape frame with the hand dock and the chat column.
-// While a battle is up, :root has data-battle-landscape (stage.js then fits the 2:1-or-wider frame,
-// and asks an upright screen to turn).
+// During battle, horizontal positions follow the viewport and an upright screen is asked to turn.
 const root = document.documentElement;
 let battle;
 let chrome;
@@ -21,8 +20,13 @@ function arenaPosition() {
 // card beside them spans the row and the hand (440-680), so a taller row raises the card's top and enlarges it.
 const SKILL_ROW = 24;
 const ROW_WIDTH = 4 * 148;
+function playerSkillScale() {
+  const baseCardWidth = (680 - layout.hand.y) * 168 / 240;
+  const room = layout.field[1] * frameFactor() - baseCardWidth;
+  return Math.min(layout.skillScale, room / (ROW_WIDTH + SKILL_ROW * 168 / 240));
+}
 function playerTop() {
-  return layout.hand.y - SKILL_ROW * layout.skillScale;
+  return layout.hand.y - SKILL_ROW * playerSkillScale();
 }
 function characterScale() {
   return (680 - playerTop()) / 240;
@@ -31,7 +35,7 @@ function characterScale() {
 // a frame too narrow for the whole enlargement gets as much of it as fits.
 function opponentSkillScale() {
   const room = layout.field[1] * frameFactor() - 398;
-  return Math.max(1, Math.min(layout.skillScale, room / ROW_WIDTH));
+  return Math.min(layout.skillScale, room / ROW_WIDTH);
 }
 
 // The hand dock in stage coordinates: anchored at the character card's edge, running to the OK column.
@@ -195,8 +199,9 @@ function applyLayout() {
   property('player-top', playerTop() - arena.y);
   property('reserve-x', cardRight - arena.x);
   property('skill-shift', cardRight - arena.x - 84);
-  root.style.setProperty('--layout-skill-scale', String(layout.skillScale));
-  property('skill-rise', SKILL_ROW * (layout.skillScale - 1));
+  const playerScale = playerSkillScale();
+  root.style.setProperty('--layout-skill-scale', String(playerScale));
+  property('skill-rise', SKILL_ROW * (playerScale - 1));
   // Four original 148px slots, centred between the deck and the opponent/turn information.
   const foeScale = opponentSkillScale();
   root.style.setProperty('--layout-foe-skill-scale', String(foeScale));

@@ -139,11 +139,15 @@
   z-index: 2;
   isolation: isolate;
   background: inherit;
-  mask-size: 760px 680px;
-  mask-repeat: no-repeat;
 }
 
-#quest-map-battle { z-index: 1; width: 760px; overflow: clip; }
+#quest-map-battle { z-index: 1; width: 760px; overflow: visible; }
+#quest-map-battle > [data-battle-background] {
+  translate: var(--battle-background-shift, 0px) calc(340px - var(--battle-background-center-y, 340px));
+  scale: max(var(--battle-background-scale, 1), var(--battle-background-cover-y, 1));
+  transform-origin: calc(380px - var(--battle-background-x, 0px))
+    calc(var(--battle-background-center-y, 340px) - var(--battle-background-y, 0px));
+}
 :is(#quest-map-battle, .quest-battle-layer) > img {
   position: absolute;
   pointer-events: none;
@@ -158,6 +162,15 @@
 #quest-battle-intro .quest-battle-avatar { z-index: 7; transform-origin: left top; }
 #quest-battle-intro .quest-battle-stand { z-index: 0; }
 #quest-battle-intro .quest-battle-opening-blood { z-index: 2; }
+.quest-battle-opening-band {
+  position: absolute;
+  left: calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
+  background: #25282d center top repeat-x;
+}
+.quest-battle-opening-band-diamonds { top: 0; }
+.quest-battle-opening-band-header { top: 32px; }
+.quest-battle-opening-band-footer { bottom: 0; }
 :root[data-frame] #quest-battle-intro :is(.quest-battle-avatar[data-side="player"], .quest-battle-opening-blood) {
   translate: calc(-0.77 * var(--side)) 0;
 }
@@ -293,7 +306,8 @@
   scale: 1;
 }
 #quest-battle-result {
-  --result-half: calc(380px + var(--side, 0px));
+  inset: 0 calc(-1 * var(--side, 0px));
+  --result-half: calc(var(--frame-width, 760px) / 2);
   --result-brand-width: min(416px, calc(var(--result-half) - 32px));
   --result-info-start: calc(380px - (var(--result-half) - var(--result-brand-width)) / 2 - 10px);
   --result-info-end: calc(755px + var(--side, 0px));
@@ -302,7 +316,7 @@
   --result-ribbon-height: 56px;
 }
 #quest-battle-result-portrait {
-  left: calc(20px - var(--side, 0px)) !important;
+  left: 20px !important;
   top: auto !important;
   bottom: 0;
   width: calc(var(--result-half) - 40px) !important;
@@ -314,9 +328,7 @@
 /* The original reward plate's diamond texture and RESULT lettering are separate so the shorter band keeps their proportions. */
 #quest-battle-result-ribbon {
   position: absolute;
-  left: calc(-1 * var(--side, 0px));
-  right: calc(-1 * var(--side, 0px));
-  bottom: 0;
+  inset: auto 0 0;
   height: var(--result-ribbon-height);
   background: #272a30 url('/source-login/quest-result-art/result-ribbon.png') repeat-x left top;
   pointer-events: none;
@@ -345,10 +357,7 @@
 #quest-battle-result[data-result="0"] #quest-battle-result-wordmark { color: #e0413b; }
 #quest-battle-result-brand {
   position: absolute;
-  left: calc(-1 * var(--side, 0px));
-  top: 0;
-  width: calc(2 * var(--result-half));
-  height: 100%;
+  inset: 0;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -396,14 +405,17 @@
   top: 0;
   bottom: var(--result-ribbon-height);
   /* Keep the information in the approved position beside the character portrait. */
-  left: var(--result-info-start);
-  right: calc(760px - var(--result-info-end));
+  left: calc(var(--result-info-start) + var(--side, 0px));
+  right: 5px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 18px;
   pointer-events: none;
+}
+#quest-battle-result > #quest-battle-bonus {
+  inset-inline: var(--side, 0px);
 }
 #quest-battle-result-info > div { width: min(100%, var(--result-info-width)); }
 #quest-battle-result-awards {
@@ -502,7 +514,7 @@
   height: auto !important;
   translate: -50% 0;
 }
-#quest-battle-watch-result { --watch-bar-width: max(1520px, calc(760px + 2 * var(--side, 0px))); }
+#quest-battle-watch-result { --watch-bar-width: var(--frame-width, 760px); }
 .quest-battle-watch-winner-bar {
   left: 50% !important;
   top: 572px !important;
@@ -1320,34 +1332,6 @@ button.quest-map-detail-land {
 
 #quest-map-region-open { bottom: 9px; left: 8px; z-index: 3; width: 128px; height: 128px; }
 #quest-map-region-open > img { width: 100%; height: 100%; object-fit: contain; }
-.quest-map-region-open-label {
-  position: absolute;
-  inset: 34% 20%;
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  color: #513813;
-  font: italic 700 24px/1 Georgia, serif;
-  pointer-events: none;
-}
-.quest-map-region-open-label > span {
-  transform: scaleY(1.18);
-  text-shadow: 0 0 1.5px color-mix(in srgb, currentColor 65%, transparent), 0 1px 1px #a58a55;
-}
-/* The original 56px scroll includes a rasterized MAP label. Blend a matching
-   parchment tone over its lettering and render the label at its actual size. */
-.quest-map-region-open-label::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url("/source-login/quest-art/quest-select-map-up.png") 50% 67.3% / 166.667% 1400%;
-  mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent),
-    linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
-  mask-composite: intersect;
-}
-#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label { color: #98621f; }
-#quest-map-region-open:not(:disabled):is(:hover, :focus-visible, :active) > .quest-map-region-open-label::before { background-image: url("/source-login/quest-art/quest-select-map-over.png"); }
 .source-quest-map:has(#quest-map-region-picker[open]) #quest-map-region-open { visibility: hidden; }
 
 .quest-map-dialog {

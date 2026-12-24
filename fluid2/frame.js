@@ -1,19 +1,11 @@
 import { openingLayout } from './battle-layout/configs.js';
 
-// fluid2's wider frame (stage.js fitFullScreen): the original 760-wide stage stays where every module measures it, in
-// the middle of the frame, and the bands beside it (--side wide, up to 500 px in battles) are filled here and
-// in frame.css. Nothing here changes what a screen does; it only draws past the stage's edges and moves edge widgets.
-//
-// Backgrounds are continued into the bands by mirroring their own outer columns (a mirror keeps the art's colours,
-// texture and light at the seam), darkened towards the frame's edge so the continuation stays quiet next to the
-// authored picture. The padded pictures are made once per file from the original art and handed to CSS as
-// custom properties on the root (--pad-<name>).
+// Extend legacy panels and HUD textures beside their authored coordinates. Full-viewport scenery sizes itself in CSS.
 export const MAX_SIDE = 300;
-const BATTLE_MAX_SIDE = 500; // 1760 px maximum battle frame, minus the 760 px artwork.
-const BATTLE_SCENERY_SIDE = 760; // The camera also pans the scenery towards the left-hand arena.
 
 const padded = new Map();
 const pendingPads = new WeakMap();
+const openingTiles = new Map();
 
 // Decoded before it is drawn: WebKit (Safari) can draw a picture that has loaded but is still decoding as nothing,
 // which left the battle scenery's bands empty when they were made during the loading screen.
@@ -193,15 +185,36 @@ function seeThroughSides(context, pad, width, rows) {
   return false;
 }
 
-/** Sets --pad-<name> on the root to the padded picture once it is ready. */
-export function providePad(name, url, options) {
-  mirrorPad(url, options).then(
-    href => document.documentElement.style.setProperty(`--pad-${name}`, `url("${href}")`),
-    error => console.warn(`fluid2: no padded art for ${name}`, error),
-  );
+function openingTile(url, x, y, width, height) {
+  const key = `${url}|${x}|${y}|${width}|${height}`;
+  if (!openingTiles.has(key)) openingTiles.set(key, loadImage(url).then(image => {
+    const tile = document.createElement('canvas');
+    tile.width = width * 2;
+    tile.height = height;
+    const context = tile.getContext('2d');
+    context.drawImage(image, x, y, width, height, 0, 0, width, height);
+    context.translate(tile.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(image, x, y, width, height, 0, 0, width, height);
+    return tile.toDataURL();
+  }));
+  return openingTiles.get(key);
 }
 
-providePad("lobby-room", "/source-login/lobby-art/background.png", { pad: BATTLE_MAX_SIDE, shade: 0.5 });
+// The original strips contain decorated ends. Repeat a mirrored tile from their plain centre across the viewport.
+export function prepareBattleOpeningBands(up, down, art) {
+  const span = down?.file.startsWith('game-opening-') ? 384 : 512;
+  const footerHeight = openingLayout.footerHeight;
+  const bands = [
+    { source: down, part: 'diamonds', x: 192, y: 0, width: span, height: 32, scale: 1 },
+    { source: up, part: 'header', x: 192, y: 32, width: 384, height: 24, scale: 1 },
+    { source: down, part: 'footer', x: 192, y: 680 - footerHeight, width: span, height: footerHeight, scale: openingLayout.scale },
+  ];
+  return Promise.all(bands.map(async ({ source, part, x, y, width, height, scale }) => ({
+    part, width: width * 2 * scale, height: Math.ceil(height * scale),
+    image: source ? await openingTile(new URL(source.file, art), x, y, width, height).catch(() => null) : null,
+  })));
+}
 
 // Screens draw their backgrounds as <img> elements the stage's width (760 px at the stage's left edge): each of those
 // gets a band element under it that continues it into the frame's sides, following the image when its file changes
@@ -224,9 +237,8 @@ function isStageWide(node, stage) {
   return near(box.x, 0) && STAGE_WIDTHS.some(width => near(box.width, width)) && box.height > 0;
 }
 
-// Scenery is mirrored (a battle's field layers, the dark room); every other picture is a screen's panel art, often with
-// captions and frames near its sides, and gets its outer column stretched instead, so nothing shows twice or reversed.
-const SCENERY = [/\/quest-battle-stage\d+-/, /\/lobby-darkroom-art\/background\./];
+// The darkroom background mirrors at its seams. Panel artwork extends its outer column without duplicating edge ornaments.
+const SCENERY = [/\/lobby-darkroom-art\/background\./];
 
 // The battle's health base is continued hatched (mirrorPad `hatch`), at the user's word: the track to the frame's edges,
 // dim and striped so that a full gauge does not look half empty.
@@ -244,59 +256,42 @@ const HATCH = [/\/quest-battle-health-base\./];
 const TILED = [[/\/quest-battle-base-frame\./, { tiles: [{ top: 0, height: 32, from: 170, span: 133, whole: true },
   { top: 648, height: 32, from: 170, span: 133, whole: true }], clear: [{ top: 56, height: 25 }],
   moves: [{ top: 440, height: 24, from: 168, width: 592, to: 84, plain: 100 }] }],
-  // Draw the entire opening banner from one blood-free diamond run, flipping each repeat at its edge.
-  // The blood is rendered separately (quest-battle-entry.js), so there is no seam at the original stage edge.
-  [/\/quest-battle-opening-down-\d+\.png$/, { tiles: [{ top: 0, height: 680, from: 192, span: 512, whole: true }], shade: 0,
-    footer: { height: openingLayout.footerHeight, scale: openingLayout.scale } }],
-  [/\/game-opening-down-\d+\.png$/, { tiles: [{ top: 0, height: 680, from: 192, span: 384, whole: true }], shade: 0,
-    footer: { height: openingLayout.footerHeight, scale: openingLayout.scale } }],
-  [/\/quest-battle-opening-up-\d+\.png$/, { shade: 0 }],
 ];
 
 function paddingOptions(src, battle) {
   const scenery = SCENERY.some(pattern => pattern.test(src));
-  const camera = battle && /\/quest-battle-stage\d+-/.test(src);
-  const { tiles = [], clear = [], moves = [], footer, shade = scenery ? 0.5 : 0.25 } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
-  const pad = camera ? BATTLE_SCENERY_SIDE : battle ? BATTLE_MAX_SIDE : MAX_SIDE;
-  return { pad, shadeDistance: camera ? BATTLE_MAX_SIDE : pad, mode: scenery ? 'mirror' : 'edge', shade,
-    hollow: !tiles.some(tile => tile.whole), tiles, clear, moves, footer, hatch: HATCH.some(pattern => pattern.test(src)) };
-}
-
-// Prime the same continuation cache used at render time, so a new opening frame never waits for its sides.
-export function prepareBattleFrameArt(layers, art) {
-  return Promise.allSettled(layers.filter(item => item && near(item.x, 0) && STAGE_WIDTHS.some(width => near(item.width, width)))
-    .map(item => {
-      const src = new URL(item.file, art).href;
-      return mirrorPad(src, paddingOptions(src, true));
-    }));
+  const { tiles = [], clear = [], moves = [], shade = scenery ? 0.5 : 0.25 } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
+  const frameWidth = Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || 760;
+  const pad = battle ? Math.max(MAX_SIDE, Math.ceil((frameWidth - 760) / 256) * 128) : MAX_SIDE;
+  return { pad, mode: scenery ? 'mirror' : 'edge', shade,
+    hollow: !tiles.some(tile => tile.whole), tiles, clear, moves, hatch: HATCH.some(pattern => pattern.test(src)) };
 }
 
 // The picture itself is widened: it gets the band width as padding on both sides (moved left by as much, so the
 // authored columns stay put) and the padded copy, hollow in the middle, as its background. Its opacity, transforms and
 // hiding then apply to the continuation too.
 function extend(image, stage) {
+  if (image.closest('[data-battle-background]')) return;
   const src = image.currentSrc || image.src;
-  if (image.dataset.framePad === src) return pendingPads.get(image);
   // A widened picture whose file changes stays widened (its box is no longer the stage's width to measure).
   // Measuring a box costs a layout, and a battle adds pictures all the time (cards, buttons, effects): only a picture
   // drawn or placed at the stage's width is measured.
   const wide = STAGE_WIDTHS.some(width => near(image.naturalWidth, width) ||
     near(Number.parseFloat(image.style.width), width));
-  const stageBackground = image.hasAttribute('data-battle-background') && near(Number.parseFloat(image.style.left), 0);
-  if (image.dataset.framePad === undefined && (!src || !wide ||
-      (!stageBackground && !isStageWide(image, stage)))) return;
+  if (image.dataset.framePad === undefined && (!src || !wide || !isStageWide(image, stage))) return;
   if (!src) return;
+  const options = paddingOptions(src, !!image.closest('#quest-map-battle'));
+  const existing = pendingPads.get(image);
+  if (existing?.src === src && existing.pad >= options.pad) return existing.promise;
   image.dataset.framePad = src;
   for (let parent = image.parentElement; parent && parent !== stage; parent = parent.parentElement) {
     if (isStageWide(parent, stage)) parent.dataset.frameOpen = "";
   }
-  const options = paddingOptions(src, !!image.closest("#quest-map-battle"));
-  if (!options.hollow) image.dataset.frameWhole = "";
-  if (options.pad === BATTLE_SCENERY_SIDE) image.dataset.battleScenery = "";
+  image.toggleAttribute('data-frame-whole', !options.hollow);
   const pending = mirrorPad(src, options).then(href => {
-    if (image.dataset.framePad === src) image.style.setProperty("--frame-pad", `url("${href}")`);
+    if (pendingPads.get(image)?.promise === pending) image.style.setProperty("--frame-pad", `url("${href}")`);
   }, () => {});
-  pendingPads.set(image, pending);
+  pendingPads.set(image, { src, pad: options.pad, promise: pending });
   return pending;
 }
 

@@ -20,7 +20,7 @@ import {
 } from './quest-battle-move.js';
 import { battleHandPosition, transitionBattleLayout } from './battle-layout/layout.js';
 import { openingLayout } from './battle-layout/configs.js';
-import { prepareBattleFrameArt, prepareBattleFrameImages } from './frame.js';
+import { prepareBattleFrameImages, prepareBattleOpeningBands } from './frame.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
@@ -48,11 +48,11 @@ const isEventRefill = command => command === 15 || command === 45;
 export function prepareQuestBattleStage(layers) {
   if (!decodedStages.has(layers)) {
     const media = new Map(layers.map(layer => [layer.file, layer]));
-    const decoding = Promise.all([...Array.from(media.values(), layer => {
+    const decoding = Promise.all(Array.from(media.values(), layer => {
       const image = new Image(layer.width, layer.height);
       image.src = new URL(layer.file, art);
       return image.decode();
-    }), prepareBattleFrameArt([...media.values()].filter(layer => !layer.animation && !layer.drift && !layer.scroll), art)])
+    }))
       .then(() => true, () => false);
     decodedStages.set(layers, decoding);
   }
@@ -179,10 +179,13 @@ function mountBattleStage(battle, layers, signal, incoming = false) {
   const holder = document.createDocumentFragment();
   drawStageLayers(holder, layers, AbortSignal.any([signal, lifetime.signal]));
   const nodes = Array.from(holder.children);
+  const artworkHeight = Math.min(680, Math.max(1, ...layers.map(({ y, height }) => y + height)));
   for (const node of nodes) {
     node.dataset.battleBackground = '';
     node.style.setProperty('--battle-background-x', node.style.left || '0px');
     node.style.setProperty('--battle-background-y', node.style.top || '0px');
+    node.style.setProperty('--battle-background-center-y', `${artworkHeight / 2}px`);
+    node.style.setProperty('--battle-background-cover-y', String(680 / artworkHeight));
   }
   if (incoming) {
     for (const node of nodes) node.style.opacity = '0';
@@ -1546,16 +1549,21 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   if (signal.aborted) return;
 
   battle.dataset.intro = 'banner';
-  // op_down includes both diamond bands; op_up supplies the adjoining gray header.
-  // Crop the settled padded image into two pieces and move the upper ones together.
   const upper = layer(scene, 'quest-battle-opening-upper', 1);
   const lower = layer(scene, 'quest-battle-opening-lower', 1);
-  const downArt = opening.down?.frames?.findLast(Boolean);
-  const upperDiamonds = sprite(upper, downArt);
-  const lowerDiamonds = sprite(lower, downArt);
-  if (upperDiamonds) upperDiamonds.style.clipPath = 'inset(0 0 648px 0)';
-  if (lowerDiamonds) lowerDiamonds.style.clipPath = 'inset(32px 0 0 0)';
-  sprite(upper, opening.up?.frames?.findLast(Boolean));
+  upper.style.opacity = lower.style.opacity = '0';
+  const bands = await prepareBattleOpeningBands(opening.up?.frames?.findLast(Boolean), opening.down?.frames?.findLast(Boolean), art);
+  if (signal.aborted) return;
+  for (const { part, image, width, height } of bands) {
+    const strip = document.createElement('div');
+    strip.className = `quest-battle-opening-band quest-battle-opening-band-${part}`;
+    strip.style.height = `${height}px`;
+    if (image) {
+      strip.style.backgroundImage = `url("${image}")`;
+      strip.style.backgroundSize = `${width}px ${height}px`;
+    }
+    (part === 'footer' ? lower : upper).append(strip);
+  }
   const blood = sprite(lower, openingBlood);
   blood.className = 'quest-battle-opening-blood';
   if (match) {
@@ -1564,9 +1572,6 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
     foeBlood.dataset.side = 'opponent';
     foeBlood.style.transform = 'scaleX(-1)';
   }
-  upper.style.opacity = lower.style.opacity = '0';
-  await prepareBattleFrameImages([upper, lower]);
-  if (signal.aborted) return;
   upper.style.opacity = lower.style.opacity = '';
   const slideRibbon = (node, distance) => animate(node,
     [{ transform: `translateY(${distance}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 500, signal);
@@ -5692,6 +5697,7 @@ export async function prepareOpeningArtwork(assets, definitionsTask, signal, res
       definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
       battlePassiveBar(signal),
       prepareQuestBattleStage([...openingLayers.values()]),
+      prepareBattleOpeningBands(up?.frames?.findLast(Boolean), down?.frames?.findLast(Boolean), art),
     ]);
     if (!signal.aborted) await withinTime(preloadDuelArt(assets, prepared[0], prepared[1], raid, progress), DUEL_PRELOAD_LIMIT_MS, signal);
     return prepared;
@@ -5712,7 +5718,6 @@ export async function mountMatchBattleOpening(view, {
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
   view.append(battle);
-  await prepareBattleFrameImages(initialStage.nodes);
   await loading?.stop();
   if (signal.aborted) return;
   title.focus({ preventScroll: true });
@@ -5788,7 +5793,6 @@ export async function mountRaidBattleEntry(view, board, {
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
   view.append(battle);
-  await prepareBattleFrameImages(initialStage.nodes);
   board.hidden = true;
   await loading?.stop();
   if (signal.aborted) return;
@@ -5834,7 +5838,6 @@ export async function mountQuestBattleEntry(view, board, {
     ({ battle, title } = createBattleElement(encounter, landSlot));
     initialStage = mountBattleStage(battle, layers, signal);
     view.append(battle);
-    await prepareBattleFrameImages(initialStage.nodes);
     if (signal.aborted || view.inert || !isCurrent()) return;
     if (moveFocus) title.focus({ preventScroll: true });
     onEncounter?.(encounter.stage);

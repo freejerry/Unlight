@@ -35,12 +35,7 @@
   isolation: isolate;
   width: 780px;
   height: 680px;
-  overflow: hidden;
-  /* The 760px artwork leaves the original Flex Halo background visible at right. */
-  background:
-    url("./lobby-art/header.png") left top no-repeat,
-    var(--source-stage-gutter) right top / 20px 100% no-repeat,
-    #000;
+  overflow: visible;
   color: #e6ebf2;
   font: 14px/1.35 var(--interface-font);
 }
@@ -59,14 +54,10 @@
 
 .lobby-backdrop {
   top: 0;
-  left: 0;
-  width: 760px;
+  left: calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
   height: 680px;
-  /* The original room ends at the screen's right edge. Only the left padded band is visible. */
-  background:
-    url("./lobby-art/background.png") right bottom / auto 680px no-repeat,
-    var(--pad-lobby-room, none) right calc(-500px * 680 / 496) bottom / auto 680px no-repeat,
-    #382628;
+  background: #382628 url("./lobby-art/background.png") center bottom / cover no-repeat;
 }
 
 .avatar-layer, .source-lobby .entrance-layer { inset: 0; }
@@ -365,11 +356,11 @@
   height: var(--avatar-topbar-back-height);
   padding: 0;
   border: 0;
-  background: url("/source-login/option-art/back.png") center / 100% 100% no-repeat;
+  background: url("/fluid2/hd/option-art/back.png") center / 100% 100% no-repeat;
   cursor: pointer;
   z-index: 11;
 }
-.avatar-topbar-back:not(:disabled):is(:hover, :focus-visible, :active) { background-image: url("/source-login/option-art/back-over.png"); }
+.avatar-topbar-back:not(:disabled):is(:hover, :focus-visible, :active) { background-image: url("/fluid2/hd/option-art/back-over.png"); }
 .avatar-topbar-back:disabled { cursor: default; opacity: .5; }
 
 /* Shared full-width status bar, used by AvatarView when a scene opts into its upper layout. */

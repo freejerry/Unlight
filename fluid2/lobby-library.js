@@ -3,6 +3,7 @@ import { readCharacterNextGrowth } from './character-card-next.js';
 import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
 import { focusForKeyboard } from './input-focus.js';
+import { artUrl } from './hd-art.js';
 
 const artRoot = new URL('./lobby-library-art/', import.meta.url);
 const headerArt = { x: 0, y: 0, width: 760, height: 32,
@@ -43,7 +44,7 @@ function art(parent, layer, x = layer.x, y = layer.y) {
   const node = add(parent, 'img', null, 'lobby-library-art');
   node.alt = '';
   node.draggable = false;
-  node.src = new URL(layer.url ?? layer.file, artRoot).href;
+  node.src = artUrl(new URL(layer.url ?? layer.file, artRoot).href);
   place(node, x, y, layer.width, layer.height);
   return node;
 }

@@ -244,9 +244,9 @@ export function mountQuestDuelResult(battle, {
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', 'quest-battle-result-title');
   overlay.tabIndex = -1;
-  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'visible' });
+  Object.assign(overlay.style, { position: 'absolute', zIndex: '40' });
   const shade = nodeIn(overlay, 'div');
-  Object.assign(shade.style, { position: 'absolute', inset: '0 calc(-1 * var(--side, 0px))', background: '#000', opacity: '0' });
+  Object.assign(shade.style, { position: 'absolute', inset: '0', background: '#000', opacity: '0' });
   const portrait = graphic(overlay, null, 'quest-battle-result-portrait');
   const ribbon = nodeIn(overlay, 'div', 'quest-battle-result-ribbon');
   ribbon.hidden = true;

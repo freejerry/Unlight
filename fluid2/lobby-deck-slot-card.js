@@ -1,4 +1,5 @@
 import { translateText } from './i18n.js';
+import { artImage, artUrl, drawArt } from './hd-art.js';
 import { renderActionCard } from './battle-card.js';
 import { cardDetailScale, prepareCardRaster } from './card-raster.js';
 
@@ -32,8 +33,7 @@ function readIndex(url) {
 function readImage(base, file) {
   const url = new URL(file, base).href;
   if (!artwork.has(url)) {
-    const image = new Image();
-    image.src = url;
+    const image = artImage(url);
     const loading = image.decode().then(() => image).catch(error => {
       artwork.delete(url);
       throw error;
@@ -87,7 +87,7 @@ export function styleDeckEventSlot(slot, color) {
     const star = document.createElement('img');
     star.alt = '';
     star.draggable = false;
-    star.src = new URL(`star-${color}.png`, cards).href;
+    star.src = artUrl(new URL(`star-${color}.png`, cards).href);
     Object.assign(star.style, {
       position: 'absolute', left: '9px', top: '16px', width: '10px', height: '10px',
       filter: 'drop-shadow(0 0 1px #222)',
@@ -205,13 +205,13 @@ export async function renderDeckSlotCard(canvas, card, { signal, compact = false
     const scale = compact ? 1 : cardDetailScale(canvas, 168);
     const context = prepareCardRaster(canvas, compact ? 56 : 168, compact ? 86 : 240, scale);
     if (!context) return false;
-    if (plate) context.drawImage(plate, 0, 0);
-    for (const image of visible) context.drawImage(image, x, y);
+    if (plate) drawArt(context, plate, 0, 0);
+    for (const image of visible) drawArt(context, image, x, y);
     if (!compact) drawText(context, card.name, card.caption, scale);
     if (marker) {
       context.shadowColor = '#222';
       context.shadowBlur = 2 * scale;
-      context.drawImage(marker, 10, 9);
+      drawArt(context, marker, 10, 9);
     }
     return true;
   } catch {

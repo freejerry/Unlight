@@ -10,6 +10,8 @@
 // Loaded images stay referenced here for the whole page: the browser then serves them from memory the first time a
 // scene asks for the same URL, without another request.
 
+import { artUrl } from './hd-art.js';
+
 const MANIFEST = new URL('./preload-manifest.json', import.meta.url);
 const PARALLEL = 8;
 const loads = new Map();
@@ -96,7 +98,7 @@ function loadManifest() {
 export async function preloadGroup(name, options = {}) {
   const groups = await loadManifest();
   const urls = groups[name];
-  return preloadUrls(Array.isArray(urls) ? urls : [], options);
+  return preloadUrls(Array.isArray(urls) ? urls.map(artUrl) : [], options);
 }
 
 /** Resolves after `promise` settles or `ms` pass, whichever is first: a slow file never blocks a stage for good. */

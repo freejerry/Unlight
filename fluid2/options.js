@@ -33,8 +33,8 @@ const layout = `
     </section>
     <button id="options-back" type="button" aria-label="返回大廳">
       <span lang="en">Back</span>
-      <img src="/source-login/option-art/back.png" width="48" height="32" alt="">
-      <img class="options-back-over" src="/source-login/option-art/back-over.png" width="48" height="32" alt="">
+      <img src="/fluid2/hd/option-art/back.png" width="48" height="32" alt="">
+      <img class="options-back-over" src="/fluid2/hd/option-art/back-over.png" width="48" height="32" alt="">
     </button>
     <button id="options-record-open" class="source-record-open" type="button" aria-label="紀錄" aria-haspopup="dialog"></button>
     <button id="options-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog"></button>

@@ -111,9 +111,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #stage-background {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
   display: block;
-  inline-size: 780px;
+  inline-size: var(--frame-width, 760px);
   block-size: 680px;
   pointer-events: none;
 }
@@ -176,7 +176,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 /* Language gate (lang-gate.js): the plain title background under a translucent black veil, before any entrance. */
 #language-gate {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  inline-size: var(--frame-width, 760px);
   z-index: 20;
   display: grid;
   place-items: center;
@@ -753,6 +754,18 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   opacity: 0;
 }
 .stage-loading-rose > canvas { position: absolute; inset: 0; inline-size: 780px; block-size: 680px; }
+:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) {
+  left: calc(-1 * var(--side, 0px));
+  inline-size: var(--frame-width);
+  background: #000;
+}
+:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) > canvas {
+  left: 50%;
+  transform: translateX(-50%);
+}
+:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) > .stage-loading-meter {
+  left: calc(50% - 162px);
+}
 .stage-loading-rose-full {
   position: fixed;
   inset: 0;
