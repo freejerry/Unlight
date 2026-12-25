@@ -2,6 +2,7 @@ import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { pageZoom, stageRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -318,8 +319,10 @@ function noticeMessage(receipt, source, caption, card) {
 }
 
 function rewardChoice(parent, options, layout, signal, onSelect) {
+  const body = parent.closest('.lobby-notice-body');
+  const win = parent.ownerDocument.defaultView;
+  const viewport = win.visualViewport;
   const holder = add(parent, 'div', 'choice-container');
-  const { rowCount, prompt } = layout;
   const combo = add(holder, 'button', 'choice');
   const popup = add(holder, 'div', 'choice-popup');
   popup.className = 'lobby-notice-scroll-box';
@@ -331,7 +334,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
     line: 76, container: true, measureArrow: true, retainDraggedOffset: true, signal,
   });
   combo.type = 'button';
-  combo.textContent = prompt;
+  combo.textContent = layout.prompt;
   combo.setAttribute('role', 'combobox');
   combo.setAttribute('aria-label', '選擇獎勵');
   combo.setAttribute('aria-controls', menu.id);
@@ -339,7 +342,6 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
   combo.setAttribute('aria-haspopup', 'listbox');
   popup.hidden = true;
   menu.setAttribute('role', 'listbox');
-  popup.style.setProperty('--achievement-choice-rows', String(rowCount));
   let cursor = 0;
   let selected = -1;
 
@@ -367,9 +369,30 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
     }
   }
 
+  function positionPopup() {
+    if (popup.hidden) return;
+    const zoom = pageZoom(parent);
+    const top = viewport?.offsetTop ?? 0;
+    const bottom = top + (viewport?.height ?? win.innerHeight);
+    const trigger = stageRect(combo);
+    const below = bottom / zoom - trigger.bottom;
+    const above = trigger.top - top / zoom;
+    const opensAbove = below < trigger.height && above > below;
+    popup.toggleAttribute('data-above', opensAbove);
+    popup.style.setProperty('--choice-available-height', `${Math.max(0, opensAbove ? above : below)}px`);
+  }
+
+  const resize = new ResizeObserver(positionPopup);
+  resize.observe(body);
+  resize.observe(holder);
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
+  (viewport ?? win).addEventListener('resize', positionPopup, { signal });
+  viewport?.addEventListener('scroll', positionPopup, { signal });
+
   function open(position) {
     if (combo.disabled) return;
     popup.hidden = false;
+    positionPopup();
     combo.setAttribute('aria-expanded', 'true');
     if (position !== undefined) highlight(position);
     else {
@@ -410,11 +433,13 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
       case 'Home':
       case 'End':
       case 'PageUp':
-      case 'PageDown':
+      case 'PageDown': {
         if (popup.hidden) break;
         event.preventDefault();
-        highlight(event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : cursor + (event.key === 'PageDown' ? rowCount : -rowCount));
+        const pageRows = Math.max(1, Math.floor(menu.clientHeight / rows[0].offsetHeight));
+        highlight(event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : cursor + (event.key === 'PageDown' ? pageRows : -pageRows));
         break;
+      }
       case 'Enter':
       case ' ':
         if (!popup.hidden) { event.preventDefault(); choose(cursor); }
@@ -428,10 +453,10 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
         break;
     }
   }, { signal });
-  parent.addEventListener('pointerdown', event => {
-    if (!holder.contains(event.target)) close();
+  body.closest('dialog').addEventListener('pointerdown', event => {
+    if (!popup.hidden && !holder.contains(event.target)) close();
   }, { signal });
-  return { combo, lock(locked) {
+  return { combo, positionPopup, lock(locked) {
     close();
     combo.disabled = locked;
   } };
@@ -593,7 +618,9 @@ export function mountLobbyAchievementNotices(view, {
     });
     const { combo } = entry.choiceControl;
     await show(entering, combo);
-    if (!signal.aborted && !entry.selection) dialog.dataset.state = 'ready';
+    if (signal.aborted) return;
+    entry.choiceControl.positionPopup();
+    if (!entry.selection) dialog.dataset.state = 'ready';
   }
 
   async function selectReward(entry, source, choice, signal) {

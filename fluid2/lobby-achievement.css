@@ -31,6 +31,7 @@
 
 .lobby-notice[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .lobby-notice::backdrop { background: transparent; }
+#lobby-achievement-notice:has(#lobby-achievement-notice-choice[aria-expanded="true"]) { overflow: visible; }
 
 .lobby-notice-title {
   display: flex;
@@ -41,6 +42,7 @@
   margin: 0;
   padding: 8px 22px;
   border-block-end: 2px solid #6e5758;
+  border-radius: 5px 5px 0 0;
   color: #f6f1e9;
   background: linear-gradient(#483031, #28191b 70%, #352426);
   font: clamp(28px, 6.4cqh, 42px)/1.12 "Unlight Achievement Mincho", var(--interface-font), serif;
@@ -59,14 +61,15 @@
 .lobby-notice-title::after { transform: scale(-1.35, 1.35); }
 
 .lobby-notice-body {
-  --notice-body-inset: clamp(12px, 3cqh, 24px);
+  --notice-block-inset: clamp(12px, 3cqh, 24px);
+  --notice-inline-inset: clamp(16px, 3cqw, 34px);
   display: grid;
-  grid-template-columns: minmax(0, 18%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 20%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   align-items: center;
   gap: clamp(12px, 2.4cqw, 28px);
   min-block-size: 0;
-  padding: var(--notice-body-inset) clamp(16px, 3cqw, 34px);
+  padding: 0;
   /* Keep the seal and edge ornaments from the original plate. The tall background crops its baked title and footer. */
   background:
     linear-gradient(rgb(225 216 209 / 60%), rgb(208 198 191 / 58%)),
@@ -79,9 +82,9 @@
   inline-size: 100%;
   block-size: 100%;
   min-block-size: 0;
+  padding-inline-start: var(--notice-inline-inset);
   object-fit: contain;
   object-position: center bottom;
-  translate: 0 var(--notice-body-inset);
   pointer-events: none;
 }
 
@@ -91,17 +94,30 @@
   min-block-size: 0;
   min-inline-size: 0;
   max-block-size: 100%;
+  padding-block: var(--notice-block-inset);
   gap: clamp(8px, 2cqh, 14px);
 }
 
 .lobby-notice-copy p { margin: 0; }
+
+.lobby-notice-copy:has(> .lobby-notice-scroll-box) {
+  align-self: stretch;
+  padding-block: 0;
+}
+
+.lobby-notice-copy > .lobby-notice-scroll-box { flex: 1; }
+
+.lobby-notice-copy > .lobby-notice-scroll-box > .lobby-notice-scroll {
+  padding-block: var(--notice-block-inset);
+  padding-inline-end: var(--notice-inline-inset);
+}
 
 .lobby-notice-scroll {
   min-block-size: 0;
   overflow-wrap: anywhere;
 }
 
-:is(.lobby-notice-scroll, #lobby-achievement-notice-choice-list) {
+:is(.lobby-notice-scroll, .lobby-notice-scroll-box > :first-child) {
   overflow: hidden auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -141,17 +157,16 @@
   cursor: grab;
 }
 
-#lobby-news .lobby-notice-copy { align-self: stretch; }
-#lobby-news .lobby-notice-scroll-box { flex: 1; }
-#lobby-news-content { padding-inline-end: .55em; }
 #lobby-news-content > div { white-space: pre-line; }
 #lobby-news-content :is(p, ol, ul) { margin-block: 0; }
 #lobby-news-content :is(ol, ul) { padding-inline-start: 1.6em; }
 #lobby-news-content .lobby-news-bullet { display: list-item; margin-inline-start: 1.6em; }
 
 #lobby-achievement-notice:not([data-kind="new-achievement"], [data-kind="quest-present"]) .lobby-notice-body {
-  grid-template-columns: minmax(0, 16%) minmax(0, 1fr) minmax(0, 35%);
+  grid-template-columns: minmax(0, 18%) minmax(0, 1fr) minmax(0, 36%);
 }
+
+#lobby-achievement-notice[data-kind="quest-present"] .lobby-notice-copy { padding-inline-end: var(--notice-inline-inset); }
 
 #lobby-achievement-notice-message { white-space: pre-line; }
 
@@ -166,7 +181,11 @@
   text-align: center;
 }
 
-#lobby-achievement-notice[data-kind="new-achievement"] .lobby-notice-copy { max-block-size: 24cqh; }
+#lobby-achievement-notice[data-kind="new-achievement"] .lobby-notice-copy {
+  max-block-size: 24cqh;
+  padding-block-end: 0;
+  padding-inline: var(--notice-inline-inset);
+}
 
 #lobby-achievement-notice-reward {
   display: grid;
@@ -174,7 +193,14 @@
   min-block-size: 0;
   min-inline-size: 0;
   block-size: 100%;
+  padding-block: var(--notice-block-inset);
+  padding-inline-end: var(--notice-inline-inset);
   perspective: 1500px;
+}
+
+#lobby-achievement-notice[data-kind="new-achievement"] #lobby-achievement-notice-reward {
+  padding-block-start: 0;
+  padding-inline-start: var(--notice-inline-inset);
 }
 
 #lobby-achievement-notice-challenge {
@@ -216,6 +242,7 @@
   justify-items: center;
   padding: 8px 16px;
   border-block-start: 2px solid #6e5758;
+  border-radius: 0 0 5px 5px;
   background: linear-gradient(#382628, #251819);
 }
 
@@ -245,10 +272,12 @@
     inline-size: 22%;
     block-size: 72%;
     opacity: .13;
-    translate: none;
   }
   #lobby-achievement-notice .lobby-notice-body { position: relative; }
-  #lobby-achievement-notice .lobby-notice-copy { position: relative; }
+  #lobby-achievement-notice .lobby-notice-copy {
+    position: relative;
+    padding-inline-start: var(--notice-inline-inset);
+  }
 }
 
 @container (max-height: 500px) {
@@ -288,25 +317,15 @@
 .lobby-achievement-quantity span { font: 32px "Unlight Achievement Mincho", serif; }
 
 #lobby-achievement-notice-choice-container {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-block-size: 0;
+  position: relative;
+  z-index: 1;
   font-size: clamp(21px, 4.8cqh, 30px);
-}
-#lobby-achievement-notice-choice-slot {
-  display: flex;
-  flex-direction: column;
-  min-block-size: var(--notice-action-height);
-}
-#lobby-achievement-notice-choice-slot:has([aria-expanded="true"]) {
-  min-block-size: calc(2 * var(--notice-action-height));
 }
 #lobby-achievement-notice-choice-slot:empty { display: none; }
 
 #lobby-achievement-notice-choice {
   position: relative;
-  flex: none;
+  display: block;
   inline-size: 100%;
   min-block-size: var(--notice-action-height);
   border: 2px solid #6e5758;
@@ -336,10 +355,14 @@
 #lobby-achievement-notice-choice[data-keyboard]:focus-visible { outline: 2px solid #71362c; outline-offset: -4px; }
 
 #lobby-achievement-notice-choice-popup {
-  max-block-size: min(calc(var(--achievement-choice-rows) * var(--notice-action-height)), 42cqh);
+  position: absolute;
+  inset: 100% 0 auto;
+  max-block-size: var(--choice-available-height);
   border: 1px solid #6e5758;
   box-shadow: 0 4px 12px #22171b55;
 }
+
+#lobby-achievement-notice-choice-popup[data-above] { inset-block: auto 100%; }
 
 #lobby-achievement-notice-choice-list {
   position: relative;
