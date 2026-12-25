@@ -6,8 +6,8 @@ import { ERROR_STRINGS } from './error-strings.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
 import { mountLobbyAchievementNotices } from './lobby-achievement.js';
-import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
+import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyFriend } from './lobby-friend.js';
@@ -66,19 +66,21 @@ const layout = `
       </header>
       <div class="lobby-ranking-panel"><div class="lobby-ranking-slot" aria-label="排行榜" data-source="entrance_rank.swf"></div></div>
     </dialog>
-    <!-- LoginInfoPanel in its update-information mode: info_login.swf, the title, the Flex TextArea and btn_ok. -->
-    <dialog id="lobby-news" aria-labelledby="lobby-news-title" data-state="loading">
-      <div class="lobby-news-stage">
-        <img class="lobby-news-panel" src="/source-login/lobby-achievement-art/information-panel.png" width="528" height="416" alt="" />
-        <img class="lobby-news-portrait" src="/source-login/lobby-achievement-art/braw.png" width="99" height="248" alt="" />
-        <h2 id="lobby-news-title">更新情報</h2>
-        <p id="lobby-news-status" role="status" aria-atomic="true">正在讀取最新消息…</p>
-        <div id="lobby-news-content" role="region" aria-labelledby="lobby-news-title" tabindex="0" hidden></div>
-        <div id="lobby-news-scroll" class="flex-scrollbar"></div>
-        <form method="dialog">
-          <button id="lobby-news-close" type="submit" aria-label="OK"></button>
-        </form>
+    <dialog id="lobby-news" class="lobby-notice" aria-labelledby="lobby-news-title" data-state="loading">
+      <h2 id="lobby-news-title" class="lobby-notice-title">更新情報</h2>
+      <div class="lobby-notice-body">
+        <img class="lobby-notice-portrait" src="/source-login/lobby-achievement-art/braw.png" width="99" height="248" alt="" />
+        <div class="lobby-notice-copy">
+          <p id="lobby-news-status" role="status" aria-atomic="true">正在讀取最新消息…</p>
+          <div class="lobby-notice-scroll-box">
+            <div id="lobby-news-content" class="lobby-notice-scroll" role="region" aria-labelledby="lobby-news-title" tabindex="0" hidden></div>
+            <div id="lobby-news-scroll" class="flex-scrollbar" aria-hidden="true"></div>
+          </div>
+        </div>
       </div>
+      <form method="dialog" class="lobby-notice-actions">
+        <button id="lobby-news-close" class="lobby-notice-ok" type="submit" lang="en">OK</button>
+      </form>
     </dialog>
   </section>`;
 
@@ -372,7 +374,7 @@ export function playLobbyExit(view) {
   ]);
 }
 
-export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onRaid, onQuest, onSelectableClaimed,
+export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onRaid, onQuest, onSelectableClaimed, onSelectableError,
   onFriendSearchInvalid, onFriendConfirm, onFriendError, onSerialResult }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -382,7 +384,10 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const title = view.querySelector('#lobby-title');
   const focus = (returnFocus && view.querySelector(returnFocus)) || title;
   const news = view.querySelector('#lobby-news');
-  const syncNewsScroll = mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), news.querySelector('#lobby-news-content'), { line: 17 });
+  const newsContent = news.querySelector('#lobby-news-content');
+  const syncNewsScroll = mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), newsContent, {
+    line: 40, container: true, measureArrow: true, retainDraggedOffset: true, signal,
+  });
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), {
     session, signal, firstShow: !returnFocus, statusLayout: 'top',
   });
@@ -421,6 +426,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     getSelectableState: receipt => session.getLobbyAchievementRewardState(receipt),
     onClaimSelectable: (receipt, choice, options) => session.claimLobbyAchievementReward(receipt, choice, options),
     onSelectableClaimed: details => onSelectableClaimed?.(details, signal),
+    onSelectableError,
     onIdle: () => {
       // NoticePanel.checkInfo clears the server notices once the last one has closed.
       session.clearLobbyNotices?.();
@@ -473,9 +479,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
       fillNews(view, takePendingNews());
       openDialog(news);
-      // The text has no height until the panel opens: measure it now and start at the first line, as the TextArea does.
-      syncNewsScroll();
-      news.querySelector('#lobby-news-content').scrollTop = 0;
+      newsContent.scrollTop = 0;
       syncNewsScroll();
     }
   }

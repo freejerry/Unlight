@@ -2945,6 +2945,7 @@ function createGameBonusPlayback(parent, meter, {
       const { artwork, id, label } = source;
       const { image } = loaded;
       const notice = layer(parent, id, 0, id);
+      notice.classList.add('quest-battle-fate-notice');
       place(notice, 10, 174, artwork.width, artwork.height);
       notice.setAttribute('role', 'img');
       notice.setAttribute('aria-label', label);

@@ -262,6 +262,7 @@
 }
 :root[data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) calc(-24px + var(--layout-header-shift)); }
 :root[data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }
+:root[data-battle-landscape] .quest-battle-fate-notice { margin-left: var(--layout-field-left); }
 :root[data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
 :root[data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) calc(-24px + var(--layout-header-shift)); }
 :root[data-battle-landscape] .quest-battle-phase { translate: 0 calc(7px + var(--layout-header-shift)); }

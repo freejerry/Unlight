@@ -300,20 +300,7 @@ function askConfirmPanel(action, heading, message, { focus, signal }) {
 }
 
 function confirmLobbyReward({ name }, signal) {
-  if (signal.aborted || loginAlert.open) return Promise.resolve();
-  openAlert('lobby-selectable-reward', '情報', `獲得了${name}。`);
-  return new Promise(resolve => {
-    const listeners = new AbortController();
-    function finish() {
-      listeners.abort();
-      resolve();
-    }
-    loginAlert.addEventListener('close', finish, { once: true, signal: listeners.signal });
-    signal.addEventListener('abort', () => {
-      if (loginAlert.dataset.kind === 'lobby-selectable-reward') loginAlert.close();
-      finish();
-    }, { once: true, signal: listeners.signal });
-  });
+  return showScopedAlert('lobby-selectable-reward', '情報', `獲得了${name}。`, null, signal);
 }
 
 function confirmRegistration(signal) {
@@ -528,6 +515,9 @@ function showLobby(session, returnFocus) {
     onRaid: () => openLobbyScene(session, 'raid'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
+    onSelectableError(message, signal) {
+      return showScopedAlert('lobby-selectable-reward-error', '警告', message, null, signal);
+    },
     onFriendSearchInvalid: showFriendSearchError,
     onFriendConfirm: confirmLobbyFriend,
     onFriendError: showFriendWarning,

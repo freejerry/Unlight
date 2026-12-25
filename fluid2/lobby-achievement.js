@@ -1,7 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
-import { stageRect } from './stage-zoom.js';
-import { mountFlexListScroll } from './flex-combo.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
@@ -87,14 +86,9 @@ async function loadArtwork(signal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]) });
   if (!response.ok) return null;
   const source = await response.json();
-  const [panel, portrait, up, over, down, back] = await Promise.all([
-    decode(source.panel), decode(source.portrait), decode(source.ok?.up), decode(source.ok?.over),
-    decode(source.ok?.down), decode(source.card?.back),
-  ]);
-  const hit = source.ok?.hit;
-  if (![panel, portrait, up, over, down, back].every(Boolean) || hit?.length !== 4 || !hit.every(Number.isFinite) ||
-      source.title?.text !== 'Record' || !source.card?.motion || source.card?.quantity?.length !== 4) return null;
-  return { ...source, panel, portrait, ok: { up, over, down, hit }, back };
+  const [portrait, back] = await Promise.all([decode(source.portrait), decode(source.card?.back)]);
+  if (!portrait || !back || source.title?.text !== 'Record' || !source.card?.motion) return null;
+  return { ...source, portrait, back };
 }
 
 function isAchievementReward(receipt) {
@@ -325,10 +319,17 @@ function noticeMessage(receipt, source, caption, card) {
 
 function rewardChoice(parent, options, layout, signal, onSelect) {
   const holder = add(parent, 'div', 'choice-container');
-  const { x, y, width, height, dropdownWidth, rowCount, prompt } = layout;
-  place(holder, x, y, width, height);
+  const { rowCount, prompt } = layout;
   const combo = add(holder, 'button', 'choice');
-  const menu = add(holder, 'ul', 'choice-list');
+  const popup = add(holder, 'div', 'choice-popup');
+  popup.className = 'lobby-notice-scroll-box';
+  const menu = add(popup, 'ul', 'choice-list');
+  const bar = add(popup, 'div');
+  bar.className = 'flex-scrollbar';
+  bar.setAttribute('aria-hidden', 'true');
+  const syncScroll = mountFlexScrollBar(bar, menu, {
+    line: 76, container: true, measureArrow: true, retainDraggedOffset: true, signal,
+  });
   combo.type = 'button';
   combo.textContent = prompt;
   combo.setAttribute('role', 'combobox');
@@ -336,10 +337,9 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
   combo.setAttribute('aria-controls', menu.id);
   combo.setAttribute('aria-expanded', 'false');
   combo.setAttribute('aria-haspopup', 'listbox');
-  menu.hidden = true;
+  popup.hidden = true;
   menu.setAttribute('role', 'listbox');
-  menu.style.width = `${dropdownWidth}px`;
-  menu.style.setProperty('--achievement-choice-rows', String(rowCount));
+  popup.style.setProperty('--achievement-choice-rows', String(rowCount));
   let cursor = 0;
   let selected = -1;
 
@@ -356,8 +356,6 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
     return row;
   });
 
-  const scrollbar = mountFlexListScroll(menu, () => rows[0].offsetHeight || 1, signal);
-
   function highlight(position) {
     cursor = Math.min(rows.length - 1, Math.max(0, position));
     const current = rows[cursor];
@@ -371,7 +369,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
 
   function open(position) {
     if (combo.disabled) return;
-    menu.hidden = false;
+    popup.hidden = false;
     combo.setAttribute('aria-expanded', 'true');
     if (position !== undefined) highlight(position);
     else {
@@ -379,18 +377,17 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
       for (const row of rows) delete row.dataset.active;
       menu.scrollTop = selected < 0 ? 0 : Math.max(0, rows[selected].offsetTop - menu.clientHeight + rows[selected].offsetHeight);
     }
-    scrollbar.sync();
+    syncScroll();
   }
 
   function close() {
-    menu.hidden = true;
-    scrollbar.hide();
+    popup.hidden = true;
     combo.setAttribute('aria-expanded', 'false');
     combo.removeAttribute('aria-activedescendant');
   }
 
   function choose(position) {
-    if (combo.disabled || menu.hidden) return;
+    if (combo.disabled || popup.hidden) return;
     close();
     focusForKeyboard(combo);
     if (position === selected) return;
@@ -400,31 +397,31 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
     onSelect(options[position]);
   }
 
-  combo.addEventListener('click', () => menu.hidden ? open() : close(), { signal });
+  combo.addEventListener('click', () => popup.hidden ? open() : close(), { signal });
   combo.addEventListener('keydown', event => {
     combo.dataset.keyboard = '';
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
         event.preventDefault();
-        if (menu.hidden) open(selected < 0 && event.key === 'ArrowUp' ? rows.length - 1 : Math.max(0, selected));
+        if (popup.hidden) open(selected < 0 && event.key === 'ArrowUp' ? rows.length - 1 : Math.max(0, selected));
         else highlight(cursor + (event.key === 'ArrowDown' ? 1 : -1));
         break;
       case 'Home':
       case 'End':
       case 'PageUp':
       case 'PageDown':
-        if (menu.hidden) break;
+        if (popup.hidden) break;
         event.preventDefault();
         highlight(event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : cursor + (event.key === 'PageDown' ? rowCount : -rowCount));
         break;
       case 'Enter':
       case ' ':
-        if (!menu.hidden) { event.preventDefault(); choose(cursor); }
+        if (!popup.hidden) { event.preventDefault(); choose(cursor); }
         break;
       case 'Escape':
       case 'Tab':
-        if (!menu.hidden) {
+        if (!popup.hidden) {
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); }
           close();
         }
@@ -434,7 +431,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
   parent.addEventListener('pointerdown', event => {
     if (!holder.contains(event.target)) close();
   }, { signal });
-  return { combo, dispose: () => holder.remove(), lock(locked) {
+  return { combo, lock(locked) {
     close();
     combo.disabled = locked;
   } };
@@ -442,7 +439,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
 
 /** Present same-session server achievement receipts. OK only acknowledges the visible receipt. */
 export function mountLobbyAchievementNotices(view, {
-  signal, getSelectableState, onFlip, onChoice, onAcknowledge, onClaimSelectable, onSelectableClaimed,
+  signal, getSelectableState, onFlip, onChoice, onAcknowledge, onClaimSelectable, onSelectableClaimed, onSelectableError,
   onIdle, returnFocus,
 } = {}) {
   const controller = new AbortController();
@@ -458,56 +455,52 @@ export function mountLobbyAchievementNotices(view, {
   let processing = false;
   let friendLabel = '';
 
-  function position() {
-    if (!modal) return;
-    const { left, top } = stageRect(view);
-    place(modal.dialog, left, top, 780, 680);
-  }
-
   function slide(panel, to, duration, ease) {
     panel.slide?.abort();
     panel.slide = new AbortController();
     const from = panel.y;
     return animate(reduced.matches ? 0 : duration, AbortSignal.any([visual, panel.slide.signal]), progress => {
       panel.y = from + (to - from) * ease(progress);
-      panel.content.style.transform = `translateY(${panel.y}px)`;
+      panel.dialog.style.transform = `translateY(${panel.y}%)`;
     });
   }
 
   function open(source) {
     const dialog = add(view, 'dialog', true);
+    dialog.className = 'lobby-notice';
     dialog.tabIndex = -1;
-    const content = add(dialog, 'div');
-    content.className = 'lobby-achievement-content';
-    const title = add(content, 'h2', 'title');
-    const message = add(content, 'p', 'message');
-    // NoticePanel._friendName: the invitation's friend over the message's blank first line.
-    const friend = add(content, 'p', 'friend');
+    const title = add(dialog, 'h2', 'title');
+    title.className = 'lobby-notice-title';
+    const body = add(dialog, 'div');
+    body.className = 'lobby-notice-body';
+    const portrait = add(body, 'img');
+    portrait.className = 'lobby-notice-portrait';
+    portrait.src = source.portrait.src;
+    portrait.alt = '';
+    const copy = add(body, 'div');
+    copy.className = 'lobby-notice-copy';
+    const text = add(copy, 'div');
+    text.className = 'lobby-notice-scroll';
+    text.tabIndex = 0;
+    const friend = add(text, 'p', 'friend');
     friend.hidden = true;
-    const reward = add(content, 'div', 'reward');
-    const status = add(content, 'p', 'status');
-    status.hidden = true;
-    status.setAttribute('role', 'status');
-    const ok = add(content, 'button', 'ok');
-    const heading = source.title;
-    title.textContent = heading.text;
-    place(title, heading.x, heading.y, heading.width, heading.height);
+    const message = add(text, 'p', 'message');
+    const choice = add(copy, 'div', 'choice-slot');
+    const reward = add(body, 'div', 'reward');
+    const actions = add(dialog, 'div');
+    actions.className = 'lobby-notice-actions';
+    const ok = add(actions, 'button', 'ok');
+    ok.className = 'lobby-notice-ok';
     title.lang = 'en';
     ok.type = 'button';
-    ok.setAttribute('aria-label', 'OK');
-    ok.setAttribute('aria-describedby', reward.id);
+    ok.lang = 'en';
+    ok.textContent = 'OK';
     dialog.setAttribute('aria-labelledby', title.id);
     dialog.setAttribute('aria-describedby', message.id);
     dialog.dataset.state = 'entering';
-    draw(content, source.panel);
-    const portrait = draw(content, source.portrait);
-    const [x, y, width, height] = source.ok.hit;
-    place(ok, x, y, width, height);
-    for (const key of ['up', 'over', 'down']) draw(ok, source.ok[key], x, y).dataset.buttonState = key;
     ok.addEventListener('click', activateOK, { signal: visual });
     dialog.addEventListener('cancel', event => event.preventDefault(), { signal: visual });
-    modal = { dialog, content, title, message, friend, reward, ok, portrait, status, y: -120 };
-    position();
+    modal = { dialog, choice, text, title, message, friend, reward, ok, portrait, y: -108 };
     return modal;
   }
 
@@ -536,83 +529,76 @@ export function mountLobbyAchievementNotices(view, {
     return arrival;
   }
 
-  function drawCardBack(source, layout) {
-    return draw(modal.reward, { ...source.back, x: source.back.x + layout.pivot[0] - source.card.pivot[0],
-      y: source.back.y + layout.pivot[1] - source.card.pivot[1] });
+  function drawCardBack(source) {
+    const card = add(modal.reward, 'div');
+    card.className = 'lobby-achievement-card';
+    const back = draw(card, source.back, source.back.x, source.back.y);
+    return { card, back };
   }
 
-  async function reveal(receipt, source, face, signal, { layout = source.card, selected, shown = false } = {}) {
+  async function reveal(receipt, source, face, signal, { selected, shown = false } = {}) {
     const { dialog, reward } = modal;
-    const { width, height, quantity: quantityBounds } = source.card;
-    const { pivot, face: faceOrigin } = layout;
+    const { width, height } = source.card;
     const { backHoldMs, flipDurationMs, flipDegrees, showFaceAtDeg } = source.card.motion;
     reward.replaceChildren();
-    const back = drawCardBack(source, layout);
-    const quantity = add(reward, 'span', 'quantity');
+    const { card, back } = drawCardBack(source);
+    const quantity = add(card, 'span', 'quantity');
     quantity.className = 'lobby-achievement-quantity';
-    const [quantityX, quantityY, quantityWidth, quantityHeight] = quantityBounds;
-    place(quantity, pivot[0] + quantityX, pivot[1] + quantityY, quantityWidth, quantityHeight);
     quantity.append('x');
     add(quantity, 'span').textContent = String(selected?.amount ?? receipt.amount);
     quantity.hidden = true;
-    reward.append(face);
+    card.append(face);
     face.hidden = true;
-    place(face, 2 * pivot[0] - faceOrigin[0] - width, faceOrigin[1], width, height);
-    reward.style.transformOrigin = `${pivot[0]}px ${pivot[1]}px`;
+    place(face, 0, 0, width, height);
     face.style.transform = 'scaleX(-1)';
     if (!await wait(reduced.matches || selected ? 0 : backHoldMs, signal)) return;
     if (!shown) {
-      if (!current?.claiming && !current?.blocked) dialog.dataset.state = 'flipping';
+      if (!current?.claiming) dialog.dataset.state = 'flipping';
       try { void Promise.resolve(onFlip?.(receipt, selected)).catch(() => {}); } catch { /* The receipt remains visible without audio. */ }
       const settled = await animate(reduced.matches ? 0 : flipDurationMs, signal, ratio => {
         const angle = ratio === 1 ? flipDegrees : flipDegrees * (1 - 2 ** (-10 * ratio));
-        reward.style.transform = `rotateY(${angle}deg)`;
+        card.style.transform = `rotateY(${angle}deg)`;
         face.hidden = angle < showFaceAtDeg;
         back.hidden = !face.hidden;
       });
       if (!settled || signal.aborted) return;
     }
-    reward.style.transform = face.style.transform = '';
-    place(face, ...faceOrigin, width, height);
+    card.style.transform = face.style.transform = '';
     back.hidden = true;
     face.hidden = false;
     quantity.hidden = (selected?.type ?? receipt.treasureType) === 5 || (selected?.amount ?? receipt.amount) === 1;
-    if (!current?.claiming && !current?.blocked) dialog.dataset.state = 'ready';
+    if (!current?.claiming) dialog.dataset.state = 'ready';
   }
 
-  async function showChallenge(artwork, signal, entering) {
-    const { dialog, reward, ok } = modal;
-    draw(reward, artwork).id = 'lobby-achievement-notice-challenge';
+  async function showStaticNotice(entering, signal) {
+    const { dialog, ok } = modal;
     ok.disabled = false;
     await show(entering);
     if (!signal.aborted) dialog.dataset.state = 'ready';
   }
 
   async function showSelectable(entry, source, choices, signal, entering) {
-    const { dialog, content, ok } = modal;
-    const { selectable } = source;
-    drawCardBack(source, selectable);
+    const resumed = getSelectableState?.(entry.receipt);
+    if (resumed === 'uncertain' || resumed === 'claiming' || resumed === 'unavailable') {
+      await showClaimFailure(entry, resumed === 'unavailable' ? 'unavailable' : 'uncertain');
+      return;
+    }
+    const { dialog, choice: choiceSlot, ok } = modal;
+    drawCardBack(source);
     ok.disabled = true;
     entry.faces = new Map();
     entry.revealed = new Set();
-    entry.choiceControl = rewardChoice(content, choices, selectable.dropdown, signal, choice => {
+    entry.choiceControl = rewardChoice(choiceSlot, choices, source.selectable.dropdown, signal, choice => {
       void selectReward(entry, source, choice, signal);
     });
     const { combo } = entry.choiceControl;
-    const resumed = getSelectableState?.(entry.receipt);
-    if (resumed === 'uncertain' || resumed === 'claiming' || resumed === 'unavailable') {
-      entry.choiceControl.lock(true);
-      await show(entering, dialog);
-      if (!signal.aborted) showClaimFailure(entry, resumed === 'unavailable' ? 'unavailable' : 'uncertain');
-      return;
-    }
     await show(entering, combo);
     if (!signal.aborted && !entry.selection) dialog.dataset.state = 'ready';
   }
 
   async function selectReward(entry, source, choice, signal) {
-    if (signal.aborted || entry.claiming || entry.blocked || current !== entry) return;
-    const { dialog, reward, ok, status } = modal;
+    if (signal.aborted || entry.claiming || current !== entry) return;
+    const { dialog, reward, ok } = modal;
     entry.preview?.abort();
     entry.preview = new AbortController();
     const preview = AbortSignal.any([signal, entry.preview.signal]);
@@ -620,12 +606,10 @@ export function mountLobbyAchievementNotices(view, {
     dialog.dataset.selectionIndex = String(choice.index);
     dialog.dataset.selectionItemId = String(choice.itemId);
     dialog.dataset.state = 'selection-loading';
-    status.hidden = true;
     ok.disabled = false;
     reward.replaceChildren();
-    reward.style.transform = '';
     reward.setAttribute('aria-label', choice.name);
-    drawCardBack(source, source.selectable);
+    drawCardBack(source);
     try { void Promise.resolve(onChoice?.(entry.receipt, choice)).catch(() => {}); } catch { /* A muted choice still stays selected. */ }
     if (!entry.faces.has(choice.index)) {
       const proof = { ...entry.receipt, treasureType: choice.type, itemId: choice.itemId, amount: choice.amount, slotType: choice.slotType };
@@ -635,33 +619,51 @@ export function mountLobbyAchievementNotices(view, {
     if (preview.aborted || current !== entry) return;
     if (!card) {
       entry.faces.delete(choice.index);
-      if (!entry.claiming && !entry.blocked) dialog.dataset.state = 'ready';
+      if (!entry.claiming) dialog.dataset.state = 'ready';
       return;
     }
     const shown = entry.revealed.has(choice.index);
     entry.revealed.add(choice.index);
-    await reveal(entry.receipt, source, card.face, preview, { layout: source.selectable, selected: choice, shown });
+    await reveal(entry.receipt, source, card.face, preview, { selected: choice, shown });
   }
 
-  function showClaimFailure(entry, outcome) {
-    const { dialog, status, ok } = modal;
-    entry.claiming = false;
-    entry.blocked = outcome !== 'retry';
-    dialog.dataset.state = entry.blocked ? outcome : 'ready';
-    status.textContent = {
+  async function showClaimFailure(entry, outcome) {
+    const message = {
       retry: '無法領取獎勵。請重新選擇或重試。',
       unavailable: '這項獎勵目前無法領取。',
       uncertain: '無法確認獎勵是否已領取。請重新登入後查看。',
     }[outcome];
-    status.hidden = false;
-    ok.disabled = false;
-    entry.choiceControl.lock(entry.blocked);
-    focusForKeyboard(ok);
+    if (outcome === 'retry') {
+      const { dialog, ok } = modal;
+      try {
+        await onSelectableError?.(message, entry.alive);
+      } finally {
+        if (!entry.alive.aborted) {
+          entry.claiming = false;
+          entry.choiceControl.lock(false);
+          ok.disabled = false;
+          dialog.dataset.state = 'ready';
+          focusForKeyboard(ok);
+        }
+      }
+      return;
+    }
+
+    removeReceipt(entry.receipt);
+    entry.revealLifetime.abort();
+    try {
+      if (modal.dialog.open) await closeNotice();
+      else finishClose();
+      if (!visual.aborted) await onSelectableError?.(message, visual);
+    } finally {
+      current = undefined;
+      if (!visual.aborted) void advance();
+    }
   }
 
   async function closeNotice() {
     modal.dialog.dataset.state = 'leaving';
-    await slide(modal, -120, 150, ratio => Math.sin(Math.PI * ratio / 2));
+    await slide(modal, -108, 150, ratio => Math.sin(Math.PI * ratio / 2));
     if (visual.aborted) return;
     finishClose();
     focusForKeyboard(returnFocus ?? view.querySelector('#lobby-title'));
@@ -669,12 +671,11 @@ export function mountLobbyAchievementNotices(view, {
 
   async function claimSelectable(entry) {
     const { receipt, selection, alive, confirmation } = entry;
-    if (!selection || entry.claiming || entry.blocked || alive.aborted) return;
+    if (!selection || entry.claiming || alive.aborted) return;
     entry.claiming = true;
-    const { dialog, ok, status } = modal;
+    const { dialog, ok } = modal;
     dialog.dataset.state = 'claiming';
     ok.disabled = true;
-    status.hidden = true;
     entry.choiceControl.lock(true);
     const startedAt = performance.now();
     let result;
@@ -684,7 +685,7 @@ export function mountLobbyAchievementNotices(view, {
       if (alive.aborted) return;
       const retry = error?.kind === 'busy' || error?.kind === 'cancelled';
       const unavailable = error?.kind === 'lobby-reward-unavailable';
-      showClaimFailure(entry, retry ? 'retry' : unavailable ? 'unavailable' : 'uncertain');
+      await showClaimFailure(entry, retry ? 'retry' : unavailable ? 'unavailable' : 'uncertain');
       return;
     }
     if (alive.aborted) return;
@@ -692,7 +693,7 @@ export function mountLobbyAchievementNotices(view, {
         !Array.isArray(result.grants) || (selection.type === 1 && result.grants.length !== selection.amount) ||
         !result.grants.every(grant => grant.cardId === selection.itemId && Number.isSafeInteger(grant.inventoryId) && grant.inventoryId > 0) ||
         new Set(result.grants.map(({ inventoryId }) => inventoryId)).size !== result.grants.length) {
-      showClaimFailure(entry, 'uncertain');
+      await showClaimFailure(entry, 'uncertain');
       return;
     }
     removeReceipt(receipt);
@@ -725,7 +726,7 @@ export function mountLobbyAchievementNotices(view, {
           continue;
         }
         const entering = !modal;
-        const { dialog, message, friend, reward, portrait, status, ok } = modal ?? open(source);
+        const { dialog, choice, text, message, friend, reward, portrait, ok } = modal ?? open(source);
         const { achievementId, treasureType, itemId, amount, slotType } = receipt;
         Object.assign(dialog.dataset, { kind: receipt.kind, achievementId: String(achievementId) });
         delete dialog.dataset.questId;
@@ -733,15 +734,14 @@ export function mountLobbyAchievementNotices(view, {
         for (const key of ['treasureType', 'itemId', 'amount', 'slotType']) delete dialog.dataset[key];
         delete dialog.dataset.selectionIndex;
         delete dialog.dataset.selectionItemId;
-        status.hidden = true;
+        choice.replaceChildren();
         const lobbyNotice = isLobbyNotice(receipt);
         const sale = lobbyNotice && receipt.noticeType === SALE_NOTICE;
         if (lobbyNotice) dialog.dataset.noticeType = String(receipt.noticeType);
         if (receipt.kind === 'achievement' || (lobbyNotice && !sale)) Object.assign(dialog.dataset, {
           treasureType: String(treasureType), itemId: String(itemId), amount: String(amount), slotType: String(slotType) });
-        message.textContent = noticeMessage(receipt, source, card.caption, card);
-        // createTitleAndMessage: the apology alone passes font size 11.
-        message.classList.toggle('lobby-achievement-small-message', lobbyNotice && receipt.noticeType === 21);
+        message.textContent = noticeMessage(receipt, source, card.caption, card).trim();
+        text.scrollTop = 0;
         // Only the invitation sets NoticePanel._friendName; the Quest bonus and comebacks show it as well,
         // so they repeat the last invitation's friend over their own message (nothing before any invitation).
         if (lobbyNotice && receipt.noticeType === 8) friendLabel = receipt.friendName ?? '';
@@ -751,8 +751,8 @@ export function mountLobbyAchievementNotices(view, {
         modal.title.textContent = lobbyNotice ? source.notices.titles[receipt.noticeType]
           : isQuestPresent(receipt) ? 'Present' : source.title.text;
         reward.replaceChildren();
-        reward.style.transform = '';
-        portrait.hidden = receipt.kind === 'new-achievement';
+        portrait.hidden = isNewAchievement(receipt);
+        reward.hidden = isQuestPresent(receipt);
         if (!isNewAchievement(receipt) && !isQuestPresent(receipt) && !sale) {
           reward.setAttribute('role', 'img');
           const name = isSelectableAchievement(receipt) ? source.selectable.dropdown.prompt :
@@ -771,22 +771,25 @@ export function mountLobbyAchievementNotices(view, {
           void reveal(receipt, source, card.face, alive);
         } else if (sale) {
           // LoginInfoImage.setSaleMode: the sale art and, above it, its discount label, with no treasure.
-          const shown = showChallenge(card.artwork, alive, entering);
-          const value = add(reward, 'span', 'sale-value');
+          const banner = add(reward, 'div');
+          banner.className = 'lobby-achievement-sale';
+          const image = add(banner, 'img');
+          image.alt = '';
+          image.src = card.artwork.src;
+          const value = add(banner, 'span', 'sale-value');
           value.className = 'lobby-achievement-sale-value';
-          const bounds = source.notices.sale.value;
-          place(value, bounds.x, bounds.y, bounds.width, bounds.height);
           value.textContent = card.value;
-          void shown;
+          void showStaticNotice(entering, alive);
         } else if (isQuestPresent(receipt)) {
           // setNewsMode with no treasure clip: the portrait and the message only.
-          ok.disabled = false;
           dialog.dataset.questId = String(receipt.questId);
-          void Promise.resolve(show(entering)).then(() => {
-            if (!alive.aborted) dialog.dataset.state = 'ready';
-          });
-        } else if (isNewAchievement(receipt)) void showChallenge(card.artwork, alive, entering);
-        else {
+          void showStaticNotice(entering, alive);
+        } else if (isNewAchievement(receipt)) {
+          const image = add(reward, 'img', 'challenge');
+          image.alt = '';
+          image.src = card.artwork.src;
+          void showStaticNotice(entering, alive);
+        } else {
           current.confirmation = source.selectable.confirmation;
           void showSelectable(current, source, card.choices, alive, entering);
         }
@@ -804,7 +807,7 @@ export function mountLobbyAchievementNotices(view, {
 
   function activateOK() {
     if (!current || visual.aborted || modal.ok.disabled) return;
-    if (isSelectableAchievement(current.receipt) && !current.blocked) {
+    if (isSelectableAchievement(current.receipt)) {
       void claimSelectable(current);
       return;
     }
@@ -813,7 +816,6 @@ export function mountLobbyAchievementNotices(view, {
     revealLifetime.abort();
     modal.ok.disabled = true;
     modal.dialog.dataset.state = 'loading';
-    modal.reward.replaceChildren();
     removeReceipt(receipt);
     if (!isSelectableAchievement(receipt)) onAcknowledge?.(receipt);
     void advance();
@@ -828,8 +830,6 @@ export function mountLobbyAchievementNotices(view, {
 
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
-  win.addEventListener('resize', position, { signal: visual });
-  win.addEventListener('scroll', position, { signal: visual, passive: true });
   return {
     enqueue(receipts) {
       if (visual.aborted) return;
