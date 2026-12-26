@@ -314,8 +314,8 @@ export function mountOnboardingTutorial(host, {
     if (!definition.hoverOnly) button.setAttribute('aria-label', definition.label);
     button.dataset.shape = definition.shape ?? 'rect';
     if (definition.handCursor) button.style.cursor = 'pointer';
-    if (definition.clipPath) button.style.clipPath = definition.clipPath;
     if (name && renderChoiceArt?.(name, art, button)) return;
+    if (definition.clipPath) button.style.clipPath = definition.clipPath;
     place(button, definition.hit);
     place(art, definition.hit);
     if (!definition.up) return;
@@ -428,12 +428,14 @@ export function mountOnboardingTutorial(host, {
       const depth = choice?.depth ?? definition.depth;
       const visible = Boolean(choice);
       const relocated = button.parentElement !== choiceHolder;
+      // The source gutter is outside the lobby movie. Keep relocated choices offscreen there, too.
+      const onStage = isOnStage(hit) && (!relocated || hit[0] < movieWidth);
       // Some source Returns receive clicks above the full-movie target while their art stays lower.
       const hitDepth = choice?.aboveContinue && coveringDepth !== undefined && depth < coveringDepth
         ? coveringDepth + 1 : depth;
       // A clipped Continue leaves the exposed parts of lower choices hittable.
       const covered = coveringDepth !== undefined && !segment.control?.clipPath && hitDepth < coveringDepth;
-      const hittable = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false;
+      const hittable = !ending && visible && onStage && !covered && choice.enabled !== false;
       const enabled = hittable && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
       // Deck's SimpleButtons take pointer states before the root frame registers their click handlers.
       const pointerOnly = hittable && choice.pointerBeforeEnabled && frame < choice.enabledFromFrame;
@@ -443,7 +445,7 @@ export function mountOnboardingTutorial(host, {
         if (visible) pulseAnimation?.play();
         else pulseAnimation?.cancel();
       }
-      button.hidden = !visible || (relocated && !isOnStage(hit));
+      button.hidden = !visible || (relocated && !onStage);
       if (definition.hoverOnly) button.style.pointerEvents = enabled ? '' : 'none';
       else {
         button.disabled = !enabled && !pointerOnly;
@@ -457,8 +459,8 @@ export function mountOnboardingTutorial(host, {
       if (!relocated) {
         place(button, hit);
         button.style.zIndex = hitDepth ?? '';
+        button.style.clipPath = choice.clipPath ?? definition.clipPath ?? '';
       }
-      button.style.clipPath = choice.clipPath ?? definition.clipPath ?? '';
       place(art, artHit);
       art.style.zIndex = depth ?? '';
       art.style.opacity = choice.opacity ?? '';

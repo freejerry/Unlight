@@ -2,7 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { focusForKeyboard } from './input-focus.js';
 import { currentLanguage } from './i18n.js';
-import { mountBattleFlow, renderBattleFlowChoice } from './tutorial-battle-flow.js';
+import { battleOverviewEnd, mountBattleFlow, renderBattleFlowChoice } from './tutorial-battle-flow.js';
 
 const artPath = '/source-login/lobby-tutorial-art/';
 const reflowArt = '/fluid2/lobby-tutorial-reflow/';
@@ -18,6 +18,10 @@ const sceneContent = [0, 32, 760, 624];
 const battleIntroBounds = [0, 32, 760, 524];
 const battleFooterTop = 630;
 const battleReturnLabel = '返回戰鬥教學';
+const battleFilms = {
+  'chapter-3.json': { frameOffset: 0, openingStop: 59, panelReveal: 50, returnLabel: battleReturnLabel },
+  'topic-2.json': { frameOffset: 24, openingStop: 27, panelReveal: 28, returnLabel: '返回戰鬥教學選單' },
+};
 const battleReturnText = { zh: battleReturnLabel, en: 'Back to battle tutorial', ja: '戦闘チュートリアルに戻る' };
 const battleReturnCaption = { zh: '返回', en: 'Back', ja: 'モドル' };
 const chapterLabels = ['世界', '遊戲的進行方式', '任務的進行方式', '戰鬥的進行方式'];
@@ -40,8 +44,29 @@ function illustrationFor(record, language) {
   return illustration?.localized?.[language] ?? illustration;
 }
 
-function isOutlineBattleOverview(file, frame) {
-  return file === 'chapter-3.json' && frame >= 59 && frame <= 105;
+function isBattleOverview(battle, frame) {
+  return battle !== undefined && frame >= battle.openingStop && frame + battle.frameOffset <= battleOverviewEnd;
+}
+
+function battleOverviewArt(battle, frame, language) {
+  const box = { x: 0, y: 32, width: 760, height: 528 };
+  const scene = (file) => ({ ...box, file });
+  const standalone = battle.frameOffset !== 0;
+  if (standalone && frame === battle.openingStop) {
+    const opening = scene('battle-flow-27.webp');
+    return { path: reflowArt, still: opening, motion: opening };
+  }
+  const sharedFrame = frame + battle.frameOffset;
+  const stem = `outline-battle-${language}-${sharedFrame}`;
+  const withFairy = sharedFrame <= 84;
+  const arrows = scene(`${stem}-hold.webp`);
+  return {
+    path: reflowArt,
+    still: standalone && withFairy ? arrows : scene(`${stem}.webp`),
+    motion: scene(standalone && frame === 35 ? 'battle-flow-35-motion.webp' : `${stem}-motion.webp`),
+    // Only the outline has a separately animated fairy on the diagram.
+    holdLayers: !standalone && withFairy ? [{ ...arrows, depth: 21 }] : undefined,
+  };
 }
 
 function labelBattleReturn(button, language) {
@@ -182,7 +207,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       const [y, left, top, width, height, depth] = record.badgePatch;
       strips.push({ url: `${reflowArt}${film}-badges.webp`, x: 0, y, top, height, left, width, depth, badges: true });
     }
-    if (record?.illustration || isOutlineBattleOverview(file, frame)) return strips.filter(strip => strip.badges);
+    if (record?.illustration || isBattleOverview(battleFilms[file], frame)) return strips.filter(strip => strip.badges);
     try {
       await Promise.all(strips.map(({ url }) => {
         if (!preparedArt.has(url)) {
@@ -224,23 +249,22 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     const illustration = illustrationFor(record, lang);
     const caption = record?.copy[lang] ?? record?.copy.ja ?? record?.copy.zh;
     const battleIntro = file === 'chapter-3.json' && frame <= 34;
-    const outlineOverview = isOutlineBattleOverview(file, frame);
+    const battle = battleFilms[file];
+    const battleOverview = isBattleOverview(battle, frame);
     const inset = openingDemos[file]?.[frame];
     const beforeDialogue = record && [0, 32, 760, record.band[0] - 32];
     const canCropDialogue = record?.band[1] >= 655 && targets.every(hit => containsTarget(beforeDialogue, hit));
     const canSeparate = !battleIntro && Boolean(caption
-      && (outlineOverview || canCropDialogue || stepArt.some(strip => !strip.badges)));
-    const battleOverview = canSeparate && (outlineOverview || (file === 'topic-2.json' && frame <= 81));
-    const inBattleBranch = canSeparate && file === 'chapter-3.json' && frame > 105;
-    const returnOnAdvance = inBattleBranch && advanceLabel === battleReturnLabel;
+      && (battleOverview || canCropDialogue || stepArt.some(strip => !strip.badges)));
+    const inBattleBranch = canSeparate && battle !== undefined && frame + battle.frameOffset > battleOverviewEnd;
+    const returnOnAdvance = inBattleBranch && advanceLabel === battle.returnLabel;
     movies.toggleAttribute('data-dialogue-top', inBattleBranch);
     battleFooter.hidden = !inBattleBranch;
     battleEnd.hidden = !returnOnAdvance || !canAdvance;
     dialogueBox.hidden = !canSeparate;
     sceneGuide.hidden = !(illustration && outlineGuideFilms.has(file));
-    if (battleOverview) demo.dataset.battleOverview = outlineOverview ? 'outline' : 'lesson';
-    else demo.removeAttribute('data-battle-overview');
-    demo.toggleAttribute('data-battle-overview-entering', outlineOverview && frame === 59 && !ready);
+    demo.toggleAttribute('data-battle-overview', canSeparate && battleOverview);
+    demo.toggleAttribute('data-battle-overview-entering', canSeparate && battleOverview && frame === battle.openingStop && !ready);
     const sceneText = battleIntro && ready ? caption ?? '' : '';
     if (sceneCaption.textContent !== sceneText) sceneCaption.textContent = sceneText;
     sceneBounds = canSeparate && targets.every(hit => containsTarget(sceneContent, hit)) ? sceneContent : fullScene;
@@ -259,7 +283,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       if (badges) return true;
       return canSeparate && !battleOverview && (!ready || top < record.band[1] && top + height > record.band[0]);
     });
-    drawDialogueArt(cleanedScene, illustration || outlineOverview ? [] : visibleStrips);
+    drawDialogueArt(cleanedScene, illustration || battleOverview ? [] : visibleStrips);
     const engine = cleanedScene.parentElement;
     const ambient = engine.querySelector('.onboarding-tutorial-ambience');
     if (illustration?.ambient) {
@@ -367,7 +391,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     fitMovie();
     const file = film.topicManifest ?? (film.chapter === 0 ? 'index.json' : `chapter-${film.chapter + 1}.json`);
     const language = currentLanguage();
-    if (file === 'chapter-3.json') labelBattleReturn(battleEnd, language);
+    const battle = battleFilms[file];
+    if (battle) labelBattleReturn(battleEnd, language);
     const isBraw = brawFilms.has(file);
     speaker.src = reflowArt + (isBraw ? 'braw.png' : 'flam.png');
     speakerName.textContent = isBraw ? '布勞' : '弗拉姆';
@@ -397,26 +422,9 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
             motion: { x, y, width, height, file: motion },
           };
         }
-        if (isOutlineBattleOverview(file, frame)) {
-          const geometry = { x: 0, y: 32, width: 760, height: 528 };
-          const stem = `outline-battle-${language}-${frame}`;
-          return {
-            path: reflowArt,
-            still: { ...geometry, file: `${stem}.webp` },
-            motion: { ...geometry, file: `${stem}-motion.webp` },
-            // The fairy continues its authored flight loop beneath the separately rendered diagram.
-            holdLayers: frame <= 84 ? [{ ...geometry, depth: 21, file: `${stem}-hold.webp` }] : undefined,
-          };
-        }
-        if (file !== 'topic-2.json' || frame > 81 || !record) return null;
-        const geometry = { x: 0, y: 32, width: 760, height: 528 };
-        return {
-          path: reflowArt,
-          still: { ...geometry, file: `battle-flow-${frame}.webp` },
-          motion: { ...geometry, file: `battle-flow-${frame}-motion.webp` },
-        };
+        return isBattleOverview(battle, frame) ? battleOverviewArt(battle, frame, language) : null;
       },
-      renderChoiceArt: file === 'chapter-3.json' ? (name, art, choice) => {
+      renderChoiceArt: battle ? (name, art, choice) => {
         if (name !== 'return') return renderBattleFlowChoice(name, art, language);
         choice.classList.add('lobby-tutorial-battle-return');
         labelBattleReturn(choice, language);
@@ -437,7 +445,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       },
     });
     player.firstElementChild.append(cleanedScene, chapterTrack);
-    if (file === 'chapter-3.json') playBattleFlow = mountBattleFlow(player, currentLanguage(), scope);
+    if (battle) playBattleFlow = mountBattleFlow(player, language, scope, battle);
     focusForKeyboard(movieTitle);
   }
 

@@ -129,6 +129,7 @@ export function createBattleFlowCard(phase, language, art = battleFlowArt) {
 const panels = [
   ['draw', 96, 184], ['move', 416, 184], ['attack', 416, 384], ['defense', 96, 384],
 ];
+export const battleOverviewEnd = 105;
 const panelOpacity = [
   [35, 0, 0, 0, 0],
   [50, 64, 26, 26, 26],
@@ -153,7 +154,11 @@ const panelOpacity = [
   [89, 256, 256, 256, 256],
 ];
 
-export function mountBattleFlow(host, language, signal) {
+export function mountBattleFlow(host, language, signal, { frameOffset, panelReveal }) {
+  // Both films share the highlight track after the initial four-frame reveal.
+  const timeline = panelOpacity.map(([frame, ...values]) => [
+    frame >= 50 && frame <= 53 ? frame - 50 + panelReveal : frame - frameOffset, ...values,
+  ]);
   const stage = document.createElement('div');
   stage.className = 'tutorial-flow-stage';
   stage.hidden = true;
@@ -183,10 +188,10 @@ export function mountBattleFlow(host, language, signal) {
   }
 
   return (start, stop, schedule) => {
-    stage.hidden = start < 35 || stop > 105;
+    stage.hidden = start < timeline[0][0] || stop + frameOffset > battleOverviewEnd;
     if (stage.hidden) return;
-    apply(panelOpacity.findLast(([frame]) => frame <= start));
-    for (const row of panelOpacity) {
+    apply(timeline.findLast(([frame]) => frame <= start));
+    for (const row of timeline) {
       if (row[0] > start && row[0] < stop) schedule(row[0], () => apply(row));
     }
   };

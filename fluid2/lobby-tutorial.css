@@ -186,14 +186,9 @@
 .lobby-tutorial-demonstration[data-battle-overview]::before {
   content: '';
   position: absolute;
-  inset: 19.7% 0 0;
-  background: url('./lobby-tutorial-reflow/battle-flow-background.webp') center / cover no-repeat;
+  inset: 20.5% 0 0;
+  background: url('./lobby-tutorial-reflow/battle-flow-background.webp') center 40% / cover no-repeat;
   opacity: .5;
-}
-
-.lobby-tutorial-demonstration[data-battle-overview="outline"]::before {
-  inset-block-start: 20.5%;
-  background-position: center 40%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
