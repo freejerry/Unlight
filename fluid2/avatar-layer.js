@@ -39,7 +39,7 @@ function avatarMarkup(idPrefix, topbar) {
   return `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
-  ${['lobby', 'options', 'lobby-shop', 'lobby-darkroom', 'lobby-tutorial', 'lobby-match'].includes(idPrefix) ? sideEntries : ''}
+  ${['lobby', 'lobby-shop', 'lobby-darkroom', 'lobby-tutorial', 'lobby-match'].includes(idPrefix) ? sideEntries : ''}
   <dl id="${idPrefix}-profile" class="avatar-status" data-source="gene.swf" aria-label="角色狀態">
     <div class="name">
       <dt class="sr-only">Name</dt>

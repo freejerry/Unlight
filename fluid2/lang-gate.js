@@ -1,16 +1,11 @@
 // Title language gate. The page first shows the plain title background under a translucent black veil with the three
 // interface languages. Choosing one starts the original entrance (loading rose, title fade) and, because the choice is
 // a user gesture, lets the title music start without a separate "enable music" button.
-import { chooseLanguage, languageChosen } from './language.js';
+import { chooseLanguage, languageChosen, LANGUAGE_LABELS, rememberedLanguage } from './language.js';
 import { playBackClick } from './bgm.js';
 import { loadTranslations, observeTranslations } from './i18n.js';
 
 const stage = document.getElementById('stage');
-const OPTIONS = [
-  ['zh', '繁體中文'],
-  ['en', 'English'],
-  ['ja', '日本語'],
-];
 
 // fluid2 registers its own copy of the language art worker for /fluid2/ only. A page opened while the original page's
 // worker (scope /) still controlled it would have its art swapped by that worker's language, so once ours has taken
@@ -59,7 +54,7 @@ function showGate() {
   gate.setAttribute('aria-label', 'Language');
   const list = document.createElement('div');
   list.className = 'language-gate-options';
-  for (const [lang, label] of OPTIONS) {
+  for (const [lang, label] of Object.entries(LANGUAGE_LABELS)) {
     const button = document.createElement('button');
     button.type = 'button';
     button.lang = lang === 'zh' ? 'zh-Hant' : lang;
@@ -77,8 +72,8 @@ function showGate() {
   gate.focus({ preventScroll: true });
 }
 
-const preset = new URLSearchParams(location.search).get('lang');
-if (preset && ['zh', 'en', 'ja'].includes(preset)) chooseLanguage(preset);
+const preset = rememberedLanguage();
+if (preset) chooseLanguage(preset);
 else showGate();
 
 const lang = await languageChosen;

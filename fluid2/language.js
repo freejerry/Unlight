@@ -1,6 +1,7 @@
 // The player's interface language, chosen on the title's language gate before any game module loads.
 // zh is the Traditional Chinese the port was built from; ja and en follow the original Flash builds.
-export const LANGUAGES = ['zh', 'en', 'ja'];
+export const LANGUAGE_LABELS = Object.freeze({ zh: '繁體中文', en: 'English', ja: '日本語' });
+export const LANGUAGES = Object.keys(LANGUAGE_LABELS);
 const HTML_LANG = { zh: 'zh-Hant-TW', en: 'en', ja: 'ja' };
 const STORAGE_KEY = 'unlight.fluid2.language';
 
@@ -23,7 +24,16 @@ export function chooseLanguage(lang) {
   LANG = lang;
   document.documentElement.lang = HTML_LANG[lang];
   document.documentElement.dataset.lang = lang;
-  try { localStorage.setItem(STORAGE_KEY, lang); } catch {}
+  saveLanguage(lang);
   resolveChoice(lang);
   return lang;
+}
+
+export function saveLanguage(lang) {
+  try {
+    localStorage.setItem(STORAGE_KEY, lang);
+    return true;
+  } catch {
+    return false;
+  }
 }

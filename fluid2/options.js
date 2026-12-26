@@ -1,44 +1,66 @@
-import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
+import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
+import { t } from './i18n.js';
+import { LANG, LANGUAGE_LABELS } from './language.js';
 import { getPreferences, setPreference, subscribePreferences } from './preferences.js';
-import { mountLobbyRecord } from './lobby-record.js';
-import { mountLobbyItem } from './lobby-item.js';
-import { bindLobbyFriendIndicator } from './lobby.js';
-import { mountLobbyFriend } from './lobby-friend.js';
 
 const volumes = [['bgm', 'BGM'], ['se', 'SE'], ['cv', 'VOICE']];
 const layout = `
   <section id="options-view" class="source-options" aria-labelledby="options-title">
+    <button id="options-back" class="avatar-topbar-back" type="button" aria-label="返回大廳"></button>
     <div class="avatar-layer"></div>
-    <h1 id="options-title" tabindex="-1"><span lang="en">Option</span> <span class="options-title-tcn">選項設定</span></h1>
-    <section id="options-help" class="stage-panel" aria-labelledby="options-help-title">
-      <h2 id="options-help-title" class="stage-panel-title" lang="en">Help Option</h2>
-      <div class="options-help-fields">
-        <label class="options-check"><input id="option-tooltip" type="checkbox" name="toolTip">顯示工具提示</label>
-        <label class="options-check"><input id="option-arrow" type="checkbox" name="arrow">顯示箭形符號嚮導</label>
+    <div class="options-content">
+      <div class="options-settings">
+        <h1 id="options-title" tabindex="-1"><span lang="en">Option</span> <span class="options-title-tcn">選項設定</span></h1>
+        <section id="options-help" class="message-plate" aria-labelledby="options-help-title">
+          <h2 id="options-help-title" lang="en">Help Option</h2>
+          <div class="options-help-fields message-plate-body">
+            <span class="message-dialog-flourishes" aria-hidden="true"></span>
+            <label class="options-check"><input id="option-tooltip" type="checkbox" name="toolTip">顯示工具提示</label>
+            <label class="options-check"><input id="option-arrow" type="checkbox" name="arrow">顯示箭形符號嚮導</label>
+          </div>
+        </section>
+        <section id="options-sound" class="message-plate" aria-labelledby="options-sound-title">
+          <h2 id="options-sound-title" lang="en">Sound Option</h2>
+          <div class="options-volume-fields message-plate-body">
+            <span class="message-dialog-flourishes" aria-hidden="true"></span>
+            ${volumes.map(([key, label]) => `
+              <div class="option-volume">
+                <label for="option-${key}" lang="en">${label}</label>
+                <div class="option-slider">
+                  <div class="option-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+                  <div class="option-ticks" aria-hidden="true"></div>
+                  <div class="option-rail" aria-hidden="true"></div>
+                  <input id="option-${key}" name="${key}" type="range" min="0" max="100" step="any">
+                </div>
+              </div>`).join('')}
+          </div>
+        </section>
+        <div class="options-system-column">
+          <section id="options-system" class="message-plate" aria-labelledby="options-system-title">
+            <h2 id="options-system-title" lang="en">System</h2>
+            <div class="options-system-fields message-plate-body">
+              <span class="message-dialog-flourishes" aria-hidden="true"></span>
+              <label class="options-language-field" for="options-language">
+                <span>語言</span>
+                <select id="options-language">
+                  ${Object.entries(LANGUAGE_LABELS).map(([lang, label]) =>
+                    `<option value="${lang}" lang="${lang === 'zh' ? 'zh-Hant' : lang}">${label}</option>`).join('')}
+                </select>
+              </label>
+              <button id="options-cache-clear" type="button" data-option-exit="cache" aria-haspopup="dialog">清除快取</button>
+            </div>
+          </section>
+          <section id="options-account" class="message-plate" aria-labelledby="options-account-title">
+            <h2 id="options-account-title" lang="en">Account</h2>
+            <div class="options-account-actions message-plate-body">
+              <span class="message-dialog-flourishes" aria-hidden="true"></span>
+              <button id="options-logout" type="button" data-option-exit="logout">登出</button>
+            </div>
+          </section>
+        </div>
       </div>
-    </section>
-    <section id="options-sound" class="stage-panel" aria-labelledby="options-sound-title">
-      <h2 id="options-sound-title" class="stage-panel-title" lang="en">Sound Option</h2>
-      <div class="options-volume-fields">
-        ${volumes.map(([key, label]) => `
-        <div class="option-volume">
-          <label for="option-${key}" lang="en">${label}</label>
-          <div class="option-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
-          <div class="option-ticks" aria-hidden="true"></div>
-          <div class="option-rail" aria-hidden="true"></div>
-          <input id="option-${key}" name="${key}" type="range" min="0" max="100" step="any">
-        </div>`).join('')}
-      </div>
-    </section>
-    <button id="options-back" type="button" aria-label="返回大廳">
-      <span lang="en">Back</span>
-      <img src="/fluid2/hd/option-art/back.png" width="48" height="32" alt="">
-      <img class="options-back-over" src="/fluid2/hd/option-art/back-over.png" width="48" height="32" alt="">
-    </button>
-    <button id="options-record-open" class="source-record-open" type="button" aria-label="成就" aria-haspopup="dialog"></button>
-    <button id="options-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog"></button>
-    <button id="options-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog"></button>
+    </div>
   </section>`;
 
 // HSlider width 200 with a 12 px thumb: the track starts 6 px in and is 188 px wide.
@@ -60,13 +82,13 @@ export function flexSliderKey(value, key) {
   return next <= .002 ? 0 : 100 - next <= .002 ? 100 : next;
 }
 
-export function mountOptions(host, { session, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
+export function mountOptions(host, { session, onBack, confirmExit, onExit }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
   const view = template.content.firstElementChild;
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, idPrefix: 'options' });
+  mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, idPrefix: 'options', statusLayout: 'top' });
 
   const controls = view.querySelectorAll('#options-help input, #options-sound input');
   // The input serializes its value to about 14 digits; the Flex slider's Number is kept here.
@@ -119,26 +141,42 @@ export function mountOptions(host, { session, onBack, onFriendSearchInvalid, onF
     onBack();
   }, { signal });
 
+  const languageSelect = view.querySelector('#options-language');
+  languageSelect.value = LANG;
+  let exiting = false;
+  async function requestExit(action, control, prompt, language) {
+    if (exiting) return;
+    exiting = true;
+    playBackClick();
+    if (prompt && !await confirmExit(action, ...prompt, { focus: control, signal })) {
+      if (action === 'language') languageSelect.value = LANG;
+      exiting = false;
+      return;
+    }
+    if (signal.aborted) return;
+    view.inert = true;
+    if (action === 'cache') control.textContent = '清除中…';
+    await onExit(action, language);
+  }
+  languageSelect.addEventListener('change', () => {
+    const language = languageSelect.value;
+    if (language === LANG || !Object.hasOwn(LANGUAGE_LABELS, language)) return;
+    void requestExit('language', languageSelect, [
+      '切換語言',
+      t('將切換為「{0}」並回到標題畫面。確定切換？', LANGUAGE_LABELS[language]),
+    ], language);
+  }, { signal });
+  const clearCache = view.querySelector('#options-cache-clear');
+  clearCache.addEventListener('click', () => {
+    void requestExit('cache', clearCache, [
+      '清除快取',
+      '清除快取後會回到標題畫面。所有遊戲資源都需重新下載，會額外消耗網路流量。確定執行？',
+    ]);
+  }, { signal });
+  const logout = view.querySelector('#options-logout');
+  logout.addEventListener('click', () => { void requestExit('logout', logout); }, { signal });
+
   host.append(view);
-  const record = mountLobbyRecord(view, { session, trigger: view.querySelector('#options-record-open'), signal,
-    canOpen: () => !item.isOpen() && !friend.isOpen() });
-  const item = mountLobbyItem(view, {
-    session, trigger: view.querySelector('#options-item-open'), signal,
-    canOpen: () => !record.isOpen() && !friend.isOpen(),
-    onRowClick: playBackClick,
-    onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
-  });
-  const friendTrigger = view.querySelector('#options-friend-open');
-  const friend = mountLobbyFriend(view, {
-    session, trigger: friendTrigger, signal,
-    canOpen: () => !record.isOpen() && !item.isOpen(),
-    onClosing: () => session.checkLobbyAchievements({ signal: AbortSignal.any([signal]) }),
-    onSearchInvalid: focus => onFriendSearchInvalid?.(focus, signal),
-    onConfirm: onFriendConfirm,
-    onError: onFriendError,
-  });
-  bindLobbyFriendIndicator(friendTrigger, { session, signal });
-  void prepareLobbyArt(view, signal);
   view.querySelector('#options-title').focus({ preventScroll: true });
 
   return () => {

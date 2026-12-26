@@ -1,5 +1,7 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
+import { clearCaches } from './cache-clear.js';
+import { LANGUAGES, saveLanguage } from './language.js';
 import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
@@ -281,11 +283,14 @@ function confirmLobbyFriend(action, { name, status, focus, signal }) {
 }
 
 /** ConfirmPanel.show(title, text, …): the shared 250×150 YES/NO plate. */
-function askConfirmPanel(action, heading, message, { focus, signal }) {
+function askConfirmPanel(action, heading, message, { focus, signal, localizedActions = false }) {
   if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
   friendConfirm.dataset.action = action;
   friendConfirmTitle.textContent = heading;
   friendConfirmMessage.textContent = message;
+  friendConfirmForm.lang = localizedActions ? document.documentElement.lang : 'en';
+  friendConfirmForm.querySelector('[value="yes"]').textContent = localizedActions ? '確認' : 'YES';
+  friendConfirmForm.querySelector('[value="no"]').textContent = localizedActions ? '取消' : 'NO';
   openDialog(friendConfirm);
   return new Promise(resolve => {
     const listeners = new AbortController();
@@ -542,6 +547,32 @@ function showLobby(session, returnFocus) {
   if (raidHelpHash) void openLobbyScene(session, 'raid');
 }
 
+async function exitOptions(session, action, language) {
+  if (activeSession !== session || stage.dataset.screen !== 'options') return;
+  if (action === 'logout') {
+    returnToTitle(session);
+    await session.close().catch(() => {});
+    return;
+  }
+
+  // The title bootstraps its language and artwork again after this navigation.
+  const target = new URL(location.href);
+  if (action === 'language') {
+    if (!LANGUAGES.includes(language)) return;
+    if (saveLanguage(language)) target.searchParams.delete('lang');
+    else target.searchParams.set('lang', language);
+  }
+  activeSession = null;
+  changeSoundscape('silent');
+  try {
+    await session.close().catch(() => {});
+    if (action === 'cache') await clearCaches();
+  } finally {
+    if (target.href === location.href) location.reload();
+    else location.replace(target.href);
+  }
+}
+
 async function switchOptions(session, opening) {
   const current = opening ? 'lobby' : 'options';
   const view = postLogin.firstElementChild;
@@ -567,9 +598,9 @@ async function switchOptions(session, opening) {
     cleanupScreen = mountOptions(postLogin, {
       session,
       onBack: () => switchOptions(session, false),
-      onFriendSearchInvalid: showFriendSearchError,
-      onFriendConfirm: confirmLobbyFriend,
-      onFriendError: showFriendWarning,
+      confirmExit: (action, heading, message, options) =>
+        askConfirmPanel(`options-${action}`, heading, message, { ...options, localizedActions: true }),
+      onExit: (action, language) => exitOptions(session, action, language),
     });
   } else {
     showLobby(session, '#lobby-option-open');

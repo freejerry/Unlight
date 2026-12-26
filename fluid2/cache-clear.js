@@ -7,20 +7,22 @@
 //      `cache: "reload"`, which replaces its cached copy.
 const RESET_URL = "/source-login/cache-reset.txt";
 
-async function clearCaches() {
+export async function clearCaches() {
   if (globalThis.caches) {
     const names = await caches.keys().catch(() => []);
     await Promise.all(names.map((name) => caches.delete(name).catch(() => false)));
   }
   const registrations = await navigator.serviceWorker?.getRegistrations?.().catch(() => []) ?? [];
   await Promise.all(registrations.map((registration) => registration.unregister().catch(() => false)));
-  await fetch(RESET_URL, { cache: "no-store", credentials: "same-origin" }).catch(() => null);
+  const signal = AbortSignal.timeout(8000);
+  await fetch(RESET_URL, { cache: "no-store", credentials: "same-origin", signal }).catch(() => null);
   const loaded = new Set([location.href]);
   for (const entry of performance.getEntriesByType("resource")) {
     const url = new URL(entry.name, location.href);
+    if (["audio", "video"].includes(entry.initiatorType) || /\.(?:ogg|mp3|m4a|wav|aac|flac|opus|mp4|webm)$/i.test(url.pathname)) continue;
     if (url.origin === location.origin && url.pathname !== RESET_URL) loaded.add(url.href);
   }
-  await Promise.all([...loaded].map((url) => fetch(url, { cache: "reload", credentials: "same-origin" }).catch(() => null)));
+  await Promise.all([...loaded].map((url) => fetch(url, { cache: "reload", credentials: "same-origin", signal }).catch(() => null)));
 }
 
 const button = document.querySelector("#title-cache-clear");
