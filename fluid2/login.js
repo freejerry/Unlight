@@ -3,6 +3,9 @@ import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, p
 import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
+import { mountLobbyDirectory } from './lobby-directory.js';
+import { mountLobbyFriend } from './lobby-friend.js';
+import { mountLobbyRecord } from './lobby-record.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { mountLobbyLibrary } from './lobby-library.js';
 import { mountLobbyMainItem } from './lobby-main-item.js';
@@ -129,6 +132,17 @@ let raidHelpHash = '';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const lobbyFadeMs = 800 / 1.7;
 const lobbyScenes = {
+  friend: {
+    mount: (host, options) => mountLobbyDirectory(host, {
+      ...options, onSearchInvalid: focus => options.onFriendSearchInvalid?.(focus, options.signal),
+      onConfirm: options.onFriendConfirm, onError: options.onFriendError,
+    }, { kind: 'friend', title: '好友名單', mount: mountLobbyFriend }),
+    enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '好友名單',
+  },
+  record: {
+    mount: (host, options) => mountLobbyDirectory(host, options, { kind: 'record', title: '成就', mount: mountLobbyRecord }),
+    enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '成就',
+  },
   darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房', soundscape: 'darkroom' },
   deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
   library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
@@ -518,11 +532,10 @@ function showLobby(session, returnFocus) {
     onSelectableError(message, signal) {
       return showScopedAlert('lobby-selectable-reward-error', '警告', message, null, signal);
     },
-    onFriendSearchInvalid: showFriendSearchError,
-    onFriendConfirm: confirmLobbyFriend,
-    onFriendError: showFriendWarning,
+    onFriend: () => openLobbyScene(session, 'friend'),
+    onRecord: () => openLobbyScene(session, 'record'),
     onSerialResult(heading, message, { focus, signal }) {
-      showScopedAlert('lobby-serial-result', heading, message, focus, signal);
+      return showScopedAlert('lobby-serial-result', heading, message, focus, signal);
     },
   });
   // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
@@ -651,7 +664,7 @@ async function openLobbyScene(session, name) {
   if (name === 'tutorial') session.refreshLobbyAvatar();
   playLobbyClick();
   if (name === 'deck' || name === 'match' || name === 'raid') session.refreshLobbyAvatar();
-  else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
+  else if (!['tutorial', 'friend', 'record'].includes(name)) session.checkLobbyItemEntry({ signal });
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
   if (!reducedMotion.matches) {

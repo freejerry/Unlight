@@ -68,6 +68,8 @@
 
 #lobby-serial-panels form > p { margin: 0; }
 
+#lobby-serial-panels button:disabled { opacity: .65; cursor: wait; }
+
 .lobby-serial-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -36,7 +36,7 @@ const layout = `
       <img src="/fluid2/hd/option-art/back.png" width="48" height="32" alt="">
       <img class="options-back-over" src="/fluid2/hd/option-art/back-over.png" width="48" height="32" alt="">
     </button>
-    <button id="options-record-open" class="source-record-open" type="button" aria-label="紀錄" aria-haspopup="dialog"></button>
+    <button id="options-record-open" class="source-record-open" type="button" aria-label="成就" aria-haspopup="dialog"></button>
     <button id="options-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog"></button>
     <button id="options-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog"></button>
   </section>`;

@@ -2,15 +2,12 @@ import { mountLobbyRanking } from './lobby-ranking.js';
 import { readNews } from '/news.js';
 import { hasPendingNews, takePendingNews, watchPendingNews } from './news-feed.js';
 import { mountLobbySerial } from './lobby-serial.js';
-import { ERROR_STRINGS } from './error-strings.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
 import { mountLobbyAchievementNotices } from './lobby-achievement.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
-import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
-import { mountLobbyFriend } from './lobby-friend.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
 
@@ -56,15 +53,15 @@ const layout = `
         <li><button id="lobby-ranking-open" class="source-lobby-hall-entry" type="button" aria-label="排行榜" aria-haspopup="dialog" disabled>排行榜</button></li>
       </ul>
     </div>
-    <button id="lobby-record-open" class="source-record-open" type="button" aria-label="紀錄" aria-haspopup="dialog" disabled></button>
-    <button id="lobby-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog" disabled></button>
+    <button id="lobby-record-open" class="source-record-open" type="button" aria-label="成就" disabled><span aria-hidden="true">成就</span></button>
+    <button id="lobby-friend-open" class="source-friend-open" type="button" aria-label="好友名單" disabled></button>
     <button id="lobby-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog" disabled></button>
     <dialog id="lobby-ranking-dialog" aria-labelledby="lobby-ranking-title">
       <header class="lobby-ranking-heading">
-        <h2 id="lobby-ranking-title">排行榜</h2>
+        <h2 id="lobby-ranking-title" lang="en">Ranking</h2>
         <form method="dialog"><button id="lobby-ranking-close" type="submit" aria-label="關閉排行榜">×</button></form>
       </header>
-      <div class="lobby-ranking-panel"><div class="lobby-ranking-slot" aria-label="排行榜" data-source="entrance_rank.swf"></div></div>
+      <div class="lobby-ranking-slot"></div>
     </dialog>
     <dialog id="lobby-news" class="lobby-notice" aria-labelledby="lobby-news-title" data-state="loading">
       <h2 id="lobby-news-title" class="lobby-notice-title">更新情報</h2>
@@ -375,7 +372,7 @@ export function playLobbyExit(view) {
 }
 
 export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onRaid, onQuest, onSelectableClaimed, onSelectableError,
-  onFriendSearchInvalid, onFriendConfirm, onFriendError, onSerialResult }) {
+  onFriend, onRecord, onSerialResult }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
   const view = template.content.firstElementChild;
@@ -437,32 +434,23 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const friendTrigger = view.querySelector('#lobby-friend-open');
   const itemTrigger = view.querySelector('#lobby-item-open');
   const canOpenSidePanel = () => ready && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
-  const record = mountLobbyRecord(view, {
-    session, trigger: recordTrigger, signal,
-    canOpen: () => canOpenSidePanel() && !item.isOpen() && !friend.isOpen(),
-    onClose: presentNotices,
-  });
   const item = mountLobbyItem(view, {
     session, trigger: itemTrigger, signal,
     fitWithin: view.querySelector('.lobby-backdrop'),
     fitBelow: view.querySelector('.avatar-status'),
-    canOpen: () => canOpenSidePanel() && !record.isOpen() && !friend.isOpen(),
+    canOpen: canOpenSidePanel,
     onClose: presentNotices,
     onRowClick: playBackClick,
     onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
   });
-  const friend = mountLobbyFriend(view, {
-    session, trigger: friendTrigger, signal,
-    canOpen: () => canOpenSidePanel() && !record.isOpen() && !item.isOpen(),
-    // The session accepts one achievement check per signal, including the entry check.
-    onClosing: () => checkAchievements(AbortSignal.any([signal])),
-    onClose: presentNotices,
-    onSearchInvalid: focus => onFriendSearchInvalid?.(focus, signal),
-    onConfirm: onFriendConfirm,
-    onError: onFriendError,
-  });
+  for (const [trigger, open] of [[recordTrigger, onRecord], [friendTrigger, onFriend]]) {
+    if (typeof open !== 'function') continue;
+    trigger.addEventListener('click', () => {
+      if (canOpenSidePanel() && !item.isOpen()) open();
+    }, { signal });
+  }
   rankingTrigger.addEventListener('click', () => {
-    if (!canOpenSidePanel() || record.isOpen() || item.isOpen() || friend.isOpen()) return;
+    if (!canOpenSidePanel() || item.isOpen()) return;
     playLobbyClick();
     openDialog(ranking);
   }, { signal });
@@ -473,7 +461,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
 
   function presentNotices() {
-    if (!ready || checkingAchievements || signal.aborted || news.open || ranking.open || record.isOpen() || item.isOpen() || friend.isOpen()) return;
+    if (!ready || checkingAchievements || signal.aborted || news.open || ranking.open ||
+        item.isOpen() || serial.isActive()) return;
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
     } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
@@ -496,15 +485,10 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const serialOpen = view.querySelector('#lobby-serial-open');
   const serial = mountLobbySerial(view, {
     session, trigger: serialOpen, signal,
-    canOpen: () => canOpenSidePanel() && !record.isOpen() && !item.isOpen() && !friend.isOpen(),
+    canOpen: () => canOpenSidePanel() && !item.isOpen(),
+    onResult: onSerialResult,
+    onIdle: presentNotices,
   });
-  // LobbyCtrl.serialCodeSuccess / infectionCollaboSerialSuccess and BaseCtrl.errorAlert(90).
-  session.subscribeLobbyAchievementEvents(event => {
-    if (event.kind === 'serial-success') onSerialResult?.('Info', `虛擬寶物序號輸入成功。您獲得${event.items}`, { focus: serialOpen, signal });
-    else if (event.kind === 'infection-serial-success') {
-      onSerialResult?.('Info', `與Infection合作的序號輸入成功！得到${event.items}了！`, { focus: serialOpen, signal });
-    } else if (event.kind === 'serial-error') onSerialResult?.('警告', ERROR_STRINGS[event.code], { focus: serialOpen, signal });
-  }, { signal });
   const options = view.querySelector('#lobby-option-open');
   const canOpenOptions = typeof onOptions === 'function';
   options.disabled = true;
@@ -525,7 +509,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     const trigger = view.querySelector(`#lobby-${name}-open`);
     trigger.disabled = true;
     if (typeof open === 'function') trigger.addEventListener('click', () => {
-      if (canOpenSidePanel() && !record.isOpen() && !item.isOpen() && !friend.isOpen()) open();
+      if (canOpenSidePanel() && !item.isOpen()) open();
     }, { signal });
     return { trigger, open };
   });
@@ -546,8 +530,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     options.disabled = !canOpenOptions;
     quest.disabled = !canOpenQuest;
     for (const { trigger, open } of hallEntries) trigger.disabled = typeof open !== 'function';
-    recordTrigger.disabled = false;
-    friendTrigger.disabled = false;
+    recordTrigger.disabled = typeof onRecord !== 'function';
+    friendTrigger.disabled = typeof onFriend !== 'function';
     itemTrigger.disabled = false;
     rankingTrigger.disabled = false;
     if (document.activeElement === title) focusForKeyboard(focus);

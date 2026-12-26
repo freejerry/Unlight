@@ -244,7 +244,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   }
 
   function mountDrawers() {
-    const recordTrigger = sidebarControl(avatar, 'record', '紀錄');
+    const recordTrigger = sidebarControl(avatar, 'record', '成就');
     const friendTrigger = sidebarControl(avatar, 'friend', '好友', 5);
     friendTrigger.classList.add('source-friend-open');
     const itemTrigger = sidebarControl(avatar, 'item', '道具');

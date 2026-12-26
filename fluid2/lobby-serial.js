@@ -1,4 +1,7 @@
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { ERROR_STRINGS } from './error-strings.js';
+
+const REPLY_TIMEOUT_MS = 8000;
 // SerialInputPanel: the Flex TitleWindow behind the lobby's btn_serial, with the three LOCALE_TCN tabs.
 const tabs = [
   // [label, message, serial length, serial pattern, has a password row]
@@ -8,7 +11,7 @@ const tabs = [
 ];
 
 /** Mount the serial code window above the lobby. `canOpen` is the lobby's own gate for its modal layers. */
-export function mountLobbySerial(view, { session, trigger, signal, canOpen = () => true } = {}) {
+export function mountLobbySerial(view, { session, trigger, signal, canOpen = () => true, onResult, onIdle } = {}) {
   const doc = view.ownerDocument;
   const dialog = doc.createElement('dialog');
   dialog.id = 'lobby-serial';
@@ -27,6 +30,9 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
     </div>`;
   const tabList = dialog.querySelector('#lobby-serial-tabs');
   const panels = dialog.querySelector('#lobby-serial-panels');
+  let pending;
+  let showingResult = false;
+  let unconfirmedReply = false;
   const pages = tabs.map(([label, message, length, pattern, password], index) => {
     const tab = tabList.appendChild(doc.createElement('button'));
     tab.type = 'button';
@@ -74,19 +80,81 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
     ok.type = 'submit';
     ok.lang = 'en';
     ok.textContent = 'OK';
-    page.addEventListener('submit', event => {
+    page.addEventListener('submit', async event => {
       event.preventDefault();
-      // buttonClick*Handler: an empty field leaves the window as it is; otherwise send, clear and hide.
-      if (!serial.value || (pass && !pass.value)) return;
-      if (index === 2) session.sendLobbyInfectionSerial(serial.value);
-      else session.sendLobbySerialCode(serial.value, pass?.value ?? '');
-      serial.value = '';
-      if (pass) pass.value = '';
-      dialog.close();
+      if (pending || showingResult || !serial.value || (pass && !pass.value)) return;
+      const focus = doc.activeElement === pass ? pass : serial;
+      const infection = index === 2;
+      const submission = { page, serial, pass, ok, focus, infection };
+      pending = submission;
+      tabList.inert = true;
+      page.setAttribute('aria-busy', 'true');
+      serial.readOnly = true;
+      if (pass) pass.readOnly = true;
+      ok.disabled = true;
+
+      const sent = infection
+        ? session.sendLobbyInfectionSerial(serial.value)
+        : session.sendLobbySerialCode(serial.value, pass?.value ?? '');
+      if (pending !== submission) return;
+      if (sent === false) {
+        finishSubmission();
+        await showResult('警告', '無法送出序號，請稍後再試。', dialog.open ? focus : trigger);
+        return;
+      }
+      submission.timeout = setTimeout(() => {
+        // These replies carry no request ID. A late success may belong to this attempt, so preserve later drafts.
+        unconfirmedReply = true;
+        finishSubmission();
+        void showResult('警告', '尚未收到兌換結果，請稍後確認獎勵。', dialog.open ? focus : trigger);
+      }, REPLY_TIMEOUT_MS);
     }, { signal });
     tab.addEventListener('click', () => select(index), { signal });
     return { tab, page };
   });
+
+  function finishSubmission() {
+    const submission = pending;
+    pending = undefined;
+    clearTimeout(submission.timeout);
+    tabList.inert = false;
+    submission.page.removeAttribute('aria-busy');
+    submission.serial.readOnly = false;
+    if (submission.pass) submission.pass.readOnly = false;
+    submission.ok.disabled = false;
+    return submission;
+  }
+
+  async function showResult(heading, message, focus) {
+    showingResult = true;
+    try {
+      await onResult?.(heading, message, { focus, signal });
+    } finally {
+      showingResult = false;
+      if (!signal?.aborted) onIdle?.();
+    }
+  }
+
+  session.subscribeLobbyAchievementEvents(event => {
+    const failed = event.kind === 'serial-error';
+    const infection = event.kind === 'infection-serial-success';
+    if (!failed && !infection && event.kind !== 'serial-success') return;
+    if (!pending || (!failed && pending.infection !== infection)) return;
+
+    const submission = finishSubmission();
+    if (failed) {
+      return showResult('警告', ERROR_STRINGS[event.code], dialog.open ? submission.focus : trigger);
+    }
+
+    if (!unconfirmedReply) {
+      submission.page.reset();
+      if (dialog.open) dialog.close();
+    }
+    const message = infection
+      ? `與Infection合作的序號輸入成功！得到${event.items}了！`
+      : `虛擬寶物序號輸入成功。您獲得${event.items}`;
+    return showResult('Info', message, dialog.open ? submission.focus : trigger);
+  }, { signal });
 
   function select(index) {
     for (const [at, { tab, page }] of pages.entries()) {
@@ -115,7 +183,7 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
   }, { signal });
 
   function open() {
-    if (signal?.aborted || dialog.open || !view.isConnected || !canOpen()) return false;
+    if (signal?.aborted || dialog.open || showingResult || !view.isConnected || !canOpen()) return false;
     // TopView.enable(false): the scene below stops taking input; the window itself appears at once.
     openDialog(dialog);
     // SerialInputPanel never calls setFocus: the window opens with no field focused and no caret.
@@ -127,11 +195,13 @@ export function mountLobbySerial(view, { session, trigger, signal, canOpen = () 
   dialog.querySelector('#lobby-serial-close').addEventListener('click', () => dialog.close(), { signal });
   dialog.addEventListener('close', () => {
     if (trigger?.isConnected) focusForKeyboard(trigger);
+    onIdle?.();
   }, { signal });
   trigger?.addEventListener('click', open, { signal });
   signal?.addEventListener('abort', () => {
+    clearTimeout(pending?.timeout);
     if (dialog.open) dialog.close();
     dialog.remove();
   }, { once: true });
-  return { open, isOpen: () => dialog.open };
+  return { isActive: () => dialog.open || Boolean(pending) || showingResult };
 }

@@ -1,13 +1,13 @@
 import { LANG } from './language.js';
 import { stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { directoryButton } from './lobby-directory.js';
 const art = new URL('./lobby-record-art/', import.meta.url);
 const categories = [
   ['all', 'ALL', null], ['avatar', 'Avatar', 0], ['duel', 'Duel', 1],
   ['quest', 'Quest', 2], ['event', 'Event', 4], ['friend', 'Friend', 3],
 ];
 const tabs = ['active', 'finished'];
-const pageSize = 16;
 const viewStates = new WeakMap();
 
 function add(parent, tag, id, className) {
@@ -70,12 +70,12 @@ function categoryChooser(panel, current, signal, onChange) {
   trigger.type = 'button';
   trigger.setAttribute('role', 'combobox');
   trigger.setAttribute('aria-haspopup', 'listbox');
-  trigger.setAttribute('aria-label', '紀錄類別');
+  trigger.setAttribute('aria-label', '成就類別');
   trigger.setAttribute('aria-controls', 'lobby-record-category-menu');
   trigger.setAttribute('aria-expanded', 'false');
   const menu = add(frame, 'div', 'category-menu');
   menu.setAttribute('role', 'listbox');
-  menu.setAttribute('aria-label', '紀錄類別');
+  menu.setAttribute('aria-label', '成就類別');
   menu.hidden = true;
   let active = current;
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal });
@@ -223,10 +223,12 @@ function animate(panel, from, to, duration, easing, signal) {
   });
 }
 
-export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOpen, onClose, listenTrigger = true } = {}) {
+export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOpen, onClose, listenTrigger = true,
+  standalone = false, heading: pageHeading } = {}) {
   const lifetime = new AbortController();
   let current = null;
   let pending = false;
+  const pageSize = 16;
   const display = viewStates.get(session) ?? { tab: 0, category: 0, title: 0, pages: tabs.map(() => Array(categories.length).fill(0)) };
   if (session) viewStates.set(session, display);
   const isOpen = () => pending || current !== null;
@@ -277,40 +279,50 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     const transition = new AbortController();
     const modal = controller.signal;
     modal.addEventListener('abort', () => transition.abort(), { once: true });
-    const shell = add(view, 'dialog', 'shell');
-    shell.setAttribute('aria-label', 'Record');
+    const shell = add(view, standalone ? 'div' : 'dialog', 'shell');
+    if (!standalone) shell.setAttribute('aria-label', '成就');
     const panel = add(shell, 'section', true);
     panel.dataset.state = 'opening';
-    panel.style.transform = 'translateY(-220px)';
     const [X, Y] = manifest.origin;
-    place(panel, X, Y, manifest.panel.width, manifest.panel.height);
     current = { shell, panel, controller, transition, Y };
-    const stage = view.closest('#stage') ?? view;
-    function position() {
-      const box = stageRect(stage);
-      place(shell, box.left, box.top, 780, 680);
+    if (!standalone) {
+      panel.style.transform = 'translateY(-220px)';
+      place(panel, X, Y, manifest.panel.width, manifest.panel.height);
+      const stage = view.closest('#stage') ?? view;
+      const position = () => {
+        const box = stageRect(stage);
+        place(shell, box.left, box.top, 780, 680);
+      };
+      const window = view.ownerDocument.defaultView;
+      window.addEventListener('resize', position, { signal: modal });
+      window.addEventListener('scroll', position, { capture: true, signal: modal });
+      position();
+      sprite(panel, manifest.panel);
     }
-    const window = view.ownerDocument.defaultView;
-    window.addEventListener('resize', position, { signal: modal });
-    window.addEventListener('scroll', position, { capture: true, signal: modal });
-    position();
-
-    sprite(panel, manifest.panel);
-    const heading = add(panel, 'div', 'heading');
-    const tabButtons = tabs.map((name, index) => artButton(panel, `tab-${name}`, index ? '已完成' : '進行中', manifest.tabs[index]));
-    const closeButton = artButton(panel, 'close', '關閉紀錄', manifest.buttons.close);
-    const category = categoryChooser(panel, display.category, modal, index => {
+    const button = (parent, id, label, model) => standalone
+      ? directoryButton(parent, `lobby-record-${id}`, label) : artButton(parent, id, label, model);
+    const heading = standalone ? null : add(panel, 'div', 'heading');
+    const toolbar = standalone ? add(panel, 'div', null, 'lobby-directory-toolbar') : panel;
+    if (pageHeading) toolbar.append(pageHeading);
+    const tabGroup = standalone ? add(toolbar, 'div', null, 'lobby-directory-filters') : toolbar;
+    const tabButtons = tabs.map((name, index) => button(tabGroup, `tab-${name}`, index ? '已完成' : '進行中', manifest.tabs[index]));
+    const closeButton = standalone ? null : artButton(panel, 'close', '關閉成就', manifest.buttons.close);
+    const category = categoryChooser(toolbar, display.category, modal, index => {
       display.category = index;
       display.title = index;
       selected = null;
+      if (standalone) list.scrollTop = 0;
       render();
     });
     const list = add(panel, 'div', 'rows');
     list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', '紀錄清單');
-    const prev = artButton(panel, 'prev', '上一頁', manifest.buttons.previous);
-    const next = artButton(panel, 'next', '下一頁', manifest.buttons.next);
-    const page = add(panel, 'output', 'page');
+    list.setAttribute('aria-label', '成就清單');
+    if (standalone) list.tabIndex = 0;
+    const prev = standalone ? null : button(panel, 'prev', '上一頁', manifest.buttons.previous);
+    const page = standalone ? null : add(panel, 'output', 'page');
+    const next = standalone ? null : button(panel, 'next', '下一頁', manifest.buttons.next);
+    const emptyDetails = standalone ? add(panel, 'p', 'empty-detail') : null;
+    if (emptyDetails) emptyDetails.textContent = '選擇一項成就以查看達成條件。';
     const details = add(panel, 'section', 'detail');
     const title = add(details, 'h2', 'detail-title');
     const explanation = add(details, 'p', 'detail-explanation');
@@ -325,6 +337,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     display.pages[display.tab][display.category] = 0;
 
     function showHeading() {
+      if (!heading) return;
       heading.replaceChildren();
       sprite(heading, manifest.categoryTitles[display.title]);
     }
@@ -332,6 +345,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
     function showDetails() {
       const data = visibleRows.find(({ row }) => row.achievementId === selected);
       details.hidden = !data;
+      if (emptyDetails) emptyDetails.hidden = Boolean(data);
       if (!data) {
         delete details.dataset.achievementId;
         title.textContent = '';
@@ -374,12 +388,22 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
 
     function paintRows(index) {
       const focusedId = view.ownerDocument.activeElement?.dataset.achievementId;
+      const scrollTop = list.scrollTop;
       list.replaceChildren();
-      for (const [line, { row, entry }] of visibleRows.slice(index * pageSize, (index + 1) * pageSize).entries()) {
+      if (standalone && visibleRows.length === 0) {
+        const status = add(list, 'p', null, 'lobby-directory-empty');
+        status.setAttribute('role', 'status');
+        status.textContent = snapshot.status === 'ready' ? '此類別沒有成就。'
+          : snapshot.status === 'unavailable' ? '目前無法載入成就。' : '正在載入成就…';
+        return;
+      }
+      const entries = standalone ? visibleRows : visibleRows.slice(index * pageSize, (index + 1) * pageSize);
+      for (const [line, { row, entry }] of entries.entries()) {
         const y = 63 + line * 16;
         const rowModel = manifest.rows.panel;
         const [hitX, hitY] = rowModel.hit;
-        const button = artButton(list, null, displayText(entry.caption), rowModel, 16, y);
+        const button = standalone ? directoryButton(list, null, '') : artButton(list, null, displayText(entry.caption), rowModel, 16, y);
+        if (standalone) button.setAttribute('aria-label', displayText(entry.caption));
         button.classList.add('lobby-record-row');
         button.style.setProperty('--record-row-blend', rowModel.blendMode ?? 'normal');
         const id = String(row.achievementId);
@@ -387,20 +411,23 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         button.dataset.state = String(row.state);
         if (row.progress !== null && row.progress !== undefined) button.dataset.progress = row.progress;
         button.setAttribute('aria-pressed', String(row.achievementId === selected));
-        sprite(button, manifest.rows.selected, 'lobby-record-art lobby-record-selected', -hitX, -hitY);
-        sprite(button, manifest.rows.icons[entry.kind], null, -hitX, -hitY);
-        // AchievementClip: the row's mouse area is its skin plus the two 28 px Labels, _name (x 34, 355 wide) and
-        // _endTime (x 415, 355 wide), so a press right of the deadline or on the next row's upper half still picks it.
-        const hit = add(button, 'span', null, 'lobby-record-row-hit');
-        place(hit, 34 - hitX, -hitY, 736, 28);
-        const [left, top, right, bottom] = [hitX - 34, hitY, hitX - 34 + rowModel.hit[2], hitY + rowModel.hit[3]];
-        hit.style.clipPath = `polygon(evenodd, 0 0, 736px 0, 736px 28px, 0 28px, 0 0, ${left}px ${top}px, ${right}px ${top}px, `
-          + `${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
+        if (standalone) sprite(button, manifest.rows.icons[entry.kind], 'lobby-record-art lobby-record-row-icon');
+        else {
+          sprite(button, manifest.rows.selected, 'lobby-record-art lobby-record-selected', -hitX, -hitY);
+          sprite(button, manifest.rows.icons[entry.kind], null, -hitX, -hitY);
+          // AchievementClip: the row's mouse area is its skin plus the two 28 px Labels, _name (x 34, 355 wide) and
+          // _endTime (x 415, 355 wide), so a press right of the deadline or on the next row's upper half still picks it.
+          const hit = add(button, 'span', null, 'lobby-record-row-hit');
+          place(hit, 34 - hitX, -hitY, 736, 28);
+          const [left, top, right, bottom] = [hitX - 34, hitY, hitX - 34 + rowModel.hit[2], hitY + rowModel.hit[3]];
+          hit.style.clipPath = `polygon(evenodd, 0 0, 736px 0, 736px 28px, 0 28px, 0 0, ${left}px ${top}px, ${right}px ${top}px, `
+            + `${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
+        }
         const name = add(button, 'span', null, 'lobby-record-row-name');
-        place(name, 34 - hitX, -hitY, 355, 16);
+        if (!standalone) place(name, 34 - hitX, -hitY, 355, 16);
         name.textContent = displayText(entry.caption);
         const end = add(button, 'span', null, 'lobby-record-row-deadline');
-        place(end, 415 - hitX, -hitY, 176, 16);
+        if (!standalone) place(end, 415 - hitX, -hitY, 176, 16);
         end.append('有效期限:');
         const endValue = add(end, 'span');
         const time = entry.deadline || row.endAt;
@@ -409,6 +436,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
         button.addEventListener('click', () => selectRecord(row, entry));
         if (id === focusedId) focusForKeyboard(button);
       }
+      if (standalone) list.scrollTop = scrollTop;
     }
 
     function render() {
@@ -429,13 +457,15 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       const pages = display.pages[display.tab];
       const max = Math.max(1, Math.ceil(visibleRows.length / pageSize));
       const index = pages[display.category] = Math.min(pages[display.category], max - 1);
-      const focused = view.ownerDocument.activeElement;
-      prev.hidden = index === 0;
-      next.hidden = index >= max - 1;
-      page.textContent = `${index + 1}/${max}`;
+      if (page) {
+        const focused = view.ownerDocument.activeElement;
+        prev.hidden = index === 0;
+        next.hidden = index >= max - 1;
+        page.textContent = `${index + 1}/${max}`;
+        if (focused === prev && prev.hidden) focusForKeyboard(next.hidden ? category : next);
+        if (focused === next && next.hidden) focusForKeyboard(prev.hidden ? category : prev);
+      }
       for (const [i, button] of tabButtons.entries()) button.setAttribute('aria-pressed', String(display.tab === i));
-      if (focused === prev && prev.hidden) focusForKeyboard(next.hidden ? category : next);
-      if (focused === next && next.hidden) focusForKeyboard(prev.hidden ? category : prev);
       paintRows(index);
       showDetails();
       showHeading();
@@ -446,15 +476,16 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       display.pages[display.tab][display.category] += delta;
       render();
     }
-    listen(prev, 'click', () => { if (!prev.hidden) changePage(-1); });
-    listen(next, 'click', () => { if (!next.hidden) changePage(1); });
+    if (prev) listen(prev, 'click', () => { if (!prev.hidden) changePage(-1); });
+    if (next) listen(next, 'click', () => { if (!next.hidden) changePage(1); });
     for (const [index, button] of tabButtons.entries()) listen(button, 'click', () => {
       if (display.tab === index) return;
       display.tab = index;
       selected = null;
+      if (standalone) list.scrollTop = 0;
       render();
     });
-    listen(closeButton, 'click', () => { void close(); });
+    if (closeButton) listen(closeButton, 'click', () => { void close(); });
     listen(shell, 'cancel', event => {
       event.preventDefault();
       void close();
@@ -464,10 +495,10 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       snapshot = nextSnapshot;
       render();
     }, { signal: modal });
-    openDialog(shell);
+    if (!standalone) openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
-    if (!await animate(panel, -220, 0, 300, time => 1 - (1 - time) ** 2, transition.signal)) return false;
+    if (!standalone && !await animate(panel, -220, 0, 300, time => 1 - (1 - time) ** 2, transition.signal)) return false;
     panel.dataset.state = 'open';
     return true;
   }

@@ -54,7 +54,7 @@ export function mountLobbyTutorial(host, {
       <span id="lobby-tutorial-subtitle">遊戲教學</span>
       <div class="lobby-tutorial-topics" role="group" aria-label="教學主題"></div>
       <button id="lobby-tutorial-back" type="button" aria-label="返回大廳" disabled></button>
-      <button class="source-record-open" type="button" aria-label="紀錄"></button>
+      <button class="source-record-open" type="button" aria-label="成就"></button>
       <button class="source-friend-open" type="button" aria-label="好友"></button>
       <button class="source-item-open" type="button" aria-label="道具"></button>
       <p class="lobby-tutorial-status" role="status" hidden></p>

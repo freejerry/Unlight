@@ -3,6 +3,7 @@ import { playBackClick } from './bgm.js';
 import { mountLobbyFriendInvite } from './lobby-friend-invite.js';
 import { stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { directoryButton } from './lobby-directory.js';
 
 const art = new URL('./lobby-friend-art/', import.meta.url);
 const tabs = [
@@ -102,7 +103,7 @@ function placeCard(card, index, grid) {
     grid.stepX, grid.stepY);
 }
 
-function addCard(parent, row, index, grid, source, wording, present) {
+function addCard(parent, row, index, grid, source, wording, present, standalone) {
   const card = add(parent, 'div', null, 'lobby-friend-card');
   card.setAttribute('role', 'listitem');
   Object.assign(card.dataset, {
@@ -122,6 +123,7 @@ function addCard(parent, row, index, grid, source, wording, present) {
   const level = add(card, 'span', null, 'lobby-friend-level');
   place(level, ...source.labels.level);
   const actions = [];
+  const controls = standalone ? add(card, 'div', null, 'lobby-friend-card-controls') : card;
   if (row.status === 0) {
     const waiting = add(card, 'span', null, 'lobby-friend-waiting');
     place(waiting, ...source.labels.waiting);
@@ -132,9 +134,9 @@ function addCard(parent, row, index, grid, source, wording, present) {
   const presenting = present && (row.status === 2 || row.status === 6);
   const label = presenting ? wording.selection : wording[actionLabels[row.status]];
   if (label && source.action) {
-    const action = artButton(card, null, label, source.action);
+    const action = standalone ? directoryButton(controls, null, label) : artButton(card, null, label, source.action);
     action.classList.add('lobby-friend-card-action');
-    buttonText(action, label, source.actionText, source.action.hit);
+    if (!standalone) buttonText(action, label, source.actionText, source.action.hit);
     if (presenting) {
       action.dataset.friendAction = 'present';
       actions.push(action);
@@ -148,7 +150,7 @@ function addCard(parent, row, index, grid, source, wording, present) {
   }
   if (source.remove && !present) {
     const label = row.status === 7 ? wording.block ?? '封鎖' : row.status === 3 ? wording.unblock : wording.delete;
-    const remove = artButton(card, null, label, source.remove);
+    const remove = standalone ? directoryButton(controls, null, label) : artButton(card, null, label, source.remove);
     remove.classList.add('lobby-friend-card-remove');
     remove.dataset.friendAction = row.status === 7 ? 'block' : 'remove';
     remove.disabled = true;
@@ -158,7 +160,7 @@ function addCard(parent, row, index, grid, source, wording, present) {
 }
 
 export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClosing, onClose,
-  onSearchInvalid, onConfirm, onError, listenTrigger = true, present = null } = {}) {
+  onSearchInvalid, onConfirm, onError, listenTrigger = true, present = null, standalone = false, heading } = {}) {
   const lifetime = new AbortController();
   const saved = viewsBySession.get(session) ?? {
     pages: [0, 0, 0, 0], retainedHover: new Set(), totals: null, uncertainSearch: false,
@@ -227,39 +229,48 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     const scope = controller.signal;
     const writeScope = new AbortController();
     const writeSignal = writeScope.signal;
-    const shell = add(view, 'dialog', 'shell');
+    const shell = add(view, standalone ? 'div' : 'dialog', 'shell');
     shell.setAttribute('aria-label', '好友名單');
     const panel = add(shell, 'section', true);
-    place(panel, x, y, manifest.panel.width, manifest.panel.height);
     panel.dataset.state = 'opening';
-    panel.style.transform = `translateY(${start}px)`;
-    const stage = view.closest('#stage') ?? view;
-    const window = view.ownerDocument.defaultView;
-    function position() {
-      const box = stageRect(stage);
-      place(shell, box.left, box.top, 780, 680);
+    if (!standalone) {
+      place(panel, x, y, manifest.panel.width, manifest.panel.height);
+      panel.style.transform = `translateY(${start}px)`;
+      const stage = view.closest('#stage') ?? view;
+      const window = view.ownerDocument.defaultView;
+      const position = () => {
+        const box = stageRect(stage);
+        place(shell, box.left, box.top, 780, 680);
+      };
+      window.addEventListener('resize', position, { signal: scope });
+      window.addEventListener('scroll', position, { capture: true, signal: scope });
+      position();
+      sprite(panel, manifest.panel);
     }
-    window.addEventListener('resize', position, { signal: scope });
-    window.addEventListener('scroll', position, { capture: true, signal: scope });
-    position();
-
-    sprite(panel, manifest.panel);
-    const tabButtons = tabs.map((tab, i) => artButton(panel, `tab-${tab.id}`, tab.label, manifest.tabs[i]));
-    const closeButton = artButton(panel, 'close', '關閉好友名單', manifest.buttons.close);
-    const previous = artButton(panel, 'prev', '上一頁', manifest.buttons.previous);
-    const next = artButton(panel, 'next', '下一頁', manifest.buttons.next);
+    const button = (parent, id, label, model) => standalone
+      ? directoryButton(parent, `lobby-friend-${id}`, label) : artButton(parent, id, label, model);
+    const toolbar = standalone ? add(panel, 'div', null, 'lobby-directory-toolbar') : panel;
+    if (heading) toolbar.append(heading);
+    const tabGroup = standalone ? add(toolbar, 'div', null, 'lobby-directory-filters') : toolbar;
+    const tabButtons = tabs.map((tab, i) => button(tabGroup, `tab-${tab.id}`, tab.label, manifest.tabs[i]));
+    const closeButton = standalone ? null : artButton(panel, 'close', '關閉好友名單', manifest.buttons.close);
+    const previous = standalone ? null : button(panel, 'prev', '上一頁', manifest.buttons.previous);
+    const page = standalone ? null : add(panel, 'span', 'page', 'lobby-friend-label');
+    const next = standalone ? null : button(panel, 'next', '下一頁', manifest.buttons.next);
+    const count = add(toolbar, 'span', 'count', 'lobby-friend-label');
+    if (!standalone) place(count, ...manifest.count);
     const invites = [];
     let inviteCodeTrigger;
     for (const [id, invite] of [['invite', manifest.invites?.sns], ['invite-code', manifest.invites?.code]]) {
       if (!invite) continue;
-      const button = artButton(panel, id, invite.label, invite.button);
-      button.classList.add('lobby-friend-invite');
+      const control = button(toolbar, id, invite.label, invite.button);
+      control.classList.add('lobby-friend-invite');
       // FriendListView never gives _inviteButton a click handler, so the SNS 邀請 button is live but inert;
       // _inviteButton2 opens NewInvitePanel once the player id is known.
-      button.disabled = id === 'invite-code';
-      buttonText(button, invite.label, invite.buttonText, invite.button.hit);
-      invites.push(button);
-      if (id === 'invite-code') inviteCodeTrigger = button;
+      control.disabled = id === 'invite-code';
+      if (!standalone) buttonText(control, invite.label, invite.buttonText, invite.button.hit);
+      invites.push(control);
+      if (id === 'invite-code') inviteCodeTrigger = control;
     }
     if (present && manifest.present) {
       // FriendListView#showSendQuest: only the friend tab answers, and _presentLabel asks for a recipient.
@@ -271,11 +282,9 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     const rows = add(panel, 'div', 'rows');
     rows.setAttribute('role', 'list');
     rows.setAttribute('aria-label', '好友名單');
-    const page = add(panel, 'span', 'page', 'lobby-friend-label');
-    place(page, ...manifest.page);
-    const count = add(panel, 'span', 'count', 'lobby-friend-label');
-    place(count, ...manifest.count);
-    const search = add(panel, 'form', 'search-form');
+    if (standalone) rows.tabIndex = 0;
+    if (page) place(page, ...manifest.page);
+    const search = add(toolbar, 'form', 'search-form');
     const input = add(search, 'input', 'search-input');
     input.type = 'text';
     input.maxLength = manifest.search.maxLength;
@@ -284,15 +293,21 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     input.spellcheck = false;
     input.setAttribute('aria-label', '虛擬人物名稱');
     place(input, ...manifest.search.input);
-    const submit = artButton(search, 'search-submit', manifest.search.label, manifest.search.button);
+    const submit = button(search, 'search-submit', manifest.search.label, manifest.search.button);
     submit.type = 'submit';
-    buttonText(submit, manifest.search.label, manifest.search.buttonText, manifest.search.button.hit);
+    if (!standalone) buttonText(submit, manifest.search.label, manifest.search.buttonText, manifest.search.button.hit);
+    const empty = standalone ? add(panel, 'p', 'empty') : null;
+    if (empty) empty.setAttribute('role', 'status');
+    const retry = standalone ? directoryButton(panel, 'lobby-friend-retry', '重新讀取') : null;
+    if (retry) retry.hidden = true;
 
     const profiles = new Map();
     const handledChanges = new WeakSet();
     let selectedTab = 0;
     let request;
     let searchData;
+    let loadedRows = [];
+    let loadedUntil = 0;
     let lastQuery = '';
     let refreshTimer;
     let waitTimer;
@@ -321,6 +336,15 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     }
     function status(nextStatus) {
       panel.dataset.status = nextStatus;
+      if (empty) {
+        empty.hidden = rows.children.length > 0;
+        empty.textContent = {
+          loading: '正在載入好友名單…',
+          unavailable: '目前無法載入好友名單。',
+          ready: selectedTab === 3 ? '輸入虛擬人物名稱來搜尋。' : '目前沒有玩家。',
+        }[nextStatus] ?? '';
+      }
+      if (retry) retry.hidden = nextStatus !== 'unavailable' || selectedTab === 3;
       rows.setAttribute('aria-busy', String(nextStatus === 'loading'));
       updateWriteControls();
     }
@@ -417,15 +441,17 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       const { id } = tabs[selectedTab];
       const { totals } = saved;
       panel.dataset.tab = id;
-      panel.dataset.offset = String(pages[selectedTab] * pageSize);
+      if (!standalone) panel.dataset.offset = String(pages[selectedTab] * pageSize);
       if (totals) {
         for (const key of ['friendCount', 'blockCount', 'requestCount']) panel.dataset[key] = String(totals[key]);
       }
       for (const [index, button] of tabButtons.entries()) button.setAttribute('aria-pressed', String(index === selectedTab));
-      const max = pageCount();
-      page.textContent = `${pages[selectedTab] + 1}/${max}`;
-      previous.hidden = next.hidden = max < 2;
-      previous.disabled = next.disabled = panel.dataset.status === 'loading';
+      if (page) {
+        const max = pageCount();
+        page.textContent = `${pages[selectedTab] + 1}/${max}`;
+        previous.hidden = next.hidden = max < 2;
+        previous.disabled = next.disabled = panel.dataset.status === 'loading';
+      }
       search.hidden = selectedTab !== 3;
       for (const button of invites) button.hidden = !search.hidden;
       count.hidden = id !== 'friend' && id !== 'block';
@@ -483,36 +509,83 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
         }
       } else rows.replaceChildren();
       const ordered = [];
+      const seen = new Set();
       const { statuses } = tabs[selectedTab];
-      records.slice(0, pageSize).forEach((row, index) => {
-        if (!row || !statuses.includes(row.status) || !Number.isSafeInteger(row.avatarId) || row.avatarId < 1) return;
+      (standalone ? records : records.slice(0, pageSize)).forEach((row, index) => {
+        if (!row || seen.has(row.playerId) || !statuses.includes(row.status) || !Number.isSafeInteger(row.avatarId) || row.avatarId < 1) return;
+        seen.add(row.playerId);
         const existingCard = existing.get(key(row.playerId, row.avatarId, row.status));
         if (existingCard) {
           placeCard(existingCard, index, manifest.grid);
           ordered.push(existingCard);
           return;
         }
-        const elements = addCard(rows, row, index, manifest.grid, manifest.card, manifest.wording, !!present);
+        const elements = addCard(rows, row, index, manifest.grid, manifest.card, manifest.wording, !!present, standalone);
         elements.card.dataset.avatarState = 'loading';
         ordered.push(elements.card);
         void paintProfile(row, elements, rowSignal);
       });
       if (retain && (ordered.length !== currentCards.length || ordered.some((card, index) => card !== currentCards[index]))) {
         const refocus = rows.contains(focused);
+        const scrollTop = rows.scrollTop;
         rows.replaceChildren(...ordered);
+        rows.scrollTop = scrollTop;
         if (refocus) focusForKeyboard(rows.contains(focused) ? focused : tabButtons[selectedTab]);
+      }
+      if (empty) {
+        empty.hidden = ordered.length > 0;
+        empty.textContent = selectedTab === 3 && !searchData ? '輸入虛擬人物名稱來搜尋。' : '目前沒有玩家。';
       }
     }
 
-    async function loadPage({ preserve = false } = {}) {
+    async function readFriendRows(tab, start, end, signal, refresh = false) {
+      const records = [];
+      let totals;
+      let offset = start;
+      do {
+        const page = await session.readLobbyFriendPage(tab.type, offset, { signal, refresh, friendView: true });
+        signal.throwIfAborted();
+        if (page?.type !== tab.type || page.offset !== offset) throw new Error('Friend page mismatch');
+        totals = page;
+        records.push(...page.rows);
+        offset += pageSize;
+      } while (offset < end && offset < totals[tab.count]);
+      return { records, totals, offset };
+    }
+
+    function loadMoreIfNeeded() {
+      if (selectedTab === 3 || panel.dataset.status !== 'ready' || saved.write || inviteCode?.isOpen()) return;
+      if (loadedUntil >= (saved.totals?.[tabs[selectedTab].count] ?? 0)) return;
+      if (rows.scrollHeight - rows.scrollTop - rows.clientHeight <= 4) void loadPage({ append: true });
+    }
+
+    async function loadPage({ preserve = false, append = false } = {}) {
       cancelRefreshRequest();
       const readSignal = newRequest();
       const tab = tabs[selectedTab];
       const offset = pages[selectedTab] * pageSize;
-      if (!preserve) rows.replaceChildren();
+      if (!preserve && !append) {
+        loadedRows = [];
+        loadedUntil = 0;
+        rows.replaceChildren();
+        rows.scrollTop = 0;
+      }
       status('loading');
       paintNavigation();
       try {
+        if (standalone) {
+          const from = append ? loadedUntil : 0;
+          const { records, totals, offset: end } = await readFriendRows(tab, from,
+            append ? from + pageSize : Math.max(pageSize, loadedUntil), readSignal);
+          saved.totals = totals;
+          loadedRows = append ? [...loadedRows, ...records] : records;
+          loadedUntil = end;
+          status('ready');
+          paintNavigation();
+          paintRows(loadedRows, scope, { retain: preserve || append });
+          loadMoreIfNeeded();
+          return;
+        }
         const result = await session.readLobbyFriendPage(tab.type, offset, { signal: readSignal, friendView: true });
         if (readSignal.aborted) return;
         if (result?.type !== tab.type || result.offset !== offset) throw new Error('Friend page mismatch');
@@ -564,6 +637,17 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       const tab = tabs[selectedTab];
       const offset = pages[selectedTab] * pageSize;
       try {
+        if (standalone) {
+          const result = await readFriendRows(tab, 0, loadedUntil, controller.signal, true);
+          if (!canRefreshPage()) return;
+          saved.totals = result.totals;
+          loadedRows = result.records;
+          loadedUntil = result.offset;
+          paintNavigation();
+          paintRows(loadedRows, scope, { retain: true });
+          loadMoreIfNeeded();
+          return;
+        }
         const result = await session.readLobbyFriendPage(tab.type, offset, { signal: controller.signal, refresh: true, friendView: true });
         if (controller.signal.aborted || !canRefreshPage() || result?.type !== tab.type || result.offset !== offset) return;
         saved.totals = result;
@@ -602,7 +686,8 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       const pageIndex = pages[selectedTab];
       status('ready');
       paintNavigation();
-      paintRows(searchData?.rows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize) ?? [], rowSignal);
+      const results = searchData?.rows ?? [];
+      paintRows(standalone ? results : results.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize), rowSignal);
     }
 
     function showTab(index) {
@@ -694,9 +779,17 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
         }
       });
     }
-    listen(closeButton, 'click', () => { void close(); });
-    listen(previous, 'click', () => changePage(-1));
-    listen(next, 'click', () => changePage(1));
+    if (closeButton) listen(closeButton, 'click', () => { void close(); });
+    if (standalone) {
+      listen(rows, 'scroll', loadMoreIfNeeded);
+      const resize = new ResizeObserver(loadMoreIfNeeded);
+      resize.observe(rows);
+      scope.addEventListener('abort', () => resize.disconnect(), { once: true });
+      listen(retry, 'click', () => void loadPage({ preserve: true }));
+    } else {
+      listen(previous, 'click', () => changePage(-1));
+      listen(next, 'click', () => changePage(1));
+    }
     listen(search, 'submit', event => {
       event.preventDefault();
       void submitSearch();
@@ -706,7 +799,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       void close();
     });
     panel.dataset.searchState = saved.uncertainSearch ? 'uncertain' : 'idle';
-    openDialog(shell);
+    if (!standalone) openDialog(shell);
     trigger?.setAttribute('aria-expanded', 'true');
     onOpen?.();
     if (writeSignal.aborted) return false;
@@ -715,7 +808,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
     scheduleRefresh();
     session?.subscribeAvatar?.(paintNavigation, { signal: scope });
     session?.subscribeLobbyFriendChanges?.(applyChange, { signal: scope });
-    if (!await slide(panel, start, 0, manifest.motion.openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
+    if (!standalone && !await slide(panel, start, 0, manifest.motion.openMs, time => 1 - (1 - time) ** 2, opening.signal)) return false;
     panel.dataset.state = 'open';
     updateWriteControls();
     return true;

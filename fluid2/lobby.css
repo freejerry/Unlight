@@ -736,7 +736,6 @@
 /* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
 .source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
 
-/* The original ranking controls retain their coordinates inside a larger modal. */
 #lobby-ranking-dialog {
   position: fixed;
   inset: 0;
@@ -744,22 +743,23 @@
   width: 616px;
   max-width: none;
   max-height: none;
-  padding: 0 12px 12px;
+  padding: 0;
   border: 1px solid #9e9070;
   border-radius: 4px;
   background: linear-gradient(#303943, #15191f);
   color: #f3ead5;
   box-shadow: 0 12px 40px #000a;
+  overflow: hidden;
 }
 #lobby-ranking-dialog::backdrop { background: rgb(0 0 0 / .64); }
 .lobby-ranking-heading {
   display: flex;
-  height: 54px;
+  min-height: 54px;
   align-items: center;
   justify-content: space-between;
-  padding-inline: 8px;
+  padding-inline-start: 16px;
 }
-.lobby-ranking-heading h2 { font: 600 26px var(--interface-font); margin: 0; }
+.lobby-ranking-heading h2 { margin: 0; font: 32px/1 "Bradley Gratis", Georgia, serif; }
 #lobby-ranking-close {
   width: 66px;
   height: 48px;
@@ -769,63 +769,83 @@
   font: 36px/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.lobby-ranking-panel { width: 589px; height: 499px; }
-.lobby-ranking-slot {
-  position: relative;
-  width: 256px;
-  height: 217px;
-  scale: 2.3;
-  transform-origin: left top;
+.lobby-ranking-slot { height: 499px; }
+.lobby-ranking {
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr) 57px;
+  height: 100%;
+  background: #282d35;
 }
-.lobby-ranking-slot:not([data-live])::before {
-  position: absolute;
-  inset: 0;
-  background: url("./lobby-art/ranking.png") center / contain no-repeat;
-  content: "";
+.lobby-ranking-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lobby-ranking-button {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
-.lobby-ranking { position: absolute; left: 0; top: -440px; width: 0; height: 0; }
-.lobby-ranking > *, .lobby-ranking-button > img { position: absolute; margin: 0; max-width: none; }
-.lobby-ranking-art { pointer-events: none; user-select: none; }
-.lobby-ranking-button { padding: 0; border: 0; background: none; cursor: pointer; }
-.lobby-ranking-button:disabled { cursor: default; pointer-events: none; }
-.lobby-ranking-button > img:not([data-state="up"]), .lobby-ranking-button:hover > img[data-state="up"],
-.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
-.lobby-ranking-button:hover > img[data-state="over"], .lobby-ranking-button:active > img[data-state="down"] { visibility: visible; }
-.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
-/* RankingLabel (bradley 16 px, centred) under GlowFilter(white, 1.5, strength 16). */
-.lobby-ranking-rank {
-  box-sizing: border-box;
-  padding-top: 2px;
-  color: #000;
-  font: 16px/18px "Bradley Gratis", Georgia, serif;
-  text-align: center;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
+.lobby-ranking-button:disabled { cursor: default; }
+.lobby-ranking-button > img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
-/* Plain Flex Labels in #CCCCCC; the point shares the name's box, right-aligned. */
-.lobby-ranking-name, .lobby-ranking-point, .lobby-ranking-my-point {
-  box-sizing: border-box;
-  padding: 2px 2px 0;
-  overflow: hidden;
+.lobby-ranking-button > img:not([data-state="up"]) { visibility: hidden; }
+.lobby-ranking-button:not(:disabled):hover > img[data-state="over"],
+.lobby-ranking-button:is([aria-pressed="true"], :active):not(:disabled) > img[data-state="down"] { visibility: visible; }
+.lobby-ranking-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.lobby-ranking-list::-webkit-scrollbar { width: 16px; }
+.lobby-ranking-list::-webkit-scrollbar-track { background: #1f242c; }
+.lobby-ranking-list::-webkit-scrollbar-thumb { background: #787f8b; border: 3px solid #1f242c; border-radius: 7px; }
+.lobby-ranking-row {
+  display: grid;
+  grid-template-columns: 64px 34px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 37px;
+  padding-inline-end: 16px;
   color: #ccc;
-  font: 10px/12px Verdana, var(--interface-font);
-  white-space: nowrap;
-  pointer-events: none;
+  font: 23px/1.2 Verdana, var(--interface-font);
 }
-.lobby-ranking-point { text-align: right; }
-.lobby-ranking-my-point { font-size: 12px; line-height: 14px; text-align: center; }
-/* MyRankLabel (bradley 18 px, centred, letter spacing 1) under GlowFilter(white, 1.8, strength 16). */
-.lobby-ranking-my-rank {
-  box-sizing: border-box;
-  padding-top: 2px;
+.lobby-ranking-row:nth-child(odd) { background: #343942; }
+.lobby-ranking-rank {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
   color: #000;
-  font: 18px/20px "Bradley Gratis", Georgia, serif;
-  letter-spacing: 1px;
-  text-align: center;
-  -webkit-text-stroke: 2.4px #fff;
+  font: 29px/1 "Bradley Gratis", Georgia, serif;
+  -webkit-text-stroke: 3px #fff;
   paint-order: stroke fill;
-  pointer-events: none;
+}
+.lobby-ranking-row:is([value="1"], [value="2"], [value="3"]) > .lobby-ranking-rank {
+  background: url("./lobby-art/ranking-top.png") center 0 / 54px 111px no-repeat;
+}
+.lobby-ranking-row[value="2"] > .lobby-ranking-rank { background-position-y: -37px; }
+.lobby-ranking-row[value="3"] > .lobby-ranking-rank { background-position-y: -74px; }
+.lobby-ranking-arrow { grid-column: 2; width: 29px; }
+.lobby-ranking-name { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-ranking-point { grid-column: 4; }
+.lobby-ranking-empty { margin-block: 46px; color: #ccc; font: 22px var(--interface-font); text-align: center; }
+.lobby-ranking-own {
+  display: grid;
+  grid-template-columns: 48% 38%;
+  justify-content: center;
+  place-items: center;
+  background: #21242b url("./lobby-art/ranking-frame.png") center bottom / 100% auto no-repeat;
+  color: #ccc;
+  font: 26px/1 Verdana, var(--interface-font);
+}
+.lobby-ranking-my-rank {
+  color: #000;
+  font: 33px/1 "Bradley Gratis", Georgia, serif;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
 }
 
 /* Entrance sale: sprite 148 at (8.05,146.05), depth 84 above the hall buttons' art. */
@@ -879,4 +899,13 @@
   font: bold 24px/1.2 Palatino, var(--interface-font, serif);
   letter-spacing: 1px;
   white-space: nowrap;
+}
+
+#lobby-record-open > span {
+  position: absolute;
+  inset: auto 22% 8% 22%;
+  background: #c4c3be;
+  color: #171717;
+  font: 700 16px/1.12 var(--interface-font);
+  text-shadow: 0 1px #fff;
 }

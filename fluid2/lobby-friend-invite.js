@@ -1,6 +1,5 @@
 import { encodeFriendInviteCode } from './friend-invite-code.js';
 import { playBackClick } from './bgm.js';
-import { stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 
 const duration = 50;
@@ -8,7 +7,7 @@ const duration = 50;
 const quadOut = 'linear(0, .234375, .4375, .609375, .75, .859375, .9375, .984375, 1)';
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
-/** Mount the original same-session invitation code panel above the Friend drawer. */
+/** Show the active player's invitation code in the shared system dialog style. */
 export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen, onClose } = {}) {
   const lifetime = new AbortController();
   const doc = view.ownerDocument;
@@ -64,22 +63,23 @@ export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen,
     const scope = controller.signal;
     const instance = { dialog, controller, animation: null };
     current = instance;
-    dialog.querySelector('#lobby-friend-invite-value').textContent = code;
+    const field = dialog.querySelector('#lobby-friend-invite-value');
+    field.value = code;
     dialog.dataset.state = 'opening';
 
-    function position() {
-      const { left, top } = stageRect(stage);
-      dialog.style.left = `${left + 260}px`;
-      dialog.style.top = `${top + 220}px`;
-    }
-    win.addEventListener('resize', position, { signal: scope });
-    win.addEventListener('scroll', position, { capture: true, signal: scope });
     closeButton.addEventListener('click', () => { void close(); }, { signal: scope });
-    copyButton.addEventListener('click', event => {
+    copyButton.addEventListener('click', async event => {
       if (!event.isTrusted || dialog.dataset.state === 'closing') return;
       playBackClick();
-      // The pinned client's SET_URL_BASE has no invitation-code replacement token.
-      void win.navigator.clipboard?.writeText('orig').catch(() => {});
+      try {
+        await win.navigator.clipboard.writeText(code);
+        if (!scope.aborted) copyButton.textContent = '已複製';
+      } catch {
+        if (!scope.aborted) {
+          field.focus();
+          field.select();
+        }
+      }
     }, { signal: scope });
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
@@ -90,7 +90,6 @@ export function mountLobbyFriendInvite(view, { session, trigger, signal, onOpen,
     }, { signal: scope });
 
     stage.append(dialog);
-    position();
     openDialog(dialog);
     instance.animation = fade(dialog, 0, 1, quadOut);
     trigger?.setAttribute('aria-expanded', 'true');

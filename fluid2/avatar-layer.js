@@ -8,14 +8,14 @@ import { artImage, artSize } from './hd-art.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
-    <li data-symbol="record"><span class="sr-only">紀錄</span><img class="record-art" src="/source-login/lobby-art/record.png" width="48" height="32" alt="" /></li>
+    <li data-symbol="record"><span class="sr-only">成就</span><img class="record-art" src="/source-login/lobby-art/record.png" width="48" height="32" alt="" /></li>
     <li data-symbol="friend"><span class="sr-only">好友</span><img class="friend-art" src="/source-login/lobby-art/friend.png" width="48" height="37" alt="" /></li>
     <li data-symbol="item"><span class="sr-only">道具</span><img class="item-art" src="/source-login/lobby-art/item.png" width="48" height="32" alt="" /></li>
   </ul>`;
 
 // AvatarView carries ActionPointGauge into the scenes that show the player's status. The darkroom places its own.
 const apTooltipScenes = new Set(['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
-  'lobby-tutorial', 'lobby-match']);
+  'lobby-tutorial', 'lobby-match', 'lobby-friend', 'lobby-record']);
 
 function avatarMarkup(idPrefix, topbar) {
   const gauge = apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
@@ -310,13 +310,13 @@ const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
 // `firstShow` is the Lobby right after login, where the new AvatarClip slides in. Every later view only gets
 // AvatarView#getShowThread: the whole view fades in over 1.5 / SPEED after 0.2 / SPEED.
-export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom' }) {
+export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom', statusOnly = false }) {
   const avatar = session.initialData?.avatar;
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
   }
   if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-darkroom',
-    'lobby-library', 'lobby-tutorial', 'lobby-match', 'lobby-raid'].includes(idPrefix)) {
+    'lobby-library', 'lobby-tutorial', 'lobby-match', 'lobby-raid', 'lobby-friend', 'lobby-record'].includes(idPrefix)) {
     throw new Error('Unknown avatar layer.');
   }
   if (signal.aborted) return Promise.resolve();
@@ -325,6 +325,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   layer.dataset.statusLayout = statusLayout;
   const topbar = statusLayout === 'top';
   layer.innerHTML = avatarMarkup(idPrefix, topbar);
+  if (statusOnly) layer.querySelector('.art-slot.avatar').remove();
   if (topbar) mountTopbarAmounts(layer, signal);
   if (apTooltipScenes.has(idPrefix)) {
     mountLobbyApTooltip(layer, { session, signal, gauge: layer.querySelector(`#${idPrefix}-ap-gauge`),
@@ -334,14 +335,14 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   const freeDuel = layer.querySelector('.free-duel');
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);
   const portrait = layer.querySelector('.avatar-portrait');
-  portrait.hidden = idPrefix === 'lobby-deck' || idPrefix === 'lobby-library';
+  portrait.hidden = statusOnly || idPrefix === 'lobby-deck' || idPrefix === 'lobby-library';
   let drawnParts;
   let experienceTable;
   let displayedExperienceLevel;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // A view built in a template is not in the page yet, and an animation started there never runs: hold the layer clear
   // until it is attached.
-  const viewFade = reducedMotion || typeof layer.animate !== 'function' ? null : new Promise(resolve => {
+  const viewFade = statusOnly || reducedMotion || typeof layer.animate !== 'function' ? null : new Promise(resolve => {
     layer.style.opacity = '0';
     const start = () => {
       if (signal.aborted) { resolve(); return; }
@@ -411,7 +412,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   paint(avatar);
   session.subscribeAvatar?.(paint, { signal });
   // AvatarView._AVATAR_STATE_VISIBLE_SET: the EDIT type (deck and library) hides the bonus icons.
-  if (idPrefix !== 'lobby-deck' && idPrefix !== 'lobby-library') mountAvatarState(layer, { session, signal });
+  if (!statusOnly && idPrefix !== 'lobby-deck' && idPrefix !== 'lobby-library') mountAvatarState(layer, { session, signal });
   const unsubscribe = subscribePreferences(applyHints);
   signal.addEventListener('abort', unsubscribe, { once: true });
 

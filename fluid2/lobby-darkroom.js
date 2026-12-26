@@ -434,7 +434,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
       tooltip.dataset.visible = 'false';
       gauge.setAttribute('aria-describedby', tooltip.id);
       const hideApTooltip = mountLobbyApTooltip(view, { session, signal: lifetime, gauge, tooltip, canShow: canUseStage });
-      const recordTrigger = sidebarButton(avatar, 'record', '紀錄');
+      const recordTrigger = sidebarButton(avatar, 'record', '成就');
       // The shared Friend slot starts at y523. The normal and alert buttons share a hit area at y528.
       const friendTrigger = sidebarButton(avatar, 'friend', '好友', 5);
       friendTrigger.classList.add('source-friend-open');

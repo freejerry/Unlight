@@ -52,7 +52,7 @@ const FRAMES = [
   { name: "2:1", ratio: 2 },
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
-const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'quest-map', 'quest-pending', 'quest-exiting']);
+const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'friend', 'record', 'quest-map', 'quest-pending', 'quest-exiting']);
 
 function currentFrameWidth() {
   return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;

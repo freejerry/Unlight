@@ -189,7 +189,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     <h1 id="lobby-match-title" lang="en" tabindex="-1">MatchingLobby</h1>
     <span id="lobby-match-subtitle">對戰大廳</span>
     <button id="lobby-match-back" type="button" aria-label="返回大廳" disabled></button>
-    <button class="source-record-open" type="button" aria-label="紀錄" disabled></button>
+    <button class="source-record-open" type="button" aria-label="成就" disabled></button>
     <button class="source-friend-open" type="button" aria-label="好友" disabled></button>
     <button class="source-item-open" type="button" aria-label="道具" disabled></button>
     <button id="lobby-match-cancel-entry" class="stage-panel" type="button" aria-label="取消進入頻道" hidden>
