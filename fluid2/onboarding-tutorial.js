@@ -84,7 +84,7 @@ export function mountOnboardingTutorial(host, {
 
   async function prepare(segment) {
     const moving = !reducedMotion.matches;
-    const foreground = sceneArt?.(segment.stopFrame);
+    const foreground = sceneArt?.(segment.stopFrame, moving);
     const readScene = (layer, phase) => foreground
       ? readImage(document, foreground.path, foreground[phase])
       : read(layer);

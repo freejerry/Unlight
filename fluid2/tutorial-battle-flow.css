@@ -5,6 +5,13 @@
   z-index: 25;
 }
 
+.tutorial-flow-arrows {
+  position: absolute;
+  inset: 32px auto auto 0;
+  width: 760px;
+  height: 528px;
+}
+
 .tutorial-flow-slot {
   position: absolute;
   width: 248px;

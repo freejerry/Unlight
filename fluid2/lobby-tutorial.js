@@ -18,9 +18,25 @@ const sceneContent = [0, 32, 760, 624];
 const battleIntroBounds = [0, 32, 760, 524];
 const battleFooterTop = 630;
 const battleReturnLabel = '返回戰鬥教學';
+const swapOverview = {
+  openingStop: 17,
+  overviewEnd: 51,
+  // Draw, move, attack, defense, and arrows on the original timeline.
+  panelTrack: [
+    [1, 0, 0, 0, 0, 0],
+    [18, 64, 64, 64, 64, 0],
+    [19, 128, 128, 128, 128, 0],
+    [20, 192, 192, 192, 192, 0],
+    [21, 256, 256, 256, 256, 256],
+    [32, 192, 256, 192, 192, 256],
+    [33, 128, 256, 128, 128, 77],
+    [34, 64, 256, 64, 64, 77],
+  ],
+};
 const battleFilms = {
   'chapter-3.json': { frameOffset: 0, openingStop: 59, panelReveal: 50, returnLabel: battleReturnLabel },
   'topic-2.json': { frameOffset: 24, openingStop: 27, panelReveal: 28, returnLabel: '返回戰鬥教學選單' },
+  'topic-3.json': swapOverview,
 };
 const battleReturnText = { zh: battleReturnLabel, en: 'Back to battle tutorial', ja: '戦闘チュートリアルに戻る' };
 const battleReturnCaption = { zh: '返回', en: 'Back', ja: 'モドル' };
@@ -31,7 +47,6 @@ const brawFilms = new Set([
 ]);
 const outlineGuideFilms = new Set(['index.json', 'chapter-4.json']);
 const openingDemos = {
-  'topic-9.json': { 26: [8, 40, 512, 420] },
   'topic-10.json': { 31: [8, 40, 512, 452] },
 };
 
@@ -39,22 +54,28 @@ function containsTarget([left, top, width, height], [x, y, w, h]) {
   return x >= left && y >= top && x + w <= left + width && y + h <= top + height;
 }
 
-function illustrationFor(record, language) {
-  const illustration = record?.illustration;
-  return illustration?.localized?.[language] ?? illustration;
-}
-
 function isBattleOverview(battle, frame) {
-  return battle !== undefined && frame >= battle.openingStop && frame + battle.frameOffset <= battleOverviewEnd;
+  return battle !== undefined && frame >= battle.openingStop
+    && frame <= (battle.overviewEnd ?? battleOverviewEnd - battle.frameOffset);
 }
 
-function battleOverviewArt(battle, frame, language) {
+function battleOverviewArt(battle, frame, language, moving) {
   const box = { x: 0, y: 32, width: 760, height: 528 };
   const scene = (file) => ({ ...box, file });
+  const blank = scene('battle-flow-27.webp');
+  if (battle === swapOverview) {
+    const actor = file => ({ x: 580, y: 155, width: 180, height: 140, file });
+    return {
+      path: reflowArt,
+      // In motion the original held sprite takes over at frame 34.
+      still: !moving && frame >= 34 ? actor(`change-overview-${frame}.webp`) : blank,
+      motion: frame === 34 ? actor('change-overview-entry.webp') : blank,
+      holdLayers: [],
+    };
+  }
   const standalone = battle.frameOffset !== 0;
   if (standalone && frame === battle.openingStop) {
-    const opening = scene('battle-flow-27.webp');
-    return { path: reflowArt, still: opening, motion: opening };
+    return { path: reflowArt, still: blank, motion: blank };
   }
   const sharedFrame = frame + battle.frameOffset;
   const stem = `outline-battle-${language}-${sharedFrame}`;
@@ -197,6 +218,12 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     if (advanceFromBackdrop && !event.target.closest('button')) playback?.advance();
   }, { signal: lifetime });
 
+  function illustrationFor(file, frame, language) {
+    const illustration = dialogueByFilm[file]?.[frame]?.illustration
+      ?? (file === 'topic-9.json' ? dialogueByFilm['chapter-2.json']?.[frame]?.illustration : undefined);
+    return illustration?.localized?.[language] ?? illustration;
+  }
+
   async function prepareDialogueArt(file, frame) {
     const record = dialogueByFilm[file]?.[frame];
     const film = file.slice(0, -5);
@@ -207,7 +234,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       const [y, left, top, width, height, depth] = record.badgePatch;
       strips.push({ url: `${reflowArt}${film}-badges.webp`, x: 0, y, top, height, left, width, depth, badges: true });
     }
-    if (record?.illustration || isBattleOverview(battleFilms[file], frame)) return strips.filter(strip => strip.badges);
+    if (illustrationFor(file, frame) || isBattleOverview(battleFilms[file], frame)) return strips.filter(strip => strip.badges);
     try {
       await Promise.all(strips.map(({ url }) => {
         if (!preparedArt.has(url)) {
@@ -246,7 +273,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     const focusedAction = focus === primary || focus === finishButton || focus === battleEnd;
     const record = dialogueByFilm[file]?.[frame];
     const lang = currentLanguage();
-    const illustration = illustrationFor(record, lang);
+    const illustration = illustrationFor(file, frame, lang);
     const caption = record?.copy[lang] ?? record?.copy.ja ?? record?.copy.zh;
     const battleIntro = file === 'chapter-3.json' && frame <= 34;
     const battle = battleFilms[file];
@@ -256,7 +283,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     const canCropDialogue = record?.band[1] >= 655 && targets.every(hit => containsTarget(beforeDialogue, hit));
     const canSeparate = !battleIntro && Boolean(caption
       && (battleOverview || canCropDialogue || stepArt.some(strip => !strip.badges)));
-    const inBattleBranch = canSeparate && battle !== undefined && frame + battle.frameOffset > battleOverviewEnd;
+    const inBattleBranch = canSeparate && Boolean(battle?.returnLabel) && frame + battle.frameOffset > battleOverviewEnd;
     const returnOnAdvance = inBattleBranch && advanceLabel === battle.returnLabel;
     movies.toggleAttribute('data-dialogue-top', inBattleBranch);
     battleFooter.hidden = !inBattleBranch;
@@ -392,7 +419,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     const file = film.topicManifest ?? (film.chapter === 0 ? 'index.json' : `chapter-${film.chapter + 1}.json`);
     const language = currentLanguage();
     const battle = battleFilms[file];
-    if (battle) labelBattleReturn(battleEnd, language);
+    if (battle?.returnLabel) labelBattleReturn(battleEnd, language);
     const isBraw = brawFilms.has(file);
     speaker.src = reflowArt + (isBraw ? 'braw.png' : 'flam.png');
     speakerName.textContent = isBraw ? '布勞' : '弗拉姆';
@@ -410,10 +437,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       signal: scope,
       onEnter: progress === undefined ? undefined : () => session.recordLobbyTutorialTopic(progress, { signal: scope }),
       prepareStepArt: frame => prepareDialogueArt(file, frame),
-      sceneArt: frame => {
-        const record = dialogueByFilm[file]?.[frame];
-        const language = currentLanguage();
-        const illustration = illustrationFor(record, language);
+      sceneArt: (frame, moving) => {
+        const illustration = illustrationFor(file, frame, language);
         if (illustration) {
           const { box: [x, y, width, height], still, motion } = illustration;
           return {
@@ -422,9 +447,9 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
             motion: { x, y, width, height, file: motion },
           };
         }
-        return isBattleOverview(battle, frame) ? battleOverviewArt(battle, frame, language) : null;
+        return isBattleOverview(battle, frame) ? battleOverviewArt(battle, frame, language, moving) : null;
       },
-      renderChoiceArt: battle ? (name, art, choice) => {
+      renderChoiceArt: battle?.returnLabel ? (name, art, choice) => {
         if (name !== 'return') return renderBattleFlowChoice(name, art, language);
         choice.classList.add('lobby-tutorial-battle-return');
         labelBattleReturn(choice, language);

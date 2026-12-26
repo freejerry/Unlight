@@ -154,9 +154,11 @@ const panelOpacity = [
   [89, 256, 256, 256, 256],
 ];
 
-export function mountBattleFlow(host, language, signal, { frameOffset, panelReveal }) {
-  // Both films share the highlight track after the initial four-frame reveal.
-  const timeline = panelOpacity.map(([frame, ...values]) => [
+export function mountBattleFlow(host, language, signal, {
+  frameOffset = 0, panelReveal, overviewEnd = battleOverviewEnd - frameOffset, panelTrack,
+}) {
+  // The two battle tutorials share the highlight track after the initial four-frame reveal.
+  const timeline = panelTrack ?? panelOpacity.map(([frame, ...values]) => [
     frame >= 50 && frame <= 53 ? frame - 50 + panelReveal : frame - frameOffset, ...values,
   ]);
   const stage = document.createElement('div');
@@ -164,6 +166,14 @@ export function mountBattleFlow(host, language, signal, { frameOffset, panelReve
   stage.hidden = true;
   stage.setAttribute('aria-hidden', 'true');
   stage.setAttribute('data-i18n-skip', '');
+  let arrows;
+  if (panelTrack) {
+    arrows = document.createElement('img');
+    arrows.className = 'tutorial-flow-arrows';
+    arrows.alt = '';
+    arrows.src = '/fluid2/lobby-tutorial-reflow/outline-battle-zh-90.webp';
+    stage.append(arrows);
+  }
   const slots = panels.map(([phase, x, y]) => {
     const slot = document.createElement('div');
     slot.className = 'tutorial-flow-slot';
@@ -185,10 +195,11 @@ export function mountBattleFlow(host, language, signal, { frameOffset, panelReve
 
   function apply([, ...values]) {
     slots.forEach((slot, i) => { slot.style.opacity = String(values[i] / 256); });
+    if (arrows) arrows.style.opacity = String(values[4] / 256);
   }
 
   return (start, stop, schedule) => {
-    stage.hidden = start < timeline[0][0] || stop + frameOffset > battleOverviewEnd;
+    stage.hidden = start < timeline[0][0] || stop > overviewEnd;
     if (stage.hidden) return;
     apply(timeline.findLast(([frame]) => frame <= start));
     for (const row of timeline) {

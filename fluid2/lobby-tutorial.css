@@ -191,14 +191,31 @@
   opacity: .5;
 }
 
+#lobby-tutorial[data-topic="3"] [data-battle-overview] :is(
+  .onboarding-tutorial-movie,
+  [data-persistent-hold="34"]
+) {
+  z-index: 26;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .lobby-tutorial-demonstration[data-battle-overview-entering]::before {
     animation: lobby-tutorial-battle-backdrop 540ms 420ms both;
+  }
+
+  #lobby-tutorial[data-topic="3"] .lobby-tutorial-demonstration[data-battle-overview-entering]::before {
+    opacity: 0;
+    animation: lobby-tutorial-change-backdrop 500ms linear 42ms forwards;
   }
 }
 
 @keyframes lobby-tutorial-battle-backdrop {
   from { opacity: 0; }
+  to { opacity: .5; }
+}
+
+@keyframes lobby-tutorial-change-backdrop {
+  from { opacity: .2; }
   to { opacity: .5; }
 }
 
