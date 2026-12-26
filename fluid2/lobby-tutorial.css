@@ -1,125 +1,454 @@
-@font-face {
-  font-family: 'Unlight Tutorial Labels';
-  src: url('./lobby-tutorial-art/tutorial-labels.woff') format('woff');
-}
-
-@font-face {
-  font-family: 'Unlight Tutorial Title';
-  src: url('./lobby-tutorial-art/tutorial-title-tcn.woff') format('woff');
-}
-
 #lobby-tutorial {
+  --tutorial-inset: clamp(20px, 3cqw, 48px);
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  inline-size: var(--frame-width, 760px);
+  container-type: inline-size;
+  overflow: clip;
   isolation: isolate;
-  width: 780px;
-  height: 680px;
-  overflow: hidden;
-  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
-  color: #fff;
+  background:
+    radial-gradient(ellipse at 12% 73%, #b39c7d32, transparent 40%),
+    repeating-conic-gradient(from 45deg, #e0d3b410 0 25%, transparent 0 50%) 0 0 / 40px 52px,
+    linear-gradient(108deg, #403a3b, #333743 46%, #222834);
+  color: #f4eee6;
 }
 
-#lobby-tutorial .lobby-tutorial-menu,
-#lobby-tutorial .lobby-tutorial-backdrop,
-#lobby-tutorial .lobby-tutorial-topics,
-#lobby-tutorial .lobby-tutorial-movies { position: absolute; inset: 0; }
+#lobby-tutorial .avatar-layer { z-index: 5; pointer-events: none; }
+#lobby-tutorial .avatar-layer[data-status-layout="top"] .avatar-status { left: 0; width: 100%; pointer-events: auto; }
+#lobby-tutorial .avatar-layer[data-status-layout="top"] .avatar-status::before { content: none; }
+#lobby-tutorial-back { left: 0; }
 
-#lobby-tutorial .lobby-tutorial-menu::before {
+.lobby-tutorial-menu {
   position: absolute;
-  z-index: 2;
-  inset: 0 auto auto 0;
-  width: 760px;
-  height: 32px;
-  pointer-events: none;
-  background: url('./lobby-art/header.png') no-repeat;
-  content: '';
+  inset: var(--avatar-topbar-height) 0 0;
+  margin-inline: auto;
+  display: grid;
+  max-inline-size: 1640px;
+  grid-template-columns: clamp(140px, 17cqw, 290px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "heading heading" "guide topics";
+  gap: 18px 24px;
+  padding: 28px var(--tutorial-inset) 0;
 }
 
-#lobby-tutorial .lobby-tutorial-backdrop { pointer-events: none; }
-#lobby-tutorial .lobby-tutorial-topics { z-index: 1; pointer-events: none; }
-#lobby-tutorial .avatar-layer { z-index: 2; pointer-events: none; }
-#lobby-tutorial .avatar-portrait { left: 525px; }
-#lobby-tutorial .lobby-tutorial-menu :is(.source-record-open, .source-friend-open, .source-item-open) { z-index: 3; }
-#lobby-tutorial .lobby-tutorial-movies { z-index: 4; pointer-events: none; }
-#lobby-tutorial .lobby-tutorial-movies > #onboarding-tutorial { pointer-events: auto; }
-
-.lobby-tutorial-backdrop img,
-.lobby-tutorial-topic,
-.lobby-tutorial-topic-art,
-.lobby-tutorial-topic-art img,
-.lobby-tutorial-topic-label,
-#lobby-tutorial-title,
-#lobby-tutorial-subtitle,
-#lobby-tutorial-back,
-.lobby-tutorial-status { position: absolute; }
-
-#lobby-tutorial-title, #lobby-tutorial-subtitle {
-  z-index: 3;
-  margin: 0;
-  padding: 2px;
-  animation: lobby-tutorial-title-in 588.235ms cubic-bezier(.39, .575, .565, 1) both;
+.lobby-tutorial-heading {
+  grid-area: heading;
+  padding-block-end: 12px;
+  border-block-end: 1px solid #b1a08660;
 }
 
 #lobby-tutorial-title {
-  font: 24px/25px 'Bradley Gratis', serif;
-  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 15px;
+  margin: 0;
+  color: #fff8ec;
+  font: 23px/1.25 var(--interface-font);
+  text-shadow: 0 2px 4px #000;
 }
 
-#lobby-tutorial-subtitle {
-  color: #000;
-  font: 10px/14px 'Unlight Tutorial Title', var(--interface-font, serif);
-  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+#lobby-tutorial-title [lang="en"] { font: 46px/1.05 "Bradley Gratis", Georgia, serif; }
+:root[data-lang="en"] .lobby-tutorial-title-local { display: none; }
+
+.lobby-tutorial-guide {
+  grid-area: guide;
+  align-self: end;
+  justify-self: center;
+  inline-size: auto;
+  block-size: min(100%, 491px);
+  filter: drop-shadow(8px 4px 14px #151319a0);
+  pointer-events: none;
+  user-select: none;
 }
 
-@keyframes lobby-tutorial-title-in { from { opacity: 0; } to { opacity: 1; } }
-
-#lobby-tutorial-back {
-  z-index: 3;
-  top: 0;
-  left: 712px;
-  width: 48px;
-  height: 32px;
-  background: url('/fluid2/hd/option-art/back.png') 0 0 / 100% 100% no-repeat;
+.lobby-tutorial-topics {
+  grid-area: topics;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: clamp(12px, 1.5cqw, 24px);
 }
 
-#lobby-tutorial-back:is(:hover, :focus-visible) { background-image: url('/fluid2/hd/option-art/back-over.png'); }
+.lobby-tutorial-group {
+  --message-frame-color: #c6b7a3;
+  background: #34303a;
+}
 
-#lobby-tutorial-back, .lobby-tutorial-topic { padding: 0; border: 0; cursor: pointer; }
-.lobby-tutorial-topic { background: transparent; pointer-events: auto; }
-#lobby-tutorial-back:disabled { cursor: default; }
-.lobby-tutorial-topic-art, .lobby-tutorial-topic-label { pointer-events: none; }
+.lobby-tutorial-group > h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 55px;
+  margin: 0;
+  padding: 8px 15px;
+  background: linear-gradient(#eae1d4, #c6b7a3);
+  color: #2f272b;
+  font: 700 25px/1.22 var(--interface-font);
+  overflow-wrap: anywhere;
+}
 
-.lobby-tutorial-topic-art img,
-.lobby-tutorial-topic:is(:hover, :focus-visible) + .lobby-tutorial-topic-art
-  img[data-button-state='up'] { visibility: hidden; }
+.lobby-tutorial-group > h2::before {
+  content: '';
+  inline-size: 10px;
+  block-size: 10px;
+  flex: none;
+  rotate: 45deg;
+  background: #75454c;
+  border: 1px solid #633a43;
+  box-shadow: inset 0 0 0 2px #dbc1ad85;
+}
 
-.lobby-tutorial-topic-art img[data-button-state='up'],
-.lobby-tutorial-topic:is(:hover, :focus-visible):not(:active) + .lobby-tutorial-topic-art
-  img[data-button-state='over'],
-.lobby-tutorial-topic:active + .lobby-tutorial-topic-art
-  img[data-button-state='down'] { visibility: visible; }
+.lobby-tutorial-lessons {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  background: linear-gradient(145deg, #453b42, #272a35 65%);
+}
 
-.lobby-tutorial-topic-label {
-  font: 12px/16px 'Unlight Tutorial Labels', var(--interface-font, serif);
+.lobby-tutorial-topic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 58px;
+  padding: 8px 13px;
+  border: 1px solid #857983;
+  border-radius: 3px;
+  background: linear-gradient(#57505b, #33323c);
+  color: #fbf6ee;
+  font: 700 24px/1.2 var(--interface-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.lobby-tutorial-topic-name { overflow-wrap: anywhere; }
+#lobby-tutorial-topic-1 {
+  border-color: #ae8382;
+  background: linear-gradient(#774c53, #4b343e);
+}
+
+.lobby-tutorial-topic:enabled::after {
+  content: '';
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border-block-start: 2px solid #d6c1a6;
+  border-inline-end: 2px solid #d6c1a6;
+  rotate: 45deg;
+}
+
+#lobby-tutorial .lobby-tutorial-topic:enabled:hover {
+  border-color: #dfbda4;
+  background: linear-gradient(#7f585e, #50404c);
+}
+
+.lobby-tutorial-topic:disabled {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  border-color: #69616b;
+  background: #2f2e37;
+  color: #beb5b7;
+  cursor: default;
+}
+
+.lobby-tutorial-topic small { font-size: .7em; font-weight: 400; }
+
+.lobby-tutorial-menu .lobby-tutorial-status {
+  position: absolute;
+  inset: auto var(--tutorial-inset) 15px auto;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #b3a492;
+  border-radius: 3px;
+  background: #282431;
+  font: 20px/1.4 var(--interface-font);
+}
+
+.lobby-tutorial-movies {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #c6c3bd url('./lobby-tutorial-reflow/stage-pattern.png') center top repeat;
+}
+
+.lobby-tutorial-demonstration {
+  position: relative;
+  grid-row: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.lobby-tutorial-demonstration[data-battle-overview]::before {
+  content: '';
+  position: absolute;
+  inset: 19.7% 0 0;
+  background: url('./lobby-tutorial-reflow/battle-flow-background.webp') center / cover no-repeat;
+  opacity: .5;
+}
+
+.lobby-tutorial-demonstration[data-battle-overview="outline"]::before {
+  inset-block-start: 20.5%;
+  background-position: center 40%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lobby-tutorial-demonstration[data-battle-overview-entering]::before {
+    animation: lobby-tutorial-battle-backdrop 540ms 420ms both;
+  }
+}
+
+@keyframes lobby-tutorial-battle-backdrop {
+  from { opacity: 0; }
+  to { opacity: .5; }
+}
+
+.lobby-tutorial-battle-footer {
+  position: absolute;
+  inset-inline: 0;
+  background: linear-gradient(#000 1px, #c6c3be 1px);
+  pointer-events: none;
+}
+
+.lobby-tutorial-battle-return {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0 auto;
+  block-size: 100%;
+  aspect-ratio: 72 / 50;
+  container-type: size;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.lobby-tutorial-battle-return::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #000;
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 22% 100%, 0 50%);
+}
+
+.lobby-tutorial-battle-return span {
+  position: absolute;
+  inset: 6% 0 auto 11.111%;
+  font: 600 23cqh/1 var(--interface-font);
   text-align: center;
-  -webkit-text-stroke: 2px #000;
-  paint-order: stroke fill;
 }
 
-.lobby-tutorial-status { z-index: 3; top: 34px; left: 17px; margin: 0; font-size: 14px; }
-
-@media (prefers-reduced-motion: reduce) {
-  #lobby-tutorial-title, #lobby-tutorial-subtitle { animation: none; }
+/* Show only the 34 × 34 emblem at (23, 13) in the original 72 × 50 sprite. */
+.lobby-tutorial-battle-return::after {
+  content: "";
+  position: absolute;
+  inset: 26cqh auto auto 46cqh;
+  inline-size: 68cqh;
+  block-size: 68cqh;
+  background: url('/source-login/onboarding-tutorial-art/chapter-3-return-up.png')
+    -46cqh -26cqh / 144cqh 100cqh no-repeat;
 }
 
-/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
-   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
-#lobby-tutorial-subtitle {
-  padding: 0 0 0 2px;
+.lobby-tutorial-battle-return:is(:hover, :active, :focus-visible, :disabled)::after {
+  background-image: url('/source-login/onboarding-tutorial-art/chapter-3-return-over.png');
+}
+
+.lobby-tutorial-battle-return:focus-visible { outline: 1px solid #fff; outline-offset: -2px; }
+
+.lobby-tutorial-battle-return:disabled {
+  color: #b9b5ae;
+  cursor: default;
+  pointer-events: none;
+}
+
+.lobby-tutorial-demo-window {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  overflow: clip;
+}
+
+.lobby-tutorial-player {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: 760px;
+  block-size: 680px;
+  transform-origin: top left;
+}
+
+.lobby-tutorial-scene-guide {
+  position: absolute;
+  inset: auto auto 2.5% 81%;
+  translate: -50% 0;
+  inline-size: auto;
+  pointer-events: none;
+}
+
+#lobby-tutorial .onboarding-tutorial-ambience { transform-origin: top left; }
+
+.lobby-tutorial-dialogue-art { position: absolute; inset: 0; pointer-events: none; }
+.lobby-tutorial-dialogue-art span { position: absolute; background-repeat: no-repeat; }
+
+#lobby-tutorial [data-reflowed-dialogue] .onboarding-tutorial-cue,
+#lobby-tutorial [data-finish-in-dialogue] :is(#onboarding-tutorial-outer-next, .onboarding-tutorial-outer-art) {
+  visibility: hidden;
+}
+
+.lobby-tutorial-chapters {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.lobby-tutorial-chapters li {
+  position: absolute;
+  inset-block-start: 88px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 64px;
+  block-size: 64px;
+  padding: 4px;
+  border: 1px solid #626064;
+  border-radius: 50%;
+  background: #080808;
+  color: #fff;
+  font: 700 12px/1.18 Meiryo, system-ui, sans-serif;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.lobby-tutorial-chapters li[aria-current="step"] { background-color: #74678c; }
+
+.lobby-tutorial-dialogue-box {
+  position: relative;
+  z-index: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-block-size: 132px;
+  padding-inline: 0 clamp(12px, 1.5cqw, 24px);
+  background: #d6d3ce url('./lobby-tutorial-reflow/dialogue-background.jpg') left center / auto 100% repeat-x;
+}
+
+.lobby-tutorial-movies[data-dialogue-top] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+[data-dialogue-top] > .lobby-tutorial-dialogue-box { grid-row: 1; }
+[data-dialogue-top] > .lobby-tutorial-demonstration { grid-row: 2; }
+
+.lobby-tutorial-speaker {
+  position: relative;
+  align-self: end;
+  inline-size: clamp(150px, 13cqw, 192px);
+  block-size: 0;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.lobby-tutorial-speaker img {
+  position: absolute;
+  inset: auto 0 0;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.lobby-tutorial-dialogue-copy {
+  min-inline-size: 0;
+  max-block-size: 142px;
+  margin-block: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.lobby-tutorial-lesson-dialogue {
+  margin: 0;
   color: #000;
-  font-size: 10px;
-  line-height: 14px;
-  text-shadow: none;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
+  font: 400 clamp(24px, 2cqw, 30px)/1.25 Meiryo, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.lobby-tutorial-dialogue-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lobby-tutorial-dialogue-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lobby-tutorial-lesson-next {
+  min-inline-size: 82px;
+  min-block-size: 78px;
+  flex-direction: column;
+  gap: 3px;
+  color: #000;
+  font: 500 clamp(18px, 1.5cqw, 22px)/1.15 Meiryo, system-ui, sans-serif;
+  text-align: center;
+}
+
+.lobby-tutorial-lesson-next::before {
+  content: '';
+  flex: none;
+  inline-size: 48px;
+  block-size: 48px;
+  background: var(--lesson-button-image, url('/source-login/onboarding-tutorial-art/continue-cue.png')) 0 -264px / 48px 2574px no-repeat;
+}
+
+.lobby-tutorial-lesson-next[aria-disabled="true"] { opacity: .56; cursor: default; }
+
+.lobby-tutorial-lesson-finish .onboarding-tutorial-button-art {
+  position: relative;
+  inline-size: 81px;
+  block-size: 81px;
+}
+
+.lobby-tutorial-lesson-finish img { position: absolute; }
+
+.lobby-tutorial-lesson-finish:is(:hover, :focus-visible) :is([data-button-state="pulse"], [data-button-state="up"]) {
+  visibility: hidden;
+}
+
+.lobby-tutorial-lesson-finish:is(:hover, :focus-visible):not(:active) [data-button-state="over"],
+.lobby-tutorial-lesson-finish:active [data-button-state="down"] { visibility: visible; }
+
+@container (max-width: 1040px) {
+  .lobby-tutorial-menu {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "topics";
+  }
+
+  .lobby-tutorial-guide { display: none; }
+}
+
+@container (max-width: 850px) {
+  #lobby-tutorial-title { font-size: 19px; }
+  #lobby-tutorial-title [lang="en"] { font-size: 38px; }
+  .lobby-tutorial-group > h2 { gap: 8px; padding-inline: 10px; font-size: 21px; }
+  .lobby-tutorial-lessons { gap: 6px; padding: 7px; }
+  .lobby-tutorial-topic { padding-inline: 9px; font-size: 20px; }
 }

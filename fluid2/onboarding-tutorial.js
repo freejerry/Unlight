@@ -20,7 +20,10 @@ async function readImage(document, artPath, layer) {
   return image;
 }
 
-export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, signal, onEnter, onNext, onUnavailable }) {
+export function mountOnboardingTutorial(host, {
+  chapter = 0, topicManifest, signal, onEnter, prepareStepArt, sceneArt, renderChoiceArt,
+  onStep, onTimeline, onNext, onUnavailable,
+}) {
   const document = host.ownerDocument;
   const artPath = topicManifest === undefined ? onboardingArtPath : lobbyArtPath;
   const read = layer => readImage(document, artPath, layer);
@@ -48,6 +51,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   const outer = view.querySelector('#onboarding-tutorial-outer-next');
   const outerArt = outer.nextElementSibling;
   const status = view.querySelector('.onboarding-tutorial-status');
+  if (onStep) advance.tabIndex = -1;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const choices = new Map();
   let prepared = new Map();
@@ -63,6 +67,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   let outerPositions;
   let outerPosition;
   let stage;
+  let movieWidth;
   let prefetchChoices;
   let cue;
   let carriedCue;
@@ -79,14 +84,22 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
 
   async function prepare(segment) {
     const moving = !reducedMotion.matches;
-    const holdLayers = moving && segment.holdLayers?.length
-      ? Promise.all(segment.holdLayers.map(read)).catch(() => []) : null;
-    const [still, motion, hold] = await Promise.all([
-      read(segment.still),
-      moving ? read(segment.motion).catch(() => null) : null,
+    const foreground = sceneArt?.(segment.stopFrame);
+    const readScene = (layer, phase) => foreground
+      ? readImage(document, foreground.path, foreground[phase])
+      : read(layer);
+    const layers = foreground?.holdLayers ?? segment.holdLayers;
+    const readHoldLayer = foreground?.holdLayers
+      ? layer => readImage(document, foreground.path, layer) : read;
+    const holdLayers = moving && layers?.length
+      ? Promise.all(layers.map(async layer => ({ layer, image: await readHoldLayer(layer) }))).catch(() => []) : null;
+    const [still, motion, hold, stepArt] = await Promise.all([
+      readScene(segment.still, 'still'),
+      moving ? readScene(segment.motion, 'motion').catch(() => null) : null,
       moving ? read(segment.hold).catch(() => null) : null,
+      prepareStepArt?.(segment.stopFrame),
     ]).catch(() => []);
-    return still && { still, motion, hold, holdLayers };
+    return still && { still, motion, hold, holdLayers, stepArt };
   }
 
   function cancelHold() {
@@ -297,11 +310,12 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     }
   }
 
-  async function prepareButton(button, art, definition) {
+  async function prepareButton(button, art, definition, name) {
     if (!definition.hoverOnly) button.setAttribute('aria-label', definition.label);
     button.dataset.shape = definition.shape ?? 'rect';
     if (definition.handCursor) button.style.cursor = 'pointer';
     if (definition.clipPath) button.style.clipPath = definition.clipPath;
+    if (name && renderChoiceArt?.(name, art, button)) return;
     place(button, definition.hit);
     place(art, definition.hit);
     if (!definition.up) return;
@@ -413,6 +427,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const hit = choice?.hitArea ?? artHit;
       const depth = choice?.depth ?? definition.depth;
       const visible = Boolean(choice);
+      const relocated = button.parentElement !== choiceHolder;
       // Some source Returns receive clicks above the full-movie target while their art stays lower.
       const hitDepth = choice?.aboveContinue && coveringDepth !== undefined && depth < coveringDepth
         ? coveringDepth + 1 : depth;
@@ -428,7 +443,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         if (visible) pulseAnimation?.play();
         else pulseAnimation?.cancel();
       }
-      button.hidden = !visible;
+      button.hidden = !visible || (relocated && !isOnStage(hit));
       if (definition.hoverOnly) button.style.pointerEvents = enabled ? '' : 'none';
       else {
         button.disabled = !enabled && !pointerOnly;
@@ -439,10 +454,12 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       }
       art.hidden = !visible;
       if (!visible) continue;
-      place(button, hit);
+      if (!relocated) {
+        place(button, hit);
+        button.style.zIndex = hitDepth ?? '';
+      }
       button.style.clipPath = choice.clipPath ?? definition.clipPath ?? '';
       place(art, artHit);
-      button.style.zIndex = hitDepth ?? '';
       art.style.zIndex = depth ?? '';
       art.style.opacity = choice.opacity ?? '';
     }
@@ -468,7 +485,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   function advanceTo(nextIndex, event) {
     const segment = segments[nextIndex];
     if (signal.aborted || ending || !segment) return;
-    const refocus = Boolean(document.activeElement?.closest('#onboarding-tutorial button'))
+    const active = document.activeElement;
+    const refocus = Boolean(active?.closest('#onboarding-tutorial button')
+      || [...choices.values()].some(({ button }) => button === active))
       && !(segment.refocusOnPointer === false && event?.detail > 0);
     advance.hidden = true;
     outer.disabled ||= !isOnStage(segment.outerHit ?? outerAt(segment.startFrame).hit);
@@ -486,7 +505,28 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     carriedCue = undefined;
   }
 
-  function waitAt(segment, { still, hold, holdLayers }, refocus) {
+  function reportStep(segment, stepArt, ready = false) {
+    if (!onStep) return;
+    const targets = (segment.choices ?? [])
+      .filter(choice => choice.enabled !== false && Number.isInteger(choice.targetFrame))
+      .map(choice => choice.hitArea ?? choice.hit ?? choices.get(choice.button)?.definition.hit)
+      .filter(hit => hit && isOnStage(hit));
+    const canAdvance = ready && !advance.hidden;
+    const finish = ready && !outer.disabled && outerPosition.hit[0] < movieWidth - 1
+      && Number(outerArt.style.opacity || 1) > 0 ? {
+        hit: outerPosition.hit,
+        label: outer.getAttribute('aria-label'),
+        art: outerArt,
+      } : null;
+    const advanceHit = segment.control?.hit;
+    const advanceOnStage = canAdvance && advanceHit?.[0] === 0 && advanceHit[1] === 0
+      && advanceHit[2] >= movieWidth && advanceHit[3] >= stage[1];
+    const nextArt = cue?.image?.src;
+    onStep({ frame: segment.stopFrame, ready, targets, canAdvance, advanceOnStage,
+      advanceLabel: segment.control?.label, finish, nextArt, stepArt });
+  }
+
+  function waitAt(segment, { still, hold, holdLayers, stepArt }, refocus) {
     if (signal.aborted) return;
     clearCarriedCue();
     const base = hold ?? still;
@@ -529,20 +569,22 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       advance.dataset.targetFrame = String(segments[continueIndex(segment)].startFrame);
       advance.hidden = ending;
     }
+    onTimeline?.(segment.stopFrame, segment.stopFrame);
+    reportStep(segment, stepArt, true);
     if (refocus && !ending) {
       const firstChoice = [...choices.values()].find(({ target }) => Number.isInteger(target))?.button;
-      focusForKeyboard(canAdvance ? advance : firstChoice ?? (outer.disabled ? heading : outer));
+      if (!canAdvance || !onStep) focusForKeyboard(canAdvance ? advance : firstChoice ?? (outer.disabled ? heading : outer));
     }
-    if (holdLayers) void holdLayers.then(images => {
+    if (holdLayers) void holdLayers.then(parts => {
       if (signal.aborted || movie.firstElementChild !== base || view.dataset.state === 'loading'
-        || !images.length || images.some(image => !image)) return;
+        || !parts.length || parts.some(({ image }) => !image)) return;
       const layers = [];
       const active = [...activePersistentHolds.keys()];
-      for (const [index, layer] of segment.holdLayers.entries()) {
+      for (const { layer, image } of parts) {
         if (active.some(track => (track.punch || track.layer.depth === layer.depth) && track.holdFiles.includes(layer.file))) {
           continue;
         }
-        const { node, animation } = holdLayer(images[index], layer);
+        const { node, animation } = holdLayer(image, layer);
         layers.push(node);
         if (animation) holdAnimations.push(animation);
       }
@@ -577,6 +619,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     view.dataset.frame = String(startFrame);
     cancelHold();
     movie.replaceChildren(result.motion);
+    reportStep(segment, result.stepArt);
+    onTimeline?.(startFrame, stopFrame, (frame, action) => atFrame(startFrame, frame, action));
     if (carriedCue) {
       if (startFrame > carriedCue.throughFrame) clearCarriedCue();
       else if (stopFrame > carriedCue.throughFrame) atFrame(startFrame, carriedCue.throughFrame + 1, clearCarriedCue);
@@ -612,6 +656,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       if (!response.ok) throw new Error('Tutorial artwork unavailable');
       const manifest = await response.json();
       ({ frameRate, segments, cue, ambience = [], stage = [780, 680], prefetchChoices = chapter < 2 } = manifest);
+      movieWidth = manifest.movieStage?.[0] ?? stage[0];
       if (signal.aborted) return;
       if (!Number.isFinite(frameRate) || frameRate <= 0 || !Array.isArray(segments) || !segments.length) {
         throw new Error('Tutorial timeline unavailable');
@@ -643,7 +688,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         }
         choiceHolder.append(button, art);
         choices.set(name, state);
-        state.pulseAnimation = await prepareButton(button, art, definition);
+        state.pulseAnimation = await prepareButton(button, art, definition, name);
       });
       const needsCue = segments.some(segment => segment.control?.type === 'continue' && segment.cue !== false);
       const [initial, cueImage, decodedHolds] = await Promise.all([
@@ -669,4 +714,5 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     }
   })();
   heading.focus({ preventScroll: true });
+  return { advance: () => advance.click(), finish: () => outer.click() };
 }

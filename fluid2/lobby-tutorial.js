@@ -1,15 +1,57 @@
-import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
-import { playBackClick } from './bgm.js';
-import { bindLobbyFriendIndicator } from './lobby.js';
-import { mountLobbyFriend } from './lobby-friend.js';
-import { mountLobbyItem } from './lobby-item.js';
-import { mountLobbyRecord } from './lobby-record.js';
+import { mountAvatarLayer } from './avatar-layer.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { focusForKeyboard } from './input-focus.js';
+import { currentLanguage } from './i18n.js';
+import { mountBattleFlow, renderBattleFlowChoice } from './tutorial-battle-flow.js';
 
 const artPath = '/source-login/lobby-tutorial-art/';
+const reflowArt = '/fluid2/lobby-tutorial-reflow/';
 const outline = [{ chapter: 0 }, ...[1, 2, 3].map(chapter => ({ chapter, progress: chapter }))];
 const topicProgress = { 2: 4, 3: 5, 4: 6, 7: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14 };
+const topicGroups = [
+  ['遊戲入門', [1, 7, 9, 8]],
+  ['戰鬥與對戰', [2, 3, 5, 4, 6, 11]],
+  ['卡牌與道具', [10, 12, 13, 14]],
+];
+const fullScene = [0, 0, 760, 680];
+const sceneContent = [0, 32, 760, 624];
+const battleIntroBounds = [0, 32, 760, 524];
+const battleFooterTop = 630;
+const battleReturnLabel = '返回戰鬥教學';
+const battleReturnText = { zh: battleReturnLabel, en: 'Back to battle tutorial', ja: '戦闘チュートリアルに戻る' };
+const battleReturnCaption = { zh: '返回', en: 'Back', ja: 'モドル' };
+const chapterLabels = ['世界', '遊戲的進行方式', '任務的進行方式', '戰鬥的進行方式'];
+const brawFilms = new Set([
+  'index.json', 'chapter-2.json', 'chapter-4.json', 'topic-7.json', 'topic-9.json',
+  'topic-10.json', 'topic-11.json', 'topic-12.json', 'topic-13.json', 'topic-14.json',
+]);
+const outlineGuideFilms = new Set(['index.json', 'chapter-4.json']);
+const openingDemos = {
+  'topic-9.json': { 26: [8, 40, 512, 420] },
+  'topic-10.json': { 31: [8, 40, 512, 452] },
+};
+
+function containsTarget([left, top, width, height], [x, y, w, h]) {
+  return x >= left && y >= top && x + w <= left + width && y + h <= top + height;
+}
+
+function illustrationFor(record, language) {
+  const illustration = record?.illustration;
+  return illustration?.localized?.[language] ?? illustration;
+}
+
+function isOutlineBattleOverview(file, frame) {
+  return file === 'chapter-3.json' && frame >= 59 && frame <= 105;
+}
+
+function labelBattleReturn(button, language) {
+  const label = button.ownerDocument.createElement('span');
+  label.textContent = battleReturnCaption[language] ?? battleReturnCaption.zh;
+  button.replaceChildren(label);
+  button.lang = language === 'zh' ? 'zh-Hant' : language;
+  button.setAttribute('aria-label', battleReturnText[language] ?? battleReturnLabel);
+  button.setAttribute('data-i18n-skip', '');
+}
 
 function filmsFor(topic, films) {
   if (topic === 1) return outline;
@@ -18,95 +60,282 @@ function filmsFor(topic, films) {
   return [{ topicManifest, progress: topicProgress[topic] }];
 }
 
-function place(node, [x, y, width, height]) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-}
-
-function placeLayer(node, { x, y, width, height }) {
-  place(node, [x, y, width, height]);
-}
-
-function image(layer) {
-  if (!layer || !/^[a-z\d][a-z\d._-]*\.(?:png|webp)$/i.test(layer.file)) throw new Error('Invalid tutorial menu image');
-  const art = document.createElement('img');
-  art.alt = '';
-  art.draggable = false;
-  placeLayer(art, layer);
-  art.src = artPath + layer.file;
-  return art;
-}
-
-export function mountLobbyTutorial(host, {
-  session, signal, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError, onRaidHelpUpdate,
-}) {
+export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUpdate }) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const view = document.createElement('section');
   view.id = 'lobby-tutorial';
   view.dataset.state = 'loading';
   view.dataset.topic = 'menu';
-  view.setAttribute('aria-labelledby', 'lobby-tutorial-title');
+  view.setAttribute('aria-label', '遊戲教學');
   view.innerHTML = `
-    <div class="lobby-tutorial-menu">
-      <div class="lobby-tutorial-backdrop" aria-hidden="true"></div>
-      <div class="avatar-layer"></div>
-      <h1 id="lobby-tutorial-title" lang="en" tabindex="-1">Tutorial</h1>
-      <span id="lobby-tutorial-subtitle">遊戲教學</span>
+    <div class="avatar-layer"></div>
+    <button id="lobby-tutorial-back" class="avatar-topbar-back" type="button" aria-label="返回大廳" disabled></button>
+    <section class="lobby-tutorial-menu" aria-labelledby="lobby-tutorial-title">
+      <header class="lobby-tutorial-heading">
+        <h1 id="lobby-tutorial-title" tabindex="-1"><span lang="en">Tutorial</span> <span class="lobby-tutorial-title-local">遊戲教學</span></h1>
+      </header>
+      <img class="lobby-tutorial-guide" src="/source-login/lobby-achievement-art/braw.png" alt="" width="99" height="248" draggable="false">
       <div class="lobby-tutorial-topics" role="group" aria-label="教學主題"></div>
-      <button id="lobby-tutorial-back" type="button" aria-label="返回大廳" disabled></button>
-      <button class="source-record-open" type="button" aria-label="成就"></button>
-      <button class="source-friend-open" type="button" aria-label="好友"></button>
-      <button class="source-item-open" type="button" aria-label="道具"></button>
       <p class="lobby-tutorial-status" role="status" hidden></p>
-    </div>
-    <div class="lobby-tutorial-movies"></div>`;
+    </section>
+    <section class="lobby-tutorial-movies" aria-labelledby="lobby-tutorial-movie-title" data-frame-keep hidden>
+      <h2 id="lobby-tutorial-movie-title" class="sr-only" tabindex="-1"></h2>
+      <div class="lobby-tutorial-demonstration">
+        <div class="lobby-tutorial-battle-footer" hidden>
+          <button class="lobby-tutorial-battle-return lobby-tutorial-battle-end" type="button" hidden></button>
+        </div>
+        <div class="lobby-tutorial-demo-window">
+          <div class="lobby-tutorial-player"></div>
+        </div>
+        <img class="lobby-tutorial-scene-guide" src="${reflowArt}outline-braw.webp" alt="" width="115" height="486" draggable="false" hidden>
+        <p class="lobby-tutorial-scene-caption sr-only" aria-live="polite" data-i18n-skip></p>
+      </div>
+      <div class="lobby-tutorial-dialogue-box" hidden>
+        <div class="lobby-tutorial-speaker">
+          <img alt="" draggable="false">
+          <span class="sr-only"></span>
+        </div>
+        <div class="lobby-tutorial-dialogue-copy" aria-live="polite">
+          <p class="lobby-tutorial-lesson-dialogue" data-i18n-skip></p>
+        </div>
+        <div class="lobby-tutorial-dialogue-actions">
+          <button class="lobby-tutorial-lesson-next" type="button" hidden>下一步</button>
+          <button class="lobby-tutorial-lesson-finish" type="button" hidden>
+            <span class="onboarding-tutorial-button-art" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </section>`;
   host.append(view);
 
   const menu = view.querySelector('.lobby-tutorial-menu');
   const movies = view.querySelector('.lobby-tutorial-movies');
+  const movieTitle = view.querySelector('#lobby-tutorial-movie-title');
+  const dialogue = view.querySelector('.lobby-tutorial-lesson-dialogue');
+  const dialogueBox = view.querySelector('.lobby-tutorial-dialogue-box');
+  const dialogueCopy = view.querySelector('.lobby-tutorial-dialogue-copy');
+  const speaker = view.querySelector('.lobby-tutorial-speaker img');
+  const speakerName = view.querySelector('.lobby-tutorial-speaker span');
+  const primary = view.querySelector('.lobby-tutorial-lesson-next');
+  const finishButton = view.querySelector('.lobby-tutorial-lesson-finish');
+  const finishArt = finishButton.firstElementChild;
+  const demo = view.querySelector('.lobby-tutorial-demonstration');
+  const battleFooter = view.querySelector('.lobby-tutorial-battle-footer');
+  const battleEnd = view.querySelector('.lobby-tutorial-battle-end');
+  const demoWindow = view.querySelector('.lobby-tutorial-demo-window');
+  const sceneGuide = view.querySelector('.lobby-tutorial-scene-guide');
+  const sceneCaption = view.querySelector('.lobby-tutorial-scene-caption');
+  const player = view.querySelector('.lobby-tutorial-player');
+  const avatarLayer = view.querySelector('.avatar-layer');
   const topics = view.querySelector('.lobby-tutorial-topics');
-  const title = view.querySelector('#lobby-tutorial-title');
-  const subtitle = view.querySelector('#lobby-tutorial-subtitle');
   const status = view.querySelector('.lobby-tutorial-status');
   const back = view.querySelector('#lobby-tutorial-back');
+  let dialogueByFilm = {};
+  const preparedArt = new Map();
+  let sceneBounds = fullScene;
+  let playback;
+  let advanceFromBackdrop = false;
   let movieController;
-  const canOpenDrawer = () => !movieController && view.dataset.state === 'ready';
-  const record = mountLobbyRecord(view, {
-    session, signal: lifetime, trigger: menu.querySelector('.source-record-open'),
-    canOpen: () => canOpenDrawer() && !item.isOpen() && !friend.isOpen(),
-  });
-  const item = mountLobbyItem(view, {
-    session, signal: lifetime, trigger: menu.querySelector('.source-item-open'),
-    canOpen: () => canOpenDrawer() && !record.isOpen() && !friend.isOpen(),
-    onRowClick: playBackClick,
-    onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
-  });
-  const friendTrigger = menu.querySelector('.source-friend-open');
-  const friend = mountLobbyFriend(view, {
-    session, signal: lifetime, trigger: friendTrigger,
-    canOpen: () => canOpenDrawer() && !record.isOpen() && !item.isOpen(),
-    onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
-    onConfirm: onFriendConfirm,
-    onError: onFriendError,
-  });
-  bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
-  const drawerOpen = () => record.isOpen() || item.isOpen() || friend.isOpen();
+  let topicButton;
 
-  back.addEventListener('click', () => {
-    if (!lifetime.aborted && !movieController && !drawerOpen() && !back.disabled) onBack();
+  const avatar = mountAvatarLayer(avatarLayer, {
+    session, signal: lifetime, idPrefix: 'lobby-tutorial', statusLayout: 'top', statusOnly: true,
+  });
+
+  function fitMovie() {
+    if (!demo.clientWidth || !demo.clientHeight) return;
+    const [x, y, width, height] = sceneBounds;
+    const scale = Math.min(demo.clientWidth / width, demo.clientHeight / height);
+    const left = (demo.clientWidth - width * scale) / 2 - x * scale;
+    const top = (demo.clientHeight - height * scale) / 2 - y * scale;
+    demoWindow.style.inlineSize = `${width * scale}px`;
+    demoWindow.style.blockSize = `${height * scale}px`;
+    player.style.transform = `translate(${-x * scale}px, ${-y * scale}px) scale(${scale})`;
+    if (!battleFooter.hidden) {
+      battleFooter.style.top = `${top + battleFooterTop * scale}px`;
+      battleFooter.style.height = `${(fullScene[3] - battleFooterTop) * scale}px`;
+    }
+    if (!sceneGuide.hidden) sceneGuide.style.blockSize = `${scale * 486 * .95}px`;
+    movies.style.backgroundSize = `${95 * scale}px ${32 * scale}px`;
+    movies.style.backgroundPosition = `${left}px ${top}px`;
+  }
+
+  const fit = new ResizeObserver(fitMovie);
+  fit.observe(demo);
+  lifetime.addEventListener('abort', () => fit.disconnect(), { once: true });
+
+  primary.addEventListener('click', () => playback?.advance(), { signal: lifetime });
+  finishButton.addEventListener('click', () => playback?.finish(), { signal: lifetime });
+  battleEnd.addEventListener('click', () => playback?.advance(), { signal: lifetime });
+  demo.addEventListener('click', event => {
+    if (advanceFromBackdrop && !event.target.closest('button')) playback?.advance();
   }, { signal: lifetime });
 
-  function returnMenu(button, message = '') {
+  async function prepareDialogueArt(file, frame) {
+    const record = dialogueByFilm[file]?.[frame];
+    const film = file.slice(0, -5);
+    const strips = (record?.patches ?? []).map(([page, x, y, top, height]) => ({
+      url: `${reflowArt}${film}-${page}.webp`, x, y, top, height, left: 0, width: 760, depth: record.depth,
+    }));
+    if (record?.badgePatch) {
+      const [y, left, top, width, height, depth] = record.badgePatch;
+      strips.push({ url: `${reflowArt}${film}-badges.webp`, x: 0, y, top, height, left, width, depth, badges: true });
+    }
+    if (record?.illustration || isOutlineBattleOverview(file, frame)) return strips.filter(strip => strip.badges);
+    try {
+      await Promise.all(strips.map(({ url }) => {
+        if (!preparedArt.has(url)) {
+          const image = new Image();
+          image.src = url;
+          preparedArt.set(url, image.decode().catch(error => {
+            preparedArt.delete(url);
+            throw error;
+          }));
+        }
+        return preparedArt.get(url);
+      }));
+      return strips;
+    } catch {
+      return [];
+    }
+  }
+
+  function drawDialogueArt(layer, strips) {
+    layer.replaceChildren(...strips.map(({ url, x, y, top, height, left, width, depth }) => {
+      const strip = document.createElement('span');
+      strip.style.left = `${left}px`;
+      strip.style.top = `${top}px`;
+      strip.style.width = `${width}px`;
+      strip.style.height = `${height}px`;
+      strip.style.zIndex = String(depth);
+      strip.style.backgroundImage = `url("${url}")`;
+      strip.style.backgroundPosition = `-${x}px -${y}px`;
+      return strip;
+    }));
+  }
+
+  function renderStep(step, file, cleanedScene, chapterTrack) {
+    const { frame, ready, targets, canAdvance, advanceOnStage, advanceLabel, finish, nextArt, stepArt = [] } = step;
+    const focus = document.activeElement;
+    const focusedAction = focus === primary || focus === finishButton || focus === battleEnd;
+    const record = dialogueByFilm[file]?.[frame];
+    const lang = currentLanguage();
+    const illustration = illustrationFor(record, lang);
+    const caption = record?.copy[lang] ?? record?.copy.ja ?? record?.copy.zh;
+    const battleIntro = file === 'chapter-3.json' && frame <= 34;
+    const outlineOverview = isOutlineBattleOverview(file, frame);
+    const inset = openingDemos[file]?.[frame];
+    const beforeDialogue = record && [0, 32, 760, record.band[0] - 32];
+    const canCropDialogue = record?.band[1] >= 655 && targets.every(hit => containsTarget(beforeDialogue, hit));
+    const canSeparate = !battleIntro && Boolean(caption
+      && (outlineOverview || canCropDialogue || stepArt.some(strip => !strip.badges)));
+    const battleOverview = canSeparate && (outlineOverview || (file === 'topic-2.json' && frame <= 81));
+    const inBattleBranch = canSeparate && file === 'chapter-3.json' && frame > 105;
+    const returnOnAdvance = inBattleBranch && advanceLabel === battleReturnLabel;
+    movies.toggleAttribute('data-dialogue-top', inBattleBranch);
+    battleFooter.hidden = !inBattleBranch;
+    battleEnd.hidden = !returnOnAdvance || !canAdvance;
+    dialogueBox.hidden = !canSeparate;
+    sceneGuide.hidden = !(illustration && outlineGuideFilms.has(file));
+    if (battleOverview) demo.dataset.battleOverview = outlineOverview ? 'outline' : 'lesson';
+    else demo.removeAttribute('data-battle-overview');
+    demo.toggleAttribute('data-battle-overview-entering', outlineOverview && frame === 59 && !ready);
+    const sceneText = battleIntro && ready ? caption ?? '' : '';
+    if (sceneCaption.textContent !== sceneText) sceneCaption.textContent = sceneText;
+    sceneBounds = canSeparate && targets.every(hit => containsTarget(sceneContent, hit)) ? sceneContent : fullScene;
+    if (battleIntro) {
+      sceneBounds = battleIntroBounds;
+    } else if (inBattleBranch) {
+      sceneBounds = fullScene;
+    } else if (canSeparate && canCropDialogue) {
+      sceneBounds = inset && targets.every(hit => containsTarget(inset, hit)) ? inset : beforeDialogue;
+    }
+
+    const bottom = sceneBounds[1] + sceneBounds[3];
+    const visibleStrips = stepArt.filter(strip => {
+      const { top, height, badges } = strip;
+      if (top >= bottom || top + height <= sceneBounds[1]) return false;
+      if (badges) return true;
+      return canSeparate && !battleOverview && (!ready || top < record.band[1] && top + height > record.band[0]);
+    });
+    drawDialogueArt(cleanedScene, illustration || outlineOverview ? [] : visibleStrips);
+    const engine = cleanedScene.parentElement;
+    const ambient = engine.querySelector('.onboarding-tutorial-ambience');
+    if (illustration?.ambient) {
+      const [x, y, scale] = illustration.ambient;
+      ambient.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    } else {
+      ambient.style.removeProperty('transform');
+    }
+    engine.toggleAttribute('data-reflowed-dialogue', canSeparate);
+    engine.querySelector('#onboarding-tutorial-continue').tabIndex = canSeparate ? -1 : 0;
+
+    const badgeStrip = visibleStrips.find(strip => strip.badges);
+    const badges = badgeStrip ? record.badges : [];
+    const badgePositions = illustration ? badges.map(([index, , active]) => [index, 272 + index * 72, active]) : badges;
+    const badgeKey = JSON.stringify(badgePositions);
+    if (chapterTrack.dataset.layout !== badgeKey) {
+      chapterTrack.dataset.layout = badgeKey;
+      chapterTrack.replaceChildren(...badgePositions.map(([index, center, active]) => {
+        const badge = document.createElement('li');
+        badge.style.left = `${center}px`;
+        if (active) badge.setAttribute('aria-current', 'step');
+        badge.textContent = chapterLabels[index];
+        return badge;
+      }));
+    }
+    chapterTrack.hidden = badges.length === 0;
+    chapterTrack.style.zIndex = badgeStrip?.depth ?? '';
+
+    const text = canSeparate ? caption : '';
+    if (dialogue.textContent !== text) {
+      dialogue.textContent = text;
+      dialogueCopy.scrollTop = 0;
+    }
+
+    primary.hidden = !canSeparate || returnOnAdvance || (ready ? !canAdvance : primary.hidden);
+    primary.setAttribute('aria-disabled', String(!canAdvance));
+    if (canAdvance && nextArt) primary.style.setProperty('--lesson-button-image', `url("${nextArt}")`);
+    else primary.style.removeProperty('--lesson-button-image');
+    advanceFromBackdrop = Boolean(advanceOnStage);
+
+    const finishInDialogue = Boolean(canSeparate && finish?.art.childElementCount && !containsTarget(sceneBounds, finish.hit));
+    engine.toggleAttribute('data-finish-in-dialogue', finishInDialogue);
+    finishButton.hidden = !finishInDialogue;
+    if (finishInDialogue) {
+      finishArt.replaceChildren(...Array.from(finish.art.children, layer => layer.cloneNode(true)));
+      finishButton.setAttribute('aria-label', finish.label);
+    }
+    if (focusedAction && focus.hidden) {
+      const sceneAction = engine.querySelector('.onboarding-tutorial-choices button:not([hidden]):enabled');
+      focusForKeyboard(!primary.hidden ? primary : !battleEnd.hidden && !battleEnd.disabled ? battleEnd
+        : sceneAction ?? (!finishButton.hidden ? finishButton : movieTitle));
+    }
+    fitMovie();
+  }
+
+  function returnMenu(message = '') {
     // TutorialView.exitMovieHandler turns RaidHelpView back on when a movie leaves for the topic list.
     onRaidHelpUpdate?.(true);
     movieController?.abort();
     movieController = undefined;
     view.dataset.topic = 'menu';
-    menu.inert = false;
+    movies.hidden = true;
+    playback = undefined;
+    advanceFromBackdrop = false;
+    avatarLayer.hidden = false;
+    menu.hidden = false;
+    back.hidden = false;
     status.textContent = message;
     status.hidden = !message;
-    focusForKeyboard(button);
+    focusForKeyboard(topicButton);
+    topicButton = undefined;
   }
+
+  back.addEventListener('click', () => {
+    if (!lifetime.aborted && !movieController && !back.disabled) onBack();
+  }, { signal: lifetime });
 
   function play(topic, films, button, index = 0) {
     if (lifetime.aborted) return;
@@ -116,23 +345,100 @@ export function mountLobbyTutorial(host, {
     const { progress, ...film } = films[index];
     // gotoRegistQuest, gotoRegistBattle and gotoRegistEnd turn RaidHelpView off for the outline's last three chapters.
     if (topic === 1 && index > 0) onRaidHelpUpdate?.(false);
+    topicButton = button;
     view.dataset.topic = String(topic);
-    menu.inert = true;
-    status.hidden = true;
-    mountOnboardingTutorial(movies, {
+    menu.hidden = true;
+    avatarLayer.hidden = true;
+    back.hidden = true;
+    movies.hidden = false;
+    movieTitle.textContent = button.querySelector('.lobby-tutorial-topic-name').textContent;
+    advanceFromBackdrop = false;
+    dialogueBox.hidden = true;
+    sceneGuide.hidden = true;
+    sceneCaption.textContent = '';
+    primary.hidden = true;
+    finishButton.hidden = true;
+    movies.removeAttribute('data-dialogue-top');
+    battleFooter.hidden = true;
+    battleEnd.hidden = true;
+    demo.removeAttribute('data-battle-overview');
+    demo.removeAttribute('data-battle-overview-entering');
+    sceneBounds = fullScene;
+    fitMovie();
+    const file = film.topicManifest ?? (film.chapter === 0 ? 'index.json' : `chapter-${film.chapter + 1}.json`);
+    const language = currentLanguage();
+    if (file === 'chapter-3.json') labelBattleReturn(battleEnd, language);
+    const isBraw = brawFilms.has(file);
+    speaker.src = reflowArt + (isBraw ? 'braw.png' : 'flam.png');
+    speakerName.textContent = isBraw ? '布勞' : '弗拉姆';
+    const cleanedScene = document.createElement('div');
+    cleanedScene.className = 'lobby-tutorial-dialogue-art';
+    cleanedScene.setAttribute('aria-hidden', 'true');
+    const chapterTrack = document.createElement('ol');
+    chapterTrack.className = 'lobby-tutorial-chapters';
+    chapterTrack.setAttribute('aria-label', '教學章節');
+    chapterTrack.hidden = true;
+    const hasNextChapter = index + 1 < films.length;
+    let playBattleFlow;
+    playback = mountOnboardingTutorial(player, {
       ...film,
       signal: scope,
       onEnter: progress === undefined ? undefined : () => session.recordLobbyTutorialTopic(progress, { signal: scope }),
+      prepareStepArt: frame => prepareDialogueArt(file, frame),
+      sceneArt: frame => {
+        const record = dialogueByFilm[file]?.[frame];
+        const language = currentLanguage();
+        const illustration = illustrationFor(record, language);
+        if (illustration) {
+          const { box: [x, y, width, height], still, motion } = illustration;
+          return {
+            path: reflowArt,
+            still: { x, y, width, height, file: still },
+            motion: { x, y, width, height, file: motion },
+          };
+        }
+        if (isOutlineBattleOverview(file, frame)) {
+          const geometry = { x: 0, y: 32, width: 760, height: 528 };
+          const stem = `outline-battle-${language}-${frame}`;
+          return {
+            path: reflowArt,
+            still: { ...geometry, file: `${stem}.webp` },
+            motion: { ...geometry, file: `${stem}-motion.webp` },
+            // The fairy continues its authored flight loop beneath the separately rendered diagram.
+            holdLayers: frame <= 84 ? [{ ...geometry, depth: 21, file: `${stem}-hold.webp` }] : undefined,
+          };
+        }
+        if (file !== 'topic-2.json' || frame > 81 || !record) return null;
+        const geometry = { x: 0, y: 32, width: 760, height: 528 };
+        return {
+          path: reflowArt,
+          still: { ...geometry, file: `battle-flow-${frame}.webp` },
+          motion: { ...geometry, file: `battle-flow-${frame}-motion.webp` },
+        };
+      },
+      renderChoiceArt: file === 'chapter-3.json' ? (name, art, choice) => {
+        if (name !== 'return') return renderBattleFlowChoice(name, art, language);
+        choice.classList.add('lobby-tutorial-battle-return');
+        labelBattleReturn(choice, language);
+        battleFooter.append(choice);
+        scope.addEventListener('abort', () => choice.remove(), { once: true });
+        return true;
+      } : undefined,
+      onStep: step => renderStep(step, file, cleanedScene, chapterTrack),
+      onTimeline: (...args) => playBattleFlow?.(...args),
       onNext() {
         if (scope.aborted) return;
-        if (index + 1 < films.length) play(topic, films, button, index + 1);
-        else returnMenu(button);
+        if (hasNextChapter) play(topic, films, button, index + 1);
+        else returnMenu();
       },
       onUnavailable(reason) {
-        if (!scope.aborted) returnMenu(button, reason === 'progress'
+        if (!scope.aborted) returnMenu(reason === 'progress'
           ? '暫時無法記錄教學進度。' : '暫時無法播放這個主題。');
       },
     });
+    player.firstElementChild.append(cleanedScene, chapterTrack);
+    if (file === 'chapter-3.json') playBattleFlow = mountBattleFlow(player, currentLanguage(), scope);
+    focusForKeyboard(movieTitle);
   }
 
   async function loadMenu() {
@@ -140,55 +446,51 @@ export function mountLobbyTutorial(host, {
       redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
     });
     if (!response.ok) throw new Error('Tutorial menu unavailable');
-    const { layers, buttons, header, films } = await response.json();
+    const dialogueResponse = fetch('/fluid2/lobby-tutorial-dialogue.json', {
+      redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
+    }).then(response => response.ok ? response.json() : {}).catch(() => ({}));
+    const { buttons, films } = await response.json();
     if (lifetime.aborted) return;
-    const backdrop = image(layers.background);
-    menu.querySelector('.lobby-tutorial-backdrop').append(backdrop);
-    placeLayer(title, header.en);
-    placeLayer(subtitle, header.tcn);
-    const artwork = [backdrop];
 
-    for (let topic = 1; topic <= 14; topic += 1) {
-      const { hit, up, over, down, label } = buttons[topic];
-      const available = filmsFor(topic, films);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.id = `lobby-tutorial-topic-${topic}`;
-      button.className = 'lobby-tutorial-topic';
-      button.dataset.availability = available.length ? 'ready' : topic === 8 ? 'no-op' : 'pending';
-      button.setAttribute('aria-label', label.text);
-      place(button, hit);
-      if (button.dataset.availability === 'pending') {
-        button.setAttribute('aria-disabled', 'true');
-        button.tabIndex = -1;
-      }
-      if (available.length) button.addEventListener('click', () => {
-        if (!movieController && !drawerOpen() && view.dataset.state === 'ready') play(topic, available, button);
-      }, { signal: lifetime });
+    for (const [index, [heading, group]] of topicGroups.entries()) {
+      const section = document.createElement('section');
+      section.className = 'message-plate lobby-tutorial-group';
+      const title = document.createElement('h2');
+      title.textContent = heading;
+      title.id = `lobby-tutorial-group-${index + 1}`;
+      section.setAttribute('aria-labelledby', title.id);
 
-      const art = document.createElement('span');
-      art.className = 'lobby-tutorial-topic-art';
-      art.setAttribute('aria-hidden', 'true');
-      place(art, hit);
-      for (const [state, layer] of Object.entries({ up, over, down })) {
-        const stateArt = image(layer);
-        stateArt.dataset.buttonState = state;
-        art.append(stateArt);
-        artwork.push(stateArt);
+      const list = document.createElement('div');
+      list.className = 'message-plate-body lobby-tutorial-lessons';
+      for (const topic of group) {
+        const { label } = buttons[topic];
+        const available = filmsFor(topic, films);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = `lobby-tutorial-topic-${topic}`;
+        button.className = 'lobby-tutorial-topic';
+        button.disabled = available.length === 0;
+
+        const name = document.createElement('span');
+        name.className = 'lobby-tutorial-topic-name';
+        name.textContent = label.text;
+        button.append(name);
+        if (button.disabled) {
+          const unavailable = document.createElement('small');
+          unavailable.textContent = '尚未開放';
+          button.append(unavailable);
+        } else {
+          button.addEventListener('click', () => {
+            if (!movieController && view.dataset.state === 'ready') play(topic, available, button);
+          }, { signal: lifetime });
+        }
+        list.append(button);
       }
-      const caption = document.createElement('span');
-      caption.className = 'lobby-tutorial-topic-label';
-      caption.setAttribute('aria-hidden', 'true');
-      caption.textContent = label.text;
-      caption.style.opacity = label.opacity ?? '';
-      placeLayer(caption, label);
-      topics.append(button, art, caption);
+      section.append(title, list);
+      topics.append(section);
     }
 
-    const avatar = mountAvatarLayer(menu.querySelector('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-tutorial' });
-    void prepareLobbyArt(menu, lifetime);
-    await Promise.all([avatar, ...artwork.map(art => art.decode()),
-      document.fonts.load('12px "Unlight Tutorial Labels"'), document.fonts.load('10px "Unlight Tutorial Title"')]);
+    [dialogueByFilm] = await Promise.all([dialogueResponse, avatar]);
     if (lifetime.aborted) return;
     view.dataset.state = 'ready';
     back.disabled = false;
