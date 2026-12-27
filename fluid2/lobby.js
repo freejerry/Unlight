@@ -13,7 +13,7 @@ import { artUrl } from './hd-art.js';
 import { hasLobbyEntryMotion, lobbyEntryArt } from './lobby-entry-motion.js';
 
 const entryArt = symbol => lobbyEntryArt(symbol, artUrl(`/source-login/lobby-art/hover/${symbol}-up.png`));
-const TOUCH_ENTRY_DURATION = 2500;
+const ENTRY_FADE_MS = 2000;
 
 const layout = `
   <section id="lobby-view" class="source-lobby lobby-stage" aria-labelledby="lobby-title">
@@ -416,8 +416,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const waitingNotices = [];
   let ready = false;
   let checkingAchievements = false;
-  let touchEntry;
-  let touchTimer;
+  let entryLaunch;
   const achievements = mountLobbyAchievementNotices(view, {
     signal,
     returnFocus: focus,
@@ -437,7 +436,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const recordTrigger = view.querySelector('#lobby-record-open');
   const friendTrigger = view.querySelector('#lobby-friend-open');
   const itemTrigger = view.querySelector('#lobby-item-open');
-  const canOpenSidePanel = () => ready && !touchEntry && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
+  const canOpenSidePanel = () => ready && !entryLaunch && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
   const item = mountLobbyItem(view, {
     session, trigger: itemTrigger, signal,
     fitWithin: view.querySelector('.lobby-backdrop'),
@@ -465,7 +464,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
 
   function presentNotices() {
-    if (!ready || touchEntry || checkingAchievements || signal.aborted || news.open || ranking.open ||
+    if (!ready || entryLaunch || checkingAchievements || signal.aborted || news.open || ranking.open ||
         item.isOpen() || serial.isActive()) return;
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
@@ -498,7 +497,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   options.disabled = true;
   if (canOpenOptions) {
     options.addEventListener('click', () => {
-      if (touchEntry) return;
+      if (entryLaunch) return;
       playLobbyClick();
       onOptions();
     }, { signal });
@@ -507,43 +506,49 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const canOpenQuest = typeof onQuest === 'function';
   quest.disabled = true;
 
-  function clearTouchEntry() {
-    clearTimeout(touchTimer);
-    touchEntry?.removeAttribute('data-touch-motion');
-    touchEntry = undefined;
+  function clearEntryLaunch() {
+    if (!entryLaunch) return;
+    const { tile, shade, fade } = entryLaunch;
+    entryLaunch = undefined;
+    fade.cancel();
+    shade.remove();
+    tile.removeAttribute('data-entry-launch');
+    tile.style.removeProperty('--entry-cycle');
   }
-  signal.addEventListener('abort', clearTouchEntry, { once: true });
+  signal.addEventListener('abort', clearEntryLaunch, { once: true });
 
   function bindEntry(trigger, open, canOpen) {
     const tile = trigger.parentElement;
     const animated = hasLobbyEntryMotion(tile.dataset.symbol);
-    let touchPointer = false;
-    if (animated) {
-      trigger.addEventListener('pointerdown', event => { touchPointer = event.pointerType === 'touch'; }, { signal });
-      trigger.addEventListener('pointercancel', () => { touchPointer = false; }, { signal });
-    }
-    trigger.addEventListener('click', event => {
-      // Safari can synthesize a MouseEvent from a touch pointer. Keyboard activation has no click count.
-      const touch = animated && (event.pointerType === 'touch' || (event.detail > 0 && touchPointer));
-      touchPointer = false;
-      if (touchEntry || view.inert || !canOpen()) return;
-      if (!touch) {
+    trigger.addEventListener('click', () => {
+      if (entryLaunch || view.inert || !canOpen()) return;
+      if (!animated) {
         open();
         return;
       }
+      const launchAt = performance.now();
       playLobbyClick();
-      touchEntry = tile;
-      tile.setAttribute('data-touch-motion', '');
-      // A connected trackpad can have left this tile hovering. Start from its first pose on tap.
-      for (const motion of tile.querySelector('.lobby-entry-motion').getAnimations({ subtree: true })) motion.currentTime = 0;
-      touchTimer = setTimeout(() => {
-        if (!view.inert) open({ clickPlayed: true });
-        // A route can decline if another session transition has already taken over.
-        if (!view.inert) {
-          clearTouchEntry();
+      const shade = document.createElement('div');
+      shade.className = 'lobby-entry-fade';
+      shade.setAttribute('aria-hidden', 'true');
+      document.body.append(shade);
+      tile.style.setProperty('--entry-cycle', `${ENTRY_FADE_MS}ms`);
+      tile.setAttribute('data-entry-launch', '');
+      const fade = shade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ENTRY_FADE_MS, fill: 'both' });
+      fade.startTime = launchAt;
+      entryLaunch = { tile, shade, fade };
+      view.inert = true;
+      // Restart any already-running hover on the same document timeline as the fade.
+      for (const motion of tile.querySelector('.lobby-entry-motion').getAnimations({ subtree: true })) motion.startTime = launchAt;
+      void fade.finished.then(() => {
+        view.inert = false;
+        open({ fromBlack: true });
+        // If a route declined, there is no screen cleanup to take down the shade.
+        if (!signal.aborted) {
+          clearEntryLaunch();
           presentNotices();
         }
-      }, TOUCH_ENTRY_DURATION);
+      }, () => {});
     }, { signal });
   }
 

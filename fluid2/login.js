@@ -607,7 +607,7 @@ async function switchOptions(session, opening) {
   }
 }
 
-async function switchMainItem(session, opening, { clickPlayed = false } = {}) {
+async function switchMainItem(session, opening, { fromBlack = false } = {}) {
   const current = opening ? 'lobby' : 'main-item';
   const view = postLogin.firstElementChild;
   if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || lobbyRoute || questRoute) return;
@@ -615,7 +615,7 @@ async function switchMainItem(session, opening, { clickPlayed = false } = {}) {
 
   if (opening) {
     itemRoute = { controller: new AbortController() };
-    if (!clickPlayed) playLobbyClick();
+    if (!fromBlack) playLobbyClick();
     session.checkLobbyItemEntry({ signal: itemRoute.controller.signal });
   } else {
     itemRoute.leaving = true;
@@ -624,7 +624,7 @@ async function switchMainItem(session, opening, { clickPlayed = false } = {}) {
   const { signal } = route.controller;
   view.inert = true;
   stage.dataset.itemTransition = opening ? 'to-item' : 'from-item';
-  if (!reducedMotion.matches) {
+  if (!fromBlack && !reducedMotion.matches) {
     const duration = lobbyFadeMs + (opening ? 0 : 500 / 1.7);
     const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: lobbyFadeMs / duration }];
     // The ItemView exits through the AvatarView hide thread while the container is already black.
@@ -658,7 +658,7 @@ async function switchMainItem(session, opening, { clickPlayed = false } = {}) {
   cleanupScreen = scene.dispose;
   const itemView = postLogin.firstElementChild;
   itemView.inert = true;
-  if (!reducedMotion.matches) {
+  if (!fromBlack && !reducedMotion.matches) {
     // ItemView joins the avatar and the title animations before attaching its container to the stage.
     const joinMs = (0.2 + 1.5 + 0.8) * 1000 / 1.7;
     route.animation = itemView.animate([{ opacity: 0 }, { opacity: 0 }], { duration: joinMs, fill: 'both' });
@@ -678,7 +678,7 @@ async function animateLobbyScene(route, view, frames, duration) {
   await route.animation.finished.catch(() => {});
 }
 
-async function openLobbyScene(session, name, { clickPlayed = false } = {}) {
+async function openLobbyScene(session, name, { fromBlack = false } = {}) {
   const lobby = postLogin.firstElementChild;
   if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
   const config = lobbyScenes[name];
@@ -693,12 +693,12 @@ async function openLobbyScene(session, name, { clickPlayed = false } = {}) {
   lobby.inert = true;
   stage.dataset.lobbyTransition = 'out';
   if (name === 'tutorial') session.refreshLobbyAvatar();
-  if (!clickPlayed) playLobbyClick();
+  if (!fromBlack) playLobbyClick();
   if (name === 'deck' || name === 'match' || name === 'raid') session.refreshLobbyAvatar();
   else if (!['tutorial', 'friend', 'record'].includes(name)) session.checkLobbyItemEntry({ signal });
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
-  if (!reducedMotion.matches) {
+  if (!fromBlack && !reducedMotion.matches) {
     route.animation = playLobbyExit(lobby);
     await route.animation.finished;
   }
@@ -1013,15 +1013,15 @@ async function leaveQuest(route) {
   }
 }
 
-async function openQuest(session, { clickPlayed = false } = {}) {
+async function openQuest(session, { fromBlack = false } = {}) {
   if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute || lobbyRoute) return;
   const route = { session, controller: new AbortController() };
   const { signal } = route.controller;
   questRoute = route;
   session.refreshLobbyAvatar?.();
-  if (!clickPlayed) playLobbyClick();
+  if (!fromBlack) playLobbyClick();
   changeSoundscape('silent');
-  await fadeQuestRoute(route, 'to-quest');
+  if (!fromBlack) await fadeQuestRoute(route, 'to-quest');
   if (questRoute !== route) return;
   changeScreen('quest-pending', 'quest');
   cleanupScreen = mountQuestWait(route);

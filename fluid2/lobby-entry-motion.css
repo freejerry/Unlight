@@ -31,32 +31,40 @@
 .lobby-entry-motion .entry-highlight { display: var(--lobby-entry-highlight, none); }
 .lobby-entry-motion .entry-animated { display: var(--lobby-entry-animation, none); }
 
-.source-lobby :is(li:has(> button:focus-visible), [data-touch-motion]) {
+.source-lobby :is(li:has(> button:focus-visible), [data-entry-launch]) {
   --lobby-entry-highlight: block;
 }
 
 @media (any-hover: hover) {
-  .source-lobby:not(:has([data-touch-motion])) li:hover { --lobby-entry-highlight: block; }
+  .source-lobby:not(:has([data-entry-launch])) li:hover { --lobby-entry-highlight: block; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .source-lobby:not(:has([data-touch-motion])) li:has(> button:focus-visible) {
+  .source-lobby:not(:has([data-entry-launch])) li:has(> button:focus-visible) {
     --lobby-entry-animation: block;
     --lobby-entry-raid-highlight: none;
   }
 
   @media (any-hover: hover) {
-    .source-lobby:not(:has([data-touch-motion])) li:hover {
+    .source-lobby:not(:has([data-entry-launch])) li:hover {
       --lobby-entry-animation: block;
       --lobby-entry-raid-highlight: none;
     }
   }
 }
 
-/* A touch preview is an explicit activation, so it starts even without a hover-capable pointer. */
-.source-lobby [data-touch-motion] {
+/* An activation starts one cycle, including on touch-only screens. */
+.source-lobby [data-entry-launch] {
   --lobby-entry-animation: block;
   --lobby-entry-raid-highlight: none;
+}
+
+.lobby-entry-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 3001;
+  background: #000;
+  opacity: 0;
 }
 
 .lobby-entry-motion .entry-animated,
@@ -254,6 +262,31 @@
   to { transform: rotate(360deg); }
 }
 
+/* Fit the primary motion to the fade, with repeating character poses inside that single cycle. */
+[data-entry-launch] .lobby-entry-motion :is(.duel-track, .quest-road, .deck-poses .poses, .vortex) {
+  animation-duration: var(--entry-cycle);
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
+}
+
+[data-entry-launch] .lobby-entry-motion .actor-poses {
+  animation-duration: calc(var(--entry-cycle) / 4);
+  animation-iteration-count: 4;
+}
+
+[data-entry-launch] .lobby-entry-motion .walk-poses {
+  animation-duration: calc(var(--entry-cycle) / 3);
+  animation-iteration-count: 3;
+}
+
+[data-entry-launch] .lobby-entry-motion .flare-poses {
+  animation: jewel-glint calc(var(--entry-cycle) * .15) steps(8, end) calc(var(--spark-delay) * .9) forwards;
+}
+
+@keyframes jewel-glint {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
 
 /* Local font subsets contain only the Latin letters used by the round buttons. */
 @font-face {

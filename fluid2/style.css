@@ -88,7 +88,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   user-select: text;
 }
 
-/* The document and native dialogs use the visible safe area. Authored scenes are mapped into that area separately. */
+/* The game fills the layout height in landscape. Input dialogs use the visible safe area. */
 :root[data-frame] {
   block-size: 100%;
   overflow: hidden;
@@ -104,13 +104,14 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 :root[data-frame] body {
   position: fixed;
-  inset: var(--viewport-top, 0px) auto auto var(--viewport-left, 0px);
-  inline-size: var(--viewport-width);
-  block-size: var(--viewport-height);
+  inset: 0 var(--safe-area-right) 0 var(--safe-area-left);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+@media (orientation: portrait) {
+  :root[data-frame] body { inset-block: var(--safe-area-top) var(--safe-area-bottom); }
 }
 :root[data-frame] #stage {
   --stage-origin-x: var(--stage-left);

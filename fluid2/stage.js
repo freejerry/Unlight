@@ -88,63 +88,78 @@ function showTurnPrompt(show) {
   if (!turnPrompt.isConnected) document.documentElement.append(turnPrompt);
 }
 
-function visibleArea(root) {
-  const css = getComputedStyle(root);
-  const inset = edge => Number.parseFloat(css.getPropertyValue(`--safe-area-${edge}`)) || 0;
+function visibleArea(layoutWidth, layoutHeight, safe) {
   const viewport = window.visualViewport;
   const offsetLeft = viewport?.offsetLeft ?? 0;
   const offsetTop = viewport?.offsetTop ?? 0;
-  const layoutWidth = window.innerWidth;
-  const layoutHeight = window.innerHeight;
-  // The keyboard and browser chrome trim the visible rectangle independently of the display cutouts.
-  const left = Math.max(offsetLeft, inset('left'));
-  const top = Math.max(offsetTop, inset('top'));
-  const right = Math.min(offsetLeft + (viewport?.width ?? layoutWidth), layoutWidth - inset('right'));
-  const bottom = Math.min(offsetTop + (viewport?.height ?? layoutHeight), layoutHeight - inset('bottom'));
-  return { width: right - left, height: bottom - top, left, top, right: layoutWidth - right, bottom: layoutHeight - bottom };
+  const left = Math.max(offsetLeft, safe.left);
+  const top = Math.max(offsetTop, safe.top);
+  const right = Math.min(offsetLeft + (viewport?.width ?? layoutWidth), layoutWidth - safe.right);
+  const bottom = Math.min(offsetTop + (viewport?.height ?? layoutHeight), layoutHeight - safe.bottom);
+  return { width: Math.max(0, right - left), height: Math.max(0, bottom - top),
+    left, top, right: layoutWidth - right, bottom: layoutHeight - bottom };
 }
 
 function fitFullScreen() {
   const root = document.documentElement;
-  const { width, height, left, top, right, bottom } = visibleArea(root);
-  if (!(width > 0 && height > 0)) return;
+  const layoutWidth = root.clientWidth;
+  const layoutHeight = root.clientHeight;
+  const css = getComputedStyle(root);
+  const safe = Object.fromEntries(['top', 'right', 'bottom', 'left'].map(edge =>
+    [edge, Number.parseFloat(css.getPropertyValue(`--safe-area-${edge}`)) || 0]));
   const tutorial = stage?.dataset.screen === 'tutorial';
   const battle = root.hasAttribute("data-battle-landscape");
   const presentation = root.hasAttribute("data-battle-presentation");
-  // A keyboard can make the visible area very short. Orientation follows the layout viewport.
+  // The stage uses the layout viewport even when iOS offsets or shrinks the visual viewport.
   const upright = matchMedia('(orientation: portrait)').matches;
-  const turned = upright && (window.innerWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
-  const shape = upright ? FRAMES[0] : frameFor(width / height);
-  const frameHeight = tutorial ? height : FRAME_HEIGHT;
-  const frameWidth = tutorial ? width : upright ? shape.width : Math.max(ART_WIDTH, width / height * FRAME_HEIGHT);
-  const scale = tutorial ? 1 : Math.min(width / frameWidth, height / frameHeight);
+  const gameWidth = layoutWidth - safe.left - safe.right;
+  const gameHeight = layoutHeight - (upright ? safe.top + safe.bottom : 0);
+  if (!(gameWidth > 0 && gameHeight > 0)) return;
+  const turned = upright && (layoutWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
+  const shape = upright ? FRAMES[0] : frameFor(gameWidth / gameHeight);
+  const frameHeight = tutorial ? gameHeight : FRAME_HEIGHT;
+  // Fill the height before calculating the width. Very narrow windows still need room for the 760 px controls.
+  const scale = tutorial ? 1 : Math.min(gameHeight / FRAME_HEIGHT, gameWidth / (upright ? shape.width : ART_WIDTH));
+  const frameWidth = tutorial ? gameWidth : upright ? shape.width : gameWidth / scale;
   root.toggleAttribute('data-viewport-scene', tutorial || !upright);
   root.toggleAttribute('data-turn', turned);
-  root.toggleAttribute('data-short-viewport', height <= 360);
+  root.toggleAttribute('data-short-viewport', gameHeight <= 360);
   showTurnPrompt(turned);
-  const values = {
+  // Dialogs may follow the keyboard without repositioning the game behind them.
+  const { width, height, left, top, right, bottom } = visibleArea(layoutWidth, layoutHeight, safe);
+  const dialogValues = {
     '--viewport-width': `${width}px`,
     '--viewport-height': `${height}px`,
     '--viewport-left': `${left}px`,
     '--viewport-top': `${top}px`,
     '--viewport-right': `${right}px`,
     '--viewport-bottom': `${bottom}px`,
+  };
+  for (const [name, value] of Object.entries(dialogValues)) {
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+  }
+  const frameValues = {
     '--frame-zoom': String(scale),
     '--frame-width': `${frameWidth}px`,
     '--frame-height': `${frameHeight}px`,
-    '--frame-left': `${(width - frameWidth * scale) / 2}px`,
-    '--frame-top': `${(height - frameHeight * scale) / 2}px`,
+    '--frame-left': `${(gameWidth - frameWidth * scale) / 2}px`,
+    '--frame-top': `${(gameHeight - frameHeight * scale) / 2}px`,
     '--stage-left': `${tutorial ? 0 : (frameWidth - ART_WIDTH) / 2}px`,
     '--battle-background-scale': String(Math.max(1, frameWidth / ART_WIDTH)),
   };
   if (root.dataset.frame === shape.name &&
-      Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
+      Object.entries(frameValues).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
   root.dataset.frame = shape.name;
-  for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(frameValues)) root.style.setProperty(name, value);
   // Panels placed from the stage's screen box follow the new zoom the way they follow a window resize.
   queueMicrotask(() => window.dispatchEvent(new Event("resize")));
 }
 fitFullScreen();
+new ResizeObserver(fitFullScreen).observe(document.body);
+window.addEventListener("pageshow", () => requestAnimationFrame(fitFullScreen));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) requestAnimationFrame(fitFullScreen);
+});
 document.addEventListener("fullscreenchange", fitFullScreen);
 window.addEventListener("resize", fitFullScreen);
 stage?.addEventListener("game-screen-change", fitFullScreen);
