@@ -19,7 +19,7 @@
   isolation: isolate;
   width: 780px;
   height: 680px;
-  overflow: clip;
+  overflow: visible;
   color: #fff;
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
 }
@@ -34,10 +34,10 @@
 
 .match-backdrop::after {
   position: absolute;
-  inset: 0 auto auto 0;
-  width: 760px;
+  inset: 0 auto auto calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
   height: 32px;
-  background: url('./lobby-art/header.png') no-repeat;
+  background: url('./lobby-art/header.png') left top repeat-x;
   content: '';
 }
 
@@ -339,7 +339,8 @@
 
 #lobby-match #lobby-match-back {
   z-index: 2;
-  left: 712px;
+  left: auto;
+  right: calc(20px - var(--side, 0px));
   top: 0;
   width: 48px;
   height: 32px;

@@ -106,7 +106,9 @@
 
 /* Move the entire native stage as a unit. All of the stand, card reveal, dice, skill and damage films retain their positions relative to it. */
 :root[data-battle-landscape] #stage {
-  margin-left: var(--layout-arena-x); top: var(--layout-arena-y); background: transparent;
+  --stage-origin-x: var(--layout-arena-x);
+  --stage-origin-y: var(--layout-arena-y);
+  background: transparent;
 }
 :root[data-battle-landscape] #quest-map-battle {
   --battle-background-shift: calc(var(--stage-left) - var(--layout-arena-x));

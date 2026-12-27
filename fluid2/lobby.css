@@ -740,7 +740,7 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: 616px;
+  width: min(616px, calc(var(--viewport-width) - 24px));
   max-width: none;
   max-height: none;
   padding: 0;
@@ -769,10 +769,11 @@
   font: 36px/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.lobby-ranking-slot { height: 499px; }
+.lobby-ranking-slot { height: min(499px, calc(var(--viewport-height) - 80px)); }
 .lobby-ranking {
   display: grid;
-  grid-template-rows: 64px minmax(0, 1fr) 57px;
+  grid-template-rows: clamp(32px, calc(var(--viewport-height) * .1), 64px) minmax(0, 1fr)
+    clamp(32px, calc(var(--viewport-height) * .08), 57px);
   height: 100%;
   background: #282d35;
 }
@@ -789,6 +790,7 @@
   grid-area: 1 / 1;
   width: 100%;
   height: 100%;
+  object-fit: contain;
   pointer-events: none;
 }
 .lobby-ranking-button > img:not([data-state="up"]) { visibility: hidden; }

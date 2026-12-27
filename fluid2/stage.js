@@ -52,15 +52,12 @@ const FRAMES = [
   { name: "2:1", ratio: 2 },
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
-const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'options', 'friend', 'record', 'quest-map', 'quest-pending', 'quest-exiting']);
 
 function currentFrameWidth() {
   return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;
 }
 
-function frameFor(width, height) {
-  const ratio = width / height;
-  if (ratio < 1) return Math.min(width, height) >= UPRIGHT_TABLET_SIDE ? FRAMES[0] : null;
+function frameFor(ratio) {
   return FRAMES.reduce((best, frame) =>
     Math.abs(Math.log(frame.ratio / ratio)) < Math.abs(Math.log(best.ratio / ratio)) ? frame : best);
 }
@@ -91,38 +88,58 @@ function showTurnPrompt(show) {
   if (!turnPrompt.isConnected) document.documentElement.append(turnPrompt);
 }
 
+function visibleArea(root) {
+  const css = getComputedStyle(root);
+  const inset = edge => Number.parseFloat(css.getPropertyValue(`--safe-area-${edge}`)) || 0;
+  const viewport = window.visualViewport;
+  const offsetLeft = viewport?.offsetLeft ?? 0;
+  const offsetTop = viewport?.offsetTop ?? 0;
+  const layoutWidth = window.innerWidth;
+  const layoutHeight = window.innerHeight;
+  // The keyboard and browser chrome trim the visible rectangle independently of the display cutouts.
+  const left = Math.max(offsetLeft, inset('left'));
+  const top = Math.max(offsetTop, inset('top'));
+  const right = Math.min(offsetLeft + (viewport?.width ?? layoutWidth), layoutWidth - inset('right'));
+  const bottom = Math.min(offsetTop + (viewport?.height ?? layoutHeight), layoutHeight - inset('bottom'));
+  return { width: right - left, height: bottom - top, left, top, right: layoutWidth - right, bottom: layoutHeight - bottom };
+}
+
 function fitFullScreen() {
   const root = document.documentElement;
+  const { width, height, left, top, right, bottom } = visibleArea(root);
+  if (!(width > 0 && height > 0)) return;
   const tutorial = stage?.dataset.screen === 'tutorial';
-  const viewport = tutorial ? window.visualViewport : null;
-  const width = viewport?.width ?? window.innerWidth;
-  const height = viewport?.height ?? window.innerHeight;
-  if (!width || !height) return;
   const battle = root.hasAttribute("data-battle-landscape");
   const presentation = root.hasAttribute("data-battle-presentation");
-  const turned = !tutorial && (battle || presentation) && width < height;
-  const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
-  const shape = frameFor(frameWidth, frameHeight);
-  const fullWidthScene = tutorial || battle || presentation || (width >= height && VIEWPORT_SCREENS.has(stage?.dataset.screen));
-  const frame = tutorial ? { name: shape?.name ?? FRAMES[0].name, width }
-    : shape && fullWidthScene ? { name: shape.name, width: frameWidth / frameHeight * FRAME_HEIGHT } : shape;
-  root.toggleAttribute('data-viewport-scene', fullWidthScene);
-  root.toggleAttribute("data-turn", turned || !frame);
-  showTurnPrompt(turned || !frame);
-  if (!frame) return;
-  const zoom = tutorial ? 1 : Math.min(frameWidth / frame.width, frameHeight / FRAME_HEIGHT);
+  // A keyboard can make the visible area very short. Orientation follows the layout viewport.
+  const upright = matchMedia('(orientation: portrait)').matches;
+  const turned = upright && (window.innerWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
+  const shape = upright ? FRAMES[0] : frameFor(width / height);
+  const frameHeight = tutorial ? height : FRAME_HEIGHT;
+  const frameWidth = tutorial ? width : upright ? shape.width : Math.max(ART_WIDTH, width / height * FRAME_HEIGHT);
+  const scale = tutorial ? 1 : Math.min(width / frameWidth, height / frameHeight);
+  root.toggleAttribute('data-viewport-scene', tutorial || !upright);
+  root.toggleAttribute('data-turn', turned);
+  root.toggleAttribute('data-short-viewport', height <= 360);
+  showTurnPrompt(turned);
   const values = {
-    "--frame-zoom": String(zoom),
-    "--frame-width": `${frame.width}px`,
-    "--frame-height": `${tutorial ? height : FRAME_HEIGHT}px`,
-    "--frame-left": `${tutorial ? viewport?.offsetLeft ?? 0 : (frameWidth / zoom - frame.width) / 2}px`,
-    "--frame-top": `${tutorial ? viewport?.offsetTop ?? 0 : (frameHeight / zoom - FRAME_HEIGHT) / 2}px`,
-    "--stage-left": `${tutorial ? 0 : (frame.width - ART_WIDTH) / 2}px`,
-    "--battle-background-scale": String(Math.max(1, frame.width / ART_WIDTH)),
+    '--viewport-width': `${width}px`,
+    '--viewport-height': `${height}px`,
+    '--viewport-left': `${left}px`,
+    '--viewport-top': `${top}px`,
+    '--viewport-right': `${right}px`,
+    '--viewport-bottom': `${bottom}px`,
+    '--frame-zoom': String(scale),
+    '--frame-width': `${frameWidth}px`,
+    '--frame-height': `${frameHeight}px`,
+    '--frame-left': `${(width - frameWidth * scale) / 2}px`,
+    '--frame-top': `${(height - frameHeight * scale) / 2}px`,
+    '--stage-left': `${tutorial ? 0 : (frameWidth - ART_WIDTH) / 2}px`,
+    '--battle-background-scale': String(Math.max(1, frameWidth / ART_WIDTH)),
   };
-  if (root.dataset.frame === frame.name &&
+  if (root.dataset.frame === shape.name &&
       Object.entries(values).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
-  root.dataset.frame = frame.name;
+  root.dataset.frame = shape.name;
   for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
   // Panels placed from the stage's screen box follow the new zoom the way they follow a window resize.
   queueMicrotask(() => window.dispatchEvent(new Event("resize")));
@@ -132,11 +149,8 @@ document.addEventListener("fullscreenchange", fitFullScreen);
 window.addEventListener("resize", fitFullScreen);
 stage?.addEventListener("game-screen-change", fitFullScreen);
 
-function fitTutorialViewport() {
-  if (stage?.dataset.screen === 'tutorial') fitFullScreen();
-}
-window.visualViewport?.addEventListener('resize', fitTutorialViewport);
-window.visualViewport?.addEventListener('scroll', fitTutorialViewport);
+window.visualViewport?.addEventListener('resize', fitFullScreen);
+window.visualViewport?.addEventListener('scroll', fitFullScreen);
 
 // FULL_SCREEN (not FULL_SCREEN_INTERACTIVE) takes no typed text: text fields keep focus but get no characters.
 document.addEventListener("beforeinput", (event) => {
@@ -315,8 +329,9 @@ function fractalNoise(width, height, period, octaves) {
 }
 
 function battleLoadingDissolve(overlay, picture) {
-  const width = Math.max(1, Math.ceil(window.innerWidth / DISSOLVE_SCALE));
-  const height = Math.max(1, Math.ceil(window.innerHeight / DISSOLVE_SCALE));
+  const bounds = overlay.getBoundingClientRect();
+  const width = Math.max(1, Math.ceil(bounds.width / DISSOLVE_SCALE));
+  const height = Math.max(1, Math.ceil(bounds.height / DISSOLVE_SCALE));
   // The period is matched to the filter's blobs by eye (screenshots side by side).
   const noise = fractalNoise(width, height, 1 / (1.5 * DISSOLVE_FREQUENCY * DISSOLVE_SCALE), DISSOLVE_OCTAVES);
   const mask = document.createElement('canvas');
@@ -327,8 +342,8 @@ function battleLoadingDissolve(overlay, picture) {
   const screen = document.createElement('canvas');
   screen.className = 'stage-loading-dissolve';
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  screen.width = Math.round(window.innerWidth * ratio);
-  screen.height = Math.round(window.innerHeight * ratio);
+  screen.width = Math.max(1, Math.round(bounds.width * ratio));
+  screen.height = Math.max(1, Math.round(bounds.height * ratio));
   const context = screen.getContext('2d');
   overlay.prepend(screen);
   return {
@@ -348,8 +363,12 @@ function battleLoadingDissolve(overlay, picture) {
       const rose = Number(picture.style.opacity || 1);
       if (rose > 0) {
         const box = picture.getBoundingClientRect();
+        const frame = overlay.getBoundingClientRect();
+        const scaleX = screen.width / frame.width;
+        const scaleY = screen.height / frame.height;
         context.globalAlpha = rose;
-        context.drawImage(picture, box.left * ratio, box.top * ratio, box.width * ratio, box.height * ratio);
+        context.drawImage(picture, (box.left - frame.left) * scaleX, (box.top - frame.top) * scaleY,
+          box.width * scaleX, box.height * scaleY);
         context.globalAlpha = 1;
       }
       context.globalCompositeOperation = 'destination-in';

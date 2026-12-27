@@ -158,7 +158,8 @@ export function mountFlexScrollBar(bar, root, {
   } else {
     bar.addEventListener('pointerdown', event => {
       if (event.target !== bar) return;
-      pageScroll(event.offsetY / pageZoom(bar) < thumb.offsetTop ? -1 : 1);
+      const y = (event.clientY - bar.getBoundingClientRect().top) / pageZoom(bar);
+      pageScroll(y < thumb.offsetTop ? -1 : 1);
     }, { signal });
   }
   if (container) {

@@ -1,4 +1,5 @@
 import { openingLayout } from './battle-layout/configs.js';
+import { pageZoom } from './stage-zoom.js';
 
 // Extend legacy panels and HUD textures beside their authored coordinates. Full-viewport scenery sizes itself in CSS.
 export const MAX_SIDE = 300;
@@ -225,7 +226,7 @@ const STAGE_WIDTHS = [760, 780];
 const near = (value, target) => Math.abs(value - target) < 1.5;
 
 function stageBox(node, stage) {
-  const zoom = Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const zoom = pageZoom(stage);
   const box = node.getBoundingClientRect();
   const origin = stage.getBoundingClientRect();
   return { x: (box.x - origin.x) / zoom, y: (box.y - origin.y) / zoom, width: box.width / zoom, height: box.height / zoom };
@@ -258,11 +259,11 @@ const TILED = [[/\/quest-battle-base-frame\./, { tiles: [{ top: 0, height: 32, f
   moves: [{ top: 440, height: 24, from: 168, width: 592, to: 84, plain: 100 }] }],
 ];
 
-function paddingOptions(src, battle) {
+function paddingOptions(src) {
   const scenery = SCENERY.some(pattern => pattern.test(src));
   const { tiles = [], clear = [], moves = [], shade = scenery ? 0.5 : 0.25 } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
   const frameWidth = Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || 760;
-  const pad = battle ? Math.max(MAX_SIDE, Math.ceil((frameWidth - 760) / 256) * 128) : MAX_SIDE;
+  const pad = Math.max(MAX_SIDE, Math.ceil((frameWidth - 760) / 256) * 128);
   return { pad, mode: scenery ? 'mirror' : 'edge', shade,
     hollow: !tiles.some(tile => tile.whole), tiles, clear, moves, hatch: HATCH.some(pattern => pattern.test(src)) };
 }
@@ -280,7 +281,7 @@ function extend(image, stage) {
     near(Number.parseFloat(image.style.width), width));
   if (image.dataset.framePad === undefined && (!src || !wide || !isStageWide(image, stage))) return;
   if (!src) return;
-  const options = paddingOptions(src, !!image.closest('#quest-map-battle'));
+  const options = paddingOptions(src);
   const existing = pendingPads.get(image);
   if (existing?.src === src && existing.pad >= options.pad) return existing.promise;
   image.dataset.framePad = src;

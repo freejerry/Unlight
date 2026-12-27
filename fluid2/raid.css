@@ -4,7 +4,7 @@
   isolation: isolate;
   width: 780px;
   height: 680px;
-  overflow: clip;
+  overflow: visible;
   color: #fff;
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
 }
@@ -13,7 +13,8 @@
 #lobby-raid:is([data-phase='loading'], [data-phase='unreachable'])::after {
   position: absolute;
   z-index: 100;
-  inset: 0 20px 0 0;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  inline-size: var(--frame-width, 760px);
   background: #000;
   content: "";
 }
@@ -68,10 +69,10 @@
 
 .raid-map::after {
   position: absolute;
-  inset: 0 auto auto 0;
-  width: 760px;
+  inset: 0 auto auto calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
   height: 32px;
-  background: url('./lobby-art/header.png') no-repeat;
+  background: url('./lobby-art/header.png') left top repeat-x;
   content: '';
 }
 
@@ -130,7 +131,7 @@
 #lobby-raid[data-chat='open'] #lobby-raid-active-deck-name { translate: var(--raid-deck-name-half-x) 0; }
 
 #lobby-raid #lobby-raid-back {
-  left: 712px;
+  right: calc(20px - var(--side, 0px));
   top: 0;
   width: 48px;
   height: 32px;

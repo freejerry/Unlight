@@ -14,6 +14,11 @@
   color-scheme: dark;
   color: #eef3fb;
   background: #080808;
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --viewport-width: 100vw;
   --viewport-height: 100vh;
   --stage-top: max(0px, calc((var(--viewport-height) - 680px) / 2));
   /* Flex text without a fontFamily is device text, cwTeX Ming in the Traditional Chinese build: device.woff is
@@ -83,13 +88,13 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   user-select: text;
 }
 
-/* fluid2: the page is always fitted into a 16:9 or 16:10 frame 680 stage pixels high (stage.js fitFullScreen), centred on
-   black. The original stage sits in the middle of the frame (--stage-left) and its 20 px gutter is cut off. */
+/* The document and native dialogs use the visible safe area. Authored scenes are mapped into that area separately. */
 :root[data-frame] {
-  zoom: var(--frame-zoom);
   block-size: 100%;
   overflow: hidden;
   background: #000;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   /* Touch: no callout, selection or tap flash on long presses (the game has long presses of its own). */
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
@@ -98,21 +103,42 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   user-select: none;
 }
 :root[data-frame] body {
-  position: relative;
-  inline-size: var(--frame-width);
-  block-size: var(--frame-height, 680px);
+  position: fixed;
+  inset: var(--viewport-top, 0px) auto auto var(--viewport-left, 0px);
+  inline-size: var(--viewport-width);
+  block-size: var(--viewport-height);
   min-inline-size: 0;
-  margin: var(--frame-top) 0 0 var(--frame-left);
+  margin: 0;
   padding: 0;
   overflow: hidden;
 }
-:root[data-frame] #stage { margin: 0 0 0 var(--stage-left); clip-path: inset(0 20px 0 0); }
+:root[data-frame] #stage {
+  --stage-origin-x: var(--stage-left);
+  --stage-origin-y: 0px;
+  position: absolute;
+  inset: calc(var(--frame-top) + var(--stage-origin-y) * var(--frame-zoom)) auto auto
+    calc(var(--frame-left) + var(--stage-origin-x) * var(--frame-zoom));
+  margin: 0;
+  transform-origin: left top;
+  transform: scale(var(--frame-zoom));
+  clip-path: inset(0 20px 0 0);
+}
 :root[data-frame] #stage[data-screen="tutorial"] {
   --side: 0px;
   inline-size: 100%;
   block-size: 100%;
 }
 :root[data-frame] :is(img, canvas, svg) { -webkit-user-drag: none; }
+
+/* Top-layer authored dialogs escape the stage transform and keep the same coordinate system as their openers. */
+#stage dialog:modal { zoom: var(--frame-zoom, 1); }
+#stage :is(#login-dialog, .message-dialog, .lobby-notice, #lobby-ranking-dialog):modal {
+  zoom: 1;
+  inset: var(--viewport-top, 0px) var(--viewport-right, 0px) var(--viewport-bottom, 0px) var(--viewport-left, 0px);
+}
+
+:root[data-turn] :is(#stage, dialog:modal),
+:root[data-turn] dialog:modal::backdrop { visibility: hidden; }
 
 #stage-background {
   position: absolute;
@@ -249,15 +275,16 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-entry:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -4px; }
 
 #login-dialog {
-  --message-unit: calc(1px / var(--frame-zoom, 1));
+  --message-unit: 1px;
   --message-frame-width: calc(4 * var(--message-unit));
   --message-flourish-max-unit: var(--message-unit);
   position: fixed;
+  container: login / inline-size;
   inset: 0;
   margin: auto;
-  inline-size: min(calc(416 * var(--message-unit)), calc(100% - 32 * var(--message-unit)));
+  inline-size: min(416px, calc(var(--viewport-width) - 32px));
   max-inline-size: none;
-  max-block-size: calc(100% - 24 * var(--message-unit));
+  max-block-size: calc(var(--viewport-height) - 24px);
   padding: 0;
   outline: none;
 }
@@ -380,12 +407,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   .login-actions button:hover:not(:disabled) { filter: brightness(1.12); }
 }
 
-@media (min-width: 380px) {
+@container login (min-width: 21.75rem) {
   #login[data-mode="register"] #login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (min-width: 380px) and (max-height: 360px) {
-  .login-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-short-viewport] .login-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 #login-status, #login-server-notice, #login noscript p {
@@ -404,6 +428,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #news {
+  z-index: 1;
   inset-inline-start: calc(var(--title-edge-inset) - var(--side, 0px));
   inset-block-end: var(--title-edge-inset);
   display: grid;
@@ -477,10 +502,10 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   inset: 0;
   margin: auto;
   inline-size: max-content;
-  min-inline-size: 174px;
-  max-inline-size: min(376px, calc(100% - 32px));
+  min-inline-size: min(174px, calc(var(--viewport-width) - 32px));
+  max-inline-size: min(376px, calc(var(--viewport-width) - 32px));
   block-size: fit-content;
-  max-block-size: calc(100% - 24 * var(--message-unit));
+  max-block-size: calc(var(--viewport-height) - 24px);
   padding: 0;
   color: #f3f0ea;
   font: calc(var(--message-font-size) * var(--message-unit))/1.45 var(--interface-font);
@@ -601,7 +626,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 @media (pointer: coarse), (max-height: 500px) {
   .message-dialog {
-    --message-unit: calc(1px / var(--frame-zoom, 1));
+    --message-unit: 1px;
     --message-frame-width: calc(4 * var(--message-unit));
     --message-font-size: 16;
     --message-title-height: 43;
@@ -611,7 +636,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
     --message-action-width: 44;
     inline-size: calc(340 * var(--message-unit));
     min-inline-size: 0;
-    max-inline-size: calc(100% - 32 * var(--message-unit));
+    max-inline-size: calc(var(--viewport-width) - 32px);
   }
 
   .message-dialog button { flex: 1; }
@@ -636,6 +661,11 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   font-size: .75rem;
   line-height: 1.5;
   text-align: end;
+}
+:root[data-frame] .attribution {
+  position: absolute;
+  inset: 100% 0 auto;
+  inline-size: 100%;
 }
 
 .attribution a { color: inherit; text-underline-offset: .15em; }
@@ -772,10 +802,10 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   left: calc(50% - 162px);
 }
 .stage-loading-rose-full {
-  position: fixed;
-  inset: 0;
-  inline-size: auto;
-  block-size: auto;
+  position: absolute;
+  inset: calc(-1 * var(--stage-origin-y, 0px)) auto auto calc(-1 * var(--stage-origin-x, 0px));
+  inline-size: var(--frame-width);
+  block-size: var(--frame-height);
   background: #000;
   opacity: 1;
   z-index: 100000;
@@ -833,7 +863,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   place-content: center;
   justify-items: center;
   gap: 18px;
-  zoom: calc(1 / var(--frame-zoom, 1));
   background: #000;
   color: #eef3fb;
   font: 16px/1.5 var(--interface-font);

@@ -1117,8 +1117,17 @@ function showPostLogin(session) {
   }
 }
 
-loginEntry.addEventListener('click', () => {
-  if (loginDialog.open) return;
+let titleTouchOutsideEntry = false;
+stage.addEventListener('pointerdown', event => {
+  if (stage.dataset.screen !== 'title') return;
+  // Safari may target the nearby login button for a tap that started on the announcement.
+  titleTouchOutsideEntry = event.pointerType === 'touch' && !loginEntry.contains(event.target);
+}, { capture: true });
+
+loginEntry.addEventListener('click', event => {
+  const outsideTouch = event.detail !== 0 && titleTouchOutsideEntry;
+  titleTouchOutsideEntry = false;
+  if (loginDialog.open || outsideTouch) return;
   playBackClick();
   openDialog(loginDialog);
 });

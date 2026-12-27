@@ -1,10 +1,13 @@
-// MainView's F12 full screen scales the stage to the screen (fullScreenSourceRect 760x680). The page does the same
-// with CSS `zoom` on the root, and then client coordinates and boxes are screen pixels while CSS lengths stay stage
-// pixels. Code that turns a box or a pointer into a CSS length reads them through these helpers.
+// Stage art has a local transform. Top-layer dialogs use their own zoom or native CSS pixels.
+// Return measurements in the coordinate space used to place the element.
 
 export function pageZoom(node = document) {
   const doc = node.ownerDocument ?? node;
-  return Number.parseFloat(doc.defaultView?.getComputedStyle(doc.documentElement).zoom) || 1;
+  const element = node.nodeType === 1 ? node : node.parentElement;
+  const dialog = element?.closest('dialog:modal');
+  if (dialog) return Number.parseFloat(doc.defaultView?.getComputedStyle(dialog).zoom) || 1;
+  if (element && !element.closest('#stage')) return 1;
+  return Number.parseFloat(doc.documentElement?.style.getPropertyValue('--frame-zoom')) || 1;
 }
 
 export function stageRect(target) {

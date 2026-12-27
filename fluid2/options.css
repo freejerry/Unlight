@@ -40,7 +40,9 @@
 .options-content {
   grid-row: 2;
   min-block-size: 0;
-  overflow: clip;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: var(--options-edge);
 }
 
@@ -237,6 +239,10 @@
 @container (max-width: 820px) {
   .source-options .avatar-layer :is(.avatar-portrait, .avatar-state) { display: none; }
   .options-content { padding-inline-end: var(--options-edge); }
+}
+
+:root[data-short-viewport] .options-content {
+  padding-block: min(20px, var(--options-edge));
 }
 
 @media (prefers-reduced-motion: no-preference) {

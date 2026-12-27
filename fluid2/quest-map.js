@@ -238,6 +238,9 @@ function setupDialog(dialog, view, signal, {
   let animation;
   let closing = false;
 
+  // Non-modal results stay inside the transformed map. Modal overlays use viewport coordinates.
+  const dialogOrigin = () => modal ? { left: 0, top: 0 } : stageRect(view);
+
   function position() {
     if (!dialog.open || !fitWithin) return;
     const { element, width, height, widthFraction = 1, heightFraction = 1 } = fitWithin;
@@ -246,11 +249,13 @@ function setupDialog(dialog, view, signal, {
     const panelWidth = width * scale;
     const panelHeight = height * scale;
     dialog.style.setProperty('--quest-dialog-scale', scale);
-    place(dialog, [box.left + (box.width - panelWidth) / 2, box.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
+    const origin = dialogOrigin();
+    place(dialog, [box.left - origin.left + (box.width - panelWidth) / 2,
+      box.top - origin.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
   }
 
   function stageTopOffset() {
-    return stageRect(view).top - Number.parseFloat(dialog.style.top);
+    return stageRect(view).top - dialogOrigin().top - Number.parseFloat(dialog.style.top);
   }
 
   function slideStart() {
@@ -286,7 +291,7 @@ function setupDialog(dialog, view, signal, {
     }
     onDismiss?.();
     if (slideOnClose && !reducedMotion.matches) {
-      const offset = stageRect(dialog).top - Number.parseFloat(dialog.style.top);
+      const offset = stageRect(dialog).top - dialogOrigin().top - Number.parseFloat(dialog.style.top);
       const leaving = animate(offset, slideStart());
       await leaving.finished.catch(() => {});
       if (signal.aborted) return;
