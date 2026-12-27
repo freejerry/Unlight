@@ -133,7 +133,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 /* Top-layer authored dialogs escape the stage transform and keep the same coordinate system as their openers. */
 #stage dialog:modal { zoom: var(--frame-zoom, 1); }
-#stage :is(#login-dialog, .message-dialog, .lobby-notice, #lobby-ranking-dialog):modal {
+#stage :is(.message-dialog, .lobby-notice, #lobby-ranking-dialog):modal {
   zoom: 1;
   inset: var(--viewport-top, 0px) var(--viewport-right, 0px) var(--viewport-bottom, 0px) var(--viewport-left, 0px);
 }
@@ -279,15 +279,30 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   --message-unit: 1px;
   --message-frame-width: calc(4 * var(--message-unit));
   --message-flourish-max-unit: var(--message-unit);
+  --login-safe-block: max(var(--safe-area-top), var(--safe-area-bottom));
+  --login-inset-top: var(--login-safe-block);
+  --login-inset-bottom: var(--login-safe-block);
+  --login-inset-left: var(--safe-area-left);
+  --login-inset-right: var(--safe-area-right);
   position: fixed;
   container: login / inline-size;
-  inset: 0;
+  inset: var(--login-inset-top) var(--login-inset-right) var(--login-inset-bottom) var(--login-inset-left);
   margin: auto;
-  inline-size: min(416px, calc(var(--viewport-width) - 32px));
+  inline-size: min(416px, calc(100% - var(--login-inset-left) - var(--login-inset-right) - 32px));
   max-inline-size: none;
-  max-block-size: calc(var(--viewport-height) - 24px);
+  block-size: fit-content;
+  max-block-size: max(0px, calc(100% - var(--login-inset-top) - var(--login-inset-bottom) - 12px));
   padding: 0;
   outline: none;
+}
+
+#stage #login-dialog:modal { zoom: 1; }
+
+:root[data-viewport-compressed] #login-dialog {
+  --login-inset-top: var(--viewport-top);
+  --login-inset-right: var(--viewport-right);
+  --login-inset-bottom: var(--viewport-bottom);
+  --login-inset-left: var(--viewport-left);
 }
 
 #login-dialog[open] { display: flex; }
@@ -344,6 +359,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+:root[data-viewport-compressed] #login-title { padding-block: 6px; }
+:root[data-viewport-compressed] .login-body { padding-block: 8px; }
 
 #login-fields {
   display: grid;
@@ -409,8 +427,11 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 @container login (min-width: 21.75rem) {
-  #login[data-mode="register"] #login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :root[data-short-viewport] .login-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #login[data-mode="register"] #login-fields,
+  :root[data-viewport-compressed] #login-fields,
+  :is(:root[data-short-viewport], :root[data-viewport-compressed]) .login-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 #login-status, #login-server-notice, #login noscript p {

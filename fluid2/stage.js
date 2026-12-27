@@ -127,6 +127,8 @@ function fitFullScreen() {
   showTurnPrompt(turned);
   // Dialogs may follow the keyboard without repositioning the game behind them.
   const { width, height, left, top, right, bottom } = visibleArea(layoutWidth, layoutHeight, safe);
+  // Keep the login centered through small changes while the browser settles its viewport.
+  root.toggleAttribute('data-viewport-compressed', height > 0 && height < (layoutHeight - safe.top - safe.bottom) * .8);
   const dialogValues = {
     '--viewport-width': `${width}px`,
     '--viewport-height': `${height}px`,
