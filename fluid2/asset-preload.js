@@ -11,6 +11,7 @@
 // scene asks for the same URL, without another request.
 
 import { artUrl } from './hd-art.js';
+import { lobbyEntryMotionAssets, replacesLobbyEntryAsset } from './lobby-entry-motion.js';
 
 const MANIFEST = new URL('./preload-manifest.json', import.meta.url);
 const PARALLEL = 8;
@@ -97,8 +98,12 @@ function loadManifest() {
 /** Loads one preload-manifest.json group ("lobby", "questMap", "battle", "battleSounds", "raid"). */
 export async function preloadGroup(name, options = {}) {
   const groups = await loadManifest();
-  const urls = groups[name];
-  return preloadUrls(Array.isArray(urls) ? urls.map(artUrl) : [], options);
+  const urls = Array.isArray(groups[name]) ? groups[name] : [];
+  if (name !== 'lobby') return preloadUrls(urls.map(artUrl), options);
+  // Keep the manifest shared with source-login. Only fluid2 uses the lighter entrance animations.
+  const lobbyUrls = urls.filter(url => !replacesLobbyEntryAsset(url));
+  for (const { url, bytes } of lobbyEntryMotionAssets) knownSizes.set(url, bytes);
+  return preloadUrls([...lobbyEntryMotionAssets.map(({ url }) => url), ...lobbyUrls.map(artUrl)], options);
 }
 
 /** Resolves after `promise` settles or `ms` pass, whichever is first: a slow file never blocks a stage for good. */

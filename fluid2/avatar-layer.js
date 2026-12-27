@@ -5,6 +5,7 @@ import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 import { stageRect } from './stage-zoom.js';
 import { artImage, artSize } from './hd-art.js';
+import { hasLobbyEntryMotion } from './lobby-entry-motion.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
@@ -111,8 +112,10 @@ export async function prepareLobbyArt(view, signal) {
     });
     if (!response.ok) return;
     const { buttons } = await response.json();
-    const anchors = view.querySelectorAll('.entrance-layer [data-symbol], .avatar-layer [data-symbol]');
-    const sprites = await Promise.all(Array.from(anchors, async anchor => {
+    const responsiveLobby = view.classList.contains('source-lobby');
+    const anchors = [...view.querySelectorAll('.entrance-layer [data-symbol], .avatar-layer [data-symbol]')]
+      .filter(anchor => !responsiveLobby || !hasLobbyEntryMotion(anchor.dataset.symbol));
+    const sprites = await Promise.all(anchors.map(async anchor => {
       const { x, y, width, height, up, over, animation } = buttons[anchor.dataset.symbol];
       if (![x, y, width, height].every(Number.isSafeInteger) ||
           x < 0 || y < 0 || width < 1 || height < 1 || x + width > 780 || y + height > 680) {
@@ -124,7 +127,6 @@ export async function prepareLobbyArt(view, signal) {
     if (signal.aborted) return;
 
     const scene = stageRect(view);
-    const responsiveLobby = view.classList.contains('source-lobby');
     const fits = new Map();
     const observer = responsiveLobby ? new ResizeObserver(entries => {
       for (const { target } of entries) fits.get(target)?.();

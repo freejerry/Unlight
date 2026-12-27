@@ -10,8 +10,10 @@ import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
+import { hasLobbyEntryMotion, lobbyEntryArt } from './lobby-entry-motion.js';
 
-const entryArt = symbol => `<img class="lobby-entry-idle" src="${artUrl(`/source-login/lobby-art/hover/${symbol}-up.png`)}" alt="" draggable="false">`;
+const entryArt = symbol => lobbyEntryArt(symbol, artUrl(`/source-login/lobby-art/hover/${symbol}-up.png`));
+const TOUCH_ENTRY_DURATION = 2500;
 
 const layout = `
   <section id="lobby-view" class="source-lobby lobby-stage" aria-labelledby="lobby-title">
@@ -53,7 +55,7 @@ const layout = `
         <li><button id="lobby-ranking-open" class="source-lobby-hall-entry" type="button" aria-label="排行榜" aria-haspopup="dialog" disabled>排行榜</button></li>
       </ul>
     </div>
-    <button id="lobby-record-open" class="source-record-open" type="button" aria-label="成就" disabled><span aria-hidden="true">成就</span></button>
+    <button id="lobby-record-open" class="source-record-open" type="button" aria-label="成就" disabled></button>
     <button id="lobby-friend-open" class="source-friend-open" type="button" aria-label="好友名單" disabled></button>
     <button id="lobby-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog" disabled></button>
     <dialog id="lobby-ranking-dialog" aria-labelledby="lobby-ranking-title">
@@ -414,6 +416,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const waitingNotices = [];
   let ready = false;
   let checkingAchievements = false;
+  let touchEntry;
+  let touchTimer;
   const achievements = mountLobbyAchievementNotices(view, {
     signal,
     returnFocus: focus,
@@ -433,7 +437,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const recordTrigger = view.querySelector('#lobby-record-open');
   const friendTrigger = view.querySelector('#lobby-friend-open');
   const itemTrigger = view.querySelector('#lobby-item-open');
-  const canOpenSidePanel = () => ready && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
+  const canOpenSidePanel = () => ready && !touchEntry && !checkingAchievements && !news.open && !ranking.open && !achievements.hasPending();
   const item = mountLobbyItem(view, {
     session, trigger: itemTrigger, signal,
     fitWithin: view.querySelector('.lobby-backdrop'),
@@ -461,7 +465,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
 
   function presentNotices() {
-    if (!ready || checkingAchievements || signal.aborted || news.open || ranking.open ||
+    if (!ready || touchEntry || checkingAchievements || signal.aborted || news.open || ranking.open ||
         item.isOpen() || serial.isActive()) return;
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
@@ -494,6 +498,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   options.disabled = true;
   if (canOpenOptions) {
     options.addEventListener('click', () => {
+      if (touchEntry) return;
       playLobbyClick();
       onOptions();
     }, { signal });
@@ -501,16 +506,55 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const quest = view.querySelector('#lobby-quest-load');
   const canOpenQuest = typeof onQuest === 'function';
   quest.disabled = true;
-  if (canOpenQuest) quest.addEventListener('click', onQuest, { signal });
+
+  function clearTouchEntry() {
+    clearTimeout(touchTimer);
+    touchEntry?.removeAttribute('data-touch-motion');
+    touchEntry = undefined;
+  }
+  signal.addEventListener('abort', clearTouchEntry, { once: true });
+
+  function bindEntry(trigger, open, canOpen) {
+    const tile = trigger.parentElement;
+    const animated = hasLobbyEntryMotion(tile.dataset.symbol);
+    let touchPointer = false;
+    if (animated) {
+      trigger.addEventListener('pointerdown', event => { touchPointer = event.pointerType === 'touch'; }, { signal });
+      trigger.addEventListener('pointercancel', () => { touchPointer = false; }, { signal });
+    }
+    trigger.addEventListener('click', event => {
+      // Safari can synthesize a MouseEvent from a touch pointer. Keyboard activation has no click count.
+      const touch = animated && (event.pointerType === 'touch' || (event.detail > 0 && touchPointer));
+      touchPointer = false;
+      if (touchEntry || view.inert || !canOpen()) return;
+      if (!touch) {
+        open();
+        return;
+      }
+      playLobbyClick();
+      touchEntry = tile;
+      tile.setAttribute('data-touch-motion', '');
+      // A connected trackpad can have left this tile hovering. Start from its first pose on tap.
+      for (const motion of tile.querySelector('.lobby-entry-motion').getAnimations({ subtree: true })) motion.currentTime = 0;
+      touchTimer = setTimeout(() => {
+        if (!view.inert) open({ clickPlayed: true });
+        // A route can decline if another session transition has already taken over.
+        if (!view.inert) {
+          clearTouchEntry();
+          presentNotices();
+        }
+      }, TOUCH_ENTRY_DURATION);
+    }, { signal });
+  }
+
+  if (canOpenQuest) bindEntry(quest, onQuest, () => ready);
   const hallEntries = [
     ['main-item', onMainItem], ['shop', onShop], ['darkroom', onDarkroom], ['deck', onDeck], ['library', onLibrary],
     ['tutorial', onTutorial], ['match', onMatch], ['raid', onRaid],
   ].map(([name, open]) => {
     const trigger = view.querySelector(`#lobby-${name}-open`);
     trigger.disabled = true;
-    if (typeof open === 'function') trigger.addEventListener('click', () => {
-      if (canOpenSidePanel() && !item.isOpen()) open();
-    }, { signal });
+    if (typeof open === 'function') bindEntry(trigger, open, () => canOpenSidePanel() && !item.isOpen());
     return { trigger, open };
   });
   news.addEventListener('close', () => {

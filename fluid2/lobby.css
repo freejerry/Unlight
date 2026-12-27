@@ -902,12 +902,3 @@
   letter-spacing: 1px;
   white-space: nowrap;
 }
-
-#lobby-record-open > span {
-  position: absolute;
-  inset: auto 22% 8% 22%;
-  background: #c4c3be;
-  color: #171717;
-  font: 700 16px/1.12 var(--interface-font);
-  text-shadow: 0 1px #fff;
-}

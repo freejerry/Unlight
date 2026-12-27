@@ -524,15 +524,15 @@ function showLobby(session, returnFocus) {
     fadeIn,
     returnFocus,
     onOptions: () => switchOptions(session, true),
-    onMainItem: () => switchMainItem(session, true),
+    onMainItem: action => switchMainItem(session, true, action),
     onShop: () => openLobbyScene(session, 'shop'),
     onDarkroom: () => openLobbyScene(session, 'darkroom'),
-    onDeck: () => openLobbyScene(session, 'deck'),
+    onDeck: action => openLobbyScene(session, 'deck', action),
     onLibrary: () => openLobbyScene(session, 'library'),
     onTutorial: () => openLobbyScene(session, 'tutorial'),
-    onMatch: () => openLobbyScene(session, 'match'),
-    onRaid: () => openLobbyScene(session, 'raid'),
-    onQuest: () => openQuest(session),
+    onMatch: action => openLobbyScene(session, 'match', action),
+    onRaid: action => openLobbyScene(session, 'raid', action),
+    onQuest: action => openQuest(session, action),
     onSelectableClaimed: confirmLobbyReward,
     onSelectableError(message, signal) {
       return showScopedAlert('lobby-selectable-reward-error', '警告', message, null, signal);
@@ -607,7 +607,7 @@ async function switchOptions(session, opening) {
   }
 }
 
-async function switchMainItem(session, opening) {
+async function switchMainItem(session, opening, { clickPlayed = false } = {}) {
   const current = opening ? 'lobby' : 'main-item';
   const view = postLogin.firstElementChild;
   if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || lobbyRoute || questRoute) return;
@@ -615,7 +615,7 @@ async function switchMainItem(session, opening) {
 
   if (opening) {
     itemRoute = { controller: new AbortController() };
-    playLobbyClick();
+    if (!clickPlayed) playLobbyClick();
     session.checkLobbyItemEntry({ signal: itemRoute.controller.signal });
   } else {
     itemRoute.leaving = true;
@@ -678,7 +678,7 @@ async function animateLobbyScene(route, view, frames, duration) {
   await route.animation.finished.catch(() => {});
 }
 
-async function openLobbyScene(session, name) {
+async function openLobbyScene(session, name, { clickPlayed = false } = {}) {
   const lobby = postLogin.firstElementChild;
   if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
   const config = lobbyScenes[name];
@@ -693,7 +693,7 @@ async function openLobbyScene(session, name) {
   lobby.inert = true;
   stage.dataset.lobbyTransition = 'out';
   if (name === 'tutorial') session.refreshLobbyAvatar();
-  playLobbyClick();
+  if (!clickPlayed) playLobbyClick();
   if (name === 'deck' || name === 'match' || name === 'raid') session.refreshLobbyAvatar();
   else if (!['tutorial', 'friend', 'record'].includes(name)) session.checkLobbyItemEntry({ signal });
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
@@ -1013,13 +1013,13 @@ async function leaveQuest(route) {
   }
 }
 
-async function openQuest(session) {
+async function openQuest(session, { clickPlayed = false } = {}) {
   if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute || lobbyRoute) return;
   const route = { session, controller: new AbortController() };
   const { signal } = route.controller;
   questRoute = route;
   session.refreshLobbyAvatar?.();
-  playLobbyClick();
+  if (!clickPlayed) playLobbyClick();
   changeSoundscape('silent');
   await fadeQuestRoute(route, 'to-quest');
   if (questRoute !== route) return;

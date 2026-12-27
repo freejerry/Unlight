@@ -1,0 +1,350 @@
+/* Keep the original button artwork aligned with its existing clickable area. */
+.source-lobby .lobby-entry-motion {
+  position: absolute;
+  pointer-events: none;
+}
+
+.source-lobby .top-entries .lobby-entry-motion {
+  inset: calc(var(--lobby-menu-height) / -110) auto auto
+    calc(-1 * var(--lobby-menu-height) * var(--menu-trim-left) / 110);
+  inline-size: calc(var(--lobby-menu-height) * var(--menu-art-width) / 110);
+  block-size: calc(var(--lobby-menu-height) * 112 / 110);
+  overflow: hidden;
+}
+
+.source-lobby .play-entries .lobby-entry-motion {
+  inset: 0 auto 0 50%;
+  inline-size: calc(100% * 156 / 160);
+  translate: -50% 0;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.lobby-entry-motion img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.lobby-entry-motion .entry-highlight { display: var(--lobby-entry-highlight, none); }
+.lobby-entry-motion .entry-animated { display: var(--lobby-entry-animation, none); }
+
+.source-lobby :is(li:has(> button:focus-visible), [data-touch-motion]) {
+  --lobby-entry-highlight: block;
+}
+
+@media (any-hover: hover) {
+  .source-lobby:not(:has([data-touch-motion])) li:hover { --lobby-entry-highlight: block; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .source-lobby:not(:has([data-touch-motion])) li:has(> button:focus-visible) {
+    --lobby-entry-animation: block;
+    --lobby-entry-raid-highlight: none;
+  }
+
+  @media (any-hover: hover) {
+    .source-lobby:not(:has([data-touch-motion])) li:hover {
+      --lobby-entry-animation: block;
+      --lobby-entry-raid-highlight: none;
+    }
+  }
+}
+
+/* A touch preview is an explicit activation, so it starts even without a hover-capable pointer. */
+.source-lobby [data-touch-motion] {
+  --lobby-entry-animation: block;
+  --lobby-entry-raid-highlight: none;
+}
+
+.lobby-entry-motion .entry-animated,
+.lobby-entry-motion .quest-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.lobby-entry-motion .duel-stage,
+.lobby-entry-motion .quest-stage {
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.lobby-entry-motion .duel-stage { mask-image: url("lobby-entry-art/duel-mask.webp"); }
+
+.lobby-entry-motion .duel-clouds,
+.lobby-entry-motion .duel-ink,
+.lobby-entry-motion .duel-track,
+.lobby-entry-motion .duel-ink-tile {
+  position: absolute;
+}
+
+.lobby-entry-motion .duel-clouds,
+.lobby-entry-motion .duel-ink {
+  transform: rotate(-7.5deg);
+  transform-origin: top left;
+}
+
+.lobby-entry-motion .duel-clouds {
+  /* Cloud strip 408×160 at (-38.95, 3.05) on the 156×160 button. */
+  inset: 1.90625% auto auto -24.96795%;
+  inline-size: 261.53846%;
+  block-size: 100%;
+}
+
+.lobby-entry-motion .duel-ink {
+  /* One 384 px period includes the black shape and its mirrored copy. */
+  inset: -6% auto auto -49.00641%;
+  inline-size: 246.15385%;
+  block-size: 95.625%;
+}
+
+.lobby-entry-motion .duel-track {
+  inset: 0 auto 0 0;
+  inline-size: 200%;
+}
+
+.lobby-entry-motion .duel-clouds .duel-track > img,
+.lobby-entry-motion .duel-ink-tile { inline-size: 50%; }
+
+.lobby-entry-motion .duel-clouds .tile-second,
+.lobby-entry-motion .duel-ink-tile + .duel-ink-tile { inset-inline-start: 50%; }
+
+.lobby-entry-motion .duel-ink-tile {
+  inset-block: 0;
+  inset-inline-start: 0;
+}
+
+.lobby-entry-motion .duel-ink-tile > img { inline-size: 39.0625%; }
+
+.lobby-entry-motion .duel-ink-tile .ink-second {
+  inset-inline: auto 0;
+  transform: rotate(180deg);
+}
+
+.lobby-entry-motion .duel-track {
+  animation: duel-scroll 1.666667s linear infinite;
+}
+
+@keyframes duel-scroll {
+  to { transform: translateX(-50%); }
+}
+
+.lobby-entry-motion .duel-right-actor {
+  position: absolute;
+  inset: 28.125% auto auto 69.903846%;
+  inline-size: 46.153846%;
+  aspect-ratio: 72 / 80;
+  overflow: hidden;
+}
+
+.lobby-entry-motion .actor-poses {
+  animation: duel-right-move 500ms steps(4, end) infinite;
+}
+
+@keyframes duel-right-move {
+  to { transform: translateY(-100%); }
+}
+
+.lobby-entry-motion .quest-stage { mask-image: url("lobby-entry-art/quest-mask.webp"); }
+
+.lobby-entry-motion .quest-road {
+  /* Six 48 px tiles form the road. Adjacent tiles are offset by 24 px vertically. */
+  position: absolute;
+  inset: -21.875% auto auto -13.42949%;
+  inline-size: 184.61538%;
+  block-size: 110%;
+  animation: quest-travel 1s linear infinite;
+}
+
+.lobby-entry-motion .quest-road > img {
+  inset: auto auto calc(var(--tile, 0) * 13.636364%) calc(var(--tile) * 16.666667%);
+  inline-size: 16.666667%;
+}
+
+.lobby-entry-motion .road-tile:nth-child(2) { --tile: 1; }
+.lobby-entry-motion .road-tile:nth-child(3) { --tile: 2; }
+.lobby-entry-motion .road-tile:nth-child(4) { --tile: 3; }
+.lobby-entry-motion .road-tile:nth-child(5) { --tile: 4; }
+.lobby-entry-motion .road-tile:nth-child(6) { --tile: 5; }
+
+@keyframes quest-travel {
+  62.5%, 100% { transform: translate(-16.666667%, 13.636364%); }
+}
+
+.lobby-entry-motion .quest-walker {
+  position: absolute;
+  inset: 30% auto auto 39.71154%;
+  inline-size: 20.51282%;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.lobby-entry-motion .walk-poses {
+  animation: quest-walk .666667s steps(4, end) infinite;
+}
+
+@keyframes quest-walk {
+  to { transform: translateY(-100%); }
+}
+
+.lobby-entry-motion .pose-window { overflow: hidden; }
+
+.lobby-entry-motion .item-poses .poses {
+  animation: chest-lid 625ms steps(1, end) both;
+}
+
+@keyframes chest-lid {
+  0% { transform: translateY(0); }
+  46.666667% { transform: translateY(-16.666667%); }
+  60% { transform: translateY(-33.333333%); }
+  73.333333% { transform: translateY(-50%); }
+  86.666667% { transform: translateY(-66.666667%); }
+  100% { transform: translateY(-83.333333%); }
+}
+
+.lobby-entry-motion .spark {
+  position: absolute;
+  inline-size: 84.210526%;
+  aspect-ratio: 96 / 8;
+  translate: -50% -50%;
+  overflow: hidden;
+}
+
+.lobby-entry-motion .spark .flare-poses { transform: translateY(-100%); }
+
+.lobby-entry-motion .spark-1 { left: 49.122807%; top: 42.857143%; --spark-delay: .666667s; }
+.lobby-entry-motion .spark-2 { left: 42.105263%; top: 35.714286%; --spark-delay: .958333s; }
+.lobby-entry-motion .spark-3 { left: 49.122807%; top: 28.571429%; --spark-delay: 1.5s; }
+.lobby-entry-motion .spark-4 { left: 63.157895%; top: 35.714286%; --spark-delay: 1.875s; }
+
+.lobby-entry-motion .flare-poses {
+  animation: jewel-spark 1.875s linear var(--spark-delay) infinite;
+}
+
+@keyframes jewel-spark {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: steps(8, end);
+  }
+  17.777778%, 100% { transform: translateY(-100%); }
+}
+
+.lobby-entry-motion .deck-poses .poses {
+  animation: deck-page-turn 1.458333s steps(1, end) infinite;
+}
+
+@keyframes deck-page-turn {
+  0%, 60%, 100% { transform: translateY(0); }
+  8.571429% { transform: translateY(-14.285714%); }
+  17.142857% { transform: translateY(-28.571429%); }
+  25.714286% { transform: translateY(-42.857143%); }
+  34.285714% { transform: translateY(-57.142857%); }
+  42.857143% { transform: translateY(-71.428571%); }
+  51.428571% { transform: translateY(-85.714286%); }
+}
+
+.lobby-entry-motion .vortex {
+  transform-origin: 51.81% 49.93%;
+  animation: raid-vortex 2.666667s linear infinite;
+}
+
+@keyframes raid-vortex {
+  to { transform: rotate(360deg); }
+}
+
+
+/* Local font subsets contain only the Latin letters used by the round buttons. */
+@font-face {
+  font-family: "Lobby Source Serif";
+  src: url("lobby-entry-art/source-serif-4-labels.woff2") format("woff2");
+  font-weight: 650;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lobby Micro";
+  src: url("lobby-entry-art/micro-5-labels.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+.native-round { container-type: inline-size; }
+
+.native-round .round-disk {
+  position: absolute;
+  inset: .4% 1.15% 4.45%;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 .19rem .24rem rgb(0 0 0 / .58);
+}
+
+.native-round .round-picture {
+  position: absolute;
+  inset: 0;
+  /* The still image ends 101 px down the original 160 px canvas. */
+  clip-path: inset(0 0 36.875% 0);
+}
+
+.native-round .round-caption {
+  position: absolute;
+  inset: 63.125% 0 auto;
+  block-size: 31.875%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .5cqw;
+  padding-block-end: 1.2cqw;
+  color: #f5f3ef;
+  white-space: nowrap;
+}
+
+.native-round .round-caption strong {
+  --title-gradient: linear-gradient(#fff 0 37%, #f6f6f6 46%, #e0e0e0 57%, #c5c5c5 70%, #a9a9a9 85%, #a3a3a3 100%);
+  font: 650 17.65cqw/.91 "Lobby Source Serif", Charter, Georgia, serif;
+  font-synthesis: none;
+  letter-spacing: -.015em;
+  transform: scaleX(var(--title-width, .93));
+}
+
+.native-round[data-effect="quest"] .round-caption strong {
+  --quest-tail-space: 2.5cqw;
+  --title-gradient: linear-gradient(#fff 0 44%, #fafafa 49%, #e5e5e5 63%, #cfcfcf 74%, #bcbcbc 81%, #acacac calc(100% - var(--quest-tail-space)));
+  /* Extend the background's painted box without moving the subtitle. */
+  padding-block-end: var(--quest-tail-space);
+  margin-block-end: calc(-1 * var(--quest-tail-space));
+}
+
+.native-round[data-effect="raid"] .round-caption strong { --title-width: .89; }
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .native-round .round-caption strong {
+    background-image: var(--title-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+.native-round .round-caption small {
+  font: 400 8.25cqw/.66 "Lobby Micro", "DIN Condensed", "Arial Narrow", sans-serif;
+  font-kerning: none;
+  font-synthesis: none;
+  letter-spacing: 0;
+  transform: scaleX(.85);
+  color: #aaa;
+  -webkit-text-stroke: .15cqw #000;
+  paint-order: fill stroke;
+  filter: blur(.06cqw);
+}
+
+.native-round[data-effect="raid"] .round-picture > img {
+  inset: 15.625% auto auto 32.051282%;
+  inline-size: 35.897436%;
+}
+
+.native-round[data-effect="raid"] .entry-highlight {
+  display: var(--lobby-entry-raid-highlight, var(--lobby-entry-highlight, none));
+}
