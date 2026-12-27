@@ -52,7 +52,7 @@ const FRAMES = [
   { name: "2:1", ratio: 2 },
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
-const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'options', 'tutorial', 'friend', 'record', 'quest-map', 'quest-pending', 'quest-exiting']);
+const VIEWPORT_SCREENS = new Set(['title', 'lobby', 'options', 'friend', 'record', 'quest-map', 'quest-pending', 'quest-exiting']);
 
 function currentFrameWidth() {
   return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;
@@ -93,27 +93,31 @@ function showTurnPrompt(show) {
 
 function fitFullScreen() {
   const root = document.documentElement;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const tutorial = stage?.dataset.screen === 'tutorial';
+  const viewport = tutorial ? window.visualViewport : null;
+  const width = viewport?.width ?? window.innerWidth;
+  const height = viewport?.height ?? window.innerHeight;
   if (!width || !height) return;
   const battle = root.hasAttribute("data-battle-landscape");
   const presentation = root.hasAttribute("data-battle-presentation");
-  const turned = (battle || presentation) && width < height;
+  const turned = !tutorial && (battle || presentation) && width < height;
   const [frameWidth, frameHeight] = turned ? [height, width] : [width, height];
   const shape = frameFor(frameWidth, frameHeight);
-  const fullWidthScene = battle || presentation || (width >= height && VIEWPORT_SCREENS.has(stage?.dataset.screen));
-  const frame = shape && fullWidthScene ? { name: shape.name, width: frameWidth / frameHeight * FRAME_HEIGHT } : shape;
+  const fullWidthScene = tutorial || battle || presentation || (width >= height && VIEWPORT_SCREENS.has(stage?.dataset.screen));
+  const frame = tutorial ? { name: shape?.name ?? FRAMES[0].name, width }
+    : shape && fullWidthScene ? { name: shape.name, width: frameWidth / frameHeight * FRAME_HEIGHT } : shape;
   root.toggleAttribute('data-viewport-scene', fullWidthScene);
   root.toggleAttribute("data-turn", turned || !frame);
   showTurnPrompt(turned || !frame);
   if (!frame) return;
-  const zoom = Math.min(frameWidth / frame.width, frameHeight / FRAME_HEIGHT);
+  const zoom = tutorial ? 1 : Math.min(frameWidth / frame.width, frameHeight / FRAME_HEIGHT);
   const values = {
     "--frame-zoom": String(zoom),
     "--frame-width": `${frame.width}px`,
-    "--frame-left": `${(frameWidth / zoom - frame.width) / 2}px`,
-    "--frame-top": `${(frameHeight / zoom - FRAME_HEIGHT) / 2}px`,
-    "--stage-left": `${(frame.width - ART_WIDTH) / 2}px`,
+    "--frame-height": `${tutorial ? height : FRAME_HEIGHT}px`,
+    "--frame-left": `${tutorial ? viewport?.offsetLeft ?? 0 : (frameWidth / zoom - frame.width) / 2}px`,
+    "--frame-top": `${tutorial ? viewport?.offsetTop ?? 0 : (frameHeight / zoom - FRAME_HEIGHT) / 2}px`,
+    "--stage-left": `${tutorial ? 0 : (frame.width - ART_WIDTH) / 2}px`,
     "--battle-background-scale": String(Math.max(1, frame.width / ART_WIDTH)),
   };
   if (root.dataset.frame === frame.name &&
@@ -127,6 +131,12 @@ fitFullScreen();
 document.addEventListener("fullscreenchange", fitFullScreen);
 window.addEventListener("resize", fitFullScreen);
 stage?.addEventListener("game-screen-change", fitFullScreen);
+
+function fitTutorialViewport() {
+  if (stage?.dataset.screen === 'tutorial') fitFullScreen();
+}
+window.visualViewport?.addEventListener('resize', fitTutorialViewport);
+window.visualViewport?.addEventListener('scroll', fitTutorialViewport);
 
 // FULL_SCREEN (not FULL_SCREEN_INTERACTIVE) takes no typed text: text fields keep focus but get no characters.
 document.addEventListener("beforeinput", (event) => {

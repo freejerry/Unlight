@@ -148,7 +148,9 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
         <div class="lobby-tutorial-dialogue-actions">
           <button class="lobby-tutorial-lesson-next" type="button" hidden>下一步</button>
           <button class="lobby-tutorial-lesson-finish" type="button" hidden>
-            <span class="onboarding-tutorial-button-art" aria-hidden="true"></span>
+            <span class="lobby-tutorial-finish-box" aria-hidden="true">
+              <span class="onboarding-tutorial-button-art"></span>
+            </span>
           </button>
         </div>
       </div>
@@ -165,7 +167,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
   const speakerName = view.querySelector('.lobby-tutorial-speaker span');
   const primary = view.querySelector('.lobby-tutorial-lesson-next');
   const finishButton = view.querySelector('.lobby-tutorial-lesson-finish');
-  const finishArt = finishButton.firstElementChild;
+  const finishBox = finishButton.firstElementChild;
+  const finishArt = finishBox.firstElementChild;
   const demo = view.querySelector('.lobby-tutorial-demonstration');
   const battleFooter = view.querySelector('.lobby-tutorial-battle-footer');
   const battleEnd = view.querySelector('.lobby-tutorial-battle-end');
@@ -189,19 +192,27 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     session, signal: lifetime, idPrefix: 'lobby-tutorial', statusLayout: 'top', statusOnly: true,
   });
 
+  function setSceneBounds(bounds) {
+    sceneBounds = bounds;
+    demo.style.setProperty('--tutorial-scene-aspect', `${bounds[2]} / ${bounds[3]}`);
+  }
+
   function fitMovie() {
-    if (!demo.clientWidth || !demo.clientHeight) return;
+    const { width: availableWidth, height: availableHeight } = demo.getBoundingClientRect();
+    if (!availableWidth || !availableHeight) return;
     const [x, y, width, height] = sceneBounds;
-    const scale = Math.min(demo.clientWidth / width, demo.clientHeight / height);
-    const left = (demo.clientWidth - width * scale) / 2 - x * scale;
-    const top = (demo.clientHeight - height * scale) / 2 - y * scale;
+    const scale = Math.min(availableWidth / width, availableHeight / height);
+    const left = (availableWidth - width * scale) / 2 - x * scale;
+    const top = (availableHeight - height * scale) / 2 - y * scale;
+    const finishWidth = finishButton.hidden ? 0 : finishBox.getBoundingClientRect().width;
     demoWindow.style.inlineSize = `${width * scale}px`;
     demoWindow.style.blockSize = `${height * scale}px`;
     player.style.transform = `translate(${-x * scale}px, ${-y * scale}px) scale(${scale})`;
     if (!battleFooter.hidden) {
       battleFooter.style.top = `${top + battleFooterTop * scale}px`;
-      battleFooter.style.height = `${(fullScene[3] - battleFooterTop) * scale}px`;
+      battleFooter.style.setProperty('--battle-footer-height', `${(fullScene[3] - battleFooterTop) * scale}px`);
     }
+    if (finishWidth) finishArt.style.setProperty('--finish-art-scale', String(finishWidth / 81));
     if (!sceneGuide.hidden) sceneGuide.style.blockSize = `${scale * 486 * .95}px`;
     movies.style.backgroundSize = `${95 * scale}px ${32 * scale}px`;
     movies.style.backgroundPosition = `${left}px ${top}px`;
@@ -294,14 +305,15 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     demo.toggleAttribute('data-battle-overview-entering', canSeparate && battleOverview && frame === battle.openingStop && !ready);
     const sceneText = battleIntro && ready ? caption ?? '' : '';
     if (sceneCaption.textContent !== sceneText) sceneCaption.textContent = sceneText;
-    sceneBounds = canSeparate && targets.every(hit => containsTarget(sceneContent, hit)) ? sceneContent : fullScene;
+    let bounds = canSeparate && targets.every(hit => containsTarget(sceneContent, hit)) ? sceneContent : fullScene;
     if (battleIntro) {
-      sceneBounds = battleIntroBounds;
+      bounds = battleIntroBounds;
     } else if (inBattleBranch) {
-      sceneBounds = fullScene;
+      bounds = fullScene;
     } else if (canSeparate && canCropDialogue) {
-      sceneBounds = inset && targets.every(hit => containsTarget(inset, hit)) ? inset : beforeDialogue;
+      bounds = inset && targets.every(hit => containsTarget(inset, hit)) ? inset : beforeDialogue;
     }
+    setSceneBounds(bounds);
 
     const bottom = sceneBounds[1] + sceneBounds[3];
     const visibleStrips = stepArt.filter(strip => {
@@ -414,7 +426,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     battleEnd.hidden = true;
     demo.removeAttribute('data-battle-overview');
     demo.removeAttribute('data-battle-overview-entering');
-    sceneBounds = fullScene;
+    setSceneBounds(fullScene);
     fitMovie();
     const file = film.topicManifest ?? (film.chapter === 0 ? 'index.json' : `chapter-${film.chapter + 1}.json`);
     const language = currentLanguage();

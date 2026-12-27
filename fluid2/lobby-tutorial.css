@@ -1,11 +1,12 @@
 #lobby-tutorial {
-  --tutorial-inset: clamp(20px, 3cqw, 48px);
+  --tutorial-inset: clamp(.75rem, 3cqw, 3rem);
   position: absolute;
-  inset: 0 auto 0 calc(-1 * var(--side, 0px));
-  inline-size: var(--frame-width, 760px);
-  container-type: inline-size;
+  inset: 0;
+  container: tutorial / size;
   overflow: clip;
   isolation: isolate;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   background:
     radial-gradient(ellipse at 12% 73%, #b39c7d32, transparent 40%),
     repeating-conic-gradient(from 45deg, #e0d3b410 0 25%, transparent 0 50%) 0 0 / 40px 52px,
@@ -14,9 +15,46 @@
 }
 
 #lobby-tutorial .avatar-layer { z-index: 5; pointer-events: none; }
-#lobby-tutorial .avatar-layer[data-status-layout="top"] .avatar-status { left: 0; width: 100%; pointer-events: auto; }
+#lobby-tutorial .avatar-layer[data-status-layout="top"] .avatar-status {
+  left: 0;
+  width: 100%;
+  grid-template-columns: minmax(0, 2.1fr) repeat(2, minmax(0, 1.3fr)) minmax(6.5rem, 1.8fr);
+  pointer-events: auto;
+}
 #lobby-tutorial .avatar-layer[data-status-layout="top"] .avatar-status::before { content: none; }
 #lobby-tutorial-back { left: 0; }
+
+.lobby-tutorial-menu,
+#lobby-tutorial .avatar-layer,
+#lobby-tutorial-back {
+  --avatar-topbar-height: clamp(2.75rem, 8.24cqh, 3.5rem);
+  --avatar-topbar-back-height: calc(var(--avatar-topbar-height) - 2px);
+  --avatar-topbar-back-width: calc(var(--avatar-topbar-back-height) * 1.5);
+}
+
+#lobby-tutorial .avatar-status > div { padding-inline: clamp(.25rem, 1cqw, .75rem); }
+#lobby-tutorial .avatar-status dt:not(.sr-only) {
+  font-size: clamp(.6875rem, 1.4cqw, 1.0625rem);
+}
+#lobby-tutorial .avatar-status :is(.name, .gem, .exp) dd {
+  font-size: clamp(.875rem, 2cqw, 1.6875rem);
+}
+#lobby-tutorial .avatar-status .name dd { gap: .35em; }
+#lobby-tutorial .avatar-status .name dd > :first-child {
+  flex-basis: auto;
+  font-size: clamp(.6875rem, 1.45cqw, 1.25rem);
+}
+#lobby-tutorial .avatar-status .name dd > :last-child {
+  display: block;
+  height: auto;
+  text-overflow: ellipsis;
+}
+
+#stage[data-screen="tutorial"] > .raid-help-banner {
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: min(100%, 18.75rem);
+}
 
 .lobby-tutorial-menu {
   position: absolute;
@@ -24,16 +62,18 @@
   margin-inline: auto;
   display: grid;
   max-inline-size: 1640px;
-  grid-template-columns: clamp(140px, 17cqw, 290px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 17%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(min-content, 1fr);
   grid-template-areas: "heading heading" "guide topics";
-  gap: 18px 24px;
-  padding: 28px var(--tutorial-inset) 0;
+  gap: clamp(.5rem, 2.6cqh, 1.125rem) clamp(.5rem, 1.6cqw, 1.5rem);
+  padding: clamp(.5rem, 3cqh, 1.75rem) var(--tutorial-inset) .5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .lobby-tutorial-heading {
   grid-area: heading;
-  padding-block-end: 12px;
+  padding-block-end: clamp(.25rem, 1.75cqh, .75rem);
   border-block-end: 1px solid #b1a08660;
 }
 
@@ -41,22 +81,26 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 15px;
+  column-gap: .55em;
   margin: 0;
   color: #fff8ec;
-  font: 23px/1.25 var(--interface-font);
+  font: clamp(1rem, 3.38cqh, 1.4375rem)/1.25 var(--interface-font);
   text-shadow: 0 2px 4px #000;
 }
 
-#lobby-tutorial-title [lang="en"] { font: 46px/1.05 "Bradley Gratis", Georgia, serif; }
+#lobby-tutorial-title [lang="en"] {
+  font: clamp(1.625rem, 6.76cqh, 2.875rem)/1.05 "Bradley Gratis", Georgia, serif;
+}
 :root[data-lang="en"] .lobby-tutorial-title-local { display: none; }
 
 .lobby-tutorial-guide {
   grid-area: guide;
   align-self: end;
   justify-self: center;
-  inline-size: auto;
-  block-size: min(100%, 491px);
+  inline-size: min(100%, 11rem);
+  block-size: clamp(7rem, 66cqh, 30.6875rem);
+  object-fit: contain;
+  object-position: center bottom;
   filter: drop-shadow(8px 4px 14px #151319a0);
   pointer-events: none;
   user-select: none;
@@ -65,10 +109,10 @@
 .lobby-tutorial-topics {
   grid-area: topics;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
   align-content: start;
   align-items: start;
-  gap: clamp(12px, 1.5cqw, 24px);
+  gap: clamp(.5rem, 1.5cqw, 1.5rem);
 }
 
 .lobby-tutorial-group {
@@ -79,20 +123,20 @@
 .lobby-tutorial-group > h2 {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-block-size: 55px;
+  gap: .45em;
+  min-block-size: clamp(2rem, 8cqh, 3.4375rem);
   margin: 0;
-  padding: 8px 15px;
+  padding: .3em .65em;
   background: linear-gradient(#eae1d4, #c6b7a3);
   color: #2f272b;
-  font: 700 25px/1.22 var(--interface-font);
+  font: 700 clamp(.9375rem, 3.68cqh, 1.5625rem)/1.22 var(--interface-font);
   overflow-wrap: anywhere;
 }
 
 .lobby-tutorial-group > h2::before {
   content: '';
-  inline-size: 10px;
-  block-size: 10px;
+  inline-size: .4em;
+  block-size: .4em;
   flex: none;
   rotate: 45deg;
   background: #75454c;
@@ -102,8 +146,8 @@
 
 .lobby-tutorial-lessons {
   display: grid;
-  gap: 7px;
-  padding: 10px;
+  gap: clamp(.25rem, 1cqh, .4375rem);
+  padding: clamp(.3125rem, 1.5cqh, .625rem);
   background: linear-gradient(145deg, #453b42, #272a35 65%);
 }
 
@@ -111,15 +155,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: .45em;
   inline-size: 100%;
-  min-block-size: 58px;
-  padding: 8px 13px;
+  min-block-size: clamp(2.25rem, 8.5cqh, 3.625rem);
+  padding: .25em .65em;
   border: 1px solid #857983;
   border-radius: 3px;
   background: linear-gradient(#57505b, #33323c);
   color: #fbf6ee;
-  font: 700 24px/1.2 var(--interface-font);
+  font: 700 clamp(.9375rem, 3.53cqh, 1.5rem)/1.2 var(--interface-font);
   text-align: start;
   cursor: pointer;
 }
@@ -157,14 +201,14 @@
 .lobby-tutorial-topic small { font-size: .7em; font-weight: 400; }
 
 .lobby-tutorial-menu .lobby-tutorial-status {
-  position: absolute;
-  inset: auto var(--tutorial-inset) 15px auto;
+  grid-column: 1 / -1;
+  justify-self: end;
   margin: 0;
   padding: 8px 16px;
   border: 1px solid #b3a492;
   border-radius: 3px;
   background: #282431;
-  font: 20px/1.4 var(--interface-font);
+  font: clamp(.875rem, 2.94cqh, 1.25rem)/1.4 var(--interface-font);
 }
 
 .lobby-tutorial-movies {
@@ -222,6 +266,7 @@
 .lobby-tutorial-battle-footer {
   position: absolute;
   inset-inline: 0;
+  block-size: var(--battle-footer-height);
   background: linear-gradient(#000 1px, #c6c3be 1px);
   pointer-events: none;
 }
@@ -232,7 +277,6 @@
   inset: auto 0 0 auto;
   block-size: 100%;
   aspect-ratio: 72 / 50;
-  container-type: size;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -255,7 +299,7 @@
 .lobby-tutorial-battle-return span {
   position: absolute;
   inset: 6% 0 auto 11.111%;
-  font: 600 23cqh/1 var(--interface-font);
+  font: 600 calc(var(--battle-footer-height) * .23)/1 var(--interface-font);
   text-align: center;
 }
 
@@ -263,11 +307,11 @@
 .lobby-tutorial-battle-return::after {
   content: "";
   position: absolute;
-  inset: 26cqh auto auto 46cqh;
-  inline-size: 68cqh;
-  block-size: 68cqh;
+  inset: 26% auto auto calc(23 / 72 * 100%);
+  inline-size: calc(34 / 72 * 100%);
+  block-size: 68%;
   background: url('/source-login/onboarding-tutorial-art/chapter-3-return-up.png')
-    -46cqh -26cqh / 144cqh 100cqh no-repeat;
+    calc(23 / (72 - 34) * 100%) calc(13 / (50 - 34) * 100%) / calc(72 / 34 * 100%) calc(50 / 34 * 100%) no-repeat;
 }
 
 .lobby-tutorial-battle-return:is(:hover, :active, :focus-visible, :disabled)::after {
@@ -352,9 +396,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 10px;
-  min-block-size: 132px;
-  padding-inline: 0 clamp(12px, 1.5cqw, 24px);
+  column-gap: clamp(.375rem, 1cqw, .625rem);
+  min-block-size: clamp(4.5rem, 19.4cqh, 8.25rem);
+  padding-inline: 0 clamp(.5rem, 1.5cqw, 1.5rem);
   background: #d6d3ce url('./lobby-tutorial-reflow/dialogue-background.jpg') left center / auto 100% repeat-x;
 }
 
@@ -368,7 +412,7 @@
 .lobby-tutorial-speaker {
   position: relative;
   align-self: end;
-  inline-size: clamp(150px, 13cqw, 192px);
+  inline-size: clamp(3rem, min(13cqw, 32cqh), 12rem);
   block-size: 0;
   line-height: 0;
   pointer-events: none;
@@ -383,8 +427,8 @@
 
 .lobby-tutorial-dialogue-copy {
   min-inline-size: 0;
-  max-block-size: 142px;
-  margin-block: 8px;
+  max-block-size: clamp(3rem, 26cqh, 8.875rem);
+  margin-block: clamp(.375rem, 1.18cqh, .5rem);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -392,7 +436,7 @@
 .lobby-tutorial-lesson-dialogue {
   margin: 0;
   color: #000;
-  font: 400 clamp(24px, 2cqw, 30px)/1.25 Meiryo, system-ui, sans-serif;
+  font: 400 clamp(.9375rem, min(2cqw, 4.35cqh), 1.875rem)/1.25 Meiryo, system-ui, sans-serif;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -400,43 +444,59 @@
 .lobby-tutorial-dialogue-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: .25rem;
 }
 
 .lobby-tutorial-dialogue-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  padding: clamp(.125rem, .88cqh, .375rem);
   border: 0;
   background: transparent;
   cursor: pointer;
 }
 
 .lobby-tutorial-lesson-next {
-  min-inline-size: 82px;
-  min-block-size: 78px;
+  --cue-size: clamp(1.375rem, min(7.06cqh, 8cqw), 3rem);
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
   flex-direction: column;
-  gap: 3px;
+  gap: .15em;
   color: #000;
-  font: 500 clamp(18px, 1.5cqw, 22px)/1.15 Meiryo, system-ui, sans-serif;
+  font: 500 clamp(.6875rem, min(1.5cqw, 3.24cqh), 1.375rem)/1.15 Meiryo, system-ui, sans-serif;
   text-align: center;
 }
 
 .lobby-tutorial-lesson-next::before {
   content: '';
   flex: none;
-  inline-size: 48px;
-  block-size: 48px;
-  background: var(--lesson-button-image, url('/source-login/onboarding-tutorial-art/continue-cue.png')) 0 -264px / 48px 2574px no-repeat;
+  inline-size: var(--cue-size);
+  block-size: var(--cue-size);
+  background: var(--lesson-button-image, url('/source-login/onboarding-tutorial-art/continue-cue.png'))
+    0 calc(var(--cue-size) * -5.5) / var(--cue-size) calc(var(--cue-size) * 53.625) no-repeat;
 }
 
 .lobby-tutorial-lesson-next[aria-disabled="true"] { opacity: .56; cursor: default; }
 
-.lobby-tutorial-lesson-finish .onboarding-tutorial-button-art {
+.lobby-tutorial-lesson-finish {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+}
+
+.lobby-tutorial-finish-box {
   position: relative;
+  inline-size: clamp(2.25rem, 11.9cqh, 5.0625rem);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.lobby-tutorial-lesson-finish .onboarding-tutorial-button-art {
+  inset: 0 auto auto 0;
   inline-size: 81px;
   block-size: 81px;
+  transform-origin: top left;
+  transform: scale(var(--finish-art-scale, 1));
 }
 
 .lobby-tutorial-lesson-finish img { position: absolute; }
@@ -448,7 +508,7 @@
 .lobby-tutorial-lesson-finish:is(:hover, :focus-visible):not(:active) [data-button-state="over"],
 .lobby-tutorial-lesson-finish:active [data-button-state="down"] { visibility: visible; }
 
-@container (max-width: 1040px) {
+@container tutorial (max-width: 46rem) {
   .lobby-tutorial-menu {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "heading" "topics";
@@ -457,10 +517,19 @@
   .lobby-tutorial-guide { display: none; }
 }
 
-@container (max-width: 850px) {
-  #lobby-tutorial-title { font-size: 19px; }
-  #lobby-tutorial-title [lang="en"] { font-size: 38px; }
-  .lobby-tutorial-group > h2 { gap: 8px; padding-inline: 10px; font-size: 21px; }
-  .lobby-tutorial-lessons { gap: 6px; padding: 7px; }
-  .lobby-tutorial-topic { padding-inline: 9px; font-size: 20px; }
+@container tutorial (max-width: 32rem) {
+  #lobby-tutorial .avatar-status :is(.gem, .exp) { gap: .25em; }
+  #lobby-tutorial .avatar-status :is(.gem, .exp) dt::before { display: none; }
+  #lobby-tutorial .avatar-activity > dd > dl { grid-template-columns: minmax(0, 1fr) minmax(1.35rem, .6fr); gap: .25rem; }
+  #lobby-tutorial .avatar-status .ap dd { grid-template-columns: minmax(0, 1fr) auto; gap: .125rem; }
+  .lobby-tutorial-group > h2 { font-size: clamp(.9375rem, 4cqw, 1.5625rem); }
+  .lobby-tutorial-topic { min-block-size: 2.75rem; font-size: clamp(.9375rem, 4cqw, 1.5rem); }
+  .lobby-tutorial-lesson-next { max-inline-size: 6rem; overflow-wrap: anywhere; }
+}
+
+@container tutorial (max-aspect-ratio: 3 / 4) {
+  .lobby-tutorial-movies { grid-template-rows: minmax(0, auto) auto; align-content: center; }
+  .lobby-tutorial-movies[data-dialogue-top] { grid-template-rows: auto minmax(0, auto); }
+  .lobby-tutorial-demonstration { aspect-ratio: var(--tutorial-scene-aspect); }
+  .lobby-tutorial-dialogue-box { min-block-size: clamp(4.5rem, 21cqw, 8.25rem); }
 }

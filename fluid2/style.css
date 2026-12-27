@@ -100,13 +100,18 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 :root[data-frame] body {
   position: relative;
   inline-size: var(--frame-width);
-  block-size: 680px;
+  block-size: var(--frame-height, 680px);
   min-inline-size: 0;
   margin: var(--frame-top) 0 0 var(--frame-left);
   padding: 0;
   overflow: hidden;
 }
 :root[data-frame] #stage { margin: 0 0 0 var(--stage-left); clip-path: inset(0 20px 0 0); }
+:root[data-frame] #stage[data-screen="tutorial"] {
+  --side: 0px;
+  inline-size: 100%;
+  block-size: 100%;
+}
 :root[data-frame] :is(img, canvas, svg) { -webkit-user-drag: none; }
 
 #stage-background {
