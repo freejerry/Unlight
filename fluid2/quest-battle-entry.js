@@ -5689,7 +5689,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const restored = encounter.restored;
   const alreadyStarted = restored && readBattle()?.phase !== 'encounter';
   const ready = matchPlay ? matchPlay.ready(options) : (async () => {
-    if (!readClock?.()?.phase) await resumeRestoredClock();
+    if (!readClock?.()?.playerPhase) await resumeRestoredClock();
     if (!alreadyStarted) await scene.readyBattle(options);
   })();
   if (alreadyStarted) receive(readBattle());

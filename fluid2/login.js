@@ -1062,7 +1062,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
     }
     const offer = route.scene.resumeOffer;
     if (offer) {
-      const accepted = await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
+      const accepted = offer.backgroundResume || await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
         offer.battle ? '要接續上次的戰鬥嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。'
           : '要接續上次的任務嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。',
         { signal, choices: ['繼續', '放棄'] });
@@ -1127,7 +1127,19 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
         openAlert(kind, heading, message, focus?.isConnected ? focus : postLogin.querySelector('#quest-map-back'));
       },
     });
-    void route.scene.closed.then(() => {
+    void route.scene.closed.then(async () => {
+      if (document.hidden && !signal.aborted) {
+        await new Promise(resolve => {
+          const shown = () => { if (!document.hidden || signal.aborted) cleanup(); };
+          const cleanup = () => {
+            document.removeEventListener('visibilitychange', shown);
+            signal.removeEventListener('abort', cleanup);
+            resolve();
+          };
+          document.addEventListener('visibilitychange', shown);
+          signal.addEventListener('abort', cleanup, { once: true });
+        });
+      }
       if (route.leaving || questRoute !== route || activeSession !== session) return;
       const resume = questResumeMarker(session);
       if (!resume) {
@@ -1154,11 +1166,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
 
 function showPostLogin(session) {
   if (session.initialData.avatar) {
-    if (session.hasQuestInProgress || questResumeMarker(session)) {
-      void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
-    } else {
-      showLobby(session);
-    }
+    void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
   } else if (session.initialData.registration) {
     changeScreen('onboarding');
     cleanupScreen = mountOnboarding(postLogin, {

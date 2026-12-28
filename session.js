@@ -320,9 +320,16 @@ const DECK_MONSTER_PLATINUM_COIN = 10005;
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
 const QUEST_UNSOLVED = 1;
+// This ID belongs to the current document, including pages restored from
+// the back-forward cache. Reloads and separate windows start a new page.
+let questPageId;
 const QUEST_CONTINUITY_COMMAND = 240;
 const QUEST_PAUSE_COMMAND = 241;
 const QUEST_RESUME_COMMAND = 242;
+const QUEST_BATTLE_SEEN_COMMAND = 244;
+const QUEST_HEARTBEAT_COMMAND = 245;
+const QUEST_HEARTBEAT_INTERVAL = 5000;
+const QUEST_HEARTBEAT_TIMEOUT = 15000;
 const QUEST_ABANDON_COMMAND = 243;
 const QUEST_CONTINUITY_JOURNAL = 241;
 const QUEST_CONTINUITY_CLOCK = 242;
@@ -10705,12 +10712,69 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   async function setQuestBattlePause(scene, paused, signal) {
     const current = scene.adventure;
     if (current?.state !== 'encounter' || current.battle.outcome) throw new SessionError('quest-battle-unavailable');
+    if (!paused && document.hidden) {
+      await bounded(new Promise(resolve => {
+        const shown = () => {
+          if (!document.hidden) {
+            document.removeEventListener('visibilitychange', shown);
+            resolve();
+          }
+        };
+        document.addEventListener('visibilitychange', shown, { signal });
+      }), signal, null);
+    }
     return runQuestSceneOperation(scene, paused ? 'pause' : 'resume', signal, async (socket, active) => {
-      const reply = await socket.ask(paused ? QUEST_PAUSE_COMMAND : QUEST_RESUME_COMMAND, [],
-        [QUEST_CONTINUITY_CLOCK], { signal: active, allowOther: true });
+      const command = paused ? QUEST_PAUSE_COMMAND : QUEST_RESUME_COMMAND;
+      const fields = !paused && scene.clock?.pauseKind === 'background' ? [signedByte(1)] : [];
+      const reply = await socket.ask(command, fields, [QUEST_CONTINUITY_CLOCK], {
+        signal: active, allowOther: true, accepts: reply => readQuestContinuity(reply).request === command,
+      });
       scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
       return scene.clock.paused;
     });
+  }
+
+  function trackQuestVisibility(scene) {
+    const { socket } = scene.channel;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let hidden = false;
+    let heartbeat;
+    function send(command, fields) {
+      try {
+        socket.send(command, fields);
+      } catch {
+        void socket.close();
+      }
+    }
+    function checkConnection() {
+      if (document.hidden || scene.state !== 'open') return;
+      if (performance.now() - scene.lastQuestPong >= QUEST_HEARTBEAT_TIMEOUT) {
+        void socket.close();
+        return;
+      }
+      send(QUEST_HEARTBEAT_COMMAND, []);
+    }
+    function syncVisibility() {
+      if (document.hidden) {
+        if (!hidden) send(QUEST_PAUSE_COMMAND, [signedByte(1)]);
+        hidden = true;
+      } else {
+        if (hidden && !scene.resumeOffer) send(QUEST_RESUME_COMMAND, [signedByte(1)]);
+        hidden = false;
+        scene.lastQuestPong = performance.now();
+        checkConnection();
+      }
+    }
+    scene.lastQuestPong = performance.now();
+    document.addEventListener('visibilitychange', syncVisibility, { signal });
+    window.addEventListener('pageshow', syncVisibility, { signal });
+    heartbeat = setInterval(checkConnection, QUEST_HEARTBEAT_INTERVAL);
+    void socket.closed.then(() => {
+      clearInterval(heartbeat);
+      controller.abort();
+    });
+    syncVisibility();
   }
 
   async function restoreQuestAdventure(scene, { checkpoint, battle, paused, manualPause, journalAvailable, progress, damage }, entries, signal) {
@@ -10971,7 +11035,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const outcome = current?.battle?.outcome;
     if (outcome?.state === 'uncertain') throw new SessionError('quest-return-uncertain');
     if (!outcome?.canReturn || !matchesEncounter(current, encounterKey)) throw new SessionError('quest-return-unavailable');
-    scene.channel.socket.assertOpen();
+    const { socket } = scene.channel;
+    socket.assertOpen();
+    if (scene.continuity) {
+      await runQuestSceneOperation(scene, 'battle-seen', signal, async (_, active) => {
+        const reply = await socket.ask(QUEST_BATTLE_SEEN_COMMAND, [], [QUEST_BATTLE_SEEN_COMMAND],
+          { signal: active, allowOther: true });
+        if (!readQuestContinuity(reply).seen) throw new SessionError('protocol');
+      });
+    }
     const { energy, energyMax } = initialData.avatar;
     scene.energyRefreshDue = scene.energyOwned && (energy === null || energyMax === null);
     if (outcome.state === 'land-cleared') {
@@ -12274,7 +12346,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             const entries = [];
             const unsubscribe = socket.observe([QUEST_CONTINUITY_JOURNAL], reply => entries.push(reply.takeRest(4 * 1024 * 1024)));
             try {
-              const reply = await socket.ask(QUEST_CONTINUITY_COMMAND, [], [QUEST_CONTINUITY_COMMAND], { signal, allowOther: true });
+              questPageId ??= Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),
+                byte => byte.toString(16).padStart(2, '0')).join('');
+              const reply = await socket.ask(QUEST_CONTINUITY_COMMAND, [questPageId],
+                [QUEST_CONTINUITY_COMMAND], { signal, allowOther: true });
               scene.continuity = true;
               unsubscribe();
               const info = readQuestContinuity(reply);
@@ -12285,6 +12360,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             }
           }
           scene.state = 'open';
+          if (scene.continuity) trackQuestVisibility(scene);
           // QuestCtrl inherits DuelCtrl#getServerDisconnectedHandler but never enters DuelCtrl.GAME_STAGE, so a lost
           // Quest connection is only marked: the map, a run through its lands and a battle stay without a message,
           // and later requests go unanswered.
@@ -12296,7 +12372,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             get battleClock() { return scene.clock; },
             ...(scene.continuity ? {
               get resumeOffer() {
-                return scene.resumeOffer ? { battle: scene.resumeOffer.info.battle } : null;
+                return scene.resumeOffer ? {
+                  battle: scene.resumeOffer.info.battle,
+                  backgroundResume: scene.resumeOffer.info.backgroundResume,
+                } : null;
               },
               async continueAdventure({ signal } = {}) {
                 if (!scene.resumeOffer) return;
@@ -12416,6 +12495,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             }),
           };
         }, (reply) => {
+          if (scene && continuity && reply.command === QUEST_HEARTBEAT_COMMAND) {
+            scene.lastQuestPong = performance.now();
+            return true;
+          }
           if (scene && continuity && reply.command === QUEST_CONTINUITY_CLOCK) {
             scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
             publishQuestScene(scene);
