@@ -7,11 +7,13 @@ use chrono::Timelike;
 use crate::db::sql::DbPool;
 use unlight_protocol::auth::{send, Request};
 use unlight_protocol::Inbound;
+use unlight_protocol::wire::{Reader, Side, Writer};
 use unlight_srp::Srp;
 
 use crate::constants::*;
 use crate::db::player::{text, Player};
 use crate::net::{ConnCtx, Service};
+use crate::web_session;
 
 /// Messages one connection sends another.
 #[derive(Debug)]
@@ -47,6 +49,7 @@ pub struct AuthServer {
     shared: Mutex<Shared>,
     /// `SERVER_USER_LIMIT`; 0 disables the limit.
     user_limit: usize,
+    web_sessions: bool,
 }
 
 #[derive(Default)]
@@ -57,6 +60,7 @@ pub struct AuthConn {
     c_pub: Option<String>,
     s_pub: Option<String>,
     strong_key: Option<String>,
+    enrolment_available: bool,
 }
 
 impl AuthServer {
@@ -66,8 +70,12 @@ impl AuthServer {
     }
 
     pub async fn with_user_limit(pool: DbPool, user_limit: usize) -> anyhow::Result<Arc<Self>> {
+        Self::with_web_sessions(pool, user_limit, false).await
+    }
+
+    pub async fn with_web_sessions(pool: DbPool, user_limit: usize, web_sessions: bool) -> anyhow::Result<Arc<Self>> {
         Player::auth_off_all(&pool).await?;
-        Ok(Arc::new(Self { pool, srp: Srp::new(), shared: Mutex::new(Shared::default()), user_limit }))
+        Ok(Arc::new(Self { pool, srp: Srp::new(), shared: Mutex::new(Shared::default()), user_limit, web_sessions }))
     }
 
     pub fn online_count(&self) -> usize {
@@ -135,6 +143,7 @@ impl AuthServer {
         client_pub_key: String,
         open_social: bool,
     ) -> anyhow::Result<()> {
+        conn.enrolment_available = false;
         let name = player.name.clone().unwrap_or_default();
         if player.is_penalty() {
             tracing::error!("AuthServer: [auth_fail] penalty {name}");
@@ -189,7 +198,7 @@ impl AuthServer {
         let Some(player) = conn.player.as_mut() else { return Ok(()) };
         tracing::info!("AuthServer: [auth_cert] {}", player.name.as_deref().unwrap_or(""));
         ctx.send(send::auth_cert(self.srp.cert(crate::db::raw(&c_pub), m, &strong), player.id as u32));
-        player.login(&self.pool, &ctx.ip, &strong).await?;
+        let logged_in = player.login(&self.pool, &ctx.ip, &strong).await?;
         let id = player.id;
         let previous = {
             let shared = self.shared.lock().unwrap();
@@ -218,7 +227,70 @@ impl AuthServer {
         }
         if conn.player.is_some() {
             self.regist_connection(ctx, id);
+            conn.enrolment_available = logged_in;
         }
+        Ok(())
+    }
+
+    async fn enrol_web(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        if !std::mem::take(&mut conn.enrolment_available) {
+            return Ok(());
+        }
+        let Some(player) = &conn.player else { return Ok(()) };
+        let owns_connection = self.shared.lock().unwrap().online.get(&player.id)
+            .is_some_and(|session| session.conn_id == ctx.id);
+        if !owns_connection {
+            return Ok(());
+        }
+        let ticket = web_session::issue_enrolment(&self.pool, player).await?;
+        let mut reply = Writer::new(web_session::ENROL, Side::Send, false);
+        reply.string(0, ticket.as_bytes());
+        ctx.send(reply.finish());
+        Ok(())
+    }
+
+    async fn resume_web(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, body: &[u8]) -> anyhow::Result<()> {
+        if conn.player.is_some() || body.len() != 66 {
+            send_web_resume(ctx, web_session::INVALID, 0, "");
+            return Ok(());
+        }
+        let raw = Reader::new(body, Side::Receive).string(0, "ticket")?;
+        let ticket = std::str::from_utf8(&raw).unwrap_or_default();
+        let Some((id, stamp)) = web_session::redeem_resume(&self.pool, ticket).await? else {
+            send_web_resume(ctx, web_session::INVALID, 0, "");
+            return Ok(());
+        };
+        let Some(mut player) = Player::find(&self.pool, id).await? else {
+            send_web_resume(ctx, web_session::INVALID, 0, "");
+            return Ok(());
+        };
+        if player.is_penalty() || web_session::credential_stamp(&player).as_deref() != Some(&stamp) {
+            send_web_resume(ctx, web_session::INVALID, 0, "");
+            return Ok(());
+        }
+        if player.is_auth() || self.shared.lock().unwrap().online.contains_key(&id) {
+            send_web_resume(ctx, web_session::BUSY, 0, "");
+            return Ok(());
+        }
+        if self.user_limit > 0 && self.online_count() >= self.user_limit {
+            send_web_resume(ctx, web_session::BUSY, 0, "");
+            return Ok(());
+        }
+        let key = web_session::random_hex::<20>()?;
+        // Reserve ownership before yielding to the database so concurrent
+        // reconnects cannot both replace the legacy channel key.
+        self.regist_connection(ctx, id);
+        if let Err(error) = player.auth_on(&self.pool).await {
+            self.delete_connection(ctx, Some(id));
+            return Err(error.into());
+        }
+        conn.player = Some(player);
+        let player = conn.player.as_mut().unwrap();
+        if !player.login(&self.pool, &ctx.ip, &key).await? {
+            ctx.close();
+            return Ok(());
+        }
+        send_web_resume(ctx, web_session::OK, id as u32, &key);
         Ok(())
     }
 
@@ -233,6 +305,14 @@ impl AuthServer {
         conn.player = None;
         Ok(())
     }
+}
+
+fn send_web_resume(ctx: &mut ConnCtx<Control>, status: u32, player_id: u32, key: &str) {
+    let mut reply = Writer::new(web_session::RESUME, Side::Send, false);
+    reply.int(4, status);
+    reply.int(4, player_id);
+    reply.string(0, key.as_bytes());
+    ctx.send(reply.finish());
 }
 
 impl Service for AuthServer {
@@ -256,7 +336,7 @@ impl Service for AuthServer {
     }
 
     fn command_count(&self) -> usize {
-        Request::COUNT
+        if self.web_sessions { web_session::RESUME as usize } else { Request::COUNT }
     }
 
     fn new_conn(&self) -> AuthConn {
@@ -264,6 +344,13 @@ impl Service for AuthServer {
     }
 
     async fn handle(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        if self.web_sessions {
+            match cmd.cmd {
+                web_session::ENROL if cmd.body.is_empty() => return self.enrol_web(conn, ctx).await,
+                web_session::RESUME => return self.resume_web(conn, ctx, &cmd.body).await,
+                _ => {}
+            }
+        }
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         // Only these handlers run with a nil field (the server_type) like the
         // original; for the rest a nil field raises before anything happens.

@@ -42,6 +42,7 @@ FORWARD_RESPONSE = ("Content-Type", "Content-Disposition")
 MAX_BODY = 48 * 1024 * 1024  # a master data CSV (M11) is up to 16 MB, more as JSON
 AUTH_PORT = 12001
 CMD_AUTH_START = 1
+CMD_AUTH_WEB_RESUME = 11
 CMD_NEGOTIATION = 0
 REFRESH_SECONDS = 30
 INSPECT_MAX = 64 * 1024
@@ -121,21 +122,23 @@ def client_ip(request):
 
 
 class Frames:
-    """Client frames as the servers read them: u16 length, u16 command, body, '\\n'."""
+    """Parse a length-prefixed command stream without forwarding partial frames."""
 
-    def __init__(self):
+    def __init__(self, prefix=2):
         self.buf = b""
+        self.prefix = prefix
 
     def feed(self, data):
         """Complete frames as (cmd, body, raw bytes); a partial frame stays in buf."""
         self.buf += data
         out = []
-        while len(self.buf) >= 2:
-            length = struct.unpack(">H", self.buf[:2])[0]
-            if len(self.buf) < length + 3:
+        while len(self.buf) >= self.prefix:
+            length = int.from_bytes(self.buf[:self.prefix], "big")
+            end = self.prefix + length
+            if len(self.buf) < end + 1:
                 break
-            raw, self.buf = self.buf[:length + 3], self.buf[length + 3:]
-            payload = raw[2:2 + length]
+            raw, self.buf = self.buf[:end + 1], self.buf[end + 1:]
+            payload = raw[self.prefix:end]
             cmd = struct.unpack(">H", payload[:2])[0] if len(payload) >= 2 else None
             out.append((cmd, payload[2:], raw))
         return out
@@ -235,6 +238,7 @@ def guarded_relay_handler(relay_ports, origins, server_offset, backend_host=serv
 
         conn = Conn(ip, socket)
         frames = Frames()
+        auth_replies = Frames(4) if port == AUTH_PORT and GUARD else None
         # Auth carries the account name in auth_start; the others start with negotiation(uid).
         inspecting = True
 
@@ -268,7 +272,20 @@ def guarded_relay_handler(relay_ports, origins, server_offset, backend_host=serv
 
         async def forward_to_browser():
             while data := await reader.read(65536):
-                await socket.send_bytes(data)
+                if auth_replies is None:
+                    await socket.send_bytes(data)
+                    continue
+                for cmd, body, raw in auth_replies.feed(data):
+                    if cmd == CMD_AUTH_WEB_RESUME and len(body) >= 8:
+                        status, uid = struct.unpack(">II", body[:8])
+                        if status == 0:
+                            conn.uid = uid
+                            if GUARD.blocked(conn):
+                                return
+                            GUARD.seen[(uid, ip)] = time.time()
+                    await socket.send_bytes(raw)
+                if auth_replies.overflow():
+                    return
 
         async def forward_to_upstream():
             async for message in socket:
@@ -331,11 +348,40 @@ def main():
         with suppress(asyncio.CancelledError):
             await app["guard"]
 
+    async def fluid2_session(request):
+        origin = request.headers.get("Origin")
+        if not origin or origin not in os.environ.get("ALLOWED_ORIGIN", "").split():
+            return web.Response(status=403, headers={"Cache-Control": "no-store"})
+        if request.content_type != "application/json":
+            return web.Response(status=415, headers={"Cache-Control": "no-store"})
+        try:
+            body = await request.content.readexactly(2049)
+            return web.Response(status=413, headers={"Cache-Control": "no-store"})
+        except asyncio.IncompleteReadError as error:
+            body = error.partial
+        headers = {"Content-Type": "application/json"}
+        cookie = request.cookies.get("__Host-unlight-fluid2")
+        if cookie:
+            headers["Cookie"] = f"__Host-unlight-fluid2={cookie}"
+        try:
+            addr = os.environ.get("UNLIGHT_WEB_SESSION_ADDR", "127.0.0.1:12301")
+            async with ClientSession(timeout=ClientTimeout(total=5)) as upstream:
+                async with upstream.post(f"http://{addr}/api/fluid2/session", data=body, headers=headers) as result:
+                    response = web.Response(status=result.status, body=await result.read(),
+                                            headers={"Cache-Control": "no-store",
+                                                     "Content-Type": "application/json"})
+                    if "Set-Cookie" in result.headers:
+                        response.headers["Set-Cookie"] = result.headers["Set-Cookie"]
+                    return response
+        except (ClientError, TimeoutError):
+            return web.Response(status=503, headers={"Cache-Control": "no-store"})
+
     def create_gateway_app(*args, **kwargs):
         app = original(*args, **kwargs)
         app._client_max_size = MAX_BODY  # aiohttp's 1 MB default would refuse master data uploads
         app.router.add_route("*", "/admin/api/{tail:.*}", admin_proxy(base, os.environ.get("ADMIN_TOKEN", "")))
         app.router.add_get("/admin/public/news.xml", news_proxy(base))
+        app.router.add_post("/api/fluid2/session", fluid2_session)
         app.on_startup.append(start_guard)
         app.on_cleanup.append(stop_guard)
         return app

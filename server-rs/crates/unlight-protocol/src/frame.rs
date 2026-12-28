@@ -67,6 +67,25 @@ pub struct Inbound {
     pub body: Vec<u8>,
 }
 
+/// The prefix of a TCP buffer that can be handed to the legacy batch decoder.
+/// TCP may split a header or payload at any byte, including the final newline.
+pub fn complete_client_batch_len(data: &[u8]) -> usize {
+    let mut complete = 0;
+    while data.len() - complete >= 2 {
+        let size = u16::from_be_bytes([data[complete], data[complete + 1]]) as usize;
+        if size == 0 {
+            // Keep the legacy interpretation of a zero-length frame.
+            return data.len();
+        }
+        let end = complete + size + 3;
+        if end > data.len() {
+            break;
+        }
+        complete = end;
+    }
+    complete
+}
+
 /// `ULServer#data2command`: the commands of one `receive_data` chunk.
 ///
 /// Every read is parsed on its own (a command split across reads is lost,

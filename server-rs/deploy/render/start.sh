@@ -8,6 +8,7 @@ set -u
 : "${ALLOWED_ORIGIN:?set ALLOWED_ORIGIN}"
 export UNLIGHT_MEMCACHE=127.0.0.1:11211
 BIND=127.0.0.1
+export UNLIGHT_WEB_SESSION_ADDR=$BIND:12301
 
 memcached -u nobody -l $BIND -p 11211 -U 0 -m 64 &
 for i in $(seq 1 50); do (echo > /dev/tcp/$BIND/11211) 2>/dev/null && break; sleep 0.1; done

@@ -31,26 +31,135 @@ fn uniq(base: &str) -> String {
 /// `UNLIGHT_TARGET_DB` to run the same assertions against the original Ruby
 /// AuthServer (see tools/legacy-server/run.py serve).
 async fn start() -> Harness {
+    start_with_web_sessions(false).await
+}
+
+async fn start_with_web_sessions(with_web: bool) -> Harness {
     let dir = tempfile::tempdir().unwrap();
-    if let (Ok(addr), Ok(db_path)) = (std::env::var("UNLIGHT_TARGET_ADDR"), std::env::var("UNLIGHT_TARGET_DB")) {
+    if let (false, Ok(addr), Ok(db_path)) = (with_web, std::env::var("UNLIGHT_TARGET_ADDR"), std::env::var("UNLIGHT_TARGET_DB")) {
         // Each test has its own database: keep the cache in it, not in a shared memcached.
         unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
         let pool = db::connect(&db_path).await.unwrap();
         return Harness { addr, pool, _dir: dir };
     }
-    let path = dir.path().join("game.db");
-    std::fs::File::create(&path).unwrap();
     // Each test has its own database: keep the cache in it, not in a shared memcached.
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
-    let pool = db::fresh_db(path.to_str().unwrap(), 4).await.unwrap();
+    let web_test_db = with_web.then(|| std::env::var("UNLIGHT_TEST_WEB_DB").ok()).flatten();
+    let pool = if let Some(url) = web_test_db {
+        let pool = db::connect(&url).await.unwrap();
+        assert_eq!(pool.backend(), db::sql::Backend::Postgres);
+        assert!(db::all_columns(&pool).await.unwrap().is_empty(), "expected a disposable, empty database");
+        pool
+    } else {
+        let path = dir.path().join("game.db");
+        std::fs::File::create(&path).unwrap();
+        db::fresh_db(path.to_str().unwrap(), 4).await.unwrap()
+    };
     db::create_schema(&pool).await.unwrap();
     // The server binary creates the cache table at start (`cache::ensure`).
     db::cache::ensure(&pool).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
-    let service = AuthServer::new(pool.clone()).await.unwrap();
+    if with_web {
+        unlight_server::web_session::ensure_tables(&pool).await.unwrap();
+        if pool.backend() == db::sql::Backend::Postgres {
+            let secured: i64 = db::sql::query_scalar("SELECT COUNT(*) FROM pg_class
+                WHERE relnamespace = current_schema()::regnamespace AND relrowsecurity
+                  AND relname IN ('fluid2_device_sessions', 'fluid2_session_tickets')")
+                .fetch_one(&pool).await.unwrap();
+            assert_eq!(secured, 2);
+        }
+    }
+    let service = AuthServer::with_web_sessions(pool.clone(), unlight_server::constants::SERVER_USER_LIMIT, with_web).await.unwrap();
     tokio::spawn(serve(service, listener));
     Harness { addr, pool, _dir: dir }
+}
+
+#[tokio::test]
+async fn srp_enrolment_resume_replay_and_logout() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use unlight_protocol::wire::{Reader, Side, Writer};
+    use unlight_server::web_session::{ENROL, RESUME};
+
+    async fn post(address: std::net::SocketAddr, body: serde_json::Value, cookie: &str) -> (String, String) {
+        let body = body.to_string();
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = format!("POST /api/fluid2/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCookie: {cookie}\r\n\r\n{body}", body.len());
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        tokio::time::timeout(T, stream.read_to_string(&mut response)).await.unwrap().unwrap();
+        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+        (headers.to_owned(), body.to_owned())
+    }
+
+    let h = start_with_web_sessions(true).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let pool = h.pool.clone();
+    tokio::spawn(async move { axum::serve(listener, unlight_server::web_session::router(pool)).await.unwrap() });
+
+    let name = uniq("device");
+    let login = Login::new(&name, "pw");
+    let mut client = Client::connect(&h.addr).await.unwrap();
+    client.send(&login.register("saltsalt").encode()).await.unwrap();
+    assert!(matches!(recv(&mut client).await, Response::RegistResult { result: 0 }));
+    client.send(&ENROL.to_be_bytes()).await.unwrap();
+    client.send(&Request::CsKeepAlive.encode()).await.unwrap();
+    assert!(matches!(recv(&mut client).await, Response::ScKeepAlive));
+    let (Response::AuthCert { uid, .. }, _, srp_key) = login.run(&mut client, "pw").await else {
+        panic!("expected successful password authentication");
+    };
+    client.send(&ENROL.to_be_bytes()).await.unwrap();
+    let frame = client.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, ENROL);
+    let ticket = String::from_utf8(Reader::new(&frame.body, Side::Send).string(0, "ticket").unwrap()).unwrap();
+    let (headers, _) = post(address, serde_json::json!({"action":"enrol", "ticket":ticket}), "").await;
+    assert!(headers.starts_with("HTTP/1.1 204"));
+    let cookie_header = headers.lines().find_map(|line| line.strip_prefix("set-cookie: ")).unwrap();
+    assert!(cookie_header.contains("Secure; HttpOnly; SameSite=Strict"));
+    let cookie = cookie_header.split(';').next().unwrap();
+
+    let (duplicate, _) = post(address, serde_json::json!({"action":"enrol", "ticket":ticket}), "").await;
+    assert!(duplicate.starts_with("HTTP/1.1 401"));
+    drop(client);
+    tokio::time::timeout(T, async {
+        while player_row(&h.pool, &name).await.1 != 0 {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }).await.unwrap();
+
+    let (_, body) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
+    let response: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let mut resume = Writer::new(RESUME, Side::Receive, false);
+    resume.string(0, response["ticket"].as_str().unwrap().as_bytes());
+    let resume = resume.finish();
+    let mut resumed = Client::connect(&h.addr).await.unwrap();
+    resumed.send(&resume).await.unwrap();
+    let frame = resumed.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, RESUME);
+    let mut reply = Reader::new(&frame.body, Side::Send);
+    assert_eq!(reply.int(4, "status").unwrap(), 0);
+    assert_eq!(reply.int(4, "player").unwrap(), uid);
+    let key = reply.string(0, "key").unwrap();
+    assert_eq!(key.len(), 40);
+    assert!(key != srp_key.as_bytes());
+    let mut replay = Client::connect(&h.addr).await.unwrap();
+    replay.send(&resume).await.unwrap();
+    let frame = replay.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, RESUME);
+    assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 1);
+
+    let (_, body) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
+    let response: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let (logout, _) = post(address, serde_json::json!({"action":"logout"}), cookie).await;
+    assert!(logout.starts_with("HTTP/1.1 204"));
+    let mut revoked = Writer::new(RESUME, Side::Receive, false);
+    revoked.string(0, response["ticket"].as_str().unwrap().as_bytes());
+    replay.send(&revoked.finish()).await.unwrap();
+    let frame = replay.recv(T).await.unwrap().unwrap();
+    assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 1);
+    let (after, _) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
+    assert!(after.starts_with("HTTP/1.1 204"));
 }
 
 async fn recv(c: &mut Client) -> Response {

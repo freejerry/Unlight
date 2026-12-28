@@ -63,6 +63,9 @@ struct Args {
     /// Auth: maximum online players (`SERVER_USER_LIMIT`), 0 for no limit.
     #[arg(long, default_value_t = unlight_server::constants::SERVER_USER_LIMIT)]
     user_limit: usize,
+    /// Auth only: loopback address of the Fluid2 device-session HTTP service.
+    #[arg(long, env = "UNLIGHT_WEB_SESSION_ADDR")]
+    web_session_addr: Option<std::net::SocketAddr>,
     /// Game, Match, Watch: the original `-i` server id. Ruby passes it to `setup` and never reads it.
     #[arg(short = 'i')]
     server_id: Option<String>,
@@ -116,9 +119,23 @@ async fn main() -> anyhow::Result<()> {
         ServiceKind::Auth => {
             let port = args.port.unwrap_or(ports::AUTH);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
-            let service: Arc<AuthServer> = AuthServer::with_user_limit(pool.clone(), args.user_limit).await?;
+            let web_listener = if let Some(addr) = args.web_session_addr {
+                anyhow::ensure!(addr.ip().is_loopback(), "Fluid2 device sessions must listen on loopback");
+                unlight_server::web_session::ensure_tables(&pool).await?;
+                Some(TcpListener::bind(addr).await?)
+            } else {
+                None
+            };
+            let service: Arc<AuthServer> = AuthServer::with_web_sessions(pool.clone(), args.user_limit, web_listener.is_some()).await?;
             service.spawn_timers();
-            serve(service, listener).await?;
+            if let Some(web_listener) = web_listener {
+                tokio::select! {
+                    result = serve(service, listener) => result?,
+                    result = axum::serve(web_listener, unlight_server::web_session::router(pool.clone())) => result?,
+                }
+            } else {
+                serve(service, listener).await?;
+            }
         }
         ServiceKind::Data => {
             // login_cert keys come from UNLIGHT_CONSTDATA_ENCRYPTKEY / UNLIGHT_IMAGEFILE_HASHKEY.

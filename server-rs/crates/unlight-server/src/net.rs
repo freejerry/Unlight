@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
+use unlight_protocol::frame::complete_client_batch_len;
 use unlight_protocol::{data2command, encode_server_frame, Crypt, Inbound};
 
 use crate::constants::COMMAND_ERROR_MAX;
@@ -640,7 +641,7 @@ pub fn encode_frame(payload: &[u8], crypt: &Crypt) -> Vec<u8> {
     encode_server_frame(payload, crypt)
 }
 
-/// `receive_data` of one chunk: the chunk is parsed (and decrypted) as a
+/// `receive_data` of a complete batch: the batch is parsed (and decrypted) as a
 /// whole, then `do_command` runs every command, also after a handler closed
 /// the connection.
 async fn dispatch<S: Service>(service: &S, conn: &mut S::Conn, ctx: &mut ConnCtx<S::Control>, data: &[u8], errors: &mut u32) {
@@ -732,6 +733,7 @@ async fn run_conn<S: Service>(
     };
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
+    let mut pending_input = Vec::new();
     let mut errors = 0u32;
     let mut stopped = false;
     // The reactor held by the callback that ended the connection: its unbind follows.
@@ -755,8 +757,8 @@ async fn run_conn<S: Service>(
                     held = Some(g);
                     break;
                 }
-                // Up to 10 reads per wakeup; each chunk is parsed as a whole and
-                // its commands run in order, also after a handler closed the connection.
+                // Up to 10 reads per wakeup. Keep incomplete TCP segments
+                // until their full command arrives, then run a batch in order.
                 let mut ended = false;
                 for _ in 0..10 {
                     let n = match rd.try_read(&mut buf) {
@@ -771,7 +773,16 @@ async fn run_conn<S: Service>(
                             break;
                         }
                     };
-                    dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await;
+                    if pending_input.is_empty() && complete_client_batch_len(&buf[..n]) == n {
+                        dispatch(&*service, &mut conn, &mut ctx, &buf[..n], &mut errors).await;
+                    } else {
+                        pending_input.extend_from_slice(&buf[..n]);
+                        let end = complete_client_batch_len(&pending_input);
+                        if end != 0 {
+                            dispatch(&*service, &mut conn, &mut ctx, &pending_input[..end], &mut errors).await;
+                            pending_input.drain(..end);
+                        }
+                    }
                     ctx.flush();
                 }
                 if ended {

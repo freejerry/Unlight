@@ -10,6 +10,7 @@ flate2 = { version = "1", default-features = false, features = ["zlib"] }
 unlight-protocol.workspace = true
 unlight-srp.workspace = true
 anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 chrono = "0.4"
 clap = { version = "4", features = ["derive", "env"] }
 sqlx = { version = "0.8", default-features = false, features = ["sqlite", "mysql", "postgres", "bigdecimal", "runtime-tokio", "tls-rustls-ring-webpki", "chrono", "macros", "derive"] }
@@ -24,6 +25,7 @@ num-traits = "0.2"
 regex = "1"
 serde = "1"
 serde_json = "1"
+sha2 = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

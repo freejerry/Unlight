@@ -291,6 +291,26 @@ async fn a_command_split_while_the_reactor_is_busy_arrives_whole() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_complete_command_followed_by_a_split_command_keeps_both() {
+    let _serial = serial();
+    let (_toy, addr) = start().await;
+    let mut client = TcpStream::connect(&addr).await.unwrap();
+    client.set_nodelay(true).unwrap();
+    let next = frame(1);
+    let mut first = frame(1);
+    first.extend_from_slice(&next[..1]);
+    client.write_all(&first).await.unwrap();
+    assert_eq!(reply(&mut client).await, vec![0, 1]);
+
+    // Complete the same frame in a later TCP read, including a separate newline.
+    client.write_all(&next[1..next.len() - 1]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    client.write_all(&next[next.len() - 1..]).await.unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(3), reply(&mut client)).await.unwrap();
+    assert_eq!(reply, vec![0, 1]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 /// `_CleanupSockets` closes the descriptor at the unbind: what lingers after it
 /// (a Quest duel playing on) does not keep the TCP connection open.
 async fn a_lingering_connection_object_has_closed_its_socket() {
