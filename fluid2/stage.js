@@ -1,9 +1,9 @@
 import { loadVectorArt, loadVectorFrames } from "./vector-art.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
-import { mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
+import { showLoadingRose } from "./loading-screen.js";
 import { languageChosen } from "./language.js";
-import { artRasterScale, prepareArtCanvas } from "./art-raster.js";
+import { artRasterScale } from "./art-raster.js";
 import "./login-entry.js";
 
 // The logo, butterfly and rose are their vector movies as SVG frames (vector-art.js).
@@ -17,15 +17,9 @@ const GLOW_BLUR_Y = 110;
 const GLOW_STRENGTH = 4;
 const GLOW_HEIGHT = GLOW_RECT_HEIGHT + GLOW_BLUR_Y;
 const TITLE_FADE_MS = 800 / 1.7;
-const ROSE_IN_MS = 1000;
-const ROSE_HOLD_MS = 4000;
-const ROSE_OUT_MS = 300;
-const BATTLE_DISSOLVE_MS = 900;
-const BATTLE_LOADING_HOLD_MS = 2000;
 const canvas = document.getElementById("stage-background");
 const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let loadingMovie;
 let beginLoginTransition;
 
 // MainView.startTitle (RELEASE): from the title on, the stage's KEY_DOWN F1 flips Option.help, which saves toolTip and
@@ -194,37 +188,6 @@ async function loadStage() {
   showTitle(renderer, title.status === "fulfilled" ? title.value : null);
 }
 
-function layoutLoadingFrame({ svg }) {
-  // Each loading frame starts with the stationary caption, followed by the rose paths.
-  // Give them independent native vector dimensions and keep a gap above the meter.
-  const captionStart = svg.indexOf('<g ');
-  const captionEnd = svg.indexOf('</g>', captionStart) + '</g>'.length;
-  const end = svg.lastIndexOf('</svg>');
-  const caption = svg.slice(captionStart, captionEnd);
-  const rose = svg.slice(captionEnd, end);
-  return {
-    extent: [250, 198, 508, 432],
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="250 198 258 234" width="258" height="234" fill-rule="evenodd">
-      <g transform="matrix(2 0 0 2 -378.3 -340)">${rose}</g>
-      <g transform="matrix(2 0 0 2 -378.3 -360)">${caption}</g>
-    </svg>`,
-  };
-}
-
-function loadLoadingMovie() {
-  loadingMovie ??= loadVectorArt(`${TITLE_ART}loading.json`, { fetchBytes, prepareFrame: layoutLoadingFrame }).catch(error => {
-    loadingMovie = undefined;
-    throw error;
-  });
-  return loadingMovie;
-}
-
-function roseFrame(elapsed) {
-  // The embedded movie's frame-100 script jumps to authored frame 23.
-  const tick = Math.floor(Math.max(0, elapsed) * 24 / 1000);
-  return tick < 99 ? tick : 22 + (tick - 99) % 77;
-}
-
 async function loadTitle(renderer) {
   const loadFrames = async filename => {
     const movie = await loadVectorFrames(`${TITLE_ART}${filename}`, { fetchBytes, scale: renderer.pixelRatio });
@@ -251,352 +214,101 @@ async function loadTitle(renderer) {
   };
 }
 
-function rasterizeStageFrame(movie, index, scale) {
-  const { image, x, y, width, height } = movie.rasterize(index, { scale });
-  return { image, x: x / scale, y: y / scale, width: width / scale, height: height / scale };
-}
-
-// Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
-// asset-preload.js): the loading rose fades in over 1 s on a black matte and fades out over 0.3 s once the stage is ready.
-// Transition.as thresholds a fractal grayscale field over the old scene; the battle's loading overlay comes and goes
-// through the same kind of threshold. Performance (user 2026-12-22, the SVG feTurbulence filter stuttered: it
-// recomputed five octaves of noise over the whole screen every frame): the noise is made once, at half the
-// screen's size, each frame thresholds it into a small mask, and one canvas draws the overlay (black matte + rose)
-// through that mask, scaled up smoothly. The edge keeps the filter's 1/24 ramp.
-const DISSOLVE_SCALE = 2;
-const DISSOLVE_FREQUENCY = .01; // the filter's baseFrequency, per CSS px
-const DISSOLVE_OCTAVES = 5;
-
-function fractalNoise(width, height, period, octaves) {
-  const seed = Math.floor(Math.random() * 10000);
-  const values = new Float32Array(width * height);
-  const smooth = t => t * t * (3 - 2 * t);
-  const mix = (a, b, t) => a + (b - a) * t;
-  const gradient = (column, row, octave, dx, dy) => {
-    let hash = Math.imul(column, 374761393) + Math.imul(row, 668265263) + Math.imul(octave + seed, 1442695041);
-    hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
-    hash ^= hash >>> 16;
-    const angle = (hash & 1023) / 1024 * Math.PI * 2;
-    return Math.cos(angle) * dx + Math.sin(angle) * dy;
-  };
-  let amplitudes = 0;
-  for (let octave = 0, amplitude = 1; octave < octaves; octave += 1, amplitude /= 2) amplitudes += amplitude;
-  for (let y = 0, pixel = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1, pixel += 1) {
-      let total = 0;
-      for (let octave = 0, frequency = 1 / period, amplitude = 1; octave < octaves; octave += 1, frequency *= 2, amplitude /= 2) {
-        const u = x * frequency;
-        const v = y * frequency;
-        const column = Math.floor(u);
-        const row = Math.floor(v);
-        const dx = u - column;
-        const dy = v - row;
-        const sx = smooth(dx);
-        const top = mix(gradient(column, row, octave, dx, dy), gradient(column + 1, row, octave, dx - 1, dy), sx);
-        const bottom = mix(gradient(column, row + 1, octave, dx, dy - 1), gradient(column + 1, row + 1, octave, dx - 1, dy - 1), sx);
-        total += mix(top, bottom, smooth(dy)) * amplitude;
-      }
-      // fractalNoise: (sum + 1) / 2, about [0, 1].
-      values[pixel] = (total / amplitudes) * 1.4 / 2 + .5;
-    }
-  }
-  return values;
-}
-
-function battleLoadingDissolve(overlay, picture) {
-  const bounds = overlay.getBoundingClientRect();
-  const width = Math.max(1, Math.ceil(bounds.width / DISSOLVE_SCALE));
-  const height = Math.max(1, Math.ceil(bounds.height / DISSOLVE_SCALE));
-  // The period is matched to the filter's blobs by eye (screenshots side by side).
-  const noise = fractalNoise(width, height, 1 / (1.5 * DISSOLVE_FREQUENCY * DISSOLVE_SCALE), DISSOLVE_OCTAVES);
-  const mask = document.createElement('canvas');
-  mask.width = width;
-  mask.height = height;
-  const maskContext = mask.getContext('2d');
-  const pixels = maskContext.createImageData(width, height);
-  const screen = document.createElement('canvas');
-  screen.className = 'stage-loading-dissolve';
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  screen.width = Math.max(1, Math.round(bounds.width * ratio));
-  screen.height = Math.max(1, Math.round(bounds.height * ratio));
-  const context = screen.getContext('2d');
-  overlay.prepend(screen);
-  return {
-    paint(visibility) {
-      overlay.dataset.dissolving = '';
-      // The filter's alpha row: 24 R + 24 (visibility - 1).
-      const data = pixels.data;
-      const offset = 24 * (visibility - 1);
-      for (let pixel = 0; pixel < noise.length; pixel += 1) {
-        data[pixel * 4 + 3] = Math.max(0, Math.min(255, (24 * noise[pixel] + offset) * 255));
-      }
-      maskContext.putImageData(pixels, 0, 0);
-      context.globalCompositeOperation = 'source-over';
-      context.globalAlpha = 1;
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, screen.width, screen.height);
-      const rose = Number(picture.style.opacity || 1);
-      if (rose > 0) {
-        const box = picture.getBoundingClientRect();
-        const frame = overlay.getBoundingClientRect();
-        const scaleX = screen.width / frame.width;
-        const scaleY = screen.height / frame.height;
-        context.globalAlpha = rose;
-        context.drawImage(picture, (box.left - frame.left) * scaleX, (box.top - frame.top) * scaleY,
-          box.width * scaleX, box.height * scaleY);
-        context.globalAlpha = 1;
-      }
-      context.globalCompositeOperation = 'destination-in';
-      context.imageSmoothingEnabled = true;
-      context.drawImage(mask, 0, 0, screen.width, screen.height);
-    },
-    clear() { delete overlay.dataset.dissolving; },
-    remove() { screen.remove(); },
-  };
-}
-
-registerLoadingRose((parent, progress, { fullScreen = false } = {}) => {
-  // One overlay element holds the rose's canvas and its meter, so both fade and leave together.
-  const overlay = document.createElement("div");
-  overlay.className = "stage-loading-rose";
-  if (fullScreen) overlay.classList.add('stage-loading-rose-full');
-  overlay.setAttribute("aria-hidden", "true");
-  const picture = document.createElement("canvas");
-  const scale = artRasterScale(parent);
-  const context = prepareArtCanvas(picture, STAGE_WIDTH, STAGE_HEIGHT, scale);
-  overlay.append(picture);
-  const status = document.createElement("p");
-  status.className = "sr-only";
-  status.setAttribute("role", "status");
-  status.textContent = "Now Loading…";
-  parent.append(overlay, status);
-  const dissolve = fullScreen && !reduced.matches ? battleLoadingDissolve(overlay, picture) : null;
-  dissolve?.paint(0);
-  // Not in Flash: the bytes and rate under "Now Loading..." (asked for 2026-12-12).
-  const meter = progress ? mountLoadingMeter(overlay, progress) : null;
-  const start = performance.now();
-  let movie;
-  let previous = -1;
-  let frame;
-  let exit = null;
-  let request = 0;
-  let resolveExit;
-  let resolveCovered;
-  let resolveReady;
-  const covered = new Promise(resolve => { resolveCovered = resolve; });
-  const ready = new Promise(resolve => { resolveReady = resolve; });
-  let coveredAt = dissolve ? null : start;
-  if (!dissolve) resolveCovered();
-  if (!fullScreen || reduced.matches) resolveReady();
-  const exited = new Promise(resolve => { resolveExit = resolve; });
-  void loadLoadingMovie().then(value => { movie = value; }, () => {});
-  function remove() {
-    cancelAnimationFrame(request);
-    overlay.remove();
-    dissolve?.remove();
-    status.remove();
-    resolveCovered();
-    resolveReady();
-    resolveExit();
-  }
-  function draw(timestamp) {
-    if (!overlay.isConnected) return remove();
-    const elapsed = Math.max(0, timestamp - start);
-    const exitDuration = dissolve ? BATTLE_DISSOLVE_MS : ROSE_OUT_MS;
-    const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / exitDuration, 1) * Math.PI / 2);
-    if (exit !== null && timestamp - exit >= exitDuration) return remove();
-    if (dissolve && exit !== null) {
-      overlay.dataset.transition = 'revealing';
-      dissolve.paint(fade);
-    } else if (dissolve && coveredAt === null) {
-      overlay.dataset.transition = 'covering';
-      const amount = Math.min(elapsed / BATTLE_DISSOLVE_MS, 1);
-      dissolve.paint(amount);
-      if (amount === 1) {
-        coveredAt = timestamp;
-        dissolve.clear();
-        overlay.dataset.transition = 'loading';
-        resolveCovered();
-      }
-    }
-    if (coveredAt !== null && timestamp - coveredAt >= BATTLE_LOADING_HOLD_MS) resolveReady();
-    const roseElapsed = fullScreen ? Math.max(0, timestamp - (coveredAt ?? timestamp)) : elapsed;
-    const opacity = reduced.matches ? 1 : Math.sin(Math.min(roseElapsed / ROSE_IN_MS, 1) * Math.PI / 2);
-    if (movie) {
-      const index = reduced.matches ? 0 : roseFrame(elapsed);
-      if (index !== previous) {
-        try {
-          frame = rasterizeStageFrame(movie, index, scale);
-        } catch {
-          frame = null;
-        }
-        previous = index;
-        picture.dataset.loadingFrame = String(index);
-      }
-    }
-    overlay.style.opacity = String(dissolve ? 1 : fullScreen ? fade : opacity * fade);
-    if (fullScreen) picture.style.opacity = String(opacity);
-    meter?.update(fullScreen ? opacity : 1);
-    context.fillStyle = "#000";
-    context.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-    if (frame) context.drawImage(frame.image, frame.x, frame.y, frame.width, frame.height);
-    request = requestAnimationFrame(draw);
-  }
-  request = requestAnimationFrame(draw);
-  return {
-    covered, ready,
-    stop() {
-      if (exit !== null) return exited;
-      exit = performance.now();
-      if (reduced.matches) remove();
-      return exited;
-    },
-  };
-});
-
 export function startLoginTransition({ signal } = {}) {
   if (beginLoginTransition && !signal?.aborted && !reduced.matches &&
       stage.dataset.screen === "title" && canvas.dataset.state === "ready") {
     return beginLoginTransition(signal);
   }
+  let loading;
   let cancelled = false;
-  let result;
   return {
     reveal(showDestination) {
-      result ??= Promise.resolve().then(() => {
-        if (cancelled || signal?.aborted) return false;
-        showDestination();
-        return true;
-      });
-      return result;
+      if (cancelled || signal?.aborted) return false;
+      try { showDestination(); } finally { void loading?.stop(); }
+      return true;
     },
-    cancel() { cancelled = true; },
+    showProgress(progress) { loading ??= showLoadingRose({ signal, progress, delayMs: 120 }); },
+    cancel() { cancelled = true; void loading?.stop(); },
   };
 }
 
-function playLoginTransition(renderer, drawDeparture, restore, signal) {
+function playLoginTransition(drawDeparture, restore, signal) {
   const startedAt = performance.now();
+  const result = Promise.withResolvers();
   let request;
-  let roseAt;
-  let readyAt;
+  let loading;
+  let progress;
   let destination;
-  let resolveReveal;
-  let rejectReveal;
-  let movie;
-  let frame;
-  let previous = -1;
-  let animating = true;
+  let departed = false;
   let cancelled = false;
   let revealed = false;
-  let meter = null;
-  const result = new Promise((resolve, reject) => { resolveReveal = resolve; rejectReveal = reject; });
 
   function stop() {
-    if (!animating) return;
-    animating = false;
     cancelAnimationFrame(request);
     signal?.removeEventListener("abort", cancel);
-    if (frame) renderer.release(frame.texture);
     delete stage.dataset.loginTransition;
-    delete canvas.dataset.loadingFrame;
-    canvas.style.removeProperty("opacity");
-    meter?.remove();
-    meter = null;
     restore();
   }
 
   function cancel() {
     cancelled = true;
+    void loading?.stop();
     stop();
-    resolveReveal(false);
+    result.resolve(false);
   }
 
   function mountDestination() {
-    if (!destination || cancelled || signal?.aborted || revealed) return;
-    if (animating) stage.dataset.loginTransition = "revealing";
+    if (!departed || !destination || cancelled || revealed) return;
     try {
       destination();
       revealed = true;
-      resolveReveal(true);
+      result.resolve(true);
     } catch (error) {
+      result.reject(error);
+    } finally {
+      void loading?.stop();
       stop();
-      rejectReveal(error);
     }
   }
 
   function skip() {
-    stop();
+    cancelAnimationFrame(request);
+    departed = true;
     mountDestination();
   }
 
   function draw(timestamp) {
-    if (reduced.matches || canvas.dataset.state === "error") {
+    const departure = Math.min(1, Math.max(0, (timestamp - startedAt) / TITLE_FADE_MS));
+    try {
+      drawDeparture(timestamp, departure);
+    } catch {
       skip();
       return;
     }
-    try {
-      const departure = Math.min(1, Math.max(0, (timestamp - startedAt) / TITLE_FADE_MS));
-      if (departure < 1) {
-        drawDeparture(timestamp, departure);
-      } else {
-        if (roseAt === undefined) {
-          roseAt = timestamp;
-          stage.dataset.loginTransition = "rose";
-        }
-        const elapsed = timestamp - roseAt;
-        const opacity = Math.sin(Math.min(elapsed / ROSE_IN_MS, 1) * Math.PI / 2);
-        if (movie) {
-          const index = roseFrame(elapsed);
-          if (index !== previous) {
-            const { image, ...bounds } = rasterizeStageFrame(movie, index, renderer.pixelRatio);
-            frame = { ...bounds, texture: renderer.upload(image, "linear", frame?.texture) };
-            previous = index;
-            canvas.dataset.loadingFrame = String(index);
-          }
-        }
-        renderer.paint(frame ? drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, opacity) : null, { transitionMatte: true });
-        if (elapsed >= ROSE_IN_MS) mountDestination();
-        let shown = opacity;
-        if (revealed) {
-          const cleanupAt = Math.max(readyAt + ROSE_HOLD_MS, roseAt + ROSE_IN_MS);
-          const exiting = Math.max(0, (timestamp - cleanupAt) / ROSE_OUT_MS);
-          if (exiting >= 1) stop();
-          else if (exiting > 0) canvas.style.opacity = String(shown = Math.cos(exiting * Math.PI / 2));
-        }
-        meter?.update(shown);
-      }
-      if (animating) request = requestAnimationFrame(draw);
-    } catch (error) {
-      console.warn("Source login transition unavailable", error);
-      skip();
+    if (departure < 1) {
+      request = requestAnimationFrame(draw);
+      return;
     }
+    departed = true;
+    stage.dataset.loginTransition = "rose";
+    loading = showLoadingRose({ signal, progress, delayMs: 0 });
+    mountDestination();
   }
 
   stage.dataset.loginTransition = "leaving";
   signal?.addEventListener("abort", cancel, { once: true });
-  void loadLoadingMovie().then(value => { movie = value; }, error => {
-    if (!animating) return;
-    console.warn("Source login transition unavailable", error);
-    skip();
-  });
   request = requestAnimationFrame(draw);
   return {
     reveal(showDestination) {
       if (signal?.aborted) cancel();
-      if (!cancelled && !destination) {
-        readyAt = performance.now();
-        destination = showDestination;
-        if (!animating) mountDestination();
+      else {
+        destination ??= showDestination;
+        mountDestination();
       }
-      return result;
+      return result.promise;
     },
     get revealed() { return revealed; },
-    /** Puts the meter of `progress` (asset-preload.js createLoadProgress) under the rose while the Lobby loads. */
-    showProgress(progress) {
-      if (!animating || meter || !progress) return;
-      meter = mountLoadingMeter(stage, progress, { after: canvas });
-      meter.update(0);
-    },
+    showProgress(value) { progress = value; },
     cancel,
     skip,
   };
@@ -656,7 +368,7 @@ function showTitle(renderer, title) {
         const wing = frozenMotion ? Math.floor(elapsed * 24 / 1000) % butterfly.length : frame;
         drawAsset(drawLayer, butterfly[wing], x, departY, 0.9, 1);
       }
-    }, { transparent: true });
+    });
     return intro;
   }
   function draw(timestamp) {
@@ -676,7 +388,7 @@ function showTitle(renderer, title) {
     activeTransition?.cancel();
     stop();
     const frozenMotion = latestMotion;
-    activeTransition = playLoginTransition(renderer, (time, fade) => paintTitle(time, fade, frozenMotion), () => {
+    activeTransition = playLoginTransition((time, fade) => paintTitle(time, fade, frozenMotion), () => {
       activeTransition = undefined;
       backdrop.style.opacity = "1";
       login.style.opacity = "1";
@@ -792,11 +504,11 @@ function createStageRenderer() {
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let frameWidth;
 
-  function upload(image, mode = "linear", texture = gl.createTexture()) {
-    const filter = mode === "nearest" ? gl.NEAREST : gl.LINEAR;
+  function upload(image) {
+    const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -812,20 +524,20 @@ function createStageRenderer() {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  return { pixelRatio, upload, release: texture => gl.deleteTexture(texture),
-    paint(drawLayers, { transitionMatte = false, transparent = false } = {}) {
-    frameWidth = currentFrameWidth();
-    const pixels = Math.round(frameWidth * pixelRatio);
-    if (canvas.width !== pixels) {
-      canvas.width = pixels;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-    }
-    if (transparent) gl.clearColor(0, 0, 0, 0);
-    else if (transitionMatte) gl.clearColor(0, 0, 0, 1);
-    else gl.clearColor(14 / 255, 12 / 255, 16 / 255, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    drawLayers?.(draw);
-  } };
+  return {
+    pixelRatio, upload,
+    paint(drawLayers) {
+      frameWidth = currentFrameWidth();
+      const pixels = Math.round(frameWidth * pixelRatio);
+      if (canvas.width !== pixels) {
+        canvas.width = pixels;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      }
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      drawLayers(draw);
+    },
+  };
 }
 
 function compileShader(gl, type, source) {

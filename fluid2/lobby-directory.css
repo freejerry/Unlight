@@ -25,8 +25,6 @@
 .lobby-directory > header { position: relative; z-index: 4; }
 .lobby-directory > header .avatar-layer { position: absolute; inset: 0; pointer-events: none; }
 .lobby-directory .avatar-layer[data-status-layout="top"] .avatar-status { left: 0; width: 100%; pointer-events: auto; }
-.lobby-directory .avatar-layer[data-status-layout="top"] .avatar-status::before { content: none; }
-.lobby-directory > header .avatar-topbar-back { left: 0; }
 
 .lobby-directory :is(#lobby-friend-shell, #lobby-record-shell, #lobby-friend, #lobby-record) {
   position: static;

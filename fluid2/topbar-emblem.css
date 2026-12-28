@@ -1,0 +1,212 @@
+.topbar-emblem :is(.butterfly, .morph) { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .topbar-emblem { --emblem-cycle: 9.008333333s; }
+  .topbar-emblem .rose-petals > g > path { animation-duration: var(--emblem-cycle); animation-timing-function: steps(1, end); animation-iteration-count: infinite; }
+  .topbar-emblem .rose-petals > g:nth-of-type(1) > path { animation-name: topbar-petal-1; }
+  @keyframes topbar-petal-1 {
+    0.000%, 30.990%, 35.615% { fill-opacity: 1; }
+    13.413% { fill-opacity: 0.95703; }
+    13.876% { fill-opacity: 0.91797; }
+    14.339%, 30.065% { fill-opacity: 0.875; }
+    14.801% { fill-opacity: 0.83203; }
+    15.264% { fill-opacity: 0.79297; }
+    15.726%, 29.140% { fill-opacity: 0.75; }
+    16.189% { fill-opacity: 0.70703; }
+    16.651% { fill-opacity: 0.66797; }
+    17.114%, 28.215% { fill-opacity: 0.625; }
+    17.576% { fill-opacity: 0.58203; }
+    18.039% { fill-opacity: 0.54297; }
+    18.501% { fill-opacity: 0.5; }
+    27.752% { fill-opacity: 0.5625; }
+    28.677% { fill-opacity: 0.6875; }
+    29.602% { fill-opacity: 0.8125; }
+    30.527% { fill-opacity: 0.9375; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(2) > path { animation-name: topbar-petal-2; }
+  @keyframes topbar-petal-2 {
+    0.000%, 33.302%, 35.615% { fill-opacity: 1; }
+    14.801% { fill-opacity: 0.95703; }
+    15.264% { fill-opacity: 0.91797; }
+    15.726%, 32.377% { fill-opacity: 0.875; }
+    16.189% { fill-opacity: 0.83203; }
+    16.651% { fill-opacity: 0.79297; }
+    17.114%, 31.452% { fill-opacity: 0.75; }
+    17.576% { fill-opacity: 0.70703; }
+    18.039% { fill-opacity: 0.66797; }
+    18.501%, 30.527% { fill-opacity: 0.625; }
+    18.964% { fill-opacity: 0.58203; }
+    19.426% { fill-opacity: 0.54297; }
+    19.889% { fill-opacity: 0.5; }
+    30.065% { fill-opacity: 0.5625; }
+    30.990% { fill-opacity: 0.6875; }
+    31.915% { fill-opacity: 0.8125; }
+    32.840% { fill-opacity: 0.9375; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(3) > path { animation-name: topbar-petal-3; }
+  @keyframes topbar-petal-3 {
+    0.000% { fill-opacity: 1; }
+    16.651% { fill-opacity: 0.95703; }
+    17.114% { fill-opacity: 0.91797; }
+    17.576%, 34.690% { fill-opacity: 0.875; }
+    18.039% { fill-opacity: 0.83203; }
+    18.501% { fill-opacity: 0.79297; }
+    18.964%, 33.765% { fill-opacity: 0.75; }
+    19.426% { fill-opacity: 0.70703; }
+    19.889% { fill-opacity: 0.66797; }
+    20.352%, 32.840% { fill-opacity: 0.625; }
+    20.814% { fill-opacity: 0.58203; }
+    21.277% { fill-opacity: 0.54297; }
+    21.739% { fill-opacity: 0.5; }
+    32.377% { fill-opacity: 0.5625; }
+    33.302% { fill-opacity: 0.6875; }
+    34.228% { fill-opacity: 0.8125; }
+    35.153%, 35.615% { fill-opacity: 0.9375; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(4) > path { animation-name: topbar-petal-4; }
+  @keyframes topbar-petal-4 {
+    0.000% { fill-opacity: 0.6875; }
+    0.463%, 20.814% { fill-opacity: 0.75; }
+    0.925% { fill-opacity: 0.8125; }
+    1.388%, 19.426% { fill-opacity: 0.875; }
+    1.850% { fill-opacity: 0.9375; }
+    2.313% { fill-opacity: 1; }
+    18.501% { fill-opacity: 0.95703; }
+    18.964% { fill-opacity: 0.91797; }
+    19.889% { fill-opacity: 0.83203; }
+    20.352% { fill-opacity: 0.79297; }
+    21.277% { fill-opacity: 0.70703; }
+    21.739% { fill-opacity: 0.66797; }
+    22.202%, 35.153%, 35.615% { fill-opacity: 0.625; }
+    22.664% { fill-opacity: 0.58203; }
+    23.127% { fill-opacity: 0.54297; }
+    23.589% { fill-opacity: 0.5; }
+    34.690% { fill-opacity: 0.5625; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(5) > path { animation-name: topbar-petal-5; }
+  @keyframes topbar-petal-5 {
+    0.000%, 25.902%, 35.615% { fill-opacity: 0.5; }
+    1.388% { fill-opacity: 0.5625; }
+    1.850%, 24.514% { fill-opacity: 0.625; }
+    2.313% { fill-opacity: 0.6875; }
+    2.775%, 23.127% { fill-opacity: 0.75; }
+    3.238% { fill-opacity: 0.8125; }
+    3.700%, 21.739% { fill-opacity: 0.875; }
+    4.163% { fill-opacity: 0.9375; }
+    4.625% { fill-opacity: 1; }
+    20.814% { fill-opacity: 0.95703; }
+    21.277% { fill-opacity: 0.91797; }
+    22.202% { fill-opacity: 0.83203; }
+    22.664% { fill-opacity: 0.79297; }
+    23.589% { fill-opacity: 0.70703; }
+    24.052% { fill-opacity: 0.66797; }
+    24.977% { fill-opacity: 0.58203; }
+    25.440% { fill-opacity: 0.54297; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(6) > path { animation-name: topbar-petal-6; }
+  @keyframes topbar-petal-6 {
+    0.000%, 28.215%, 35.615% { fill-opacity: 0.5; }
+    3.700% { fill-opacity: 0.5625; }
+    4.163%, 26.827% { fill-opacity: 0.625; }
+    4.625% { fill-opacity: 0.6875; }
+    5.088%, 25.440% { fill-opacity: 0.75; }
+    5.550% { fill-opacity: 0.8125; }
+    6.013%, 24.052% { fill-opacity: 0.875; }
+    6.476% { fill-opacity: 0.9375; }
+    6.938% { fill-opacity: 1; }
+    23.127% { fill-opacity: 0.95703; }
+    23.589% { fill-opacity: 0.91797; }
+    24.514% { fill-opacity: 0.83203; }
+    24.977% { fill-opacity: 0.79297; }
+    25.902% { fill-opacity: 0.70703; }
+    26.364% { fill-opacity: 0.66797; }
+    27.289% { fill-opacity: 0.58203; }
+    27.752% { fill-opacity: 0.54297; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(7) > path { animation-name: topbar-petal-7; }
+  @keyframes topbar-petal-7 {
+    0.000%, 30.527%, 35.615% { fill-opacity: 0.5; }
+    6.013% { fill-opacity: 0.5625; }
+    6.476%, 29.140% { fill-opacity: 0.625; }
+    6.938% { fill-opacity: 0.6875; }
+    7.400%, 27.752% { fill-opacity: 0.75; }
+    7.863% { fill-opacity: 0.8125; }
+    8.326%, 26.364% { fill-opacity: 0.875; }
+    8.788% { fill-opacity: 0.9375; }
+    9.251% { fill-opacity: 1; }
+    25.440% { fill-opacity: 0.95703; }
+    25.902% { fill-opacity: 0.91797; }
+    26.827% { fill-opacity: 0.83203; }
+    27.289% { fill-opacity: 0.79297; }
+    28.215% { fill-opacity: 0.70703; }
+    28.677% { fill-opacity: 0.66797; }
+    29.602% { fill-opacity: 0.58203; }
+    30.065% { fill-opacity: 0.54297; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(8) > path { animation-name: topbar-petal-8; }
+  @keyframes topbar-petal-8 {
+    0.000%, 32.840%, 35.615% { fill-opacity: 0.5; }
+    8.326% { fill-opacity: 0.5625; }
+    8.788%, 31.452% { fill-opacity: 0.625; }
+    9.251% { fill-opacity: 0.6875; }
+    9.713%, 30.065% { fill-opacity: 0.75; }
+    10.176% { fill-opacity: 0.8125; }
+    10.638%, 28.677% { fill-opacity: 0.875; }
+    11.101% { fill-opacity: 0.9375; }
+    11.564% { fill-opacity: 1; }
+    27.752% { fill-opacity: 0.95703; }
+    28.215% { fill-opacity: 0.91797; }
+    29.140% { fill-opacity: 0.83203; }
+    29.602% { fill-opacity: 0.79297; }
+    30.527% { fill-opacity: 0.70703; }
+    30.990% { fill-opacity: 0.66797; }
+    31.915% { fill-opacity: 0.58203; }
+    32.377% { fill-opacity: 0.54297; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+  .topbar-emblem .rose-petals > g:nth-of-type(9) > path { animation-name: topbar-petal-9; }
+  @keyframes topbar-petal-9 {
+    0.000%, 35.153%, 35.615% { fill-opacity: 0.5; }
+    10.638% { fill-opacity: 0.5625; }
+    11.101%, 33.765% { fill-opacity: 0.625; }
+    11.564% { fill-opacity: 0.6875; }
+    12.026%, 32.377% { fill-opacity: 0.75; }
+    12.488% { fill-opacity: 0.8125; }
+    12.951%, 30.990% { fill-opacity: 0.875; }
+    13.413% { fill-opacity: 0.9375; }
+    13.876% { fill-opacity: 1; }
+    30.065% { fill-opacity: 0.95703; }
+    30.527% { fill-opacity: 0.91797; }
+    31.452% { fill-opacity: 0.83203; }
+    31.915% { fill-opacity: 0.79297; }
+    32.840% { fill-opacity: 0.70703; }
+    33.302% { fill-opacity: 0.66797; }
+    34.228% { fill-opacity: 0.58203; }
+    34.690% { fill-opacity: 0.54297; }
+    35.615%, 100% { fill-opacity: 1; }
+  }
+
+  .topbar-emblem .rose { animation: topbar-show-rose var(--emblem-cycle) linear infinite; }
+  .topbar-emblem .butterfly { animation: topbar-show-butterfly var(--emblem-cycle) ease-in-out infinite; }
+  .topbar-emblem .morph { animation: topbar-show-morph var(--emblem-cycle) linear infinite; }
+  @keyframes topbar-show-rose {
+    0%, 52.266%, 100% { opacity: 1; }
+    55.153%, 97.113% { opacity: 0; }
+  }
+  @keyframes topbar-show-butterfly {
+    0%, 56.707%, 95.559%, 100% { opacity: 0; }
+    59.482%, 92.784% { opacity: 1; }
+    76.133% { opacity: .46; }
+  }
+  @keyframes topbar-show-morph {
+    0%, 52.266%, 59.482%, 92.784%, 100% { opacity: 0; }
+    55.153%, 56.707%, 95.559%, 97.113% { opacity: .87; }
+  }
+}

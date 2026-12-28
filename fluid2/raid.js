@@ -198,7 +198,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     <img class="raid-item-art" src="/fluid2/hd/lobby-art/hover/item-up.png" width="48" height="32" alt="">
     <img class="raid-item-art raid-item-over" src="/fluid2/hd/lobby-art/hover/item-over.png" width="48" height="32" alt="">
     <button id="lobby-raid-item-open" class="source-item-open" type="button" aria-label="道具" disabled></button>
-    <button id="lobby-raid-back" type="button" aria-label="返回大廳" disabled></button>
+    <button id="lobby-raid-back" type="button" aria-label="返回大廳" hidden disabled></button>
     <div class="raid-mini-info" aria-hidden="true" hidden>
       <div class="raid-mini-art"></div>
       <span class="raid-mini-name"></span>
@@ -1370,7 +1370,8 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     buildInfo();
     buildPanels();
     showChatFrame(art.chat.close.at(-1));
-    const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-raid' });
+    const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-raid', navigation: [back] });
+    back.hidden = false;
     paintDeck();
     session.subscribeAvatar?.(paintDeck, { signal: lifetime });
     const [{ opened, error }] = await Promise.all([entering, avatar,

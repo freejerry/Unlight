@@ -11,6 +11,7 @@
 // scene asks for the same URL, without another request.
 
 import { artUrl } from './hd-art.js';
+import { loadTopbarEmblem, topbarEmblemUrl } from './topbar-emblem.js';
 import { lobbyEntryMotionAssets, replacesLobbyEntryAsset } from './lobby-entry-motion.js';
 
 const MANIFEST = new URL('./preload-manifest.json', import.meta.url);
@@ -117,7 +118,11 @@ export async function preloadGroup(name, options = {}) {
   // Keep the manifest shared with source-login. Only fluid2 uses the lighter entrance animations.
   const lobbyUrls = urls.filter(url => !replacesLobbyEntryAsset(url));
   for (const { url, bytes } of lobbyEntryMotionAssets) knownSizes.set(url, bytes);
-  return preloadUrls([...lobbyEntryMotionAssets.map(({ url }) => url), ...lobbyUrls.map(artUrl)], options);
+  const emblem = loadTopbarEmblem();
+  return Promise.all([
+    preloadUrls([...lobbyEntryMotionAssets.map(({ url }) => url), ...lobbyUrls.map(artUrl)], options),
+    options.progress ? options.progress.track(topbarEmblemUrl, emblem) : emblem,
+  ]).then(([assets]) => assets);
 }
 
 /** Resolves after `promise` settles or `ms` pass, whichever is first: a slow file never blocks a stage for good. */
@@ -249,90 +254,4 @@ export function createLoadProgress() {
       return { loaded, total, files, fileCount: items.size, rate: transferRate() };
     },
   };
-}
-
-function formatBytes(bytes) {
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  return `${Math.round(bytes / 1e3)} KB`;
-}
-
-/**
- * The meter under "Now Loading...": a bar and "loaded / total · rate", a child of the rose's overlay (`parent`), or
- * the next sibling of `after` when the rose is drawn on the stage canvas. `update()` reads `progress` again (call it
- * per frame; the text changes at most four times a second), `opacity` follows the rose's fade.
- */
-export function mountLoadingMeter(parent, progress, { after } = {}) {
-  const meter = document.createElement('div');
-  meter.className = 'stage-loading-meter';
-  meter.setAttribute('aria-hidden', 'true');
-  const bar = document.createElement('div');
-  bar.className = 'stage-loading-meter-bar';
-  const fill = document.createElement('div');
-  fill.className = 'stage-loading-meter-fill';
-  bar.append(fill);
-  const text = document.createElement('div');
-  text.className = 'stage-loading-meter-text';
-  meter.append(bar, text);
-  // Part of the rose: inside its overlay, or right after the canvas that paints it, so that whatever covers or
-  // replaces the rose covers or removes the meter with it.
-  if (after) after.after(meter);
-  else parent.append(meter);
-  let written = 0;
-  return {
-    update(opacity = 1) {
-      meter.style.opacity = String(opacity);
-      const { loaded, total, files, fileCount, rate } = progress.snapshot();
-      meter.hidden = !fileCount;
-      const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
-      fill.style.transform = `scaleX(${ratio})`;
-      const now = performance.now();
-      // The text changes at most four times a second, except to show the first or the last count at once.
-      const shownFiles = Number(meter.dataset.files ?? -1);
-      if (now - written < 250 && shownFiles > 0 && files !== fileCount) return;
-      meter.dataset.files = String(files);
-      written = now;
-      meter.dataset.loaded = String(Math.round(loaded));
-      meter.dataset.total = String(Math.round(total));
-      text.textContent = `${formatBytes(loaded)} / ${formatBytes(total)}　${formatBytes(rate)}/s　(${files}/${fileCount})`;
-    },
-    remove() { meter.remove(); },
-  };
-}
-
-let rose;
-
-/**
- * The loading rose of Main.loadingStart (loading.swf over the stage's dark matte), for a stage that is still
- * loading after `delayMs`. `stop()` fades it out over 0.3 s as Main.loadingEnd does. Supplied by stage.js, which
- * puts the meter of `progress` (createLoadProgress) under it.
- */
-export function registerLoadingRose(factory) {
-  rose = factory;
-}
-
-export function showLoadingRose(parent, { delayMs = 400, signal, progress, fullScreen = false } = {}) {
-  let overlay = null;
-  let stopped = false;
-  let stopTask;
-  const show = () => {
-    if (stopped || signal?.aborted || !rose || !parent.isConnected) return;
-    overlay = rose(parent, progress, { fullScreen });
-  };
-  const timer = delayMs > 0 ? setTimeout(show, delayMs) : null;
-  if (timer === null) show();
-  const stop = () => {
-    if (stopped) return stopTask;
-    stopped = true;
-    clearTimeout(timer);
-    stopTask = Promise.resolve(overlay?.stop());
-    return stopTask;
-  };
-  signal?.addEventListener('abort', stop, { once: true });
-  return { stop, get shown() { return !!overlay; }, get covered() { return overlay?.covered; }, get ready() { return overlay?.ready; } };
-}
-
-export function beginBattleLoading(signal) {
-  const progress = createLoadProgress();
-  const overlay = showLoadingRose(document.body, { delayMs: 0, signal, progress, fullScreen: true });
-  return { progress, covered: overlay.covered, ready: overlay.ready, stop: overlay.stop };
 }

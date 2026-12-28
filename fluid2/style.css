@@ -190,16 +190,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #quest-pending-view { position: absolute; inset: 0; }
 
-@media (prefers-reduced-motion: no-preference) {
-  #stage[data-login-transition="revealing"] > #post-login {
-    animation: login-destination-in 470.588ms ease-out both;
-    /* Sample the original 0.8 / Unlight.SPEED sine-out curve. */
-    animation-timing-function: linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1);
-  }
-}
-
-@keyframes login-destination-in { from { opacity: 0; } }
-
 #stage:not([data-screen="title"]) > :is(#title-backdrop, #title-ribbon, #stage-background-status, #news, #title-copyright),
 #stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
 #stage[data-entry="loading"] > :is(#title-backdrop, #title-ribbon),
@@ -842,81 +832,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 .flex-combobox-list .flex-combobox-thumb { touch-action: none; }
-
-/* Main.loadingStart's rose over a stage that is still loading its art (asset-preload.js showLoadingRose). */
-.stage-loading-rose {
-  position: absolute;
-  inset: 0;
-  z-index: 10000;
-  inline-size: 780px;
-  block-size: 680px;
-  opacity: 0;
-}
-.stage-loading-rose > canvas { position: absolute; inset: 0; inline-size: 780px; block-size: 680px; }
-:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) {
-  left: calc(-1 * var(--side, 0px));
-  inline-size: var(--frame-width);
-  background: #000;
-}
-:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) > canvas {
-  left: 50%;
-  transform: translateX(-50%);
-}
-:root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) > .stage-loading-meter {
-  left: calc(50% - 12px);
-}
-.stage-loading-rose-full {
-  position: absolute;
-  inset: calc(-1 * var(--stage-origin-y, 0px)) auto auto calc(-1 * var(--stage-origin-x, 0px));
-  inline-size: var(--frame-width);
-  block-size: var(--frame-height);
-  background: #000;
-  opacity: 1;
-  z-index: 100000;
-}
-.stage-loading-rose-full > canvas {
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-}
-.stage-loading-rose-full .stage-loading-meter { left: calc(50% - 12px); top: calc(50% + 104px); }
-/* stage.js battleLoadingDissolve: while the overlay comes or goes, one canvas draws it through the dissolve mask. */
-.stage-loading-rose-full > canvas.stage-loading-dissolve { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; transform: none; display: none; z-index: 1; }
-.stage-loading-rose-full[data-dissolving] { background: transparent; }
-.stage-loading-rose-full[data-dissolving] > canvas.stage-loading-dissolve { display: block; }
-.stage-loading-rose-full[data-dissolving] > :not(.stage-loading-dissolve) { visibility: hidden; }
-
-/* Progress readout below the rose caption. The bar keeps its own dimensions. */
-.stage-loading-meter {
-  position: absolute;
-  left: 378px;
-  top: 444px;
-  inline-size: min(600px, 100%);
-  translate: -50% 0;
-  pointer-events: none;
-  color: #a8a8a8;
-  font: 22px/28px "Unlight Device", var(--interface-font);
-  letter-spacing: 0.5px;
-  text-align: center;
-  white-space: nowrap;
-}
-.stage-loading-meter[hidden] { display: none; }
-.stage-loading-meter-bar {
-  box-sizing: border-box;
-  margin: 0 auto;
-  inline-size: 200px;
-  block-size: 6px;
-  border: 1px solid #5a5a5a;
-  background: #111;
-  overflow: hidden;
-}
-.stage-loading-meter-fill {
-  block-size: 100%;
-  background: linear-gradient(#e8e8e8, #9a9a9a);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.2s linear;
-}
-.stage-loading-meter-text { margin-block-start: 5px; font-variant-numeric: tabular-nums; }
 
 /* fluid2: a phone held upright is asked to turn (stage.js frameFor); the game stays mounted underneath. */
 #turn-prompt {

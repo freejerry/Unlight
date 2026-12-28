@@ -146,7 +146,7 @@
     animation: lobby-library-enter 470.588ms cubic-bezier(.39, .575, .565, 1) both;
   }
 
-  #lobby-library-view[data-state='ready'] :is(#lobby-library-back, #lobby-library-avatar-layer) {
+  #lobby-library-view[data-state='ready'] #lobby-library-avatar-layer {
     animation: lobby-library-enter 882.353ms 117.647ms cubic-bezier(.39, .575, .565, 1) both;
   }
 

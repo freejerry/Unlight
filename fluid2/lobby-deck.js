@@ -542,7 +542,7 @@ export function mountLobbyDeck(host, {
 
   const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
   const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
-  const back = control(controls, 'back', '返回大廳', { up, over });
+  const back = control(session?.initialData?.avatar ? view.ownerDocument.createDocumentFragment() : controls, 'back', '返回大廳', { up, over });
   const editBlocked = () => view.dataset.editState === 'uncertain'
     || ['loading', 'unavailable'].includes(view.dataset.characterCatalog)
     || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState)
@@ -1951,7 +1951,7 @@ export function mountLobbyDeck(host, {
       view.dataset.characterCatalog = catalogState;
       renderScene(manifest, catalog, characterCatalog, eventColors, slotResources, filterNames);
       if (session?.initialData?.avatar) {
-        void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck' }).catch(() => {});
+        void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck', navigation: [back] }).catch(() => {});
       }
       // Artwork decodes independently of the fixed hit areas and authenticated inventory.
       view.dataset.state = projection ? 'ready' : 'unavailable';

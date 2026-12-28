@@ -189,7 +189,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
   let topicButton;
 
   const avatar = mountAvatarLayer(avatarLayer, {
-    session, signal: lifetime, idPrefix: 'lobby-tutorial', statusLayout: 'top', statusOnly: true,
+    session, signal: lifetime, idPrefix: 'lobby-tutorial', statusLayout: 'top', statusOnly: true, navigation: [back],
   });
 
   function setSceneBounds(bounds) {

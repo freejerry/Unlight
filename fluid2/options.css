@@ -30,8 +30,6 @@
 }
 
 .source-options .avatar-layer[data-status-layout="top"] .avatar-status { left: 0; width: 100%; }
-.source-options .avatar-layer[data-status-layout="top"] .avatar-status::before { content: none; }
-.source-options .avatar-topbar-back { left: 0; }
 .source-options .avatar-layer .avatar-portrait {
   inset: auto max(12px, calc((100% - 1260px) / 2)) 7px auto;
 }

@@ -17,7 +17,7 @@ export function mountLobbyDirectory(host, { session, signal, onBack, ...handlers
   const header = view.appendChild(doc.createElement('header'));
   const status = header.appendChild(doc.createElement('div'));
   status.className = 'avatar-layer';
-  const back = header.appendChild(doc.createElement('button'));
+  const back = doc.createElement('button');
   back.type = 'button';
   back.id = `lobby-directory-${kind}-back`;
   back.className = 'avatar-topbar-back';
@@ -30,7 +30,7 @@ export function mountLobbyDirectory(host, { session, signal, onBack, ...handlers
   view.setAttribute('aria-labelledby', heading.id);
   back.addEventListener('click', onBack, { signal });
   host.append(view);
-  void mountAvatarLayer(status, { session, signal, idPrefix: `lobby-${kind}`, statusLayout: 'top', statusOnly: true });
+  void mountAvatarLayer(status, { session, signal, idPrefix: `lobby-${kind}`, statusLayout: 'top', statusOnly: true, navigation: [back] });
   const page = mount(view, { ...handlers, session, signal, standalone: true, heading });
   const ready = page.open().then(opened => {
     if (!opened && !signal.aborted) throw new Error(`Unable to open ${kind}`);

@@ -188,7 +188,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     <p id="lobby-match-battle-record"></p>
     <h1 id="lobby-match-title" lang="en" tabindex="-1">MatchingLobby</h1>
     <span id="lobby-match-subtitle">對戰大廳</span>
-    <button id="lobby-match-back" type="button" aria-label="返回大廳" disabled></button>
+    <button id="lobby-match-back" type="button" aria-label="返回大廳" hidden disabled></button>
     <button class="source-record-open" type="button" aria-label="成就" disabled></button>
     <button class="source-friend-open" type="button" aria-label="好友" disabled></button>
     <button class="source-item-open" type="button" aria-label="道具" disabled></button>
@@ -1210,7 +1210,8 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     }
     skin(deckBack, art.buttons.deckBack);
     skin(deckNext, art.buttons.deckNext);
-    const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-match' });
+    const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-match', navigation: [back] });
+    back.hidden = false;
     void prepareLobbyArt(view, lifetime);
     paintAvatar(session.initialData.avatar);
     session.subscribeAvatar?.(paintAvatar, { signal: lifetime });

@@ -1,0 +1,77 @@
+/* Keep the loader in the viewport, outside the game stage's scale and clipping. */
+.stage-loading-rose {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  background: #000;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+:root[data-turn] .stage-loading-rose { visibility: hidden; }
+
+.stage-loading-content {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+
+.stage-loading-content > canvas {
+  display: block;
+  inline-size: min(258px, 38dvh, 76vw);
+  block-size: auto;
+}
+
+.stage-loading-dissolve {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  display: none;
+}
+
+.stage-loading-rose[data-dissolving] { background: transparent; }
+.stage-loading-rose[data-dissolving] > .stage-loading-dissolve { display: block; }
+
+.stage-loading-meter {
+  position: absolute;
+  inset-block-start: 100%;
+  inline-size: min(600px, 90vw);
+  color: #a8a8a8;
+  font: clamp(13px, 3.25dvh, 22px)/1.3 var(--interface-font);
+  letter-spacing: .02em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-loading-meter-bar {
+  margin: 0 auto .25em;
+  inline-size: min(200px, 75vw);
+  block-size: 6px;
+  border: 1px solid #5a5a5a;
+  background: #111;
+  overflow: hidden;
+}
+
+.stage-loading-meter-fill {
+  block-size: 100%;
+  background: linear-gradient(#e8e8e8, #9a9a9a);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .2s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-loading-meter-fill { transition: none; }
+}
+
+.stage-loading-caption {
+  position: absolute;
+  align-self: end;
+  color: #fff;
+  font: clamp(14px, 3.6dvh, 24px)/1.2 var(--interface-font);
+  white-space: nowrap;
+}
+.stage-loading-content:has(canvas[data-loading-frame]) > .stage-loading-caption { display: none; }

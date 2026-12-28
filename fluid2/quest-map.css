@@ -123,6 +123,7 @@
   z-index: 3;
   translate: calc(var(--quest-map-pane-width, 760px) - var(--side, 0px) - 760px) 0;
 }
+.source-quest-map[data-resuming-battle] > .quest-map-board { visibility: hidden; }
 .quest-map-board .quest-map-frame { display: none; }
 .quest-map-board[data-story-playing] .quest-map-workspace { visibility: hidden; }
 .quest-map-board[data-story-playing] .quest-map-frame { display: block; clip-path: inset(0 0 20px); }
@@ -1965,8 +1966,7 @@ button.quest-map-detail-land {
 .opening-pop-foe { left: 435px; top: 30px; }
 
 #quest-map-pause,
-.quest-battle-pause-button,
-.quest-battle-pause-panel button {
+.quest-battle-pause-button {
   padding: .35em .9em;
   min-height: max(32px, calc(38px / var(--frame-zoom, 1)));
   border: 1px solid #b7a88f;
@@ -1990,20 +1990,3 @@ button.quest-map-detail-land {
   top: 43px;
   right: 14px;
 }
-
-.quest-battle-pause-panel {
-  position: absolute;
-  z-index: 36;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 1em;
-  background: rgb(14 12 17 / 82%);
-  color: #fff2d8;
-  font-size: 22px;
-  text-align: center;
-}
-
-.quest-battle-pause-panel[hidden] { display: none; }
-.quest-battle-pause-panel p { margin: 0; }

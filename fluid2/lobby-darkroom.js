@@ -360,7 +360,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
   const stock = add(view, 'output', null, 'ticket-count');
   stock.setAttribute('aria-label', '抽獎券');
   const backArt = { x: 712, y: 0, width: 48, height: 32, url: new URL('./option-art/back.png', import.meta.url).href };
-  const back = artworkButton(view, 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
+  const back = artworkButton(view.ownerDocument.createDocumentFragment(), 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
     over: { ...backArt, url: new URL('./option-art/back-over.png', import.meta.url).href } });
   let leaving = false;
   let tickets;
@@ -426,7 +426,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
-      const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom' });
+      const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom', navigation: [back] });
       const gauge = add(avatar, 'button', null, 'ap-gauge');
       gauge.type = 'button';
       const tooltip = add(avatar, 'span', null, 'ap-tooltip');

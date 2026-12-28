@@ -185,7 +185,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
   const backArt = { x: 712, y: 0, width: 48, height: 32,
     url: new URL('./option-art/back.png', import.meta.url).href };
   const avatar = add(view, 'div', 'avatar-layer', 'avatar-layer');
-  button(view, 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
+  const back = button(view.ownerDocument.createDocumentFragment(), 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
     over: { ...backArt, url: new URL('./option-art/back-over.png', import.meta.url).href } }, lifetime, onBack);
 
   let cardSelection;
@@ -522,7 +522,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
     }
 
     render();
-    const profile = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-library' });
+    const profile = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-library', navigation: [back] });
     // A single decode per source texture keeps the first visible frame intact.
     const images = new Map();
     for (const image of view.querySelectorAll('img')) {

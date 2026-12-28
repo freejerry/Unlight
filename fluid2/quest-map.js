@@ -668,7 +668,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 
 function setupQuestDetails(view, {
   scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
-  session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName, onMapRestored,
+  session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName, onMapRestored, restoredLoading, onResumeError,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -832,7 +832,9 @@ function setupQuestDetails(view, {
       void prepareQuestBattleStage(layers).then(ready => {
         if (signal.aborted) return;
         stage.ready = ready;
-        refresh();
+        const { encounter } = current().adventure ?? {};
+        if (!ready && encounter?.restored && encounter.stage === land.stage) void onResumeError?.();
+        else refresh();
       });
     }
     return preparedStages.get(land.stage).ready;
@@ -1020,7 +1022,7 @@ function setupQuestDetails(view, {
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
           }),
-          onBattleFinish, onBattleSound, onAlert, onMapRestored,
+          onBattleFinish, onBattleSound, onAlert, onMapRestored, restoredLoading,
           async returnToMap({ stand } = {}) {
             if (battleSignal.aborted || activeBattle !== lifetime || view.inert) return false;
             const restoreFocus = document.activeElement?.matches(':focus-visible');
@@ -1117,6 +1119,11 @@ function setupQuestDetails(view, {
             });
             return true;
           },
+        }).catch(() => {
+          if (battleSignal.aborted) return;
+          lifetime.abort();
+          if (encounter.restored) void onResumeError?.();
+          else onAlert?.('quest-battle-unavailable', '未能載入戰鬥畫面，請重新進入任務。');
         });
       }
     }
@@ -1350,7 +1357,11 @@ function setupQuestDetails(view, {
 
   localBack.addEventListener('click', () => close(), { signal });
   void getCatalog(`${art}sources.json`, null, signal).then(({ detail: source, battle }) => {
-    if (signal.aborted || !source) return;
+    if (signal.aborted) return;
+    if (!source || !battle) {
+      if (current().adventure?.encounter?.restored) void onResumeError?.();
+      if (!source) return;
+    }
     assets = source;
     battleAssets = battle;
     for (const [key, label, title] of [['start', '開始', 'START'], ['drop', '丟棄', 'DELETE'], ['present', '贈送', 'PRESENT'], ['quit', '放棄', 'GIVEUP']]) {
@@ -1377,7 +1388,7 @@ function setupQuestDetails(view, {
     }
     refresh();
   }).catch(() => {
-    // Authoritative names and captions remain available when art cannot be loaded.
+    if (!signal.aborted && current().adventure?.encounter?.restored) void onResumeError?.();
   });
 
   return {
@@ -1404,7 +1415,11 @@ function setupQuestDetails(view, {
         playBackClick();
         focusForKeyboard(localBack);
       }
-      void loadDefinitions([row.questId]);
+      void loadDefinitions([row.questId]).then(() => {
+        if (restored && !signal.aborted && current().adventure?.encounter?.restored && !definitions.has(row.questId)) {
+          void onResumeError?.();
+        }
+      });
       if (!scene || row.status !== 0 || row.confirmationState === 'uncertain' || acknowledging) return;
       acknowledging = id;
       refresh();
@@ -1930,7 +1945,9 @@ function fitQuestWorkspace(view, signal) {
   return viewport.reset;
 }
 
-export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound }) {
+export function mountQuestMap(host, {
+  session, snapshot, scene, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, restoredLoading, onResumeError,
+}) {
   const template = document.createElement('template');
   template.innerHTML = layout;
   const view = template.content.firstElementChild;
@@ -1940,6 +1957,11 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const get = selector => view.querySelector(selector);
   const back = get('#quest-map-back');
   const pause = get('#quest-map-pause');
+  const detailBack = get('#quest-map-detail-back');
+  view.toggleAttribute('data-resuming-battle', Boolean(snapshot.adventure?.encounter?.restored));
+  void mountAvatarLayer(get('.avatar-layer'), {
+    session, signal, idPrefix: 'quest-map', statusLayout: 'top', navigation: [back, detailBack, pause],
+  });
   const inventory = get('#quest-map-inventory');
   const capacity = get('#quest-map-capacity');
   const searchStatus = get('#quest-map-search-status');
@@ -2035,7 +2057,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     place(inspection.card, [box.x - origin.x + box.width / 2 - 80 - 4 * scale,
       box.y - origin.y + box.height / 2 - 120, 168, 240]);
     inspection.card.style.scale = String(scale);
-    controls = [...board.querySelectorAll(':scope > .quest-map-workspace, :scope > .avatar-layer, :scope > .avatar-topbar-back')]
+    controls = [...board.querySelectorAll(':scope > .quest-map-workspace, :scope > .avatar-layer')]
       .map(control => [control, control.inert]);
     for (const [control] of controls) control.inert = true;
     layer.style.visibility = '';
@@ -2045,8 +2067,11 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const details = setupQuestDetails(view, {
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
-    onBattleFinish, onBattleReturn, onBattleSound, readAvatarName: () => session.initialData?.avatar?.name ?? '',
-    onMapRestored: () => displaySnapshot(latest, true),
+    onBattleFinish, onBattleReturn, onBattleSound, restoredLoading, onResumeError, readAvatarName: () => session.initialData?.avatar?.name ?? '',
+    onMapRestored: () => {
+      view.removeAttribute('data-resuming-battle');
+      displaySnapshot(latest, true);
+    },
   });
 
   function subscribeNextGrowth(listener, options) {
@@ -2164,7 +2189,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     back.hidden = !!next.adventure;
     pause.hidden = !scene?.pauseBattle || !['started', 'between-lands'].includes(next.adventure?.state);
     pause.disabled = next.operation != null;
-    get('#quest-map-detail-back').hidden = !!next.adventure;
+    detailBack.hidden = !!next.adventure;
     get('.quest-map-list').inert = !!next.adventure;
     displayDeckControls();
     displayDeck();
@@ -2230,7 +2255,6 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }, { signal });
 
   paintRows();
-  void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map', statusLayout: 'top' });
   // QuestView adds ItemListButton (quest/btn_item.swf) at depth 37: it opens ItemListView. The map select, the
   // treasure panels and a story switch the quest container's mouse off, and a battle replaces the map.
   const itemTrigger = get('#quest-map-item-open');

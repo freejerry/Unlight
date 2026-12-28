@@ -1,3 +1,4 @@
+import { mountTopbarEmblem } from './topbar-emblem.js';
 import { mountAvatarState } from './avatar-state.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
@@ -312,7 +313,7 @@ const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
 // `firstShow` is the Lobby right after login, where the new AvatarClip slides in. Every later view only gets
 // AvatarView#getShowThread: the whole view fades in over 1.5 / SPEED after 0.2 / SPEED.
-export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom', statusOnly = false }) {
+export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom', statusOnly = false, navigation = [] }) {
   const avatar = session.initialData?.avatar;
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
@@ -328,7 +329,19 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   const topbar = statusLayout === 'top';
   layer.innerHTML = avatarMarkup(idPrefix, topbar);
   if (statusOnly) layer.querySelector('.art-slot.avatar').remove();
+  if (navigation.length) {
+    const slot = document.createElement('div');
+    slot.className = 'avatar-status-navigation';
+    const label = document.createElement('dt');
+    label.className = 'sr-only';
+    label.textContent = '導覽';
+    const actions = document.createElement('dd');
+    actions.append(...navigation);
+    slot.append(label, actions);
+    layer.querySelector('.avatar-status').prepend(slot);
+  }
   if (topbar) mountTopbarAmounts(layer, signal);
+  const emblem = idPrefix === 'lobby' && topbar && mountTopbarEmblem(layer.querySelector('.avatar-status'), signal);
   if (apTooltipScenes.has(idPrefix)) {
     mountLobbyApTooltip(layer, { session, signal, gauge: layer.querySelector(`#${idPrefix}-ap-gauge`),
       tooltip: layer.querySelector(`#${idPrefix}-ap-tooltip`), touchToggle: topbar });
@@ -419,6 +432,6 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   signal.addEventListener('abort', unsubscribe, { once: true });
 
   // LobbyView joins the AvatarView show thread before it lets the entrances work.
-  return idPrefix === 'lobby' && viewFade
-    ? Promise.allSettled([arrival, viewFade]).then(() => {}) : arrival;
+  return idPrefix === 'lobby'
+    ? Promise.allSettled([arrival, viewFade, emblem]).then(() => {}) : arrival;
 }

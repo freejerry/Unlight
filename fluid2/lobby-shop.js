@@ -196,7 +196,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   error.hidden = true;
   error.setAttribute('role', 'status');
   const backImage = file => ({ ...back, url: new URL(`./option-art/${file}`, import.meta.url).href });
-  const backButton = control(view, 'lobby-shop-back', '返回大廳', {
+  const backButton = control(view.ownerDocument.createDocumentFragment(), 'lobby-shop-back', '返回大廳', {
     hit: [back.x, back.y, back.width, back.height],
     up: backImage('back.png'), over: backImage('back-over.png'), down: backImage('back-over.png'),
   });
@@ -845,7 +845,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     if (lifetime.aborted) return false;
     try {
       // AvatarView starts loading its portrait independently of the sidebar controls.
-      void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop' }).catch(() => {});
+      void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop', navigation: [backButton] }).catch(() => {});
       const productData = Promise.all([readJson('catalog.json', lifetime), loadItemInventoryData(lifetime)]).catch(() => null);
       const art = await readJson('index.json', lifetime);
       if (lifetime.aborted) return false;

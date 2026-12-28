@@ -88,7 +88,8 @@ export function mountOptions(host, { session, onBack, confirmExit, onExit }) {
   const view = template.content.firstElementChild;
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, idPrefix: 'options', statusLayout: 'top' });
+  const back = view.querySelector('#options-back');
+  mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, idPrefix: 'options', statusLayout: 'top', navigation: [back] });
 
   const controls = view.querySelectorAll('#options-help input, #options-sound input');
   // The input serializes its value to about 14 digits; the Flex slider's Number is kept here.
@@ -134,7 +135,6 @@ export function mountOptions(host, { session, onBack, confirmExit, onExit }) {
     }, { signal });
   }
 
-  const back = view.querySelector('#options-back');
   back.addEventListener('click', () => {
     back.disabled = true;
     playBackClick();

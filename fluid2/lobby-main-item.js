@@ -147,7 +147,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
   error.setAttribute('role', 'status');
   const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
   const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
-  const { button: back } = artButton(view, 'back', '返回大廳', { hit: [712, 0, 48, 32], up, over, down: over });
+  const { button: back } = artButton(view.ownerDocument.createDocumentFragment(), 'back', '返回大廳', { hit: [712, 0, 48, 32], up, over, down: over });
   let durationTimer;
   let leaving = false;
 
@@ -174,7 +174,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
-      const avatarReady = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-main-item' });
+      const avatarReady = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-main-item', navigation: [back] });
       const [manifest, metadata] = await Promise.all([loadArt(lifetime), loadItemInventoryData(lifetime), avatarReady.catch(() => {})]);
       if (lifetime.aborted) return false;
       build(manifest, metadata);

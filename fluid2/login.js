@@ -1,6 +1,7 @@
 import { registerAccount, resumeWebSession, SessionError, startSession } from '/session.js';
 import { connectTitleLogin, setLoginVerification } from './login-entry.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
+import { mountAvatarLayer } from './avatar-layer.js';
 import { clearCaches } from './cache-clear.js';
 import { enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
 import { LANGUAGES, saveLanguage } from './language.js';
@@ -24,7 +25,8 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { beginBattleLoading, createLoadProgress, loadGameStyles, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
+import { createLoadProgress, loadGameStyles, preloadGroup, withinTime } from './asset-preload.js';
+import { beginBattleLoading, showLoadingRose } from './loading-screen.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
@@ -987,6 +989,7 @@ function mountQuestWait(route) {
   view.id = 'quest-pending-view';
   view.innerHTML = `
     <p class="sr-only" role="status">正在連線至任務。</p>
+    <div class="avatar-layer"></div>
     <button id="quest-pending-back" class="avatar-topbar-back" type="button" aria-label="返回大廳">
     </button>`;
   const back = view.querySelector('button');
@@ -999,6 +1002,10 @@ function mountQuestWait(route) {
     if (event.key === 'Escape') back.click();
   });
   postLogin.append(view);
+  void mountAvatarLayer(view.querySelector('.avatar-layer'), {
+    session: route.session, signal: route.controller.signal, idPrefix: 'quest-map',
+    statusLayout: 'top', statusOnly: true, navigation: [back],
+  });
   focusForKeyboard(back);
   return () => view.remove();
 }
@@ -1049,7 +1056,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
   if (!fromBlack) await fadeQuestRoute(route, 'to-quest');
   if (questRoute !== route) return;
   changeScreen('quest-pending', beforeLobby ? 'silent' : 'quest');
-  cleanupScreen = mountQuestWait(route);
+  cleanupScreen = beforeLobby ? null : mountQuestWait(route);
   try {
     route.scene = await session.openQuestScene({ signal, continuity: true });
     const remember = ({ adventure }) => questResumeMarker(session, Boolean(adventure || route.scene.resumeOffer));
@@ -1061,6 +1068,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       return;
     }
     const offer = route.scene.resumeOffer;
+    let restoredLoading;
     if (offer) {
       const accepted = offer.backgroundResume || await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
         offer.battle ? '要接續上次的戰鬥嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。'
@@ -1072,8 +1080,10 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
         returnFromQuest(route);
         return;
       }
-      if (accepted) await route.scene.continueAdventure({ signal });
-      else {
+      if (accepted) {
+        if (offer.battle) restoredLoading = beginBattleLoading(signal, { restored: true });
+        await route.scene.continueAdventure({ signal });
+      } else {
         await route.scene.discardAdventure({ signal });
         await route.scene.close();
         returnFromQuest(route);
@@ -1081,12 +1091,14 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       }
       remember(route.scene.snapshot);
     }
-    const progress = createLoadProgress();
-    const loading = showLoadingRose(stage, { signal, progress });
-    try {
-      await withinTime(preloadGroup('questMap', { progress }), SCENE_PRELOAD_LIMIT_MS, signal);
-    } finally {
-      loading.stop();
+    if (!offer?.battle) {
+      const progress = createLoadProgress();
+      const loading = showLoadingRose({ signal, progress });
+      try {
+        await withinTime(preloadGroup('questMap', { progress }), SCENE_PRELOAD_LIMIT_MS, signal);
+      } finally {
+        void loading.stop();
+      }
     }
     if (questRoute !== route || signal.aborted) return;
     changeScreen('quest-map', 'quest');
@@ -1095,6 +1107,13 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       session,
       snapshot: route.scene.snapshot,
       scene: route.scene,
+      restoredLoading,
+      async onResumeError() {
+        if (questRoute !== route || route.leaving) return;
+        route.leaving = true;
+        await route.scene.close().catch(() => {});
+        returnFromQuest(route, '這次未能恢復戰鬥。請重新進入任務再試。');
+      },
       onBack: () => leaveQuest(route),
       // QuestCommandImage and QuestItem ask through the shared ConfirmPanel.
       onConfirm: (kind, message, focus) => (questRoute !== route || route.leaving ? Promise.resolve(false)
