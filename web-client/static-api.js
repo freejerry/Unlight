@@ -224,16 +224,20 @@ export function tableReader(root, read = fetch) {
   };
 }
 
-/** Routes this page's same-origin /api requests to the static tables. */
+/** Serves same-origin GET requests for static catalogues. Writes go to the live API. */
 export function installStaticApi(settings = deploySettings) {
   const base = settings.base ?? '/';
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const table = tableReader(new URL(`${base}static-api/`, location.href), nativeFetch);
   const prefix = `${base}api/`;
   globalThis.fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-    if (url.origin !== location.origin || !url.pathname.startsWith(prefix)) return nativeFetch(input, init);
-    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const request = input instanceof Request ? input : null;
+    const method = init?.method ?? request?.method ?? 'GET';
+    const url = new URL(request?.url ?? String(input), location.href);
+    if (method.toUpperCase() !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(prefix)) {
+      return nativeFetch(input, init);
+    }
+    const signal = init?.signal ?? request?.signal;
     signal?.throwIfAborted();
     if (settings.routeProbe) {
       // Test builds only (build_static.py --test-route-probe): send the request first, so a checker that holds or
