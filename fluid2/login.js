@@ -1,7 +1,7 @@
 import { registerAccount, resumeWebSession, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { clearCaches } from './cache-clear.js';
-import { canEnrolDevice, enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
+import { enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
 import { LANGUAGES, saveLanguage } from './language.js';
 import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
@@ -44,6 +44,7 @@ const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
 const verification = document.querySelector('#login-verification');
 const verificationMessage = document.querySelector('#login-verification-message');
+const retryDevice = document.querySelector('#login-retry-device');
 const title = document.querySelector('#login-title');
 const submit = document.querySelector('#login-submit');
 const accountMode = document.querySelector('#account-mode');
@@ -1130,24 +1131,34 @@ function showPostLogin(session) {
   }
 }
 
-let titleTouchOutsideEntry = false;
-stage.addEventListener('pointerdown', event => {
-  if (stage.dataset.screen !== 'title') return;
-  // Safari may target the nearby login button for a tap that started on the announcement.
-  titleTouchOutsideEntry = event.pointerType === 'touch' && !loginEntry.contains(event.target);
+const titleControls = '#news, .attribution, #language-gate, dialog, a[href], button:not(#login-entry), input, select';
+let touchStartedOnTitleControl = false;
+document.addEventListener('pointerdown', event => {
+  // Safari can retarget a tap from the announcement to the adjacent cover button.
+  touchStartedOnTitleControl = event.pointerType === 'touch' && Boolean(event.target.closest?.(titleControls));
 }, { capture: true });
 
-loginEntry.addEventListener('click', event => {
-  const outsideTouch = event.detail !== 0 && titleTouchOutsideEntry;
-  titleTouchOutsideEntry = false;
-  if (loginDialog.open || outsideTouch || currentAttempt?.restore) return;
+document.addEventListener('click', event => {
+  const fromTitleControl = touchStartedOnTitleControl && event.detail !== 0;
+  touchStartedOnTitleControl = false;
+  if (fromTitleControl || event.defaultPrevented || event.target.closest?.(titleControls)
+      || !stage.matches('[data-screen="title"]:is([data-entry="entering"], [data-entry="ready"]):not([data-login-transition])')
+      || document.documentElement.hasAttribute('data-turn') || loginDialog.open || loginAlert.open || currentAttempt) return;
   showConnectionStatus('');
+  retryDevice.hidden = true;
   playBackClick();
   setLoginVerification('正在驗證登入…');
   openDialog(loginDialog);
   void restoreDeviceSession({ fromDialog: true });
 });
 loginDialog.addEventListener('cancel', event => event.preventDefault());
+retryDevice.addEventListener('click', () => {
+  if (currentAttempt) return;
+  showStatus('idle');
+  retryDevice.hidden = true;
+  setLoginVerification('正在驗證登入…');
+  void restoreDeviceSession({ fromDialog: true });
+});
 
 function setLoginVerification(message = '') {
   const waiting = Boolean(message);
@@ -1170,7 +1181,7 @@ function setLoginVerification(message = '') {
     { width: `${to.width}px`, height: `${to.height}px` },
   ], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
   loginResize = animation;
-  void animation.finished.catch(() => {}).finally(() => {
+  return animation.finished.catch(() => {}).then(() => {
     if (loginResize !== animation) return;
     loginResize = undefined;
     delete loginDialog.dataset.resizing;
@@ -1206,9 +1217,11 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
   const attempt = { controller: new AbortController(), session: null, restore: true };
   currentAttempt = attempt;
   const { signal } = attempt.controller;
-  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 350, 750];
+  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000];
   const openedAt = performance.now();
   let message = '';
+  let retryable = false;
+  let connectionFailures = 0;
   if (reconnecting) showConnectionStatus('正在重新連線…');
   try {
     if (fromDialog && (await titleServerState) === '0') {
@@ -1223,7 +1236,8 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
         const ticket = allowDeviceRestore ? await requestResumeTicket(signal) : null;
         if (!ticket) {
           retryWhenOnline = false;
-          if (reconnecting) message = '登入已失效，請重新登入。';
+          retryable = false;
+          message = reconnecting ? '登入已失效，請重新登入。' : '';
           return;
         }
         if (fromDialog) setLoginVerification('正在登入…');
@@ -1258,13 +1272,16 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
         if (signal.aborted) return;
         if (error?.kind === 'credentials') {
           retryWhenOnline = false;
+          retryable = false;
           message = '登入已失效，請重新登入。';
           return;
         }
-        retryWhenOnline = reconnecting && error?.kind !== 'busy';
-        message = error?.kind === 'busy' ? '帳號仍在連線中，請稍後再試。'
+        const busy = error?.kind === 'busy';
+        retryable = true;
+        retryWhenOnline = reconnecting && !busy;
+        message = busy ? '帳號仍在連線中，請稍後再試。'
           : '暫時無法連線到伺服器。';
-        if (fromDialog && error?.kind !== 'busy') return;
+        if (fromDialog && !busy && (!navigator.onLine || ++connectionFailures >= 2)) return;
       }
     }
   } finally {
@@ -1275,10 +1292,11 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
     if (currentAttempt === attempt) {
       currentAttempt = null;
       if (fromDialog) {
-        setLoginVerification();
-        if (loginDialog.open) {
-          showStatus(message ? 'error' : 'idle', message);
-          focusForKeyboard(username);
+        retryDevice.hidden = !retryable;
+        showStatus(message ? 'error' : 'idle', message);
+        await setLoginVerification();
+        if (loginDialog.open && !currentAttempt) {
+          focusForKeyboard(retryable ? retryDevice : username);
         }
       } else {
         showConnectionStatus(message);
@@ -1425,7 +1443,7 @@ form.addEventListener('submit', async event => {
 
     const authentication = startSession(accountName, secret, {
       ...options,
-      onWebEnrolment: canEnrolDevice() ? enrolDevice : null,
+      onWebEnrolment: enrolDevice,
     });
     forgetSecret();
     const session = await authentication;

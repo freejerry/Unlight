@@ -12695,7 +12695,7 @@ async function connectSession({ username, password, ticket, signal, onAuthSent, 
 
     if (!ticket && onWebEnrolment) {
       try {
-        const enrolmentSignal = AbortSignal.any([startupSignal, AbortSignal.timeout(2500)]);
+        const enrolmentSignal = AbortSignal.any([startupSignal, AbortSignal.timeout(5000)]);
         const reply = await auth.ask(AUTH_WEB_ENROL, [], [AUTH_WEB_ENROL], { signal: enrolmentSignal, skip: [7] });
         const code = reply.string(64);
         reply.done();

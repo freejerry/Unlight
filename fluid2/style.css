@@ -83,7 +83,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   user-select: none;
 }
 #stage :is(input, textarea, [contenteditable]:not([contenteditable="false"]), .quest-battle-game-log, #lobby-match-chat-message,
-  .raid-chat-log) {
+  .raid-chat-log),
+#login input {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -199,11 +200,11 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 @keyframes login-destination-in { from { opacity: 0; } }
 
-#stage:not([data-screen="title"]) > :is(#title-backdrop, #title-ribbon, #stage-background-status, #login-dialog, #news, #title-copyright),
+#stage:not([data-screen="title"]) > :is(#title-backdrop, #title-ribbon, #stage-background-status, #news, #title-copyright),
 #stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
 #stage[data-entry="loading"] > :is(#title-backdrop, #title-ribbon),
-#stage[data-login-transition="rose"] > :is(#title-backdrop, #title-ribbon, #stage-background-status, #login-dialog, #news, #title-copyright),
-:root[data-turn] #login-dialog {
+#stage[data-login-transition="rose"] > :is(#title-backdrop, #title-ribbon, #stage-background-status, #news, #title-copyright),
+#stage[data-login-transition="rose"] ~ #login-dialog {
   display: none;
 }
 
@@ -276,7 +277,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   cursor: pointer;
 }
 
-#stage[data-screen="title"][data-entry="ready"]:not([data-login-transition]) > #login-entry { display: block; }
+#stage[data-screen="title"]:is([data-entry="entering"], [data-entry="ready"]):not([data-login-transition]) > #login-entry {
+  display: block;
+}
 #login-entry:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -4px; }
 
 #login-dialog {
@@ -300,8 +303,6 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   outline: none;
 }
 
-#stage #login-dialog:modal { zoom: 1; }
-
 :root[data-viewport-compressed] #login-dialog {
   --login-inset-top: var(--viewport-top);
   --login-inset-right: var(--viewport-right);
@@ -315,7 +316,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   inline-size: min(320px, calc(100% - var(--login-inset-left) - var(--login-inset-right) - 32px));
 }
 
-#login-dialog[data-resizing] .login-body { overflow: hidden; }
+#login-dialog[data-resizing] #login-fields,
+#login-dialog[data-resizing] #login-retry-device { visibility: hidden; }
+#login-dialog[data-verifying] #login-retry-device { display: none; }
 
 #login-verification {
   display: grid;
@@ -481,6 +484,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-status:empty { margin: 0; }
 #login-status[data-state="success"] { color: #a8efe0; }
 #login-status[data-state="error"] { color: #ffd1ca; }
+#login-retry-device { margin-block-start: 8px; }
 
 #login :is(input, button):focus-visible, #news-content:focus-visible, .attribution a:focus-visible {
   outline: 2px solid #ffdf9c;

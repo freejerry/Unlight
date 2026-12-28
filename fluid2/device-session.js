@@ -1,4 +1,3 @@
-let enabled = false;
 const pendingLogout = 'fluid2-device-logout-pending';
 
 function savedLogout(value) {
@@ -20,44 +19,51 @@ async function requestSession(action, signal, ticket) {
   });
 }
 
-export function canEnrolDevice() {
-  return enabled;
-}
-
 export async function requestResumeTicket(signal) {
   if (savedLogout()) {
     await finishLogout(signal);
     return null;
   }
   const response = await requestSession('resume', signal);
-  if (response.status === 404 || response.status === 405 || response.status === 403) return null;
-  if (!response.ok) throw new Error('Session service unavailable.');
-  if (response.status === 204) {
-    enabled = true;
-    return null;
+  if (response.status === 204 || response.status === 404 || response.status === 405) return null;
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
+    throw new Error('Session service unavailable.');
   }
-  if (!response.headers.get('content-type')?.startsWith('application/json')) return null;
   const { ticket } = await response.json();
   if (!/^[0-9a-f]{64}$/.test(ticket)) throw new Error('Invalid session response.');
-  enabled = true;
   return ticket;
 }
 
+async function retrySessionRequest(request, signal) {
+  try {
+    return await request();
+  } catch {
+    signal?.throwIfAborted();
+    return request();
+  }
+}
+
 export async function enrolDevice(ticket, signal) {
-  const response = await requestSession('enrol', signal, ticket);
-  if (response.status === 204) savedLogout(false);
-  return response.status === 204;
+  const deadline = AbortSignal.timeout(10000);
+  const enrolSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  const response = await retrySessionRequest(async () => {
+    const result = await requestSession('enrol', enrolSignal, ticket);
+    if (result.status >= 500) throw new Error('Session service unavailable.');
+    return result;
+  }, enrolSignal);
+  if (response.status !== 204) return false;
+  savedLogout(false);
+  // The cookie is HttpOnly. A new request confirms the browser accepted and sent it.
+  return Boolean(await retrySessionRequest(() => requestResumeTicket(enrolSignal), enrolSignal));
 }
 
 async function finishLogout(signal) {
   const response = await requestSession('logout', signal);
   if (response.status !== 204) throw new Error('Could not revoke device session.');
   savedLogout(false);
-  enabled = true;
 }
 
 export async function revokeDevice() {
-  if (!enabled) return;
   savedLogout(true);
   await finishLogout();
 }

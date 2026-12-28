@@ -682,7 +682,7 @@ function showTitle(renderer, title) {
     latestMotion = state;
     if (stage.dataset.entry === "entering" || departure > 0) {
       backdrop.style.opacity = String(intro * faded);
-      login.style.opacity = String(intro * faded);
+      login.style.opacity = String(faded);
       news.style.opacity = String(intro * faded * 0.8);
       credits.style.opacity = String(intro * faded);
       copyright.style.opacity = String(intro * faded);
