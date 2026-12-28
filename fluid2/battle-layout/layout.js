@@ -6,6 +6,8 @@ const root = document.documentElement;
 let battle;
 let chrome;
 let skillObserver;
+let layoutFrame;
+let lastFrameWidth;
 const avatarBounds = new WeakMap();
 
 function frameFactor() {
@@ -253,8 +255,11 @@ function syncSkillOrigins() {
 
 function updateLayout() {
   if (!battle) return;
+  const width = frameFactor();
   applyLayout();
   syncSkillOrigins();
+  if (width === lastFrameWidth) return;
+  lastFrameWidth = width;
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
 }
 
@@ -262,6 +267,7 @@ function mount(next) {
   chrome?.remove();
   skillObserver?.disconnect();
   battle = next;
+  lastFrameWidth = undefined;
   if (!battle) {
     root.removeAttribute('data-battle-landscape');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
@@ -307,5 +313,9 @@ new MutationObserver(syncBattleLayout).observe(document.getElementById('stage'),
   subtree: true, childList: true, attributes: true, attributeFilter: ['data-battle-layout-pending', 'data-result-presentation'],
 });
 window.addEventListener('resize', () => {
-  if (battle) requestAnimationFrame(updateLayout);
+  if (!battle || layoutFrame) return;
+  layoutFrame = requestAnimationFrame(() => {
+    layoutFrame = undefined;
+    updateLayout();
+  });
 });

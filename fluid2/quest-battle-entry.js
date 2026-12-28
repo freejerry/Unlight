@@ -1035,10 +1035,10 @@ function playerCard(parent, entry, index, count) {
 }
 
 function refanHand(cards, count, opponent, signal) {
-  if (signal.aborted || !count) return;
+  if (signal.aborted || !cards.length) return;
   const duration = 200 / 1.7;
   const motion = [];
-  for (let index = 0; index < count; index += 1) {
+  for (let index = 0; index < cards.length; index += 1) {
     const node = cards[index];
     const before = handCardPose(node);
     const after = questHandCardPosition(index, count, opponent);
@@ -1051,7 +1051,7 @@ function refanHand(cards, count, opponent, signal) {
     ], duration, signal));
   }
   if (reduced()) return;
-  return motion.length ? Promise.all(motion) : wait(duration, signal);
+  return Promise.all(motion);
 }
 
 async function revealHandBatch(hands, step, signal, options) {
@@ -1084,7 +1084,7 @@ async function revealHandBatch(hands, step, signal, options) {
   const total = survivors.length + entries.length;
   const players = entries.map((entry, offset) => {
     const index = survivors.length + offset;
-    const node = playerCard(hands.player, entry, index, index + 1);
+    const node = playerCard(hands.player, entry, index, total);
     if (extraDeal) node.dataset.extraDealSequence = String(step.sequence);
     return node;
   });
@@ -1098,7 +1098,7 @@ async function revealHandBatch(hands, step, signal, options) {
   for (const [node, pose] of priorOpponent) if (node.parentNode === hands.opponent) placeHandCard(node, pose);
   opponents.forEach((node, offset) => {
     const index = retainedOpponentCount + offset;
-    placeHandCard(node, questHandCardPosition(index, index + 1, true));
+    placeHandCard(node, questHandCardPosition(index, count, true));
   });
   if (opponentCount === null && (!extraDeal || step.opponentDrawCount)) {
     delete hands.opponent.dataset.count;
@@ -1128,13 +1128,10 @@ async function revealHandBatch(hands, step, signal, options) {
     }));
   });
 
-  const ownHand = [...survivors, ...players];
-  const own = { cards: ownHand, opponent: false, refan: Promise.resolve() };
-  const foe = { cards: foeHand, opponent: true, refan: Promise.resolve() };
   const incoming = [];
   for (let offset = 0; offset < Math.max(players.length, opponents.length); offset += 1) {
-    if (players[offset]) incoming.push({ node: players[offset], count: survivors.length + offset + 1, hand: own });
-    if (opponents[offset]) incoming.push({ node: opponents[offset], count: retainedOpponentCount + offset + 1, hand: foe });
+    if (players[offset]) incoming.push({ node: players[offset], opponent: false });
+    if (opponents[offset]) incoming.push({ node: opponents[offset], opponent: true });
   }
   // DealThread waits until ActionCardClip is loaded. Keep future cards invisible until their
   // faces are ready, then let the original deal and event-card tweens reveal them.
@@ -1142,10 +1139,15 @@ async function revealHandBatch(hands, step, signal, options) {
   for (const { node } of incoming) node.style.visibility = 'hidden';
   await faceRendering;
   if (signal.aborted) return metadata;
+  // Settle the dock once before the first incoming card flies. Earlier
+  // cards keep one position throughout the animation for this batch.
+  await Promise.all([
+    refanHand(survivors, total, false, signal),
+    refanHand(foeHand.slice(0, retainedOpponentCount), count, true, signal),
+  ]);
+  if (signal.aborted) return metadata;
   for (const { node } of incoming) node.style.visibility = '';
   if (reduced()) {
-    if (players.length) refanHand(ownHand, total, false, signal);
-    if (opponents.length) refanHand(foeHand, count, true, signal);
     if (!eventCards && !steal && !grave) for (const _ of incoming) onDeal();
     await faceRendering;
     return metadata;
@@ -1159,35 +1161,31 @@ async function revealHandBatch(hands, step, signal, options) {
     x: (stockBox.left + stockBox.width / 2 - stageBox.left) / zoom + 4,
     y: (stockBox.bottom - stageBox.top) / zoom + 4,
   } : { x: 40, y: 105 };
-  const deal = ({ node, count: prefix, hand }, i) => {
+  const deal = ({ node, opponent }, i) => {
     // BaseHand.getAddACFromStealThread: wait i * 0.01 + 0.01, DealThread(moveTime 0.1, movedDelay 0.01).
     const delay = steal ? 10 + i * 10 : grave ? 100 + i * 300 : 10 + i * 300;
     const { x, y, scale } = handCardPose(node);
     // The player's card starts at FoeHand.endX/endY; FoeHand's own call passes the stage origin.
-    const from = grave ? { x: deckOrigin.x, y: deckOrigin.y + 100 } : !steal ? deckOrigin : hand.opponent ? { x: 0, y: 0 }
+    const from = grave ? { x: deckOrigin.x, y: deckOrigin.y + 100 } : !steal ? deckOrigin : opponent ? { x: 0, y: 0 }
       : { x: 730 - 20 * Math.max(0, (opponentCount ?? 0) - players.length), y: -6 };
     if (!steal && !grave) stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
-    const flight = Promise.all([
+    return Promise.all([
       wait(Math.floor(delay * .9), signal).then(() => playQuestBattleEffect('deal', signal)),
       animate(node, [{ opacity: 0 }, { opacity: 1 }], (steal ? 10 : 100) / 1.7, signal, delay),
       animate(node, [{ translate: `${from.x - x}px ${from.y - y}px`, scale: 1 }, { translate: '0 0', scale }],
         (steal ? 100 : 300) / 1.7, signal, delay),
     ]);
-    // Each side refans only the cards received by the time this clip was appended.
-    hand.refan = hand.refan.then(() => flight).then(() => refanHand(hand.cards, prefix, hand.opponent, signal));
-    return hand.refan;
   };
-  const event = async (nodes, hand) => {
+  const event = async (nodes, opponent) => {
     if (!nodes.length) return;
     const delay = Math.max(0, 100 / 1.7 - (performance.now() - dealStartedAt));
     await Promise.all(nodes.map(node => {
       const { scale } = handCardPose(node);
-      const startScale = hand.opponent ? 1 : battleHandPosition(0, 5).scale;
+      const startScale = opponent ? 1 : battleHandPosition(0, 5).scale;
       return animate(node, [{ opacity: 0, scale: startScale }, { opacity: 1, scale }], 400 / 1.7, signal, delay);
     }));
-    return refanHand(hand.cards, hand.cards.length, hand.opponent, signal);
   };
-  const presentations = eventCards ? [event(players, own), event(opponents, foe)] : incoming.map(deal);
+  const presentations = eventCards ? [event(players, false), event(opponents, true)] : incoming.map(deal);
   await Promise.all([faceRendering, ...presentations, ...stock]);
   return metadata;
 }
@@ -1774,7 +1772,7 @@ function gaugeLine(parent, { x, y, width, height, direction }) {
   return line;
 }
 
-function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false, revealFromHidden = !combat, onRevealed) {
+function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false, revealFromHidden = !combat, onRevealed, readClock) {
   if (!time) {
     onRevealed?.();
     return () => {};
@@ -1812,9 +1810,13 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     cancel();
   };
   function draw(now) {
+    const clock = readClock?.();
+    const matchingClock = clock?.phase && (combat ? clock.phase !== 'move_card_drop_phase'
+      : clock.phase === 'move_card_drop_phase');
     const elapsedMs = Math.max(0, now - (started ?? now));
-    const remaining = Math.max(0, time.durationMs - elapsedMs);
-    const ratio = remaining / time.durationMs;
+    const remaining = Math.max(0, !matchingClock || clock.remainingMs == null ? time.durationMs - elapsedMs
+      : clock.remainingMs - (clock.paused ? 0 : Math.max(0, now - clock.receivedAt)));
+    const ratio = Math.min(1, remaining / time.durationMs);
     const seconds = String(Math.ceil(remaining / 1000));
     if (meter.value !== seconds) meter.value = seconds;
     meter.dataset.warning = String(ratio < warningAt);
@@ -1840,7 +1842,7 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     if (signal.aborted) return;
     // PhaseTimer#onTimerStart only resets the gauge for a spectator: no countdown and no timeout.
     if (started === undefined || frozen) return;
-    if (remaining > 0) frame = requestAnimationFrame(draw);
+    if (remaining > 0 || clock?.paused || readClock) frame = requestAnimationFrame(draw);
     else onTimeout?.();
   }
   signal.addEventListener('abort', cancel, { once: true });
@@ -3030,6 +3032,52 @@ async function showMoveArrows(battle, assets, result, signal) {
   }
 }
 
+function mountQuestBattlePause(battle, scene, signal) {
+  const control = document.createElement('button');
+  const panel = document.createElement('div');
+  const resume = document.createElement('button');
+  const message = document.createElement('p');
+  control.type = resume.type = 'button';
+  control.textContent = '暫停';
+  resume.textContent = '繼續戰鬥';
+  message.textContent = '戰鬥已暫停';
+  control.className = 'quest-battle-pause-button';
+  panel.className = 'quest-battle-pause-panel';
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', '戰鬥已暫停');
+  panel.append(message, resume);
+  battle.append(control, panel);
+  let pending;
+  function update(snapshot) {
+    const state = snapshot.adventure?.battle;
+    const clock = scene.battleClock;
+    panel.hidden = !clock?.paused || !state || Boolean(state.outcome);
+    control.hidden = !panel.hidden || !clock?.phase || !state || Boolean(state.outcome);
+    control.disabled = resume.disabled = Boolean(pending || state?.operation);
+  }
+  async function change(paused) {
+    if (pending) return;
+    pending = true;
+    message.textContent = '戰鬥已暫停';
+    update(scene.snapshot);
+    try {
+      await (paused ? scene.pauseBattle({ signal }) : scene.resumeBattle({ signal }));
+      if (paused && !panel.hidden) resume.focus({ preventScroll: true });
+    } catch {
+      if (signal.aborted) return;
+      if (paused) control.title = '暫停失敗，請再試一次';
+      else message.textContent = '未能繼續戰鬥，請再試一次';
+    } finally {
+      pending = false;
+      if (!signal.aborted) update(scene.snapshot);
+    }
+  }
+  control.addEventListener('click', () => void change(true), { signal });
+  resume.addEventListener('click', () => void change(false), { signal });
+  scene.subscribe(update, { signal });
+  update(scene.snapshot);
+}
+
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
   returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch, raidBoss, opening,
@@ -3039,6 +3087,23 @@ async function renderBattleHud(battle, sourceAvatar, {
   const previousLayers = new Set(battle.children);
   if (raidBoss) mountRaidHud(battle, assets.hud.raid, raidBoss, signal);
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
+  const readClock = scene?.pauseBattle ? () => scene.battleClock : undefined;
+  const restoreClock = encounter.restored && encounter.paused && !encounter.manualPause;
+  let resumeRequest;
+  function resumeRestoredClock() {
+    if (!restoreClock || signal.aborted) return;
+    resumeRequest ??= scene.resumeBattle({ signal }).catch(() => {});
+    return resumeRequest;
+  }
+  // Keep the server clock frozen until the resumed input phase has finished
+  // mounting. A phase without a countdown may need a server tick to advance.
+  function showRestoredTimer(onRevealed) {
+    return () => {
+      onRevealed?.();
+      void resumeRestoredClock();
+    };
+  }
+  if (readClock) mountQuestBattlePause(battle, scene, signal);
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
@@ -3490,7 +3555,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       view.updateRoster(row);
       return view;
     },
-    animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience), status });
+    animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, false, showRestoredTimer(), readClock), status });
   void battleCardControls(signal).then(move.installCardArt);
   const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
@@ -4695,7 +4760,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         fadeResultTimer: Boolean(scene || matchPlay),
         holdOpeningInput: Boolean(matchPlay && !audience && !raidBoss),
         startTimer: (onTimeout, revealFromHidden, onRevealed) =>
-          startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden, onRevealed),
+          startMoveTimer(main, hud.time, signal, onTimeout, true, audience, revealFromHidden, showRestoredTimer(onRevealed), readClock),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, playHeal: playHealVoiced, getEffectSignal: standEffectScopes.get,
@@ -4934,7 +4999,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       // DuelTable attaches the Move hand and Done callbacks after the timer and DropTable entrance threads.
       const turn = visibleTurn;
       stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience, true,
-        () => move.finishMoveEntrance(turn));
+        showRestoredTimer(() => move.finishMoveEntrance(turn)), readClock);
       playQuestBattleEffect('phase', signal);
     }
   }
@@ -5606,11 +5671,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   const dock = battle.querySelector('#battle-layout-chrome');
   if (matchOpponentBar) matchOpponentBar.hidden = false;
   const entering = [...hudLayers, matchOpponentBar, dock].filter(node => node && node !== standees && !rosterLayers.includes(node));
-  const standMotion = [...standees.children].map(node => animate(node,
+  const standMotion = encounter.restored ? [] : [...standees.children].map(node => animate(node,
     [{ translate: `${node.dataset.side === 'opponent' ? 500 : -500}px 0` }, { translate: '0 0' }], 1000, signal));
   const cardMotion = moveOpeningCards(battle, opening, openingCardPositions, activeFace.card, signal)
     .then(() => { for (const node of rosterLayers) node.style.opacity = ''; });
-  await Promise.all([passiveBadges?.setShown(true), bringHudOn(entering, signal), cardMotion, ...standMotion]);
+  await Promise.all([passiveBadges?.setShown(true), encounter.restored || bringHudOn(entering, signal), cardMotion, ...standMotion]);
   delete battle.dataset.battleHudEntering;
   if (signal.aborted || !isCurrent()) return;
   battle.inert = previouslyInert;
@@ -5621,7 +5686,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   else scene.subscribe(next => receive(next.adventure?.battle), { signal });
   void recoverOpponentDefinitions();
   const options = { signal, encounterKey: encounter.key };
-  const ready = matchPlay ? matchPlay.ready(options) : scene.readyBattle(options);
+  const restored = encounter.restored;
+  const alreadyStarted = restored && readBattle()?.phase !== 'encounter';
+  const ready = matchPlay ? matchPlay.ready(options) : (async () => {
+    if (!readClock?.()?.phase) await resumeRestoredClock();
+    if (!alreadyStarted) await scene.readyBattle(options);
+  })();
+  if (alreadyStarted) receive(readBattle());
   void ready.then(() => receive(readBattle())).catch(() => {
     if (signal.aborted || !isCurrent()) return;
     if (matchPlay && readBattle()?.outcome?.duel?.aborted) {
@@ -5725,8 +5796,8 @@ export async function mountMatchBattleOpening(view, {
   const opponentName = output(matchOpponentBar, 'match-battle-opponent-name', '', 600, 36, 168, 20);
   // ChatCtrl.foeName drops the first "_rename" of the name GameServer/WatchServer#scDetermineSession hands it.
   opponentName.textContent = String(encounter.opponentName ?? '').replace('_rename', '');
-  opponentName.style.transform = 'translateY(-66px)';
-  const opening = await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal,
+  if (!encounter.restored) opponentName.style.transform = 'translateY(-66px)';
+  const opening = !encounter.restored && await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal,
     match: { avatar: opponentAvatar, opponentName }, avatarName,
   });
   if (signal.aborted) return;
@@ -5813,7 +5884,7 @@ export async function mountQuestBattleEntry(view, board, {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
-  const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
+  const delay = encounter.restored ? 0 : timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
   const ready = assets.opening && assets.hud && scene?.readyBattle;
   const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
   await wait(delay, signal);

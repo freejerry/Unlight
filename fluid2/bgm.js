@@ -1,6 +1,6 @@
 import { getPreferences, subscribePreferences } from "./preferences.js";
 import { languageChosen } from "./language.js";
-import { armAudio, audioContext, audioOutput, BufferSound, loadBuffer } from "./web-audio.js";
+import { armAudio, audioContext, audioIsForeground, audioOutput, BufferSound, loadBuffer, playBufferedSource } from "./web-audio.js";
 
 const stage = document.getElementById("stage");
 const theme = "/public/sound/bgm/ulbgm01.mp3";
@@ -174,7 +174,7 @@ function requestMusic() {
 
 function effectOutput() {
   const context = audioContext();
-  if (context.state !== "running") return null;
+  if (context.state !== "running" || !audioIsForeground()) return null;
   if (!effectBus) {
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -6;
@@ -200,35 +200,26 @@ function effectBuffer(cue) {
 }
 
 function playEffectBuffer(buffer, output, volume, signal, repeats) {
-  const effectContext = audioContext();
-  const gain = effectContext.createGain();
-  gain.gain.value = volume;
-  gain.connect(output);
-  let source;
+  const entry = { playback: null };
   function finish() {
-    playingEffects.delete(gain);
+    playingEffects.delete(entry);
     signal?.removeEventListener("abort", stop);
-    gain.disconnect();
   }
   function stop() {
-    if (source) {
-      source.onended = null;
-      try { source.stop(); } catch { /* already stopped */ }
-    }
+    entry.playback?.stop();
     finish();
   }
   function start() {
-    source = effectContext.createBufferSource();
-    source.buffer = buffer;
-    source.connect(gain);
-    source.onended = () => {
-      if (repeats <= 0) return finish();
-      repeats -= 1;
-      start();
-    };
-    source.start();
+    entry.playback = playBufferedSource(buffer, {
+      output, volume, onEnded() {
+        if (repeats <= 0 || !audioIsForeground()) return finish();
+        repeats -= 1;
+        volume = audioVolume("se");
+        start();
+      },
+    });
   }
-  playingEffects.set(gain, stop);
+  playingEffects.set(entry, stop);
   signal?.addEventListener("abort", stop, { once: true });
   start();
 }
@@ -257,7 +248,7 @@ export function playQuestBattleEffect(cue, signal, repeats = 0) {
 }
 
 function playSceneMusic() {
-  if (!active || !canPlaySceneMusic()) return;
+  if (!active || !audioIsForeground() || !canPlaySceneMusic()) return;
   const scene = stage.dataset.soundscape ?? "title";
   if (scene === "quest" || scene === "lobby") prepareQuestCue("flip");
   if (scene === "lobby") {
@@ -335,28 +326,22 @@ function resumeMusicOutput() {
 
 function armTitleAlert() {
   if (alertPlayback) return;
-  const context = armAudio();
-  const gain = context.createGain();
-  gain.gain.value = audioVolume("se");
-  gain.connect(audioOutput());
+  armAudio();
   // The login reply can arrive after the button's browser activation expires.
   const buffer = loadBuffer(alertUrl).catch(error => {
     reportAudioError(error);
     return null;
   });
-  alertPlayback = { context, gain, buffer };
+  alertPlayback = { buffer };
 }
 
 export function playTitleAlert() {
   const playback = alertPlayback;
   if (!active || !playback || !audioVolume("se")) return;
   void playback.buffer.then(buffer => {
-    if (playback !== alertPlayback || !buffer || !audioVolume("se")) return;
-    const sound = playback.context.createBufferSource();
-    sound.buffer = buffer;
-    sound.connect(playback.gain);
-    sound.onended = () => sound.disconnect();
-    sound.start();
+    const volume = audioVolume("se");
+    const output = playback === alertPlayback && active && buffer && volume && effectOutput();
+    if (output) playEffectBuffer(buffer, output, volume, undefined, 0);
   }).catch(reportAudioError);
 }
 
@@ -371,7 +356,7 @@ export function playLobbyClick() {
 }
 
 export function playBackClick() {
-  if (!active || clickSound.error || !audioVolume("se")) return;
+  if (!active || !audioIsForeground() || clickSound.error || !audioVolume("se")) return;
   clickSound.currentTime = 0;
   playAudio(clickSound);
 }
@@ -388,6 +373,9 @@ for (const event of ["pointerdown", "pointerup", "touchend", "keydown", "click"]
   window.addEventListener(event, playOnGesture, { capture: true, passive: true });
 }
 stage.addEventListener("game-screen-change", playSceneMusic);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) playSceneMusic();
+});
 document.getElementById("login-submit").addEventListener("click", event => {
   if (!active || !event.isTrusted) return;
   try {
@@ -402,17 +390,12 @@ window.addEventListener("pagehide", () => {
   musicRequest += 1;
   clearTitleFade();
   delete stage.dataset.musicState;
-  alertPlayback?.gain.disconnect();
   alertPlayback = null;
-  // The sounds stop once web-audio.js has faded the output (stopping them at once is heard as a click).
-  setTimeout(() => {
-    if (active) return;
-    clearSceneFades();
-    titleMusic.pause();
-    if (music && music !== titleMusic) music.pause();
-    clickSound.pause();
-    for (const stop of playingEffects.values()) stop();
-  }, 100);
+  clearSceneFades();
+  titleMusic.pause();
+  if (music && music !== titleMusic) music.pause();
+  clickSound.pause();
+  for (const stop of playingEffects.values()) stop();
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
@@ -429,8 +412,7 @@ subscribePreferences((next, previous) => {
   }
   if (next.se !== previous.se) {
     clickSound.volume = audioVolume("se");
-    if (alertPlayback) alertPlayback.gain.gain.value = audioVolume("se");
-    for (const gain of playingEffects.keys()) gain.gain.value = audioVolume("se");
+    for (const entry of playingEffects.keys()) entry.playback?.setVolume(audioVolume("se"));
   }
 });
 

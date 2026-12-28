@@ -863,7 +863,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   transform: translateX(-50%);
 }
 :root[data-viewport-scene] #stage > .stage-loading-rose:not(.stage-loading-rose-full) > .stage-loading-meter {
-  left: calc(50% - 162px);
+  left: calc(50% - 12px);
 }
 .stage-loading-rose-full {
   position: absolute;
@@ -878,23 +878,23 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
 }
-.stage-loading-rose-full .stage-loading-meter { left: calc(50% - 162px); top: calc(50% + 64px); }
+.stage-loading-rose-full .stage-loading-meter { left: calc(50% - 12px); top: calc(50% + 104px); }
 /* stage.js battleLoadingDissolve: while the overlay comes or goes, one canvas draws it through the dissolve mask. */
 .stage-loading-rose-full > canvas.stage-loading-dissolve { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; transform: none; display: none; z-index: 1; }
 .stage-loading-rose-full[data-dissolving] { background: transparent; }
 .stage-loading-rose-full[data-dissolving] > canvas.stage-loading-dissolve { display: block; }
 .stage-loading-rose-full[data-dissolving] > :not(.stage-loading-dissolve) { visibility: hidden; }
 
-/* Not in Flash (asked for 2026-12-12): a meter under loading.swf's "Now Loading..." (text bottom at about y 392,
-   centred on x 378): a thin bar, then the bytes loaded / expected, the network rate and the file count. */
+/* Progress readout below the rose caption. The bar keeps its own dimensions. */
 .stage-loading-meter {
   position: absolute;
-  left: 228px;
-  top: 404px;
-  inline-size: 300px;
+  left: 378px;
+  top: 444px;
+  inline-size: min(600px, 100%);
+  translate: -50% 0;
   pointer-events: none;
   color: #a8a8a8;
-  font: 11px/14px "Unlight Device", var(--interface-font);
+  font: 22px/28px "Unlight Device", var(--interface-font);
   letter-spacing: 0.5px;
   text-align: center;
   white-space: nowrap;

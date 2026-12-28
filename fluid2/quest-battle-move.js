@@ -1019,7 +1019,7 @@ export function createQuestBattleMove({
       audienceTableSwept = false;
       const visible = new Set(survivors.map(({ id }) => id));
       for (const [id, { node }] of cards) if (!visible.has(id)) node.remove();
-      syncZone(hands.player, survivors, 'hand');
+      syncZone(hands.player, survivors, 'hand', true);
       hands.playerTable.replaceChildren();
       updateControls();
     },

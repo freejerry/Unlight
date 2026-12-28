@@ -170,6 +170,7 @@ const layout = `
     </button>
     <button id="quest-map-detail-back" class="avatar-topbar-back" type="button" aria-label="返回地圖">
     </button>
+    <button id="quest-map-pause" type="button" hidden>暫停任務</button>
     <dialog id="quest-map-region-picker" class="quest-map-dialog" aria-labelledby="quest-map-region-title">
       <h2 id="quest-map-region-title" class="sr-only">選擇地圖</h2>
       <img src="${art}quest-picker-plate.png" width="384" height="384" alt="">
@@ -1229,7 +1230,7 @@ function setupQuestDetails(view, {
     refresh();
     let result;
     try {
-      if (!await onConfirm?.('quest-abort', '確定要放棄這個任務？', button)) return;
+      if (!await onConfirm?.('quest-abort', '確定要放棄整個任務？已消耗的 AP 和道具不會退還。', button)) return;
       result = await scene.abort(inventoryId);
     } catch (error) {
       if (!signal.aborted && !view.inert && error.kind === 'quest-abort-uncertain') {
@@ -1383,10 +1384,10 @@ function setupQuestDetails(view, {
     get inventoryId() { return selectedId; },
     refresh,
     dropPending,
-    async open(id) {
+    async open(id, { restored = false } = {}) {
       const { rows, adventure } = current();
       const row = rows.find(item => item.inventoryId === id);
-      if (!row || !detailStatuses.has(row.status) || row.questId <= 0 || adventure || starting) return;
+      if (!row || !detailStatuses.has(row.status) || row.questId <= 0 || (adventure && !restored) || starting) return;
       get(`#quest-map-inventory > li[data-inventory-id="${selectedId}"] .quest-map-row-open`)?.removeAttribute('aria-current');
       if (selectedId !== id) {
         world.removeAttribute('data-flag-redraw');
@@ -1399,8 +1400,10 @@ function setupQuestDetails(view, {
       picker.hidden = true;
       view.dataset.detailOpen = '';
       refresh();
-      playBackClick();
-      focusForKeyboard(localBack);
+      if (!restored) {
+        playBackClick();
+        focusForKeyboard(localBack);
+      }
       void loadDefinitions([row.questId]);
       if (!scene || row.status !== 0 || row.confirmationState === 'uncertain' || acknowledging) return;
       acknowledging = id;
@@ -1936,6 +1939,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const board = view.querySelector('.quest-map-board');
   const get = selector => view.querySelector(selector);
   const back = get('#quest-map-back');
+  const pause = get('#quest-map-pause');
   const inventory = get('#quest-map-inventory');
   const capacity = get('#quest-map-capacity');
   const searchStatus = get('#quest-map-search-status');
@@ -2158,6 +2162,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     latest = next;
     if (!board.parentNode) return;
     back.hidden = !!next.adventure;
+    pause.hidden = !scene?.pauseBattle || !['started', 'between-lands'].includes(next.adventure?.state);
+    pause.disabled = next.operation != null;
     get('#quest-map-detail-back').hidden = !!next.adventure;
     get('.quest-map-list').inert = !!next.adventure;
     displayDeckControls();
@@ -2181,7 +2187,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       paintRows();
       void loadDefinitions(next.rows.map(row => row.questId));
     }
-    details.refresh();
+    if (next.adventure && !details.inventoryId) void details.open(next.adventure.inventoryId, { restored: true });
+    else details.refresh();
   }
 
   inventory.addEventListener('click', event => {
@@ -2209,6 +2216,12 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       }
     }, { signal });
   }
+  pause.addEventListener('click', () => {
+    if (!['started', 'between-lands'].includes(latest.adventure?.state) || board.inert) return;
+    pause.disabled = true;
+    playBackClick();
+    onBack();
+  }, { signal });
   back.addEventListener('click', () => {
     if (latest.adventure) return;
     back.disabled = true;

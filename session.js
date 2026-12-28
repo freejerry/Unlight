@@ -320,6 +320,14 @@ const DECK_MONSTER_PLATINUM_COIN = 10005;
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
 const QUEST_UNSOLVED = 1;
+const QUEST_CONTINUITY_COMMAND = 240;
+const QUEST_PAUSE_COMMAND = 241;
+const QUEST_RESUME_COMMAND = 242;
+const QUEST_ABANDON_COMMAND = 243;
+const QUEST_CONTINUITY_JOURNAL = 241;
+const QUEST_CONTINUITY_CLOCK = 242;
+const questContinuityDecoder = new TextDecoder();
+const readQuestContinuity = reply => JSON.parse(questContinuityDecoder.decode(reply.takeRest(4096)));
 const QUEST_IN_PROGRESS = 2;
 const QUEST_PENDING = 4;
 const QUEST_PRESENTED = 6;
@@ -1325,7 +1333,7 @@ async function confirmChannel(channel, playerId, sessionKey, signal, publishAchi
   // This service sends the bootstrap immediately after its certificate in the same TCP stream.
   const initial = channel.port === DATA_PORT ? observeInitialData(channel, signal, publishAchievement) : null;
   try {
-    const login = socket.ask(1, ['yes, ok.', sign], [1, 2], {
+    const login = socket.ask(1, [channel.keepQuests ? 'quest-v1' : 'yes, ok.', sign], [1, 2], {
       signal,
       onReply(certificate) {
         if (certificate.command !== 1) throw new SessionError('protocol');
@@ -2969,7 +2977,7 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
       canTake: allowed && phase === 'offer', canGuess: allowed && phase === 'guess' });
   }
 
-  async function request(action, signal, { inventoryId, mapIndex } = {}) {
+  async function request(action, signal, { inventoryId, mapIndex, replay = false } = {}) {
     if (signal.aborted) throw new SessionError('cancelled');
     if (phase === 'uncertain') throw new SessionError('quest-reward-uncertain');
     if (pending) throw new SessionError('busy');
@@ -3012,17 +3020,17 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
       } else if (next) {
         phase = 'opening';
         expected = QUEST_REWARD_CANDIDATES_REPLY;
-        socket.send(QUEST_REWARD_NEXT_REQUEST, []);
+        if (!replay) socket.send(QUEST_REWARD_NEXT_REQUEST, []);
       } else if (take) {
         phase = 'claiming';
         expected = QUEST_REWARD_AWARD_REPLY;
         avatar = { exp: null, gems: null, level: null, energy: null };
         cards = new Map();
-        socket.send(QUEST_REWARD_TAKE_REQUEST, []);
+        if (!replay) socket.send(QUEST_REWARD_TAKE_REQUEST, []);
       } else {
         phase = 'rolling';
         expected = QUEST_REWARD_ROLLED_DICE_REPLY;
-        socket.send(action === 'high' ? QUEST_REWARD_HIGH_REQUEST : QUEST_REWARD_LOW_REQUEST, []);
+        if (!replay) socket.send(action === 'high' ? QUEST_REWARD_HIGH_REQUEST : QUEST_REWARD_LOW_REQUEST, []);
       }
       sent = true;
       publish();
@@ -3414,7 +3422,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             hand.push(...cards.map(card => ({ ...card, event })));
           }
         } else hand.push(...ready.action.cards, ...ready.event.cards.map(card => ({ ...card, event: true })));
-        void loadEventCards(ready.event.cards).catch(() => {});
+        const catalog = loadEventCards(ready.event.cards).catch(() => {});
+        if (replaying) replayCatalog = catalog;
         moveTable = [];
         startDistance = result?.distance ?? startDistance;
         result = null;
@@ -3808,7 +3817,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         held.add(id);
       }
       hand.push(...(event ? cards.map(card => ({ ...card, event: true })) : cards));
-      if (event) void loadEventCards(cards).catch(() => {});
+      if (event) {
+        const catalog = loadEventCards(cards).catch(() => {});
+        if (replaying) replayCatalog = catalog;
+      }
     } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
@@ -4053,7 +4065,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     clearTimeout(settlementTimer);
     nextCombatReply = command;
     combatDeadline = performance.now() + timeout;
-    settlementTimer = setTimeout(expire, timeout);
+    function check() {
+      const clock = continuation?.clock?.();
+      if (clock?.paused) {
+        settlementTimer = setTimeout(check, 1000);
+      } else if (clock?.remainingMs != null) {
+        const remaining = clock.remainingMs - (performance.now() - clock.receivedAt);
+        if (remaining > 0) settlementTimer = setTimeout(check, remaining + TIMEOUT);
+        else expire();
+      } else expire();
+    }
+    settlementTimer = setTimeout(check, timeout);
   }
 
   function finishCombat(stage, boundary = stage === 'terminal' ? 'terminal' : 'next-attack') {
@@ -5827,6 +5849,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
   let unsubscribe = socket.observe(replies, receiveReply);
+  let replaying = false;
+  let replayCatalog;
   // Game log lines share the peer's one observer but stay outside the strict battle state: a line can neither advance nor stall the duel.
   let duelMessageSequence = 0;
   const duelMessages = [];
@@ -5897,6 +5921,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (signal?.aborted) throw new SessionError('cancelled');
     if (phase === 'uncertain' || exchange?.phase === 'uncertain') throw new SessionError('quest-battle-uncertain');
     if (pending) throw new SessionError('busy');
+    if (!replaying && continuation?.clock?.()?.paused) throw new SessionError('quest-battle-paused');
     const combat = kind === 'battle-card' || kind === 'battle-commit' || kind === 'battle-rotate';
     const choosingCharacter = kind === 'character';
     const transferring = kind === 'card' || kind === 'battle-card';
@@ -5922,7 +5947,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (!allowed) {
       throw new SessionError(transferring || rotating ? 'quest-card-unavailable' : 'quest-battle-unavailable');
     }
-    const remaining = (combat || choosingCharacter ? combatDeadline : moveDeadline) - performance.now();
+    const clock = continuation?.clock?.();
+    const serverRemaining = clock?.remainingMs == null ? null
+      : clock.remainingMs - (performance.now() - clock.receivedAt) + TIMEOUT;
+    const remaining = replaying ? QUEST_COMBAT_WAIT + TIMEOUT
+      : serverRemaining ?? (combat || choosingCharacter ? combatDeadline : moveDeadline) - performance.now();
     if ((combat || choosingCharacter || phase === 'move') && remaining <= 0) {
       uncertain();
       throw new SessionError('quest-battle-uncertain');
@@ -5930,7 +5959,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (serverMoveDone && phase === 'move') {
       // After that SC37 Flash still sends a direction or its OK (and drops or turns, which stay in the hand
       // without an answer); Ruby's entrant no longer acts on any of them.
-      if (kind === 'direction' || kind === 'commit') socket.send(command, fields);
+      if (!replaying && (kind === 'direction' || kind === 'commit')) socket.send(command, fields);
       throw new SessionError(transferring || rotating ? 'quest-card-unavailable' : 'quest-battle-unavailable');
     }
 
@@ -5939,7 +5968,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     // PlayerHand.clickCard still sends the drop, and with no CardSuccessEvent the card stays in the hand.
     if (cardTransfer?.source === hand && cardTransfer.card.event
         && (combat ? BATTLE_RULE_EVENT_NUMBERS : MOVE_RULE_EVENT_NUMBERS).has(eventNumbers.get(details.id))) {
-      socket.send(command, cardTransfer.fields);
+      if (!replaying) socket.send(command, cardTransfer.fields);
       throw new SessionError('quest-card-ignored');
     }
     const rotation = rotating ? prepareRotation(details.id, combat ? exchange.battleTable : moveTable,
@@ -5951,14 +5980,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       cardTransfer, rotation, controller, answered: false,
       character: character && { index: character.index, cardId: character.cardId } };
     const notification = new Promise((resolve, reject) => {
-      action.resolve = resolve;
-      action.reject = reject;
+      action.resolve = value => { action.notified = true; resolve(value); };
+      action.reject = error => { action.notified = true; reject(error); };
     });
     pending = action;
     action.task = (async () => {
       let sent = false;
       try {
-        socket.send(command, (cardTransfer ?? rotation)?.fields ?? fields);
+        if (!replaying) socket.send(command, (cardTransfer ?? rotation)?.fields ?? fields);
         sent = true;
         if (kind === 'ready') phase = 'preparing';
         else if (kind === 'commit') phase = 'committing';
@@ -6172,6 +6201,64 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           .map(({ id, up }) => ({ id, up, playable: Boolean(eventCards.get(id)) })),
         exchange: exchange && { ...exchange, settlement: settlementSnapshot() },
       });
+    },
+    async restoreJournal(entries, signal) {
+      replaying = true;
+      let rewardAction;
+      try {
+        for (const entry of entries) {
+          signal.throwIfAborted();
+          const reply = readReply(entry.subarray(1));
+          if (!entry[0]) {
+            if (replies.includes(reply.command)) receiveReply(reply);
+            if (replayCatalog) {
+              await replayCatalog;
+              replayCatalog = null;
+            }
+            if (pending?.notified) await pending.task.catch(() => {});
+            continue;
+          }
+          const { command } = reply;
+          function droppedCard(action) {
+            const id = reply.uint();
+            reply.byte(); // The existing reducer derives the source index from the live hand.
+            return action(id, reply.byte() !== 0);
+          }
+          const replay = {
+            [QUEST_READY_REQUEST]: () => this.ready(),
+            [QUEST_DIRECTION_REQUEST]: () => this.choose(reply.byte()),
+            [QUEST_CHARA_CHANGE_REQUEST]: () => this.chooseCharacter(reply.byte()),
+            [QUEST_MOVE_CARD_ADD_REQUEST]: () => droppedCard(this.addCard),
+            [QUEST_MOVE_CARD_REMOVE_REQUEST]: () => this.removeCard(reply.uint()),
+            [QUEST_MOVE_COMMIT_REQUEST]: () => this.commit(),
+            [QUEST_ATTACK_CARD_ADD_REQUEST]: () => droppedCard(this.addBattleCard),
+            [QUEST_DEFENCE_CARD_ADD_REQUEST]: () => droppedCard(this.addBattleCard),
+            [QUEST_ATTACK_CARD_REMOVE_REQUEST]: () => this.removeBattleCard(reply.uint()),
+            [QUEST_DEFENCE_CARD_REMOVE_REQUEST]: () => this.removeBattleCard(reply.uint()),
+            [QUEST_ATTACK_DONE_REQUEST]: () => this.commitBattle(),
+            [QUEST_DEFENCE_DONE_REQUEST]: () => this.commitBattle(),
+            [QUEST_CARD_ROTATE_REQUEST]: () => phase === 'move'
+              ? this.rotateMoveCard(reply.uint()) : this.rotateBattleCard(reply.uint()),
+          }[command];
+          if (replay) {
+            void replay().catch(() => {});
+          } else if (reward) {
+            const kind = {
+              [QUEST_REWARD_HIGH_REQUEST]: 'high', [QUEST_REWARD_LOW_REQUEST]: 'low',
+              [QUEST_REWARD_NEXT_REQUEST]: 'next', [QUEST_REWARD_TAKE_REQUEST]: 'take',
+            }[command];
+            if (kind) {
+              await rewardAction;
+              rewardAction = reward.request(kind, signal, { replay: true }).catch(() => {});
+            }
+          }
+        }
+        if (phase === 'uncertain' || exchange?.phase === 'uncertain') {
+          throw new SessionError('quest-battle-uncertain');
+        }
+      } finally {
+        replaying = false;
+      }
     },
     ready: (signal) => send('ready', QUEST_READY_REQUEST, [], signal),
     choose: (chosen, signal) => send('direction', QUEST_DIRECTION_REQUEST, [signedByte(chosen)], signal, { direction: chosen }),
@@ -10122,7 +10209,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       const result = await task;
       controller.signal.throwIfAborted();
-      return reconcile ? reconcile(result) : result;
+      return reconcile ? await reconcile(result) : result;
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', cancel);
@@ -10161,13 +10248,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const { inventoryId, deckIndex } = current.selected;
     // The peer owns its current terrain. Preserve the row and lock, but do not resume it on another peer.
     const row = questData?.rows.find((entry) => entry.inventoryId === inventoryId);
+    if (scene.continuity) return;
     if (row?.deckIndex === deckIndex) delete row.deckIndex;
     boundQuestDecks.delete(inventoryId);
   }
 
   function maintainQuestScene() {
     const scene = questScene;
-    if (scene?.state !== 'open' || scene.heartbeat || scene.operation || scene.landFence || scene.itemFenceUncertain) return;
+    if (scene?.state !== 'open' || scene.resumeOffer || scene.heartbeat || scene.operation || scene.landFence || scene.itemFenceUncertain) return;
     const { socket } = scene.channel;
     scene.heartbeat = socket.ask(3, [], [3], { allowOther: true }).then((pong) => pong.done()).catch((error) => {
       if (scene.state !== 'open') return;
@@ -10238,7 +10326,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       rows: Object.freeze(questData.rows.map((row) => questSceneRow(scene, row))),
       questDecks: Object.freeze(decks.map((deck) => Object.freeze({ ...deck }))),
       questDeckWounds: Object.freeze(staleDeck ? [] : [...questDeckWounds.values()]),
-      selectedDeck,
+      selectedDeck: inAdventure && scene.adventure.deck ? scene.adventure.deck : selectedDeck,
       deckChoices: deckChoices?.length ? deckChoices : Object.freeze([]),
       deckSelectionState,
       tutorialQuestFlag: initialData.tutorialQuestProgress?.tutorialQuestFlag ?? null,
@@ -10246,6 +10334,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       energy: initialData.avatar.energy,
       searchState,
       startState,
+      operation: scene.operation?.kind ?? null,
       adventure: adventureSnapshot,
       outcome: adventureSnapshot?.battle?.outcome ?? scene.lastOutcome ?? null,
     });
@@ -10545,7 +10634,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open' || !initialData || !questData) throw new SessionError('network');
     if (scene.operation) throw new SessionError('busy');
     const current = scene.adventure;
-    const deckIndex = scene.snapshot.selectedDeck?.index;
+    const deckIndex = current?.selected.deckIndex;
     if (current?.selected.inventoryId !== inventoryId || !['started', 'between-lands'].includes(current.state)
         || current.battle?.busy || !Number.isInteger(deckIndex)) throw new SessionError('quest-abort-unavailable');
     return runQuestSceneOperation(scene, 'abort', signal, async (socket, questSignal) => {
@@ -10577,6 +10666,109 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       publishAvatar();
       return { inventoryId, result: finish.result };
     });
+  }
+
+  function attachQuestBattle(scene, current, socket, slot, encounter, run, ownCardLevel1Id) {
+    const { selected } = current;
+    current.battle = observeQuestBattle(socket, selected, slot, encounter, run, (receipt) => {
+      if (current.replaying) return { ...receipt, deltas: {}, deckRestored: null };
+      const settlement = reconcileQuestSettlement(selected, receipt);
+      if (initialData) publishAvatar();
+      return settlement;
+    }, () => {
+      if (current.replaying) return;
+      if (['between-lands', 'terrain-reward'].includes(current.state) && current.battle.outcome?.state !== 'land-cleared') {
+        scene.lastOutcome = current.battle.outcome;
+        current.state = 'uncertain';
+      }
+      publishQuestScene(scene);
+    }, {
+      fence: (signal) => current.replaying ? Promise.resolve() : fenceQuestSceneLand(scene, signal),
+      clock: () => scene.clock,
+      reconcile: (receipt) => current.replaying ? { ...receipt, deltas: {}, deckRestored: null }
+        : reconcileSceneLandProgress(scene, current, receipt),
+      itemInventory: rewardItemInventory,
+      ownCardLevel1Id,
+      mapBefore: { questFlag: questData.questFlag, questClearNum: questData.questClearNum },
+      knowsCard: hasCharacterInventory,
+      claimReward(receipt) {
+        if (questScene !== scene || scene.adventure !== current || current.state !== 'encounter') {
+          throw new SessionError('protocol');
+        }
+        if (current.replaying) return;
+        reconcileQuestRewards(receipt);
+        publishAvatar();
+      },
+    });
+  }
+
+  async function setQuestBattlePause(scene, paused, signal) {
+    const current = scene.adventure;
+    if (current?.state !== 'encounter' || current.battle.outcome) throw new SessionError('quest-battle-unavailable');
+    return runQuestSceneOperation(scene, paused ? 'pause' : 'resume', signal, async (socket, active) => {
+      const reply = await socket.ask(paused ? QUEST_PAUSE_COMMAND : QUEST_RESUME_COMMAND, [],
+        [QUEST_CONTINUITY_CLOCK], { signal: active, allowOther: true });
+      scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
+      return scene.clock.paused;
+    });
+  }
+
+  async function restoreQuestAdventure(scene, { checkpoint, battle, paused, manualPause, journalAvailable, progress, damage }, entries, signal) {
+    if (!checkpoint) return;
+    const { inventoryId, questId, deckIndex, slot, previousProgress } = checkpoint;
+    const row = questData.rows.find(row => row.inventoryId === inventoryId && row.questId === questId
+      && row.status === QUEST_IN_PROGRESS);
+    const deck = initialData.deckChoices?.find(deck => deck.index === deckIndex);
+    if (!row && !battle) return;
+    if (!deck) throw new SessionError('quest-resume-unavailable');
+    const selected = { ...(row ?? { inventoryId, questId, status: QUEST_IN_PROGRESS }), deckIndex };
+    const run = questRun();
+    run.positions = await readQuestRoute(questId, signal);
+    if (!run.positions) throw new SessionError('quest-resume-unavailable');
+    if (row) {
+      row.deckIndex = deckIndex;
+      boundQuestDecks.set(inventoryId, { index: deckIndex, name: deck.name });
+    }
+    const current = { selected, deck, slot, run, state: 'started' };
+    if (battle) {
+      if (!journalAvailable) throw new SessionError('quest-resume-unavailable');
+      let encounter;
+      let duel;
+      for (const entry of entries) {
+        if (entry[0]) continue;
+        const reply = readReply(entry.subarray(1));
+        if (reply.command === QUEST_ENCOUNTER_REPLY) encounter = readQuestEncounterReply(reply);
+        if (reply.command === QUEST_DUEL_START_REPLY) duel = readQuestDuelStartReply(reply);
+        if (encounter && duel) break;
+      }
+      if (!duel || !encounter || run.positions.get(slot)?.stage !== encounter.stage) throw new SessionError('quest-resume-unavailable');
+      current.encounter = freezeQuestEncounter({ ...encounter, duel, key: `${inventoryId}:${slot}`,
+        receivedAt: performance.now(), restored: true, manualPause, paused });
+      current.state = 'encounter';
+      current.replaying = true;
+      run.progress = previousProgress;
+      run.damage = encounter.playerDamage.slice();
+      if (!row) questData.rows.push(selected);
+      scene.adventure = current;
+      const firstLand = run.positions.get(slot);
+      const ownCard = firstLand.ownCardTreasure ? await readQuestVanguardReward(deck, signal) : null;
+      attachQuestBattle(scene, current, scene.channel.socket, slot, current.encounter, run, ownCard);
+      await current.battle.restoreJournal(entries, signal);
+      current.replaying = false;
+    } else {
+      run.progress = progress ?? previousProgress;
+      run.damage = Array.isArray(damage) ? damage : null;
+      // Some Quest items reset progress while the connection still has the
+      // last land selected. The persisted bitmask decides what was completed.
+      current.slot = slot !== null && (run.progress & (1 << slot))
+        ? slot : [...run.positions.keys()].filter(land => run.progress & (1 << land)).sort((a, b) => b - a)[0] ?? null;
+      if (current.slot !== null) {
+        current.nextLands = nextSceneLands(run.positions, current.slot, run.progress);
+        current.state = 'between-lands';
+      }
+    }
+    if (run.damage && row) rememberQuestDeckWounds({ deckIndex, status: QUEST_IN_PROGRESS, damage: run.damage });
+    scene.adventure = current;
   }
 
   async function enterQuestSceneLand(scene, slot, signal) {
@@ -10614,7 +10806,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       let ownCardLevel1Id = null;
       if (firstLand.ownCardTreasure) {
-        if (initialData.selectedDeck?.index !== selected.deckIndex) throw new SessionError('quest-reward-unavailable');
+        if (current.deck?.index !== selected.deckIndex) throw new SessionError('quest-reward-unavailable');
         ownCardLevel1Id = await readQuestVanguardReward(current.deck, questSignal);
         questSignal.throwIfAborted();
         if (current.state !== previousState) throw new SessionError('quest-land-uncertain');
@@ -10640,31 +10832,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             throw new SessionError('protocol');
           }
           if (continuing) run.damage ??= encounter.playerDamage.slice();
-          current.battle = observeQuestBattle(socket, selected, slot, encounter, run, (receipt) => {
-            const settlement = reconcileQuestSettlement(selected, receipt);
-            if (initialData) publishAvatar();
-            return settlement;
-          }, () => {
-            if (['between-lands', 'terrain-reward'].includes(current.state) && current.battle.outcome?.state !== 'land-cleared') {
-              scene.lastOutcome = current.battle.outcome;
-              current.state = 'uncertain';
-            }
-            publishQuestScene(scene);
-          }, {
-            fence: (signal) => fenceQuestSceneLand(scene, signal),
-            reconcile: (receipt) => reconcileSceneLandProgress(scene, current, receipt),
-            itemInventory: rewardItemInventory,
-            ownCardLevel1Id,
-            mapBefore: { questFlag: questData.questFlag, questClearNum: questData.questClearNum },
-            knowsCard: hasCharacterInventory,
-            claimReward(receipt) {
-              if (questScene !== scene || scene.adventure !== current || current.state !== 'encounter') {
-                throw new SessionError('protocol');
-              }
-              reconcileQuestRewards(receipt);
-              publishAvatar();
-            },
-          });
+          attachQuestBattle(scene, current, socket, slot, encounter, run, ownCardLevel1Id);
           void previousObserver?.stop('closed');
           current.nonCombatObserver = null;
         }, {
@@ -10732,7 +10900,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         }
         return entered;
       } catch (error) {
-        if (continuing && current.battle === previousBattle && current.state !== 'finished') previousObserver.resume();
+        if (continuing && current.battle === previousBattle && current.state !== 'finished') previousObserver?.resume();
         if (dispatched && error.kind !== 'quest-land-rejected') {
           current.state = 'uncertain';
           throw new SessionError('quest-land-uncertain');
@@ -10764,6 +10932,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (questScene !== scene || scene.state !== 'open') throw new SessionError('network');
     const { adventure } = scene;
     if (!matchesEncounter(adventure, encounterKey)) throw new SessionError('quest-battle-unavailable');
+    if (scene.clock?.paused) throw new SessionError('quest-battle-paused');
     const combat = kind.startsWith('combat-');
     const expected = phaseKey === undefined ? (combat ? '1:1' : 1) : phaseKey;
     const matches = (battle) => kind === 'ready' || expected === (combat ? battle.exchange?.key : battle.ready?.turn);
@@ -10827,7 +10996,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function scheduleQuestDiscovery(scene) {
     clearTimeout(scene.discoveryTimer);
-    if (scene.state !== 'open' || scene.operation || scene.landFence || scene.itemFenceUncertain || !questData) return;
+    if (scene.state !== 'open' || scene.resumeOffer || scene.operation || scene.landFence || scene.itemFenceUncertain || !questData) return;
     let next;
     for (const row of questData.rows) {
       if (attemptedDiscoveries.has(row.inventoryId) || scene.failedDiscoveries.has(row.inventoryId)) continue;
@@ -11566,6 +11735,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   ]).then((reason) => stop(reason));
   return {
     playerId,
+    get hasQuestInProgress() { return questData?.rows.some(row => row.status === QUEST_IN_PROGRESS) ?? false; },
     resumable,
     lobbyVerified: true,
     dataVerified: true,
@@ -12077,7 +12247,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (!questData) throw new SessionError('protocol');
       return { ...questData, rows: questData.rows.map((row) => ({ ...row })) };
     },
-    async openQuestScene({ signal } = {}) {
+    async openQuestScene({ signal, continuity = false } = {}) {
       if (signal?.aborted) throw new SessionError('cancelled');
       if (!initialData) throw new SessionError('network');
       if (!initialData.avatar || !questData) throw new SessionError('protocol');
@@ -12089,7 +12259,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           questScene = scene;
           channel.retained = true;
           return readQuestInventoryPushes(socket, confirm, questSignal, { sceneChannel: channel });
-        }, signal, (liveRows) => {
+        }, signal, async (liveRows) => {
           const { socket } = scene.channel;
           socket.assertOpen();
           const rows = mergeQuestSceneRows(questData.rows, liveRows.map(({ senderName, ...row }) => {
@@ -12100,15 +12270,70 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             if (questConfirmations.get(row.inventoryId) === row.questId) questConfirmations.delete(row.inventoryId);
           }
           questData.rows = rows;
+          if (continuity) {
+            const entries = [];
+            const unsubscribe = socket.observe([QUEST_CONTINUITY_JOURNAL], reply => entries.push(reply.takeRest(4 * 1024 * 1024)));
+            try {
+              const reply = await socket.ask(QUEST_CONTINUITY_COMMAND, [], [QUEST_CONTINUITY_COMMAND], { signal, allowOther: true });
+              scene.continuity = true;
+              unsubscribe();
+              const info = readQuestContinuity(reply);
+              const { checkpoint } = info;
+              if (checkpoint && (info.battle || info.progress != null)) scene.resumeOffer = { info, entries };
+            } finally {
+              unsubscribe();
+            }
+          }
           scene.state = 'open';
           // QuestCtrl inherits DuelCtrl#getServerDisconnectedHandler but never enters DuelCtrl.GAME_STAGE, so a lost
           // Quest connection is only marked: the map, a run through its lands and a battle stay without a message,
           // and later requests go unanswered.
-          socket.keepOnDrop(() => !scene.closeTask);
+          if (!scene.continuity) socket.keepOnDrop(() => !scene.closeTask);
           publishQuestScene(scene);
           scheduleQuestDiscovery(scene);
           return {
             get snapshot() { return scene.snapshot; },
+            get battleClock() { return scene.clock; },
+            ...(scene.continuity ? {
+              get resumeOffer() {
+                return scene.resumeOffer ? { battle: scene.resumeOffer.info.battle } : null;
+              },
+              async continueAdventure({ signal } = {}) {
+                if (!scene.resumeOffer) return;
+                const { info, entries } = scene.resumeOffer;
+                await restoreQuestAdventure(scene, info, entries, signal ?? new AbortController().signal);
+                scene.resumeOffer = null;
+                publishQuestScene(scene);
+                scheduleQuestDiscovery(scene);
+              },
+              async discardAdventure({ signal } = {}) {
+                const offer = scene.resumeOffer;
+                if (!offer) return;
+                await runQuestSceneOperation(scene, 'abandon', signal, async (socket, active) => {
+                  const reply = await socket.ask(QUEST_ABANDON_COMMAND, [], [QUEST_ABANDON_COMMAND],
+                    { signal: active, allowOther: true });
+                  const { abandoned, inventoryId, deckIndex } = readQuestContinuity(reply);
+                  if (!abandoned || inventoryId !== offer.info.checkpoint.inventoryId
+                      || deckIndex !== offer.info.checkpoint.deckIndex) throw new SessionError('protocol');
+                  questData.rows = questData.rows.filter(row => row.inventoryId !== inventoryId);
+                  const deck = initialData.deckChoices?.find(deck => deck.index === deckIndex);
+                  if (deck?.status === 1) {
+                    if (!initialData.avatar.questDecks.some(deck => deck.index === deckIndex)) {
+                      initialData.avatar.questDecks = [...initialData.avatar.questDecks, { index: deckIndex, name: deck.name }]
+                        .sort((a, b) => a.index - b.index);
+                    }
+                    updateQuestDeckStatus(deckIndex, 0);
+                  }
+                  questDeckWounds.delete(deckIndex);
+                  boundQuestDecks.delete(inventoryId);
+                  scene.clock = null;
+                  scene.resumeOffer = null;
+                  publishAvatar();
+                });
+              },
+              pauseBattle: ({ signal } = {}) => setQuestBattlePause(scene, true, signal),
+              resumeBattle: ({ signal } = {}) => setQuestBattlePause(scene, false, signal),
+            } : {}),
             subscribe(listener, { signal } = {}) {
               if (scene.state !== 'open' || signal?.aborted || typeof listener !== 'function') return () => {};
               const subscription = {
@@ -12186,10 +12411,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               scene.state = 'return-uncertain';
               disposeQuestSceneOperations(scene, 'network');
               await stopQuestSceneAdventure(scene, 'network');
+              if (scene.continuity && questScene === scene) questScene = undefined;
               return scene.failure ?? reason;
             }),
           };
-        }, (reply) => receiveQuestItemGrant(scene, reply));
+        }, (reply) => {
+          if (scene && continuity && reply.command === QUEST_CONTINUITY_CLOCK) {
+            scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
+            publishQuestScene(scene);
+            return true;
+          }
+          return receiveQuestItemGrant(scene, reply);
+        });
       } catch (error) {
         if (scene) await closeQuestScene(scene);
         throw error;
@@ -12600,7 +12833,7 @@ export function resumeWebSession(ticket, options = {}) {
   return connectSession({ ...options, ticket });
 }
 
-async function connectSession({ username, password, ticket, takeOver = false, signal, onAuthSent, onAuthenticated, onWebEnrolment }) {
+async function connectSession({ username, password, ticket, takeOver = false, signal, onAuthSent, onAuthenticated, onWebEnrolment, keepQuests = false }) {
   let auth;
   let sessionKeyBytes;
   const channels = [];
@@ -12711,7 +12944,7 @@ async function connectSession({ username, password, ticket, takeOver = false, si
     let initialData;
     for (const { port, pong } of CHANNELS) {
       startupSignal.throwIfAborted();
-      const channel = { port, pong, verified: false };
+      const channel = { port, pong, verified: false, keepQuests: port === DATA_PORT && keepQuests };
       let onPushedReply;
       if (port === LOBBY_PORT) {
         onPushedReply = (reply) => channel.verified && observeLobbyAvatar(reply, receiveLobbyAvatar);

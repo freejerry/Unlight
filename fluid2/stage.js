@@ -194,8 +194,25 @@ async function loadStage() {
   showTitle(renderer, title.status === "fulfilled" ? title.value : null);
 }
 
+function layoutLoadingFrame({ svg }) {
+  // Each loading frame starts with the stationary caption, followed by the rose paths.
+  // Give them independent native vector dimensions and keep a gap above the meter.
+  const captionStart = svg.indexOf('<g ');
+  const captionEnd = svg.indexOf('</g>', captionStart) + '</g>'.length;
+  const end = svg.lastIndexOf('</svg>');
+  const caption = svg.slice(captionStart, captionEnd);
+  const rose = svg.slice(captionEnd, end);
+  return {
+    extent: [250, 198, 508, 432],
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="250 198 258 234" width="258" height="234" fill-rule="evenodd">
+      <g transform="matrix(2 0 0 2 -378.3 -340)">${rose}</g>
+      <g transform="matrix(2 0 0 2 -378.3 -360)">${caption}</g>
+    </svg>`,
+  };
+}
+
 function loadLoadingMovie() {
-  loadingMovie ??= loadVectorArt(`${TITLE_ART}loading.json`, { fetchBytes }).catch(error => {
+  loadingMovie ??= loadVectorArt(`${TITLE_ART}loading.json`, { fetchBytes, prepareFrame: layoutLoadingFrame }).catch(error => {
     loadingMovie = undefined;
     throw error;
   });

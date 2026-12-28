@@ -21,11 +21,12 @@ async function fetchJson(url, fetchBytes) {
 }
 
 /** `fetchBytes(url)` may stand in for fetch, e.g. to count the download on the loading meter. */
-export async function loadVectorArt(url, { fetchBytes } = {}) {
-  const { frameRate, frameCount, frames } = await fetchJson(url, fetchBytes);
-  if (!(frameRate > 0) || !Number.isInteger(frameCount) || frames?.length !== frameCount) {
+export async function loadVectorArt(url, { fetchBytes, prepareFrame } = {}) {
+  const { frameRate, frameCount, frames: source } = await fetchJson(url, fetchBytes);
+  if (!(frameRate > 0) || !Number.isInteger(frameCount) || source?.length !== frameCount) {
     throw new Error("Invalid vector art");
   }
+  const frames = prepareFrame ? source.map(prepareFrame) : source;
   const images = await Promise.all(frames.map(({ svg }) => decode(svg)));
   const rasterize = (index, { scale = 1, x = 0, y = 0 } = {}) => {
     if (!Number.isInteger(index) || index < 0 || index >= frameCount) throw new Error("Invalid vector frame index");

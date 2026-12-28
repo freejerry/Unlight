@@ -290,14 +290,14 @@ function confirmLobbyFriend(action, { name, status, focus, signal }) {
 }
 
 /** ConfirmPanel.show(title, text, …): the shared 250×150 YES/NO plate. */
-function askConfirmPanel(action, heading, message, { focus, signal, localizedActions = false }) {
-  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
+function askConfirmPanel(action, heading, message, { focus, signal, localizedActions = false, choices } = {}) {
+  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(choices ? null : false);
   friendConfirm.dataset.action = action;
   friendConfirmTitle.textContent = heading;
   friendConfirmMessage.textContent = message;
-  friendConfirmForm.lang = localizedActions ? document.documentElement.lang : 'en';
-  friendConfirmForm.querySelector('[value="yes"]').textContent = localizedActions ? '確認' : 'YES';
-  friendConfirmForm.querySelector('[value="no"]').textContent = localizedActions ? '取消' : 'NO';
+  friendConfirmForm.lang = choices || localizedActions ? document.documentElement.lang : 'en';
+  friendConfirmForm.querySelector('[value="yes"]').textContent = choices?.[0] ?? (localizedActions ? '確認' : 'YES');
+  friendConfirmForm.querySelector('[value="no"]').textContent = choices?.[1] ?? (localizedActions ? '取消' : 'NO');
   openDialog(friendConfirm);
   return new Promise(resolve => {
     const listeners = new AbortController();
@@ -308,7 +308,7 @@ function askConfirmPanel(action, heading, message, { focus, signal, localizedAct
       friendConfirmMessage.textContent = '';
       if (clicked) playBackClick();
       if (!signal.aborted && focus?.isConnected) focusForKeyboard(focus);
-      resolve(answer && !signal.aborted);
+      resolve(choices ? (signal.aborted || !clicked ? null : answer) : answer && !signal.aborted);
     }
     friendConfirmForm.addEventListener('submit', event => {
       event.preventDefault();
@@ -316,7 +316,7 @@ function askConfirmPanel(action, heading, message, { focus, signal, localizedAct
     }, { signal: listeners.signal });
     friendConfirm.addEventListener('cancel', event => {
       event.preventDefault();
-      finish(false, true);
+      finish(false, !choices);
     }, { signal: listeners.signal });
     friendConfirm.addEventListener('close', () => {
       if (!friendConfirm.open) finish(false, false);
@@ -1003,6 +1003,18 @@ function mountQuestWait(route) {
   return () => view.remove();
 }
 
+function questResumeMarker(session, active) {
+  try {
+    const key = `fluid2-active-quest:${session.playerId}`;
+    if (active === undefined) return localStorage.getItem(key) === '1';
+    if (active) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    // The server still restores the checkpoint when the player opens Quest.
+  }
+  return false;
+}
+
 function returnFromQuest(route, message = '') {
   if (questRoute !== route) return;
   questRoute = undefined;
@@ -1025,8 +1037,9 @@ async function leaveQuest(route) {
   }
 }
 
-async function openQuest(session, { fromBlack = false } = {}) {
-  if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute || lobbyRoute) return;
+async function openQuest(session, { fromBlack = false, recovering = false, beforeLobby = false } = {}) {
+  if (activeSession !== session || (!beforeLobby && stage.dataset.screen !== 'lobby')
+      || questRoute || optionExit || itemRoute || lobbyRoute) return;
   const route = { session, controller: new AbortController() };
   const { signal } = route.controller;
   questRoute = route;
@@ -1035,23 +1048,47 @@ async function openQuest(session, { fromBlack = false } = {}) {
   changeSoundscape('silent');
   if (!fromBlack) await fadeQuestRoute(route, 'to-quest');
   if (questRoute !== route) return;
-  changeScreen('quest-pending', 'quest');
+  changeScreen('quest-pending', beforeLobby ? 'silent' : 'quest');
   cleanupScreen = mountQuestWait(route);
   try {
-    // QuestView#show: the map's art was embedded in Flash; here the map waits for it with the connection.
-    // Opening the Quest loads all of the map's art at once; the rose shows only while that art, not the server,
-    // keeps the map waiting.
-    const progress = createLoadProgress();
-    const art = withinTime(preloadGroup('questMap', { progress }), SCENE_PRELOAD_LIMIT_MS, signal);
-    route.scene = await session.openQuestScene({ signal });
-    const loading = showLoadingRose(stage, { signal, progress });
-    await art;
-    loading.stop();
-    if (questRoute !== route || signal.aborted) {
+    route.scene = await session.openQuestScene({ signal, continuity: true });
+    const remember = ({ adventure }) => questResumeMarker(session, Boolean(adventure || route.scene.resumeOffer));
+    remember(route.scene.snapshot);
+    route.scene.subscribe(remember, { signal });
+    if (questRoute !== route || signal.aborted || (beforeLobby && !route.scene.resumeOffer)) {
       await route.scene.close();
       returnFromQuest(route);
       return;
     }
+    const offer = route.scene.resumeOffer;
+    if (offer) {
+      const accepted = await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
+        offer.battle ? '要接續上次的戰鬥嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。'
+          : '要接續上次的任務嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。',
+        { signal, choices: ['繼續', '放棄'] });
+      if (questRoute !== route || signal.aborted) return;
+      if (accepted === null) {
+        await route.scene.close();
+        returnFromQuest(route);
+        return;
+      }
+      if (accepted) await route.scene.continueAdventure({ signal });
+      else {
+        await route.scene.discardAdventure({ signal });
+        await route.scene.close();
+        returnFromQuest(route);
+        return;
+      }
+      remember(route.scene.snapshot);
+    }
+    const progress = createLoadProgress();
+    const loading = showLoadingRose(stage, { signal, progress });
+    try {
+      await withinTime(preloadGroup('questMap', { progress }), SCENE_PRELOAD_LIMIT_MS, signal);
+    } finally {
+      loading.stop();
+    }
+    if (questRoute !== route || signal.aborted) return;
     changeScreen('quest-map', 'quest');
     setStageRate(BATTLE_FPS); // QuestView#show
     cleanupScreen = mountQuestMap(postLogin, {
@@ -1091,7 +1128,15 @@ async function openQuest(session, { fromBlack = false } = {}) {
       },
     });
     void route.scene.closed.then(() => {
-      if (!route.leaving) returnFromQuest(route, '任務連線已中斷。請重新整理並登入後再試。');
+      if (route.leaving || questRoute !== route || activeSession !== session) return;
+      const resume = questResumeMarker(session);
+      if (!resume) {
+        returnFromQuest(route, '任務連線已中斷，請重新進入任務。');
+      } else {
+        questRoute = undefined;
+        route.controller.abort();
+        void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
+      }
     });
   } catch (error) {
     try {
@@ -1101,14 +1146,19 @@ async function openQuest(session, { fromBlack = false } = {}) {
     }
     const message = error?.kind === 'quest-return-uncertain'
       ? '無法確認任務連線已關閉。請重新整理並登入後再試。'
-      : signal.aborted ? '' : '任務連線未完成。請再試一次。';
+      : signal.aborted ? '' : recovering || error?.kind === 'quest-resume-unavailable'
+        ? '這次未能恢復任務。請重新進入任務再試。' : '任務連線未完成。請再試一次。';
     returnFromQuest(route, message);
   }
 }
 
 function showPostLogin(session) {
   if (session.initialData.avatar) {
-    showLobby(session);
+    if (session.hasQuestInProgress || questResumeMarker(session)) {
+      void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
+    } else {
+      showLobby(session);
+    }
   } else if (session.initialData.registration) {
     changeScreen('onboarding');
     cleanupScreen = mountOnboarding(postLogin, {
@@ -1199,7 +1249,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
           return;
         }
         if (fromDialog && !waitingForPreviousConnection) setLoginVerification('正在登入…');
-        attempt.session = await resumeWebSession(resume.ticket, { signal, takeOver: fromDialog && resume.supportsTakeover });
+        attempt.session = await resumeWebSession(resume.ticket, { signal, keepQuests: true, takeOver: fromDialog && resume.supportsTakeover });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
         if (fromDialog) {
@@ -1403,6 +1453,7 @@ form.addEventListener('submit', async event => {
     const authentication = startSession(accountName, secret, {
       ...options,
       onWebEnrolment: enrolDevice,
+      keepQuests: true,
     });
     forgetSecret();
     const session = await authentication;
