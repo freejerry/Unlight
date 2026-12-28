@@ -1238,8 +1238,11 @@ impl QuestServer {
         let mut run = Continuity { page, ..Continuity::default() };
         let mut exact = false;
         let mut fast_forward = false;
-        if let Some((revision, saved)) = quest_resume::load::<StoredRun>(&self.pool, avatar_id).await? {
-            conn.saved_revision = Some(revision);
+        let stored = quest_resume::load::<StoredRun>(&self.pool, avatar_id).await?.and_then(|row| {
+            conn.saved_revision = Some(row.revision);
+            row.snapshot
+        });
+        if let Some(saved) = stored {
             let active = QuestInv::load(&self.pool, saved.checkpoint.inventory_id).await?
                 .is_some_and(|inv| inv.avatar_id == Some(avatar_id) && inv.status == Some(q::QS_INPROGRESS));
             // A finished battle can still have a result or reward to show.
@@ -1283,6 +1286,8 @@ impl QuestServer {
             run.dirty = true;
         }
         if run.checkpoint.is_none() {
+            // The inventory is authoritative for the mission, even when an
+            // older battle snapshot cannot be decoded.
             let id: Option<i64> = crate::db::sql::query_scalar(
                 "SELECT id FROM avatar_quest_inventories WHERE avatar_id = ? AND status = ? ORDER BY id DESC LIMIT 1",
             ).bind(avatar_id).bind(q::QS_INPROGRESS).fetch_optional(&self.pool).await?;

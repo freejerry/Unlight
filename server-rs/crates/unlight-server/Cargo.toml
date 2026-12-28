@@ -13,6 +13,7 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 chrono = "0.4"
 clap = { version = "4", features = ["derive", "env"] }
+hex = "0.4"
 sqlx = { version = "0.8", default-features = false, features = ["sqlite", "mysql", "postgres", "bigdecimal", "runtime-tokio", "tls-rustls-ring-webpki", "chrono", "macros", "derive"] }
 unlight-dbrow = { path = "../unlight-dbrow" }
 tokio = { version = "1", features = ["full"] }

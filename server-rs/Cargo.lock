@@ -2140,6 +2140,7 @@ dependencies = [
  "chrono",
  "clap",
  "flate2",
+ "hex",
  "libc",
  "md5",
  "num-bigint",
