@@ -218,7 +218,7 @@ function checkDuelOperation(session) {
 
 // CONFIG::LOCALE_TCN: AuthServer._TRANS_DOUBLE and TitleCtrl._TRANS_MSG_CUTOUT.
 const RELOAD_ALERTS = {
-  'double-login': '您重覆登入了。無法使用另一瀏覽器或是從其他電腦登入',
+  'double-login': '此帳號已在另一個裝置或視窗登入，這次連線已中斷。',
   disconnected: '與伺服器連線中斷,請重新連線',
 };
 
@@ -1173,7 +1173,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
   const attempt = { controller: new AbortController(), session: null, restore: true };
   currentAttempt = attempt;
   const { signal } = attempt.controller;
-  // A force-closed app can leave its Auth socket alive at the gateway for another 20 seconds.
+  // An older server may need time to release the previous connection.
   const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000, 5000, 5000, 6000, 6500, 7500];
   const openedAt = performance.now();
   let message = '';
@@ -1191,15 +1191,15 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
       if (signal.aborted || currentAttempt !== attempt) return;
       try {
         if (!navigator.onLine) throw new SessionError('network');
-        const ticket = allowDeviceRestore ? await requestResumeTicket(signal) : null;
-        if (!ticket) {
+        const resume = allowDeviceRestore ? await requestResumeTicket(signal) : null;
+        if (!resume) {
           retryWhenOnline = false;
           retryable = false;
           message = reconnecting ? '登入已失效，請重新登入。' : '';
           return;
         }
         if (fromDialog && !waitingForPreviousConnection) setLoginVerification('正在登入…');
-        attempt.session = await resumeWebSession(ticket, { signal });
+        attempt.session = await resumeWebSession(resume.ticket, { signal, takeOver: fromDialog && resume.supportsTakeover });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
         if (fromDialog) {
@@ -1237,7 +1237,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
         const busy = error?.kind === 'busy';
         if (fromDialog && busy && !waitingForPreviousConnection) {
           waitingForPreviousConnection = true;
-          setLoginVerification('正在等待上次的連線結束…');
+          setLoginVerification('正在等待伺服器完成登入…');
         }
         retryable = true;
         retryWhenOnline = reconnecting && !busy;

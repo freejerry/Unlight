@@ -9418,6 +9418,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       for (const subscription of friendChangeSubscriptions) subscription.unsubscribe();
       dataReadLifetime.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
       const leavingMatch = matchEntry && closeMatchChannel(matchEntry, reason === 'closed' ? 'closed' : 'network');
+      const leavingRaid = reason === 'double-login' && raidEntry && closeRaid(raidEntry, reason);
       matchChannelRows = [];
       matchChannelChat.length = 0;
       libraryStories.clear();
@@ -9471,6 +9472,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           await closeChannel(retained.channel);
         }
         await leavingMatch;
+        await leavingRaid;
         await closeSession(auth, channels);
         resolveClosed(reason);
       })();
@@ -12598,7 +12600,7 @@ export function resumeWebSession(ticket, options = {}) {
   return connectSession({ ...options, ticket });
 }
 
-async function connectSession({ username, password, ticket, signal, onAuthSent, onAuthenticated, onWebEnrolment }) {
+async function connectSession({ username, password, ticket, takeOver = false, signal, onAuthSent, onAuthenticated, onWebEnrolment }) {
   let auth;
   let sessionKeyBytes;
   const channels = [];
@@ -12644,7 +12646,8 @@ async function connectSession({ username, password, ticket, signal, onAuthSent, 
     let sessionKey;
     let resumable = Boolean(ticket);
     if (ticket) {
-      const reply = await auth.ask(AUTH_WEB_RESUME, [ticket], [AUTH_WEB_RESUME], {
+      const fields = takeOver ? [ticket, 1] : [ticket];
+      const reply = await auth.ask(AUTH_WEB_RESUME, fields, [AUTH_WEB_RESUME], {
         signal: startupSignal, skip: [7], onSend: () => notifyAuthSent(onAuthSent),
       });
       const result = reply.uint();

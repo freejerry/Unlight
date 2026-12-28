@@ -29,9 +29,9 @@ export async function requestResumeTicket(signal) {
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
     throw new Error('Session service unavailable.');
   }
-  const { ticket } = await response.json();
+  const { ticket, supports_takeover } = await response.json();
   if (!/^[0-9a-f]{64}$/.test(ticket)) throw new Error('Invalid session response.');
-  return ticket;
+  return { ticket, supportsTakeover: supports_takeover === true };
 }
 
 async function retrySessionRequest(request, signal) {
