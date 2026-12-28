@@ -188,6 +188,7 @@ pub struct ConnCtx<C> {
     out: mpsc::UnboundedSender<Vec<u8>>,
     /// What the current callback sent: written once it returns.
     pending: Vec<Vec<u8>>,
+    pub(crate) captured_payloads: Option<Vec<Vec<u8>>>,
     control_tx: ControlTx<C>,
     closing: bool,
     keep_pending: bool,
@@ -206,6 +207,9 @@ impl<C> ConnCtx<C> {
             return;
         }
         self.pending.push(encode_server_frame(&payload, &self.crypt));
+        if let Some(captured) = self.captured_payloads.as_mut() {
+            captured.push(payload);
+        }
     }
 
     /// The connection's current crypt, for frames other code encodes ahead
@@ -726,6 +730,7 @@ async fn run_conn<S: Service>(
         crypt: Crypt::none(),
         out: out_tx,
         pending: Vec::new(),
+        captured_payloads: None,
         control_tx,
         closing: false,
         keep_pending: false,

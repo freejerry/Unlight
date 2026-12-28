@@ -95,7 +95,7 @@ impl DataServer {
     }
 
     /// `do_login`.
-    async fn do_login(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+    async fn do_login(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>, keep_quests: bool) -> anyhow::Result<()> {
         let dialogue = model::cached_data_version(&self.pool, "dialogues", "DialogueVersion").await?;
         let story = model::cached_data_version(&self.pool, "chara_card_stories", "CharaCardStoryVersion").await?;
         ctx.send(send::sc_data_version_info(0, 0, 0, dialogue, story, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
@@ -115,8 +115,8 @@ impl DataServer {
                     conn.avatar_without_events = false;
                 }
                 if let Some(mut st) = st {
-                    st.deck_clean_up_all(&self.pool).await?;
-                    st.quest_all_out(&self.pool).await?;
+                    st.deck_clean_up_all(&self.pool, keep_quests).await?;
+                    st.quest_all_out(&self.pool, keep_quests).await?;
                     conn.avatar_without_events = false;
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
                     let mut ach = Achievements::new(&self.pool, avatar_id).await?;
@@ -258,7 +258,7 @@ impl Service for DataServer {
                     ctx.send(send::nego_cert(sign, "are you ok"));
                 }
             }
-            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+            Request::Login { ok, crypted_sign } => match conn.session.login(ctx, &self.online, &crypted_sign) {
                 LoginStep::Accepted { previous } => {
                     if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{uid}>DataServer: [login push out] pushed out");
@@ -276,7 +276,7 @@ impl Service for DataServer {
                     let id = conn.session.player.as_ref().unwrap().id;
                     self.online.regist(ctx, id);
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
-                    self.do_login(conn, ctx).await?;
+                    self.do_login(conn, ctx, ok == b"quest-v1").await?;
                 }
                 LoginStep::Rejected => {
                     ctx.send(send::login_fail());

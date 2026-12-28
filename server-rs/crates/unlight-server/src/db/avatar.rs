@@ -442,7 +442,7 @@ impl AvatarState {
 
     /// `deck_clean_up_all`. An exception of `slot_check` (an equip card in a
     /// slot, a nil position) leaves it at once, as it leaves Ruby's `do_login`.
-    pub async fn deck_clean_up_all(&mut self, pool: &DbPool) -> anyhow::Result<()> {
+    pub async fn deck_clean_up_all(&mut self, pool: &DbPool, keep_quests: bool) -> anyhow::Result<()> {
         if self.decks.is_empty() {
             return Ok(());
         }
@@ -450,6 +450,11 @@ impl AvatarState {
         let mut reset = Vec::new();
         for idx in 1..self.decks.len() {
             let d = &self.decks[idx];
+            if keep_quests && d.deck.status == Some(CDS_QUEST)
+                && self.quests.iter().any(|quest| quest.status == Some(QS_INPROGRESS) && quest.deck_index == Some(idx as i64))
+            {
+                continue;
+            }
             let cs = Self::deck_cards(pool, d).await?;
             let mut ok = cs.len() <= CHARA_CARD_DECK_MAX;
             if ok && !cs.is_empty() {
@@ -594,7 +599,7 @@ impl AvatarState {
     }
 
     /// `quest_all_out`.
-    pub async fn quest_all_out(&mut self, pool: &DbPool) -> anyhow::Result<()> {
+    pub async fn quest_all_out(&mut self, pool: &DbPool, keep_quests: bool) -> anyhow::Result<()> {
         // Ruby deletes from the array it is iterating with `each`, so the
         // entry right after a deleted one is skipped.
         let mut i = 0;
@@ -602,6 +607,7 @@ impl AvatarState {
             let q = self.quests[i].clone();
             i += 1;
             let st = q.status.unwrap_or(-1);
+            if keep_quests && st == QS_INPROGRESS { continue; }
             if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
                 // clear_all(false): the log line comes before the save.
                 tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
@@ -632,8 +638,11 @@ impl AvatarState {
                 self.quest_clear_log(pool, &q).await?;
             }
         }
-        for d in &mut self.decks {
-            if d.deck.status == Some(CDS_QUEST) {
+        for (idx, d) in self.decks.iter_mut().enumerate() {
+            let bound = keep_quests && self.quests.iter().any(|quest| {
+                quest.status == Some(QS_INPROGRESS) && quest.deck_index == Some(idx as i64)
+            });
+            if !bound && d.deck.status == Some(CDS_QUEST) {
                 d.deck.status = Some(CDS_NONE);
                 Self::touch(pool, "chara_card_decks", d.deck.id, "status = ?", vec![Some(CDS_NONE)]).await?;
             }

@@ -66,6 +66,29 @@ enum HookList {
 }
 
 impl World {
+    // The Quest service freezes its World clock while its player is away.
+    pub(crate) fn quest_countdown(&self, now: i64) -> Option<(Name, i64, i64)> {
+        [
+            "move_card_drop_phase", "attack_card_drop_phase", "deffence_card_drop_phase",
+            "chara_change_phase", "dead_chara_change_phase",
+        ].into_iter().find_map(|name| {
+            let state = self.states.get(&(Obj::Duel, name))?;
+            let chain = self.chains.get(state.ctx?)?;
+            if chain.st.is_none() || chain.frames.last().is_none_or(|frame| frame.method != name) {
+                return None;
+            }
+            let started = state.timer?;
+            let Dur::Sec(seconds) = rule(name).dur else { return None };
+            Some((name, started, (started + seconds * 1_000_000 - now).max(0)))
+        })
+    }
+
+    pub(crate) fn extend_quest_countdown(&mut self, phase: Name, micros: i64) {
+        if let Some(timer) = self.states.get_mut(&(Obj::Duel, phase)).and_then(|state| state.timer.as_mut()) {
+            *timer += micros;
+        }
+    }
+
     pub(crate) fn st(&mut self, obj: Obj, name: Name) -> &mut EvState {
         self.states.entry((obj, name)).or_default()
     }
