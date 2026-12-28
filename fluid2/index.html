@@ -58,11 +58,16 @@
       <canvas id="stage-background" width="780" height="680" aria-hidden="true"></canvas>
       <button id="login-entry" type="button" aria-label="開啟登入視窗" aria-haspopup="dialog" aria-controls="login-dialog" hidden></button>
       <p id="stage-background-status" role="status" hidden></p>
+      <p id="connection-status" role="status" hidden></p>
       <dialog id="login-dialog" class="message-plate" aria-labelledby="login-title" closedby="none">
         <form id="login" method="post" aria-labelledby="login-title" data-mode="login" novalidate>
           <h1 id="login-title" lang="en">Login</h1>
           <div class="login-body message-plate-body">
             <span class="message-dialog-flourishes" aria-hidden="true"></span>
+            <div id="login-verification" role="status" aria-atomic="true" hidden>
+              <span class="login-spinner" aria-hidden="true"></span>
+              <span id="login-verification-message"></span>
+            </div>
             <fieldset id="login-fields" disabled>
               <legend class="sr-only">帳號資料</legend>
               <label for="username" class="LoginLabel" lang="en">

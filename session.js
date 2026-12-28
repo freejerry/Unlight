@@ -92,6 +92,8 @@ import {
 } from './quest-data.js';
 
 const AUTH_PORT = 12001;
+const AUTH_WEB_ENROL = 10;
+const AUTH_WEB_RESUME = 11;
 const AUTH_REGISTER_REQUEST = 5;
 const AUTH_REGISTER_REPLY = 0;
 const AUTH_TUTORIAL_PLAYED_REQUEST = 9;
@@ -6428,7 +6430,7 @@ function flashItemMap(rows) {
 }
 
 function activeSession(auth, channels, playerId, sessionKey, { questData, avatarItemInventory, avatarPartInventory, ...initialData },
-  attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink = {}) {
+  attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink = {}, resumable = false) {
   const lobby = channels.find(({ port }) => port === LOBBY_PORT);
   const data = channels.find(({ port }) => port === DATA_PORT);
   // GlobalchatServer.scSendHelp to GlobalChatCtrl.updateHelp: each call for help goes to RaidHelpView's listeners.
@@ -11550,6 +11552,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }, HEARTBEAT);
 
+  if (resumable) {
+    for (const { socket } of channels) socket.keepOnDrop(() => Boolean(matchEntry || raidEntry));
+  }
+
   // Lobby, Data and GlobalChat are kept on a drop (SessionSocket.keepOnDrop). Losing Auth is TitleCtrl's
   // getServerDisconnectedHandler: the reload alert over the current view.
   Promise.race([
@@ -11558,6 +11564,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   ]).then((reason) => stop(reason));
   return {
     playerId,
+    resumable,
     lobbyVerified: true,
     dataVerified: true,
     chatVerified: true,
@@ -12576,13 +12583,22 @@ export async function registerAccount(username, password, { signal, onAuthSent }
   if (result !== 0) throw new SessionError('account-register-rejected', result);
 }
 
-export async function startSession(username, password, { signal, onAuthSent, onAuthenticated } = {}) {
+export async function startSession(username, password, options = {}) {
+  const { signal } = options;
   if (signal?.aborted) throw new SessionError('cancelled');
   if (typeof username !== 'string' || typeof password !== 'string'
     || !LOGIN_FIELD.test(username) || !LOGIN_FIELD.test(password)) {
     throw new SessionError('credentials');
   }
+  return connectSession({ ...options, username, password, ticket: undefined });
+}
 
+export function resumeWebSession(ticket, options = {}) {
+  if (!/^[a-f0-9]{64}$/.test(ticket)) return Promise.reject(new SessionError('protocol'));
+  return connectSession({ ...options, ticket });
+}
+
+async function connectSession({ username, password, ticket, signal, onAuthSent, onAuthenticated, onWebEnrolment }) {
   let auth;
   let sessionKeyBytes;
   const channels = [];
@@ -12621,31 +12637,44 @@ export async function startSession(username, password, { signal, onAuthSent, onA
   }
 
   try {
-    const exchange = createAuthExchange();
     auth = new SessionSocket(AUTH_PORT, rejectStartup);
     await auth.open(startupSignal);
 
-    const challenge = authReply(await auth.ask(1, [username, exchange.publicKey], [1, 3, 4, 8, 9], {
-      signal: startupSignal, skip: [7], onSend: () => notifyAuthSent(onAuthSent),
-    }), 1);
-    const salt = challenge.string(64);
-    const serverPublicKey = challenge.string(66);
-    challenge.done();
-    const { proof, sessionKey, verify } = await bounded(
-      exchange.answer(username, password, salt, serverPublicKey), startupSignal,
-    );
-    password = '';
+    let playerId;
+    let sessionKey;
+    let resumable = Boolean(ticket);
+    if (ticket) {
+      const reply = await auth.ask(AUTH_WEB_RESUME, [ticket], [AUTH_WEB_RESUME], {
+        signal: startupSignal, skip: [7], onSend: () => notifyAuthSent(onAuthSent),
+      });
+      const result = reply.uint();
+      playerId = reply.uint();
+      sessionKey = reply.string(40, true);
+      reply.done();
+      if (result !== 0) throw new SessionError(result === 2 ? 'busy' : 'credentials');
+    } else {
+      const exchange = createAuthExchange();
+      const challenge = authReply(await auth.ask(1, [username, exchange.publicKey], [1, 3, 4, 8, 9], {
+        signal: startupSignal, skip: [7], onSend: () => notifyAuthSent(onAuthSent),
+      }), 1);
+      const salt = challenge.string(64);
+      const serverPublicKey = challenge.string(66);
+      challenge.done();
+      const { proof, sessionKey: key, verify } = await bounded(
+        exchange.answer(username, password, salt, serverPublicKey), startupSignal,
+      );
+      password = '';
+      sessionKey = key;
 
-    const certificate = authReply(await auth.ask(2, [proof], [2, 3, 4, 8, 9], {
-      signal: startupSignal, skip: [7],
-    }), 2);
-    const cert = certificate.string(40);
-    const playerId = certificate.uint();
-    certificate.done();
-    if (!playerId || !/^[0-9a-f]{40}$/.test(sessionKey)
-      || !await bounded(Promise.resolve(verify(cert)), startupSignal)) {
-      throw new SessionError('protocol');
+      const certificate = authReply(await auth.ask(2, [proof], [2, 3, 4, 8, 9], {
+        signal: startupSignal, skip: [7],
+      }), 2);
+      const cert = certificate.string(40);
+      playerId = certificate.uint();
+      certificate.done();
+      if (!await bounded(Promise.resolve(verify(cert)), startupSignal)) throw new SessionError('protocol');
     }
+    if (!playerId || !/^[0-9a-f]{40}$/.test(sessionKey)) throw new SessionError('protocol');
     sessionKeyBytes = Uint8Array.from(sessionKey.match(/../g), (pair) => Number.parseInt(pair, 16));
     // AuthServer.scErrorNo after login: 7 (ERROR_DOUBLE_LOGIN, another login pushed this one out) shuts every
     // server and shows the reload alert; 8 (ERROR_LOCK_ACOUNT) closes Auth with an Error alert; other codes only log.
@@ -12661,6 +12690,18 @@ export async function startSession(username, password, { signal, onAuthSent, onA
         void Promise.resolve(onAuthenticated()).catch(() => {});
       } catch {
         // A presentation callback cannot interrupt the remaining service connections.
+      }
+    }
+
+    if (!ticket && onWebEnrolment) {
+      try {
+        const enrolmentSignal = AbortSignal.any([startupSignal, AbortSignal.timeout(2500)]);
+        const reply = await auth.ask(AUTH_WEB_ENROL, [], [AUTH_WEB_ENROL], { signal: enrolmentSignal, skip: [7] });
+        const code = reply.string(64);
+        reply.done();
+        if (/^[a-f0-9]{64}$/.test(code)) resumable = await onWebEnrolment(code, startupSignal);
+      } catch {
+        // Auth completed. A device-session service outage must not block ordinary login.
       }
     }
 
@@ -12708,7 +12749,7 @@ export async function startSession(username, password, { signal, onAuthSent, onA
     else achievementRecords.reset();
     return activeSession(auth, channels, playerId, sessionKeyBytes, initialData, (receiver) => {
       publishLobbyAvatar = receiver;
-    }, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink);
+    }, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink, resumable);
   } catch (error) {
     finishStartup();
     achievementRecords.close();

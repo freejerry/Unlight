@@ -1,6 +1,7 @@
-import { registerAccount, SessionError, startSession } from '/session.js';
+import { registerAccount, resumeWebSession, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { clearCaches } from './cache-clear.js';
+import { canEnrolDevice, enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
 import { LANGUAGES, saveLanguage } from './language.js';
 import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
@@ -37,9 +38,12 @@ listenNewsChange();
 startAnnounce(stage);
 const postLogin = document.querySelector('#post-login');
 const loginEntry = document.querySelector('#login-entry');
+const connectionStatus = document.querySelector('#connection-status');
 const loginDialog = document.querySelector('#login-dialog');
 const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
+const verification = document.querySelector('#login-verification');
+const verificationMessage = document.querySelector('#login-verification-message');
 const title = document.querySelector('#login-title');
 const submit = document.querySelector('#login-submit');
 const accountMode = document.querySelector('#account-mode');
@@ -124,6 +128,9 @@ const deckSlotWarnings = {
 let currentAttempt = null;
 let alertReturnFocus = null;
 let activeSession = null;
+let allowDeviceRestore = true;
+let retryWhenOnline = false;
+let loginResize;
 let cleanupScreen;
 let optionExit;
 let itemRoute;
@@ -132,6 +139,7 @@ let questRoute;
 let raidHelp;
 let raidHelpHash = '';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const LOGIN_VERIFICATION_MIN_MS = 280;
 const lobbyFadeMs = 800 / 1.7;
 const lobbyScenes = {
   friend: {
@@ -550,8 +558,13 @@ function showLobby(session, returnFocus) {
 async function exitOptions(session, action, language) {
   if (activeSession !== session || stage.dataset.screen !== 'options') return;
   if (action === 'logout') {
+    allowDeviceRestore = false;
+    retryWhenOnline = false;
     returnToTitle(session);
-    await session.close().catch(() => {});
+    const results = await Promise.allSettled([session.close(), revokeDevice()]);
+    if (results[1].status === 'rejected') {
+      showConnectionStatus('已離開遊戲。連線恢復後會完成登出。');
+    }
     return;
   }
 
@@ -1127,12 +1140,209 @@ stage.addEventListener('pointerdown', event => {
 loginEntry.addEventListener('click', event => {
   const outsideTouch = event.detail !== 0 && titleTouchOutsideEntry;
   titleTouchOutsideEntry = false;
-  if (loginDialog.open || outsideTouch) return;
+  if (loginDialog.open || outsideTouch || currentAttempt?.restore) return;
+  showConnectionStatus('');
   playBackClick();
+  setLoginVerification('正在驗證登入…');
   openDialog(loginDialog);
+  void restoreDeviceSession({ fromDialog: true });
 });
 loginDialog.addEventListener('cancel', event => event.preventDefault());
+
+function setLoginVerification(message = '') {
+  const waiting = Boolean(message);
+  const resize = loginDialog.open && waiting === verification.hidden && !reducedMotion.matches;
+  const from = resize ? loginDialog.getBoundingClientRect() : null;
+  loginResize?.cancel();
+  loginResize = undefined;
+  delete loginDialog.dataset.resizing;
+  loginDialog.toggleAttribute('data-verifying', waiting);
+  verificationMessage.textContent = message;
+  verification.hidden = !waiting;
+  fields.hidden = waiting;
+  if (!from || from.height === 0) return;
+
+  const to = loginDialog.getBoundingClientRect();
+  if (Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) return;
+  loginDialog.dataset.resizing = '';
+  const animation = loginDialog.animate([
+    { width: `${from.width}px`, height: `${from.height}px` },
+    { width: `${to.width}px`, height: `${to.height}px` },
+  ], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  loginResize = animation;
+  void animation.finished.catch(() => {}).finally(() => {
+    if (loginResize !== animation) return;
+    loginResize = undefined;
+    delete loginDialog.dataset.resizing;
+  });
+}
+
+function beginSessionTransition(attempt) {
+  if (currentAttempt !== attempt || attempt.transition) return;
+  attempt.restoreTitleMusic = fadeTitleMusic();
+  attempt.transition = startLoginTransition({ signal: attempt.controller.signal });
+}
+
+function showConnectionStatus(message) {
+  connectionStatus.textContent = message;
+  connectionStatus.hidden = !message;
+}
+
+function waitBeforeRetry(ms, signal) {
+  return new Promise(resolve => {
+    const timer = setTimeout(finish, ms);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    signal.addEventListener('abort', finish, { once: true });
+    if (signal.aborted) finish();
+  });
+}
+
+async function restoreDeviceSession({ fromDialog = false, reconnecting = false } = {}) {
+  if (currentAttempt || activeSession || (!fromDialog && (!allowDeviceRestore || loginDialog.open))) return;
+  const attempt = { controller: new AbortController(), session: null, restore: true };
+  currentAttempt = attempt;
+  const { signal } = attempt.controller;
+  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 350, 750];
+  const openedAt = performance.now();
+  let message = '';
+  if (reconnecting) showConnectionStatus('正在重新連線…');
+  try {
+    if (fromDialog && (await titleServerState) === '0') {
+      applyConnectedTitleState('0');
+      return;
+    }
+    for (const delay of delays) {
+      if (delay) await waitBeforeRetry(delay, signal);
+      if (signal.aborted || currentAttempt !== attempt) return;
+      try {
+        if (!navigator.onLine) throw new SessionError('network');
+        const ticket = allowDeviceRestore ? await requestResumeTicket(signal) : null;
+        if (!ticket) {
+          retryWhenOnline = false;
+          if (reconnecting) message = '登入已失效，請重新登入。';
+          return;
+        }
+        if (fromDialog) setLoginVerification('正在登入…');
+        attempt.session = await resumeWebSession(ticket, { signal });
+        if (currentAttempt !== attempt || signal.aborted) return;
+        const session = attempt.session;
+        if (fromDialog) {
+          await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
+          beginSessionTransition(attempt);
+        }
+        await withinTime(preloadGroup('lobby'), LOBBY_PRELOAD_LIMIT_MS, signal);
+        if (currentAttempt !== attempt || signal.aborted) return;
+        bindAuthenticatedSession(session);
+        if (attempt.transition) {
+          const revealed = await attempt.transition.reveal(() => showPostLogin(session));
+          if (!revealed) return;
+        } else {
+          showPostLogin(session);
+        }
+        attempt.session = null;
+        retryWhenOnline = false;
+        message = '';
+        return;
+      } catch (error) {
+        if (activeSession === attempt.session && activeSession) returnToTitle(activeSession, null, false);
+        attempt.transition?.cancel();
+        attempt.restoreTitleMusic?.();
+        attempt.transition = null;
+        attempt.restoreTitleMusic = null;
+        await attempt.session?.close().catch(() => {});
+        attempt.session = null;
+        if (signal.aborted) return;
+        if (error?.kind === 'credentials') {
+          retryWhenOnline = false;
+          message = '登入已失效，請重新登入。';
+          return;
+        }
+        retryWhenOnline = reconnecting && error?.kind !== 'busy';
+        message = error?.kind === 'busy' ? '帳號仍在連線中，請稍後再試。'
+          : '暫時無法連線到伺服器。';
+        if (fromDialog && error?.kind !== 'busy') return;
+      }
+    }
+  } finally {
+    if (attempt.session && attempt.session !== activeSession) await attempt.session.close().catch(() => {});
+    if (fromDialog && loginDialog.open && !signal.aborted) {
+      await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
+    }
+    if (currentAttempt === attempt) {
+      currentAttempt = null;
+      if (fromDialog) {
+        setLoginVerification();
+        if (loginDialog.open) {
+          showStatus(message ? 'error' : 'idle', message);
+          focusForKeyboard(username);
+        }
+      } else {
+        showConnectionStatus(message);
+      }
+    }
+  }
+}
+
+function bindAuthenticatedSession(session) {
+  if (!Number.isSafeInteger(session?.playerId) || session.playerId < 1 || !session.initialData
+      || session.lobbyVerified !== true || session.dataVerified !== true || session.chatVerified !== true) {
+    throw new SessionError('protocol');
+  }
+  activeSession = session;
+  allowDeviceRestore = true;
+  retryWhenOnline = false;
+  const helpScope = new AbortController();
+  raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
+  updateRaidHelp();
+  void session.closed.finally(() => helpScope.abort()).catch(() => {});
+  // LobbyServer.scVanishPart: Alerter.showWithSize(「效果時間結束，」 + part name + 「的效果消失了」) with no title,
+  // skipped while another Alerter is up, over whichever view is showing.
+  session.subscribeLobbyAchievementEvents?.(event => {
+    if (event.kind !== 'part-expired' || activeSession !== session) return;
+    void loadItemInventoryData(helpScope.signal).then(data => {
+      if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
+      openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`);
+    }, () => {});
+  }, { signal: helpScope.signal });
+  function onConnectionEnd(reason = 'network') {
+    if (activeSession !== session) return;
+    const competitive = ['match', 'match-duel', 'raid', 'raid-duel'].includes(stage.dataset.screen)
+      || ['match', 'raid'].includes(lobbyRoute?.name);
+    const transportLost = ['network', 'disconnected', 'expired'].includes(reason);
+    if (session.resumable && !competitive && transportLost) {
+      returnToTitle(session, null, false);
+      void restoreDeviceSession({ reconnecting: true });
+      return;
+    }
+    if (!Object.hasOwn(RELOAD_ALERTS, reason)) {
+      returnToTitle(session, reason);
+    } else if (activeSession === session) {
+      // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
+      activeSession = null;
+      showReloadAlert(reason);
+    }
+  }
+  void session.closed.then(onConnectionEnd, () => onConnectionEnd());
+  // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
+  const idleWatch = setInterval(() => {
+    if (activeSession !== session) clearInterval(idleWatch);
+    else if (idleLongerThan(DISCONNECT_TIME)) {
+      clearInterval(idleWatch);
+      showNoOperationClosed();
+      void session.close().catch(() => {});
+    }
+  }, 180_000);
+}
+
 loginEntry.hidden = false;
+window.addEventListener('online', () => {
+  if (retryWhenOnline) void restoreDeviceSession({ reconnecting: true });
+  else if (!allowDeviceRestore) void revokeDevice().then(() => showConnectionStatus(''), () => {});
+});
 
 accountMode.addEventListener('click', () => {
   if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
@@ -1165,6 +1375,11 @@ form.addEventListener('submit', async event => {
   attempt.controller.signal.addEventListener('abort', forgetSecret, { once: true });
   currentAttempt = attempt;
   const restoreFocus = form.contains(document.activeElement);
+  let verificationStartedAt;
+  function beginVerification() {
+    verificationStartedAt = performance.now();
+    setLoginVerification('正在驗證登入…');
+  }
   let target = password;
   let failure;
   let focusAfterDismissal = false;
@@ -1172,6 +1387,7 @@ form.addEventListener('submit', async event => {
   accountMode.disabled = true;
   showStatus('working', registering ? '正在建立帳號…' : '');
   if (restoreFocus) status.focus({ preventScroll: true });
+  if (!registering) beginVerification();
 
   try {
     const state = await titleServerState;
@@ -1204,57 +1420,20 @@ form.addEventListener('submit', async event => {
       }
       registering = false;
       showStatus('working');
+      beginVerification();
     }
 
     const authentication = startSession(accountName, secret, {
       ...options,
-      onAuthenticated() {
-        if (currentAttempt === attempt && !attempt.transition) {
-          attempt.restoreTitleMusic = fadeTitleMusic();
-          attempt.transition = startLoginTransition(options);
-        }
-      },
+      onWebEnrolment: canEnrolDevice() ? enrolDevice : null,
     });
     forgetSecret();
     const session = await authentication;
     attempt.session = session;
+    await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - verificationStartedAt)), options.signal);
     if (currentAttempt !== attempt) return;
-    if (!Number.isSafeInteger(session?.playerId) || session.playerId < 1 || !session.initialData
-        || session.lobbyVerified !== true || session.dataVerified !== true || session.chatVerified !== true) {
-      throw new SessionError('protocol');
-    }
-    activeSession = session;
-    const helpScope = new AbortController();
-    raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
-    updateRaidHelp();
-    void session.closed.finally(() => helpScope.abort()).catch(() => {});
-    // LobbyServer.scVanishPart: Alerter.showWithSize(「效果時間結束，」 + part name + 「的效果消失了」) with no title,
-    // skipped while another Alerter is up, over whichever view is showing.
-    session.subscribeLobbyAchievementEvents?.(event => {
-      if (event.kind !== 'part-expired' || activeSession !== session) return;
-      void loadItemInventoryData(helpScope.signal).then(data => {
-        if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
-        openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`);
-      }, () => {});
-    }, { signal: helpScope.signal });
-    void session.closed.then(reason => {
-      if (!Object.hasOwn(RELOAD_ALERTS, reason)) {
-        returnToTitle(session, reason);
-      } else if (activeSession === session) {
-        // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
-        activeSession = null;
-        showReloadAlert(reason);
-      }
-    }, () => returnToTitle(session, 'network'));
-    // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
-    const idleWatch = setInterval(() => {
-      if (activeSession !== session) clearInterval(idleWatch);
-      else if (idleLongerThan(DISCONNECT_TIME)) {
-        clearInterval(idleWatch);
-        showNoOperationClosed();
-        void session.close().catch(() => {});
-      }
-    }, 180_000);
+    bindAuthenticatedSession(session);
+    beginSessionTransition(attempt);
     try {
       // Main.loadingStart … LobbyView#initEntrance loadingEnd: the rose stays up until the Lobby's art is loaded as
       // well as its data, so the Lobby opens complete (Flash had that art in the main SWF before the title).
@@ -1301,8 +1480,12 @@ form.addEventListener('submit', async event => {
     forgetSecret();
     attempt.controller.signal.removeEventListener('abort', forgetSecret);
     await closeSession(attempt).catch(() => {});
+    if (failure && verificationStartedAt !== undefined && currentAttempt === attempt) {
+      await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - verificationStartedAt)), attempt.controller.signal);
+    }
     if (currentAttempt === attempt) {
       currentAttempt = null;
+      setLoginVerification();
       // LoginPanel.panelEditable(true) only runs on AUTH_FAILED: after AuthServer.scErrorNo(8) the form stays locked
       // until the page reloads, while Create New Account still switches the form.
       fields.disabled = false;
@@ -1334,6 +1517,8 @@ window.addEventListener('pagehide', () => {
   }
   alertReturnFocus = null;
   if (loginAlert.open) loginAlert.close();
+  if (loginDialog.open) loginDialog.close();
+  setLoginVerification();
   loginAlertMessage.textContent = '';
   clearPasswords();
   email.value = '';
