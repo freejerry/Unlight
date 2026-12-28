@@ -92,6 +92,19 @@ async fn srp_enrolment_resume_replay_and_logout() {
         (headers.to_owned(), body.to_owned())
     }
 
+    async fn resume_frame(address: std::net::SocketAddr, cookie: &str, take_over: bool) -> Vec<u8> {
+        let (headers, body) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
+        assert!(headers.starts_with("HTTP/1.1 200"));
+        let response: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(response["supports_takeover"], true);
+        let mut resume = Writer::new(RESUME, Side::Receive, false);
+        resume.string(0, response["ticket"].as_str().unwrap().as_bytes());
+        if take_over {
+            resume.int(4, 1);
+        }
+        resume.finish()
+    }
+
     let h = start_with_web_sessions(true).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -121,18 +134,15 @@ async fn srp_enrolment_resume_replay_and_logout() {
 
     let (duplicate, _) = post(address, serde_json::json!({"action":"enrol", "ticket":ticket}), "").await;
     assert!(duplicate.starts_with("HTTP/1.1 401"));
-    drop(client);
-    tokio::time::timeout(T, async {
-        while player_row(&h.pool, &name).await.1 != 0 {
-            tokio::time::sleep(Duration::from_millis(15)).await;
-        }
-    }).await.unwrap();
+    let mut recovery = Client::connect(&h.addr).await.unwrap();
+    recovery.send(&resume_frame(address, cookie, false).await).await.unwrap();
+    let frame = recovery.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, RESUME);
+    assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 2);
+    client.send(&Request::CsKeepAlive.encode()).await.unwrap();
+    assert!(matches!(recv(&mut client).await, Response::ScKeepAlive));
 
-    let (_, body) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
-    let response: serde_json::Value = serde_json::from_str(&body).unwrap();
-    let mut resume = Writer::new(RESUME, Side::Receive, false);
-    resume.string(0, response["ticket"].as_str().unwrap().as_bytes());
-    let resume = resume.finish();
+    let resume = resume_frame(address, cookie, true).await;
     let mut resumed = Client::connect(&h.addr).await.unwrap();
     resumed.send(&resume).await.unwrap();
     let frame = resumed.recv(T).await.unwrap().unwrap();
@@ -143,19 +153,43 @@ async fn srp_enrolment_resume_replay_and_logout() {
     let key = reply.string(0, "key").unwrap();
     assert_eq!(key.len(), 40);
     assert!(key != srp_key.as_bytes());
+    assert!(matches!(recv(&mut client).await, Response::ScErrorNo { error_type: 7 }));
+    assert!(client.is_closed(T).await);
+    let (_, state, _, active_key, _) = player_row(&h.pool, &name).await;
+    assert_eq!(state, 1);
+    assert_eq!(active_key.as_deref(), std::str::from_utf8(&key).ok());
     let mut replay = Client::connect(&h.addr).await.unwrap();
     replay.send(&resume).await.unwrap();
     let frame = replay.recv(T).await.unwrap().unwrap();
     assert_eq!(frame.cmd, RESUME);
     assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 1);
 
-    let (_, body) = post(address, serde_json::json!({"action":"resume"}), cookie).await;
-    let response: serde_json::Value = serde_json::from_str(&body).unwrap();
+    // A password login on another device takes over a resumed connection too.
+    let mut second_device = Client::connect(&h.addr).await.unwrap();
+    assert!(matches!(login.run(&mut second_device, "pw").await.0, Response::AuthCert { .. }));
+    assert!(matches!(recv(&mut resumed).await, Response::ScErrorNo { error_type: 7 }));
+    assert!(resumed.is_closed(T).await);
+    second_device.send(&ENROL.to_be_bytes()).await.unwrap();
+    let frame = second_device.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, ENROL);
+    let ticket = String::from_utf8(Reader::new(&frame.body, Side::Send).string(0, "ticket").unwrap()).unwrap();
+    let (headers, _) = post(address, serde_json::json!({"action":"enrol", "ticket":ticket}), "").await;
+    assert!(headers.starts_with("HTTP/1.1 204"));
+    let second_cookie = headers.lines().find_map(|line| line.strip_prefix("set-cookie: ")).unwrap().split(';').next().unwrap();
+    assert_ne!(cookie, second_cookie);
+
+    recovery.send(&resume_frame(address, second_cookie, true).await).await.unwrap();
+    let frame = recovery.recv(T).await.unwrap().unwrap();
+    assert_eq!(frame.cmd, RESUME);
+    assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 0);
+    assert!(matches!(recv(&mut second_device).await, Response::ScErrorNo { error_type: 7 }));
+    assert!(second_device.is_closed(T).await);
+    assert_eq!(player_row(&h.pool, &name).await.1, 1);
+
+    let revoked = resume_frame(address, cookie, true).await;
     let (logout, _) = post(address, serde_json::json!({"action":"logout"}), cookie).await;
     assert!(logout.starts_with("HTTP/1.1 204"));
-    let mut revoked = Writer::new(RESUME, Side::Receive, false);
-    revoked.string(0, response["ticket"].as_str().unwrap().as_bytes());
-    replay.send(&revoked.finish()).await.unwrap();
+    replay.send(&revoked).await.unwrap();
     let frame = replay.recv(T).await.unwrap().unwrap();
     assert_eq!(Reader::new(&frame.body, Side::Send).int(4, "status").unwrap(), 1);
     let (after, _) = post(address, serde_json::json!({"action":"resume"}), cookie).await;

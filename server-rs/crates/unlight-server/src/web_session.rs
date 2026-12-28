@@ -176,7 +176,7 @@ async fn respond(pool: &DbPool, headers: &HeaderMap, request: Request) -> anyhow
                 return Ok(response);
             };
             let ticket = issue_ticket(pool, player, &credential_stamp, Some(&existing)).await?;
-            Ok(Json(serde_json::json!({ "ticket": ticket })).into_response())
+            Ok(Json(serde_json::json!({ "ticket": ticket, "supports_takeover": true })).into_response())
         }
         Request::Logout => {
             if let Some(existing) = existing {

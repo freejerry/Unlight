@@ -126,7 +126,9 @@ impl AuthServer {
     fn delete_connection(&self, ctx: &ConnCtx<Control>, player_id: Option<i64>) {
         let mut shared = self.shared.lock().unwrap();
         if let Some(id) = player_id {
-            shared.online.remove(&id);
+            if !self.web_sessions || shared.online.get(&id).is_some_and(|r| r.conn_id == ctx.id) {
+                shared.online.remove(&id);
+            }
         }
         // `@@check_list[@check_min].delete(self) if @check_min`
         if let Some(&m) = shared.check_min.get(&ctx.id) {
@@ -200,6 +202,15 @@ impl AuthServer {
         ctx.send(send::auth_cert(self.srp.cert(crate::db::raw(&c_pub), m, &strong), player.id as u32));
         let logged_in = player.login(&self.pool, &ctx.ip, &strong).await?;
         let id = player.id;
+        self.displace_previous(conn, ctx, id).await?;
+        if conn.player.is_some() {
+            self.regist_connection(ctx, id);
+            conn.enrolment_available = logged_in;
+        }
+        Ok(())
+    }
+
+    async fn displace_previous(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, id: i64) -> anyhow::Result<()> {
         let previous = {
             let shared = self.shared.lock().unwrap();
             shared.online.get(&id).map(|r| (r.conn_id, r.tx.clone()))
@@ -213,8 +224,16 @@ impl AuthServer {
                 // is sent to it goes nowhere, and its player, if it still has one,
                 // is logged out and dropped.
                 let orphan = self.shared.lock().unwrap().online.get_mut(&id).and_then(|r| r.orphan.take());
-                let Some(mut p) = orphan else { anyhow::bail!("undefined method `logout' for nil:NilClass") };
-                p.logout(&self.pool, true).await?;
+                if self.web_sessions {
+                    if let Some(mut player) = orphan {
+                        if let Err(error) = player.logout(&self.pool, true).await {
+                            tracing::warn!("AuthServer: could not record play time for closed connection: {error}");
+                        }
+                    }
+                } else {
+                    let Some(mut p) = orphan else { anyhow::bail!("undefined method `logout' for nil:NilClass") };
+                    p.logout(&self.pool, true).await?;
+                }
             } else {
                 let (ack, done) = crate::net::ack_pair();
                 let _ = tx.send(Control::PushOut(ack));
@@ -224,10 +243,6 @@ impl AuthServer {
                     anyhow::bail!(e);
                 }
             }
-        }
-        if conn.player.is_some() {
-            self.regist_connection(ctx, id);
-            conn.enrolment_available = logged_in;
         }
         Ok(())
     }
@@ -250,11 +265,18 @@ impl AuthServer {
     }
 
     async fn resume_web(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, body: &[u8]) -> anyhow::Result<()> {
-        if conn.player.is_some() || body.len() != 66 {
+        if conn.player.is_some() || !matches!(body.len(), 66 | 70) {
             send_web_resume(ctx, web_session::INVALID, 0, "");
             return Ok(());
         }
-        let raw = Reader::new(body, Side::Receive).string(0, "ticket")?;
+        let mut request = Reader::new(body, Side::Receive);
+        let raw = request.string(0, "ticket")?;
+        // Background recovery must never displace a newly authenticated device.
+        let take_over = body.len() == 70 && request.int(4, "take_over")? == 1;
+        if raw.len() != 64 || (body.len() == 70 && !take_over) {
+            send_web_resume(ctx, web_session::INVALID, 0, "");
+            return Ok(());
+        }
         let ticket = std::str::from_utf8(&raw).unwrap_or_default();
         let Some((id, stamp)) = web_session::redeem_resume(&self.pool, ticket).await? else {
             send_web_resume(ctx, web_session::INVALID, 0, "");
@@ -268,28 +290,35 @@ impl AuthServer {
             send_web_resume(ctx, web_session::INVALID, 0, "");
             return Ok(());
         }
-        if player.is_auth() || self.shared.lock().unwrap().online.contains_key(&id) {
+        let registered = self.shared.lock().unwrap().online.contains_key(&id);
+        if player.is_auth() || (registered && !take_over) {
             send_web_resume(ctx, web_session::BUSY, 0, "");
             return Ok(());
         }
-        if self.user_limit > 0 && self.online_count() >= self.user_limit {
+        if !registered && self.user_limit > 0 && self.online_count() >= self.user_limit {
             send_web_resume(ctx, web_session::BUSY, 0, "");
             return Ok(());
         }
         let key = web_session::random_hex::<20>()?;
-        // Reserve ownership before yielding to the database so concurrent
-        // reconnects cannot both replace the legacy channel key.
-        self.regist_connection(ctx, id);
-        if let Err(error) = player.auth_on(&self.pool).await {
-            self.delete_connection(ctx, Some(id));
-            return Err(error.into());
+        // Auth commands are serialized by the service reactor, including the
+        // acknowledgement from an older connection displaced by this command.
+        player.auth_on(&self.pool).await?;
+        match player.login(&self.pool, &ctx.ip, &key).await {
+            Ok(true) => {}
+            Ok(false) => {
+                ctx.close();
+                return Ok(());
+            }
+            Err(error) => {
+                if player.refresh(&self.pool).await.is_ok() {
+                    let _ = player.auth_off(&self.pool).await;
+                }
+                return Err(error);
+            }
         }
         conn.player = Some(player);
-        let player = conn.player.as_mut().unwrap();
-        if !player.login(&self.pool, &ctx.ip, &key).await? {
-            ctx.close();
-            return Ok(());
-        }
+        self.displace_previous(conn, ctx, id).await?;
+        self.regist_connection(ctx, id);
         send_web_resume(ctx, web_session::OK, id as u32, &key);
         Ok(())
     }
@@ -297,6 +326,19 @@ impl AuthServer {
     /// Body of `pushout` as it runs on the pushed-out connection.
     async fn push_out(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         ctx.send(send::sc_error_no(ERROR_DOUBLE_LOGIN));
+        if self.web_sessions {
+            if let Some(mut player) = conn.player.take() {
+                // The new login has already rotated the key. Retire the old
+                // socket even if recording its play time fails.
+                if let Err(error) = player.logout(&self.pool, true).await {
+                    tracing::warn!("AuthServer: could not record play time for displaced connection: {error}");
+                }
+                self.delete_connection(ctx, Some(player.id));
+            }
+            ctx.deliver_on_close();
+            ctx.close();
+            return Ok(());
+        }
         // `@@online_list[id].player.logout(true)`: a connection already pushed
         // out has no player, and the call raises.
         let Some(p) = conn.player.as_mut() else { anyhow::bail!("undefined method `logout' for nil:NilClass") };
