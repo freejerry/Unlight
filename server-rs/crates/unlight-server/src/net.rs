@@ -220,6 +220,14 @@ impl<C> ConnCtx<C> {
 
     /// A frame `encode_frame` encoded earlier, written now (after
     /// `close_connection` it is dropped, as `send` does).
+    pub(crate) fn pending_mark(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub(crate) fn suppress_since(&mut self, mark: usize) {
+        self.pending.truncate(mark);
+    }
+
     pub fn send_frame(&mut self, frame: Vec<u8>) {
         if self.closing && !self.keep_pending {
             return;

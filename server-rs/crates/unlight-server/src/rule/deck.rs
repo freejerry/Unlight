@@ -37,7 +37,7 @@ pub fn action_event(event_no: i64) -> Option<(&'static str, i64)> {
 }
 
 /// One ActionCard instance (a Sequel model object plus its ActionCardEvent).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Card {
     pub id: i64,
     pub u_type: i64,
@@ -118,7 +118,7 @@ impl Card {
 pub const NIL_CARD: usize = usize::MAX;
 
 /// Deck / EventDeck state.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct DeckSt {
     pub event: bool,
     pub cards: Vec<usize>,

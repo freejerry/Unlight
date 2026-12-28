@@ -353,6 +353,10 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
         ups: [0; 3],
         wild_items: None,
     };
+    simulate(m, p, seed, max_ticks, feat, false)
+}
+
+fn simulate(m: Master, p: DuelParams, seed: u64, max_ticks: i64, feat: Option<FeatDuel>, restore: bool) -> Result<Value, String> {
     let mut w = World::new_multi_duel(Arc::new(m), RubyRandom::new(seed), now(0), p);
     w.ext = Some(on_event);
     w.ext_data = Some(Box::new(Trace { events: Vec::new(), tick: 0, feat: feat.is_some() }));
@@ -413,6 +417,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
     w.ents[0].start_ok = true;
     w.ev(d, "three_to_three_duel", vec![]);
     drain(&mut w, &mut ctrl_log, 0);
+    let mut restored = 0;
     for tick in 1..=max_ticks {
         w.now = now(tick);
         w.ext_data.as_mut().unwrap().downcast_mut::<Trace>().unwrap().tick = tick;
@@ -423,10 +428,26 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
             w.ai_update();
         }
         drain(&mut w, &mut ctrl_log, tick);
+        if restore && tick % 10 == 0 && restored < 16 && w.ai.as_ref().is_some_and(|ai| (1..=3).contains(&ai.think_num)) {
+            // The trace listener is test instrumentation. Production Quest
+            // restores only its saved rule and DuelController listeners.
+            let ext = w.ext.take();
+            let trace = w.ext_data.take();
+            let saved = super::snapshot::encode(&w).map_err(|err| err.to_string())?;
+            let mut restored_world = super::snapshot::decode(&saved, w.m.clone(), w.now)
+                .map_err(|err| err.to_string())?;
+            assert_ne!(w.serial, restored_world.serial);
+            assert_ne!(w.ai.as_ref().unwrap().serial, restored_world.ai.as_ref().unwrap().serial);
+            restored_world.ext = ext;
+            restored_world.ext_data = trace;
+            w = *restored_world;
+            restored += 1;
+        }
         if !w.duel.result.is_empty() {
             break;
         }
     }
+    if restore && restored < 2 { return Err("Fixture did not restore during multiple AI decisions".into()); }
     if w.duel.result.is_empty() {
         return Err(format!("No result after {max_ticks} ticks at turn {}", w.duel.turn));
     }
@@ -449,4 +470,67 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
         out["ctrl"] = json!(ctrl_log);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use crate::rule::deck::{DEF, MOVE};
+
+    #[test]
+    fn restoring_in_the_middle_of_ai_decisions_preserves_the_entire_duel() {
+        let card_ids = 1..=48;
+        let kinds = [MOVE, SWD, ARW, DEF, SPC];
+        let action_cards = card_ids.clone().map(|id| {
+            let slot = id as usize;
+            (id, AcRow {
+                id,
+                u_type: kinds[slot % kinds.len()],
+                b_type: kinds[(slot + 2) % kinds.len()],
+                u_value: 1 + id % 3,
+                b_value: 1 + (id + 1) % 3,
+                event_no: 0,
+            })
+        }).collect();
+        let master = Master {
+            stage_deck: vec![card_ids.collect()],
+            action_cards,
+            event_cards: vec![EcRow { id: 1, event_no: 1000, max_in_deck: 0, filler: true }],
+            ..Default::default()
+        };
+        let card = |id| CcRow { id, name: format!("Fixture {id}"), level: 1, hp: 20, ap: 5, dp: 4, ..Default::default() };
+        for (seed, ai_rank) in [(1, 10), (11, 15), (15, 20)] {
+            let params = DuelParams {
+                names: ["Fixture".into(), "AI".into()],
+                decks: std::array::from_fn(|side| DeckIn {
+                    cards: vec![card(side as i64 + 1)],
+                    event_cards: vec![vec![]],
+                    weapon_cards: vec![Some(vec![])],
+                }),
+                rule: RULE_3VS3,
+                ai: AiType::QuestAi,
+                ai_rank,
+                is_get_bp: false,
+                stage: 0,
+                hp_sets: [[0; 3]; 2],
+                bonus_level: 0,
+                wild_items_id: 0,
+                timeout_turn: BATTLE_TIMEOUT_TURN,
+                ups: [0; 3],
+                wild_items: None,
+            };
+            let controls = FeatDuel { sides: [vec![1], vec![2]], ai_rank, ctrl: true };
+            let baseline = simulate(master.clone(), params.clone(), seed, 30_000, Some(controls.clone()), false).unwrap();
+            let restored = simulate(master.clone(), params, seed, 30_000, Some(controls), true).unwrap();
+            for key in ["trace", "ctrl"] {
+                let before = baseline[key].as_array().unwrap();
+                let after = restored[key].as_array().unwrap();
+                assert_eq!(before.len(), after.len(), "seed {seed}, {key} length");
+                for (index, (before, after)) in before.iter().zip(after).enumerate() {
+                    assert_eq!(before, after, "seed {seed}, {key} event {index}");
+                }
+            }
+            assert_eq!(baseline["outcome"], restored["outcome"], "seed {seed}");
+        }
+    }
 }

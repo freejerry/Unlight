@@ -111,7 +111,7 @@ pub async fn connect_with(path: &str, max: u32) -> anyhow::Result<DbPool> {
 /// statement of the block runs on the connection that began it; elsewhere
 /// the block runs without one.
 pub async fn transaction_begin(pool: &DbPool) -> anyhow::Result<bool> {
-    if pool.options().get_max_connections() != 1 {
+    if pool.options().get_max_connections() != 1 || pool.in_quest_transaction() {
         return Ok(false);
     }
     crate::db::sql::query("BEGIN").execute(pool).await?;
@@ -568,3 +568,5 @@ mod integer_key_tests {
         assert_eq!(k("12."), Some(12));
     }
 }
+
+pub(crate) mod quest_resume;

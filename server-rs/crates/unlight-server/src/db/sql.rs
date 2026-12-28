@@ -229,7 +229,10 @@ pub struct Tx {
 impl Tx {
     pub async fn commit(mut self) -> Result<()> {
         let mut c = self.c.take().unwrap();
-        query("COMMIT").execute(&mut c).await?;
+        if let Err(error) = query("COMMIT").execute(&mut c).await {
+            let _ = query("ROLLBACK").execute(&mut c).await;
+            return Err(error);
+        }
         Ok(())
     }
     pub async fn rollback(mut self) -> Result<()> {
@@ -249,6 +252,42 @@ impl Drop for Tx {
                 });
             }
         }
+    }
+}
+
+// Quest settles the existing avatar and inventory operations against the
+// same connection as its snapshot. Only pool queries in this task and for
+// this exact pool join the transaction.
+tokio::task_local! {
+    static QUEST_TRANSACTION: Arc<tokio::sync::Mutex<Tx>>;
+}
+
+impl Pool {
+    pub(crate) async fn quest_transaction<T>(&self, operation: impl std::future::Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
+        let tx = self.begin().await?;
+        let mut operation = std::pin::pin!(QUEST_TRANSACTION.scope(Arc::new(tokio::sync::Mutex::new(tx)), operation));
+        let result = operation.as_mut().await;
+        let scoped = operation.take_value().expect("Quest transaction scope has completed");
+        let tx = Arc::into_inner(scoped).expect("Quest queries have completed").into_inner();
+        match result {
+            Ok(value) => {
+                tx.commit().await?;
+                Ok(value)
+            }
+            Err(err) => {
+                tx.rollback().await?;
+                Err(err)
+            }
+        }
+    }
+}
+
+impl Pool {
+    pub(crate) fn in_quest_transaction(&self) -> bool {
+        QUEST_TRANSACTION.try_with(|tx| {
+            let tx = tx.try_lock().expect("recursive Quest database operation");
+            Arc::ptr_eq(&tx.pool.0, &self.0)
+        }).unwrap_or(false)
     }
 }
 
@@ -936,6 +975,11 @@ fn log_err<T>(sql: Option<String>, r: &Result<T>) {
 
 async fn exec(t: Target<'_>, q: Query) -> Result<Done> {
     match t {
+        Target::Pool(p) if p.in_quest_transaction() => {
+            let tx = QUEST_TRANSACTION.with(Arc::clone);
+            let mut tx = tx.lock().await;
+            exec_conn(&mut tx, q).await
+        }
         Target::Pool(p) => {
             let mut c = p.acquire().await?;
             exec_conn(&mut c, q).await
@@ -946,6 +990,11 @@ async fn exec(t: Target<'_>, q: Query) -> Result<Done> {
 
 async fn fetch(t: Target<'_>, q: Query) -> Result<Vec<Row>> {
     match t {
+        Target::Pool(p) if p.in_quest_transaction() => {
+            let tx = QUEST_TRANSACTION.with(Arc::clone);
+            let mut tx = tx.lock().await;
+            fetch_conn(&mut tx, q).await
+        }
         Target::Pool(p) => {
             let mut c = p.acquire().await?;
             fetch_conn(&mut c, q).await

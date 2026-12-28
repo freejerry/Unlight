@@ -24,6 +24,7 @@ pub mod override_feats;
 pub mod passives;
 pub mod reward;
 pub mod rng;
+pub(crate) mod snapshot;
 pub mod traps;
 pub mod trace;
 
@@ -42,7 +43,7 @@ pub use entrant::Ent;
 pub use rng::RubyRandom;
 
 /// A Ruby object taking part in the duel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Obj {
     Duel,
     Ent(u8),
@@ -95,7 +96,7 @@ pub fn panic_message(p: Box<dyn std::any::Any + Send>) -> String {
 }
 
 /// A Ruby value passed to and returned from events.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum V {
     #[default]
     Nil,
@@ -184,7 +185,7 @@ pub struct EcRow {
 }
 
 /// A CharaCard master row with its feats and passives.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct CcRow {
     pub id: i64,
     pub name: String,

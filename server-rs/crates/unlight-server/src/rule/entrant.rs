@@ -33,7 +33,7 @@ pub const MOVE_RULE_EVENT_CARD_NO: [i64; 6] = [11, 12, 13, 14, 15, 17];
 pub const BATTLE_RULE_EVENT_CARD_NO: [i64; 1] = [18];
 
 /// A weapon card's bonuses as the entrant reads them.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Weapon {
     pub sword_ap: i64,
     pub sword_dice_bonus: i64,
@@ -51,7 +51,7 @@ pub struct Weapon {
 /// `@current_chara_card_no`. `chara_change` keeps a negative index as it
 /// is: arrays read it from the end, while comparisons with a card's index
 /// fail and packets carry the negative number.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct CurNo {
     idx: usize,
     raw: i64,
@@ -81,7 +81,7 @@ impl CurNo {
 }
 
 /// Entrant state.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Ent {
     pub cards_max: i64,
     pub cards: Vec<usize>,

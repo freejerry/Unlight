@@ -65,7 +65,7 @@ const IRREMEDIABLE_STATE: [usize; 1] = [STATE_CONTROL];
 const HAS_PILOTS: [i64; 2] = [20, 27];
 
 /// A chara card in a duel.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Chara {
     pub row: CcRow,
     /// Entrant side owning the card.
@@ -96,6 +96,7 @@ pub struct Chara {
     pub easing_feat_list: Vec<(i64, i64, super::feat::Cond, bool)>,
     /// Other CharaCardEvent instance variables the feat functions keep
     /// (`@mirage_checked`, ...); missing means nil.
+    #[serde(deserialize_with = "super::snapshot::variables")]
     pub vars: std::collections::HashMap<&'static str, V>,
 }
 

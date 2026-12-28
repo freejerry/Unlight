@@ -7,45 +7,46 @@
 use super::defs::{rule, Dur, Kind, Name, DEFS};
 use super::{Obj, World, V};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum St {
     Active,
     Return,
     Suspend,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
     pub obj: Obj,
+    #[serde(deserialize_with = "super::snapshot::name")]
     pub method: Name,
 }
 
 /// One context chain: Ruby's `[status, [obj, class, method], ...]`.
 /// `st == None` is a cleared (empty) array.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Chain {
     pub st: Option<St>,
     pub frames: Vec<Frame>,
 }
 
 /// A hook entry `[method(:f), priority]`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Hook {
     /// `method(func)` of the object owning the hook event.
-    Func(Obj, Name),
+    Func(Obj, #[serde(deserialize_with = "super::snapshot::name")] Name),
     /// `method(:remove_<kind>_hook_<event>)`.
-    Remove(Obj, Name),
+    Remove(Obj, #[serde(deserialize_with = "super::snapshot::name")] Name),
 }
 
 /// A start/finish listener: a Ruby Method of a duel object, or an outside
 /// listener (controller or test harness) identified by number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Listener {
-    Method(Obj, Name),
+    Method(Obj, #[serde(deserialize_with = "super::snapshot::name")] Name),
     Ext(u32),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct EvState {
     pub ctx: Option<usize>,
     pub before: Vec<(Hook, i64)>,
@@ -83,10 +84,21 @@ impl World {
         })
     }
 
-    pub(crate) fn extend_quest_countdown(&mut self, phase: Name, micros: i64) {
-        if let Some(timer) = self.states.get_mut(&(Obj::Duel, phase)).and_then(|state| state.timer.as_mut()) {
-            *timer += micros;
-        }
+    pub(crate) fn quest_player_phase(&self) -> Option<(Name, i64)> {
+        let (phase, started, _) = self.quest_countdown(self.now)?;
+        let player = &self.ents[0];
+        let ready = match phase {
+            "move_card_drop_phase" => !player.init_done,
+            "attack_card_drop_phase" => self.duel.initi[0] == 0 && !player.attack_done,
+            "deffence_card_drop_phase" => self.duel.initi[1] == 0 && !player.deffence_done,
+            "chara_change_phase" | "dead_chara_change_phase" => player.change_need && !player.change_done,
+            _ => false,
+        };
+        ready.then_some((phase, started))
+    }
+
+    pub(crate) fn reset_quest_countdown(&mut self, phase: Name) {
+        self.st(Obj::Duel, phase).timer = Some(self.now);
     }
 
     pub(crate) fn st(&mut self, obj: Obj, name: Name) -> &mut EvState {

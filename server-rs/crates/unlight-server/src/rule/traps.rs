@@ -17,7 +17,7 @@ const INSTANT_TRAP_KINDS: [i64; 4] = [FEAT_BATAFLY_ATK, FEAT_BATAFLY_DEF, FEAT_B
 const CHARACTOR_ID_RAUL: i64 = 70;
 
 /// A trap's status hash.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Trap {
     pub distance: i64,
     pub pow: i64,

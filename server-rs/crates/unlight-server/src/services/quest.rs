@@ -6,11 +6,11 @@
 //! with a monster starts (the `rule/` engine with `duel_ctrl`) and their
 //! Reward high-low games. Not ported yet: quest item effects.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use crate::db::sql::DbPool;
+use crate::db::{quest_resume, sql::DbPool};
+use crate::rule::snapshot;
 use unlight_protocol::quest::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -36,12 +36,11 @@ const RESUME: u16 = 242;
 const ABANDON: u16 = 243;
 const JOURNAL: u16 = 241;
 const CLOCK: u16 = 242;
-const RECONNECT_BONUS: i64 = 5_000_000;
+const BATTLE_SEEN: u16 = 244;
+const HEARTBEAT: u16 = 245;
+const HEARTBEAT_DEADLINE: Duration = Duration::from_secs(30);
 
-const JOURNAL_LIMIT: usize = 4 * 1024 * 1024;
-const RETAIN_RUN: Duration = Duration::from_secs(24 * 60 * 60);
-
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Checkpoint {
     inventory_id: i64,
@@ -51,78 +50,95 @@ struct Checkpoint {
     previous_progress: i64,
 }
 
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+enum PauseKind {
+    Manual,
+    Background,
+    Restore,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct BattleSave {
+    world: String,
+    at: i64,
+    journal_end: usize,
+    phase: Option<(String, i64)>,
+    settlements: u64,
+}
+
 #[derive(Default)]
 struct Continuity {
     checkpoint: Option<Checkpoint>,
     journal: Vec<Vec<u8>>,
-    journal_size: usize,
-    journal_full: bool,
-    /// The Quest World uses a virtual clock. Manual pauses and time spent
-    /// offline translate its origin without extending other engine timers.
+    latest: Option<BattleSave>,
+    // Entry to a player phase, or a committed server settlement if the
+    // next player phase has not begun yet.
+    safe: Option<BattleSave>,
+    page: Option<String>,
     offset: i64,
-    stopped: Option<i64>,
-    disconnected: bool,
-    manual_pause: bool,
-    bonus_pending: bool,
-    bonus_used: bool,
-    last_clock: Option<(&'static str, i64, bool)>,
+    stopped: Option<(i64, PauseKind)>,
+    last_clock: Option<(Option<(&'static str, i64)>, Option<PauseKind>, bool)>,
+    dirty: bool,
 }
 
 impl Continuity {
     fn now(&self) -> i64 {
-        self.stopped.unwrap_or_else(crate::time::now_micros) - self.offset
+        self.stopped.map_or_else(crate::time::now_micros, |(at, _)| at) - self.offset
     }
 
-    fn freeze(&mut self, now: i64, disconnected: bool) {
+    fn pause(&mut self, now: i64, kind: PauseKind) {
         if self.stopped.is_none() {
-            self.stopped = Some(now);
-            self.manual_pause = !disconnected;
+            self.stopped = Some((now, kind));
+            self.dirty = true;
         }
-        self.disconnected |= disconnected;
     }
 
     fn resume(&mut self, now: i64) {
-        if let Some(stopped) = self.stopped.take() {
+        if let Some((stopped, _)) = self.stopped.take() {
             self.offset += (now - stopped).max(0);
-            self.bonus_pending |= self.disconnected && !self.bonus_used;
-            self.disconnected = false;
-            self.manual_pause = false;
+            self.dirty = true;
         }
-    }
-
-    fn take_bonus(&mut self, remaining: i64) -> i64 {
-        if self.stopped.is_some() || !self.bonus_pending || self.bonus_used || remaining <= 0 {
-            return 0;
-        }
-        self.bonus_used = true;
-        self.bonus_pending = false;
-        RECONNECT_BONUS
     }
 
     fn record(&mut self, input: bool, payload: &[u8]) {
-        if self.journal_full { return; }
-        self.journal_size += 1 + payload.len();
-        if self.journal_size > JOURNAL_LIMIT {
-            self.journal.clear();
-            self.journal_full = true;
-            return;
-        }
         let mut entry = Vec::with_capacity(payload.len() + 1);
         entry.push(u8::from(input));
         entry.extend_from_slice(payload);
         self.journal.push(entry);
+        self.dirty = true;
+    }
+
+    fn sample(&mut self, world: &World, at: i64) -> anyhow::Result<()> {
+        let saved = snapshot::encode(world)?;
+        let phase = world.quest_player_phase().map(|(name, start)| (name.to_owned(), start));
+        let settlements = world.duel.quest_settlements;
+        let changed = self.latest.as_ref().is_none_or(|last| last.world != saved ||
+            last.journal_end != self.journal.len());
+        if !changed && !self.dirty { return Ok(()) }
+        let latest = BattleSave { world: saved, at, journal_end: self.journal.len(), phase, settlements };
+        if self.safe.as_ref().is_none_or(|safe| {
+            (latest.phase.is_some() && latest.phase != safe.phase) || latest.settlements != safe.settlements
+        }) {
+            self.safe = Some(latest.clone());
+        }
+        self.latest = Some(latest);
+        self.dirty = true;
+        Ok(())
     }
 }
 
-struct SuspendedQuest {
-    until: std::time::Instant,
-    continuity: Continuity,
-    world: Option<Box<World>>,
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredRun {
+    checkpoint: Checkpoint,
+    journal: Vec<Vec<u8>>,
+    latest: Option<BattleSave>,
+    safe: Option<BattleSave>,
+    background_page: Option<String>,
     duel_on: bool,
     no_set: bool,
     reward_on: bool,
     avatar_reward: bool,
-    reward_world: Option<Box<World>>,
+    reward_world: Option<String>,
 }
 
 fn continuity_reply(ctx: &mut ConnCtx<Control>, command: u16, value: serde_json::Value) {
@@ -153,7 +169,7 @@ pub struct QuestServer {
     /// `MultiDuel`'s and `AI`'s `@@current_list`.
     ticks: ticks::Shared<ticks::ConnKey<Control>>,
     ticker: std::sync::Once,
-    suspended: Mutex<HashMap<i64, SuspendedQuest>>,
+    resume_schema: tokio::sync::OnceCell<()>,
 }
 
 #[derive(Default)]
@@ -184,6 +200,9 @@ pub struct QuestConn {
     /// The World holding `@avatar.get_reward` once a later duel replaced it.
     reward_world: Option<Box<World>>,
     continuity: Option<Continuity>,
+    saved_revision: Option<i64>,
+    last_contact: Option<std::time::Instant>,
+    save_failed: bool,
 }
 
 /// Loads `@player.current_avatar` of a Player object whose avatar is not
@@ -253,7 +272,7 @@ impl QuestServer {
             master: tokio::sync::OnceCell::new(),
             ticks: ticks::shared(),
             ticker: std::sync::Once::new(),
-            suspended: Mutex::default(),
+            resume_schema: tokio::sync::OnceCell::new(),
         })
     }
 
@@ -272,7 +291,6 @@ impl QuestServer {
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }
-                s.suspended.lock().unwrap().retain(|_, quest| quest.until > std::time::Instant::now());
                 tracing::info!("QuestServer: [Login Num] {}", s.online.len());
             }
         });
@@ -439,7 +457,7 @@ impl QuestServer {
                         *run = Continuity { checkpoint: Some(Checkpoint {
                             inventory_id: inv.id, quest_id: q_id(&inv), deck_index: i64::from(deck_index),
                             slot: None, previous_progress: 0,
-                        }), ..Continuity::default() };
+                        }), page: run.page.take(), dirty: true, ..Continuity::default() };
                         *current_inv_id = inv.id;
                         *current_no = None;
                         *current_deck_index = Some(i64::from(deck_index));
@@ -482,7 +500,7 @@ impl QuestServer {
                     *run = Continuity { checkpoint: Some(Checkpoint {
                         inventory_id: id, quest_id: q_id(&inv), deck_index: di,
                         slot: Some(next), previous_progress: inv.progress.unwrap_or(0),
-                    }), ..Continuity::default() };
+                    }), page: run.page.take(), dirty: true, ..Continuity::default() };
                     ctx.captured_payloads = Some(Vec::new());
                 }
                 Self::reply(ctx, av, send::sc_next_success(next_no));
@@ -539,7 +557,7 @@ impl QuestServer {
                     Self::reply(ctx, av, send::sc_quest_finish(q::RESULT_LOSE as i8, inv_id));
                     if let Some(run) = continuity.as_mut() {
                         if run.checkpoint.as_ref().is_some_and(|run| run.inventory_id == i64::from(inv_id)) {
-                            *run = Continuity::default();
+                            *run = Continuity { page: run.page.take(), dirty: true, ..Continuity::default() };
                             *current_inv_id = 0;
                             *current_no = None;
                             *current_deck_index = None;
@@ -666,7 +684,12 @@ impl QuestServer {
         // `@duel = MultiDuel.new(...)` (joining MultiDuel's update list) comes before
         // do_determine_session: a raise after it leaves the duel set.
         let now = conn.now();
-        let w = Box::new(World::new_multi_duel(m, crate::rule::rng::duel_rng(seed), now, p));
+        let rng = if conn.continuity.is_some() {
+            crate::rule::RubyRandom::quest(seed)
+        } else {
+            crate::rule::rng::duel_rng(seed)
+        };
+        let w = Box::new(World::new_multi_duel(m, rng, now, p));
         let old = conn.world.replace(w);
         if std::mem::take(&mut conn.avatar_reward) {
             conn.reward_world = old;
@@ -1146,75 +1169,186 @@ impl QuestServer {
         self.pump(conn, ctx).await
     }
 
-    fn send_clock(conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, force: bool) {
+    fn send_clock(conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, request: Option<u16>) {
         let now = conn.now();
         let Some(run) = conn.continuity.as_mut() else { return };
         if run.checkpoint.is_none() { return; }
-        let world = conn.world.as_deref_mut().filter(|_| conn.duel_on);
-        let mut countdown = world.as_ref().and_then(|world| world.quest_countdown(now));
-        if let (Some(world), Some((phase, _, remaining))) = (world, countdown) {
-            let bonus = run.take_bonus(remaining);
-            if bonus != 0 {
-                world.extend_quest_countdown(phase, bonus);
-                countdown = world.quest_countdown(now);
-            }
-        }
-        let paused = run.stopped.is_some();
-        let tag = countdown.map(|(phase, since, _)| (phase, since, paused));
-        if !force && tag == run.last_clock { return; }
+        let world = conn.world.as_ref().filter(|_| conn.duel_on);
+        let countdown = world.and_then(|world| world.quest_countdown(now));
+        let player_phase = world.is_some_and(|world| world.quest_player_phase().is_some());
+        let kind = run.stopped.map(|(_, kind)| kind);
+        let tag = Some((countdown.map(|(phase, since, _)| (phase, since)), kind, player_phase));
+        if request.is_none() && tag == run.last_clock { return; }
         run.last_clock = tag;
         continuity_reply(ctx, CLOCK, serde_json::json!({
+            "request": request,
+            "playerPhase": player_phase,
             "phase": countdown.map(|(phase, _, _)| phase),
             "remainingMs": countdown.map(|(_, _, micros)| (micros + 999) / 1000),
-            "paused": paused,
-            "bonusUsed": run.bonus_used,
+            "paused": kind.is_some(),
+            "pauseKind": kind.map(|kind| match kind {
+                PauseKind::Manual => "manual",
+                PauseKind::Background => "background",
+                PauseKind::Restore => "restore",
+            }),
         }));
     }
 
-    async fn continuity_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, command: u16) -> anyhow::Result<()> {
+    async fn persist_run(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, sample: bool) -> anyhow::Result<()> {
+        let Some(run) = &mut conn.continuity else { return Ok(()) };
+        if let Some(packets) = ctx.captured_payloads.take() {
+            if run.checkpoint.as_ref().is_some_and(|checkpoint| checkpoint.slot.is_some()) {
+                for packet in packets {
+                    run.record(false, &packet);
+                }
+            }
+        }
+        if sample {
+            if let Some(world) = conn.world.as_deref().filter(|w|
+                conn.duel_on || conn.reward_on || (run.latest.is_some() && w.duel.finished)
+            ) {
+                run.sample(world, run.now())?;
+            }
+        }
+        if !run.dirty { return Ok(()) }
         let Some(avatar) = conn.avatar.as_ref() else { return Ok(()) };
-        if conn.session.player.is_none() { return Ok(()); }
-        let avatar_id = avatar.id();
-        if command == CONTINUITY {
-            if conn.continuity.is_none() {
-                let suspended = self.suspended.lock().unwrap().remove(&avatar_id);
-                if let Some(saved) = suspended.filter(|saved| saved.until > std::time::Instant::now()) {
-                    if let Some(checkpoint) = &saved.continuity.checkpoint {
-                        conn.current_inv_id = checkpoint.inventory_id;
-                        conn.current_deck_index = Some(checkpoint.deck_index);
-                        conn.current_no = checkpoint.slot;
+        let stored = if let Some(checkpoint) = run.checkpoint.clone() {
+            Some(StoredRun {
+                checkpoint,
+                journal: run.journal.clone(),
+                latest: run.latest.clone(),
+                safe: run.safe.clone(),
+                background_page: run.stopped.filter(|(_, kind)| *kind == PauseKind::Background)
+                    .and(run.page.clone()),
+                duel_on: conn.duel_on,
+                no_set: conn.no_set,
+                reward_on: conn.reward_on,
+                avatar_reward: conn.avatar_reward,
+                reward_world: conn.reward_world.as_deref().map(snapshot::encode).transpose()?,
+            })
+        } else {
+            None
+        };
+        conn.saved_revision = quest_resume::save(&self.pool, avatar.id(), conn.saved_revision, stored.as_ref()).await?;
+        run.dirty = false;
+        Ok(())
+    }
+
+    async fn load_run(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, avatar_id: i64, page: Option<String>) -> anyhow::Result<bool> {
+        let mut run = Continuity { page, ..Continuity::default() };
+        let mut exact = false;
+        let mut fast_forward = false;
+        if let Some((revision, saved)) = quest_resume::load::<StoredRun>(&self.pool, avatar_id).await? {
+            conn.saved_revision = Some(revision);
+            let active = QuestInv::load(&self.pool, saved.checkpoint.inventory_id).await?
+                .is_some_and(|inv| inv.avatar_id == Some(avatar_id) && inv.status == Some(q::QS_INPROGRESS));
+            // A finished battle can still have a result or reward to show.
+            if active || (!saved.duel_on && saved.latest.is_some()) {
+                exact = run.page.is_some() && run.page == saved.background_page;
+                let chosen = if saved.duel_on && !exact { saved.safe.as_ref() } else { saved.latest.as_ref() };
+                if let Some(chosen) = chosen {
+                    let m = self.master().await?;
+                    let mut world = snapshot::decode(&chosen.world, m.clone(), chosen.at)?;
+                    if let Some(source) = &saved.reward_world {
+                        conn.reward_world = Some(snapshot::decode(source, m, chosen.at)?);
                     }
-                    conn.world = saved.world;
-                    conn.duel_on = saved.duel_on;
-                    conn.no_set = saved.no_set;
-                    conn.reward_on = saved.reward_on;
-                    conn.avatar_reward = saved.avatar_reward;
-                    conn.reward_world = saved.reward_world;
-                    conn.continuity = Some(saved.continuity);
-                } else {
-                    let id: Option<i64> = crate::db::sql::query_scalar(
-                        "SELECT id FROM avatar_quest_inventories WHERE avatar_id = ? AND status = ? ORDER BY id DESC LIMIT 1",
-                    ).bind(avatar_id).bind(q::QS_INPROGRESS).fetch_optional(&self.pool).await?;
-                    let mut run = Continuity::default();
-                    if let Some(id) = id {
-                        if let Some(inv) = QuestInv::load(&self.pool, id).await? {
-                            if let Some(deck_index) = inv.deck_index {
-                                let progress = inv.progress.unwrap_or(0);
-                                // Quest roads advance one column at a time. The furthest
-                                // visited slot is the departure for the next road.
-                                let slot = (0..15).rev().find(|slot| progress & (1 << slot) != 0);
-                                conn.current_inv_id = id;
-                                conn.current_deck_index = Some(deck_index);
-                                conn.current_no = slot;
-                                run.checkpoint = Some(Checkpoint {
-                                    inventory_id: id, quest_id: q_id(&inv), deck_index, slot, previous_progress: progress,
-                                });
+                    if saved.duel_on {
+                        let now = crate::time::now_micros();
+                        run.offset = now - chosen.at;
+                        run.pause(now, if exact { PauseKind::Background } else { PauseKind::Restore });
+                        if !exact {
+                            if let Some((phase, _)) = world.quest_player_phase() {
+                                world.reset_quest_countdown(phase);
+                            } else {
+                                // An opening duel still needs the client's start signal.
+                                fast_forward = world.ents[0].start_ok;
                             }
                         }
                     }
-                    conn.continuity = Some(run);
+                    conn.world = Some(world);
+                    run.latest = Some(chosen.clone());
+                    run.safe = if exact { saved.safe.clone() } else { Some(chosen.clone()) };
+                }
+                conn.duel_on = saved.duel_on;
+                conn.no_set = saved.no_set;
+                conn.reward_on = saved.reward_on;
+                conn.avatar_reward = saved.avatar_reward;
+                run.checkpoint = Some(saved.checkpoint);
+                run.journal = saved.journal;
+                if let Some(latest) = &run.latest {
+                    anyhow::ensure!(latest.journal_end <= run.journal.len(), "incomplete Quest battle history");
+                    run.journal.truncate(latest.journal_end);
                 }
             }
+            run.dirty = true;
+        }
+        if run.checkpoint.is_none() {
+            let id: Option<i64> = crate::db::sql::query_scalar(
+                "SELECT id FROM avatar_quest_inventories WHERE avatar_id = ? AND status = ? ORDER BY id DESC LIMIT 1",
+            ).bind(avatar_id).bind(q::QS_INPROGRESS).fetch_optional(&self.pool).await?;
+            if let Some(id) = id {
+                if let Some(inv) = QuestInv::load(&self.pool, id).await? {
+                    if let Some(deck_index) = inv.deck_index {
+                        let progress = inv.progress.unwrap_or(0);
+                        let slot = (0..15).rev().find(|slot| progress & (1 << slot) != 0);
+                        run.checkpoint = Some(Checkpoint {
+                            inventory_id: id, quest_id: q_id(&inv), deck_index, slot, previous_progress: progress,
+                        });
+                        run.dirty = true;
+                    }
+                }
+            }
+        }
+        if let Some(checkpoint) = &run.checkpoint {
+            conn.current_inv_id = checkpoint.inventory_id;
+            conn.current_deck_index = Some(checkpoint.deck_index);
+            conn.current_no = checkpoint.slot;
+        }
+        conn.continuity = Some(run);
+        if fast_forward {
+            // A saved settlement may be followed by timed presentation or
+            // an AI action. Stop at the first player choice or final result.
+            ctx.captured_payloads = Some(Vec::new());
+            let at = conn.now();
+            for tick in 1..=2400 {
+                let w = conn.world.as_mut().unwrap();
+                if !conn.duel_on || w.quest_player_phase().is_some() { break; }
+                w.now = at + tick * 100_000;
+                if tick % 3 == 0 { w.duel_update_rescued().map_err(anyhow::Error::msg)?; }
+                if tick % 10 == 0 && w.quest_player_phase().is_none() && !w.duel.finished {
+                    w.ai_update_rescued().map_err(anyhow::Error::msg)?;
+                }
+                // Only the journal goes to a fresh client. Settlement packets
+                // are otherwise sent before it subscribes to the restored duel.
+                let mark = ctx.pending_mark();
+                self.pump(conn, ctx).await?;
+                ctx.suppress_since(mark);
+            }
+            let w = conn.world.as_mut().unwrap();
+            if conn.duel_on {
+                let (phase, _) = w.quest_player_phase().ok_or_else(|| anyhow::anyhow!("Quest did not reach a player phase"))?;
+                w.reset_quest_countdown(phase);
+            }
+            let run = conn.continuity.as_mut().unwrap();
+            let now = crate::time::now_micros();
+            run.offset = now - w.now;
+            run.stopped = conn.duel_on.then_some((now, PauseKind::Restore));
+        }
+        self.persist_run(conn, ctx, true).await?;
+        Ok(exact)
+    }
+
+    async fn continuity_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, command: u16, body: &[u8]) -> anyhow::Result<()> {
+        let Some(avatar_id) = conn.avatar.as_ref().map(LiveAvatar::id) else { return Ok(()) };
+        if conn.session.player.is_none() { return Ok(()); }
+        if command == CONTINUITY {
+            let page = if body.is_empty() { None } else {
+                let [0, 32, page @ ..] = body else { anyhow::bail!("invalid Quest page"); };
+                anyhow::ensure!(page.len() == 32 && page.iter().all(u8::is_ascii_hexdigit), "invalid Quest page");
+                conn.last_contact = Some(std::time::Instant::now());
+                Some(std::str::from_utf8(page)?.to_owned())
+            };
+            let exact = if conn.continuity.is_none() { Box::pin(self.load_run(conn, ctx, avatar_id, page)).await? } else { false };
             let run = conn.continuity.as_ref().unwrap();
             let inventory = match &run.checkpoint {
                 Some(checkpoint) => QuestInv::load(&self.pool, checkpoint.inventory_id).await?,
@@ -1226,22 +1360,51 @@ impl QuestServer {
                 ctx.send(packet);
             }
             continuity_reply(ctx, CONTINUITY, serde_json::json!({
-                "checkpoint": run.checkpoint, "battle": conn.duel_on || conn.reward_on,
-                "paused": conn.paused(), "manualPause": run.manual_pause,
-                "journalAvailable": !run.journal_full,
+                "checkpoint": run.checkpoint, "battle": run.latest.is_some(),
+                "paused": conn.paused(), "manualPause": run.stopped.is_some_and(|(_, kind)| kind == PauseKind::Manual),
+                "backgroundResume": exact, "journalAvailable": true,
                 "progress": inventory.as_ref().map(|inv| n(inv.progress)),
                 "damage": inventory.as_ref().map(|inv| [n(inv.hp0), n(inv.hp1), n(inv.hp2)]),
             }));
-        } else if command == ABANDON {
+        } else if command == ABANDON && body.is_empty() {
             self.abandon_checkpoint(conn, ctx).await?;
+        } else if command == BATTLE_SEEN && body.is_empty() {
+            if let Some(run) = conn.continuity.as_mut().filter(|_| !conn.duel_on && !conn.reward_on) {
+                run.latest = None;
+                run.safe = None;
+                run.journal.clear();
+                conn.world = None;
+                conn.avatar_reward = false;
+                conn.reward_world = None;
+                if let Some(checkpoint) = &run.checkpoint {
+                    let active = QuestInv::load(&self.pool, checkpoint.inventory_id).await?
+                        .is_some_and(|inv| inv.avatar_id == Some(avatar_id) && inv.status == Some(q::QS_INPROGRESS));
+                    if !active { run.checkpoint = None; }
+                }
+                run.dirty = true;
+                continuity_reply(ctx, BATTLE_SEEN, serde_json::json!({ "seen": true }));
+            }
         } else if conn.duel_on {
+            let now = crate::time::now_micros();
             let can_pause = conn.world.as_ref().is_some_and(|world| world.quest_countdown(conn.now()).is_some());
             if let Some(run) = conn.continuity.as_mut() {
-                if command == RESUME { run.resume(crate::time::now_micros()); }
-                if command == PAUSE && can_pause { run.freeze(crate::time::now_micros(), false); }
+                let background = body == [1] && run.page.is_some();
+                if command == PAUSE && background {
+                    run.pause(now, PauseKind::Background);
+                } else if command == PAUSE && body.is_empty() && can_pause {
+                    run.pause(now, PauseKind::Manual);
+                } else if command == RESUME {
+                    let allowed = match run.stopped {
+                        Some((_, PauseKind::Background)) => background,
+                        Some((_, _)) => body.is_empty(),
+                        None => false,
+                    };
+                    if allowed { run.resume(now); }
+                }
             }
         }
-        Self::send_clock(conn, ctx, true);
+        self.persist_run(conn, ctx, true).await?;
+        Self::send_clock(conn, ctx, Some(command));
         Ok(())
     }
 
@@ -1265,36 +1428,20 @@ impl QuestServer {
         conn.reward_on = false;
         conn.avatar_reward = false;
         conn.reset_current_param();
-        conn.continuity = Some(Continuity::default());
+        let page = conn.continuity.take().and_then(|run| run.page);
+        conn.continuity = Some(Continuity { page, dirty: true, ..Continuity::default() });
         continuity_reply(ctx, ABANDON, serde_json::json!({ "abandoned": true, "inventoryId": id, "deckIndex": deck }));
         Ok(())
-    }
-
-    fn suspend_run(&self, conn: &mut QuestConn) {
-        let (Some(avatar), Some(mut continuity)) = (conn.avatar.as_ref(), conn.continuity.take()) else { return };
-        if continuity.checkpoint.is_none() { return; }
-        if conn.duel_on {
-            continuity.freeze(crate::time::now_micros(), true);
-        } else {
-            continuity.stopped = None;
-        }
-        self.suspended.lock().unwrap().insert(avatar.id(), SuspendedQuest {
-            until: std::time::Instant::now() + RETAIN_RUN,
-            continuity,
-            world: conn.world.take(),
-            duel_on: std::mem::take(&mut conn.duel_on),
-            no_set: conn.no_set,
-            reward_on: conn.reward_on,
-            avatar_reward: conn.avatar_reward,
-            reward_world: conn.reward_world.take(),
-        });
     }
 
     /// `logout` of this connection; `pushed`: the connection that pushed it
     /// out already took it off the online list.
     async fn leave(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, pushed: bool) -> anyhow::Result<()> {
         if conn.session.player.is_some() {
-            self.suspend_run(conn);
+            if conn.continuity.take().is_some() {
+                Self::stop_duel(conn);
+                conn.world = None;
+            }
             // do_logout
             conn.avatar = None;
             conn.avatar_reward = false;
@@ -1318,53 +1465,9 @@ impl QuestServer {
         ctx.close();
         Ok(())
     }
-}
 
-fn q_id(inv: &QuestInv) -> i64 {
-    inv.quest_id.unwrap_or(0)
-
-}
-
-impl Service for QuestServer {
-    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
-        if let Some(av) = conn.avatar.as_mut() {
-            av.sync_after_raise().await;
-        }
-    }
-
-    type Conn = QuestConn;
-    type Control = Control;
-
-    fn negotiation_nil(&self, conn: &mut Self::Conn) {
-        conn.session.player = None;
-    }
-
-
-    fn name(&self) -> &'static str {
-        "QuestServer"
-    }
-
-    /// The connections of `@@online_list` (each logs out when the server stops).
-    fn exit_order(&self) -> Vec<u64> {
-        self.online.exit_order()
-    }
-
-    fn command_count(&self) -> usize {
-        usize::from(ABANDON)
-    }
-
-    fn new_conn(&self) -> QuestConn {
-        QuestConn::default()
-    }
-
-    async fn handle(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
-        if matches!(cmd.cmd, CONTINUITY | PAUSE | RESUME | ABANDON) {
-            if cmd.body.is_empty() {
-                self.continuity_command(conn, ctx, cmd.cmd).await?;
-            }
-            return Ok(());
-        }
-        let r: anyhow::Result<()> = async {
+    async fn handle_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        let r: anyhow::Result<()> = Box::pin(async {
             let uid = conn.session.uid;
             // A nil last field (Ruby unpack of a short slice) runs only these
             // handlers the way the original does; elsewhere it raises first.
@@ -1414,7 +1517,7 @@ impl Service for QuestServer {
             let journal_input = duel_input || (conn.reward_on && matches!(req, Request::CsResultUp |
                 Request::CsResultDown | Request::CsResultCancel | Request::CsRetryReward | Request::CsAvatarUseItem { .. }));
             if let Some(run) = conn.continuity.as_mut() {
-                if journal_input || matches!(req, Request::CsAvatarUseItem { .. }) {
+                if journal_input || matches!(req, Request::CsAvatarUseItem { .. } | Request::CsDebugCode { .. }) {
                     ctx.captured_payloads = Some(Vec::new());
                 }
                 if journal_input && run.checkpoint.is_some() {
@@ -1616,7 +1719,7 @@ impl Service for QuestServer {
                 }
             }
             Ok(())
-        }
+        })
         .await;
         // The original sends each event from its listener as it fires, so the
         // events before a raise went out.
@@ -1628,73 +1731,153 @@ impl Service for QuestServer {
         r
     }
 
+    async fn tick(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, serial: u64, ai: bool) -> anyhow::Result<()> {
+        if Self::close_idle(conn, ctx) || !conn.duel_on || conn.paused() { return Ok(()) }
+        let now = conn.now();
+        let Some(world) = conn.world.as_mut().filter(|w| if ai {
+            w.ai.as_ref().is_some_and(|a| a.serial == serial)
+        } else { w.serial == serial }) else { return Ok(()) };
+        world.now = now;
+        let result = if ai { world.ai_update_rescued() } else { world.duel_update_rescued() };
+        let Some(run) = &mut conn.continuity else {
+            let pumped = self.pump(conn, ctx).await;
+            return result.map_err(anyhow::Error::msg).and(pumped);
+        };
+        result.map_err(anyhow::Error::msg)?;
+        if duel_ctrl::ctrl_at(world, 0).is_some_and(|ctrl| !ctrl.out.is_empty()) {
+            // Pump can award items and settle the land. Commit those writes
+            // together with the battle snapshot, before sending any replies.
+            ctx.captured_payloads = Some(Vec::new());
+            return self.pool.quest_transaction(crate::net::rescued(async {
+                self.pump(conn, ctx).await?;
+                self.persist_run(conn, ctx, true).await
+            })).await;
+        }
+        run.sample(world, now)?;
+        if run.dirty {
+            self.pool.quest_transaction(self.persist_run(conn, ctx, false)).await?;
+        }
+        Ok(())
+    }
+
+    fn close_idle(conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) -> bool {
+        if conn.last_contact.is_some_and(|last| last.elapsed() >= HEARTBEAT_DEADLINE) {
+            Self::stop_duel(conn);
+            ctx.close();
+            return true;
+        }
+        false
+    }
+
+    fn discard_uncommitted(conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
+        // Leave the last committed checkpoint intact. The client must
+        // reconnect, since this connection may have mutated its local world.
+        conn.save_failed = true;
+        conn.avatar = None;
+        conn.world = None;
+        conn.reward_world = None;
+        Self::stop_duel(conn);
+        ctx.captured_payloads = None;
+        ctx.close();
+    }
+}
+
+fn q_id(inv: &QuestInv) -> i64 {
+    inv.quest_id.unwrap_or(0)
+
+}
+
+impl Service for QuestServer {
+    async fn after_error(&self, conn: &mut Self::Conn, _ctx: &mut ConnCtx<Control>) {
+        if let Some(av) = conn.avatar.as_mut() {
+            av.sync_after_raise().await;
+        }
+    }
+
+    type Conn = QuestConn;
+    type Control = Control;
+
+    fn negotiation_nil(&self, conn: &mut Self::Conn) {
+        conn.session.player = None;
+    }
+
+
+    fn name(&self) -> &'static str {
+        "QuestServer"
+    }
+
+    /// The connections of `@@online_list` (each logs out when the server stops).
+    fn exit_order(&self) -> Vec<u64> {
+        self.online.exit_order()
+    }
+
+    fn command_count(&self) -> usize {
+        usize::from(HEARTBEAT)
+    }
+
+    fn new_conn(&self) -> QuestConn {
+        QuestConn::default()
+    }
+
+    async fn handle(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        if conn.save_failed { return Ok(()) }
+        if let Some(last_contact) = &mut conn.last_contact {
+            *last_contact = std::time::Instant::now();
+        }
+        if cmd.cmd == HEARTBEAT {
+            if conn.last_contact.is_some() && cmd.body.is_empty() {
+                ctx.send(HEARTBEAT.to_be_bytes().to_vec());
+            }
+            return Ok(());
+        }
+        let special = matches!(cmd.cmd, CONTINUITY | PAUSE | RESUME | ABANDON | BATTLE_SEEN);
+        if special {
+            if conn.avatar.is_none() || conn.session.player.is_none() { return Ok(()) }
+            self.resume_schema.get_or_try_init(|| quest_resume::ensure_table(&self.pool)).await?;
+        } else if conn.continuity.is_none() || cmd.cmd <= 3 {
+            return Box::pin(self.handle_command(conn, ctx, cmd)).await;
+        }
+        let result = self.pool.quest_transaction(Box::pin(crate::net::rescued(async {
+            if special {
+                Box::pin(self.continuity_command(conn, ctx, cmd.cmd, &cmd.body)).await?;
+            } else {
+                Box::pin(self.handle_command(conn, ctx, cmd)).await?;
+                self.persist_run(conn, ctx, true).await?;
+            }
+            Ok(())
+        }))).await;
+        if result.is_err() { Self::discard_uncommitted(conn, ctx); }
+        result
+    }
     async fn control(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
             Control::PushOut(ack) => {
-                let r = match conn.session.player.as_mut() {
+                let result = match conn.session.player.as_mut() {
                     Some(p) => p.logout(&self.pool, true).await.map(|_| ()).map_err(anyhow::Error::from),
                     None => Err(anyhow::anyhow!("undefined method `logout' for nil:NilClass")),
                 };
-                match r {
-                    Ok(()) => {
-                        if let Err(e) = self.leave(conn, ctx, false).await {
-                            ack.raise(format!("{e:#}"));
-                        }
-                    }
-                    Err(e) => ack.raise(format!("{e:#}")),
-                }
+                let result = match result {
+                    Ok(()) => self.leave(conn, ctx, false).await,
+                    Err(err) => Err(err),
+                };
+                if let Err(err) = result { ack.raise(format!("{err:#}")); }
             }
-            Control::KeepAlive => ctx.send(send::sc_keep_alive()),
-            Control::DuelTick(serial, ack) => {
-                let mut raised = false;
-                let active = conn.duel_on && !conn.paused();
-                let now = conn.now();
-                if let Some(w) = conn.world.as_mut().filter(|w| active && w.serial == serial) {
-                    if conn.continuity.is_some() { ctx.captured_payloads = Some(Vec::new()); }
-                    w.now = now;
-                    if let Err(e) = w.duel_update_rescued() {
-                        tracing::error!("QuestServer: [QUEST:] fatal error {e}");
-                        raised = true;
-                    }
-                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await {
-                        tracing::error!("QuestServer: [QUEST:] fatal error {e:#}");
-                        raised = true;
-                    }
-                }
-                // The timer's rescue: the single @avatar keeps what was granted before the raise.
-                if raised {
-                    if let Some(av) = conn.avatar.as_mut() {
-                        av.sync_after_raise().await;
-                    }
-                }
-                self.after(conn, ctx).await;
-                let _ = ack.send(raised);
+            Control::KeepAlive => {
+                if !Self::close_idle(conn, ctx) { ctx.send(send::sc_keep_alive()); }
             }
-            Control::AiTick(serial, ack) => {
-                let mut raised = false;
-                let active = conn.duel_on && !conn.paused();
-                let now = conn.now();
-                let mine = |w: &World| w.ai.as_ref().is_some_and(|a| a.serial == serial);
-                if let Some(w) = conn.world.as_mut().filter(|w| active && mine(w)) {
-                    if conn.continuity.is_some() { ctx.captured_payloads = Some(Vec::new()); }
-                    w.now = now;
-                    if let Err(e) = w.ai_update_rescued() {
-                        tracing::error!("QuestServer: [AI:] fatal error {e}");
-                        raised = true;
-                    }
-                    if let Err(e) = crate::net::rescued(self.pump(conn, ctx)).await {
-                        tracing::error!("QuestServer: [AI:] fatal error {e:#}");
-                        raised = true;
-                    }
+            tick => {
+                let (serial, ack, ai) = match tick {
+                    Control::DuelTick(serial, ack) => (serial, ack, false),
+                    Control::AiTick(serial, ack) => (serial, ack, true),
+                    _ => unreachable!(),
+                };
+                let result = crate::net::rescued(Box::pin(self.tick(conn, ctx, serial, ai))).await;
+                if let Err(err) = &result {
+                    tracing::error!("QuestServer: [tick] fatal error {err:#}");
+                    if conn.continuity.is_some() { Self::discard_uncommitted(conn, ctx); }
+                    else if let Some(av) = conn.avatar.as_mut() { av.sync_after_raise().await; }
                 }
-                // The timer's rescue: the single @avatar keeps what was granted before the raise.
-                if raised {
-                    if let Some(av) = conn.avatar.as_mut() {
-                        av.sync_after_raise().await;
-                    }
-                }
-                self.after(conn, ctx).await;
-                let _ = ack.send(raised);
+                let _ = ack.send(result.is_err());
             }
         }
         Ok(())
@@ -1709,14 +1892,7 @@ impl Service for QuestServer {
     }
 
     async fn after(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
-        if let (Some(run), Some(packets)) = (conn.continuity.as_mut(), ctx.captured_payloads.take()) {
-            if run.checkpoint.as_ref().is_some_and(|checkpoint| checkpoint.slot.is_some()) {
-                for packet in packets {
-                    run.record(false, &packet);
-                }
-            }
-        }
-        Self::send_clock(conn, ctx, false);
+        if !conn.save_failed { Self::send_clock(conn, ctx, None); }
         let w = conn.world.as_deref().filter(|_| conn.duel_on && !conn.paused());
         let duel = w.filter(|w| !w.duel.finished).map(|w| w.serial);
         let ai = w.and_then(|w| w.ai.as_ref()).filter(|a| a.alive).map(|a| a.serial);
@@ -1742,33 +1918,5 @@ impl Service for QuestServer {
             }
         }
         tracing::info!("QuestServer: Connection unbind >> {}", ctx.ip);
-    }
-}
-
-
-#[cfg(test)]
-mod continuity_tests {
-    use super::Continuity;
-
-    #[test]
-    fn pauses_freeze_quest_time_and_reconnect_adds_five_seconds_once() {
-        let mut run = Continuity::default();
-        run.freeze(20_000_000, false);
-        assert_eq!(run.now(), 20_000_000);
-        run.resume(34_000_000);
-        assert_eq!(run.offset, 14_000_000);
-        assert_eq!(run.take_bonus(8_000_000), 0);
-
-        run.freeze(39_000_000, true);
-        assert_eq!(run.now(), 25_000_000);
-        assert_eq!(run.take_bonus(8_000_000), 0);
-        run.resume(99_000_000);
-        assert_eq!(99_000_000 - run.offset, 25_000_000);
-        assert_eq!(run.take_bonus(8_000_000), 5_000_000);
-
-        run.freeze(101_000_000, true);
-        run.resume(160_000_000);
-        assert_eq!(160_000_000 - run.offset, 27_000_000);
-        assert_eq!(run.take_bonus(8_000_000), 0);
     }
 }

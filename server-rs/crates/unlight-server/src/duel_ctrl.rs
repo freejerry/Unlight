@@ -60,28 +60,46 @@ pub type Msg = (&'static str, Vec<Value>);
 
 /// The controller side of one connection's duel (`@no`, `@foe` and the
 /// commands not yet sent).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DuelCtrl {
     pub no: usize,
     pub foe: usize,
+    #[serde(skip)]
     pub out: Vec<Msg>,
     /// `duel_finish_handler` was called (the connection reacts after the update).
     pub finished: bool,
     /// The connection records for Watch (`@watch_duel` is set).
     pub watch: bool,
     /// The connection's `@watch_duel`: `set_cache_act_command` writes it at once.
+    #[serde(skip)]
     pub watch_slot: Option<crate::db::watch_duel::WatchSlot>,
 }
 
 /// The controllers of the connections on one duel, by side (`@no`), and the
 /// side whose listener is running.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Ctrls {
     pub cur: usize,
     pub c: [Option<DuelCtrl>; 2],
     /// The Raid controller's overrides of the ten phase handlers: called
     /// before each of them (`send_damage_handler; boss_duel_finish_check; super`).
+    #[serde(skip)]
     pub pre_phase: Option<fn(&mut World)>,
+}
+
+pub(crate) fn quest_controller(w: &World) -> anyhow::Result<Option<&Ctrls>> {
+    let Some(ctrl) = &w.ctrl else { return Ok(None) };
+    let ctrl = ctrl.downcast_ref::<Ctrls>().ok_or_else(|| anyhow::anyhow!("unknown duel controller"))?;
+    anyhow::ensure!(ctrl.pre_phase.is_none() && ctrl.c.iter().flatten().all(|side|
+        side.out.is_empty() && !side.watch && side.watch_slot.is_none()), "quest controller has unsaved work");
+    Ok(Some(ctrl))
+}
+
+pub(crate) fn restore_quest_controller(w: &mut World, ctrl: Option<Ctrls>) {
+    if let Some(ctrl) = ctrl {
+        w.ctrl = Some(Box::new(ctrl));
+        w.ctrl_ext = Some(on_event);
+    }
 }
 
 fn ctrls(w: &mut World) -> &mut Ctrls {

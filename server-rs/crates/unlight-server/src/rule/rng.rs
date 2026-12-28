@@ -15,6 +15,21 @@ pub struct RubyRandom {
 
 impl RubyRandom {
     /// `srand(seed)` for a non-negative seed.
+    pub(crate) fn quest(seed: Option<u64>) -> Self {
+        Self::new(seed.unwrap_or_else(|| kernel_below(u64::MAX)))
+    }
+
+    pub(crate) fn snapshot(&self) -> anyhow::Result<(&[u32], usize)> {
+        anyhow::ensure!(!self.shared, "shared random generator cannot be checkpointed");
+        Ok((&self.mt, self.i))
+    }
+
+    pub(crate) fn from_snapshot(mt: Vec<u32>, i: usize) -> anyhow::Result<Self> {
+        anyhow::ensure!(i <= N, "invalid random generator cursor");
+        let mt = mt.try_into().map_err(|_| anyhow::anyhow!("invalid random generator state"))?;
+        Ok(Self { mt, i, shared: false })
+    }
+
     pub fn new(seed: u64) -> Self {
         let mut key: Vec<u32> = Vec::new();
         let mut s = seed;

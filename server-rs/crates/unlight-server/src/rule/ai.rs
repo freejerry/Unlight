@@ -26,7 +26,7 @@ fn hset(h: &mut Hand, c: usize, v: [i64; 2]) {
 }
 
 /// Which hash `@hand_value` currently is (Ruby aliases the other hashes).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum HandRef {
     Own,
     Move,
@@ -35,9 +35,10 @@ pub enum HandRef {
     Def,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Ai {
     /// Which AI this is in the server's update list (`crate::ticks`).
+    #[serde(skip)]
     pub serial: u64,
     pub entrant: usize,
     pub rank: i64,
@@ -60,7 +61,7 @@ pub struct Ai {
 }
 
 /// A successful `Feat::ai_card_check` (+ `ai_dist_check`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct FeatAi {
     pub feat_id: i64,
     /// Hash ActionCard -> [up?, value].

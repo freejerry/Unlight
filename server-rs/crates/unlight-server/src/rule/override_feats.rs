@@ -7,7 +7,7 @@ use super::{Obj, World, V};
 const GREGOR: i64 = 64;
 
 /// One entry of `@override_feats`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct OverrideFeat {
     pub feat_id: i64,
     pub feat_no: i64,

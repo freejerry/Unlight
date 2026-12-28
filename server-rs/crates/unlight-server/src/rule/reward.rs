@@ -79,7 +79,7 @@ pub struct CcSearch {
 }
 
 /// What a reward does to its avatar (`@avatar.*`), in call order.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum RewardEffect {
     /// `set_exp(i)`.
     Exp(i64),
@@ -98,14 +98,14 @@ pub enum RewardEffect {
 }
 
 /// `@final_result`: `[nil, card, nil, step_num, inv_id]`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct FinalResult {
     pub card: Option<Vec<Option<i64>>>,
     pub step_num: i64,
     pub inv_ids: Vec<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Selected {
     Cancel,
     Retry,
@@ -113,7 +113,7 @@ pub enum Selected {
     Amend,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct RewardSt {
     pl_deck: Vec<CcRow>,
     pl_cc: usize,

@@ -23,7 +23,7 @@ pub const DUEL_BONUS_STRIKE_KILL: i64 = 2;
 pub const DUEL_BONUS_SURVIVER: i64 = 3;
 pub const DUEL_BONUS_POW: f64 = 10.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AiType {
     None,
     QuestAi,
@@ -61,7 +61,7 @@ pub struct DuelParams {
 }
 
 /// One entry of `@result`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DuelResult {
     pub result: i64,
     pub gems: i64,
@@ -70,7 +70,7 @@ pub struct DuelResult {
     pub remain_hp: Vec<super::num::Num>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct DuelSt {
     pub rule: i64,
     pub is_get_bp: bool,
@@ -93,11 +93,18 @@ pub struct DuelSt {
     pub avatar_names: [String; 2],
     pub ai_rank: i64,
     pub finished: bool,
+    pub(crate) quest_settlements: u64,
     /// `profound_id` (the raid vortex of this duel; nil elsewhere).
     pub profound_id: Option<i64>,
 }
 
 impl World {
+    fn commit_quest_phase(&mut self) {
+        if self.duel.ai_type == Some(AiType::QuestAi) {
+            self.duel.quest_settlements += 1;
+        }
+    }
+
     /// MultiDuel.new.
     pub fn new_multi_duel(m: Arc<Master>, rng: RubyRandom, now: i64, p: DuelParams) -> World {
         let mut w = World {
@@ -315,6 +322,7 @@ impl World {
             }
             "move_card_drop" | "finish_move" | "chara_change" | "dead_chara_change" => V::Nil,
             "determine_move" => {
+                self.commit_quest_phase();
                 let mut ret = Vec::new();
                 for e in 0..2 {
                     ret.push(self.table_v(e));
@@ -354,6 +362,7 @@ impl World {
                 V::A(ret)
             }
             "determine_chara_change" | "determine_dead_chara_change" => {
+                self.commit_quest_phase();
                 for e in 0..2 {
                     self.ents[e].change_done = true;
                     self.ents[e].change_need = false;
@@ -416,6 +425,7 @@ impl World {
                     let p = self.ents[b].current_hit_point_max() / 2;
                     self.ev(Obj::Ent(a as u8), "duel_bonus_event", vec![V::I(DUEL_BONUS_STRIKE_KILL), V::I(p)]);
                 }
+                self.commit_quest_phase();
                 self.duel.tmp_damage = Num::I(0);
                 self.ev(Obj::Ent(a as u8), "battle_phase_init_event", vec![]);
                 self.ev(Obj::Ent(b as u8), "battle_phase_init_event", vec![]);
