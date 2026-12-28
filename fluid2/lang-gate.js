@@ -4,6 +4,7 @@
 import { chooseLanguage, languageChosen, LANGUAGE_LABELS, rememberedLanguage } from './language.js';
 import { playBackClick } from './bgm.js';
 import { loadTranslations, observeTranslations } from './i18n.js';
+import { handleLoginLoadFailure } from './login-entry.js';
 
 const stage = document.getElementById('stage');
 
@@ -108,5 +109,10 @@ if (lang !== 'zh') {
   document.head.append(fonts);
 }
 observeTranslations(document.body);
-await import('./login.js');
+try {
+  await import('./login.js');
+} catch (error) {
+  handleLoginLoadFailure();
+  console.warn('Login modules unavailable', error);
+}
 await import('./news.js');

@@ -19,6 +19,20 @@ const loads = new Map();
 const queue = [];
 let running = 0;
 let manifest;
+let gameStyles;
+
+export function loadGameStyles() {
+  gameStyles ??= Promise.all([...document.head.querySelectorAll('template[data-game-styles]')].flatMap(template => {
+    const content = template.content.cloneNode(true);
+    const ready = [...content.querySelectorAll('link[rel="stylesheet"]')].map(link => new Promise(resolve => {
+      link.addEventListener('load', () => resolve(), { once: true });
+      link.addEventListener('error', () => resolve(), { once: true });
+    }));
+    template.replaceWith(content);
+    return ready;
+  }));
+  return gameStyles;
+}
 
 function pump() {
   while (queue.length && running < PARALLEL) {

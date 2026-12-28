@@ -1,9 +1,10 @@
 import { loadVectorArt, loadVectorFrames } from "./vector-art.js";
 import { createTitleMotion } from "./title-motion.js";
 import { getPreferences, setPreference } from "./preferences.js";
-import { createLoadProgress, mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
+import { mountLoadingMeter, registerLoadingRose } from "./asset-preload.js";
 import { languageChosen } from "./language.js";
 import { artRasterScale, prepareArtCanvas } from "./art-raster.js";
+import "./login-entry.js";
 
 // The logo, butterfly and rose are their vector movies as SVG frames (vector-art.js).
 const TITLE_ART = "/source-login/title-art/";
@@ -24,8 +25,6 @@ const BATTLE_LOADING_HOLD_MS = 2000;
 const canvas = document.getElementById("stage-background");
 const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-// The title's own downloads, counted by fetchBytes for the first loading rose's meter.
-let titleProgress = null;
 let loadingMovie;
 let beginLoginTransition;
 
@@ -184,18 +183,9 @@ async function loadStage() {
   // lang-gate.js: until a language is chosen, only the plain background shows under the gate's veil.
   stage.dataset.entry = "language";
   const renderer = createStageRenderer();
-  titleProgress = createLoadProgress();
   const assets = Promise.allSettled([loadTitle(renderer)]);
   await languageChosen;
   stage.dataset.entry = "loading";
-  if (!reduced.matches) {
-    try {
-      const movie = await loadLoadingMovie();
-      await playLoading(renderer, movie, assets);
-    } catch (error) {
-      console.warn("Source loading animation unavailable", error);
-    }
-  }
   const [title] = await assets;
   if (canvas.dataset.state === "error") return;
   canvas.dataset.state = "ready";
@@ -247,55 +237,6 @@ async function loadTitle(renderer) {
 function rasterizeStageFrame(movie, index, scale) {
   const { image, x, y, width, height } = movie.rasterize(index, { scale });
   return { image, x: x / scale, y: y / scale, width: width / scale, height: height / scale };
-}
-
-function playLoading(renderer, movie, assets) {
-  // Main.as retains the original loading layer for four seconds and fades it out.
-  const start = performance.now();
-  const meter = titleProgress ? mountLoadingMeter(stage, titleProgress, { after: canvas }) : null;
-  const finish = () => meter?.remove();
-  let previous = -1;
-  let frame;
-  let exit = null;
-  let ready = false;
-  void assets.then(() => { ready = true; });
-  return new Promise((resolve, reject) => {
-    function draw(timestamp) {
-      if (reduced.matches || canvas.dataset.state === "error") {
-        if (frame) renderer.release(frame.texture);
-        delete canvas.dataset.loadingFrame;
-        finish();
-        resolve();
-        return;
-      }
-      const elapsed = Math.max(0, timestamp - start);
-      const index = roseFrame(elapsed);
-      try {
-        if (index !== previous) {
-          const { image, ...bounds } = rasterizeStageFrame(movie, index, renderer.pixelRatio);
-          frame = { ...bounds, texture: renderer.upload(image, "linear", frame?.texture) };
-          previous = index;
-          canvas.dataset.loadingFrame = String(index);
-        }
-        if (ready && elapsed >= 4000) exit ??= timestamp;
-        const fade = exit === null ? 1 : Math.cos(Math.min((timestamp - exit) / 300, 1) * Math.PI / 2);
-        renderer.paint(drawLayer => drawAsset(drawLayer, frame, 0, 0, 1, fade));
-        meter?.update(fade);
-        if (exit !== null && timestamp - exit >= 300) {
-          renderer.release(frame.texture);
-          delete canvas.dataset.loadingFrame;
-          finish();
-          resolve();
-        } else requestAnimationFrame(draw);
-      } catch (error) {
-        if (frame) renderer.release(frame.texture);
-        delete canvas.dataset.loadingFrame;
-        finish();
-        reject(error);
-      }
-    }
-    requestAnimationFrame(draw);
-  });
 }
 
 // Main.loadingStart/loadingEnd's rose for a stage that is still loading its art after the login (see
@@ -786,32 +727,9 @@ function createLogoGlow() {
 }
 
 async function fetchBytes(path) {
-  const stream = titleProgress?.stream(path);
-  try {
-    const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error(`Unable to load ${path} (${response.status})`);
-    if (!stream || !response.body) return new Uint8Array(await response.arrayBuffer());
-    // Read in chunks so that the loading meter moves while a large file arrives.
-    const total = Number(response.headers.get("content-length")) || 0;
-    const encoded = response.headers.get("content-encoding");
-    const chunks = [];
-    let read = 0;
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      read += value.length;
-      // A compressed response's Content-Length counts the compressed bytes, not these.
-      stream.report(read, encoded && encoded !== "identity" ? 0 : total);
-    }
-    const bytes = new Uint8Array(read);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    return bytes;
-  } finally {
-    stream?.done();
-  }
+  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error(`Unable to load ${path} (${response.status})`);
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 function createStageRenderer() {

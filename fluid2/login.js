@@ -1,4 +1,5 @@
 import { registerAccount, resumeWebSession, SessionError, startSession } from '/session.js';
+import { connectTitleLogin, setLoginVerification } from './login-entry.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { clearCaches } from './cache-clear.js';
 import { enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
@@ -23,7 +24,7 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { beginBattleLoading, createLoadProgress, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
+import { beginBattleLoading, createLoadProgress, loadGameStyles, preloadGroup, showLoadingRose, withinTime } from './asset-preload.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
 import { listenNewsChange } from './news-feed.js';
@@ -42,8 +43,6 @@ const connectionStatus = document.querySelector('#connection-status');
 const loginDialog = document.querySelector('#login-dialog');
 const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
-const verification = document.querySelector('#login-verification');
-const verificationMessage = document.querySelector('#login-verification-message');
 const retryDevice = document.querySelector('#login-retry-device');
 const title = document.querySelector('#login-title');
 const submit = document.querySelector('#login-submit');
@@ -131,7 +130,6 @@ let alertReturnFocus = null;
 let activeSession = null;
 let allowDeviceRestore = true;
 let retryWhenOnline = false;
-let loginResize;
 let cleanupScreen;
 let optionExit;
 let itemRoute;
@@ -1131,27 +1129,6 @@ function showPostLogin(session) {
   }
 }
 
-const titleControls = '#news, .attribution, #language-gate, dialog, a[href], button:not(#login-entry), input, select';
-let touchStartedOnTitleControl = false;
-document.addEventListener('pointerdown', event => {
-  // Safari can retarget a tap from the announcement to the adjacent cover button.
-  touchStartedOnTitleControl = event.pointerType === 'touch' && Boolean(event.target.closest?.(titleControls));
-}, { capture: true });
-
-document.addEventListener('click', event => {
-  const fromTitleControl = touchStartedOnTitleControl && event.detail !== 0;
-  touchStartedOnTitleControl = false;
-  if (fromTitleControl || event.defaultPrevented || event.target.closest?.(titleControls)
-      || !stage.matches('[data-screen="title"]:is([data-entry="entering"], [data-entry="ready"]):not([data-login-transition])')
-      || document.documentElement.hasAttribute('data-turn') || loginDialog.open || loginAlert.open || currentAttempt) return;
-  showConnectionStatus('');
-  retryDevice.hidden = true;
-  playBackClick();
-  setLoginVerification('正在驗證登入…');
-  openDialog(loginDialog);
-  void restoreDeviceSession({ fromDialog: true });
-});
-loginDialog.addEventListener('cancel', event => event.preventDefault());
 retryDevice.addEventListener('click', () => {
   if (currentAttempt) return;
   showStatus('idle');
@@ -1160,38 +1137,17 @@ retryDevice.addEventListener('click', () => {
   void restoreDeviceSession({ fromDialog: true });
 });
 
-function setLoginVerification(message = '') {
-  const waiting = Boolean(message);
-  const resize = loginDialog.open && waiting === verification.hidden && !reducedMotion.matches;
-  const from = resize ? loginDialog.getBoundingClientRect() : null;
-  loginResize?.cancel();
-  loginResize = undefined;
-  delete loginDialog.dataset.resizing;
-  loginDialog.toggleAttribute('data-verifying', waiting);
-  verificationMessage.textContent = message;
-  verification.hidden = !waiting;
-  fields.hidden = waiting;
-  if (!from || from.height === 0) return;
-
-  const to = loginDialog.getBoundingClientRect();
-  if (Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) return;
-  loginDialog.dataset.resizing = '';
-  const animation = loginDialog.animate([
-    { width: `${from.width}px`, height: `${from.height}px` },
-    { width: `${to.width}px`, height: `${to.height}px` },
-  ], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
-  loginResize = animation;
-  return animation.finished.catch(() => {}).then(() => {
-    if (loginResize !== animation) return;
-    loginResize = undefined;
-    delete loginDialog.dataset.resizing;
-  });
-}
-
 function beginSessionTransition(attempt) {
   if (currentAttempt !== attempt || attempt.transition) return;
   attempt.restoreTitleMusic = fadeTitleMusic();
   attempt.transition = startLoginTransition({ signal: attempt.controller.signal });
+}
+
+function loadLobbyAssets(attempt) {
+  const { signal } = attempt.controller;
+  const progress = createLoadProgress();
+  attempt.transition?.showProgress?.(progress);
+  return withinTime(Promise.all([loadGameStyles(), preloadGroup('lobby', { progress })]), LOBBY_PRELOAD_LIMIT_MS, signal);
 }
 
 function showConnectionStatus(message) {
@@ -1248,7 +1204,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
           await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
           beginSessionTransition(attempt);
         }
-        await withinTime(preloadGroup('lobby'), LOBBY_PRELOAD_LIMIT_MS, signal);
+        await loadLobbyAssets(attempt);
         if (currentAttempt !== attempt || signal.aborted) return;
         bindAuthenticatedSession(session);
         if (attempt.transition) {
@@ -1356,7 +1312,6 @@ function bindAuthenticatedSession(session) {
   }, 180_000);
 }
 
-loginEntry.hidden = false;
 window.addEventListener('online', () => {
   if (retryWhenOnline) void restoreDeviceSession({ reconnecting: true });
   else if (!allowDeviceRestore) void revokeDevice().then(() => showConnectionStatus(''), () => {});
@@ -1383,8 +1338,6 @@ form.addEventListener('submit', async event => {
 
   let registering = form.dataset.mode === 'register';
   if (showInputError(registering)) return;
-  // Signing in opens the Lobby: its art starts loading now, while the servers answer.
-  void preloadGroup('lobby');
   const accountName = username.value;
   let secret = password.value;
 
@@ -1455,11 +1408,7 @@ form.addEventListener('submit', async event => {
     try {
       // Main.loadingStart … LobbyView#initEntrance loadingEnd: the rose stays up until the Lobby's art is loaded as
       // well as its data, so the Lobby opens complete (Flash had that art in the main SWF before the title).
-      const progress = createLoadProgress();
-      const loading = attempt.transition ? null : showLoadingRose(stage, { signal: attempt.controller.signal, progress });
-      attempt.transition?.showProgress?.(progress);
-      await withinTime(preloadGroup('lobby', { progress }), LOBBY_PRELOAD_LIMIT_MS, attempt.controller.signal);
-      loading?.stop();
+      await loadLobbyAssets(attempt);
       if (currentAttempt !== attempt || activeSession !== session) return;
       if (attempt.transition) {
         const revealed = await attempt.transition.reveal(() => {
@@ -1546,3 +1495,8 @@ window.addEventListener('pagehide', () => {
 });
 
 fields.disabled = false;
+
+connectTitleLogin(() => {
+  showConnectionStatus('');
+  void restoreDeviceSession({ fromDialog: true });
+}, () => !currentAttempt);
