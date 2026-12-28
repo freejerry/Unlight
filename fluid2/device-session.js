@@ -25,7 +25,7 @@ export async function requestResumeTicket(signal) {
     return null;
   }
   const response = await requestSession('resume', signal);
-  if (response.status === 204 || response.status === 404 || response.status === 405) return null;
+  if (response.status === 204) return null;
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
     throw new Error('Session service unavailable.');
   }
