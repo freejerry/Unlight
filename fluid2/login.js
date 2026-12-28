@@ -1173,10 +1173,12 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
   const attempt = { controller: new AbortController(), session: null, restore: true };
   currentAttempt = attempt;
   const { signal } = attempt.controller;
-  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000];
+  // A force-closed app can leave its Auth socket alive at the gateway for another 20 seconds.
+  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000, 5000, 5000, 6000, 6500, 7500];
   const openedAt = performance.now();
   let message = '';
   let retryable = false;
+  let waitingForPreviousConnection = false;
   let connectionFailures = 0;
   if (reconnecting) showConnectionStatus('正在重新連線…');
   try {
@@ -1196,7 +1198,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
           message = reconnecting ? '登入已失效，請重新登入。' : '';
           return;
         }
-        if (fromDialog) setLoginVerification('正在登入…');
+        if (fromDialog && !waitingForPreviousConnection) setLoginVerification('正在登入…');
         attempt.session = await resumeWebSession(ticket, { signal });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
@@ -1233,6 +1235,10 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
           return;
         }
         const busy = error?.kind === 'busy';
+        if (fromDialog && busy && !waitingForPreviousConnection) {
+          waitingForPreviousConnection = true;
+          setLoginVerification('正在等待上次的連線結束…');
+        }
         retryable = true;
         retryWhenOnline = reconnecting && !busy;
         message = busy ? '帳號仍在連線中，請稍後再試。'
