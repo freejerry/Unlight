@@ -242,6 +242,21 @@ dialog[data-stage-positioned]:modal {
 #stage:not([data-screen="title"]) > #connection-status { display: none; }
 
 #post-login { position: absolute; inset: 0; }
+#update-boot { display: none; }
+:root[data-login-update] #update-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #000;
+  color: #eef3fb;
+}
+:root[data-login-update] #stage[data-screen="title"] > :not(#language-gate) { visibility: hidden; }
+:root[data-login-update]:has(#language-gate) #update-boot { display: none; }
+#stage[data-screen="app-update"] { background: #000; }
 #stage:is([data-option-transition], [data-item-transition], [data-lobby-transition], [data-quest-transition],
     [data-screen="quest-pending"], [data-screen="quest-exiting"]) {
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;

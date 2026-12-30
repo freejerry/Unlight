@@ -5,6 +5,7 @@
 const LONG_PRESS_MS = 400;
 const SLOP_PX = 10;
 const ART = '/source-login/';
+const DONE = 'button:is([data-move-command="done"], [data-combat-command="done"])';
 
 export const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
@@ -147,21 +148,21 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
   }
 
   function onDown(event) {
-    if (!enabled || event.isPrimary === false || busy) return;
-    const onShield = event.target === shield;
-    if (layer.contains(event.target) && !onShield) return;
-    const record = onShield ? null : recordOf(event.target);
+    if (event.isPrimary === false) return;
+    const control = event.target.closest?.('button');
+    if (control?.parentElement === row) return;
+    const record = recordOf(event.target);
+    if (zone && !record) {
+      if (!(control?.matches(DONE) && battle.contains(control))) clear();
+      return;
+    }
+    if (busy) return;
     if (zone && record && record.zone === zone) {
-      if (busy) return;
       const add = !selected.has(record.entry.id);
       stroke = { add, pointer: event.pointerId };
       toggle(record, add);
       settle();
       return;
-    }
-    if (zone) {
-      if (onShield) return;
-      clear();
     }
     if (!record || !record.entry.playable || !selectable()) return;
     press = {

@@ -69,8 +69,7 @@
   position: absolute;
   display: none;
   background: rgba(10, 10, 14, .55);
-  pointer-events: auto;
-  touch-action: none;
+  pointer-events: none;
 }
 .quest-battle-touch-layer[data-zone="table"] .quest-battle-touch-shield { display: block; }
 .quest-battle-touch-actions {

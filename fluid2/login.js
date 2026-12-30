@@ -25,7 +25,8 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { createLoadProgress, loadGameStyles, preloadGroup, withinTime } from './asset-preload.js';
+import { createLoadProgress, loadGameStyles, preloadGroup, useFreshPreloads, withinTime } from './asset-preload.js';
+import { clientRelease, continuingLoginUpdate, needsFreshAssets, readLatestRelease, rememberLoadedRelease, updateLocation } from './app-update.js';
 import { beginBattleLoading, showLoadingRose } from './loading-screen.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
@@ -42,6 +43,10 @@ startAnnounce(stage);
 const postLogin = document.querySelector('#post-login');
 const loginEntry = document.querySelector('#login-entry');
 const connectionStatus = document.querySelector('#connection-status');
+const connectionDialog = document.querySelector('#connection-dialog');
+const connectionMessage = document.querySelector('#connection-message');
+const connectionRetry = document.querySelector('#connection-retry');
+const connectionExit = document.querySelector('#connection-exit');
 const loginDialog = document.querySelector('#login-dialog');
 const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
@@ -130,6 +135,7 @@ const deckSlotWarnings = {
 let currentAttempt = null;
 let alertReturnFocus = null;
 let activeSession = null;
+let recoverySession = null;
 let allowDeviceRestore = true;
 let retryWhenOnline = false;
 let cleanupScreen;
@@ -139,6 +145,8 @@ let lobbyRoute;
 let questRoute;
 let raidHelp;
 let raidHelpHash = '';
+let deferredRelease;
+let refreshedAssets = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const LOGIN_VERIFICATION_MIN_MS = 280;
 const lobbyFadeMs = 800 / 1.7;
@@ -195,23 +203,10 @@ document.addEventListener('click', noteOperation, true);
 const NO_OPERATION_CLOSED = '因長時間無操作的關係與伺服器的連線中斷。';
 const NO_OPERATION_WARNING = '暫時無法確認您的操作。\n若持續這樣的狀態，對戰將會被中斷。';
 
-/** Alerter.forceOff, then an alert whose OK runs Alerter.reloadWindow, as after an idle disconnect. */
-function showNoOperationClosed() {
-  if (loginAlert.open && loginAlert.dataset.kind === 'no-operation-closed') return;
-  if (loginAlert.open) loginAlert.close();
-  openAlert('no-operation-closed', '警告', NO_OPERATION_CLOSED);
-  // Closing an earlier alert queues its own close event; only a close that leaves this alert shut reloads.
-  loginAlert.addEventListener('close', function reload() {
-    if (loginAlert.open) return;
-    loginAlert.removeEventListener('close', reload);
-    window.location.reload();
-  });
-}
-
 /** GameServer#checkMouseOperation: warn after five idle minutes, leave the Duel after eight. */
 function checkDuelOperation(session) {
   if (idleLongerThan(DUEL_NO_OP_CLOSE_TIME)) {
-    showNoOperationClosed();
+    showSessionEnded(session, NO_OPERATION_CLOSED);
     void session.leaveMatchChannel?.().catch(() => {});
   } else if (idleLongerThan(DUEL_NO_OP_ALERT_TIME) && !loginAlert.open) {
     openAlert('no-operation-warning', '警告', NO_OPERATION_WARNING);
@@ -219,34 +214,10 @@ function checkDuelOperation(session) {
 }
 
 // CONFIG::LOCALE_TCN: AuthServer._TRANS_DOUBLE and TitleCtrl._TRANS_MSG_CUTOUT.
-const RELOAD_ALERTS = {
+const CONNECTION_ALERTS = {
   'double-login': '此帳號已在另一個裝置或視窗登入，這次連線已中斷。',
-  disconnected: '與伺服器連線中斷,請重新連線',
+  disconnected: '與伺服器的連線已中斷，請重新登入。',
 };
-
-/**
- * Alerts whose OK runs Alerter.reloadWindow, over the current view:
- * - double-login, AuthServer.scErrorNo(7): another login pushed this one out; Flash exits every server and shows
- *   Alerter.showWithSize(_TRANS_DOUBLE, 'Error', 4, null, Alerter.reloadWindow, 110).
- * - disconnected, TitleCtrl.getServerDisconnectedHandler: the Auth connection is lost; Alerter.showWithSize(
- *   _TRANS_MSG_CUTOUT, 'Error', 4, null, Alerter.reloadWindow, 100).
- * When an alert is already up, Alerter shows nothing new but keeps reloadWindow as the close handler of the one showing.
- */
-function showReloadAlert(kind) {
-  const reloadOnClose = () => {
-    loginAlert.addEventListener('close', function reload() {
-      if (loginAlert.open) return;
-      loginAlert.removeEventListener('close', reload);
-      window.location.reload();
-    });
-  };
-  if (loginAlert.open || friendConfirm.open) {
-    reloadOnClose();
-    return;
-  }
-  openAlert(kind, 'Error', RELOAD_ALERTS[kind]);
-  reloadOnClose();
-}
 
 function showError(kind, message, field, alertKind = 'error') {
   showStatus('error', '', kind);
@@ -491,8 +462,8 @@ function changeScreen(screen, soundscape = screen) {
   setScreen(screen, soundscape);
 }
 
-function returnToTitle(session, reason, focus = true) {
-  if (activeSession !== session) return;
+function retireSession(session) {
+  if (activeSession !== session) return false;
   activeSession = null;
   raidHelpHash = '';
   itemRoute?.controller.abort();
@@ -506,20 +477,19 @@ function returnToTitle(session, reason, focus = true) {
   questRoute = undefined;
   currentAttempt?.transition?.cancel();
   currentAttempt?.restoreTitleMusic?.();
+  return true;
+}
+
+function returnToTitle(session, focus = true) {
+  if (!retireSession(session)) return;
   changeScreen('title');
   setStageRate(BASE_FPS);
   // TitleView.show builds a new LobbyView, with one more NoticePanel listening for news changes and one more Announce.
   listenNewsChange();
   startAnnounce(stage);
+  resetConnectedTitleState();
   showStatus('idle');
-  if (reason && reason !== 'closed') {
-    resetConnectedTitleState();
-    // AuthServer.scErrorNo(8) after login: an Error alert with Const.ERROR_STR[8] (Ruby only sends it before login).
-    const kind = reason === 'expired' || reason === 'locked' ? reason : 'network';
-    showError(kind, failureMessages[kind], username);
-  } else if (focus) {
-    focusForKeyboard(loginDialog.open ? username : loginEntry);
-  }
+  if (focus) focusForKeyboard(loginDialog.open ? username : loginEntry);
 }
 
 function showLobby(session, returnFocus) {
@@ -528,7 +498,7 @@ function showLobby(session, returnFocus) {
   setStageRate(BASE_FPS);
   changeScreen('lobby');
   const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
-  cleanupScreen = mountLobby(postLogin, {
+  const disposeLobby = mountLobby(postLogin, {
     session,
     fadeIn,
     returnFocus,
@@ -552,6 +522,12 @@ function showLobby(session, returnFocus) {
       return showScopedAlert('lobby-serial-result', heading, message, focus, signal);
     },
   });
+  const updates = new AbortController();
+  cleanupScreen = () => {
+    updates.abort();
+    disposeLobby();
+  };
+  watchLobbyUpdates(session, updates.signal);
   // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
   if (raidHelpHash) void openLobbyScene(session, 'raid');
 }
@@ -1109,7 +1085,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       scene: route.scene,
       restoredLoading,
       async onResumeError() {
-        if (questRoute !== route || route.leaving) return;
+        if (questRoute !== route || route.leaving || session.ending) return;
         route.leaving = true;
         await route.scene.close().catch(() => {});
         returnFromQuest(route, '這次未能恢復戰鬥。請重新進入任務再試。');
@@ -1159,7 +1135,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
           signal.addEventListener('abort', cleanup, { once: true });
         });
       }
-      if (route.leaving || questRoute !== route || activeSession !== session) return;
+      if (route.leaving || questRoute !== route || activeSession !== session || session.ending) return;
       const resume = questResumeMarker(session);
       if (!resume) {
         returnFromQuest(route, '任務連線已中斷，請重新進入任務。');
@@ -1179,7 +1155,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       ? '無法確認任務連線已關閉。請重新整理並登入後再試。'
       : signal.aborted ? '' : recovering || error?.kind === 'quest-resume-unavailable'
         ? '這次未能恢復任務。請重新進入任務再試。' : '任務連線未完成。請再試一次。';
-    returnFromQuest(route, message);
+    if (!session.ending) returnFromQuest(route, message);
   }
 }
 
@@ -1211,7 +1187,7 @@ retryDevice.addEventListener('click', () => {
   showStatus('idle');
   retryDevice.hidden = true;
   setLoginVerification('正在驗證登入…');
-  void restoreDeviceSession({ fromDialog: true });
+  void restoreDeviceSession();
 });
 
 function beginSessionTransition(attempt) {
@@ -1220,17 +1196,117 @@ function beginSessionTransition(attempt) {
   attempt.transition = startLoginTransition({ signal: attempt.controller.signal });
 }
 
-function loadLobbyAssets(attempt) {
+async function loadLobbyAssets(attempt, reconnecting = false) {
   const { signal } = attempt.controller;
   const progress = createLoadProgress();
   attempt.transition?.showProgress?.(progress);
-  return withinTime(Promise.all([loadGameStyles(), preloadGroup('lobby', { progress })]), LOBBY_PRELOAD_LIMIT_MS, signal);
+  if (!reconnecting) {
+    const release = continuingLoginUpdate ? null : await readLatestRelease(signal);
+    if (currentAttempt !== attempt || signal.aborted) return false;
+    if (release && release !== clientRelease) {
+      const target = updateLocation(release, true);
+      if (target) {
+        await clearCaches({ fluid2Update: true });
+        if (currentAttempt !== attempt || signal.aborted) return false;
+        await closeSession(attempt).catch(() => {});
+        if (currentAttempt !== attempt || signal.aborted) return false;
+        attempt.session = null;
+        currentAttempt = null;
+        location.replace(target.href);
+        return false;
+      }
+    }
+    if (!refreshedAssets && needsFreshAssets()) {
+      if (!continuingLoginUpdate) await clearCaches({ fluid2Update: true });
+      if (currentAttempt !== attempt || signal.aborted) return false;
+      useFreshPreloads();
+      refreshedAssets = true;
+    }
+  }
+  await withinTime(Promise.all([loadGameStyles(), preloadGroup('lobby', { progress })]), LOBBY_PRELOAD_LIMIT_MS, signal);
+  if (currentAttempt !== attempt || signal.aborted) return false;
+  if (!reconnecting) rememberLoadedRelease();
+  return true;
+}
+
+function watchLobbyUpdates(session, signal) {
+  let checking = false;
+  const idleLobby = () => !signal.aborted && !document.hidden && activeSession === session && !session.ending
+    && stage.dataset.screen === 'lobby' && !currentAttempt && !recoverySession
+    && !optionExit && !itemRoute && !lobbyRoute && !questRoute && !postLogin.firstElementChild?.inert
+    && !document.querySelector('dialog[open]');
+  async function check() {
+    if (checking || !idleLobby()) return;
+    checking = true;
+    try {
+      const release = await readLatestRelease(signal);
+      if (!release || release === clientRelease || release === deferredRelease || !idleLobby()) return;
+      const accepted = await askConfirmPanel('app-update', '遊戲更新',
+        '新版已推出。現在更新會回到標題畫面，也可以稍後自行重啟遊戲。', { signal, choices: ['現在更新', '稍後'] });
+      if (accepted === false) deferredRelease = release;
+      if (!accepted || !idleLobby()) return;
+      const target = updateLocation(release);
+      if (!retireSession(session)) return;
+      changeScreen('app-update', 'silent');
+      showLoadingRose({ delayMs: 0 });
+      await Promise.allSettled([session.close(), clearCaches({ fluid2Update: true })]);
+      location.replace(target.href);
+    } finally {
+      checking = false;
+    }
+  }
+  const first = setTimeout(check, 1500);
+  const poll = setInterval(check, 120_000);
+  document.addEventListener('visibilitychange', check, { signal });
+  document.addEventListener('close', check, { signal, capture: true });
+  window.addEventListener('online', check, { signal });
+  signal.addEventListener('abort', () => { clearTimeout(first); clearInterval(poll); }, { once: true });
 }
 
 function showConnectionStatus(message) {
   connectionStatus.textContent = message;
   connectionStatus.hidden = !message;
 }
+
+function showConnectionDialog(message, { waiting = false, retryable = false } = {}) {
+  connectionMessage.textContent = message;
+  connectionRetry.hidden = !retryable;
+  connectionExit.hidden = waiting;
+  if (!connectionDialog.open) openDialog(connectionDialog);
+}
+
+function showSessionEnded(session, message) {
+  if (activeSession !== session || recoverySession === session) return;
+  recoverySession = session;
+  retryWhenOnline = false;
+  changeSoundscape('silent');
+  showConnectionDialog(message);
+}
+
+function reconnectWhenReady() {
+  if (!retryWhenOnline || !recoverySession || currentAttempt || document.hidden || !navigator.onLine) return;
+  retryWhenOnline = false;
+  void restoreDeviceSession({ reconnecting: true });
+}
+
+connectionDialog.addEventListener('cancel', event => event.preventDefault());
+connectionRetry.addEventListener('click', () => {
+  retryWhenOnline = true;
+  if (!navigator.onLine) showConnectionDialog('等候網路恢復後重新連線…');
+  reconnectWhenReady();
+});
+connectionExit.addEventListener('click', () => {
+  const session = recoverySession;
+  if (!session || currentAttempt) return;
+  recoverySession = null;
+  retryWhenOnline = false;
+  connectionDialog.close();
+  returnToTitle(session);
+  alertReturnFocus = null;
+  if (loginAlert.open) loginAlert.close();
+  if (friendConfirm.open) friendConfirm.close();
+  void session.close().catch(() => {});
+});
 
 function waitBeforeRetry(ms, signal) {
   return new Promise(resolve => {
@@ -1245,9 +1321,12 @@ function waitBeforeRetry(ms, signal) {
   });
 }
 
-async function restoreDeviceSession({ fromDialog = false, reconnecting = false } = {}) {
-  if (currentAttempt || activeSession || (!fromDialog && (!allowDeviceRestore || loginDialog.open))) return;
-  const attempt = { controller: new AbortController(), session: null, restore: true };
+async function restoreDeviceSession({ reconnecting = false } = {}) {
+  const fromDialog = !reconnecting;
+  const previousSession = reconnecting ? recoverySession : null;
+  if (currentAttempt || (activeSession && activeSession !== previousSession)
+      || (reconnecting && !previousSession) || (!fromDialog && !allowDeviceRestore)) return;
+  const attempt = { controller: new AbortController(), session: null };
   currentAttempt = attempt;
   const { signal } = attempt.controller;
   // An older server may need time to release the previous connection.
@@ -1257,7 +1336,7 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
   let retryable = false;
   let waitingForPreviousConnection = false;
   let connectionFailures = 0;
-  if (reconnecting) showConnectionStatus('正在重新連線…');
+  if (reconnecting) showConnectionDialog('正在重新連線…', { waiting: true });
   try {
     if (fromDialog && (await titleServerState) === '0') {
       applyConnectedTitleState('0');
@@ -1279,12 +1358,21 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
         attempt.session = await resumeWebSession(resume.ticket, { signal, keepQuests: true, takeOver: fromDialog && resume.supportsTakeover });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
+        if (previousSession && session.playerId !== previousSession.playerId) throw new SessionError('credentials');
         if (fromDialog) {
           await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
           beginSessionTransition(attempt);
         }
-        await loadLobbyAssets(attempt);
-        if (currentAttempt !== attempt || signal.aborted) return;
+        if (!(await loadLobbyAssets(attempt, reconnecting))) return;
+        if (session.ending) throw new SessionError('network');
+        if (previousSession) {
+          if (!retireSession(previousSession)) return;
+          recoverySession = null;
+          connectionDialog.close();
+          alertReturnFocus = null;
+          if (loginAlert.open) loginAlert.close();
+          if (friendConfirm.open) friendConfirm.close();
+        }
         bindAuthenticatedSession(session);
         if (attempt.transition) {
           const revealed = await attempt.transition.reveal(() => showPostLogin(session));
@@ -1297,7 +1385,9 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
         message = '';
         return;
       } catch (error) {
-        if (activeSession === attempt.session && activeSession) returnToTitle(activeSession, null, false);
+        if (activeSession && activeSession === attempt.session && recoverySession !== activeSession) {
+          returnToTitle(activeSession, false);
+        }
         attempt.transition?.cancel();
         attempt.restoreTitleMusic?.();
         attempt.transition = null;
@@ -1325,21 +1415,24 @@ async function restoreDeviceSession({ fromDialog = false, reconnecting = false }
     }
   } finally {
     if (attempt.session && attempt.session !== activeSession) await attempt.session.close().catch(() => {});
-    if (fromDialog && loginDialog.open && !signal.aborted) {
+    if (fromDialog && (loginDialog.open || continuingLoginUpdate) && !signal.aborted) {
       await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
     }
     if (currentAttempt === attempt) {
       currentAttempt = null;
       if (fromDialog) {
+        document.documentElement.removeAttribute('data-login-update');
+        if (continuingLoginUpdate && !activeSession && !loginDialog.open) openDialog(loginDialog);
         retryDevice.hidden = !retryable;
         showStatus(message ? 'error' : 'idle', message);
         await setLoginVerification();
         if (loginDialog.open && !currentAttempt) {
           focusForKeyboard(retryable ? retryDevice : username);
         }
-      } else {
-        showConnectionStatus(message);
+      } else if (recoverySession === previousSession && previousSession) {
+        showConnectionDialog(message || '暫時無法連線到伺服器。', { retryable });
       }
+      if (!reconnecting || recoverySession !== previousSession) reconnectWhenReady();
     }
   }
 }
@@ -1366,39 +1459,39 @@ function bindAuthenticatedSession(session) {
     }, () => {});
   }, { signal: helpScope.signal });
   function onConnectionEnd(reason = 'network') {
-    if (activeSession !== session) return;
+    clearInterval(idleWatch);
+    if (activeSession !== session || recoverySession === session) return;
     const competitive = ['match', 'match-duel', 'raid', 'raid-duel'].includes(stage.dataset.screen)
       || ['match', 'raid'].includes(lobbyRoute?.name);
     const transportLost = ['network', 'disconnected', 'expired'].includes(reason);
     if (session.resumable && !competitive && transportLost) {
-      returnToTitle(session, null, false);
-      void restoreDeviceSession({ reconnecting: true });
-      return;
-    }
-    if (!Object.hasOwn(RELOAD_ALERTS, reason)) {
-      returnToTitle(session, reason);
-    } else if (activeSession === session) {
-      // The view stays as it was behind the alert; nothing can reach the servers again until the reload.
-      activeSession = null;
-      showReloadAlert(reason);
+      recoverySession = session;
+      retryWhenOnline = true;
+      changeSoundscape('silent');
+      showConnectionDialog(navigator.onLine ? '正在重新連線…' : '等候網路恢復後重新連線…');
+      reconnectWhenReady();
+    } else {
+      showSessionEnded(session, CONNECTION_ALERTS[reason] ?? failureMessages[reason] ?? CONNECTION_ALERTS.disconnected);
     }
   }
   void session.closed.then(onConnectionEnd, () => onConnectionEnd());
-  // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
+  // Host#heartBeatHandler checks Main.DISCONNECT_TIME every three minutes.
   const idleWatch = setInterval(() => {
     if (activeSession !== session) clearInterval(idleWatch);
     else if (idleLongerThan(DISCONNECT_TIME)) {
       clearInterval(idleWatch);
-      showNoOperationClosed();
+      showSessionEnded(session, NO_OPERATION_CLOSED);
       void session.close().catch(() => {});
     }
   }, 180_000);
 }
 
 window.addEventListener('online', () => {
-  if (retryWhenOnline) void restoreDeviceSession({ reconnecting: true });
+  if (retryWhenOnline) reconnectWhenReady();
   else if (!allowDeviceRestore) void revokeDevice().then(() => showConnectionStatus(''), () => {});
 });
+document.addEventListener('visibilitychange', reconnectWhenReady);
+window.addEventListener('pageshow', reconnectWhenReady);
 
 accountMode.addEventListener('click', () => {
   if (currentAttempt || loginAlert.open || form.dataset.serverState === '0') return;
@@ -1487,13 +1580,13 @@ form.addEventListener('submit', async event => {
     attempt.session = session;
     await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - verificationStartedAt)), options.signal);
     if (currentAttempt !== attempt) return;
-    bindAuthenticatedSession(session);
     beginSessionTransition(attempt);
     try {
       // Main.loadingStart … LobbyView#initEntrance loadingEnd: the rose stays up until the Lobby's art is loaded as
       // well as its data, so the Lobby opens complete (Flash had that art in the main SWF before the title).
-      await loadLobbyAssets(attempt);
-      if (currentAttempt !== attempt || activeSession !== session) return;
+      if (!(await loadLobbyAssets(attempt))) return;
+      if (session.ending) throw new SessionError('network');
+      bindAuthenticatedSession(session);
       if (attempt.transition) {
         const revealed = await attempt.transition.reveal(() => {
           if (currentAttempt === attempt && activeSession === session) showPostLogin(session);
@@ -1503,7 +1596,7 @@ form.addEventListener('submit', async event => {
         showPostLogin(session);
       }
     } catch (error) {
-      returnToTitle(session, null, false);
+      returnToTitle(session, false);
       throw error;
     }
     attempt.session = null;
@@ -1546,15 +1639,18 @@ form.addEventListener('submit', async event => {
         fields.querySelector('#login-submit').disabled = true;
       }
       if (failure) {
-        showError(failure.kind, failure.message, target, failure.alertKind);
+        if (!recoverySession) showError(failure.kind, failure.message, target, failure.alertKind);
       } else if (focusAfterDismissal || (restoreFocus && document.activeElement === status)) {
         focusForKeyboard(target);
       }
+      reconnectWhenReady();
     }
   }
 });
 
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', event => {
+  // A page in the back-forward cache may return with the same battle and session.
+  if (event.persisted) return;
   const attempt = currentAttempt;
   currentAttempt = null;
   if (attempt) {
@@ -1562,25 +1658,18 @@ window.addEventListener('pagehide', () => {
     void closeSession(attempt).catch(() => {});
   }
   const session = activeSession;
-  if (session) {
-    returnToTitle(session, null, false);
-    if (attempt?.session !== session) void session.close().catch(() => {});
-  }
-  alertReturnFocus = null;
-  if (loginAlert.open) loginAlert.close();
-  if (loginDialog.open) loginDialog.close();
-  setLoginVerification();
-  loginAlertMessage.textContent = '';
-  clearPasswords();
-  email.value = '';
-  fields.disabled = false;
-  accountMode.disabled = false;
-  showStatus('idle');
+  if (session && attempt?.session !== session) void session.close().catch(() => {});
 });
 
 fields.disabled = false;
 
 connectTitleLogin(() => {
   showConnectionStatus('');
-  void restoreDeviceSession({ fromDialog: true });
+  void restoreDeviceSession();
 }, () => !currentAttempt);
+
+if (continuingLoginUpdate && !currentAttempt) {
+  changeScreen('app-update', 'silent');
+  setLoginVerification('正在驗證登入…');
+  void restoreDeviceSession();
+}

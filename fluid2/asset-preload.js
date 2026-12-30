@@ -21,6 +21,13 @@ const queue = [];
 let running = 0;
 let manifest;
 let gameStyles;
+let reloadPreloads = false;
+
+export function useFreshPreloads() {
+  reloadPreloads = true;
+  loads.clear();
+  manifest = undefined;
+}
 
 export function loadGameStyles() {
   gameStyles ??= Promise.all([...document.head.querySelectorAll('template[data-game-styles]')].flatMap(template => {
@@ -57,8 +64,8 @@ function loadImage(url) {
   });
 }
 
-async function loadBody(url) {
-  const response = await fetch(url, { redirect: 'error' });
+async function loadBody(url, cache = 'default') {
+  const response = await fetch(url, { redirect: 'error', cache });
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   await response.arrayBuffer();
   return true;
@@ -71,8 +78,16 @@ export function preloadUrl(url) {
   if (!entry) {
     entry = {};
     entry.promise = new Promise(resolve => {
-      queue.push(() => (/\.(png|jpe?g|gif|webp)$/i.test(new URL(href).pathname) ? loadImage(href) : loadBody(href))
-        .then(value => { entry.value = value; resolve(true); }, () => { loads.delete(href); resolve(false); }));
+      queue.push(() => {
+        const image = /\.(png|jpe?g|gif|webp)$/i.test(new URL(href).pathname);
+        const load = reloadPreloads
+          ? loadBody(href, 'reload').then(() => image ? loadImage(href) : true)
+          : image ? loadImage(href) : loadBody(href);
+        return load.then(value => { entry.value = value; resolve(true); }, () => {
+          if (loads.get(href) === entry) loads.delete(href);
+          resolve(false);
+        });
+      });
     });
     loads.set(href, entry);
     pump();
@@ -96,7 +111,7 @@ export function preloadUrls(urls, { onProgress, progress } = {}) {
 }
 
 function loadManifest() {
-  manifest ??= fetch(MANIFEST, { redirect: 'error' }).then(response => {
+  manifest ??= fetch(MANIFEST, { redirect: 'error', cache: reloadPreloads ? 'reload' : 'default' }).then(response => {
     if (!response.ok) throw new Error('Preload manifest unavailable.');
     return response.json();
   }).then(groups => {

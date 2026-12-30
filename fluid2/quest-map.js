@@ -1469,8 +1469,7 @@ function setupQuestObtained(view, signal, definitions, loadDefinitions) {
   };
 }
 
-function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefinitions, showObtained }) {
-  const dialog = view.querySelector('#quest-map-search-preview');
+function setupSearchPreview(view, thumbnails, signal, { dialog, mapPane, scene, onAlert, loadDefinitions, showObtained }) {
   const name = dialog.querySelector('#quest-map-search-name');
   const thumbnail = dialog.querySelector('#quest-map-search-thumbnail');
   const slider = dialog.querySelector('#quest-map-search-time');
@@ -1479,7 +1478,7 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, loadDefi
   const confirm = dialog.querySelector('#quest-map-search-confirm');
   const panel = setupDialog(dialog, view, signal, {
     onDismiss: playBackClick,
-    fitWithin: { element: view.querySelector('.quest-map-map-pane'), width: 368, height: 152, widthFraction: .8 },
+    fitWithin: { element: mapPane, width: 368, height: 152, widthFraction: .8 },
   });
   const uncertainMessage = '無法確認搜尋結果。重新登入後請先查看任務清單。';
   // QuestWorldMap gives the whole GetSendPanel this help text (toolTipOwnerArray), shown while Option help is on.
@@ -1607,6 +1606,9 @@ function addWorldArrow(world, direction, states, signal, choose) {
 
 async function mountQuestRegions(view, snapshot, signal, search) {
   const get = selector => view.querySelector(selector);
+  // Battle recovery can detach the map while its region data is loading.
+  const mapPane = get('.quest-map-map-pane');
+  const searchPreview = get('#quest-map-search-preview');
   const world = get('#quest-map-world');
   const worldArt = world.querySelector('.quest-map-world-art');
   const progress = get('#quest-map-progress');
@@ -1656,9 +1658,9 @@ async function mountQuestRegions(view, snapshot, signal, search) {
 
   const pickerPanel = setupDialog(picker, view, signal, {
     slideOnClose: true,
-    fitWithin: { element: get('.quest-map-map-pane'), width: 384, height: 384 },
+    fitWithin: { element: mapPane, width: 384, height: 384 },
   });
-  const openPreview = setupSearchPreview(view, geography.searchThumbnails ?? {}, signal, search);
+  const openPreview = setupSearchPreview(view, geography.searchThumbnails ?? {}, signal, { ...search, dialog: searchPreview, mapPane });
   opener.addEventListener('click', () => pickerPanel.show(opener), { signal });
   opener.disabled = false;
 

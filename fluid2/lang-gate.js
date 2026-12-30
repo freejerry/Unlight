@@ -26,7 +26,7 @@ async function ownArtWorker() {
         setTimeout(resolve, 3000);
       });
     }
-    if (foreign && mine()) {
+    if (foreign && mine() && !document.documentElement.hasAttribute('data-login-update')) {
       let again = false;
       try {
         again = sessionStorage.getItem(RELOADED) !== '1';

@@ -11809,6 +11809,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   ]).then((reason) => stop(reason));
   return {
     playerId,
+    get ending() { return Boolean(closing); },
     get hasQuestInProgress() { return questData?.rows.some(row => row.status === QUEST_IN_PROGRESS) ?? false; },
     resumable,
     lobbyVerified: true,
