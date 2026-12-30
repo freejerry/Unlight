@@ -8,6 +8,7 @@ let chrome;
 let skillObserver;
 let layoutFrame;
 let lastFrameWidth;
+let lastHeaderHeight;
 const avatarBounds = new WeakMap();
 
 function frameFactor() {
@@ -25,6 +26,42 @@ const ROW_WIDTH = 4 * 148;
 const HEADER_END_WIDTH = 120; // Deck at the left, turn plate at the right.
 const OPPONENT_NAME_WIDTH = 156;
 const SKILL_ROW_GAP = 4;
+const STANDARD_HEADER_HEIGHT = 34;
+const PAUSE_INSET = 6;
+const PAUSE_ASPECT = 2.2;
+const OPPONENT_TAB_WIDTH = 168;
+
+function battleHeader() {
+  if (!battle?.hasAttribute('data-pause-available')) return null;
+  const zoom = parseFloat(root.style.getPropertyValue('--frame-zoom')) || 1;
+  const pauseHeight = Math.max(64, 44 / zoom);
+  const height = pauseHeight + 2 * PAUSE_INSET;
+  const statusHeight = height - SKILL_ROW * playerSkillScale();
+  const factor = frameFactor();
+  const frameWidth = 1360 * factor;
+  const right = Math.min(layout.field[1] * factor, frameWidth - pauseHeight * PAUSE_ASPECT - PAUSE_INSET - 12);
+  const rosterWidth = (Number(battle.dataset.opponentRosterSize) || 0) * OPPONENT_TAB_WIDTH;
+  const left = Math.max(138, arenaPosition().x + rosterWidth + 12);
+  const handRight = right - HEADER_END_WIDTH;
+  const rangeInField = handRight - left < 390;
+  const handLeft = rangeInField ? left : left + (handRight - left) * .43;
+  return { height, pauseHeight, statusHeight, right, left, handLeft, handRight, rangeInField };
+}
+
+export function battleOpponentHandPosition(index, count) {
+  const header = battleHeader();
+  if (!header) return;
+  const { handLeft, handRight, statusHeight } = header;
+  const room = Math.max(0, handRight - handLeft - 12);
+  const scale = Math.min(1, (statusHeight - 8) / 86, room / 56);
+  const spacing = Math.min(27 * scale, Math.max(0, room - 56 * scale) / Math.max(1, count - 1));
+  return {
+    x: handRight - arenaPosition().x - 6 - 28 * scale - index * spacing,
+    y: statusHeight / 2 - arenaPosition().y,
+    scale,
+  };
+}
+
 function playerSkillScale() {
   const baseCardWidth = (680 - layout.hand.y) * 168 / 240;
   const room = layout.field[1] * frameFactor() - baseCardWidth;
@@ -97,7 +134,13 @@ function playerTableRect() {
 }
 
 function opponentTableRect() {
-  return tableRect('opponentTable');
+  const rect = tableRect('opponentTable');
+  const header = battleHeader();
+  if (!header) return rect;
+  const bottom = rect.top + rect.height;
+  const clearance = header.rangeInField ? 61 : 28;
+  const top = Math.min(bottom - 46, Math.max(rect.top, header.height + clearance - arenaPosition().y));
+  return { ...rect, top, height: bottom - top };
 }
 
 function fitTablePosition(rect, index, count, direction = 1) {
@@ -139,13 +182,16 @@ export function battleOpponentTablePosition(index, count, covered = false) {
   const y = rect.top + rect.height / 2;
   // The hidden table always keeps the original single, overlapping row.
   // Compress only its spacing if an unusually large drop would clip.
+  const scale = Math.min(1, (rect.height - 6) / 86);
   if (covered) {
-    const spacing = Math.min(20, Math.max(0, (room - 56) / Math.max(1, count - 1)));
-    return { x: center + ((count - 1) / 2 - index) * spacing, y, scale: 1 };
+    const spacing = Math.min(20 * scale, Math.max(0, (room - 56 * scale) / Math.max(1, count - 1)));
+    return { x: center + ((count - 1) / 2 - index) * spacing, y, scale };
   }
   // Keep the authored small, revealed row. Larger hands spread out at
   // reveal time using the available opponent table, in the original order.
-  if (56 + (count - 1) * 60 <= room) return { x: center + ((count - 1) / 2 - index) * 60, y, scale: 1 };
+  if (56 * scale + (count - 1) * (56 * scale + 4) <= room) {
+    return { x: center + ((count - 1) / 2 - index) * (56 * scale + 4), y, scale };
+  }
   return fitTablePosition(rect, index, count, -1);
 }
 
@@ -179,7 +225,7 @@ function visibleAvatarBounds(canvas) {
   return bounds;
 }
 
-function applyLayout() {
+function applyLayout(header) {
   const arena = arenaPosition();
   const factor = frameFactor();
   const property = (key, value) => root.style.setProperty('--layout-' + key, value + 'px');
@@ -193,6 +239,20 @@ function applyLayout() {
   const fieldRight = layout.field[1] * factor - arena.x;
   property('field-left', fieldLeft);
   property('field-right', fieldRight);
+  property('header-height', header?.height ?? STANDARD_HEADER_HEIGHT);
+  if (header) {
+    const rangeScale = header.rangeInField ? .54
+      : Math.min(.68, (header.handLeft - header.left - 12) / 521, (header.statusHeight - 8) / 58);
+    const rangeX = header.rangeInField ? (fieldLeft + fieldRight) / 2 : (header.left + header.handLeft) / 2 - arena.x;
+    const rangeY = header.rangeInField ? header.height + 26 : (header.statusHeight - 58 * rangeScale) / 2;
+    property('pause-height', header.pauseHeight);
+    property('pause-width', header.pauseHeight * PAUSE_ASPECT);
+    property('pause-inset', PAUSE_INSET);
+    property('header-status-right', header.right - arena.x);
+    property('header-range-x', rangeX);
+    property('header-range-y', rangeY - arena.y);
+    root.style.setProperty('--layout-header-range-scale', String(rangeScale));
+  }
   position('character', layout.character);
   position('avatar', layout.avatar);
   property('reserve-y', layout.reserve.y - arena.y);
@@ -226,9 +286,10 @@ function applyLayout() {
   for (const key of ['left', 'right', 'top', 'height']) property(`hand-${key}`, hand[key]);
   const logLeft = log.x * factor;
   root.style.setProperty('--chat-left', `${logLeft - arena.x}px`);
-  root.style.setProperty('--chat-top', `${log.y - arena.y}px`);
+  const logTop = header?.height ?? log.y;
+  root.style.setProperty('--chat-top', `${logTop - arena.y}px`);
   root.style.setProperty('--chat-width', `${(log.x + log.width) * factor - logLeft}px`);
-  root.style.setProperty('--chat-height', `${log.height}px`);
+  root.style.setProperty('--chat-height', `${log.y + log.height - logTop}px`);
   const barHeight = 36;
   root.style.setProperty('--chat-bar', `${barHeight}px`);
   const canvas = battle.querySelector('.quest-battle-avatar-layer > canvas.quest-battle-avatar');
@@ -256,10 +317,12 @@ function syncSkillOrigins() {
 function updateLayout() {
   if (!battle) return;
   const width = frameFactor();
-  applyLayout();
+  const header = battleHeader();
+  applyLayout(header);
   syncSkillOrigins();
-  if (width === lastFrameWidth) return;
+  if (width === lastFrameWidth && header?.height === lastHeaderHeight) return;
   lastFrameWidth = width;
+  lastHeaderHeight = header?.height;
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
 }
 
@@ -268,6 +331,7 @@ function mount(next) {
   skillObserver?.disconnect();
   battle = next;
   lastFrameWidth = undefined;
+  lastHeaderHeight = undefined;
   if (!battle) {
     root.removeAttribute('data-battle-landscape');
     for (const key of ['--chat-left', '--chat-top', '--chat-width', '--chat-height', '--chat-bar']) root.style.removeProperty(key);
@@ -277,9 +341,18 @@ function mount(next) {
   root.setAttribute('data-battle-landscape', '');
   chrome = document.createElement('div');
   chrome.id = 'battle-layout-chrome';
-  chrome.setAttribute('aria-hidden', 'true');
   chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'skill-trim', 'confirm']
-    .map(part => `<div class="layout-${part}"></div>`).join('');
+    .map(part => part === 'header' ? '<div id="battle-topbar" class="layout-header"></div>'
+      : `<div class="layout-${part}" aria-hidden="true"></div>`).join('');
+  if (battle.hasAttribute('data-pause-available')) {
+    const pause = document.createElement('button');
+    pause.type = 'button';
+    pause.className = 'quest-battle-pause-button';
+    pause.textContent = 'PAUSE';
+    pause.lang = 'en';
+    pause.disabled = true;
+    chrome.querySelector('#battle-topbar').append(pause);
+  }
   battle.append(chrome);
   const skills = battle.querySelector('#quest-battle-skills');
   if (skills) {

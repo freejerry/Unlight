@@ -1965,8 +1965,7 @@ button.quest-map-detail-land {
 .opening-pop-player { left: 50px; top: 30px; }
 .opening-pop-foe { left: 435px; top: 30px; }
 
-#quest-map-pause,
-.quest-battle-pause-button {
+#quest-map-pause {
   padding: .35em .9em;
   min-height: max(32px, calc(38px / var(--frame-zoom, 1)));
   border: 1px solid #b7a88f;
@@ -1982,11 +1981,4 @@ button.quest-map-detail-land {
   z-index: 11;
   top: 8px;
   left: 14px;
-}
-
-.quest-battle-pause-button {
-  position: absolute;
-  z-index: 35;
-  top: 43px;
-  right: 14px;
 }

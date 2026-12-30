@@ -147,6 +147,33 @@
   box-shadow: inset 0 1px rgb(225 225 220 / .26), inset 0 -1px rgb(0 0 0 / .8);
 }
 #battle-layout-chrome .layout-header { top: 0; }
+#battle-topbar > .quest-battle-pause-button {
+  position: absolute;
+  z-index: 1;
+  inset: var(--layout-pause-inset) var(--layout-pause-inset) auto auto;
+  inline-size: var(--layout-pause-width);
+  block-size: var(--layout-pause-height);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid #bdac89;
+  border-radius: 3px;
+  background: linear-gradient(#4a4033a0, #201921bb),
+    url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
+  box-shadow: inset 0 1px #fff5d545, 0 1px 3px #000a;
+  color: #fff1d2;
+  font: 700 calc(var(--layout-pause-height) * .43)/1 "Bradley Gratis", Georgia, serif;
+  letter-spacing: .12em;
+  text-indent: .12em;
+  text-shadow: 0 2px 2px #000;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#battle-topbar > .quest-battle-pause-button:enabled { cursor: pointer; }
+#battle-topbar > .quest-battle-pause-button:enabled:is(:hover, :focus-visible) { filter: brightness(1.22); }
+#battle-topbar > .quest-battle-pause-button:enabled:active { box-shadow: inset 0 2px 5px #000b; }
+#battle-topbar > .quest-battle-pause-button:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -4px; }
+#battle-topbar > .quest-battle-pause-button:disabled { opacity: .65; }
 #battle-layout-chrome .layout-footer { top: calc(var(--bottom-edge) - 32px); }
 #battle-layout-chrome .layout-field {
   left: var(--layout-field-left); width: calc(var(--layout-field-right) - var(--layout-field-left)); top: 32px; height: 432px;
@@ -268,6 +295,43 @@
 :root[data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
 :root[data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) calc(-24px + var(--layout-header-shift)); }
 :root[data-battle-landscape] .quest-battle-phase { translate: 0 calc(7px + var(--layout-header-shift)); }
+
+/* The solo battle header has room for the deck, range, covered hand and turn above the field. */
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] {
+  --layout-header-shift: calc(var(--layout-header-height) - var(--layout-foe-row-height) - 32px);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] .layout-field::before {
+  top: calc(-1 * var(--layout-foe-row-height));
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-opponent-name {
+  top: calc(var(--layout-header-height) - var(--layout-foe-row-height)) !important;
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-deck {
+  translate: calc(var(--layout-field-left) + 10px) calc((var(--layout-header-height) - 59px) / 2 - 42px);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] .quest-battle-deck-count { font-size: 34px; }
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-opponent-tabs {
+  translate: 0 calc((var(--layout-header-height) - var(--layout-foe-row-height) - 32px) / 2);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud > img[src*="quest-battle-turn-"],
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud::before {
+  translate: calc(var(--layout-header-status-right) - 760px) calc(var(--layout-header-height) / 2 - 71px);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud > img[src*="quest-battle-turn-"] {
+  transform-origin: right center;
+  scale: 1.18;
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] .quest-battle-phase {
+  translate: 0 calc(var(--layout-header-height) - 53px);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] img.quest-battle-range {
+  translate: calc(var(--layout-header-range-x) - 380px) calc(var(--layout-header-range-y) - 183px);
+  scale: var(--layout-header-range-scale);
+}
+:root[data-battle-landscape] #quest-map-battle[data-pause-available][data-distance="4"] img.quest-battle-range {
+  translate: calc(var(--layout-header-range-x) - 380px)
+    calc(var(--layout-header-range-y) - 170px + 5px * var(--layout-header-range-scale));
+}
 
 /* The same original tab art, text and filter behavior now live in one dropdown beside the input. */
 .quest-battle-chat-menu { display: none; }

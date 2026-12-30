@@ -3041,11 +3041,8 @@ async function showMoveArrows(battle, assets, result, signal) {
 }
 
 function mountQuestBattlePause(battle, scene, signal) {
-  const control = document.createElement('button');
-  control.type = 'button';
-  control.textContent = '暫停';
-  control.className = 'quest-battle-pause-button';
-  battle.append(control);
+  const control = battle.querySelector('#battle-topbar > .quest-battle-pause-button');
+  if (!control) return;
 
   const dialog = document.createElement('dialog');
   dialog.id = 'quest-battle-pause-dialog';
@@ -3070,8 +3067,9 @@ function mountQuestBattlePause(battle, scene, signal) {
     const clock = scene.battleClock;
     const active = state && !state.outcome;
     const paused = active && clock?.paused;
-    control.hidden = !active || paused || !clock?.phase;
-    control.disabled = resume.disabled = pending || Boolean(state?.operation);
+    resume.disabled = pending || Boolean(state?.operation);
+    control.hidden = !active;
+    control.disabled = resume.disabled || !clock?.phase || Boolean(paused);
     if (paused && !dialog.open) openDialog(dialog);
     if (!paused && dialog.open) dialog.close();
   }
@@ -5968,6 +5966,8 @@ export async function mountQuestBattleEntry(view, board, {
     if (signal.aborted || view.inert || !isCurrent()) return;
     const entry = createBattleElement(encounter, landSlot);
     battle = entry.battle;
+    battle.toggleAttribute('data-pause-available', Boolean(scene?.pauseBattle));
+    battle.dataset.opponentRosterSize = String(encounter.opponentCardIds.length);
     if (restored) battle.dataset.restored = '';
     const initialStage = mountBattleStage(battle, layers, signal);
     view.append(battle);
