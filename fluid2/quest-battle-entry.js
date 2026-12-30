@@ -1,3 +1,4 @@
+import { viewportRect } from './stage-zoom.js';
 import { createOpeningPop } from './opening-pop.js';
 import { AVATAR_WIDTH, AVATAR_HEIGHT } from './lobby-avatar.js';
 import { LANG } from './language.js';
@@ -1158,8 +1159,9 @@ async function revealHandBatch(hands, step, signal, options) {
   }
   const stock = [];
   const battle = hands.player.closest('#quest-map-battle');
-  const stageBox = battle?.getBoundingClientRect();
-  const stockBox = battle?.querySelector('#quest-battle-deck-stock')?.getBoundingClientRect();
+  const stockNode = battle?.querySelector('#quest-battle-deck-stock');
+  const stageBox = battle && viewportRect(battle);
+  const stockBox = stockNode && viewportRect(stockNode);
   const zoom = stageBox?.width / 760;
   const deckOrigin = stockBox && zoom ? {
     x: (stockBox.left + stockBox.width / 2 - stageBox.left) / zoom + 4,
@@ -1318,11 +1320,13 @@ function createRaidRage(standees, stands, art, signal) {
   };
 }
 
-function drawStands(parent, stands, encounter, opening = false, distanceArt, openingOpponent = -1) {
-  const { playerCardIds, opponentCardIds, duel } = encounter;
+function drawStands(parent, stands, encounter, {
+  opening = false, distanceArt, openingOpponent = -1, distance = encounter.duel.distance,
+} = {}) {
+  const { playerCardIds, opponentCardIds } = encounter;
   return [
-    drawStand(parent, stands, 'player', playerCardIds[0], duel.distance, opening, distanceArt),
-    drawStand(parent, stands, 'opponent', opening ? opponentCardIds.at(openingOpponent) : opponentCardIds[0], duel.distance, opening, distanceArt),
+    drawStand(parent, stands, 'player', playerCardIds[0], distance, opening, distanceArt),
+    drawStand(parent, stands, 'opponent', opening ? opponentCardIds.at(openingOpponent) : opponentCardIds[0], distance, opening, distanceArt),
   ].filter(Boolean);
 }
 
@@ -1645,7 +1649,7 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   if (signal.aborted) return;
 
   battle.dataset.intro = 'characters';
-  const openingStands = drawStands(scene, stands, encounter, true, undefined, match ? 0 : -1);
+  const openingStands = drawStands(scene, stands, encounter, { opening: true, openingOpponent: match ? 0 : -1 });
   // pExec7: both stands slide in over a second.
   await Promise.all([bringOnStands(openingStands, signal, assets.transition.framesPerSecond),
     ...openingStands.map(({ image, foe }) => animate(image,
@@ -1740,7 +1744,7 @@ async function moveOpeningCards(battle, opening, positions, activeCard, signal) 
   if (!opening) return;
   if (reduced() || signal.aborted) { opening.scene.remove(); return; }
   const flight = layer(battle, 'quest-battle-opening-card-flight', 31);
-  const origin = battle.getBoundingClientRect();
+  const origin = viewportRect(battle);
   const zoom = origin.width / 760;
   const moves = positions.map(({ canvas, from }) => {
     const player = canvas.dataset.side === 'player';
@@ -1748,7 +1752,7 @@ async function moveOpeningCards(battle, opening, positions, activeCard, signal) 
     const lead = player && index === '0';
     const target = lead ? activeCard : battle.querySelector(
       `.quest-battle-${player ? 'reserve' : 'opponent'}-tab[data-roster-index="${index}"] button`);
-    const box = target?.getBoundingClientRect();
+    const box = target && viewportRect(target);
     const width = box?.width || from.width;
     const height = lead && box?.height ? box.height : width * 240 / 168;
     const left = box?.width ? box.left : from.left;
@@ -3108,7 +3112,10 @@ async function renderBattleHud(battle, sourceAvatar, {
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const readClock = scene?.pauseBattle ? () => scene.battleClock : undefined;
   const restoreClock = encounter.restored && encounter.paused && !encounter.manualPause;
-  const initial = encounter.restored && readBattle();
+  const initial = encounter.restored ? readBattle() : null;
+  const distance = initial?.visibleDistance ?? encounter.duel.distance;
+  const restoredMoveTurn = initial?.result ? (initial.ready?.turn ?? initial.turn) : null;
+  const restoredFieldOrder = initial?.standFormEvents?.at(-1)?.order ?? 0;
   // Only the first draw of a restored scene is replayed without the deal presentation.
   let restatingDraw = Boolean(initial && !initial.outcome);
   const restatement = restatingDraw && initial.draw?.status === 'complete' ? Promise.withResolvers() : null;
@@ -3129,7 +3136,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
-  drawStands(standees, stands, encounter, false, distanceArt);
+  drawStands(standees, stands, encounter, { distanceArt, distance });
   void prepareQuestHealEffect();
   // Trap marks and pillars are children of the StandCharaImages, over the stands and under the HUD base.
   const traps = createQuestBattleTraps(layer(battle, 'quest-battle-traps', 3), signal);
@@ -3231,7 +3238,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     ['opponent', opponentHealth],
   ];
   const rangeNames = ['short', 'middle', 'long', 'hiding'];
-  let range = sprite(main, hud.range?.[rangeNames[encounter.duel.distance - 1]]);
+  let range = sprite(main, hud.range?.[rangeNames[distance - 1]]);
   range?.classList.add('quest-battle-range');
   if (!reduced()) {
     for (const timeline of Object.values(hud.rangeAnimation ?? {})) {
@@ -3339,8 +3346,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         if (!node.textContent) return undefined;
         const range = node.ownerDocument.createRange();
         range.selectNodeContents(node);
-        const text = range.getBoundingClientRect();
-        const box = node.getBoundingClientRect();
+        const text = viewportRect(range);
+        const box = viewportRect(node);
         const scale = box.width / node.offsetWidth || 1;
         const left = (text.left - box.left) / scale;
         const right = (text.right - box.left) / scale;
@@ -3579,7 +3586,6 @@ async function renderBattleHud(battle, sourceAvatar, {
     },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience, false, showRestoredTimer(), readClock), status });
   void battleCardControls(signal).then(move.installCardArt);
-  const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
   let turnArt;
@@ -4090,6 +4096,9 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function applyFog(event) {
     const { side, op } = event;
+    // The current range is already painted from the restored journal. Its
+    // older fog packets still restore the effects, but must not move the actors.
+    const restoreRangeAlreadyShown = event.order <= restoredFieldOrder;
     if (op === 'field') {
       // GameView.fieldStatusUpdateHandler: the mist (NearBG UBOS) comes with the fog and leaves when its turns run out.
       if (event.kind !== 1) return;
@@ -4131,7 +4140,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     if (op === 'distance') {
       // scEntrantMoveAction outside the move result (the fog running out, for one): Duel.setDistance.
-      moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
+      if (!restoreRangeAlreadyShown) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
       return;
     }
     interruptFog();
@@ -4157,7 +4166,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       };
       fogStands[side] = [copy(1), original(), copy(3)];
       // Duel.setDistance(4): the range plate shows "hiding" and both originals take the middle distance.
-      moveDistanceAnimation = applyMoveDistance(4) ?? moveDistanceAnimation;
+      if (!restoreRangeAlreadyShown) moveDistanceAnimation = applyMoveDistance(4) ?? moveDistanceAnimation;
       const toned = Promise.all(fogStands[side].map(images => fogTone(images, FOG_DARK, 500)));
       const truth = side === 'player' && event.truthDistance;
       if (truth) void toned.then(done => done.every(Boolean) && fogStands.player ? fogTone(fogStands.player[truth - 1] ?? [], FOG_TRUE, 500) : null);
@@ -4181,7 +4190,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         }
       });
     }
-    if (showDistance) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
+    if (showDistance && !restoreRangeAlreadyShown) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
   }
 
   /** Returns what the view sequence waits for before the next queued command (a transform's leaving face). */
@@ -4570,7 +4579,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   function queueMoveDistance(distance) {
-    if (queuedMoveDistance === distance) return;
+    if (visibleTurn === restoredMoveTurn || queuedMoveDistance === distance) return;
     queuedMoveDistance = distance;
     const turn = visibleTurn;
     // Original SC70 starts its public distance tween before SC48 opens the table.
@@ -4645,7 +4654,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     await sweepQuestTableCards(hands, result, { signal, isCurrent, animate, wait });
     if (signal.aborted || !isCurrent()) return;
     // SC18/SC48 enqueue another Duel.setDistance after the reveal and sweep.
-    const shift = applyMoveDistance(result.distance, true) ?? moveDistanceAnimation;
+    const shift = visibleTurn === restoredMoveTurn ? undefined : applyMoveDistance(result.distance, true) ?? moveDistanceAnimation;
     battle.dataset.initiative = result.playerInitiative ? 'player' : 'opponent';
     const change = latest.characterChange ?? latest.lastCharacterChange;
     const approachingChange = latest.direction === 3 || (change?.kind === 'movement' && change.turn === visibleTurn);
@@ -5687,7 +5696,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   await leaveOpening(opening, matchOpponentBar, signal);
   if (signal.aborted || !isCurrent()) return;
   const openingCardPositions = opening?.lineup?.filter(({ canvas }) => !canvas.hidden)
-    .map(({ canvas }) => ({ canvas, from: canvas.getBoundingClientRect() })) ?? [];
+    .map(({ canvas }) => ({ canvas, from: viewportRect(canvas) })) ?? [];
   battle.dataset.intro = 'bring-on';
   battle.dataset.battleLayoutTransition = '';
   transitionBattleLayout(battle, true, signal);

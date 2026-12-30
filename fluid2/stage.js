@@ -4,6 +4,7 @@ import { getPreferences, setPreference } from "./preferences.js";
 import { showLoadingRose } from "./loading-screen.js";
 import { languageChosen } from "./language.js";
 import { artRasterScale } from "./art-raster.js";
+import { viewportPoint, viewportRect } from "./stage-zoom.js";
 import "./login-entry.js";
 
 // The logo, butterfly and rose are their vector movies as SVG frames (vector-art.js).
@@ -45,6 +46,7 @@ const FRAMES = [
   { name: "2:1", ratio: 2 },
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
+let landscapeRotation = 'clockwise';
 
 function currentFrameWidth() {
   return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;
@@ -103,37 +105,51 @@ function fitFullScreen() {
   const tutorial = stage?.dataset.screen === 'tutorial';
   const battle = root.hasAttribute("data-battle-landscape");
   const presentation = root.hasAttribute("data-battle-presentation");
-  // The stage uses the layout viewport even when iOS offsets or shrinks the visual viewport.
+  // Keep the game anchored to the layout viewport while the keyboard changes the visible area.
   const upright = matchMedia('(orientation: portrait)').matches;
-  const gameWidth = layoutWidth - safe.left - safe.right;
-  const gameHeight = layoutHeight - (upright ? safe.top + safe.bottom : 0);
+  const angle = window.orientation ?? screen.orientation?.angle;
+  if (!upright && (angle === 90 || angle === -90 || angle === 270)) {
+    landscapeRotation = angle === 90 ? 'clockwise' : 'counterclockwise';
+  }
+  const sideways = upright && (installedWebApp || matchMedia('(pointer: coarse)').matches);
+  const safeWidth = layoutWidth - safe.left - safe.right;
+  const safeHeight = layoutHeight - safe.top - safe.bottom;
+  const gameWidth = sideways ? safeHeight : safeWidth;
+  const gameHeight = sideways ? safeWidth : safeHeight;
   if (!(gameWidth > 0 && gameHeight > 0)) return;
-  const turned = upright && (layoutWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
-  const shape = upright ? FRAMES[0] : frameFor(gameWidth / gameHeight);
+  const portraitLayout = upright && !sideways;
+  const turned = portraitLayout && (layoutWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
+  const shape = portraitLayout ? FRAMES[0] : frameFor(gameWidth / gameHeight);
   const frameHeight = tutorial ? gameHeight : FRAME_HEIGHT;
   // Fill the height before calculating the width. Very narrow windows still need room for the 760 px controls.
-  const scale = tutorial ? 1 : Math.min(gameHeight / FRAME_HEIGHT, gameWidth / (upright ? shape.width : ART_WIDTH));
-  const frameWidth = tutorial ? gameWidth : upright ? shape.width : gameWidth / scale;
-  root.toggleAttribute('data-viewport-scene', tutorial || !upright);
+  const scale = tutorial ? 1 : Math.min(gameHeight / FRAME_HEIGHT, gameWidth / (portraitLayout ? shape.width : ART_WIDTH));
+  const frameWidth = tutorial ? gameWidth : portraitLayout ? shape.width : gameWidth / scale;
+  root.toggleAttribute('data-viewport-scene', tutorial || !portraitLayout);
   root.toggleAttribute('data-turn', turned);
   root.toggleAttribute('data-short-viewport', gameHeight <= 360);
   showTurnPrompt(turned);
   // Dialogs may follow the keyboard without repositioning the game behind them.
   const { width, height, left, top, right, bottom } = visibleArea(layoutWidth, layoutHeight, safe);
   // Keep the login centered through small changes while the browser settles its viewport.
-  root.toggleAttribute('data-viewport-compressed', height > 0 && height < (layoutHeight - safe.top - safe.bottom) * .8);
+  root.toggleAttribute('data-viewport-compressed', height > 0 && height < safeHeight * .8);
   const dialogValues = {
-    '--viewport-width': `${width}px`,
-    '--viewport-height': `${height}px`,
+    '--viewport-width': `${sideways ? height : width}px`,
+    '--viewport-height': `${sideways ? width : height}px`,
     '--viewport-left': `${left}px`,
     '--viewport-top': `${top}px`,
     '--viewport-right': `${right}px`,
     '--viewport-bottom': `${bottom}px`,
+    '--modal-center-x': `${left + width / 2}px`,
+    '--modal-center-y': `${top + height / 2}px`,
   };
   for (const [name, value] of Object.entries(dialogValues)) {
     if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
   }
   const frameValues = {
+    '--layout-height': `${layoutHeight}px`,
+    '--layout-width': `${layoutWidth}px`,
+    '--game-width': `${gameWidth}px`,
+    '--game-height': `${gameHeight}px`,
     '--frame-zoom': String(scale),
     '--frame-width': `${frameWidth}px`,
     '--frame-height': `${frameHeight}px`,
@@ -142,25 +158,63 @@ function fitFullScreen() {
     '--stage-left': `${tutorial ? 0 : (frameWidth - ART_WIDTH) / 2}px`,
     '--battle-background-scale': String(Math.max(1, frameWidth / ART_WIDTH)),
   };
-  if (root.dataset.frame === shape.name &&
+  const rotation = sideways ? landscapeRotation : undefined;
+  if (root.dataset.frame === shape.name && root.dataset.gameRotation === rotation &&
       Object.entries(frameValues).every(([name, value]) => root.style.getPropertyValue(name) === value)) return;
   root.dataset.frame = shape.name;
+  if (rotation) root.dataset.gameRotation = rotation;
+  else delete root.dataset.gameRotation;
   for (const [name, value] of Object.entries(frameValues)) root.style.setProperty(name, value);
   // Panels placed from the stage's screen box follow the new zoom the way they follow a window resize.
   queueMicrotask(() => window.dispatchEvent(new Event("resize")));
 }
+const installedWebApp = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+if (installedWebApp) history.scrollRestoration = 'manual';
+const viewportInputs = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+let viewportFrame;
+let activationFrame;
+function scheduleViewportFit() {
+  if (viewportFrame !== undefined) return;
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = undefined;
+    fitFullScreen();
+  });
+}
+
+function refreshActiveViewport() {
+  scheduleViewportFit();
+  cancelAnimationFrame(activationFrame);
+  // WebKit can report the old orientation and safe area in the first frame
+  // after the app is opened or brought back from the background.
+  activationFrame = requestAnimationFrame(() => {
+    activationFrame = requestAnimationFrame(() => {
+      const editing = document.activeElement?.matches(viewportInputs);
+      if (installedWebApp && !editing && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
+      fitFullScreen();
+    });
+  });
+}
+
 fitFullScreen();
-new ResizeObserver(fitFullScreen).observe(document.body);
-window.addEventListener("pageshow", () => requestAnimationFrame(fitFullScreen));
+const viewportObserver = new ResizeObserver(scheduleViewportFit);
+viewportObserver.observe(document.documentElement);
+viewportObserver.observe(document.body);
+window.addEventListener("pageshow", refreshActiveViewport);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) requestAnimationFrame(fitFullScreen);
+  if (!document.hidden) refreshActiveViewport();
 });
-document.addEventListener("fullscreenchange", fitFullScreen);
-window.addEventListener("resize", fitFullScreen);
+document.addEventListener("focusout", event => {
+  if (installedWebApp && event.target.matches?.(viewportInputs)) refreshActiveViewport();
+});
+document.addEventListener("fullscreenchange", refreshActiveViewport);
+window.addEventListener("orientationchange", refreshActiveViewport);
+screen.orientation?.addEventListener("change", refreshActiveViewport);
+window.addEventListener("resize", scheduleViewportFit);
 stage?.addEventListener("game-screen-change", fitFullScreen);
 
-window.visualViewport?.addEventListener('resize', fitFullScreen);
-window.visualViewport?.addEventListener('scroll', fitFullScreen);
+window.visualViewport?.addEventListener('resize', scheduleViewportFit);
+window.visualViewport?.addEventListener('scroll', scheduleViewportFit);
 
 // FULL_SCREEN (not FULL_SCREEN_INTERACTIVE) takes no typed text: text fields keep focus but get no characters.
 document.addEventListener("beforeinput", (event) => {
@@ -334,11 +388,12 @@ function showTitle(renderer, title) {
 
   stage.addEventListener("pointermove", event => {
     if (stage.dataset.screen !== "title") return;
-    const bounds = canvas.getBoundingClientRect();
+    const { clientX, clientY } = viewportPoint(event, canvas);
+    const bounds = viewportRect(canvas);
     const width = currentFrameWidth();
     pointer = {
-      x: (event.clientX - bounds.left) * width / bounds.width + (ART_WIDTH - width) / 2,
-      y: (event.clientY - bounds.top) * STAGE_HEIGHT / bounds.height,
+      x: (clientX - bounds.left) * width / bounds.width + (ART_WIDTH - width) / 2,
+      y: (clientY - bounds.top) * STAGE_HEIGHT / bounds.height,
     };
   });
   stage.addEventListener('pointerleave', () => { pointer = null; });

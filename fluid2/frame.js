@@ -1,5 +1,5 @@
 import { openingLayout } from './battle-layout/configs.js';
-import { pageZoom } from './stage-zoom.js';
+import { pageZoom, viewportRect } from './stage-zoom.js';
 
 // Extend legacy panels and HUD textures beside their authored coordinates. Full-viewport scenery sizes itself in CSS.
 export const MAX_SIDE = 300;
@@ -227,8 +227,8 @@ const near = (value, target) => Math.abs(value - target) < 1.5;
 
 function stageBox(node, stage) {
   const zoom = pageZoom(stage);
-  const box = node.getBoundingClientRect();
-  const origin = stage.getBoundingClientRect();
+  const box = viewportRect(node);
+  const origin = viewportRect(stage);
   return { x: (box.x - origin.x) / zoom, y: (box.y - origin.y) / zoom, width: box.width / zoom, height: box.height / zoom };
 }
 

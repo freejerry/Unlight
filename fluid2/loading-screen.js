@@ -1,3 +1,4 @@
+import { viewportRect } from './stage-zoom.js';
 import { createLoadProgress } from './asset-preload.js';
 import { loadVectorArt } from './vector-art.js';
 
@@ -122,7 +123,7 @@ function mountLoadingMeter(parent, progress) {
 
 // The matte dissolves independently of the centered artwork and progress meter.
 function mountDissolve(overlay) {
-  const bounds = overlay.getBoundingClientRect();
+  const bounds = viewportRect(overlay);
   const width = Math.max(1, Math.ceil(bounds.width / DISSOLVE_SCALE));
   const height = Math.max(1, Math.ceil(bounds.height / DISSOLVE_SCALE));
   const screen = document.createElement('canvas');

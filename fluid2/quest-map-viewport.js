@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 const mapWidth = 760;
 const mapHeight = 444;
 const mapTop = 32;
@@ -78,9 +79,10 @@ export function mountQuestMapViewport(pane, { signal, canInteract }) {
   const scale = () => baseScale * zoom;
   const mapPoint = ({ x, y }) => ({ x: (x - left) / scale(), y: (y - top) / scale() });
   const point = event => {
-    const bounds = pane.getBoundingClientRect();
-    return { x: (event.clientX - bounds.left) * width / bounds.width,
-      y: (event.clientY - bounds.top) * height / bounds.height };
+    const { clientX, clientY } = viewportPoint(event, pane);
+    const bounds = viewportRect(pane);
+    return { x: (clientX - bounds.left) * width / bounds.width,
+      y: (clientY - bounds.top) * height / bounds.height };
   };
 
   function boundOffset(offset, viewport, start, end) {

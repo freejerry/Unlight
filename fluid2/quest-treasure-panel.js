@@ -1,6 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
-import { pageZoom, stageRect } from './stage-zoom.js';
+import { pageZoom, positionStageDialog, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
 
@@ -316,8 +316,8 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
       // Center the card over the map and clip the slide at the top of the stage.
       const scale = .8 * Math.min(box.width / panelWidth, box.height / panelHeight);
       const top = (box.top - stageTop + (box.height - panelHeight * scale) / 2) / scale;
-      Object.assign(dialog.style, { left: `${box.left}px`, top: `${stageTop}px`,
-        width: `${box.width}px`, height: `${box.bottom - stageTop}px` });
+      positionStageDialog(dialog, box.left, stageTop);
+      Object.assign(dialog.style, { width: `${box.width}px`, height: `${box.bottom - stageTop}px` });
       Object.assign(content.style, {
         zoom: String(scale),
         width: `${panelWidth}px`, height: `${panelHeight}px`,

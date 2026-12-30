@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 // A scrollable Flash List uses the Halo bar and moves by whole rows.
 import { focusForKeyboard } from './input-focus.js';
 
@@ -29,15 +30,15 @@ export function mountFlexListScroll(options, rowHeight, signal) {
         if (name === 'flex-combobox-up') return scrollRows(-1);
         if (name === 'flex-combobox-down') return scrollRows(1);
         const page = Math.max(1, Math.round(options.clientHeight / rowHeight()) - 1);
-        if (event.target === bar) return scrollRows(event.clientY < thumb.getBoundingClientRect().top ? -page : page);
+        if (event.target === bar) return scrollRows(viewportPoint(event, bar).clientY < viewportRect(thumb).top ? -page : page);
         thumb.setPointerCapture(event.pointerId);
-        const startY = event.clientY;
+        const startY = viewportPoint(event, bar).clientY;
         const startTop = options.scrollTop;
-        const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
+        const scale = viewportRect(bar).height / bar.offsetHeight || 1;
         const move = moved => {
           const travel = bar.offsetHeight - 32 - thumb.offsetHeight;
           if (travel < 1) return;
-          const wanted = startTop + (moved.clientY - startY) / scale / travel * (options.scrollHeight - options.clientHeight);
+          const wanted = startTop + (viewportPoint(moved, bar).clientY - startY) / scale / travel * (options.scrollHeight - options.clientHeight);
           options.scrollTop = Math.round(wanted / rowHeight()) * rowHeight();
         };
         const end = () => {

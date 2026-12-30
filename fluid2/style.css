@@ -103,16 +103,36 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   -webkit-user-select: none;
   user-select: none;
 }
+/* Keep artwork and hit targets in the layout viewport. An outer fixed
+   layer can be composited against a stale visual viewport in an iOS web app. */
 :root[data-frame] body {
-  position: fixed;
-  inset: 0 var(--safe-area-right) 0 var(--safe-area-left);
+  position: absolute;
+  inset: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
 }
-@media (orientation: portrait) {
-  :root[data-frame] body { inset-block: var(--safe-area-top) var(--safe-area-bottom); }
+:root[data-game-rotation] body {
+  inset: auto;
+  inline-size: calc(var(--layout-height) - var(--safe-area-top) - var(--safe-area-bottom));
+  block-size: calc(var(--layout-width) - var(--safe-area-left) - var(--safe-area-right));
+  transform-origin: top left;
+  transform: rotate(var(--game-angle));
+}
+:root[data-game-rotation="clockwise"] {
+  --game-angle: 90deg;
+}
+:root[data-game-rotation="counterclockwise"] {
+  --game-angle: -90deg;
+}
+:root[data-game-rotation="clockwise"] body {
+  left: calc(var(--layout-width) - var(--safe-area-right));
+  top: var(--safe-area-top);
+}
+:root[data-game-rotation="counterclockwise"] body {
+  left: var(--safe-area-left);
+  top: calc(var(--layout-height) - var(--safe-area-bottom));
 }
 :root[data-frame] #stage {
   --stage-origin-x: var(--stage-left);
@@ -133,12 +153,48 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 :root[data-frame] :is(img, canvas, svg) { -webkit-user-drag: none; }
 
 /* Top-layer authored dialogs escape the stage transform and keep the same coordinate system as their openers. */
-#stage dialog:modal { zoom: var(--frame-zoom, 1); }
+#stage dialog:modal { --dialog-zoom: var(--frame-zoom, 1); zoom: var(--dialog-zoom); }
 #stage :is(.message-dialog, .lobby-notice, #lobby-ranking-dialog):modal {
-  zoom: 1;
+  --dialog-zoom: 1;
   inset: var(--viewport-top, 0px) var(--viewport-right, 0px) var(--viewport-bottom, 0px) var(--viewport-left, 0px);
 }
 
+/* Native modal dialogs sit outside the body's transform. Center them in the visible safe area. */
+:root[data-game-rotation] dialog:modal {
+  position: fixed;
+  inset: calc(var(--modal-center-y) / var(--dialog-zoom, 1)) auto auto
+    calc(var(--modal-center-x) / var(--dialog-zoom, 1)) !important;
+  margin: 0;
+  translate: -50% -50%;
+  rotate: var(--game-angle);
+  max-inline-size: calc(var(--viewport-width) / var(--dialog-zoom, 1) - 12px);
+  max-block-size: calc(var(--viewport-height) / var(--dialog-zoom, 1) - 12px);
+}
+
+@property --dialog-slide-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+dialog[data-stage-positioned]:modal {
+  left: var(--dialog-left);
+  top: calc(var(--dialog-top) + var(--dialog-slide-y));
+}
+:root[data-game-rotation] dialog[data-stage-positioned]:modal {
+  transform-origin: top left;
+  translate: none;
+  max-inline-size: none;
+  max-block-size: none;
+}
+:root[data-game-rotation="clockwise"] dialog[data-stage-positioned]:modal {
+  inset: var(--dialog-left) auto auto
+    calc(var(--layout-width) / var(--dialog-zoom, 1) - var(--dialog-top) - var(--dialog-slide-y)) !important;
+}
+:root[data-game-rotation="counterclockwise"] dialog[data-stage-positioned]:modal {
+  inset: calc(var(--layout-height) / var(--dialog-zoom, 1) - var(--dialog-left)) auto auto
+    calc(var(--dialog-top) + var(--dialog-slide-y)) !important;
+}
 :root[data-turn] :is(#stage, dialog:modal),
 :root[data-turn] dialog:modal::backdrop { visibility: hidden; }
 
@@ -304,6 +360,13 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-dialog[data-verifying] {
   inline-size: min(320px, calc(100% - var(--login-inset-left) - var(--login-inset-right) - 32px));
+}
+
+:root[data-game-rotation] #login-dialog {
+  inline-size: min(416px, calc(var(--viewport-width) - 32px));
+}
+:root[data-game-rotation] #login-dialog[data-verifying] {
+  inline-size: min(320px, calc(var(--viewport-width) - 32px));
 }
 
 #login-dialog[data-resizing] #login-fields,

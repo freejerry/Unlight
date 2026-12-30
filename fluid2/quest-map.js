@@ -17,7 +17,7 @@ import {
   questProgressAtCap, tutorialQuestProgressMap, tutorialQuestRegion,
 } from './quest-preview-data.js';
 import { EX_MOONLAND_MAP_ID } from '/quest-data.js';
-import { stageRect } from './stage-zoom.js';
+import { positionStageDialog, stageRect } from './stage-zoom.js';
 import { LANG } from './language.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 
@@ -238,6 +238,7 @@ function setupDialog(dialog, view, signal, {
   let opener;
   let animation;
   let closing = false;
+  let panelTop = Number.parseFloat(dialog.style.top) || 0;
 
   // Non-modal results stay inside the transformed map. Modal overlays use viewport coordinates.
   const dialogOrigin = () => modal ? { left: 0, top: 0 } : stageRect(view);
@@ -251,12 +252,18 @@ function setupDialog(dialog, view, signal, {
     const panelHeight = height * scale;
     dialog.style.setProperty('--quest-dialog-scale', scale);
     const origin = dialogOrigin();
-    place(dialog, [box.left - origin.left + (box.width - panelWidth) / 2,
-      box.top - origin.top + (box.height - panelHeight) / 2, panelWidth, panelHeight]);
+    const left = box.left - origin.left + (box.width - panelWidth) / 2;
+    panelTop = box.top - origin.top + (box.height - panelHeight) / 2;
+    if (modal) {
+      positionStageDialog(dialog, left, panelTop);
+      Object.assign(dialog.style, { width: `${panelWidth}px`, height: `${panelHeight}px` });
+    } else {
+      place(dialog, [left, panelTop, panelWidth, panelHeight]);
+    }
   }
 
   function stageTopOffset() {
-    return stageRect(view).top - dialogOrigin().top - Number.parseFloat(dialog.style.top);
+    return stageRect(view).top - dialogOrigin().top - panelTop;
   }
 
   function slideStart() {
@@ -270,7 +277,8 @@ function setupDialog(dialog, view, signal, {
     // main thread is busy, which showed the window above the stage for a frame.
     const clipTop = stageTopOffset();
     const frame = offset => ({
-      marginTop: `${offset}px`, clipPath: `inset(${clipTop - offset}px -100px -100px -100px)`,
+      [modal && dialog.hasAttribute('data-stage-positioned') ? '--dialog-slide-y' : 'marginTop']: `${offset}px`,
+      clipPath: `inset(${clipTop - offset}px -100px -100px -100px)`,
     });
     animation = dialog.animate([frame(from), frame(to)], { duration: 300, easing: sineOut, fill: 'both' });
     return animation;
@@ -292,7 +300,7 @@ function setupDialog(dialog, view, signal, {
     }
     onDismiss?.();
     if (slideOnClose && !reducedMotion.matches) {
-      const offset = stageRect(dialog).top - dialogOrigin().top - Number.parseFloat(dialog.style.top);
+      const offset = stageRect(dialog).top - dialogOrigin().top - panelTop;
       const leaving = animate(offset, slideStart());
       await leaving.finished.catch(() => {});
       if (signal.aborted) return;

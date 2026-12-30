@@ -1,7 +1,7 @@
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { playBackClick } from './bgm.js';
 import { mountLobbyFriendInvite } from './lobby-friend-invite.js';
-import { stageRect } from './stage-zoom.js';
+import { positionStageDialog, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { directoryButton } from './lobby-directory.js';
 
@@ -240,7 +240,8 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       const window = view.ownerDocument.defaultView;
       const position = () => {
         const box = stageRect(stage);
-        place(shell, box.left, box.top, 780, 680);
+        positionStageDialog(shell, box.left, box.top);
+        Object.assign(shell.style, { width: '780px', height: '680px' });
       };
       window.addEventListener('resize', position, { signal: scope });
       window.addEventListener('scroll', position, { capture: true, signal: scope });

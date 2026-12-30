@@ -1,3 +1,4 @@
+import { viewportRect } from './stage-zoom.js';
 import { playBackClick } from './bgm.js';
 import { openDialog } from './input-focus.js';
 
@@ -58,7 +59,7 @@ loginEntry.hidden = false;
 export function setLoginVerification(message = '') {
   const waiting = Boolean(message);
   const resize = loginDialog.open && waiting === verification.hidden && !reducedMotion.matches;
-  const from = resize ? loginDialog.getBoundingClientRect() : null;
+  const from = resize ? viewportRect(loginDialog) : null;
   loginResize?.cancel();
   loginResize = undefined;
   delete loginDialog.dataset.resizing;
@@ -68,7 +69,7 @@ export function setLoginVerification(message = '') {
   fields.hidden = waiting;
   if (!from || from.height === 0) return;
 
-  const to = loginDialog.getBoundingClientRect();
+  const to = viewportRect(loginDialog);
   if (Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) return;
   loginDialog.dataset.resizing = '';
   const animation = loginDialog.animate([

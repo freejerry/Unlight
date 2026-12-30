@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountFlexSelectList } from './flex-select-list.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
@@ -585,8 +586,9 @@ export function mountLobbyDeckCombine(view, {
   }
 
   function point(event) {
-    const rect = root.getBoundingClientRect();
-    return [(event.clientX - rect.left) * 760 / rect.width, (event.clientY - rect.top) * 680 / rect.height];
+    const { clientX, clientY } = viewportPoint(event, root);
+    const rect = viewportRect(root);
+    return [(clientX - rect.left) * 760 / rect.width, (clientY - rect.top) * 680 / rect.height];
   }
 
   function draggable(button, row, index) {
@@ -599,14 +601,15 @@ export function mountLobbyDeckCombine(view, {
     listen(button, 'pointerdown', event => {
       if (event.button !== 0 || state !== 'ready' || drag) return;
       const [x, y] = point(event);
-      const rect = button.getBoundingClientRect();
-      const rootRect = root.getBoundingClientRect();
+      const rect = viewportRect(button);
+      const { clientX, clientY } = viewportPoint(event, root);
+      const rootRect = viewportRect(root);
       wasDrag = false;
       button.setPointerCapture(event.pointerId);
       drag = {
         id: event.pointerId, button, row, index, x, y,
-        offsetX: (event.clientX - rect.left) * 760 / rootRect.width,
-        offsetY: (event.clientY - rect.top) * 680 / rootRect.height,
+        offsetX: (clientX - rect.left) * 760 / rootRect.width,
+        offsetY: (clientY - rect.top) * 680 / rootRect.height,
       };
       playQuestBattleEffect('deck-card', signal);
       showSelected(row);

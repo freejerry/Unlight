@@ -2,7 +2,7 @@ import { renderCharacterCard } from './character-card.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
-import { pageZoom, stageRect } from './stage-zoom.js';
+import { pageZoom, stageRect, visibleViewportRect } from './stage-zoom.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -372,8 +372,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
   function positionPopup() {
     if (popup.hidden) return;
     const zoom = pageZoom(parent);
-    const top = viewport?.offsetTop ?? 0;
-    const bottom = top + (viewport?.height ?? win.innerHeight);
+    const { top, bottom } = visibleViewportRect(parent.ownerDocument);
     const trigger = stageRect(combo);
     const below = bottom / zoom - trigger.bottom;
     const above = trigger.top - top / zoom;

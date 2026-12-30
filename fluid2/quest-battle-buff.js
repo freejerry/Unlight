@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 import { getPreferences } from './preferences.js';
 
 const buffArt = new URL('./quest-buff-art/', import.meta.url);
@@ -227,10 +228,11 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
         tooltip.hidden = false;
         // Flex moves its ToolTip to cursor + (11, 22) and keeps it on the stage; the face sits (3, 1) inside it and
         // ends 3 px short of its right and bottom.
-        const origin = stage.getBoundingClientRect();
+        const origin = viewportRect(stage);
         const scale = origin.width / stage.offsetWidth || 1;
-        const x = (tipPointer.clientX - origin.left) / scale + 14;
-        const y = (tipPointer.clientY - origin.top) / scale + 23;
+        const { clientX, clientY } = viewportPoint(tipPointer, stage);
+        const x = (clientX - origin.left) / scale + 14;
+        const y = (clientY - origin.top) / scale + 23;
         tooltip.style.left = `${Math.max(0, Math.min(x, stage.offsetWidth - 3 - tooltip.offsetWidth))}px`;
         tooltip.style.top = `${Math.max(0, Math.min(y, stage.offsetHeight - 3 - tooltip.offsetHeight))}px`;
         clearTimeout(tipHide);

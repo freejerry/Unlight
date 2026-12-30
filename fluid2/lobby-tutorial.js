@@ -1,3 +1,4 @@
+import { viewportRect } from './stage-zoom.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { focusForKeyboard } from './input-focus.js';
@@ -198,13 +199,13 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
   }
 
   function fitMovie() {
-    const { width: availableWidth, height: availableHeight } = demo.getBoundingClientRect();
+    const { width: availableWidth, height: availableHeight } = viewportRect(demo);
     if (!availableWidth || !availableHeight) return;
     const [x, y, width, height] = sceneBounds;
     const scale = Math.min(availableWidth / width, availableHeight / height);
     const left = (availableWidth - width * scale) / 2 - x * scale;
     const top = (availableHeight - height * scale) / 2 - y * scale;
-    const finishWidth = finishButton.hidden ? 0 : finishBox.getBoundingClientRect().width;
+    const finishWidth = finishButton.hidden ? 0 : viewportRect(finishBox).width;
     demoWindow.style.inlineSize = `${width * scale}px`;
     demoWindow.style.blockSize = `${height * scale}px`;
     player.style.transform = `translate(${-x * scale}px, ${-y * scale}px) scale(${scale})`;

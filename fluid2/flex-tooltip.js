@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 // ToolTipManager.createToolTip(text, x, y) as the Flash scenes call it from ROLL_OVER: the tip is placed once and stays
 // until ROLL_OUT. ToolTipBorder draws its face 3 px inside the left and 1 px inside the top of the ToolTip.
 //
@@ -14,9 +15,10 @@ export function attachFlexToolTip(owner, { stage, text, place, enabled = () => t
   const show = event => {
     const caption = typeof text === 'function' ? text() : text;
     if (!caption) return;
-    const origin = stage.getBoundingClientRect();
+    const { clientX, clientY } = viewportPoint(event, stage);
+    const origin = viewportRect(stage);
     const scale = origin.width / stage.offsetWidth || 1;
-    const [x, y] = place((event.clientX - origin.left) / scale, (event.clientY - origin.top) / scale);
+    const [x, y] = place((clientX - origin.left) / scale, (clientY - origin.top) / scale);
     tip = stage.ownerDocument.createElement('span');
     tip.className = 'flex-tooltip';
     tip.setAttribute('role', 'tooltip');
@@ -77,8 +79,8 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
       if (!caption || !owner?.isConnected || !enabled()) return;
       const stageNode = typeof stage === 'function' ? stage() : stage;
       const hostNode = (typeof host === 'function' ? host() : host) ?? stageNode;
-      const bounds = stageNode.getBoundingClientRect();
-      const origin = hostNode.getBoundingClientRect();
+      const bounds = viewportRect(stageNode);
+      const origin = viewportRect(hostNode);
       const scale = bounds.width / stageNode.offsetWidth || 1;
       tip = hostNode.ownerDocument.createElement('span');
       tip.className = 'flex-tooltip';
@@ -86,8 +88,9 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
       tip.textContent = caption;
       hostNode.append(tip);
       // The face sits (3, 1) inside the ToolTip and ends 3 px short of its right and bottom.
-      const x = (pointer.clientX - bounds.left) / scale + 14;
-      const y = (pointer.clientY - bounds.top) / scale + 23;
+      const { clientX, clientY } = viewportPoint(pointer, stageNode);
+      const x = (clientX - bounds.left) / scale + 14;
+      const y = (clientY - bounds.top) / scale + 23;
       const shift = [(origin.left - bounds.left) / scale, (origin.top - bounds.top) / scale];
       tip.style.left = `${Math.round(Math.min(x, stageNode.offsetWidth - 3 - tip.offsetWidth) - shift[0])}px`;
       tip.style.top = `${Math.round(Math.min(y, stageNode.offsetHeight - 3 - tip.offsetHeight) - shift[1])}px`;
@@ -104,10 +107,11 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
     }
     return [];
   };
-  const findAt = ({ clientX, clientY }) => {
+  const findAt = event => {
+    const { clientX, clientY } = viewportPoint(event, root);
     for (const [selector, text] of rules) {
       for (const node of root.querySelectorAll(selector)) {
-        const box = node.getBoundingClientRect();
+        const box = viewportRect(node);
         if (clientX < box.left || clientX >= box.right || clientY < box.top || clientY >= box.bottom) continue;
         if (node.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
         // A text function also gets the point inside the owner, in the owner's own pixels.

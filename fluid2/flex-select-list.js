@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 // The Flex ComboBox dropdown in the Halo skin, as the original draws it: it opens under the field, shows at most
 // `rowCount` rows, marks the selected row with the theme colour and scrolls by whole rows with a 16 px scroll bar.
 // The <select> stays the value holder and keyboard control; `list` is an empty positioned sibling.
@@ -70,9 +71,9 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     list.setPointerCapture(event.pointerId);
     drag = {
       id: event.pointerId,
-      startY: event.clientY,
+      startY: viewportPoint(event, list).clientY,
       startOffset: thumb.offsetTop - 16,
-      scale: bar.getBoundingClientRect().height / bar.offsetHeight || 1,
+      scale: viewportRect(bar).height / bar.offsetHeight || 1,
       travel,
       range: select.children.length - rowCount,
     };
@@ -81,7 +82,7 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     if (drag?.id !== event.pointerId) return;
     if (select.children.length - rowCount !== drag.range) return close();
 
-    const offset = Math.max(0, Math.min(drag.travel, drag.startOffset + (event.clientY - drag.startY) / drag.scale));
+    const offset = Math.max(0, Math.min(drag.travel, drag.startOffset + (viewportPoint(event, list).clientY - drag.startY) / drag.scale));
     const nextTop = Math.round(offset / drag.travel * drag.range);
     if (nextTop !== top) {
       top = nextTop;
@@ -107,8 +108,8 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     const { value, step } = event.target.dataset ?? {};
     if (step) return scroll(Number(step));
     if (event.target.className === 'flex-combobox-bar') {
-      const thumb = list.querySelector('.flex-combobox-thumb').getBoundingClientRect();
-      return scroll(event.clientY < thumb.top ? 1 - rowCount : rowCount - 1);
+      const thumb = viewportRect(list.querySelector('.flex-combobox-thumb'));
+      return scroll(viewportPoint(event, list).clientY < thumb.top ? 1 - rowCount : rowCount - 1);
     }
     if (value === undefined) return;
     close();

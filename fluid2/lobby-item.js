@@ -1,5 +1,5 @@
 import { loadItemInventoryData, paintItemAtlas } from './item-inventory-data.js';
-import { stageRect } from './stage-zoom.js';
+import { positionStageDialog, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 const art = new URL('./lobby-item-art/', import.meta.url);
 const listStates = new WeakMap();
@@ -195,10 +195,12 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
         geometry.x = box.width - panelWidth;
         geometry.start = slideFromTop ? stageRect(stage).top - top - panelHeight : panelWidth;
         panel.style.setProperty('--lobby-item-scale', scale);
-        place(shell, box.left, top, box.width, box.bottom - top, pixels);
+        positionStageDialog(shell, box.left, top);
+        Object.assign(shell.style, { width: pixels(box.width), height: pixels(box.bottom - top) });
         place(panel, geometry.x, 0, panelWidth, panelHeight, pixels);
       } else {
-        place(shell, box.left, box.top, 780, 680, pixels);
+        positionStageDialog(shell, box.left, box.top);
+        Object.assign(shell.style, { width: '780px', height: '680px' });
         place(panel, x, y, width, height, pixels);
       }
     }

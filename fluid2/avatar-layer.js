@@ -4,7 +4,7 @@ import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
-import { stageRect } from './stage-zoom.js';
+import { stageRect, viewportRect } from './stage-zoom.js';
 import { artImage, artSize } from './hd-art.js';
 import { hasLobbyEntryMotion } from './lobby-entry-motion.js';
 
@@ -272,11 +272,11 @@ function mountTopbarAmounts(layer, signal) {
       // The grid fixes the slot width; only very long values need a smaller font.
       slot.style.fontSize = '';
       if (slot === name) slot.style.whiteSpace = '';
-      const available = slot.getBoundingClientRect().width;
+      const available = viewportRect(slot).width;
       if (!available) continue;
       const range = slot.ownerDocument.createRange();
       range.selectNodeContents(slot);
-      const required = range.getBoundingClientRect().width;
+      const required = viewportRect(range).width;
       if (required > available) {
         const size = Number.parseFloat(getComputedStyle(slot).fontSize);
         const fitted = Math.floor(size * available / required * 10) / 10;
@@ -285,7 +285,7 @@ function mountTopbarAmounts(layer, signal) {
           slot.style.whiteSpace = 'normal';
           let wrappedSize = Math.min(21, Math.floor(fitted * 1.9 * 10) / 10);
           slot.style.fontSize = `${wrappedSize}px`;
-          while (range.getBoundingClientRect().height > slot.getBoundingClientRect().height && wrappedSize > 8) {
+          while (viewportRect(range).height > viewportRect(slot).height && wrappedSize > 8) {
             wrappedSize -= .5;
             slot.style.fontSize = `${wrappedSize}px`;
           }

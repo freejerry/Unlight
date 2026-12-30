@@ -3103,6 +3103,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let phase = audience ? 'preparing' : 'encounter';
   let turn = null;
   let startDistance = null;
+  let visibleDistance = encounter.duel.distance;
   let direction = null;
   let constraint = 0;
   const constraintLog = [];
@@ -5394,7 +5395,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           if (distance && fogShown) {
             // With both sides in the fog the last field status comes before the distance: take one more after it.
             if (fogShown === 'ending') fogShown = false;
-            startDistance = distance;
+            startDistance = visibleDistance = distance;
             standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
               sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: 'player', op: 'distance', distance,
               order: ++fieldEventOrder, commandOrder: replyOrdinal, duelTurn: turn ?? 0, duelStage: buffStage(),
@@ -5407,7 +5408,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       try {
         const distance = readQuestPublicMoveDistanceReply(reply);
         if (distance && distance !== publicMoveDistance) {
-          publicMoveDistance = distance;
+          publicMoveDistance = visibleDistance = distance;
           publishBattlePhase(true);
         }
       } catch { /* SC48 still carries the authoritative result. */ }
@@ -5584,8 +5585,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         else if (form.op === 'field' && form.kind === 1 && fogShown) fogShown = 'ending';
         else if (form.op === 'fog-off') fogShown = false;
         // Duel.setDistance: the hidden distance (4) while a character is lost in the fog, the stated one after.
-        if (form.op === 'fog-on') startDistance = 4;
-        else if (form.op === 'fog-off' && form.distance >= 1 && form.distance <= 3) startDistance = form.distance;
+        if (form.op === 'fog-on') startDistance = visibleDistance = 4;
+        else if (form.op === 'fog-off' && form.distance >= 1 && form.distance <= 3) startDistance = visibleDistance = form.distance;
         standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
           sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
           order: ++fieldEventOrder, commandOrder: replyOrdinal, duelTurn: turn ?? 0, duelStage: buffStage(),
@@ -5803,6 +5804,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           }
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
+          visibleDistance = result.distance;
           if (moveDeckProof?.featId) {
             result.deckAdditions = Object.freeze([Object.freeze({
               command: QUEST_DECK_INIT_REPLY, count: 1, player: moveDeckProof.player, featId: moveDeckProof.featId,
@@ -6125,7 +6127,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const freezeChangedSides = ({ player, opponent }) => ({ player: freezeChoice(player), opponent: freezeChoice(opponent) });
       const choices = characterChoices();
       return Object.freeze({
-        phase, turn, startDistance: startDistance ?? encounter.duel.distance, moveStartedAt,
+        phase, turn, startDistance: startDistance ?? encounter.duel.distance, visibleDistance, moveStartedAt,
         ...(audience ? { audience: true, deckReset, audienceHold: audienceJoin?.held === true } : {}),
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,

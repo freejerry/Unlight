@@ -20,7 +20,7 @@ import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
 import { flashWheelDelta } from './flex-scrollbar.js';
-import { stagePoint, stageRect } from './stage-zoom.js';
+import { positionStageDialog, stagePoint, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
 
@@ -381,7 +381,8 @@ function mountDupeSendPanel(view, signal) {
     const win = view.ownerDocument.defaultView;
     function position() {
       const stage = stageRect(view);
-      place(dialog, stage.left, stage.top, 760, 680);
+      positionStageDialog(dialog, stage.left, stage.top);
+      Object.assign(dialog.style, { width: '760px', height: '680px' });
     }
     const listeners = new AbortController();
     win.addEventListener('resize', position, { signal: listeners.signal });

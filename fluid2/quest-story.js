@@ -1,3 +1,4 @@
+import { viewportPoint, viewportRect } from './stage-zoom.js';
 import { BATTLE_CARD_ART } from './battle-card.js';
 import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
 import { createFlashMovieInstance, loadFlashMovie } from './flash-movie.js';
@@ -191,8 +192,9 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   }
   captionNext.addEventListener('click', advanceCaption);
   function stagePoint(event) {
-    const bounds = bg.canvas.getBoundingClientRect();
-    return [(event.clientX - bounds.left) * 760 / bounds.width, (event.clientY - bounds.top) * 680 / bounds.height];
+    const { clientX, clientY } = viewportPoint(event, bg.canvas);
+    const bounds = viewportRect(bg.canvas);
+    return [(clientX - bounds.left) * 760 / bounds.width, (clientY - bounds.top) * 680 / bounds.height];
   }
 
   function skipHit([x, y]) {

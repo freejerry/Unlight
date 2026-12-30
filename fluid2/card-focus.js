@@ -9,7 +9,7 @@
 // Nothing here changes what the battle does: the card, its flip and the tabs are the original ones; only where the
 // card is drawn while it is looked at changes (the `translate` and `scale` properties, which the flip's `transform`
 // animation composes with).
-import { pageZoom } from './stage-zoom.js';
+import { pageZoom, viewportRect } from './stage-zoom.js';
 
 const PHONE = matchMedia("(max-height: 500px)");
 const MOVE_MS = 240;
@@ -33,8 +33,8 @@ function bring(card, { close } = {}) {
   const style = getComputedStyle(card);
   const fromTranslate = pair(style.translate, [0, 0]);
   const fromScale = pair(style.scale, [1, 1])[0];
-  const box = card.getBoundingClientRect();
-  const frame = document.body.getBoundingClientRect();
+  const box = viewportRect(card);
+  const frame = viewportRect(document.body);
   const z = pageZoom(card);
   const scale = fromScale * (frame.height * 0.94) / box.height;
   // The card turns and scales about its transform origin; its centre moves by (centre - origin) * (scale - 1).

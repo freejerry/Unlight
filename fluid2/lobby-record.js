@@ -1,5 +1,5 @@
 import { LANG } from './language.js';
-import { stageRect } from './stage-zoom.js';
+import { positionStageDialog, stageRect } from './stage-zoom.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { directoryButton } from './lobby-directory.js';
 const art = new URL('./lobby-record-art/', import.meta.url);
@@ -291,7 +291,8 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
       const stage = view.closest('#stage') ?? view;
       const position = () => {
         const box = stageRect(stage);
-        place(shell, box.left, box.top, 780, 680);
+        positionStageDialog(shell, box.left, box.top);
+        Object.assign(shell.style, { width: '780px', height: '680px' });
       };
       const window = view.ownerDocument.defaultView;
       window.addEventListener('resize', position, { signal: modal });

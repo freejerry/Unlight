@@ -1,4 +1,4 @@
-import { pageZoom } from './stage-zoom.js';
+import { pageZoom, viewportPoint, viewportRect } from './stage-zoom.js';
 
 // The Flex VScrollBar with UL.css GameChatScrollBar: 10 px arrows, an 8 px scale-9 thumb and a black track. A Flex
 // TextArea shows it once the text is taller than the area, and the text then wraps 10 px narrower. `root` scrolls
@@ -69,15 +69,15 @@ export function mountFlexScrollBar(bar, root, {
   thumb.addEventListener('pointerdown', event => {
     event.preventDefault();
     thumb.setPointerCapture(event.pointerId);
-    const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
-    const startY = event.clientY;
+    const scale = viewportRect(bar).height / bar.offsetHeight || 1;
+    const startY = viewportPoint(event, bar).clientY;
     const startTop = root.scrollTop;
     const arrow = arrowSize();
     const startOffset = thumb.offsetTop - arrow;
     const move = moved => {
       const travel = bar.offsetHeight - 2 * arrow - thumb.offsetHeight;
       if (travel > 0) {
-        const displacement = (moved.clientY - startY) / scale;
+        const displacement = (viewportPoint(moved, bar).clientY - startY) / scale;
         const range = root.scrollHeight - root.clientHeight;
         const slideOffset = Math.max(0, Math.min(travel, startOffset + displacement));
         // Flex ScrollThumb maps its absolute position to the discrete TextArea.scrollV.
@@ -107,8 +107,8 @@ export function mountFlexScrollBar(bar, root, {
   if (repeatTrack) {
     let trackPress;
     const trackY = event => {
-      const bounds = bar.getBoundingClientRect();
-      return (event.clientY - bounds.top) * bar.offsetHeight / bounds.height;
+      const bounds = viewportRect(bar);
+      return (viewportPoint(event, bar).clientY - bounds.top) * bar.offsetHeight / bounds.height;
     };
     const stepTrack = () => {
       const { direction, y } = trackPress;
@@ -158,7 +158,7 @@ export function mountFlexScrollBar(bar, root, {
   } else {
     bar.addEventListener('pointerdown', event => {
       if (event.target !== bar) return;
-      const y = (event.clientY - bar.getBoundingClientRect().top) / pageZoom(bar);
+      const y = (viewportPoint(event, bar).clientY - viewportRect(bar).top) / pageZoom(bar);
       pageScroll(y < thumb.offsetTop ? -1 : 1);
     }, { signal });
   }
