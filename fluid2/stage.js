@@ -115,7 +115,8 @@ function fitFullScreen() {
   const safeWidth = layoutWidth - safe.left - safe.right;
   const safeHeight = layoutHeight - safe.top - safe.bottom;
   const gameWidth = sideways ? safeHeight : safeWidth;
-  const gameHeight = sideways ? safeWidth : safeHeight;
+  // In landscape the game uses the full height. Dialogs still include the bottom inset.
+  const gameHeight = upright ? (sideways ? safeWidth : safeHeight) : layoutHeight;
   if (!(gameWidth > 0 && gameHeight > 0)) return;
   const portraitLayout = upright && !sideways;
   const turned = portraitLayout && (layoutWidth < UPRIGHT_TABLET_SIDE || battle || presentation);

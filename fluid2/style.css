@@ -107,11 +107,14 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
    layer can be composited against a stale visual viewport in an iOS web app. */
 :root[data-frame] body {
   position: absolute;
-  inset: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+  inset: 0 var(--safe-area-right) 0 var(--safe-area-left);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+@media (orientation: portrait) {
+  :root[data-frame] body { inset-block: var(--safe-area-top) var(--safe-area-bottom); }
 }
 :root[data-game-rotation] body {
   inset: auto;
