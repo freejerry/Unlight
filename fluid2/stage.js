@@ -5,6 +5,7 @@ import { showLoadingRose } from "./loading-screen.js";
 import { languageChosen } from "./language.js";
 import { artRasterScale } from "./art-raster.js";
 import { viewportPoint, viewportRect } from "./stage-zoom.js";
+import { clientRelease } from "./app-update.js";
 import "./login-entry.js";
 
 // The logo, butterfly and rose are their vector movies as SVG frames (vector-art.js).
@@ -22,6 +23,12 @@ const canvas = document.getElementById("stage-background");
 const stage = document.getElementById("stage");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let beginLoginTransition;
+
+const titleVersion = document.getElementById("title-version");
+if (titleVersion && clientRelease) {
+  const commit = titleVersion.dataset.commit;
+  titleVersion.textContent = commit ? `v${clientRelease} · ${commit.slice(0, 8)}` : `v${clientRelease}`;
+}
 
 // MainView.startTitle (RELEASE): from the title on, the stage's KEY_DOWN F1 flips Option.help, which saves toolTip and
 // tells the option page, the same as its tooltip checkbox. F12 sets displayState FULL_SCREEN with fullScreenSourceRect

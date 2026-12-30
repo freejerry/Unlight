@@ -150,19 +150,17 @@
 #battle-topbar > .quest-battle-pause-button {
   position: absolute;
   z-index: 1;
-  inset: var(--layout-pause-inset) var(--layout-pause-inset) auto auto;
+  inset: 0 0 0 auto;
   inline-size: var(--layout-pause-width);
-  block-size: var(--layout-pause-height);
   display: grid;
   place-items: center;
   padding: 0;
   border: 2px solid #bdac89;
-  border-radius: 3px;
   background: linear-gradient(#4a4033a0, #201921bb),
     url('/source-login/quest-art/quest-battle-skill-base.png') center / cover;
   box-shadow: inset 0 1px #fff5d545, 0 1px 3px #000a;
   color: #fff1d2;
-  font: 700 calc(var(--layout-pause-height) * .43)/1 "Bradley Gratis", Georgia, serif;
+  font: 700 calc(var(--layout-header-height) * .43)/1 "Bradley Gratis", Georgia, serif;
   letter-spacing: .12em;
   text-indent: .12em;
   text-shadow: 0 2px 2px #000;
