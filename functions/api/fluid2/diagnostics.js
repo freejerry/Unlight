@@ -88,9 +88,15 @@ export async function onRequestPost({ request, env }) {
       ...(frame ? { source_file: frame.file, source_line: frame.line, source_column: frame.column } : {}),
     } },
   };
+  let endpoint;
+  try { endpoint = sentryEndpoint(dsn); }
+  catch {
+    console.warn('Fluid2 diagnostics: invalid Sentry DSN');
+    return respond(503);
+  }
   try {
     const body = [JSON.stringify({ event_id: event.event_id, dsn }), '{"type":"event"}', JSON.stringify(event)].join('\n');
-    const response = await fetch(sentryEndpoint(dsn), {
+    const response = await fetch(endpoint.href, {
       method: 'POST',
       headers: { 'content-type': 'application/x-sentry-envelope' },
       body,
@@ -98,6 +104,11 @@ export async function onRequestPost({ request, env }) {
       redirect: 'manual',
       signal: AbortSignal.timeout(3500),
     });
+    if (!response.ok && response.status !== 429) console.warn('Fluid2 diagnostics: Sentry returned HTTP', response.status);
     return respond(response.ok ? 204 : response.status === 429 ? 429 : 503);
-  } catch { return respond(503); }
+  } catch (error) {
+    const reason = error?.name === 'TimeoutError' ? 'timeout' : error instanceof TypeError ? 'type error' : 'other error';
+    console.warn('Fluid2 diagnostics: Sentry request failed', reason);
+    return respond(503);
+  }
 }
