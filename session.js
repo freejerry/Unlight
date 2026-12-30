@@ -5860,6 +5860,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let unsubscribe = socket.observe(replies, receiveReply);
   let replaying = false;
   let replayCatalog;
+  let restoredStock;
   // Game log lines share the peer's one observer but stay outside the strict battle state: a line can neither advance nor stall the duel.
   let duelMessageSequence = 0;
   const duelMessages = [];
@@ -6128,6 +6129,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const choices = characterChoices();
       return Object.freeze({
         phase, turn, startDistance: startDistance ?? encounter.duel.distance, visibleDistance, moveStartedAt,
+        ...(restoredStock !== undefined ? { restoredStock } : {}),
         ...(audience ? { audience: true, deckReset, audienceHold: audienceJoin?.held === true } : {}),
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
@@ -6213,12 +6215,24 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     },
     async restoreJournal(entries, signal) {
       replaying = true;
+      let stock = encounter.duel.deckSize;
       let rewardAction;
       try {
         for (const entry of entries) {
           signal.throwIfAborted();
           const reply = readReply(entry.subarray(1));
           if (!entry[0]) {
+            const readDeal = {
+              [QUEST_ACTION_REFILL_REPLY]: readQuestRefillReply,
+              [QUEST_SPECIAL_DEAL_REPLY]: readQuestSpecialDealReply,
+              [QUEST_CHANCE_DEAL_REPLY]: readQuestChanceDealReply,
+            }[reply.command];
+            if (readDeal) {
+              const { cards, opponentDrawCount } = readDeal(readReply(entry.subarray(1)));
+              stock = Math.max(0, stock - cards.length - opponentDrawCount);
+            } else if (reply.command === QUEST_DECK_INIT_REPLY) {
+              stock += readQuestDeckInitReply(readReply(entry.subarray(1)));
+            }
             if (replies.includes(reply.command)) receiveReply(reply);
             if (replayCatalog) {
               await replayCatalog;
@@ -6262,6 +6276,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             }
           }
         }
+        await landFence;
+        restoredStock = stock;
         if (phase === 'uncertain' || exchange?.phase === 'uncertain') {
           throw new SessionError('quest-battle-uncertain');
         }

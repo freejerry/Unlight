@@ -5,6 +5,8 @@
 //   2. the browser HTTP cache, through a response carrying `Clear-Site-Data: "cache"` (cache-reset.txt);
 //   3. for browsers that ignore that header, every file this page has already loaded is fetched again with
 //      `cache: "reload"`, which replaces its cached copy.
+import { recordDiagnosticNavigation } from './diagnostics.js';
+
 const RESET_URL = "/source-login/cache-reset.txt";
 
 export async function clearCaches({ fluid2Update = false } = {}) {
@@ -38,6 +40,7 @@ button?.addEventListener("click", async () => {
   try {
     await clearCaches();
   } finally {
+    recordDiagnosticNavigation('title-cache-clear');
     location.reload();
   }
 });

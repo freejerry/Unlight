@@ -1030,6 +1030,29 @@ export function createQuestBattleMove({
       hands.playerTable.replaceChildren();
       updateControls();
     },
+    restoreHand(nextTurn, entries, metadata, state) {
+      this.beginDraw(nextTurn, []);
+      removalSequence.discards = state.handDiscards?.at(-1)?.sequence ?? 0;
+      removalSequence.uses = state.usedCards?.at(-1)?.sequence ?? 0;
+      for (const [id, definition] of metadata) definitions.set(id, definition);
+      const parent = hands.player;
+      for (const [index, entry] of entries.entries()) {
+        const node = document.createElement('li');
+        node.className = 'quest-battle-hand-card';
+        node.dataset.cardId = String(entry.id);
+        node.dataset.kind = entry.event ? 'event' : 'action';
+        const label = document.createElement('span');
+        label.textContent = `#${entry.id}`;
+        node.append(label);
+        const pose = questHandCardPosition(index, entries.length);
+        placeCard(node, pose, signal, undefined, false);
+        parent.append(node);
+        paintCard(upgradeCard(node, entry), entry, false);
+      }
+      syncZone(parent, entries, 'hand', true);
+      drawn = true;
+      installCardArt(cardArt);
+    },
     beginMove(nextTurn) {
       touch.clear();
       turn = nextTurn;

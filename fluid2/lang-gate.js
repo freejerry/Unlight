@@ -5,6 +5,7 @@ import { chooseLanguage, languageChosen, LANGUAGE_LABELS, rememberedLanguage } f
 import { playBackClick } from './bgm.js';
 import { loadTranslations, observeTranslations } from './i18n.js';
 import { handleLoginLoadFailure } from './login-entry.js';
+import { recordDiagnosticNavigation } from './diagnostics.js';
 
 const stage = document.getElementById('stage');
 
@@ -33,6 +34,7 @@ async function ownArtWorker() {
         sessionStorage.setItem(RELOADED, '1');
       } catch {}
       if (again) {
+        recordDiagnosticNavigation('language-worker-reload');
         location.reload();
         await new Promise(() => {});
       }

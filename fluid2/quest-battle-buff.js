@@ -434,6 +434,16 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
   return {
     /** Whether the character at this roster place carries the status now. */
     has: (side, index, buff) => listFor(side, index).some(({ id }) => id === buff),
+    restore(events) {
+      for (const event of events) {
+        applyBuffEvent(listFor(event.side, event.index), event);
+        received = event.sequence;
+      }
+      for (const key of lists.keys()) {
+        const [side, index] = key.split(':');
+        refresh(side, Number(index));
+      }
+    },
     /** Take the core's status changes; each one is applied once the scene has presented its arrival point. */
     sync(events) {
       for (const event of events ?? []) {

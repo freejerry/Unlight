@@ -1,6 +1,7 @@
 import { viewportRect } from './stage-zoom.js';
 import { playBackClick } from './bgm.js';
 import { openDialog } from './input-focus.js';
+import { recordDiagnosticNavigation } from './diagnostics.js';
 
 // The title can appear while the main game modules are still downloading.
 const stage = document.querySelector('#stage');
@@ -30,7 +31,10 @@ export function handleLoginLoadFailure() {
     document.querySelector('#login-status').textContent = '登入畫面載入失敗，請重新載入。';
     retryDevice.textContent = '重新載入';
     retryDevice.hidden = false;
-    retryDevice.onclick = () => location.reload();
+    retryDevice.onclick = () => {
+      recordDiagnosticNavigation('login-retry-reload');
+      location.reload();
+    };
   }, () => true);
 }
 

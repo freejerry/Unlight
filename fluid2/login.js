@@ -34,6 +34,7 @@ import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { recordDiagnosticNavigation, recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -444,6 +445,7 @@ function setScreen(screen, soundscape) {
   postLogin.hidden = screen === 'title';
   postLogin.dataset.screen = screen;
   stage.dataset.screen = screen;
+  recordDiagnosticScreen(screen);
   if (screen !== 'title' && loginDialog.open) loginDialog.close();
   updateRaidHelp();
   changeSoundscape(soundscape);
@@ -480,8 +482,9 @@ function retireSession(session) {
   return true;
 }
 
-function returnToTitle(session, focus = true) {
+function returnToTitle(session, reason, focus = true) {
   if (!retireSession(session)) return;
+  reportQuestDiagnostic('quest-title', reason);
   changeScreen('title');
   setStageRate(BASE_FPS);
   // TitleView.show builds a new LobbyView, with one more NoticePanel listening for news changes and one more Announce.
@@ -537,7 +540,7 @@ async function exitOptions(session, action, language) {
   if (action === 'logout') {
     allowDeviceRestore = false;
     retryWhenOnline = false;
-    returnToTitle(session);
+    returnToTitle(session, 'logout');
     const results = await Promise.allSettled([session.close(), revokeDevice()]);
     if (results[1].status === 'rejected') {
       showConnectionStatus('已離開遊戲。連線恢復後會完成登出。');
@@ -558,6 +561,7 @@ async function exitOptions(session, action, language) {
     await session.close().catch(() => {});
     if (action === 'cache') await clearCaches();
   } finally {
+    recordDiagnosticNavigation('options-navigation');
     if (target.href === location.href) location.reload();
     else location.replace(target.href);
   }
@@ -1046,6 +1050,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
     const offer = route.scene.resumeOffer;
     let restoredLoading;
     if (offer) {
+      recordQuestDiagnostic(offer.battle ? 'battle-resume-offered' : 'quest-resume-offered');
       const accepted = offer.backgroundResume || await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
         offer.battle ? '要接續上次的戰鬥嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。'
           : '要接續上次的任務嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。',
@@ -1059,6 +1064,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       if (accepted) {
         if (offer.battle) restoredLoading = beginBattleLoading(signal, { restored: true });
         await route.scene.continueAdventure({ signal });
+        recordQuestDiagnostic(offer.battle ? 'battle-restored' : 'quest-restored');
       } else {
         await route.scene.discardAdventure({ signal });
         await route.scene.close();
@@ -1086,6 +1092,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       restoredLoading,
       async onResumeError() {
         if (questRoute !== route || route.leaving || session.ending) return;
+        reportQuestDiagnostic('quest-resume-error', 'quest-resume-failed');
         route.leaving = true;
         await route.scene.close().catch(() => {});
         returnFromQuest(route, '這次未能恢復戰鬥。請重新進入任務再試。');
@@ -1100,10 +1107,13 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
         changeSoundscape('quest-duel');
       },
       onBattleFinish() {
-        if (questRoute === route && !route.leaving) changeSoundscape('silent');
+        if (questRoute !== route || route.leaving) return;
+        recordQuestDiagnostic('battle-result-opening');
+        changeSoundscape('silent');
       },
       onBattleReturn(kind) {
         if (questRoute !== route || route.leaving) return;
+        recordQuestDiagnostic('battle-returned');
         if (kind !== 'story-end') session.refreshLobbyAvatar?.();
         changeSoundscape(kind === 'story' ? 'quest-story' : 'quest');
       },
@@ -1136,6 +1146,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
         });
       }
       if (route.leaving || questRoute !== route || activeSession !== session || session.ending) return;
+      recordQuestDiagnostic('quest-connection-closed');
       const resume = questResumeMarker(session);
       if (!resume) {
         returnFromQuest(route, '任務連線已中斷，請重新進入任務。');
@@ -1146,6 +1157,9 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       }
     });
   } catch (error) {
+    if (!signal.aborted && questRoute === route && (recovering || error?.kind === 'quest-resume-unavailable')) {
+      reportQuestDiagnostic('quest-resume-error', 'quest-resume-failed');
+    }
     try {
       await route.scene?.close();
     } catch (closeError) {
@@ -1212,6 +1226,7 @@ async function loadLobbyAssets(attempt, reconnecting = false) {
         if (currentAttempt !== attempt || signal.aborted) return false;
         attempt.session = null;
         currentAttempt = null;
+        recordDiagnosticNavigation('login-update');
         location.replace(target.href);
         return false;
       }
@@ -1250,6 +1265,7 @@ function watchLobbyUpdates(session, signal) {
       changeScreen('app-update', 'silent');
       showLoadingRose({ delayMs: 0 });
       await Promise.allSettled([session.close(), clearCaches({ fluid2Update: true })]);
+      recordDiagnosticNavigation('lobby-update');
       location.replace(target.href);
     } finally {
       checking = false;
@@ -1301,7 +1317,7 @@ connectionExit.addEventListener('click', () => {
   recoverySession = null;
   retryWhenOnline = false;
   connectionDialog.close();
-  returnToTitle(session);
+  returnToTitle(session, 'connection-exit');
   alertReturnFocus = null;
   if (loginAlert.open) loginAlert.close();
   if (friendConfirm.open) friendConfirm.close();
@@ -1386,7 +1402,7 @@ async function restoreDeviceSession({ reconnecting = false } = {}) {
         return;
       } catch (error) {
         if (activeSession && activeSession === attempt.session && recoverySession !== activeSession) {
-          returnToTitle(activeSession, false);
+          returnToTitle(activeSession, reconnecting ? 'reconnect-failed' : 'login-failed', false);
         }
         attempt.transition?.cancel();
         attempt.restoreTitleMusic?.();
@@ -1464,6 +1480,8 @@ function bindAuthenticatedSession(session) {
     const competitive = ['match', 'match-duel', 'raid', 'raid-duel'].includes(stage.dataset.screen)
       || ['match', 'raid'].includes(lobbyRoute?.name);
     const transportLost = ['network', 'disconnected', 'expired'].includes(reason);
+    recordQuestDiagnostic(transportLost ? 'session-connection-lost'
+      : reason === 'double-login' ? 'session-replaced' : 'session-closed');
     if (session.resumable && !competitive && transportLost) {
       recoverySession = session;
       retryWhenOnline = true;
@@ -1596,7 +1614,7 @@ form.addEventListener('submit', async event => {
         showPostLogin(session);
       }
     } catch (error) {
-      returnToTitle(session, false);
+      returnToTitle(session, 'login-failed', false);
       throw error;
     }
     attempt.session = null;
