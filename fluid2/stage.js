@@ -54,6 +54,7 @@ const FRAMES = [
 ].map(frame => ({ ...frame, width: Math.round(FRAME_HEIGHT * frame.ratio) }));
 const UPRIGHT_TABLET_SIDE = 600;
 let landscapeRotation = 'clockwise';
+const landscapeInsets = new Map();
 
 function currentFrameWidth() {
   return Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || ART_WIDTH;
@@ -118,14 +119,22 @@ function fitFullScreen() {
   if (!upright && (angle === 90 || angle === -90 || angle === 270)) {
     landscapeRotation = angle === 90 ? 'clockwise' : 'counterclockwise';
   }
-  const sideways = upright && (installedWebApp || matchMedia('(pointer: coarse)').matches);
+  const mobile = installedWebApp || matchMedia('(pointer: coarse)').matches;
+  const sideways = upright && mobile;
+  const portraitLayout = upright && !sideways;
   const safeWidth = layoutWidth - safe.left - safe.right;
   const safeHeight = layoutHeight - safe.top - safe.bottom;
-  const gameWidth = sideways ? safeHeight : safeWidth;
+  const landscapeWidth = sideways ? layoutHeight : layoutWidth;
+  let inlineInset = sideways ? Math.max(safe.top, safe.bottom) : Math.max(safe.left, safe.right);
+  if (mobile) {
+    // WebKit can reserve different safe areas for the same long edge after rotation.
+    inlineInset = Math.max(inlineInset, landscapeInsets.get(landscapeWidth) ?? 0);
+    if (inlineInset > 0 && inlineInset * 2 < landscapeWidth) landscapeInsets.set(landscapeWidth, inlineInset);
+  }
+  const gameWidth = portraitLayout ? safeWidth : landscapeWidth - 2 * inlineInset;
   // In landscape the game uses the full height. Dialogs still include the bottom inset.
   const gameHeight = upright ? (sideways ? safeWidth : safeHeight) : layoutHeight;
   if (!(gameWidth > 0 && gameHeight > 0)) return;
-  const portraitLayout = upright && !sideways;
   const turned = portraitLayout && (layoutWidth < UPRIGHT_TABLET_SIDE || battle || presentation);
   const shape = portraitLayout ? FRAMES[0] : frameFor(gameWidth / gameHeight);
   const frameHeight = tutorial ? gameHeight : FRAME_HEIGHT;
@@ -158,6 +167,7 @@ function fitFullScreen() {
     '--layout-width': `${layoutWidth}px`,
     '--game-width': `${gameWidth}px`,
     '--game-height': `${gameHeight}px`,
+    '--game-inline-inset': `${inlineInset}px`,
     '--frame-zoom': String(scale),
     '--frame-width': `${frameWidth}px`,
     '--frame-height': `${frameHeight}px`,

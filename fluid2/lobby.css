@@ -448,7 +448,7 @@
   min-width: 0;
   max-width: 100%;
 }
-.avatar-layer[data-status-layout="top"] .avatar-status :is(.gem, .exp) {
+.avatar-layer[data-status-layout="top"] .avatar-status > div:is(.gem, .exp) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px;

@@ -6,7 +6,8 @@
 
 #lobby-item-shell {
   position: fixed;
-  inset: auto;
+  right: auto;
+  bottom: auto;
   max-width: none;
   max-height: none;
   margin: 0;
