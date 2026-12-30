@@ -94,7 +94,8 @@ export async function onRequestPost({ request, env }) {
       method: 'POST',
       headers: { 'content-type': 'application/x-sentry-envelope' },
       body,
-      redirect: 'error',
+      // Older Pages runtimes reject 'error'. The status check below rejects redirect responses.
+      redirect: 'manual',
       signal: AbortSignal.timeout(3500),
     });
     return respond(response.ok ? 204 : response.status === 429 ? 429 : 503);
