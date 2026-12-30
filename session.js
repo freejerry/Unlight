@@ -443,6 +443,13 @@ const CHANNELS = [
 const TIMEOUT = 8000;
 const QUEST_MOVE_WAIT = 120_000; // Original Ruby INIT_WAIT_TIME.
 const QUEST_COMBAT_WAIT = 120_000; // Original Ruby BATTLE_WAIT_TIME.
+
+function readQuestBattleClock(reply) {
+  const clock = readQuestContinuity(reply);
+  return { ...clock, durationMs: clock.phase === 'move_card_drop_phase' ? QUEST_MOVE_WAIT : QUEST_COMBAT_WAIT,
+    receivedAt: performance.now() };
+}
+
 const GAME_DUEL_READY_WAIT = 60_000 + TIMEOUT;
 const QUEST_FEAT_HISTORY_LIMIT = 64;
 const QUEST_HAND_DISCARD_HISTORY_LIMIT = 64;
@@ -10747,7 +10754,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const reply = await socket.ask(command, fields, [QUEST_CONTINUITY_CLOCK], {
         signal: active, allowOther: true, accepts: reply => readQuestContinuity(reply).request === command,
       });
-      scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
+      scene.clock = readQuestBattleClock(reply);
       return scene.clock.paused;
     });
   }
@@ -12519,7 +12526,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             return true;
           }
           if (scene && continuity && reply.command === QUEST_CONTINUITY_CLOCK) {
-            scene.clock = { ...readQuestContinuity(reply), receivedAt: performance.now() };
+            scene.clock = readQuestBattleClock(reply);
             publishQuestScene(scene);
             return true;
           }

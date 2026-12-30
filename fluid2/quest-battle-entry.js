@@ -1797,7 +1797,6 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
   let reveal;
   const { colors, colorStops, warningAt } = time;
   let timerArt = time.base?.file;
-  meter.dataset.durationMs = String(time.durationMs);
   let frame;
   function freeze() {
     reveal?.cancel();
@@ -1822,19 +1821,22 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     const clock = readClock?.();
     const matchingClock = clock?.phase && (combat ? clock.phase !== 'move_card_drop_phase'
       : clock.phase === 'move_card_drop_phase');
-    const elapsedMs = Math.max(0, now - (started ?? now));
-    const remaining = Math.max(0, !matchingClock || clock.remainingMs == null ? time.durationMs - elapsedMs
-      : clock.remainingMs - (clock.paused ? 0 : Math.max(0, now - clock.receivedAt)));
-    const ratio = Math.min(1, remaining / time.durationMs);
+    const serverClock = matchingClock && clock.remainingMs != null ? clock : null;
+    const durationMs = serverClock?.durationMs ?? time.durationMs;
+    const clockNow = serverClock?.paused ? Math.min(now, serverClock.receivedAt) : now;
+    const remaining = Math.max(0, serverClock ? serverClock.remainingMs - Math.max(0, clockNow - serverClock.receivedAt)
+      : durationMs - Math.max(0, now - (started ?? now)));
+    const ratio = Math.min(1, remaining / durationMs);
     const seconds = String(Math.ceil(remaining / 1000));
     if (meter.value !== seconds) meter.value = seconds;
+    meter.dataset.durationMs = String(durationMs);
     meter.dataset.warning = String(ratio < warningAt);
     if (base && time.warning?.frames.length) {
       const { frames, framesPerSecond } = time.warning;
-      const warningSince = time.durationMs * (1 - warningAt);
-      // The warning clip runs on the stage clock; the Timer behind the count does not.
-      const index = elapsedMs < warningSince ? -1
-        : Math.floor(stageMsBetween(started + warningSince, now) * framesPerSecond / 1000);
+      const warningElapsedMs = durationMs * warningAt - remaining;
+      // The warning clip uses stage frames, with its start based on the displayed countdown.
+      const index = warningElapsedMs < 0 ? -1
+        : Math.floor(stageMsBetween(clockNow - warningElapsedMs, clockNow) * framesPerSecond / 1000);
       const source = index >= 0 ? frames[reduced() ? 0 : index % frames.length] : time.base;
       if (source.file !== timerArt) {
         timerArt = source.file;
