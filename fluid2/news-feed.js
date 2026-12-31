@@ -67,6 +67,10 @@ export function hasPendingNews() {
   return pending.length > 0;
 }
 
+export function currentNews() {
+  return announce;
+}
+
 /** LobbyNotice.getNotice for a TYPE_UPDATE_NEWS entry: the news.xml text it was queued with. */
 export function takePendingNews() {
   return pending.shift();

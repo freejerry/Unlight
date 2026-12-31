@@ -1,6 +1,6 @@
 import { mountLobbyRanking } from './lobby-ranking.js';
 import { readNews } from '/news.js';
-import { hasPendingNews, takePendingNews, watchPendingNews } from './news-feed.js';
+import { currentNews, hasPendingNews, reloadNews, takePendingNews, watchPendingNews } from './news-feed.js';
 import { mountLobbySerial } from './lobby-serial.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
@@ -53,6 +53,7 @@ const layout = `
         <li class="tutorial" data-symbol="btn_d">${entryArt('btn_d')}<button id="lobby-tutorial-open" class="source-lobby-hall-entry" type="button" aria-label="遊戲教學"></button></li>
         <li class="serial"><button id="lobby-serial-open" class="source-lobby-hall-entry" type="button" aria-label="虛擬寶物序號輸入">虛擬寶物<br>序號輸入</button></li>
         <li><button id="lobby-ranking-open" class="source-lobby-hall-entry" type="button" aria-label="排行榜" aria-haspopup="dialog" disabled>排行榜</button></li>
+        <li><button id="lobby-info-open" class="source-lobby-hall-entry" type="button" lang="en" aria-label="INFO 最新消息" aria-haspopup="dialog" aria-controls="lobby-news" disabled>INFO</button></li>
       </ul>
     </div>
     <button id="lobby-record-open" class="source-record-open" type="button" aria-label="成就" disabled></button>
@@ -153,22 +154,28 @@ function newsBlocks(news) {
   return blocks;
 }
 
-/** NoticePanel for a TYPE_UPDATE_NEWS notice: the news.xml text it was queued with. */
-function fillNews(view, xmlText) {
-  const panel = view.querySelector('#lobby-news');
+function fillNews(panel, xmlText) {
   const status = panel.querySelector('#lobby-news-status');
   const content = panel.querySelector('#lobby-news-content');
-  let news = null;
-  try {
-    news = readNews(xmlText);
-  } catch {
-    // The text field shows nothing for a feed it cannot read.
+  let blocks;
+  let state = 'loading';
+  let message = '正在讀取最新消息…';
+  if (xmlText != null) {
+    try {
+      const news = readNews(xmlText);
+      if (news.textContent.trim()) blocks = newsBlocks(news);
+      state = blocks ? 'ready' : 'empty';
+      message = blocks ? '最新消息已載入。' : '目前沒有最新消息。';
+    } catch {
+      state = 'error';
+      message = '暫時無法讀取最新消息。';
+    }
   }
-  content.replaceChildren(news ? newsBlocks(news) : '');
-  content.hidden = false;
-  panel.dataset.state = 'ready';
-  status.textContent = '最新消息已載入。';
-  status.classList.add('sr-only');
+  content.replaceChildren(blocks ?? '');
+  content.hidden = !blocks;
+  panel.dataset.state = state;
+  status.textContent = message;
+  status.classList.toggle('sr-only', Boolean(blocks));
 }
 
 export function bindLobbyFriendIndicator(trigger, { session, signal }) {
@@ -383,10 +390,21 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const title = view.querySelector('#lobby-title');
   const focus = (returnFocus && view.querySelector(returnFocus)) || title;
   const news = view.querySelector('#lobby-news');
+  const infoTrigger = view.querySelector('#lobby-info-open');
   const newsContent = news.querySelector('#lobby-news-content');
   const syncNewsScroll = mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), newsContent, {
     line: 40, container: true, measureArrow: true, retainDraggedOffset: true, signal,
   });
+  let newsFocus = title;
+  let newsPresentation = 0;
+  function showNews(xmlText, opener = title) {
+    fillNews(news, xmlText);
+    newsFocus = opener;
+    openDialog(news);
+    newsContent.scrollTop = 0;
+    syncNewsScroll();
+    return ++newsPresentation;
+  }
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), {
     session, signal, firstShow: !returnFocus, statusLayout: 'top',
   });
@@ -461,6 +479,17 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     focusForKeyboard(rankingTrigger);
     presentNotices();
   }, { signal });
+  infoTrigger.addEventListener('click', async () => {
+    if (!canOpenSidePanel() || item.isOpen() || serial.isActive()) return;
+    playLobbyClick();
+    const cached = currentNews();
+    const presentation = showNews(cached, infoTrigger);
+    if (cached != null) return;
+    await reloadNews();
+    if (signal.aborted || !news.open || presentation !== newsPresentation) return;
+    fillNews(news, currentNews() ?? '');
+    syncNewsScroll();
+  }, { signal });
   bindLobbyFriendIndicator(friendTrigger, { session, signal });
 
   function presentNotices() {
@@ -469,10 +498,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
     } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
-      fillNews(view, takePendingNews());
-      openDialog(news);
-      newsContent.scrollTop = 0;
-      syncNewsScroll();
+      showNews(takePendingNews());
     }
   }
 
@@ -563,7 +589,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     return { trigger, open };
   });
   news.addEventListener('close', () => {
-    title.focus({ preventScroll: true });
+    newsFocus.focus({ preventScroll: true });
     presentNotices();
   }, { signal });
 
@@ -583,6 +609,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     friendTrigger.disabled = typeof onFriend !== 'function';
     itemTrigger.disabled = false;
     rankingTrigger.disabled = false;
+    infoTrigger.disabled = false;
     if (document.activeElement === title) focusForKeyboard(focus);
     session.refreshLobbyAvatar?.();
     session.subscribeLobbyAchievementEvents(event => {

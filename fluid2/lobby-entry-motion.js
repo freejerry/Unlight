@@ -21,7 +21,6 @@ const files = {
   'item-flare.webp': 3094,
   'deck-poses.webp': 88586,
   'source-serif-4-labels.woff2': 4112,
-  'micro-5-labels.woff2': 880,
 };
 
 const assetUrl = name => new URL(name, art).href;

@@ -288,18 +288,11 @@
   to { transform: translateY(-100%); }
 }
 
-/* Local font subsets contain only the Latin letters used by the round buttons. */
+/* The local serif subset contains only the Latin letters in the three titles. */
 @font-face {
   font-family: "Lobby Source Serif";
   src: url("lobby-entry-art/source-serif-4-labels.woff2") format("woff2");
   font-weight: 650;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Lobby Micro";
-  src: url("lobby-entry-art/micro-5-labels.woff2") format("woff2");
-  font-weight: 400;
   font-display: swap;
 }
 
@@ -362,15 +355,9 @@
 }
 
 .native-round .round-caption small {
-  font: 400 8.25cqw/.66 "Lobby Micro", "DIN Condensed", "Arial Narrow", sans-serif;
-  font-kerning: none;
-  font-synthesis: none;
-  letter-spacing: 0;
-  transform: scaleX(.85);
-  color: #aaa;
-  -webkit-text-stroke: .15cqw #000;
-  paint-order: fill stroke;
-  filter: blur(.06cqw);
+  font: 500 8.2cqw/.84 system-ui, sans-serif;
+  letter-spacing: .065em;
+  color: #d4d4d4;
 }
 
 .native-round[data-effect="raid"] .round-picture > img {
