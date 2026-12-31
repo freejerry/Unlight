@@ -1787,7 +1787,13 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     return () => {};
   }
   const display = layer(parent, 'quest-battle-phase-timer');
-  const base = sprite(display, time.base);
+  const track = document.createElement('div');
+  track.className = 'quest-battle-time-track';
+  if (time.base?.file) {
+    const { x, y, width, height } = time.base;
+    place(track, x, y, width, height);
+    display.append(track);
+  }
   const meter = output(display, combat ? 'quest-battle-combat-time' : 'quest-battle-move-time', 'sr-only', 0, 0);
   meter.setAttribute('role', 'timer');
   meter.setAttribute('aria-live', 'off');
@@ -1796,14 +1802,21 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
   let started;
   let reveal;
   const { colors, colorStops, warningAt } = time;
-  let timerArt = time.base?.file;
+  let timerArt;
   let frame;
+  function setTrackFrame(file) {
+    if (!file || file === timerArt) return;
+    timerArt = file;
+    const url = new URL(file, art);
+    track.style.setProperty('--timer-frame-art', `url("${url.href}")`);
+  }
+  setTrackFrame(time.base?.file);
   function freeze() {
     reveal?.cancel();
     reveal = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = undefined;
-    if (base && timerArt !== time.base.file) base.src = new URL(time.base.file, art);
+    setTrackFrame(time.base?.file);
     meter.remove();
   }
   function cancel() {
@@ -1831,17 +1844,14 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     if (meter.value !== seconds) meter.value = seconds;
     meter.dataset.durationMs = String(durationMs);
     meter.dataset.warning = String(ratio < warningAt);
-    if (base && time.warning?.frames.length) {
+    if (time.base?.file && time.warning?.frames.length) {
       const { frames, framesPerSecond } = time.warning;
       const warningElapsedMs = durationMs * warningAt - remaining;
       // The warning clip uses stage frames, with its start based on the displayed countdown.
       const index = warningElapsedMs < 0 ? -1
         : Math.floor(stageMsBetween(clockNow - warningElapsedMs, clockNow) * framesPerSecond / 1000);
       const source = index >= 0 ? frames[reduced() ? 0 : index % frames.length] : time.base;
-      if (source.file !== timerArt) {
-        timerArt = source.file;
-        base.src = new URL(timerArt, art);
-      }
+      setTrackFrame(source.file);
     }
     const elapsed = 1 - ratio;
     const first = elapsed < colorStops[1] ? 0 : 1;
@@ -3050,7 +3060,7 @@ async function showMoveArrows(battle, assets, result, signal) {
   }
 }
 
-function mountQuestBattlePause(battle, scene, signal) {
+function mountQuestBattlePause(battle, scene, { signal, onConfirm, onAbandon, onBattleSound }) {
   const control = battle.querySelector('#battle-topbar > .quest-battle-pause-button');
   if (!control) return;
 
@@ -3063,12 +3073,17 @@ function mountQuestBattlePause(battle, scene, signal) {
     <div class="message-dialog-body">
       <span class="message-dialog-flourishes" aria-hidden="true"></span>
       <p role="status">點選下方按鈕繼續戰鬥。</p>
-      <div class="message-dialog-actions"><button type="button">繼續戰鬥</button></div>
+      <div class="message-dialog-actions">
+        <button type="button" value="resume">繼續戰鬥</button>
+        <button type="button" value="no" hidden>放棄任務</button>
+      </div>
     </div>`;
   battle.closest('#stage').append(dialog);
   signal.addEventListener('abort', () => dialog.remove(), { once: true });
   const message = dialog.querySelector('p');
-  const resume = dialog.querySelector('button');
+  const resume = dialog.querySelector('[value="resume"]');
+  const abandon = dialog.querySelector('[value="no"]');
+  abandon.hidden = !scene.abandonBattle || !onConfirm || !onAbandon;
   let pending = false;
 
   function update(snapshot) {
@@ -3077,7 +3092,7 @@ function mountQuestBattlePause(battle, scene, signal) {
     const clock = scene.battleClock;
     const active = state && !state.outcome;
     const paused = active && clock?.paused;
-    resume.disabled = pending || Boolean(state?.operation);
+    resume.disabled = abandon.disabled = pending || Boolean(snapshot.operation || state?.operation);
     control.hidden = !active;
     control.disabled = resume.disabled || !clock?.phase || Boolean(paused);
     if (paused && !dialog.open) openDialog(dialog);
@@ -3105,6 +3120,25 @@ function mountQuestBattlePause(battle, scene, signal) {
   dialog.addEventListener('cancel', event => event.preventDefault(), { signal });
   control.addEventListener('click', () => void change(true), { signal });
   resume.addEventListener('click', () => void change(false), { signal });
+  abandon.addEventListener('click', async () => {
+    if (pending || !scene.battleClock?.paused) return;
+    onBattleSound?.('confirm');
+    const confirmed = await onConfirm('quest-battle-abandon',
+      '確定要放棄整個任務嗎？任務進度將清除，已消耗的道具和 AP 不會退還。', abandon);
+    if (!confirmed || signal.aborted || pending || !scene.battleClock?.paused) return;
+    pending = true;
+    message.textContent = '正在放棄任務…';
+    update(scene.snapshot);
+    try {
+      await scene.abandonBattle({ signal });
+      if (!signal.aborted) onAbandon();
+    } catch {
+      if (!signal.aborted) message.textContent = '未能確認是否已放棄任務。';
+    } finally {
+      pending = false;
+      update(scene.snapshot);
+    }
+  }, { signal });
   scene.subscribe(update, { signal });
   update(scene.snapshot);
 }
@@ -3252,7 +3286,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     ['opponent', opponentHealth],
   ];
   const rangeNames = ['short', 'middle', 'long', 'hiding'];
-  let range = sprite(main, hud.range?.[rangeNames[distance - 1]]);
+  const rangeLayer = scene?.pauseBattle ? layer(battle, 'quest-battle-field-info', 1, 'quest-battle-field-info') : main;
+  let range = sprite(rangeLayer, hud.range?.[rangeNames[distance - 1]]);
   range?.classList.add('quest-battle-range');
   if (!restoredResult && !reduced()) {
     for (const timeline of Object.values(hud.rangeAnimation ?? {})) {
@@ -4586,7 +4621,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const timeline = hud.rangeAnimation?.[name];
     if (!changed && !(announceMiddle && name === 'middle' && timeline)) return;
     range?.remove();
-    range = sprite(main, timeline?.frames.find(Boolean) ?? hud.range?.[name]);
+    range = sprite(rangeLayer, timeline?.frames.find(Boolean) ?? hud.range?.[name]);
     range?.classList.add('quest-battle-range');
     // RangeImage advances its authored frames alongside the actors' move.
     if (range && timeline) void playFrames(range, timeline, signal, true);
@@ -6047,7 +6082,7 @@ export async function mountRaidBattleEntry(view, board, {
 
 export async function mountQuestBattleEntry(view, board, {
   encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
-  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap, avatarName, onMapRestored, restoredLoading,
+  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, onConfirm, onAbandon, returnToMap, avatarName, onMapRestored, restoredLoading,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
@@ -6103,7 +6138,9 @@ export async function mountQuestBattleEntry(view, board, {
     });
     mounted = true;
     if (restored) await loading.stop();
-    if (!signal.aborted && isCurrent() && scene?.pauseBattle) mountQuestBattlePause(battle, scene, signal);
+    if (!signal.aborted && isCurrent() && scene?.pauseBattle) {
+      mountQuestBattlePause(battle, scene, { signal, onConfirm, onAbandon, onBattleSound });
+    }
   } finally {
     if (!mounted && !signal.aborted && view.isConnected) {
       battle?.remove();

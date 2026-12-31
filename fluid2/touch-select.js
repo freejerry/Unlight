@@ -16,6 +16,7 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
   let busy = false;
   let press = null;
   let stroke = null;
+  let pressedAction;
 
   const layer = document.createElement('div');
   layer.className = 'quest-battle-touch-layer';
@@ -33,7 +34,10 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
     img.alt = '';
     img.src = `${ART}battle-card-art/${icon}`;
     button.append(img);
-    button.addEventListener('click', () => { void run(kind); }, { signal });
+    button.addEventListener('click', event => {
+      // WebKit can dispatch a click on a nearby button after a tap on the panel's padding.
+      if (event.detail === 0 || pressedAction === button) void run(kind);
+    }, { signal });
     return button;
   };
   const play = make('play', '出牌', 'control-arrow.png');
@@ -150,7 +154,8 @@ export function createTouchSelect({ battle, hands, cards, send, canSend, selecta
   function onDown(event) {
     if (event.isPrimary === false) return;
     const control = event.target.closest?.('button');
-    if (control?.parentElement === row) return;
+    pressedAction = control?.parentElement === row ? control : undefined;
+    if (row.contains(event.target)) return;
     const record = recordOf(event.target);
     if (zone && !record) {
       if (!(control?.matches(DONE) && battle.contains(control))) clear();

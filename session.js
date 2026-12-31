@@ -5382,6 +5382,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    // The abandon reply owns the inventory and deck updates when a paused Quest is discarded.
+    if ((reply.command === QUEST_DELETED_REPLY || reply.command === QUEST_DECK_STATE_REPLY)
+        && continuation?.isAbandoning?.()) return;
     replyOrdinal += 1;
     if (audience && reply.command === QUEST_ERROR_REPLY) {
       // WatchServer#duel_abort_finish sends ERROR_GAME_ABORT; WatchCtrl#errorAbortGame leaves the duel.
@@ -10700,6 +10703,46 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  async function abandonQuestScene(scene, checkpoint, signal, current) {
+    const { inventoryId, deckIndex } = checkpoint;
+    return runQuestSceneOperation(scene, 'abandon', signal, async (socket, active) => {
+      if (current && (scene.adventure !== current || current.state !== 'encounter'
+          || !scene.clock?.paused || current.battle.outcome || current.battle.busy)) {
+        throw new SessionError('quest-abort-unavailable');
+      }
+      try {
+        const reply = await socket.ask(QUEST_ABANDON_COMMAND, [], [QUEST_ABANDON_COMMAND],
+          { signal: active, allowOther: true });
+        const result = readQuestContinuity(reply);
+        if (!result.abandoned || result.inventoryId !== inventoryId || result.deckIndex !== deckIndex) {
+          throw new SessionError('quest-abort-uncertain');
+        }
+      } catch (error) {
+        // A lost acknowledgement can follow a committed abandonment. Reload the server's state.
+        if (current && !signal?.aborted) void socket.close();
+        throw error;
+      }
+
+      await current?.battle.stop('closed');
+      questData.rows = questData.rows.filter(row => row.inventoryId !== inventoryId);
+      const deck = initialData.deckChoices?.find(deck => deck.index === deckIndex);
+      if (deck?.status === 1) {
+        const { avatar } = initialData;
+        if (!avatar.questDecks.some(deck => deck.index === deckIndex)) {
+          avatar.questDecks = [...avatar.questDecks, { index: deckIndex, name: deck.name }].sort((a, b) => a.index - b.index);
+        }
+        updateQuestDeckStatus(deckIndex, 0);
+      }
+      questDeckWounds.delete(deckIndex);
+      boundQuestDecks.delete(inventoryId);
+      scene.adventure = null;
+      scene.lastOutcome = null;
+      scene.clock = null;
+      scene.resumeOffer = null;
+      publishAvatar();
+    });
+  }
+
   function attachQuestBattle(scene, current, socket, slot, encounter, run, ownCardLevel1Id) {
     const { selected } = current;
     current.battle = observeQuestBattle(socket, selected, slot, encounter, run, (receipt) => {
@@ -10717,6 +10760,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }, {
       fence: (signal) => current.replaying ? Promise.resolve() : fenceQuestSceneLand(scene, signal),
       clock: () => scene.clock,
+      isAbandoning: () => scene.operation?.kind === 'abandon',
       reconcile: (receipt) => current.replaying ? { ...receipt, deltas: {}, deckRestored: null }
         : reconcileSceneLandProgress(scene, current, receipt),
       itemInventory: rewardItemInventory,
@@ -12414,27 +12458,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               async discardAdventure({ signal } = {}) {
                 const offer = scene.resumeOffer;
                 if (!offer) return;
-                await runQuestSceneOperation(scene, 'abandon', signal, async (socket, active) => {
-                  const reply = await socket.ask(QUEST_ABANDON_COMMAND, [], [QUEST_ABANDON_COMMAND],
-                    { signal: active, allowOther: true });
-                  const { abandoned, inventoryId, deckIndex } = readQuestContinuity(reply);
-                  if (!abandoned || inventoryId !== offer.info.checkpoint.inventoryId
-                      || deckIndex !== offer.info.checkpoint.deckIndex) throw new SessionError('protocol');
-                  questData.rows = questData.rows.filter(row => row.inventoryId !== inventoryId);
-                  const deck = initialData.deckChoices?.find(deck => deck.index === deckIndex);
-                  if (deck?.status === 1) {
-                    if (!initialData.avatar.questDecks.some(deck => deck.index === deckIndex)) {
-                      initialData.avatar.questDecks = [...initialData.avatar.questDecks, { index: deckIndex, name: deck.name }]
-                        .sort((a, b) => a.index - b.index);
-                    }
-                    updateQuestDeckStatus(deckIndex, 0);
-                  }
-                  questDeckWounds.delete(deckIndex);
-                  boundQuestDecks.delete(inventoryId);
-                  scene.clock = null;
-                  scene.resumeOffer = null;
-                  publishAvatar();
-                });
+                await abandonQuestScene(scene, offer.info.checkpoint, signal);
+              },
+              async abandonBattle({ signal } = {}) {
+                const current = scene.adventure;
+                if (current?.state !== 'encounter') throw new SessionError('quest-abort-unavailable');
+                await abandonQuestScene(scene, current.selected, signal, current);
               },
               pauseBattle: ({ signal } = {}) => setQuestBattlePause(scene, true, signal),
               resumeBattle: ({ signal } = {}) => setQuestBattlePause(scene, false, signal),

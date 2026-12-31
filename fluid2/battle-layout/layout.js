@@ -8,7 +8,6 @@ let chrome;
 let skillObserver;
 let layoutFrame;
 let lastFrameWidth;
-let soloHeaderHeight;
 const avatarBounds = new WeakMap();
 
 function frameFactor() {
@@ -27,37 +26,21 @@ const HEADER_END_WIDTH = 120; // Deck at the left, turn plate at the right.
 const OPPONENT_NAME_WIDTH = 156;
 const SKILL_ROW_GAP = 4;
 const STANDARD_HEADER_HEIGHT = 34;
-const PAUSE_ASPECT = 2.2;
+const FOOTER_HEIGHT = 36;
+const PAUSE_WIDTH = 112;
 const OPPONENT_TAB_WIDTH = 168;
+const HEADER_GAP = 12;
 
 function battleHeader() {
-  if (!soloHeaderHeight) return null;
-  const height = soloHeaderHeight;
-  const pauseWidth = height * PAUSE_ASPECT;
-  const statusHeight = height - SKILL_ROW * playerSkillScale();
+  if (!battle?.hasAttribute('data-pause-available')) return null;
   const factor = frameFactor();
+  const fieldRight = layout.field[1] * factor;
   const frameWidth = 1360 * factor;
-  const right = Math.min(layout.field[1] * factor, frameWidth - pauseWidth - 12);
+  const pauseWidth = Math.min(PAUSE_WIDTH, frameWidth - arenaPosition().x - 760 - HEADER_GAP);
+  const rosterLeft = HEADER_END_WIDTH + HEADER_GAP;
   const rosterWidth = (Number(battle.dataset.opponentRosterSize) || 0) * OPPONENT_TAB_WIDTH;
-  const left = Math.max(138, arenaPosition().x + rosterWidth + 12);
-  const handRight = right - HEADER_END_WIDTH;
-  const rangeInField = handRight - left < 390;
-  const handLeft = rangeInField ? left : left + (handRight - left) * .43;
-  return { height, pauseWidth, statusHeight, right, left, handLeft, handRight, rangeInField };
-}
-
-export function battleOpponentHandPosition(index, count) {
-  const header = battleHeader();
-  if (!header) return;
-  const { handLeft, handRight, statusHeight } = header;
-  const room = Math.max(0, handRight - handLeft - 12);
-  const scale = Math.min(1, (statusHeight - 8) / 86, room / 56);
-  const spacing = Math.min(27 * scale, Math.max(0, room - 56 * scale) / Math.max(1, count - 1));
-  return {
-    x: handRight - arenaPosition().x - 6 - 28 * scale - index * spacing,
-    y: statusHeight / 2 - arenaPosition().y,
-    scale,
-  };
+  const rosterScale = Math.min(1, (fieldRight - HEADER_END_WIDTH - rosterLeft) / (rosterWidth || 1));
+  return { height: FOOTER_HEIGHT, pauseWidth, rosterLeft, rosterScale };
 }
 
 function playerSkillScale() {
@@ -136,7 +119,7 @@ function opponentTableRect() {
   const header = battleHeader();
   if (!header) return rect;
   const bottom = rect.top + rect.height;
-  const clearance = header.rangeInField ? 61 : 28;
+  const clearance = SKILL_ROW * playerSkillScale() + 84;
   const top = Math.min(bottom - 46, Math.max(rect.top, header.height + clearance - arenaPosition().y));
   return { ...rect, top, height: bottom - top };
 }
@@ -238,16 +221,11 @@ function applyLayout(header) {
   property('field-left', fieldLeft);
   property('field-right', fieldRight);
   property('header-height', header?.height ?? STANDARD_HEADER_HEIGHT);
+  property('footer-height', FOOTER_HEIGHT);
   if (header) {
-    const rangeScale = header.rangeInField ? .54
-      : Math.min(.68, (header.handLeft - header.left - 12) / 521, (header.statusHeight - 8) / 58);
-    const rangeX = header.rangeInField ? (fieldLeft + fieldRight) / 2 : (header.left + header.handLeft) / 2 - arena.x;
-    const rangeY = header.rangeInField ? header.height + 26 : (header.statusHeight - 58 * rangeScale) / 2;
     property('pause-width', header.pauseWidth);
-    property('header-status-right', header.right - arena.x);
-    property('header-range-x', rangeX);
-    property('header-range-y', rangeY - arena.y);
-    root.style.setProperty('--layout-header-range-scale', String(rangeScale));
+    property('header-roster-x', header.rosterLeft - arena.x);
+    root.style.setProperty('--layout-roster-scale', String(header.rosterScale));
   }
   position('character', layout.character);
   position('avatar', layout.avatar);
@@ -325,9 +303,6 @@ function mount(next) {
   chrome?.remove();
   skillObserver?.disconnect();
   battle = next;
-  soloHeaderHeight = battle?.hasAttribute('data-pause-available')
-    ? parseFloat(getComputedStyle(root).getPropertyValue('--avatar-topbar-height')) || 56
-    : undefined;
   lastFrameWidth = undefined;
   if (!battle) {
     root.removeAttribute('data-battle-landscape');
@@ -342,6 +317,13 @@ function mount(next) {
     .map(part => part === 'header' ? '<div id="battle-topbar" class="layout-header"></div>'
       : `<div class="layout-${part}" aria-hidden="true"></div>`).join('');
   if (battle.hasAttribute('data-pause-available')) {
+    const field = chrome.querySelector('.layout-field');
+    const skillPlate = document.createElement('div');
+    skillPlate.className = 'layout-opponent-skills';
+    skillPlate.setAttribute('aria-hidden', 'true');
+    field.before(skillPlate);
+    const fieldInfo = battle.querySelector('.quest-battle-field-info');
+    if (fieldInfo) field.append(fieldInfo);
     const pause = document.createElement('button');
     pause.type = 'button';
     pause.className = 'quest-battle-pause-button';

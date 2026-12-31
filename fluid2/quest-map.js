@@ -170,7 +170,6 @@ const layout = `
     </button>
     <button id="quest-map-detail-back" class="avatar-topbar-back" type="button" aria-label="返回地圖">
     </button>
-    <button id="quest-map-pause" type="button" hidden>暫停任務</button>
     <dialog id="quest-map-region-picker" class="quest-map-dialog" aria-labelledby="quest-map-region-title">
       <h2 id="quest-map-region-title" class="sr-only">選擇地圖</h2>
       <img src="${art}quest-picker-plate.png" width="384" height="384" alt="">
@@ -1030,7 +1029,22 @@ function setupQuestDetails(view, {
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
           }),
-          onBattleFinish, onBattleSound, onAlert, onMapRestored, restoredLoading,
+          onBattleFinish, onBattleSound, onAlert, onConfirm, onMapRestored, restoredLoading,
+          onAbandon() {
+            if (battleSignal.aborted || activeBattle !== lifetime) return;
+            lifetime.abort();
+            activeBattle = undefined;
+            get('#quest-map-battle')?.remove();
+            pawn.hidden = true;
+            pawn.replaceChildren();
+            pawnCard = pawnOrigin = pawnRestart = undefined;
+            view.prepend(board);
+            close(false);
+            board.inert = false;
+            onMapRestored?.();
+            onBattleReturn?.('abandoned');
+            focusForKeyboard(get('#quest-map-back'));
+          },
           async returnToMap({ stand } = {}) {
             if (battleSignal.aborted || activeBattle !== lifetime || view.inert) return false;
             const restoreFocus = document.activeElement?.matches(':focus-visible');
@@ -1966,11 +1980,10 @@ export function mountQuestMap(host, {
   const board = view.querySelector('.quest-map-board');
   const get = selector => view.querySelector(selector);
   const back = get('#quest-map-back');
-  const pause = get('#quest-map-pause');
   const detailBack = get('#quest-map-detail-back');
   view.toggleAttribute('data-resuming-battle', Boolean(snapshot.adventure?.encounter?.restored));
   void mountAvatarLayer(get('.avatar-layer'), {
-    session, signal, idPrefix: 'quest-map', statusLayout: 'top', navigation: [back, detailBack, pause],
+    session, signal, idPrefix: 'quest-map', statusLayout: 'top', navigation: [back, detailBack],
   });
   const inventory = get('#quest-map-inventory');
   const capacity = get('#quest-map-capacity');
@@ -2197,8 +2210,6 @@ export function mountQuestMap(host, {
     latest = next;
     if (!board.parentNode) return;
     back.hidden = !!next.adventure;
-    pause.hidden = !scene?.pauseBattle || !['started', 'between-lands'].includes(next.adventure?.state);
-    pause.disabled = next.operation != null;
     detailBack.hidden = !!next.adventure;
     get('.quest-map-list').inert = !!next.adventure;
     displayDeckControls();
@@ -2251,12 +2262,6 @@ export function mountQuestMap(host, {
       }
     }, { signal });
   }
-  pause.addEventListener('click', () => {
-    if (!['started', 'between-lands'].includes(latest.adventure?.state) || board.inert) return;
-    pause.disabled = true;
-    playBackClick();
-    onBack();
-  }, { signal });
   back.addEventListener('click', () => {
     if (latest.adventure) return;
     back.disabled = true;

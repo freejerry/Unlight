@@ -1,7 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, valueMarkKey, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
-import { battleHandPosition, battleHandRect, battlePlayerTablePosition, battleOpponentHandPosition, battleOpponentTablePosition } from './battle-layout/layout.js';
+import { battleHandPosition, battleHandRect, battlePlayerTablePosition, battleOpponentTablePosition } from './battle-layout/layout.js';
 import { createTouchSelect } from './touch-select.js';
 import { BATTLE_FPS, SPEED, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { focusForKeyboard } from './input-focus.js';
@@ -44,7 +44,7 @@ export function questHandCardPosition(index, count, opponent = false) {
   }
   // fluid2: the player's hand fills the dock (battle-layout/layout.js).
   if (!opponent) return battleHandPosition(index, count);
-  return battleOpponentHandPosition(index, count) ?? opponentHandPosition(index, count);
+  return opponentHandPosition(index, count);
 }
 
 /** Original BaseHand geometry for the opponent's hand, including the count-based vertical centering and AS3 int conversion. */
@@ -291,13 +291,6 @@ export function createCoveredOpponentCards(hands, signal) {
     });
     parent.dataset.count = String(count);
     parent.setAttribute('aria-label', label(count));
-  }
-
-  if (hand.closest('#quest-map-battle[data-pause-available]')) {
-    window.addEventListener('fluid2handlayoutchange', () => {
-      const cards = [...hand.children];
-      placeBacks(hand, cards, cards.length, positionHand, false, new Set(), count => `對手手牌 ${count} 張`);
-    }, { signal });
   }
 
   // FoeHand.addHandler runs once per deferred command and the duel loop (QuestView/GameView eventWait) evaluates one command

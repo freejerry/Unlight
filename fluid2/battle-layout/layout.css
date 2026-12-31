@@ -202,12 +202,18 @@
   visibility: hidden;
 }
 :root[data-battle-landscape] .quest-battle-touch-actions {
-  left: calc(var(--layout-done-x) + 28.5px);
-  top: calc(var(--layout-done-y) + 28.5px);
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  padding: 8px;
+  gap: 6px;
+  translate: none;
+  touch-action: manipulation;
 }
-:root[data-battle-landscape] .quest-battle-touch-actions > button { width: 88px; height: 84px; }
-:root[data-battle-landscape] .quest-battle-touch-actions > button > img { width: 42px; height: 42px; }
+:root[data-battle-landscape] .quest-battle-touch-actions[data-busy="true"] { pointer-events: auto; }
+:root[data-battle-landscape] .quest-battle-touch-actions > button { width: 100%; height: 100%; }
+:root[data-battle-landscape] .quest-battle-touch-actions > button > img { width: min(52px, 75%); height: auto; }
 
 /* Chat stays visible in the right-hand column. */
 :root[data-battle-landscape] :is(#quest-battle-chat-decoration, #quest-battle-game-log, .quest-battle-game-log-bar, .quest-battle-chat-input, #quest-battle-chat-tabs) { z-index: 80 !important; }
@@ -221,7 +227,6 @@
 :root[data-battle-landscape] {
   --layout-header-height: 34px;
   --layout-header-shift: calc(var(--layout-header-height) - 32px);
-  --layout-footer-height: 36px;
   --chat-scrollbar-width: 16px;
 }
 :root[data-battle-landscape] #battle-layout-chrome .layout-header {
@@ -245,9 +250,13 @@
   border: 0 solid transparent;
   border-image: url('./skill-row-trim.png') 0 34 0 0 fill / 0 34px 0 0 stretch;
 }
+:root[data-battle-landscape] :is(#battle-layout-chrome .layout-confirm, .quest-battle-touch-actions) {
+  left: var(--layout-hand-right);
+  width: calc(var(--frame-width) - var(--layout-arena-x) - var(--layout-hand-right));
+  top: var(--layout-player-top);
+  height: calc(var(--layout-hand-top) + var(--layout-hand-height) - var(--layout-player-top));
+}
 :root[data-battle-landscape] #battle-layout-chrome .layout-confirm {
-  left: var(--layout-hand-right); width: calc(var(--right-edge) - var(--layout-hand-right));
-  top: var(--layout-player-top); height: calc(var(--layout-hand-top) + var(--layout-hand-height) - var(--layout-player-top));
   border-top: 1px solid var(--edge-color); border-left: 1px solid #383b40;
   background: #c3c3c3 url('./confirm-surface.png') center repeat;
 }
@@ -287,48 +296,53 @@
   line-height: var(--layout-foe-row-height, 24px); background: #08090b;
   padding-inline: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-:root[data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) calc(-24px + var(--layout-header-shift)); }
+/* The stock and turn plates sit at the original HUD height. */
+:root[data-battle-landscape] #quest-battle-deck { translate: var(--layout-field-left) -22px; }
 :root[data-battle-landscape] #quest-battle-bonus-meter { translate: var(--layout-field-left) -52px; }
 :root[data-battle-landscape] .quest-battle-fate-notice { margin-left: var(--layout-field-left); }
 :root[data-battle-landscape] #quest-battle-hud > img[src*="quest-battle-turn-"],
-:root[data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) calc(-24px + var(--layout-header-shift)); }
+:root[data-battle-landscape] #quest-battle-hud::before { translate: calc(var(--layout-field-right) - 760px) -22px; }
 :root[data-battle-landscape] .quest-battle-phase { translate: 0 calc(7px + var(--layout-header-shift)); }
 
-/* The solo battle header has room for the deck, range, covered hand and turn above the field. */
+/* The solo battle header and footer have the same height. The foe's skills have their own strip below the header. */
 :root[data-battle-landscape] #quest-map-battle[data-pause-available] {
-  --layout-header-shift: calc(var(--layout-header-height) - var(--layout-foe-row-height) - 32px);
+  --layout-header-shift: calc(var(--layout-header-height) - 32px);
+  --layout-field-top: calc(var(--layout-header-height) + var(--layout-foe-row-height));
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] .layout-field::before {
-  top: calc(-1 * var(--layout-foe-row-height));
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] .layout-field {
+  top: var(--layout-field-top);
+  height: calc(var(--layout-player-top) - var(--layout-field-top));
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-opponent-name {
-  top: calc(var(--layout-header-height) - var(--layout-foe-row-height)) !important;
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] .layout-field::before { content: none; }
+#battle-layout-chrome .layout-opponent-skills {
+  left: var(--layout-field-left);
+  right: calc(760px - var(--layout-field-right));
+  top: var(--layout-header-height);
+  height: var(--layout-foe-row-height);
+  background: #2b2b2d;
+  box-shadow: inset 0 -1px rgb(0 0 0 / .7);
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-deck {
-  translate: calc(var(--layout-field-left) + 10px) calc((var(--layout-header-height) - 59px) / 2 - 42px);
-}
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] .quest-battle-deck-count { font-size: 34px; }
 :root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-opponent-tabs {
-  translate: 0 calc((var(--layout-header-height) - var(--layout-foe-row-height) - 32px) / 2);
+  translate: var(--layout-header-roster-x) calc((var(--layout-header-height) - 32px * var(--layout-roster-scale)) / 2);
+  scale: var(--layout-roster-scale);
+  transform-origin: left top;
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud > img[src*="quest-battle-turn-"],
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud::before {
-  translate: calc(var(--layout-header-status-right) - 760px) calc(var(--layout-header-height) / 2 - 71px);
-}
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-hud > img[src*="quest-battle-turn-"] {
-  transform-origin: right center;
-  scale: 1.18;
+:root[data-battle-landscape] #quest-map-battle[data-pause-available] #quest-battle-reserve-tabs {
+  scale: var(--layout-roster-scale);
+  transform-origin: 168px 680px;
 }
 :root[data-battle-landscape] #quest-map-battle[data-pause-available] .quest-battle-phase {
-  translate: 0 calc(var(--layout-header-height) - 53px);
+  translate: 0 calc(var(--layout-field-top) - 53px);
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available] img.quest-battle-range {
-  translate: calc(var(--layout-header-range-x) - 380px) calc(var(--layout-header-range-y) - 183px);
-  scale: var(--layout-header-range-scale);
+#quest-battle-field-info > img.quest-battle-range {
+  left: 50% !important;
+  top: 44px !important;
+  translate: -50% 0;
+  transform-origin: center top;
+  scale: .78;
 }
-:root[data-battle-landscape] #quest-map-battle[data-pause-available][data-distance="4"] img.quest-battle-range {
-  translate: calc(var(--layout-header-range-x) - 380px)
-    calc(var(--layout-header-range-y) - 170px + 5px * var(--layout-header-range-scale));
+#quest-map-battle[data-distance="4"] #quest-battle-field-info > img.quest-battle-range {
+  top: 39px !important;
 }
 
 /* The same original tab art, text and filter behavior now live in one dropdown beside the input. */
@@ -387,7 +401,7 @@
     linear-gradient(#000, #000) center bottom / 52px 9px no-repeat;
 }
 :root[data-battle-landscape] #quest-battle-hud > img[src$="quest-battle-health-base.png"]:not(.quest-battle-health-emblem)[data-frame-pad] {
-  clip-path: inset(0 calc(1060px - var(--layout-field-right)) 0 calc(var(--layout-field-left) + 300px)) !important;
+  clip-path: inset(0 calc(760px + var(--side) - var(--layout-field-right)) 0 calc(var(--layout-field-left) + var(--side))) !important;
   /* Continue just the original track's edge pixels past its HP artwork. */
   --gauge-edge: linear-gradient(to bottom, transparent 40px, rgb(0 0 0 / .65) 40px 41px,
     rgb(88 88 88 / .77) 41px 42px, rgb(188 188 188 / .77) 42px 43px,
@@ -409,10 +423,31 @@
 :root[data-battle-landscape] #quest-battle-hud > .quest-battle-time-gauge[data-direction="-1"] {
   width: calc(var(--layout-field-right) - 406px) !important;
 }
-:root[data-battle-landscape] .quest-battle-phase-timer > img[data-frame-pad] {
-  --gauge-edge: linear-gradient(to bottom, transparent 1px, #000 1px 3px, #666 3px 5px, #000 5px 7px, transparent 7px);
-  background: var(--gauge-edge) left top / var(--side) 100% no-repeat,
-    var(--gauge-edge) right top / var(--side) 100% no-repeat;
+.quest-battle-time-track {
+  position: absolute;
+  box-sizing: border-box;
+  border: solid transparent;
+  border-width: 0 1px;
+  border-image-source: var(--timer-frame-art);
+  border-image-slice: 0 1 fill;
+}
+/* Paint the middle and both extensions in one pass. Only the outside pixel on each side stretches. */
+:root[data-battle-landscape] .quest-battle-time-track {
+  --track-left: min(0px, var(--layout-field-left));
+  --track-right: max(760px, var(--layout-field-right));
+  left: var(--track-left) !important;
+  width: calc(var(--track-right) - var(--track-left)) !important;
+  border-image-width: 0 calc(var(--track-right) - 759px) 0 calc(1px - var(--track-left));
+}
+/* The source ends close the slot with two dark pixels. Carry its grey channel through the extensions. */
+:root[data-battle-landscape] .quest-battle-time-track::before {
+  content: "";
+  position: absolute;
+  inset: 3px 1px auto;
+  height: 2px;
+  background:
+    linear-gradient(#666, #666) left / calc(-1 * var(--track-left)) 100% no-repeat,
+    linear-gradient(#666, #666) right / calc(var(--track-right) - 760px) 100% no-repeat;
 }
 :root[data-battle-landscape] .quest-battle-phase-timer > .quest-battle-time-gauge[data-direction="-1"] {
   left: var(--layout-field-left) !important; width: calc(355px - var(--layout-field-left)) !important;

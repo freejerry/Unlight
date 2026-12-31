@@ -1964,21 +1964,3 @@ button.quest-map-detail-land {
 #quest-battle-intro .opening-pop > canvas { position: absolute; inset: 0 auto auto 0; width: 760px; height: 680px; }
 .opening-pop-player { left: 50px; top: 30px; }
 .opening-pop-foe { left: 435px; top: 30px; }
-
-#quest-map-pause {
-  padding: .35em .9em;
-  min-height: max(32px, calc(38px / var(--frame-zoom, 1)));
-  border: 1px solid #b7a88f;
-  border-radius: 3px;
-  color: #fff2d8;
-  background: linear-gradient(#3f3745, #251f29);
-  font: inherit;
-  cursor: pointer;
-}
-
-#quest-map-pause {
-  position: absolute;
-  z-index: 11;
-  top: 8px;
-  left: 14px;
-}

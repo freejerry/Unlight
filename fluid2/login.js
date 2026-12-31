@@ -1100,7 +1100,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       onBack: () => leaveQuest(route),
       // QuestCommandImage and QuestItem ask through the shared ConfirmPanel.
       onConfirm: (kind, message, focus) => (questRoute !== route || route.leaving ? Promise.resolve(false)
-        : askConfirmPanel(kind, '確認', message, { focus, signal })),
+        : askConfirmPanel(kind, '確認', message, { focus, signal, localizedActions: kind === 'quest-battle-abandon' })),
       onEncounter({ stage: duelStage, isBoss = false }) {
         if (questRoute !== route || route.leaving || stage.dataset.soundscape === 'quest-duel') return;
         selectQuestDuelMusic(duelStage, isBoss);
@@ -1113,7 +1113,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       },
       onBattleReturn(kind) {
         if (questRoute !== route || route.leaving) return;
-        recordQuestDiagnostic('battle-returned');
+        recordQuestDiagnostic(kind === 'abandoned' ? 'quest-abandoned-in-battle' : 'battle-returned');
         if (kind !== 'story-end') session.refreshLobbyAvatar?.();
         changeSoundscape(kind === 'story' ? 'quest-story' : 'quest');
       },
