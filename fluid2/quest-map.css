@@ -10,6 +10,9 @@
   font: 12px/1.3 Verdana, var(--interface-font);
 }
 
+/* The route still owns the battle until the map comes back, but there is no map box to draw. */
+.source-quest-map:has(> #quest-battle-screen):not(:has(> .quest-map-board:not([hidden]))) { display: contents; }
+
 /* The board owns the two-pane layout; battle and story coordinates remain on the stage. */
 .quest-map-workspace {
   position: absolute;
@@ -131,28 +134,57 @@
 .source-quest-map[data-detail-open] #quest-map-back,
 .source-quest-map:not([data-detail-open]) #quest-map-detail-back { display: none; }
 
-.quest-map-board, #quest-map-battle {
+.quest-map-board {
   position: absolute;
   inset: 0;
-}
-
-.quest-map-board {
   z-index: 2;
   isolation: isolate;
   background: inherit;
 }
 
-#quest-map-battle { z-index: 1; width: 760px; overflow: visible; }
-#quest-map-battle > [data-battle-background] {
-  translate: var(--battle-background-shift, 0px) calc(340px - var(--battle-background-center-y, 340px));
+#quest-battle-screen {
+  --battle-origin-x: var(--stage-origin-x, 0px);
+  --battle-origin-y: var(--stage-origin-y, 0px);
+  --battle-space-right: calc(var(--frame-width, 100%) - var(--battle-origin-x));
+  --battle-field-left: 0px;
+  --battle-field-top: 0px;
+  position: absolute;
+  left: calc(-1 * var(--battle-origin-x));
+  top: calc(-1 * var(--battle-origin-y));
+  width: var(--frame-width, 100%);
+  height: var(--frame-height, 100%);
+  z-index: 1;
+}
+/* Place each positioned HUD layer at the animation origin within the responsive screen. */
+#quest-battle-screen > :where(:not(#quest-map-battle, #quest-battle-result, #quest-battle-watch-result, .fluid2-card-focus-backdrop)) {
+  margin-left: var(--battle-origin-x);
+  margin-top: var(--battle-origin-y);
+}
+#quest-map-battle {
+  position: absolute;
+  inset: var(--battle-field-top) 0 0 var(--battle-field-left);
+  overflow: clip;
+  pointer-events: auto;
+}
+.quest-battle-scenery, .quest-battle-stage-pieces {
+  position: absolute;
+  inset: calc(var(--battle-origin-y) - var(--battle-field-top)) 0 0;
+  pointer-events: none;
+}
+.quest-battle-stage-pieces { left: calc(var(--battle-origin-x) - var(--battle-field-left)); }
+.quest-battle-scenery { left: calc(var(--stage-left, 0px) - var(--battle-field-left)); }
+.quest-battle-scenery > [data-battle-background] {
+  translate: 0 calc(340px - var(--battle-background-center-y, 340px));
   scale: max(var(--battle-background-scale, 1), var(--battle-background-cover-y, 1));
   transform-origin: calc(380px - var(--battle-background-x, 0px))
     calc(var(--battle-background-center-y, 340px) - var(--battle-background-y, 0px));
 }
-:is(#quest-map-battle, .quest-battle-layer) > img {
+:is(.quest-battle-scenery, .quest-battle-layer) > img {
   position: absolute;
   pointer-events: none;
 }
+#quest-battle-screen > :is(#quest-battle-watch-exit, #quest-battle-result) { pointer-events: auto; }
+#quest-battle-screen > .fluid2-card-focus-backdrop { inset: 0; width: auto; height: auto; }
 
 .quest-battle-layer { position: absolute; inset: 0; pointer-events: none; }
 .quest-battle-layer :is(canvas, output, button, ol, li, .quest-battle-time-gauge, .quest-battle-opening-name) {
@@ -307,7 +339,7 @@
   scale: 1;
 }
 #quest-battle-result {
-  inset: 0 calc(-1 * var(--side, 0px));
+  inset: 0;
   --result-half: calc(var(--frame-width, 760px) / 2);
   --result-brand-width: min(416px, calc(var(--result-half) - 32px));
   --result-info-start: calc(380px - (var(--result-half) - var(--result-brand-width)) / 2 - 10px);
@@ -524,7 +556,7 @@
   translate: -50% 0;
 }
 #quest-battle-watch-winner-name {
-  left: calc(380px - var(--watch-bar-width) * 55 / 760) !important;
+  left: calc(50% - var(--watch-bar-width) * 55 / 760) !important;
   top: 572px !important;
   width: calc(var(--watch-bar-width) * 180 / 760) !important;
   height: 80px !important;
@@ -624,12 +656,14 @@
 .quest-battle-skill-name[data-ready="true"] { color: #ffff30; font-size: 16px; font-weight: bold; }
 #quest-battle-skill-detail {
   position: absolute;
+  z-index: 31;
   box-sizing: border-box;
   padding: 8px;
   color: white;
   background: rgb(0 0 0 / 80%);
   font: 12px/14px Arial, var(--interface-font), sans-serif;
   opacity: 1;
+  pointer-events: none;
   transition: opacity 100ms ease-out;
 }
 #quest-battle-skill-detail[data-side="player"] { transform: translateY(-100%); }
@@ -672,7 +706,7 @@
 }
 .quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-tooltip {
   left: auto;
-  right: 85px;
+  right: calc(var(--battle-space-right) - 760px + 85px);
   padding-inline: 11.5px;
 }
 .quest-battle-passive-tooltip[data-passive-state="on"] {

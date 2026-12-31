@@ -758,7 +758,8 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
           const restored = await restoreMatchRooms(async () => {
             view.inert = true;
             stage.dataset.lobbyTransition = 'out';
-            await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+            const battle = view.querySelector('#quest-battle-screen') ?? view;
+            await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
             openingSignal.throwIfAborted();
             route.animation?.cancel();
             duelScope.abort();
@@ -842,7 +843,8 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
           if (openingSignal.aborted || lobbyRoute !== route) return false;
           view.inert = true;
           stage.dataset.lobbyTransition = 'out';
-          await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+          const battle = view.querySelector('#quest-battle-screen') ?? view;
+          await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
           if (signal.aborted || lobbyRoute !== route) return false;
           route.animation?.cancel();
           duelScope.abort();
@@ -957,7 +959,8 @@ async function fadeQuestRoute(route, transition) {
   view.inert = true;
   stage.dataset.questTransition = transition;
   if (reducedMotion.matches) return;
-  route.animation = transition === 'to-quest' ? playLobbyExit(view) : view.animate([{ opacity: 1 }, { opacity: 0 }], {
+  const visible = view.querySelector('#quest-battle-screen') ?? view;
+  route.animation = transition === 'to-quest' ? playLobbyExit(view) : visible.animate([{ opacity: 1 }, { opacity: 0 }], {
     duration: lobbyFadeMs, easing: sineOut, fill: 'forwards',
   });
   await route.animation.finished.catch(() => {});

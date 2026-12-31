@@ -1034,7 +1034,7 @@ function setupQuestDetails(view, {
             if (battleSignal.aborted || activeBattle !== lifetime) return;
             lifetime.abort();
             activeBattle = undefined;
-            get('#quest-map-battle')?.remove();
+            get('#quest-battle-screen')?.remove();
             pawn.hidden = true;
             pawn.replaceChildren();
             pawnCard = pawnOrigin = pawnRestart = undefined;
@@ -1071,7 +1071,7 @@ function setupQuestDetails(view, {
             if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
               const timing = { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'both' };
               const animations = [board.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
-              const battle = get('#quest-map-battle');
+              const battle = get('#quest-battle-screen');
               if (battle) animations.push(battle.animate([{ opacity: 1 }, { opacity: 0 }], timing));
               const cancel = () => animations.forEach(animation => animation.cancel());
               battleSignal.addEventListener('abort', cancel, { once: true });
@@ -1084,7 +1084,7 @@ function setupQuestDetails(view, {
             if (battleSignal.aborted || activeBattle !== lifetime) return false;
             lifetime.abort();
             activeBattle = undefined;
-            get('#quest-map-battle')?.remove();
+            get('#quest-battle-screen')?.remove();
             // QuestView#questFinishHandler: a won Quest with a story number tells the story before the clear panel.
             const storyNo = settlement.quest?.result === 0 && !continuing ? definitions.get(settlement.questId)?.storyNo : 0;
             onBattleReturn?.(storyNo ? 'story' : undefined);
@@ -2275,7 +2275,7 @@ export function mountQuestMap(host, {
   const itemTrigger = get('#quest-map-item-open');
   const itemDrawer = mountLobbyItem(view, { session, signal, trigger: itemTrigger, itemKind: 1,
     fitWithin: get('.quest-map-workspace'), slideFromTop: true,
-    canOpen: () => !board.inert && !view.inert && !get('#quest-map-battle') && !view.querySelector('dialog:modal'),
+    canOpen: () => !board.inert && !view.inert && !get('#quest-battle-screen') && !view.querySelector('dialog:modal'),
     canUseItem: row => scene?.canUseAvatarItem(row.inventoryId),
     onRowClick: playBackClick,
     async onUse(row, { signal: itemSignal, itemName, itemType }) {

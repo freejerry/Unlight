@@ -1,4 +1,4 @@
-import { viewportRect } from './stage-zoom.js';
+import { pageZoom, viewportRect } from './stage-zoom.js';
 import { createOpeningPop } from './opening-pop.js';
 import { AVATAR_WIDTH, AVATAR_HEIGHT } from './lobby-avatar.js';
 import { LANG } from './language.js';
@@ -180,6 +180,7 @@ function drawStageLayers(battle, layers, signal) {
 
 function mountBattleStage(battle, layers, signal, incoming = false) {
   const lifetime = new AbortController();
+  const scenery = battle.querySelector('.quest-battle-scenery');
   const holder = document.createDocumentFragment();
   drawStageLayers(holder, layers, AbortSignal.any([signal, lifetime.signal]));
   const nodes = Array.from(holder.children);
@@ -193,8 +194,8 @@ function mountBattleStage(battle, layers, signal, incoming = false) {
   }
   if (incoming) {
     for (const node of nodes) node.style.opacity = '0';
-    battle.prepend(holder);
-  } else battle.append(holder);
+    scenery.prepend(holder);
+  } else scenery.append(holder);
   return {
     nodes,
     remove() {
@@ -1159,14 +1160,14 @@ async function revealHandBatch(hands, step, signal, options) {
     return metadata;
   }
   const stock = [];
-  const battle = hands.player.closest('#quest-map-battle');
+  const battle = hands.player.closest('#quest-battle-screen');
   const stockNode = battle?.querySelector('#quest-battle-deck-stock');
-  const stageBox = battle && viewportRect(battle);
+  const handBox = viewportRect(hands.root);
   const stockBox = stockNode && viewportRect(stockNode);
-  const zoom = stageBox?.width / 760;
-  const deckOrigin = stockBox && zoom ? {
-    x: (stockBox.left + stockBox.width / 2 - stageBox.left) / zoom + 4,
-    y: (stockBox.bottom - stageBox.top) / zoom + 4,
+  const zoom = pageZoom(hands.root);
+  const deckOrigin = stockBox ? {
+    x: (stockBox.left + stockBox.width / 2 - handBox.left) / zoom + 4,
+    y: (stockBox.bottom - handBox.top) / zoom + 4,
   } : { x: 40, y: 105 };
   const deal = ({ node, opponent }, i) => {
     // BaseHand.getAddACFromStealThread: wait i * 0.01 + 0.01, DealThread(moveTime 0.1, movedDelay 0.01).
@@ -1671,7 +1672,7 @@ function leaveHudPiece(node, signal) {
   const { opacity, transform } = getComputedStyle(node);
   const shift = node.matches('.quest-battle-standees') ? 'scale(.96)'
     : node.matches('.quest-battle-avatar-layer, [id*="quest-battle-chat"], [id*="quest-battle-game-log"]') ? 'translateX(72px)'
-    : node.matches('.quest-battle-roster, .quest-battle-hand-plate, .quest-battle-hands, .quest-battle-reserve, #battle-layout-chrome') ? 'translateY(40px)'
+    : node.matches('.quest-battle-roster, .quest-battle-hand-plate, .quest-battle-hands, .quest-battle-reserve, [data-battle-layout-surface]') ? 'translateY(40px)'
     : node.matches('.match-battle-opponent, .quest-battle-deck') ? 'translateY(-28px)' : '';
   const away = shift ? `${shift} ${transform === 'none' ? '' : transform}` : transform;
   return animate(node, [{ opacity, transform }, { opacity: 0, transform: away }], 300, signal);
@@ -1745,8 +1746,8 @@ async function moveOpeningCards(battle, opening, positions, activeCard, signal) 
   if (!opening) return;
   if (reduced() || signal.aborted) { opening.scene.remove(); return; }
   const flight = layer(battle, 'quest-battle-opening-card-flight', 31);
-  const origin = viewportRect(battle);
-  const zoom = origin.width / 760;
+  const origin = viewportRect(flight);
+  const zoom = pageZoom(flight);
   const moves = positions.map(({ canvas, from }) => {
     const player = canvas.dataset.side === 'player';
     const index = canvas.dataset.rosterIndex;
@@ -1947,7 +1948,7 @@ const CHAT_TABS = ['all', 'chat', 'game'];
 const CHAT_TAB_COLORS = { selected: '#ff3030', idle: '#000000' }; // SelectedChatTab / ChatTab
 
 // Tab clicks follow ChatBase: the chosen button hides, the others show, and ChatArea shows that log.
-function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true } = {}) {
+function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true, signal } = {}) {
   if (!decoration || !chat?.tabs?.length) return null;
   const root = layer(battle, 'quest-battle-chat-tabs', 18, 'quest-battle-chat-tabs');
   let menu;
@@ -2021,9 +2022,9 @@ function renderChatTabs(battle, chat, decoration, gameLog, { tabs = true } = {})
       focusForKeyboard(summary);
     }
   });
-  battle.addEventListener('pointerdown', event => {
+  document.addEventListener('pointerdown', event => {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
-  });
+  }, { signal });
   select('all');
   return { root, select };
 }
@@ -2425,13 +2426,26 @@ function renderPassiveBadges(battle, art, definitions, signal) {
 
 function renderSkills(battle, skills, player, foe, { signal, definitions, pacer } = {}) {
   if (!skills?.base) return;
-  const strip = layer(battle, 'quest-battle-skills', 5, 'quest-battle-skills');
-  const detailLayer = layer(battle, 'quest-battle-skill-detail-layer', 31);
   const detail = document.createElement('div');
   detail.id = 'quest-battle-skill-detail';
   detail.setAttribute('role', 'tooltip');
   detail.setAttribute('aria-hidden', 'true');
-  detailLayer.append(detail);
+  battle.append(detail);
+  const strips = {};
+  let activeLabel;
+  for (const [side, position] of [['player', skills.player], ['opponent', skills.foe]]) {
+    const own = side === 'player';
+    const left = own ? 380 - position.step * 2 : position.x + position.step * 3;
+    const top = position.y + (own ? 1 : 0);
+    const step = Math.abs(position.step);
+    const strip = layer(battle, 'quest-battle-skill-row', 5);
+    strip.dataset.side = side;
+    place(strip, left, top, step * 3 + skills.base.width, skills.base.height);
+    strip.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && activeLabel) hideDetails(activeLabel);
+    }, { signal });
+    strips[side] = { strip, left, top, step };
+  }
   const byId = new Map();
   for (const card of definitions?.values() ?? [player, foe]) {
     for (const skill of card?.skills ?? []) byId.set(skill.id, skill);
@@ -2442,10 +2456,6 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
   let roster;
   let replacementRoster;
   let ready = new Set();
-  let activeLabel;
-  strip.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && activeLabel) hideDetails(activeLabel);
-  });
   function hideDetails(target) {
     if (target !== activeLabel) return;
     activeLabel.removeAttribute('aria-describedby');
@@ -2479,13 +2489,10 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     detail.setAttribute('aria-hidden', 'false');
   }
   function addRow(side, index) {
-    const position = side === 'player' ? skills.player : skills.foe;
-    // fluid2: the player's row stands in the middle of the whole frame (its middle on the stage's, x 380).
-    const centre = side === 'player' ? 380 - (position.x + position.step * 2) : 0;
-    const x = position.x + centre + position.step * index;
-    // The player's slot art starts on row 440 of the frame, one pixel below the authored skill coordinate.
-    const y = side === 'player' ? position.y + 1 : position.y;
-    const slot = { ...skills.base, x: x + skills.base.x, y: y + skills.base.y };
+    const own = side === 'player';
+    const { strip, left, top, step } = strips[side];
+    const x = step * (own ? index : 3 - index);
+    const slot = { ...skills.base, x: x + skills.base.x };
     const base = sprite(strip, slot);
     // The original frame contains four numbered blank skill slots for each side.
     // Draw an individual crop only for a vacant slot in the landscape layout.
@@ -2504,13 +2511,12 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     name.dataset.side = side;
     name.dataset.featIndex = String(index);
     const label = skills.labelOffset;
-    const labelX = x + label.x;
-    const labelY = y + label.y;
+    const labelX = left + x + label.x;
+    const labelY = top + label.y;
     place(name, slot.x, slot.y, slot.width, slot.height);
     name.style.paddingInline = `${label.x}px ${slot.width - label.x - label.width}px`;
     name.style.lineHeight = `${slot.height}px`;
     const row = { base, empty, phase, name, slot };
-    const own = side === 'player';
     const show = () => {
       if (row.caption) showDetails(name, row.caption, labelX - (own ? 12 : 5),
         labelY + (own ? 0 : 26), side, row.definition.id);
@@ -2622,7 +2628,7 @@ function renderSkills(battle, skills, player, foe, { signal, definitions, pacer 
     ready = new Set(target?.readyIds);
     paint();
   };
-  return { strip, detailLayer, update(feats, parties, presentedReplacements = parties) {
+  return { update(feats, parties, presentedReplacements = parties) {
     target = feats;
     roster = parties;
     replacementRoster = presentedReplacements;
@@ -3150,6 +3156,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const previouslyInert = battle.inert;
   battle.inert = true;
   const previousLayers = new Set(battle.children);
+  const field = battle.querySelector('#quest-map-battle');
+  const stagePieces = field.querySelector('.quest-battle-stage-pieces');
   if (raidBoss) mountRaidHud(battle, assets.hud.raid, raidBoss, signal);
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const readClock = scene?.pauseBattle ? () => scene.battleClock : undefined;
@@ -3182,12 +3190,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     };
   }
   const { hud } = assets;
-  const standees = layer(battle, 'quest-battle-standees', 2);
+  const standees = layer(stagePieces, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
   drawStands(standees, stands, encounter, { distanceArt, distance });
   if (!restoredResult) void prepareQuestHealEffect();
   // Trap marks and pillars are children of the StandCharaImages, over the stands and under the HUD base.
-  const traps = createQuestBattleTraps(layer(battle, 'quest-battle-traps', 3), signal);
+  const traps = createQuestBattleTraps(layer(stagePieces, 'quest-battle-traps', 3), signal);
   const base = layer(battle, 'quest-battle-base', 4);
   for (const common of assets.common) sprite(base, common);
   const handPlate = layer(battle, 'quest-battle-hand-plate', 7);
@@ -3275,7 +3283,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat, commandPacer, signal);
-  const chatTabs = renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay) });
+  const chatTabs = renderChatTabs(battle, hud.chat, chat, gameLog, { tabs: Boolean(matchPlay), signal });
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
   const chatInput = raidBoss?.chat ? renderRaidChatInput(battle, raidBoss.chat, gameLog, signal)
     : matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
@@ -3286,7 +3294,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     ['opponent', opponentHealth],
   ];
   const rangeNames = ['short', 'middle', 'long', 'hiding'];
-  const rangeLayer = scene?.pauseBattle ? layer(battle, 'quest-battle-field-info', 1, 'quest-battle-field-info') : main;
+  const rangeLayer = scene?.pauseBattle ? layer(field, 'quest-battle-field-info', 1, 'quest-battle-field-info') : main;
   let range = sprite(rangeLayer, hud.range?.[rangeNames[distance - 1]]);
   range?.classList.add('quest-battle-range');
   if (!restoredResult && !reduced()) {
@@ -4968,7 +4976,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   // Clear the spectator HUD before the full-stage result announcement and return to the Match room list.
   async function leaveBattleHud(instant = false) {
-    const pieces = [...battle.children].filter(node => !node.hasAttribute('data-battle-background') && node.id !== 'quest-map-battle-title');
+    const pieces = [...stagePieces.children, ...field.querySelectorAll(':scope > .quest-battle-layer'), ...Array.from(battle.children)
+      .filter(node => node !== field && node.id !== 'quest-map-battle-title')];
     for (const node of pieces) node.inert = true;
     chromeLeft = true;
     if (instant) {
@@ -5825,7 +5834,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   paint('opening');
-  const hudLayers = [...battle.children].filter(node => !previousLayers.has(node));
+  const hudLayers = [...stagePieces.children, ...field.querySelectorAll(':scope > .quest-battle-layer'),
+    ...battle.children].filter(node => !previousLayers.has(node));
   for (const node of hudLayers) node.dataset.battleHudLayer = '';
   if (!restoredResult) await Promise.all([activeFace.ready, prepareBattleFrameImages(hudLayers)]);
   if (signal.aborted || !isCurrent()) return;
@@ -5842,9 +5852,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.battleHudEntering = '';
   }
   delete battle.dataset.battleLayoutTransition;
-  const dock = battle.querySelector('#battle-layout-chrome');
+  const layoutSurfaces = battle.querySelectorAll(':scope > [data-battle-layout-surface]');
   if (matchOpponentBar) matchOpponentBar.hidden = false;
-  const entering = [...hudLayers, matchOpponentBar, dock].filter(node => node && node !== standees && !rosterLayers.includes(node));
+  const entering = [...hudLayers, matchOpponentBar, ...layoutSurfaces]
+    .filter(node => node && node !== standees && !rosterLayers.includes(node));
   const standMotion = encounter.restored ? [] : [...standees.children].map(node => animate(node,
     [{ translate: `${node.dataset.side === 'opponent' ? 500 : -500}px 0` }, { translate: '0 0' }], 1000, signal));
   const cardMotion = !encounter.restored && moveOpeningCards(battle, opening, openingCardPositions, activeFace.card, signal)
@@ -5908,7 +5919,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
 function createBattleElement(encounter, landSlot) {
   const battle = document.createElement('section');
-  battle.id = 'quest-map-battle';
+  battle.id = 'quest-battle-screen';
   battle.dataset.stage = String(encounter.stage);
   if (Number.isInteger(landSlot)) battle.dataset.landSlot = String(landSlot);
   if (encounter.key) battle.dataset.encounterKey = encounter.key;
@@ -5920,7 +5931,16 @@ function createBattleElement(encounter, landSlot) {
   title.className = 'sr-only';
   title.tabIndex = -1;
   title.textContent = '戰鬥開場';
-  battle.append(title);
+  const field = document.createElement('section');
+  field.id = 'quest-map-battle';
+  field.className = 'layout-field';
+  field.setAttribute('aria-label', '戰鬥舞台');
+  const scenery = document.createElement('div');
+  scenery.className = 'quest-battle-scenery';
+  const stagePieces = document.createElement('div');
+  stagePieces.className = 'quest-battle-stage-pieces';
+  field.append(scenery, stagePieces);
+  battle.append(title, field);
   return { battle, title };
 }
 

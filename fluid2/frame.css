@@ -45,14 +45,14 @@
 
 /* Touch selection (touch-select.js): long press selects, the square buttons act on the selection. The hand's buttons
    sit between the TIME gauge (298-300) and the played cards (346-432), 5/6 of the move-phase squares. */
-#quest-map-battle[data-touch-select="on"] .quest-battle-hand-card {
+#quest-battle-screen[data-touch-select="on"] .quest-battle-hand-card {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
-#quest-map-battle[data-touch-select="on"] :is(.quest-battle-card-rotate, .quest-battle-card-hint) { display: none; }
-#quest-map-battle[data-touch-select="on"] .quest-battle-hand-card[data-touch-selected="true"] {
+#quest-battle-screen[data-touch-select="on"] :is(.quest-battle-card-rotate, .quest-battle-card-hint) { display: none; }
+#quest-battle-screen[data-touch-select="on"] .quest-battle-hand-card[data-touch-selected="true"] {
   outline: 2px solid #ffe14d;
   outline-offset: 0;
   box-shadow: 0 0 6px 2px rgba(255, 225, 77, .75);

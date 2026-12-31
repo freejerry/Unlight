@@ -4,8 +4,7 @@ import { layout } from './configs.js';
 // During battle, horizontal positions follow the viewport and an upright screen is asked to turn.
 const root = document.documentElement;
 let battle;
-let chrome;
-let skillObserver;
+let surfaces = [];
 let layoutFrame;
 let lastFrameWidth;
 const avatarBounds = new WeakMap();
@@ -236,7 +235,7 @@ function applyLayout(header) {
   root.style.setProperty('--layout-character-scale', String(characterScale()));
   property('player-top', playerTop() - arena.y);
   property('reserve-x', cardRight - arena.x);
-  property('skill-shift', cardRight - arena.x - 84);
+  property('player-skill-left', cardRight - arena.x);
   const playerScale = playerSkillScale();
   root.style.setProperty('--layout-skill-scale', String(playerScale));
   property('skill-rise', SKILL_ROW * (playerScale - 1));
@@ -249,7 +248,7 @@ function applyLayout(header) {
   property('foe-name-left', foeNameLeft);
   property('foe-name-width', OPPONENT_NAME_WIDTH);
   property('foe-row-height', SKILL_ROW * playerScale);
-  property('foe-skill-shift', foeSkillsLeft + (foeSkillsRoom - ROW_WIDTH * foeScale) / 2);
+  property('foe-skill-left', foeSkillsLeft + (foeSkillsRoom - ROW_WIDTH * foeScale) / 2);
   root.style.setProperty('--layout-foe-skill-scale', String(foeScale));
   // The original OK plate and button centre is 28.5px from the button origin.
   // Use the whole confirmation column, from the hand's right edge to the frame.
@@ -277,31 +276,19 @@ function applyLayout(header) {
   }
 }
 
-// The skill pictures and names are placed one by one (left/top); each scales about its row's own corner, the player's
-// bottom left (on the hand) and the opponent's top left, so the rows grow as wholes.
-function syncSkillOrigins() {
-  for (const node of battle?.querySelectorAll('#quest-battle-skills > *') ?? []) {
-    const opponent = (node.dataset.skillSide ?? node.dataset.side) === 'opponent';
-    const [x, y] = opponent ? [0, 32] : [84, 464];
-    const origin = `${x - (parseFloat(node.style.left) || 0)}px ${y - (parseFloat(node.style.top) || 0)}px`;
-    if (node.style.getPropertyValue('--skill-origin') !== origin) node.style.setProperty('--skill-origin', origin);
-  }
-}
-
 function updateLayout() {
   if (!battle) return;
   const width = frameFactor();
   const header = battleHeader();
   applyLayout(header);
-  syncSkillOrigins();
   if (width === lastFrameWidth) return;
   lastFrameWidth = width;
   window.dispatchEvent(new Event('fluid2handlayoutchange'));
 }
 
 function mount(next) {
-  chrome?.remove();
-  skillObserver?.disconnect();
+  for (const surface of surfaces) surface.remove();
+  surfaces = [];
   battle = next;
   lastFrameWidth = undefined;
   if (!battle) {
@@ -311,39 +298,32 @@ function mount(next) {
     return;
   }
   root.setAttribute('data-battle-landscape', '');
-  chrome = document.createElement('div');
-  chrome.id = 'battle-layout-chrome';
-  chrome.innerHTML = ['upper', 'left', 'right', 'lower', 'header', 'footer', 'field', 'skill-trim', 'confirm']
-    .map(part => part === 'header' ? '<div id="battle-topbar" class="layout-header"></div>'
-      : `<div class="layout-${part}" aria-hidden="true"></div>`).join('');
+  const topbar = document.createElement('div');
+  topbar.id = 'battle-topbar';
+  surfaces = ['right', 'lower', 'header', 'footer', 'opponent-skills', 'skill-trim', 'confirm'].map(part => {
+    const surface = part === 'header' ? topbar : document.createElement('div');
+    surface.className = `layout-${part}`;
+    surface.dataset.battleLayoutSurface = '';
+    surface.dataset.battleHudLayer = '';
+    if (surface !== topbar) surface.setAttribute('aria-hidden', 'true');
+    return surface;
+  });
   if (battle.hasAttribute('data-pause-available')) {
-    const field = chrome.querySelector('.layout-field');
-    const skillPlate = document.createElement('div');
-    skillPlate.className = 'layout-opponent-skills';
-    skillPlate.setAttribute('aria-hidden', 'true');
-    field.before(skillPlate);
-    const fieldInfo = battle.querySelector('.quest-battle-field-info');
-    if (fieldInfo) field.append(fieldInfo);
     const pause = document.createElement('button');
     pause.type = 'button';
     pause.className = 'quest-battle-pause-button';
     pause.textContent = 'PAUSE';
     pause.lang = 'en';
     pause.disabled = true;
-    chrome.querySelector('#battle-topbar').append(pause);
+    topbar.append(pause);
   }
-  battle.append(chrome);
-  const skills = battle.querySelector('#quest-battle-skills');
-  if (skills) {
-    skillObserver = new MutationObserver(syncSkillOrigins);
-    skillObserver.observe(skills, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
-  }
+  battle.append(...surfaces);
   window.dispatchEvent(new Event('resize'));
   updateLayout();
 }
 
 function syncBattleLayout() {
-  const scene = document.getElementById('quest-map-battle');
+  const scene = document.getElementById('quest-battle-screen');
   const next = scene?.querySelector('#quest-battle-player-hand') &&
     !scene.hasAttribute('data-battle-layout-pending') && !scene.hasAttribute('data-result-presentation') ? scene : null;
   const presentation = !!scene && !next;
