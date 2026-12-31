@@ -6,14 +6,13 @@ import { SessionError } from '/session.js';
 import { decodeRegistrationInviteCode } from './friend-invite-code.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
+import { playOnboardingPrestory } from './onboarding-prestory.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 import { getPreferences } from './preferences.js';
-import { prepareArtCanvas } from './art-raster.js';
 import { focusForKeyboard } from './input-focus.js';
 
 const artPath = '/source-login/regist-art/';
 const tutorialExitMs = 1500 / 1.7;
-const FRAME_MS = 1000 / 24;
 // BeTweenAS3 Sine.easeOut and Quad.easeIn.
 const SINE_OUT = 'cubic-bezier(0.61, 1, 0.88, 1)';
 const QUAD_IN = 'cubic-bezier(0.11, 0, 0.5, 0)';
@@ -32,15 +31,14 @@ const TEXT = Object.freeze({
   codeLabel: '招待碼',
   cardHelp: '請選擇一張卡片。',
 });
-const STARTER_INTROS = [
-  '雄心壯志，智勇雙全的帝國騎士。',
-  '受毀滅衝動所控制的黑暗王子。',
-  '追求力量，流浪世界的劍聖之子。',
-  '存在於黑暗裡的不滅人偶',
-  '為了奪回失去的光明而戰的異界少女',
+// CardSelector.card1ClickHandler … card5ClickHandler. Stats match the fixed Lv. 1 cards in deck-characters.json.
+const STARTER_CARDS = [
+  { id: 1, name: '艾伯李斯特', hp: 8, atk: 4, def: 5, intro: '雄心壯志，智勇雙全的帝國騎士。' },
+  { id: 21, name: '古魯瓦爾多', hp: 7, atk: 5, def: 5, intro: '受毀滅衝動所控制的黑暗王子。' },
+  { id: 31, name: '阿貝爾', hp: 7, atk: 6, def: 4, intro: '追求力量，流浪世界的劍聖之子。' },
+  { id: 101, name: '雪莉', hp: 10, atk: 3, def: 4, intro: '存在於黑暗裡的不滅人偶' },
+  { id: 111, name: '艾茵', hp: 7, atk: 5, def: 6, intro: '為了奪回失去的光明而戰的異界少女' },
 ];
-// CardSelector.card1ClickHandler … card5ClickHandler.
-const STARTER_CARDS = [1, 21, 31, 101, 111];
 // AvatarStyleEditor.TYPE_LABEL_NAME.
 const TYPE_LABELS = ['Body', 'Eyes', 'Mouth', 'Hair'];
 // Messages for states the original has no counterpart for: a reply that never comes or a lost connection.
@@ -78,19 +76,36 @@ function art(document, layer, className = '') {
   return place(image, layer);
 }
 
-async function decoded(image) {
-  await image.decode();
-  return image;
-}
-
 function fade(node, from, to, duration, easing = SINE_OUT, delay = 0) {
   node.style.opacity = String(to);
   if (typeof node.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   return node.animate([{ opacity: from }, { opacity: to }], { duration, easing, delay, fill: 'backwards' });
 }
 
+function starterCardInfo(document, { name, hp, atk, def, intro }) {
+  const info = document.createElement('div');
+  info.className = 'regist-card-info';
+  info.style.opacity = '0';
+  info.setAttribute('aria-hidden', 'true');
+  info.innerHTML = `
+    <div class="regist-card-lettering">
+      <h3 class="regist-card-name"></h3>
+      <dl class="regist-card-stats">
+        <div><dt>HP</dt><dd></dd></div>
+        <div><dt>ATK</dt><dd></dd></div>
+        <div><dt>DEF</dt><dd></dd></div>
+      </dl>
+      <p class="regist-card-intro"></p>
+    </div>`;
+  info.querySelector('.regist-card-name').textContent = name;
+  info.querySelector('.regist-card-intro').textContent = intro;
+  const stats = [hp, atk, def];
+  info.querySelectorAll('dd').forEach((element, index) => { element.textContent = stats[index]; });
+  return info;
+}
+
 /** A SimpleButton from its rendered states: an invisible hit button over up, over and down artwork. */
-function simpleButton(document, definition, { id, label }) {
+function simpleButton(document, definition, { id, label, flow = false }) {
   const holder = document.createElement('div');
   holder.className = 'regist-button';
   const button = place(document.createElement('button'), {
@@ -108,6 +123,12 @@ function simpleButton(document, definition, { id, label }) {
     image.dataset.buttonState = state;
     states.append(image);
   }
+  if (flow) {
+    for (const element of [button, ...states.children]) {
+      element.style.removeProperty('left');
+      element.style.removeProperty('top');
+    }
+  }
   holder.append(button, states);
   return { holder, button };
 }
@@ -124,29 +145,42 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     <h1 id="onboarding-title" class="sr-only" tabindex="-1">建立角色</h1>
     <div class="regist-bg" aria-hidden="true" hidden></div>
     <div class="regist-card" hidden>
-      <div class="regist-card-art" aria-hidden="true"></div>
+      <div class="regist-scene-heading" aria-hidden="true"></div>
       <div class="regist-card-buttons" role="radiogroup" aria-label="起始角色卡"></div>
-      <div class="regist-card-portraits" aria-hidden="true"></div>
-      <div class="regist-card-intros" aria-hidden="true"></div>
+      <div class="regist-card-details">
+        <div class="regist-card-portraits" aria-hidden="true"></div>
+        <div class="regist-card-infos"></div>
+      </div>
     </div>
     <div class="regist-prestory"></div>
-    <div class="regist-frame" hidden></div>
+    <div class="regist-chrome" hidden>
+      <div class="regist-frame" aria-hidden="true"><div class="regist-frame-steps"></div></div>
+      <nav class="regist-footer" aria-label="創角操作"></nav>
+    </div>
     <form class="regist-name" autocomplete="off" novalidate hidden>
-      <label for="onboarding-name" class="sr-only">角色名稱</label>
-      <input id="onboarding-name" type="text" maxlength="12" spellcheck="false" autocomplete="off">
-      <span class="regist-code-label" aria-hidden="true">${TEXT.codeLabel}</span>
-      <label for="onboarding-code" class="sr-only">${TEXT.codeLabel}</label>
-      <input id="onboarding-code" type="text" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="characters">
+      <div class="regist-scene-heading" aria-hidden="true"></div>
+      <div class="regist-name-fields">
+        <div class="regist-name-entry">
+          <label for="onboarding-name" class="regist-name-label"><span class="sr-only">角色名稱</span></label>
+          <input id="onboarding-name" type="text" maxlength="12" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="regist-name-invite">
+          <label for="onboarding-code" class="regist-code-label">${TEXT.codeLabel}</label>
+          <input id="onboarding-code" type="text" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="characters">
+        </div>
+      </div>
     </form>
     <div class="regist-avatar" hidden>
-      <div class="regist-avatar-art" aria-hidden="true"></div>
-      <div class="regist-avatar-types" role="tablist" aria-label="部位"></div>
-      <div class="regist-avatar-items" role="radiogroup"></div>
-      <span class="regist-avatar-type-outline" aria-hidden="true" hidden></span>
-      <span class="regist-avatar-item-outline" aria-hidden="true" hidden></span>
-      <div class="regist-avatar-icons" aria-hidden="true"></div>
-      <span class="regist-avatar-type-label" aria-hidden="true">none</span>
+      <div class="regist-scene-heading" aria-hidden="true"></div>
       <div class="regist-avatar-preview" aria-hidden="true"></div>
+      <div class="regist-avatar-picker">
+        <div class="regist-avatar-types" role="tablist" aria-label="部位"></div>
+        <div class="regist-avatar-items" role="radiogroup"></div>
+        <span class="regist-avatar-type-outline" aria-hidden="true" hidden></span>
+        <span class="regist-avatar-item-outline" aria-hidden="true" hidden></span>
+        <div class="regist-avatar-icons" aria-hidden="true"></div>
+        <span class="regist-avatar-type-label" aria-hidden="true">none</span>
+      </div>
     </div>
     <div class="regist-guidance" hidden>
       <h2 id="onboarding-chapter-title"></h2>
@@ -163,7 +197,9 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
   const status = find('#onboarding-status');
   const prestoryHolder = find('.regist-prestory');
   const bg = find('.regist-bg');
+  const chrome = find('.regist-chrome');
   const frameHolder = find('.regist-frame');
+  const footer = find('.regist-footer');
   const nameScene = find('.regist-name');
   const name = find('#onboarding-name');
   const code = find('#onboarding-code');
@@ -194,7 +230,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     icons: [[], [], [], []],
     preview: null,
   };
-  const card = { selected: -1, buttons: [], portraits: [], intros: [] };
+  const card = { selected: -1, buttons: [], portraits: [], infos: [] };
 
   function announce(message) {
     status.textContent = message;
@@ -267,53 +303,14 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
 
   // ---- PreStory -------------------------------------------------------------------------------------------------
 
-  let storyTimer;
+  let stopStory;
   let storyEnded = false;
-
-  function playStory() {
-    const { chunks } = manifest.prestory;
-    const prepared = new Map();
-    const prepare = index => {
-      if (!chunks[index] || prepared.has(index)) return prepared.get(index);
-      const image = art(document, { file: chunks[index].file, x: 0, y: 0, width: 760, height: 680 }, 'regist-prestory-movie');
-      const ready = decoded(image).catch(() => null);
-      prepared.set(index, ready);
-      return ready;
-    };
-    const started = performance.now();
-    const show = async index => {
-      const image = await prepare(index);
-      if (signal.aborted || storyEnded) return;
-      if (!image) return endStory();
-      prestoryHolder.querySelector('.regist-prestory-movie')?.replaceWith(image);
-      if (!image.isConnected) prestoryHolder.prepend(image);
-      prepare(index + 1);
-      // FramePlayThread steps one frame a tick and ends the tick after frame 496.
-      const chunk = chunks[index];
-      const due = started + chunk.lastFrame * FRAME_MS;
-      storyTimer = setTimeout(() => {
-        if (index + 1 < chunks.length) void show(index + 1);
-        else endStory();
-      }, Math.max(0, due - performance.now()));
-    };
-    void show(0);
-  }
-
-  function freezeStory() {
-    // The play thread stops and the root clip stays on its frame while it fades.
-    const movie = prestoryHolder.querySelector('.regist-prestory-movie');
-    if (!movie?.complete || !movie.naturalWidth) return;
-    const canvas = document.createElement('canvas');
-    canvas.className = 'regist-prestory-movie';
-    prepareArtCanvas(canvas, 760, 680)?.drawImage(movie, 0, 0, 760, 680);
-    movie.replaceWith(canvas);
-  }
 
   function endStory() {
     if (storyEnded || signal.aborted) return;
     storyEnded = true;
-    clearTimeout(storyTimer);
-    freezeStory();
+    stopStory?.();
+    stopStory = null;
     prestoryHolder.querySelector('.regist-skip')?.setAttribute('inert', '');
     const leaving = fade(prestoryHolder, 1, 0, 1000);
     const remove = () => prestoryHolder.remove();
@@ -321,8 +318,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     else remove();
     bg.hidden = false;
     fade(bg, 0, 1, 3000);
-    frameHolder.hidden = false;
-    fade(frameHolder, 0, 1, 2000);
+    showScene(chrome, 2000);
     setRegistState(EDIT_NAME);
   }
 
@@ -485,7 +481,8 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
   function textOn(index) {
     for (let i = 0; i < card.portraits.length; i += 1) {
       const target = i === index ? 1 : 0;
-      for (const node of [card.portraits[i], card.intros[i]]) {
+      card.infos[i].setAttribute('aria-hidden', String(i !== index));
+      for (const node of [card.portraits[i], card.infos[i]]) {
         const current = Number(getComputedStyle(node).opacity);
         fade(node, current, target, 100, QUAD_IN);
       }
@@ -493,23 +490,24 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
   }
 
   function resetCards() {
-    // CardSelector.getShowThread clears the choice; init shows every frame button and fades the texts out.
+    // CardSelector.getShowThread clears the choice and fades the details out.
     card.selected = -1;
-    card.buttons.forEach(({ holder, button }) => {
-      holder.hidden = false;
+    card.buttons.forEach(({ button }) => {
+      button.disabled = false;
       button.setAttribute('aria-checked', 'false');
     });
     textOn(-1);
   }
 
   function selectCard(index) {
-    card.buttons.forEach(({ holder, button }, other) => {
-      holder.hidden = other === index;
-      button.setAttribute('aria-checked', String(other === index));
+    card.buttons.forEach(({ button }, other) => {
+      const selected = other === index;
+      button.disabled = selected;
+      button.setAttribute('aria-checked', String(selected));
     });
     textOn(index);
     card.portraits.forEach((portrait, other) => { portrait.hidden = other !== index; });
-    card.selected = STARTER_CARDS[index];
+    card.selected = STARTER_CARDS[index].id;
   }
 
   function cardOk() {
@@ -541,7 +539,7 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     }
     // RegistView.hide: RegistBG and RegistFrame leave without a tween; exit fades the BGM under the tutorial.
     bg.hidden = true;
-    frameHolder.hidden = true;
+    chrome.hidden = true;
     await enterTutorial();
   }
 
@@ -659,24 +657,35 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
 
   function build() {
     const layers = manifest;
-    bg.append(art(document, layers.bg));
+    const backdrop = art(document, layers.bg);
+    bg.append(backdrop);
+    bg.style.setProperty('--regist-backdrop', `url("${backdrop.src}")`);
 
     const skip = simpleButton(document, layers.prestory.skip, { id: 'onboarding-skip', label: 'Skip' });
     skip.holder.classList.add('regist-skip');
+    // The illustration and the Skip hit target are placed in the responsive frame.
+    skip.button.removeAttribute('style');
+    for (const image of skip.holder.querySelectorAll('img')) image.removeAttribute('style');
     prestoryHolder.append(skip.holder);
     skip.button.addEventListener('click', endStory, { signal });
 
-    frameHolder.append(art(document, layers.frame.base));
+    const frameBase = art(document, layers.frame.base, 'regist-frame-base');
+    const frameSteps = find('.regist-frame-steps');
+    frameHolder.prepend(frameBase);
+    frameSteps.style.setProperty('--regist-frame-art', `url("${frameBase.src}")`);
     frame.marks = ['phase_a', 'phase_b', 'phase_c'].map(key => {
       const en = art(document, layers.frame.marks[key].en);
       const dis = art(document, layers.frame.marks[key].dis);
-      frameHolder.append(en, dis);
+      frameSteps.append(en, dis);
       return { en, dis };
     });
-    frame.prev = simpleButton(document, layers.frame.prev, { id: 'onboarding-back', label: 'Back' });
-    frame.next = simpleButton(document, layers.frame.next, { id: 'onboarding-next', label: 'Next' });
-    frame.ok = simpleButton(document, layers.frame.ok, { id: 'onboarding-ok', label: 'OK' });
-    frameHolder.append(frame.prev.holder, frame.next.holder, frame.ok.holder);
+    frame.prev = simpleButton(document, layers.frame.prev, { id: 'onboarding-back', label: 'Back', flow: true });
+    frame.next = simpleButton(document, layers.frame.next, { id: 'onboarding-next', label: 'Next', flow: true });
+    frame.ok = simpleButton(document, layers.frame.ok, { id: 'onboarding-ok', label: 'OK', flow: true });
+    frame.prev.holder.classList.add('regist-frame-back');
+    frame.next.holder.classList.add('regist-frame-next');
+    frame.ok.holder.classList.add('regist-frame-ok');
+    footer.append(frame.prev.holder, frame.ok.holder, frame.next.holder);
     frame.prev.button.addEventListener('click', prevClick, { signal });
     frame.next.button.addEventListener('click', nextClick, { signal });
     frame.ok.button.addEventListener('click', okClick, { signal });
@@ -684,9 +693,8 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     frame.prev.holder.hidden = true;
     frame.next.holder.hidden = true;
 
-    nameScene.prepend(art(document, layers.name, 'regist-name-art'));
-
-    find('.regist-avatar-art').append(art(document, layers.avatar));
+    nameScene.style.setProperty('--regist-scene-art', `url("${artPath}${layers.name.file}")`);
+    avatarScene.style.setProperty('--regist-scene-art', `url("${artPath}${layers.avatar.file}")`);
     layers.parts.categories.forEach((definition, index) => {
       const button = simpleButton(document, definition, { label: TYPE_LABELS[index] });
       button.button.setAttribute('role', 'tab');
@@ -722,36 +730,29 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
     }));
     updateAvatar();
 
-    find('.regist-card-art').append(art(document, layers.card.base));
-    layers.card.buttons.forEach((definition, index) => {
-      const button = simpleButton(document, definition, { label: STARTER_INTROS[index] });
+    cardScene.style.setProperty('--regist-scene-art', `url("${artPath}${layers.card.base.file}")`);
+    STARTER_CARDS.forEach((starter, index) => {
+      const button = simpleButton(document, layers.card.buttons[index], { label: starter.intro, flow: true });
       button.button.setAttribute('role', 'radio');
-      button.button.dataset.card = String(STARTER_CARDS[index]);
+      button.button.dataset.card = String(starter.id);
       button.button.addEventListener('click', () => selectCard(index), { signal });
       find('.regist-card-buttons').append(button.holder);
       card.buttons.push(button);
-    });
-    layers.chara.forEach(layer => {
-      const portrait = art(document, layer, 'regist-card-portrait');
+      const portrait = art(document, { ...layers.chara[index], file: `starter-portrait-${starter.id}.webp` }, 'regist-card-portrait');
       portrait.hidden = true;
       portrait.style.opacity = '0';
       find('.regist-card-portraits').append(portrait);
       card.portraits.push(portrait);
-    });
-    STARTER_INTROS.forEach(text => {
-      const intro = document.createElement('p');
-      intro.className = 'regist-card-intro';
-      intro.textContent = text;
-      intro.style.opacity = '0';
-      find('.regist-card-intros').append(intro);
-      card.intros.push(intro);
+      const info = starterCardInfo(document, starter);
+      find('.regist-card-infos').append(info);
+      card.infos.push(info);
     });
 
     // BaseScene.updateHelp: NameInput as a whole and its code field; CardSelector as a whole.
     attachFlexComponentToolTips(root, {
       stage: root,
       rules: [
-        ['#onboarding-code', TEXT.codeHelp],
+        ['#onboarding-code, .regist-code-label', TEXT.codeHelp],
         ['.regist-name > :not(.sr-only)', TEXT.nameHelp],
         ['.regist-card *', TEXT.cardHelp],
       ],
@@ -775,12 +776,11 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
       alert('avatar-registration-unavailable', failureMessages['avatar-registration-unavailable']);
       return;
     }
-    playStory();
+    stopStory = playOnboardingPrestory(prestoryHolder, { signal, onEnd: endStory });
   })();
 
   return () => {
     controller.abort();
-    clearTimeout(storyTimer);
     root.remove();
   };
 }

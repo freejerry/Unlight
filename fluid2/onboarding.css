@@ -1,6 +1,10 @@
-/* RegistView: RegistBG (depth 0), PreStory (1) and RegistFrame (2) in a 760×680 container; the stage's right 20 px
-   keep the source gutter. NameInput and AvatarStyleEditor are added on top, CardSelector at index 1 under the frame. */
+/* The prologue and creation panels span the game frame. */
 #onboarding {
+  --regist-frame-width: var(--frame-width, 760px);
+  --regist-frame-left: calc(-1 * var(--stage-origin-x, 0px));
+  --regist-rail-width: 144px;
+  --regist-content-width: calc(var(--regist-frame-width) - var(--regist-rail-width));
+  --regist-name-center: max(406px, calc(var(--regist-rail-width) + var(--regist-content-width) / 3));
   position: absolute;
   isolation: isolate;
   inset: 0;
@@ -11,9 +15,9 @@
   user-select: none;
 }
 
-#onboarding :is(.regist-bg, .regist-prestory, .regist-frame, .regist-name, .regist-avatar, .regist-card,
-  .regist-card-art, .regist-card-buttons, .regist-card-portraits, .regist-card-intros, .regist-avatar-art,
-  .regist-avatar-types, .regist-avatar-items, .regist-avatar-icons, .regist-avatar-preview) {
+#onboarding :is(.regist-bg, .regist-prestory, .regist-chrome, .regist-frame, .regist-name, .regist-avatar, .regist-card,
+  .regist-card-buttons, .regist-card-details, .regist-card-portraits, .regist-card-infos,
+  .regist-avatar-picker, .regist-avatar-types, .regist-avatar-items, .regist-avatar-icons, .regist-avatar-preview) {
   position: absolute;
   inset: 0 20px 0 0;
   margin: 0;
@@ -23,14 +27,78 @@
 #onboarding .regist-bg { z-index: 0; }
 #onboarding .regist-card { z-index: 1; }
 #onboarding .regist-prestory { z-index: 2; }
-#onboarding .regist-frame { z-index: 3; }
+#onboarding .regist-chrome { inset: 0; z-index: 3; }
 #onboarding :is(.regist-name, .regist-avatar) { z-index: 4; }
 
 #onboarding img,
 #onboarding canvas,
 #onboarding .regist-button > button { position: absolute; }
 
-#onboarding .regist-prestory-movie { left: 0; top: 0; width: 760px; height: 680px; }
+#onboarding:has(> .regist-prestory, > .regist-chrome:not([hidden])) { overflow: visible; }
+
+#onboarding .regist-prestory {
+  inset: 0 auto 0 var(--regist-frame-left);
+  inline-size: var(--regist-frame-width);
+  overflow: hidden;
+  background: #000;
+  container-type: inline-size;
+}
+
+.regist-prestory-art {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 83% 48%, #2c1515, transparent 65%),
+    linear-gradient(105deg, #09080d 28%, #0e090b 80%);
+}
+
+.regist-prestory-art > img {
+  inset: 50% 0 auto auto;
+  inline-size: auto;
+  block-size: 115%;
+  translate: 0 -50%;
+  mix-blend-mode: screen;
+}
+
+.regist-prestory-copy {
+  position: absolute;
+  inset: 0;
+  inset-inline: -2% 52%;
+  display: grid;
+  place-items: center;
+  padding-inline: clamp(22px, 2.65cqw, 48px);
+  font: 400 clamp(24px, 2cqw, 32px)/1.55 system-ui, sans-serif;
+  color: #f6efe8;
+  text-align: center;
+  text-shadow: 0 1px 4px #000, 0 2px 12px #000;
+}
+
+.regist-prestory-caption { grid-area: 1 / 1; max-inline-size: 820px; margin: 0; }
+.regist-prestory-caption > span { display: block; opacity: 0; white-space: pre-line; text-wrap: pretty; }
+
+@container (max-width: 1060px) {
+  .regist-prestory-art > img { inset-inline-end: 50%; translate: 50% -50%; }
+  .regist-prestory-copy { inset-inline: 0; padding-inline: clamp(36px, 8cqw, 120px); }
+}
+
+.regist-skip {
+  position: absolute;
+  inset: auto clamp(18px, 2.4cqw, 38px) clamp(14px, 2cqw, 28px) auto;
+  inline-size: max(122px, calc(52px / var(--frame-zoom, 1)));
+  block-size: max(52px, calc(44px / var(--frame-zoom, 1)));
+}
+
+.regist-skip > button { inset: 0; inline-size: 100%; block-size: 100%; touch-action: manipulation; }
+.regist-skip > .regist-button-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#onboarding .regist-skip img { position: static; grid-area: 1 / 1; inline-size: 88%; }
 
 #onboarding .regist-button > button {
   z-index: 1;
@@ -54,49 +122,243 @@
   visibility: visible;
 }
 
-/* NameInput: two TextInputs in the RegistName style, device text 14 px, white, centred, textIndent 1. */
-#onboarding .regist-name input {
+/* The wide creation panels share the original rail and backdrop artwork. */
+#onboarding .regist-bg::after {
+  --regist-art-center: calc(var(--regist-frame-width) - var(--regist-content-width) / 4);
+  /* At 115%, the image is 874px wide and the figure's centre is about 500px from its left edge. */
+  --regist-art-left: max(calc(var(--regist-frame-width) - 874px), calc(var(--regist-art-center) - 500px));
+  content: '';
   position: absolute;
-  box-sizing: border-box;
-  width: 174px;
-  height: 21px;
+  inset: 0 auto 0 var(--regist-frame-left);
+  inline-size: var(--regist-frame-width);
+  background:
+    linear-gradient(90deg, #0e1316 10%, #0e1316 26%, rgb(14 19 22 / .45) 49%, transparent 72%),
+    var(--regist-backdrop) var(--regist-art-left) center / auto 115% no-repeat #0e1316;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+#onboarding:has(> .regist-chrome:not([hidden])) .regist-bg::after {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #onboarding .regist-bg::after { transition: none; }
+}
+
+#onboarding :is(.regist-name, .regist-avatar, .regist-card, .regist-frame) {
+  inset: 0 auto 0 var(--regist-frame-left);
+  inline-size: var(--regist-frame-width);
+}
+
+/* The shared step column and footer draw the arrows and navigation band separately. */
+#onboarding .regist-frame-base {
+  mask-image: linear-gradient(#000 0 128px, transparent 128px 648px, #000 648px);
+  padding: 0;
   margin: 0;
-  padding: 0 2px 0 3px;
+  background: none;
+  object-position: initial;
+  clip-path: inset(0 calc(100% - var(--regist-rail-width)) 0 0);
+}
+
+.regist-frame-steps {
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: var(--regist-rail-width);
+  /* (76, 280) is the centre of the three authored step markers. */
+  transform-origin: 76px 280px;
+  translate: -4px calc(50% - 280px);
+  scale: 1.2;
+}
+
+.regist-frame-steps::before {
+  content: '';
+  position: absolute;
+  inset: 208px 0 auto;
+  block-size: 144px;
+  background: var(--regist-frame-art) left -208px no-repeat;
+}
+
+#onboarding .regist-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 var(--regist-rail-width);
+  background: linear-gradient(to bottom,
+    #000 0 32px, transparent 32px 48px, rgb(0 0 0 / .5) 48px 128px,
+    transparent 128px 648px, #000 648px);
+}
+
+#onboarding .regist-footer {
+  position: absolute;
+  inset: auto auto 48px var(--regist-frame-left);
+  box-sizing: border-box;
+  inline-size: var(--regist-frame-width);
+  block-size: 40px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  padding-inline: calc(var(--regist-rail-width) + 17px) 17px;
+  background: linear-gradient(to right,
+    rgb(109 104 92 / .8) var(--regist-rail-width), rgb(18 21 25 / .72) var(--regist-rail-width));
+  box-shadow: inset 0 1px rgb(210 195 162 / .18);
+}
+
+#onboarding :is(.regist-footer, .regist-card-buttons) .regist-button { position: relative; }
+
+.regist-footer .regist-button {
+  grid-row: 1;
+}
+
+.regist-footer .regist-frame-back { grid-column: 1; justify-self: start; }
+.regist-footer .regist-frame-ok {
+  grid-column: 2;
+  justify-self: center;
+  translate: calc(var(--regist-name-center) - var(--regist-rail-width) - var(--regist-content-width) / 2) 0;
+}
+.regist-footer .regist-frame-next { grid-column: 3; justify-self: end; }
+
+#onboarding .regist-footer .regist-button > button {
+  /* Expand the tap area while keeping it inside the frame at the right edge. */
+  --regist-hit-slop-y: max(12px, calc((44px / var(--frame-zoom, 1) - 21px) / 2));
+}
+
+#onboarding :is(.regist-footer, .regist-card-buttons) .regist-button > button {
+  position: relative;
+  display: block;
+  touch-action: manipulation;
+}
+
+#onboarding .regist-footer .regist-button > button::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--regist-hit-slop-y)) -12px;
+}
+
+:is(.regist-footer, .regist-card-buttons) .regist-button-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#onboarding :is(.regist-footer, .regist-card-buttons) .regist-button-art img { position: static; grid-area: 1 / 1; }
+#onboarding .regist-footer .regist-frame-ok img { scale: 1.3; }
+
+.regist-scene-heading {
+  position: absolute;
+  inset: 64px 24px auto var(--regist-rail-width);
+  display: flex;
+  justify-content: space-between;
+  block-size: 52px;
+  border-bottom: 1px solid rgb(210 195 162 / .38);
+}
+
+.regist-scene-heading::before,
+.regist-scene-heading::after {
+  content: '';
+  background: var(--regist-scene-art) no-repeat;
+}
+
+.regist-scene-heading::before { inline-size: 152px; }
+.regist-scene-heading::after {
+  inline-size: 300px;
+  background-position: right top;
+  scale: max(1, calc(.76 / var(--frame-zoom, 1)));
+  transform-origin: right bottom;
+}
+
+.regist-name-fields {
+  position: absolute;
+  inset: 50% auto auto var(--regist-name-center);
+  display: grid;
+  row-gap: 16px;
+  inline-size: 352px;
+  translate: -50% -50%;
+  scale: 1.4;
+}
+
+.regist-name-entry {
+  position: relative;
+  display: grid;
+  place-items: center;
+  block-size: 64px;
+  background: var(--regist-scene-art) -128px bottom no-repeat;
+}
+
+.regist-name-label {
+  position: absolute;
+  inset: 0;
+  cursor: text;
+  pointer-events: auto;
+}
+
+#onboarding .regist-name input {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 174px;
+  block-size: 21px;
+  margin: 0;
+  padding-inline: 3px 2px;
   border: 0;
   border-radius: 0;
-  outline: 0;
   color: #fff;
   background: transparent;
-  font: 14px/21px var(--interface-font);
+  font: 14px/21px var(--interface-font, system-ui, sans-serif);
   text-align: center;
   caret-color: #fff;
   pointer-events: auto;
   user-select: text;
 }
 
-#onboarding #onboarding-name { left: 362px; top: 350px; }
-/* setStyle("backgroundAlpha", "0.5") over the RegistName black. */
-#onboarding #onboarding-code { left: 362px; top: 550px; background: rgb(0 0 0 / .5); }
+#onboarding .regist-name input:focus-visible { outline: 1px solid #d1c1a2; }
+#onboarding #onboarding-code { background: rgb(0 0 0 / .5); }
 
-#onboarding .regist-name > img { pointer-events: auto; }
+.regist-name-invite {
+  display: grid;
+  justify-items: center;
+}
 
-/* RegistCharaCardInfoLabel: mincho 10 px, white, letterSpacing 1, a Text at (417, 531) 100×20. */
-#onboarding .regist-code-label {
-  position: absolute;
-  left: 417px;
-  top: 531px;
-  width: 100px;
-  height: 20px;
-  padding: 2px;
+.regist-code-label {
   box-sizing: border-box;
-  font: 10px/12px var(--interface-font);
+  min-block-size: 19px;
+  padding-block-start: 2px;
+  font: 10px/12px var(--interface-font, system-ui, sans-serif);
   letter-spacing: 1px;
-  white-space: nowrap;
   pointer-events: auto;
 }
 
 /* AvatarStyleEditor. */
-#onboarding .regist-avatar-art > img { pointer-events: auto; }
+#onboarding .regist-avatar {
+  /* Fit the 616px editor into the left 65% of the area beyond the rail when there is room. */
+  --regist-appearance-gap: max(0px, calc((var(--regist-content-width) * .65 - 616px) / 3));
+  overflow: hidden;
+}
+
+/* Each region keeps its authored coordinates so the artwork, hit targets and outlines move together. */
+#onboarding .regist-avatar-preview { left: var(--regist-appearance-gap); }
+#onboarding .regist-avatar-picker { left: calc(var(--regist-appearance-gap) * 2); }
+
+.regist-avatar-preview::before,
+.regist-avatar-picker::before {
+  content: '';
+  position: absolute;
+  background: var(--regist-scene-art) no-repeat;
+}
+
+.regist-avatar-preview::before {
+  inset: 200px auto auto 144px;
+  inline-size: 296px;
+  block-size: 386px;
+  background-position: left -137px;
+}
+
+.regist-avatar-picker::before {
+  inset: 136px auto auto 440px;
+  inline-size: 320px;
+  block-size: 450px;
+  background-position: -296px -73px;
+}
 
 #onboarding :is(.regist-avatar-type-outline, .regist-avatar-item-outline) {
   position: absolute;
@@ -130,19 +392,133 @@
 #onboarding .regist-avatar-canvas { left: 193px; top: 106px; width: 290px; height: 450px; }
 
 /* CardSelector. */
-#onboarding .regist-card-art > img { pointer-events: auto; }
+@font-face {
+  font-family: 'Unlight Starter Mincho';
+  src: url('/source-login/card-art/card-names.woff') format('woff');
+  font-display: swap;
+}
 
-#onboarding .regist-card-intro {
+#onboarding .regist-card {
+  /* The original portraits are cropped flush with the right edge of the scene. */
+  --regist-card-detail-shift: calc(var(--regist-frame-width) - 760px);
+  --regist-card-list-shift: min(calc(var(--regist-name-center) - 256px), var(--regist-card-detail-shift));
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+#onboarding .regist-card-buttons {
+  inset: 168px auto auto calc(160px + var(--regist-card-list-shift));
+  display: grid;
+  gap: 16px;
+}
+
+#onboarding .regist-card-buttons .regist-button > button[aria-checked='true'] + .regist-button-art > [data-button-state] {
+  visibility: hidden;
+}
+
+#onboarding .regist-card-buttons .regist-button > button[aria-checked='true'] + .regist-button-art > [data-button-state='over'] {
+  visibility: visible;
+}
+
+#onboarding .regist-card-details {
+  inset: 0 0 0 var(--regist-card-detail-shift);
+  clip-path: inset(116px 0 0);
+}
+
+#onboarding :is(.regist-card-portraits, .regist-card-infos) { inset: 0; }
+
+.regist-card-info {
   position: absolute;
-  left: 490px;
-  top: 542px;
-  width: 280px;
-  height: 100px;
-  box-sizing: border-box;
+  inset: auto 0 88px auto;
+  inline-size: 400px;
+  container-type: inline-size;
+}
+
+.regist-card-info[aria-hidden='false'] { pointer-events: auto; user-select: text; }
+
+.regist-card-lettering {
+  padding-block-start: 2.57cqw;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .16));
+}
+
+.regist-card-name {
+  margin: 0 2.6% .17cqw 3.2%;
+  font: 400 7.55cqw/1 'Unlight Starter Mincho', 'Songti TC', serif;
+  text-align: right;
+  background: linear-gradient(#ededed 0% 35%, #dee0e1 52%, #bdbfc0 68%, #9ea0a1 90%, #878d92);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transform: skewX(-12deg);
+  filter: drop-shadow(0 .18cqw .2cqw #152333) drop-shadow(0 0 .35cqw #6390ad);
+}
+
+.regist-card-stats {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2.8cqw;
   margin: 0;
-  padding: 2px;
-  font: 10px/12px var(--interface-font);
-  letter-spacing: 1px;
+  padding: 0 3.2% .45cqw;
+}
+
+.regist-card-stats::before {
+  content: '';
+  position: absolute;
+  inset: .68cqw 0 auto 6%;
+  block-size: max(1px, .46cqw);
+  /* Median color and alpha sampled from the five source card dividers. */
+  background: linear-gradient(90deg,
+    transparent 0%, rgb(137 137 137 / 5%) 1.5% 10%, rgb(148 148 148 / 17%) 15%,
+    rgb(153 153 153 / 31%) 20%, rgb(153 153 154 / 41%) 25%, rgb(155 156 156 / 49%) 30%,
+    rgb(158 158 158 / 70%) 40%, rgb(157 158 159 / 87%) 50%, rgb(158 160 162 / 99.6%) 55% 100%);
+}
+
+.regist-card-stats > div { display: flex; align-items: baseline; gap: 1.8cqw; }
+
+.regist-card-stats dt {
+  font: italic 400 4.8cqw/1 'Times New Roman', Georgia, serif;
+  background: linear-gradient(#fcda66 0% 50%, #debf58 67%, #ac8f3e 89%, #806b2d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(.19cqw 0 0 #090705) drop-shadow(-.19cqw 0 0 #090705)
+    drop-shadow(0 .19cqw 0 #090705) drop-shadow(0 -.19cqw 0 #090705);
+}
+
+.regist-card-stats dd {
+  margin: 0;
+  color: #fff;
+  font: 400 8.4cqw/.88 'Bradley Gratis', Georgia, serif;
+  text-shadow: .18cqw .2cqw #151820, 0 0 .6cqw #000;
+}
+
+.regist-card-intro {
+  margin: 0;
+  padding: 0 2.9% .4% 22.5%;
+  color: #fff;
+  font: 400 4.16cqw/1.2 var(--interface-font);
+  letter-spacing: .045em;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+
+@container (min-width: 1080px) {
+  #onboarding .regist-card-portraits { scale: 1.2; transform-origin: right 516px; }
+  .regist-card-info { inline-size: 484px; }
+}
+
+@container (min-width: 1200px) {
+  #onboarding .regist-card-buttons {
+    /* The 480px grid fits between the rail and the widened portraits. */
+    inset: 50% auto auto min(var(--regist-name-center), calc(var(--regist-frame-width) - 810px));
+    grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column;
+    translate: -50% -50%;
+    scale: 1.2;
+  }
+
+  #onboarding .regist-card-portraits { scale: 1.32; transform-origin: right 420px; }
 }
 
 /* A guidance panel for a tutorial chapter that cannot open. */

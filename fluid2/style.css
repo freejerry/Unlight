@@ -794,6 +794,16 @@ dialog[data-stage-positioned]:modal {
   .message-dialog button { flex: 1; }
 }
 
+/* A short landscape viewport needs room for the message as well as the touch target. */
+@media (max-height: 220px) {
+  .message-dialog {
+    --message-title-height: 28;
+    --message-padding: 8;
+    --message-gap: 4;
+    max-block-size: calc(var(--viewport-height) - 12px);
+  }
+}
+
 @keyframes message-dialog-fade-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
