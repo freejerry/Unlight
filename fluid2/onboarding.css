@@ -510,12 +510,14 @@
 
 @container (min-width: 1200px) {
   #onboarding .regist-card-buttons {
-    /* The 480px grid fits between the rail and the widened portraits. */
-    inset: 50% auto auto min(var(--regist-name-center), calc(var(--regist-frame-width) - 810px));
+    /* Reserve a 16px gap after the rail for the 576px-wide grid. */
+    inset: 50% auto auto clamp(calc(var(--regist-rail-width) + 304px),
+      calc(var(--regist-frame-width) - 810px), var(--regist-name-center));
+    z-index: 1;
     grid-template-rows: repeat(3, auto);
     grid-auto-flow: column;
     translate: -50% -50%;
-    scale: 1.2;
+    scale: 1.44;
   }
 
   #onboarding .regist-card-portraits { scale: 1.32; transform-origin: right 420px; }
