@@ -4,7 +4,7 @@ import { ERROR_STRINGS } from './error-strings.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { attachFlexComponentToolTip, attachFlexComponentToolTips } from './flex-tooltip.js';
-import { getPreferences } from './preferences.js';
+import { getPreferences, setPreference } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { mountDeckCharacterInspection, mountQuestBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
@@ -31,7 +31,8 @@ const detailStatuses = new Set([0, 1, 2, 6]);
 const detailColumns = [88, 184, 280];
 const detailRows = [100, 180, 260, 340, 420];
 // The entrance bitmap has 31 transparent rows before the arrow. A pawn at the entrance can extend to y=41.
-const detailRouteMaxHeight = detailRows.at(-1) + 64 - 41 + 16;
+const detailRouteTop = 41;
+const detailRouteMaxHeight = detailRows.at(-1) + 64 - detailRouteTop + 16;
 const bossLandEvent = 1;
 const terrainInputDelay = 1200;
 const terrainEventDelay = 1200;
@@ -116,6 +117,10 @@ const layout = `
                 </section>
               </div>
             </aside>
+            <label class="quest-map-quick-move">
+              <input type="checkbox" id="quest-map-quick-move">
+              <span>直接前進</span>
+            </label>
             <p id="quest-map-detail-status" class="sr-only" role="status"></p>
           </section>
         </div>
@@ -686,6 +691,7 @@ function setupQuestDetails(view, {
   const route = get('.quest-map-detail-route');
   const routeLayer = get('.quest-map-detail-route-layer');
   const pawn = get('#quest-map-detail-pawn');
+  const quickMove = get('#quest-map-quick-move');
   const commands = get('.quest-map-detail-commands');
   const panel = get('#quest-map-detail-land-data');
   const panelArt = get('.quest-map-detail-land-art');
@@ -715,6 +721,8 @@ function setupQuestDetails(view, {
   let touchSelectedSlot;
 
   signal.addEventListener('abort', () => clearTimeout(terrainInputTimer), { once: true });
+  quickMove.checked = getPreferences().questQuickMove;
+  quickMove.addEventListener('change', () => setPreference('questQuickMove', quickMove.checked), { signal });
 
   function loadResultAssets() {
     resultAssets ??= getCatalog(`${resultArt}index.json`, null, signal).catch(() => {
@@ -757,18 +765,18 @@ function setupQuestDetails(view, {
     syncTouchSelection();
   }
 
-  function fitDetailRoute(positions, pawnAtEntrance = false) {
+  function fitDetailRoute(positions) {
     if (!positions?.length) return;
     const slots = positions.map(land => land.slot).filter(slot => Number.isInteger(slot) && slot >= 0 && slot < 15);
     const deepest = Math.floor(Math.max(0, ...slots) / 3);
-    const top = pawnAtEntrance ? 41 : 67;
     const bottom = detailRows[deepest] + 64;
-    routeLayer.style.setProperty('--quest-route-height', `${bottom - top + 16}px`);
-    routeLayer.style.setProperty('--quest-route-top', `${8 - top}px`);
+    // Reserve the entrance pawn's space from the start so showing or moving it cannot shift the route.
+    routeLayer.style.setProperty('--quest-route-height', `${bottom - detailRouteTop + 16}px`);
+    routeLayer.style.setProperty('--quest-route-top', `${8 - detailRouteTop}px`);
   }
 
   function selectLand(land, hit, enabled) {
-    if (touchSelectedSlot === land.slot) {
+    if (touchSelectedSlot === land.slot || (enabled && quickMove.checked)) {
       if (enabled) void enterLand(land.slot, hit);
       return;
     }
@@ -823,10 +831,7 @@ function setupQuestDetails(view, {
     void loadCards([cardId]).then(cards => {
       if (signal.aborted || pawnCard !== cardId) return;
       const layer = assets.pawns?.[cards.get(cardId)?.characterId]?.frames?.[0];
-      if (appendDetailArt(pawn, layer)) {
-        pawn.hidden = false;
-        fitDetailRoute(rendered?.definition?.positions, current().adventure?.slot === null);
-      }
+      if (appendDetailArt(pawn, layer)) pawn.hidden = false;
     });
   }
 
@@ -951,7 +956,7 @@ function setupQuestDetails(view, {
     const definition = definitions.get(row.questId);
     const firstLand = definition?.firstLand;
     const positions = definition?.positions;
-    fitDetailRoute(positions, ownAdventure?.slot === null && !pawn.hidden);
+    fitDetailRoute(positions);
     const firstReady = canEnterFirstLand(definition);
     detail.dataset.inventoryId = String(row.inventoryId);
     detail.dataset.questStatus = String(row.status);

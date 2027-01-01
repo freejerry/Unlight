@@ -1190,13 +1190,40 @@
 .quest-map-detail-route-layer {
   position: absolute;
   width: 304px;
-  height: var(--quest-route-height, 433px);
+  height: var(--quest-route-height, 459px);
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(var(--quest-detail-scale, 1));
 }
-.quest-map-detail-route, #quest-map-detail-pawn { position: absolute; left: -80px; top: var(--quest-route-top, -59px); }
+.quest-map-detail-route, #quest-map-detail-pawn { position: absolute; left: -80px; top: var(--quest-route-top, -33px); }
 .quest-map-detail-land { pointer-events: auto; touch-action: manipulation; }
+.quest-map-quick-move {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  min-block-size: max(38px, calc(44px / var(--frame-zoom, 1)));
+  padding: .3em .6em;
+  border: 1px solid #857150;
+  border-radius: 3px;
+  background: linear-gradient(#63533b, #463825);
+  color: #f2dfb5;
+  box-shadow: 0 1px 4px #2a18066b;
+  font: 600 max(17px, calc(13px / var(--frame-zoom, 1)))/1.2 var(--interface-font);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.quest-map-quick-move input {
+  inline-size: max(19px, calc(15px / var(--frame-zoom, 1)));
+  block-size: max(19px, calc(15px / var(--frame-zoom, 1)));
+  margin: 0;
+  accent-color: #aa8b58;
+  cursor: inherit;
+}
 .quest-map-detail-commands {
   display: flex;
   flex-direction: column;

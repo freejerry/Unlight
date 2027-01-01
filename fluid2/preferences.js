@@ -1,5 +1,5 @@
 const storageKey = 'unlight.fluid2.preferences';
-const defaults = Object.freeze({ bgm: 50, se: 50, cv: 50, toolTip: true, arrow: true });
+const defaults = Object.freeze({ bgm: 50, se: 50, cv: 50, toolTip: true, arrow: true, questQuickMove: false });
 const listeners = new Set();
 
 function normalize(key, value, fallback) {
