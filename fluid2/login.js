@@ -34,7 +34,7 @@ import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
-import { recordDiagnosticNavigation, recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
+import { interruptedQuestResult, recordDiagnosticNavigation, recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -1113,7 +1113,6 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       },
       onBattleFinish() {
         if (questRoute !== route || route.leaving) return;
-        recordQuestDiagnostic('battle-result-opening');
         changeSoundscape('silent');
       },
       onBattleReturn(kind) {
@@ -1342,7 +1341,7 @@ function waitBeforeRetry(ms, signal) {
   });
 }
 
-async function restoreDeviceSession({ reconnecting = false } = {}) {
+async function restoreDeviceSession({ reconnecting = false, interruptedResult = false } = {}) {
   const fromDialog = !reconnecting;
   const previousSession = reconnecting ? recoverySession : null;
   if (currentAttempt || (activeSession && activeSession !== previousSession)
@@ -1351,7 +1350,8 @@ async function restoreDeviceSession({ reconnecting = false } = {}) {
   currentAttempt = attempt;
   const { signal } = attempt.controller;
   // An older server may need time to release the previous connection.
-  const delays = reconnecting ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000, 5000, 5000, 6000, 6500, 7500];
+  const recovering = reconnecting || interruptedResult;
+  const delays = recovering ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000, 5000, 5000, 6000, 6500, 7500];
   const openedAt = performance.now();
   let message = '';
   let retryable = false;
@@ -1376,7 +1376,10 @@ async function restoreDeviceSession({ reconnecting = false } = {}) {
           return;
         }
         if (fromDialog && !waitingForPreviousConnection) setLoginVerification('正在登入…');
-        attempt.session = await resumeWebSession(resume.ticket, { signal, keepQuests: true, takeOver: fromDialog && resume.supportsTakeover });
+        // An automatic recovery must never displace a player on another device.
+        attempt.session = await resumeWebSession(resume.ticket, {
+          signal, keepQuests: true, takeOver: fromDialog && !interruptedResult && resume.supportsTakeover,
+        });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
         if (previousSession && session.playerId !== previousSession.playerId) throw new SessionError('credentials');
@@ -1384,7 +1387,7 @@ async function restoreDeviceSession({ reconnecting = false } = {}) {
           await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
           beginSessionTransition(attempt);
         }
-        if (!(await loadLobbyAssets(attempt, reconnecting))) return;
+        if (!(await loadLobbyAssets(attempt, recovering))) return;
         if (session.ending) throw new SessionError('network');
         if (previousSession) {
           if (!retireSession(previousSession)) return;
@@ -1443,6 +1446,7 @@ async function restoreDeviceSession({ reconnecting = false } = {}) {
       currentAttempt = null;
       if (fromDialog) {
         document.documentElement.removeAttribute('data-login-update');
+        if (interruptedResult && !activeSession) changeScreen('title');
         if (continuingLoginUpdate && !activeSession && !loginDialog.open) openDialog(loginDialog);
         retryDevice.hidden = !retryable;
         showStatus(message ? 'error' : 'idle', message);
@@ -1691,8 +1695,20 @@ connectTitleLogin(() => {
   void restoreDeviceSession();
 }, () => !currentAttempt);
 
+function recoverInterruptedResult() {
+  if (document.hidden || currentAttempt || activeSession || !interruptedQuestResult()) return;
+  changeScreen('quest-pending', 'silent');
+  setLoginVerification('正在重新連線…');
+  openDialog(loginDialog);
+  void restoreDeviceSession({ interruptedResult: true });
+}
+
 if (continuingLoginUpdate && !currentAttempt) {
   changeScreen('app-update', 'silent');
   setLoginVerification('正在驗證登入…');
   void restoreDeviceSession();
+} else if (document.hidden) {
+  document.addEventListener('visibilitychange', recoverInterruptedResult, { once: true });
+} else {
+  recoverInterruptedResult();
 }

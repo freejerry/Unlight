@@ -9,7 +9,8 @@ export const DIAGNOSTIC_STEPS = new Set([
   'session-connection-lost', 'session-closed', 'session-replaced', 'quest-connection-closed',
   'battle-resume-offered', 'quest-resume-offered', 'battle-restored', 'quest-restored',
   'battle-draw', 'battle-move', 'battle-attack', 'battle-defense', 'battle-resolving', 'battle-settled',
-  'battle-result-opening', 'battle-returned', 'quest-resume-failed', 'script-error', 'unhandled-rejection',
+  'battle-result-opening', 'battle-hud-leaving', 'battle-result-mounted', 'battle-result-restored',
+  'battle-returned', 'quest-resume-failed', 'script-error', 'unhandled-rejection',
 ]);
 
 export const DIAGNOSTIC_EVENTS = Object.freeze({

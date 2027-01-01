@@ -3153,21 +3153,45 @@ async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
   returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch, raidBoss, opening,
 }) {
+  const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
+  const initial = encounter.restored ? readBattle() : null;
+  // Once the result takes over, later snapshots must only update the rewards.
+  let chromeLeft = false;
+  let latest;
+  let duelResult;
+  let recordedSettlement = false;
+  let resultStatus;
+  let matchReward;
+  const currentReward = () => matchPlay ? matchReward?.snapshot : latest.reward;
+  const canLeaveResult = () => matchPlay ? currentReward()?.phase === 'claimed' : latest.outcome?.canReturn === true;
+
+  // A restored Quest journal can already contain the result. Skip the hand, character
+  // canvases and layout switch to gameplay, but keep listening for reward updates.
+  if (scene && initial?.outcome?.duel) {
+    latest = initial;
+    chromeLeft = true;
+    battle.dataset.intro = 'complete';
+    battle.dataset.phase = 'terminal';
+    matchOpponentBar?.remove();
+    onBattleFinish?.();
+    openDuelResult(confirmedBattleActors(initial)?.player.cardId ?? encounter.playerCardIds[0]);
+    recordQuestDiagnostic('battle-result-restored');
+    scene.subscribe(next => receive(next.adventure?.battle), { signal });
+    return;
+  }
+
   const previouslyInert = battle.inert;
   battle.inert = true;
   const previousLayers = new Set(battle.children);
   const field = battle.querySelector('#quest-map-battle');
   const stagePieces = field.querySelector('.quest-battle-stage-pieces');
   if (raidBoss) mountRaidHud(battle, assets.hud.raid, raidBoss, signal);
-  const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const readClock = scene?.pauseBattle ? () => scene.battleClock : undefined;
   const restoreClock = encounter.restored && encounter.paused && !encounter.manualPause;
-  const initial = encounter.restored ? readBattle() : null;
   const distance = initial?.visibleDistance ?? encounter.duel.distance;
   const restoredMoveTurn = initial?.result ? (initial.ready?.turn ?? initial.turn) : null;
   const restoredFieldOrder = initial?.standFormEvents?.at(-1)?.order ?? 0;
-  const restoredResult = Boolean(initial?.outcome?.duel);
-  const restoreHand = initial?.draw?.status === 'complete' && !initial.characterChange && !restoredResult;
+  const restoreHand = initial?.draw?.status === 'complete' && !initial.characterChange;
   const restoredFieldThrough = Math.max(restoredFieldOrder, initial?.trapEvents?.at(-1)?.order ?? 0);
   const restoredHpSequence = restoreHand ? initial.hitPointEvents?.at(-1)?.sequence ?? 0 : 0;
   const restoredBonusSequence = restoreHand ? initial.bonusEvents?.at(-1)?.sequence ?? 0 : 0;
@@ -3193,7 +3217,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const standees = layer(stagePieces, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
   drawStands(standees, stands, encounter, { distanceArt, distance });
-  if (!restoredResult) void prepareQuestHealEffect();
+  void prepareQuestHealEffect();
   // Trap marks and pillars are children of the StandCharaImages, over the stands and under the HUD base.
   const traps = createQuestBattleTraps(layer(stagePieces, 'quest-battle-traps', 3), signal);
   const base = layer(battle, 'quest-battle-base', 4);
@@ -3297,7 +3321,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const rangeLayer = scene?.pauseBattle ? layer(field, 'quest-battle-field-info', 1, 'quest-battle-field-info') : main;
   let range = sprite(rangeLayer, hud.range?.[rangeNames[distance - 1]]);
   range?.classList.add('quest-battle-range');
-  if (!restoredResult && !reduced()) {
+  if (!reduced()) {
     for (const timeline of Object.values(hud.rangeAnimation ?? {})) {
       for (const pose of timeline.frames.filter(Boolean)) {
         const image = new Image();
@@ -3345,7 +3369,6 @@ async function renderBattleHud(battle, sourceAvatar, {
   const status = output(main, 'quest-battle-status', 'sr-only', 178, 24);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  let latest;
   const inspections = { player: new Map(), opponent: new Map() };
   // A status line outside an exchange waits for the icon of the status it names (Server.commandPush order).
   const stateLines = [];
@@ -3551,8 +3574,6 @@ async function renderBattleHud(battle, sourceAvatar, {
     return inspected;
   }
   battle.dataset.multi = String(encounter.duel.multi === true);
-  // Set once the result scene has taken the HUD away: a later roster update must not bring a tab back.
-  let chromeLeft = false;
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth, unknownHp: audience ? '0' : '',
     inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
@@ -3679,11 +3700,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let combatView;
   let moveTransformation;
   let terminalTask;
-  let duelResult;
-  let recordedSettlement = false;
   let recordedExchangePhase;
-  let resultStatus;
-  let matchReward;
   let characterPresentation;
   let defeatedChange;
   let opponentFaceDefeat;
@@ -4942,9 +4959,6 @@ async function renderBattleHud(battle, sourceAvatar, {
     combatView = undefined;
   }
 
-  const currentReward = () => matchPlay ? matchReward?.snapshot : latest.reward;
-  const canLeaveResult = () => matchPlay ? currentReward()?.phase === 'claimed' : latest.outcome?.canReturn === true;
-
   function connectMatchReward() {
     if (!matchPlay || matchReward || !latest.outcome?.duel) return;
     matchReward = readMatchReward?.();
@@ -4974,13 +4988,23 @@ async function renderBattleHud(battle, sourceAvatar, {
     resultStatus.className = outcomeState === 'uncertain' ? 'quest-battle-status' : 'sr-only';
   }
 
-  // Clear the spectator HUD before the full-stage result announcement and return to the Match room list.
-  async function leaveBattleHud(instant = false) {
+  async function leaveBattleHud(fromBlack = false) {
     const pieces = [...stagePieces.children, ...field.querySelectorAll(':scope > .quest-battle-layer'), ...Array.from(battle.children)
       .filter(node => node !== field && node.id !== 'quest-map-battle-title')];
     for (const node of pieces) node.inert = true;
     chromeLeft = true;
-    if (instant) {
+    if (fromBlack) {
+      // Many HUD pieces span the whole viewport. Fade one solid surface on phones
+      // instead of promoting all those overlapping layers at once.
+      const cover = document.createElement('div');
+      Object.assign(cover.style, { position: 'absolute', inset: '0', margin: '0', zIndex: '100', background: '#000' });
+      battle.append(cover);
+      try {
+        await animate(cover, [{ opacity: 0 }, { opacity: 1 }], 300, signal);
+      } finally {
+        cover.remove();
+      }
+      if (signal.aborted || !isCurrent()) return false;
       for (const node of pieces) node.hidden = true;
     } else {
       await Promise.all([passiveBadges?.setShown(false), buffs.leave(), ...pieces.map(async node => {
@@ -4989,7 +5013,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       })]);
     }
     if (signal.aborted || !isCurrent()) return false;
-    showTable('blank');
+    showTable('blank', false);
     return true;
   }
 
@@ -5021,7 +5045,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     returnToMap?.();
   }
 
-  async function presentDuelResult(instant = false) {
+  async function presentDuelResult() {
     if (audience) return presentWatchFinish(latest.outcome.duel);
     // SC41 right after a dead character change (the turn-18 limit): Flash queues endGame behind the change's
     // view sequence, so the 1.5 s pause and the bring-off start once the new character stands.
@@ -5029,31 +5053,39 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (changing && !changing.settled) await changing.done.catch(() => {});
     if (signal.aborted || !isCurrent()) return;
     // QuestView, GameView and RaidView.bringAllOff: with both characters standing the draw line joins the list.
-    if (!instant && shownHp('player') > 0 && shownHp('opponent') > 0) charaVoice(VOICE_SITUATION.draw, 0, 0, VOICE_METHOD.additional);
+    if (shownHp('player') > 0 && shownHp('opponent') > 0) charaVoice(VOICE_SITUATION.draw, 0, 0, VOICE_METHOD.additional);
     drawing?.controller.abort();
+    if (scene) recordQuestDiagnostic('battle-result-opening');
     onBattleFinish?.();
     void closeMoveCutIns();
-    const { duel, receipt } = latest.outcome;
     renderedState = 'terminal';
     battle.dataset.phase = 'terminal';
     stopTimer?.();
     combatControls.hidden = controls.hidden = true;
     move.setCombatRole(undefined);
-    if (!instant && !reduced()) await wait(1500, signal);
+    if (!reduced()) await wait(1500, signal);
     if (signal.aborted || !isCurrent()) return;
     setOpponentInspectionEnabled(false);
     standEffectScopes.clear();
-    if (!await leaveBattleHud(instant)) return;
-    // The result uses the centred stage, after the battle's dock and all its HUD pieces have faded out.
+    if (scene) recordQuestDiagnostic('battle-hud-leaving');
+    const fromBlack = Boolean(scene && !reduced() && (navigator.standalone ||
+      matchMedia('(pointer: coarse), (display-mode: standalone)').matches));
+    if (!await leaveBattleHud(fromBlack)) return;
+    openDuelResult(actors.player.cardId, fromBlack);
+    if (scene) recordQuestDiagnostic('battle-result-mounted');
+  }
+
+  function openDuelResult(playerCardId, fromBlack = false) {
+    const { duel, receipt } = latest.outcome;
     transitionBattleLayout(battle, false, signal);
     if (signal.aborted || !isCurrent()) return;
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
-      outcome: duel, receipt, settlementState: latest.outcome.state, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
+      outcome: duel, receipt, settlementState: latest.outcome.state, playerCardId, signal, canReturn: canLeaveResult(), fromBlack,
       onSound: onBattleSound, reward: currentReward(), loadCards,
       // GameServer has no item-used notice; its errors still go through BaseCtrl#errorAlert.
       onAlert: matchPlay ? (kind, ...rest) => kind !== 'quest-reward-item-used' && onAlert?.(kind, ...rest) : onAlert, readRewardLevel,
-      openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth, subscribeNextGrowth,
+      openingPortrait: stands?.[playerCardId]?.opening, readNextGrowth, subscribeNextGrowth,
       onReturn: () => !signal.aborted && isCurrent() && canLeaveResult() && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
         if (signal.aborted || !isCurrent()) return false;
@@ -5721,13 +5753,6 @@ async function renderBattleHud(battle, sourceAvatar, {
   // commands have already changed the hand, roster and field in the reducer.
   async function restoreBattleSurface() {
     latest = initial;
-    if (restoredResult) {
-      const actor = confirmedBattleActors(initial)?.player;
-      if (actor) actors.player = actor;
-      terminalTask = presentDuelResult(true);
-      await terminalTask;
-      return;
-    }
     const tableCards = initial.exchange?.battleTable ?? initial.moveTable ?? [];
     const held = [...(initial.hand ?? []), ...tableCards];
     const currentActors = confirmedBattleActors(initial);
@@ -5775,11 +5800,13 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
-    latest = withGameHitPoints(next);
-    if (restoredResult) {
-      if (latest.outcome?.duel) updateDuelOutcome(latest.outcome);
+    if (scene && chromeLeft) {
+      if (!next.outcome?.duel) return;
+      latest = next;
+      updateDuelOutcome(latest.outcome);
       return;
     }
+    latest = withGameHitPoints(next);
     if (latest.opponentQuit && latest.opponentQuit.sequence !== shownOpponentQuit) {
       shownOpponentQuit = latest.opponentQuit.sequence;
       onAlert?.('match-opponent-quit', '對手已放棄遊戲。對手將由電腦取代');
@@ -5837,7 +5864,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const hudLayers = [...stagePieces.children, ...field.querySelectorAll(':scope > .quest-battle-layer'),
     ...battle.children].filter(node => !previousLayers.has(node));
   for (const node of hudLayers) node.dataset.battleHudLayer = '';
-  if (!restoredResult) await Promise.all([activeFace.ready, prepareBattleFrameImages(hudLayers)]);
+  await Promise.all([activeFace.ready, prepareBattleFrameImages(hudLayers)]);
   if (signal.aborted || !isCurrent()) return;
   await leaveOpening(opening, matchOpponentBar, signal);
   if (signal.aborted || !isCurrent()) return;
@@ -5868,7 +5895,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   battle.dataset.intro = 'complete';
   paint('preparing');
   if (!scene && !matchPlay) return;
-  if (restoredResult || restoreHand) await restoreBattleSurface();
+  if (restoreHand) await restoreBattleSurface();
   if (signal.aborted || !isCurrent()) return;
   if (matchPlay) matchPlay.subscribe(receive, { signal });
   else scene.subscribe(next => receive(next.adventure?.battle), { signal });

@@ -20,9 +20,20 @@ let pending;
 let sending = false;
 const reported = new Set();
 
-function withinDiagnosticWindow(timestamp) {
+function withinDiagnosticWindow(timestamp, maxAge = DIAGNOSTIC_MAX_AGE) {
   const age = Date.now() - timestamp;
-  return Number.isSafeInteger(timestamp) && age >= 0 && age <= DIAGNOSTIC_MAX_AGE;
+  return Number.isSafeInteger(timestamp) && age >= 0 && age <= maxAge;
+}
+
+// A killed standalone page may restart as a history traversal. Only the interrupted
+// handoff qualifies. A normal pagehide, returning to the map or replaying a saved
+// result all leave a different final step. persist() consumes the old page at boot.
+const lastPage = previous?.page;
+export function interruptedQuestResult() {
+  return standalone && (navigationType === 'back_forward' || navigationType === 'reload')
+    && lastPage?.screen === 'quest-map' && !lastPage.navigation && !lastPage.cached
+    && withinDiagnosticWindow(lastPage.at, 30_000) && Array.isArray(lastPage.trail)
+    && ['battle-result-opening', 'battle-hud-leaving', 'battle-result-mounted'].includes(lastPage.trail.at(-1)?.[0]);
 }
 
 function persist() {
@@ -113,7 +124,6 @@ export function reportQuestDiagnostic(kind, step, frame) {
 }
 
 if (typeof crypto.randomUUID === 'function') {
-  const lastPage = previous?.page;
   if (QUEST_SCREENS.has(lastPage?.screen) && withinDiagnosticWindow(lastPage.at) && Array.isArray(lastPage.trail)
       && !lastPage.cached) {
     pending = reportData(lastPage.navigation ? 'quest-navigation' : 'quest-reopened', lastPage, lastPage.frame);

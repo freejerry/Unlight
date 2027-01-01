@@ -224,7 +224,7 @@ async function portraitLayer(playerCardId, signal, openingPortrait) {
 
 /** Show the original Quest battle awards and any confirmed bonus before returning to the map. */
 export function mountQuestDuelResult(battle, {
-  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, settlementState, onReturn, onSound, reward, runRewardAction,
+  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, settlementState, onReturn, onSound, reward, runRewardAction, fromBlack = false,
   loadCards, readNextGrowth, subscribeNextGrowth, onAlert, readRewardLevel,
 }) {
   const controller = new AbortController();
@@ -421,7 +421,7 @@ export function mountQuestDuelResult(battle, {
     sound(outcome.result === 0 ? 'win' : 'lose');
     const assetRequest = loadArt();
     const character = portraitLayer(playerCardId, visual, openingPortrait).catch(() => null);
-    await fade(shade, 0, .5, 500, visual);
+    await fade(shade, fromBlack ? 1 : 0, .5, 500, visual);
     assets = await untilAbort(assetRequest, visual);
     if (visual.aborted) return false;
 
