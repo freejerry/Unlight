@@ -5,7 +5,7 @@
 //   2. the browser HTTP cache, through a response carrying `Clear-Site-Data: "cache"` (cache-reset.txt);
 //   3. for browsers that ignore that header, every file this page has already loaded is fetched again with
 //      `cache: "reload"`, which replaces its cached copy.
-import { recordDiagnosticNavigation } from './diagnostics.js';
+import { navigateFromGame, questNavigationLocked } from './quest-recovery.js';
 
 const RESET_URL = "/source-login/cache-reset.txt";
 
@@ -34,13 +34,16 @@ export async function clearCaches({ fluid2Update = false } = {}) {
 
 const button = document.querySelector("#title-cache-clear");
 button?.addEventListener("click", async () => {
-  if (button.disabled) return;
+  if (button.disabled || questNavigationLocked()) return;
+  const label = button.textContent;
   button.disabled = true;
   button.textContent = "清除中…";
   try {
     await clearCaches();
   } finally {
-    recordDiagnosticNavigation('title-cache-clear');
-    location.reload();
+    if (!navigateFromGame('title-cache-clear')) {
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
 });

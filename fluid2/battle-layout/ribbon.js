@@ -81,6 +81,12 @@ export function createBattleRibbon(art, source, animation) {
       active = false;
       cancelAnimationFrame(request);
       window.removeEventListener('fluid2handlayoutchange', resize);
+      // The visible canvas may be fading out. Its source images and sampling
+      // canvas are no longer needed once the last frame has been painted.
+      frame.removeAttribute('src');
+      sheet?.removeAttribute('src');
+      sheet = undefined;
+      edge.width = edge.height = 0;
     },
   };
 }

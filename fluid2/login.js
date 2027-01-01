@@ -34,7 +34,8 @@ import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
-import { interruptedQuestResult, recordDiagnosticNavigation, recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
+import { recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
+import { matchesQuest, navigateFromGame, takeInterruptedQuest, trackQuest } from './quest-recovery.js';
 
 const stage = document.querySelector('#stage');
 // The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
@@ -563,9 +564,7 @@ async function exitOptions(session, action, language) {
     await session.close().catch(() => {});
     if (action === 'cache') await clearCaches();
   } finally {
-    recordDiagnosticNavigation('options-navigation');
-    if (target.href === location.href) location.reload();
-    else location.replace(target.href);
+    navigateFromGame('options-navigation', target);
   }
 }
 
@@ -995,18 +994,6 @@ function mountQuestWait(route) {
   return () => view.remove();
 }
 
-function questResumeMarker(session, active) {
-  try {
-    const key = `fluid2-active-quest:${session.playerId}`;
-    if (active === undefined) return localStorage.getItem(key) === '1';
-    if (active) localStorage.setItem(key, '1');
-    else localStorage.removeItem(key);
-  } catch {
-    // The server still restores the checkpoint when the player opens Quest.
-  }
-  return false;
-}
-
 function returnFromQuest(route, message = '') {
   if (questRoute !== route) return;
   questRoute = undefined;
@@ -1018,6 +1005,7 @@ function returnFromQuest(route, message = '') {
 async function leaveQuest(route) {
   if (questRoute !== route || route.leaving) return;
   route.leaving = true;
+  route.recovery?.abandon();
   await fadeQuestRoute(route, 'to-lobby');
   if (questRoute !== route) return;
   changeScreen('quest-exiting', 'silent');
@@ -1029,7 +1017,7 @@ async function leaveQuest(route) {
   }
 }
 
-async function openQuest(session, { fromBlack = false, recovering = false, beforeLobby = false } = {}) {
+async function openQuest(session, { fromBlack = false, recovering = false, beforeLobby = false, resume } = {}) {
   if (activeSession !== session || (!beforeLobby && stage.dataset.screen !== 'lobby')
       || questRoute || optionExit || itemRoute || lobbyRoute) return;
   const route = { session, controller: new AbortController() };
@@ -1044,19 +1032,19 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
   cleanupScreen = beforeLobby ? null : mountQuestWait(route);
   try {
     route.scene = await session.openQuestScene({ signal, continuity: true });
-    const remember = ({ adventure }) => questResumeMarker(session, Boolean(adventure || route.scene.resumeOffer));
-    remember(route.scene.snapshot);
-    route.scene.subscribe(remember, { signal });
-    if (questRoute !== route || signal.aborted || (beforeLobby && !route.scene.resumeOffer)) {
+    const offer = route.scene.resumeOffer;
+    const samePlayer = !!resume && resume.playerId === session.playerId;
+    const restoreMap = samePlayer && resume.inventoryId === null && !offer;
+    const restoreAdventure = samePlayer && matchesQuest(resume, offer);
+    if (questRoute !== route || signal.aborted || (beforeLobby && !offer && !restoreMap)) {
       await route.scene.close();
       returnFromQuest(route);
       return;
     }
-    const offer = route.scene.resumeOffer;
     let restoredLoading;
     if (offer) {
       recordQuestDiagnostic(offer.battle ? 'battle-resume-offered' : 'quest-resume-offered');
-      const accepted = offer.backgroundResume || await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
+      const accepted = restoreAdventure || await askConfirmPanel('quest-resume', offer.battle ? '接續戰鬥' : '接續任務',
         offer.battle ? '要接續上次的戰鬥嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。'
           : '要接續上次的任務嗎？放棄會結束整個任務，已消耗的 AP 和道具不會退還。',
         { signal, choices: ['繼續', '放棄'] });
@@ -1076,8 +1064,9 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
         returnFromQuest(route);
         return;
       }
-      remember(route.scene.snapshot);
     }
+    if (questRoute !== route || signal.aborted) return;
+    route.recovery = trackQuest(session.playerId, route.scene, signal, restoreMap || restoreAdventure ? resume : null);
     if (!offer?.battle) {
       const progress = createLoadProgress();
       const loading = showLoadingRose({ signal, progress });
@@ -1094,18 +1083,24 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       session,
       snapshot: route.scene.snapshot,
       scene: route.scene,
+      recovery: route.recovery,
       restoredLoading,
       async onResumeError() {
         if (questRoute !== route || route.leaving || session.ending) return;
         reportQuestDiagnostic('quest-resume-error', 'quest-resume-failed');
         route.leaving = true;
+        route.recovery.abandon();
         await route.scene.close().catch(() => {});
         returnFromQuest(route, '這次未能恢復戰鬥。請重新進入任務再試。');
       },
       onBack: () => leaveQuest(route),
       // QuestCommandImage and QuestItem ask through the shared ConfirmPanel.
-      onConfirm: (kind, message, focus) => (questRoute !== route || route.leaving ? Promise.resolve(false)
-        : askConfirmPanel(kind, '確認', message, { focus, signal, localizedActions: kind === 'quest-battle-abandon' })),
+      async onConfirm(kind, message, focus) {
+        if (questRoute !== route || route.leaving) return false;
+        const accepted = await askConfirmPanel(kind, '確認', message, { focus, signal, localizedActions: kind === 'quest-battle-abandon' });
+        if (accepted && (kind === 'quest-abort' || kind === 'quest-battle-abandon')) route.recovery.abandon();
+        return accepted;
+      },
       onEncounter({ stage: duelStage, isBoss = false }) {
         if (questRoute !== route || route.leaving || stage.dataset.soundscape === 'quest-duel') return;
         selectQuestDuelMusic(duelStage, isBoss);
@@ -1151,13 +1146,13 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
       }
       if (route.leaving || questRoute !== route || activeSession !== session || session.ending) return;
       recordQuestDiagnostic('quest-connection-closed');
-      const resume = questResumeMarker(session);
-      if (!resume) {
+      const checkpoint = route.recovery.current;
+      if (!checkpoint) {
         returnFromQuest(route, '任務連線已中斷，請重新進入任務。');
       } else {
         questRoute = undefined;
         route.controller.abort();
-        void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
+        void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true, resume: checkpoint });
       }
     });
   } catch (error) {
@@ -1177,9 +1172,9 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
   }
 }
 
-function showPostLogin(session) {
+function showPostLogin(session, resume) {
   if (session.initialData.avatar) {
-    void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true });
+    void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true, resume });
   } else if (session.initialData.registration) {
     changeScreen('onboarding');
     cleanupScreen = mountOnboarding(postLogin, {
@@ -1230,8 +1225,7 @@ async function loadLobbyAssets(attempt, reconnecting = false) {
         if (currentAttempt !== attempt || signal.aborted) return false;
         attempt.session = null;
         currentAttempt = null;
-        recordDiagnosticNavigation('login-update');
-        location.replace(target.href);
+        navigateFromGame('login-update', target);
         return false;
       }
     }
@@ -1269,8 +1263,7 @@ function watchLobbyUpdates(session, signal) {
       changeScreen('app-update', 'silent');
       showLoadingRose({ delayMs: 0 });
       await Promise.allSettled([session.close(), clearCaches({ fluid2Update: true })]);
-      recordDiagnosticNavigation('lobby-update');
-      location.replace(target.href);
+      navigateFromGame('lobby-update', target);
     } finally {
       checking = false;
     }
@@ -1297,6 +1290,7 @@ function showConnectionDialog(message, { waiting = false, retryable = false } = 
 
 function showSessionEnded(session, message) {
   if (activeSession !== session || recoverySession === session) return;
+  questRoute?.recovery?.abandon();
   recoverySession = session;
   retryWhenOnline = false;
   changeSoundscape('silent');
@@ -1341,7 +1335,7 @@ function waitBeforeRetry(ms, signal) {
   });
 }
 
-async function restoreDeviceSession({ reconnecting = false, interruptedResult = false } = {}) {
+async function restoreDeviceSession({ reconnecting = false, interruptedQuest } = {}) {
   const fromDialog = !reconnecting;
   const previousSession = reconnecting ? recoverySession : null;
   if (currentAttempt || (activeSession && activeSession !== previousSession)
@@ -1350,7 +1344,7 @@ async function restoreDeviceSession({ reconnecting = false, interruptedResult = 
   currentAttempt = attempt;
   const { signal } = attempt.controller;
   // An older server may need time to release the previous connection.
-  const recovering = reconnecting || interruptedResult;
+  const recovering = reconnecting || !!interruptedQuest;
   const delays = recovering ? [0, 1000, 2500, 5000] : [0, 400, 1200, 2500, 4000, 5000, 5000, 6000, 6500, 7500];
   const openedAt = performance.now();
   let message = '';
@@ -1375,20 +1369,22 @@ async function restoreDeviceSession({ reconnecting = false, interruptedResult = 
           message = reconnecting ? '登入已失效，請重新登入。' : '';
           return;
         }
-        if (fromDialog && !waitingForPreviousConnection) setLoginVerification('正在登入…');
+        if (!recovering && !waitingForPreviousConnection) setLoginVerification('正在登入…');
         // An automatic recovery must never displace a player on another device.
         attempt.session = await resumeWebSession(resume.ticket, {
-          signal, keepQuests: true, takeOver: fromDialog && !interruptedResult && resume.supportsTakeover,
+          signal, keepQuests: true, takeOver: !recovering && resume.supportsTakeover,
         });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
-        if (previousSession && session.playerId !== previousSession.playerId) throw new SessionError('credentials');
-        if (fromDialog) {
+        const expectedPlayer = previousSession ?? interruptedQuest;
+        if (expectedPlayer && session.playerId !== expectedPlayer.playerId) throw new SessionError('credentials');
+        if (!recovering) {
           await waitBeforeRetry(Math.max(0, LOGIN_VERIFICATION_MIN_MS - (performance.now() - openedAt)), signal);
           beginSessionTransition(attempt);
         }
         if (!(await loadLobbyAssets(attempt, recovering))) return;
         if (session.ending) throw new SessionError('network');
+        const checkpoint = previousSession ? questRoute?.recovery?.current : interruptedQuest;
         if (previousSession) {
           if (!retireSession(previousSession)) return;
           recoverySession = null;
@@ -1402,7 +1398,7 @@ async function restoreDeviceSession({ reconnecting = false, interruptedResult = 
           const revealed = await attempt.transition.reveal(() => showPostLogin(session));
           if (!revealed) return;
         } else {
-          showPostLogin(session);
+          showPostLogin(session, checkpoint);
         }
         attempt.session = null;
         retryWhenOnline = false;
@@ -1446,7 +1442,10 @@ async function restoreDeviceSession({ reconnecting = false, interruptedResult = 
       currentAttempt = null;
       if (fromDialog) {
         document.documentElement.removeAttribute('data-login-update');
-        if (interruptedResult && !activeSession) changeScreen('title');
+        if (interruptedQuest && !activeSession) {
+          changeScreen('title');
+          if (!loginDialog.open) openDialog(loginDialog);
+        }
         if (continuingLoginUpdate && !activeSession && !loginDialog.open) openDialog(loginDialog);
         retryDevice.hidden = !retryable;
         showStatus(message ? 'error' : 'idle', message);
@@ -1695,12 +1694,16 @@ connectTitleLogin(() => {
   void restoreDeviceSession();
 }, () => !currentAttempt);
 
-function recoverInterruptedResult() {
-  if (document.hidden || currentAttempt || activeSession || !interruptedQuestResult()) return;
+async function recoverInterruptedQuest() {
+  const interruptedQuest = takeInterruptedQuest();
+  if (!interruptedQuest || document.hidden || currentAttempt || activeSession) return;
   changeScreen('quest-pending', 'silent');
-  setLoginVerification('正在重新連線…');
-  openDialog(loginDialog);
-  void restoreDeviceSession({ interruptedResult: true });
+  const loading = showLoadingRose({ delayMs: 0 });
+  try {
+    await restoreDeviceSession({ interruptedQuest });
+  } finally {
+    void loading.stop();
+  }
 }
 
 if (continuingLoginUpdate && !currentAttempt) {
@@ -1708,7 +1711,7 @@ if (continuingLoginUpdate && !currentAttempt) {
   setLoginVerification('正在驗證登入…');
   void restoreDeviceSession();
 } else if (document.hidden) {
-  document.addEventListener('visibilitychange', recoverInterruptedResult, { once: true });
+  document.addEventListener('visibilitychange', recoverInterruptedQuest, { once: true });
 } else {
-  recoverInterruptedResult();
+  void recoverInterruptedQuest();
 }

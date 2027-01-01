@@ -85,6 +85,18 @@ function layer(parent, className, depth, id) {
   return node;
 }
 
+// Retired views can still be referenced by completed animation callbacks. Drop
+// their backing stores now, without touching shared artwork or the live scenery.
+function releaseBattleLayer(node) {
+  for (const animation of node.getAnimations({ subtree: true })) animation.cancel();
+  const media = node.matches('canvas, img') ? [node] : node.querySelectorAll('canvas, img');
+  for (const element of media) {
+    if (element.tagName === 'CANVAS') element.width = element.height = 0;
+    else element.removeAttribute('src');
+  }
+  node.remove();
+}
+
 function place(node, x, y, width, height) {
   node.style.left = `${x}px`;
   node.style.top = `${y}px`;
@@ -200,7 +212,7 @@ function mountBattleStage(battle, layers, signal, incoming = false) {
     nodes,
     remove() {
       lifetime.abort();
-      for (const node of nodes) node.remove();
+      for (const node of nodes) releaseBattleLayer(node);
     },
   };
 }
@@ -1744,7 +1756,7 @@ async function leaveOpening(opening, opponentBar, signal) {
 
 async function moveOpeningCards(battle, opening, positions, activeCard, signal) {
   if (!opening) return;
-  if (reduced() || signal.aborted) { opening.scene.remove(); return; }
+  if (reduced() || signal.aborted) { releaseBattleLayer(opening.scene); return; }
   const flight = layer(battle, 'quest-battle-opening-card-flight', 31);
   const origin = viewportRect(flight);
   const zoom = pageZoom(flight);
@@ -1767,9 +1779,9 @@ async function moveOpeningCards(battle, opening, positions, activeCard, signal) 
       { transform: 'none', opacity: lead ? 1 : .5 },
     ], 500, signal);
   });
-  opening.scene.remove();
+  releaseBattleLayer(opening.scene);
   await Promise.all(moves);
-  flight.remove();
+  releaseBattleLayer(flight);
 }
 
 function gaugeLine(parent, { x, y, width, height, direction }) {
@@ -2813,7 +2825,7 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands, tran
       }
     }
     const entered = play(source.enter);
-    poses.push({ side: actor.dataset.side, exit: async () => { await entered; await play(source.exit); actor.remove(); } });
+    poses.push({ side: actor.dataset.side, exit: async () => { await entered; await play(source.exit); releaseBattleLayer(actor); } });
   }
   // With a side, only that face leaves (DropTable's transform handlers call outFace on the one that changes).
   return async (side) => {
@@ -3151,7 +3163,7 @@ function mountQuestBattlePause(battle, scene, { signal, onConfirm, onAbandon, on
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch, raidBoss, opening,
+  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch, raidBoss, opening, resultSignal = signal, releaseHud,
 }) {
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const initial = encounter.restored ? readBattle() : null;
@@ -3174,9 +3186,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.phase = 'terminal';
     matchOpponentBar?.remove();
     onBattleFinish?.();
+    releaseHud?.();
     openDuelResult(confirmedBattleActors(initial)?.player.cardId ?? encounter.playerCardIds[0]);
     recordQuestDiagnostic('battle-result-restored');
-    scene.subscribe(next => receive(next.adventure?.battle), { signal });
     return;
   }
 
@@ -4756,10 +4768,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     tableLoop?.cancel();
     tableLoop = undefined;
     for (const node of [...table.children]) {
-      if (!crossfade || reduced() || node.hasAttribute('data-table-exiting')) node.remove();
+      if (!crossfade || reduced() || node.hasAttribute('data-table-exiting')) releaseBattleLayer(node);
       else {
         node.dataset.tableExiting = '';
-        void animate(node, [{ opacity: getComputedStyle(node).opacity }, { opacity: 0 }], 180, signal).then(() => node.remove());
+        void animate(node, [{ opacity: getComputedStyle(node).opacity }, { opacity: 0 }], 180, signal).then(() => releaseBattleLayer(node));
       }
     }
     const { layers = [], animation } = hud.table?.[state] ?? {};
@@ -4954,7 +4966,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function archiveCombat() {
     const { view, key, turn: oldTurn, index } = combatView;
     archivedCombat.push(view.archive(oldTurn, index));
-    if (archivedCombat.length > 2) archivedCombat.shift().remove();
+    if (archivedCombat.length > 2) releaseBattleLayer(archivedCombat.shift());
     observedExchanges.delete(key);
     combatView = undefined;
   }
@@ -5013,7 +5025,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       })]);
     }
     if (signal.aborted || !isCurrent()) return false;
-    showTable('blank', false);
+    if (releaseHud) {
+      releaseHud();
+      for (const node of pieces) releaseBattleLayer(node);
+    } else showTable('blank', false);
     return true;
   }
 
@@ -5076,6 +5091,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   function openDuelResult(playerCardId, fromBlack = false) {
+    // The Quest HUD is already disposed. Settlement and reward controls must
+    // remain live until the player returns to the map.
+    const signal = resultSignal;
     const { duel, receipt } = latest.outcome;
     transitionBattleLayout(battle, false, signal);
     if (signal.aborted || !isCurrent()) return;
@@ -5107,7 +5125,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     resultStatus = output(layer(battle, 'quest-battle-settlement-message', 50), 'quest-battle-settlement-status', 'sr-only', 178, 24);
     resultStatus.setAttribute('role', 'status');
     battle.querySelector('#quest-battle-result')?.setAttribute('aria-describedby', resultStatus.id);
-    signal.addEventListener('abort', () => duelResult.dispose(), { once: true });
+    scene?.subscribe(({ adventure }) => {
+      if (signal.aborted || !isCurrent() || !adventure?.battle?.outcome?.duel) return;
+      latest = adventure.battle;
+      updateDuelOutcome(latest.outcome);
+    }, { signal });
     updateDuelOutcome(latest.outcome);
   }
 
@@ -6129,7 +6151,7 @@ export async function mountRaidBattleEntry(view, board, {
 
 export async function mountQuestBattleEntry(view, board, {
   encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
-  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, onConfirm, onAbandon, returnToMap, avatarName, onMapRestored, restoredLoading,
+  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, onConfirm, onAbandon, returnToMap, avatarName, onMapRestored, restoredLoading, autoResume,
 }) {
   setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
@@ -6158,6 +6180,9 @@ export async function mountQuestBattleEntry(view, board, {
     if (signal.aborted || view.inert || !isCurrent()) return;
     const entry = createBattleElement(encounter, landSlot);
     battle = entry.battle;
+    const hud = new AbortController();
+    const hudSignal = AbortSignal.any([signal, hud.signal]);
+    signal.addEventListener('abort', () => releaseBattleLayer(battle), { once: true });
     battle.toggleAttribute('data-pause-available', Boolean(scene?.pauseBattle));
     battle.dataset.opponentRosterSize = String(encounter.opponentCardIds.length);
     if (restored) battle.dataset.restored = '';
@@ -6174,19 +6199,26 @@ export async function mountQuestBattleEntry(view, board, {
     opponentName.textContent = 'Quest';
     if (!restored) opponentName.style.transform = 'translateY(-66px)';
     const opening = !restored && await runOpening(battle, sourceAvatar, {
-      assets, encounter, definitions, stands, signal, readNextGrowth, opponentName, avatarName,
+      assets, encounter, definitions, stands, signal: hudSignal, readNextGrowth, opponentName, avatarName,
     });
     if (signal.aborted || view.inert || !isCurrent()) return;
     const storyStand = stands?.[encounter.playerCardIds[0]];
     await renderBattleHud(battle, sourceAvatar, {
-      assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
+      assets, encounter, scene, definitions, stands, signal: hudSignal, resultSignal: signal, releaseHud: () => hud.abort(),
+      isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
       returnToMap: () => returnToMap?.({ stand: storyStand }), initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
       matchOpponentBar: opponentBar, opening,
     });
     mounted = true;
     if (restored) await loading.stop();
-    if (!signal.aborted && isCurrent() && scene?.pauseBattle) {
-      mountQuestBattlePause(battle, scene, { signal, onConfirm, onAbandon, onBattleSound });
+    // A process restart has a new page ID. The server freezes its checkpoint
+    // until the board is visible. Leave the pause menu available on failure.
+    if (restored && autoResume && !encounter.manualPause && !hudSignal.aborted && isCurrent()
+        && scene?.battleClock?.pauseKind === 'restore' && scene.battleClock.paused) {
+      await scene.resumeBattle({ signal: hudSignal }).catch(() => {});
+    }
+    if (!hudSignal.aborted && isCurrent() && scene?.pauseBattle) {
+      mountQuestBattlePause(battle, scene, { signal: hudSignal, onConfirm, onAbandon, onBattleSound });
     }
   } finally {
     if (!mounted && !signal.aborted && view.isConnected) {

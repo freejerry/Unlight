@@ -1,7 +1,7 @@
 import { viewportRect } from './stage-zoom.js';
 import { playBackClick } from './bgm.js';
 import { openDialog } from './input-focus.js';
-import { recordDiagnosticNavigation } from './diagnostics.js';
+import { navigateFromGame } from './quest-recovery.js';
 
 // The title can appear while the main game modules are still downloading.
 const stage = document.querySelector('#stage');
@@ -31,10 +31,7 @@ export function handleLoginLoadFailure() {
     document.querySelector('#login-status').textContent = '登入畫面載入失敗，請重新載入。';
     retryDevice.textContent = '重新載入';
     retryDevice.hidden = false;
-    retryDevice.onclick = () => {
-      recordDiagnosticNavigation('login-retry-reload');
-      location.reload();
-    };
+    retryDevice.onclick = () => navigateFromGame('login-retry-reload');
   }, () => true);
 }
 
@@ -50,7 +47,7 @@ document.addEventListener('click', event => {
   touchStartedOnTitleControl = false;
   if (fromTitleControl || event.defaultPrevented || event.target.closest?.(titleControls)
       || !stage.matches('[data-screen="title"]:is([data-entry="entering"], [data-entry="ready"]):not([data-login-transition])')
-      || document.documentElement.hasAttribute('data-turn') || loginDialog.open || loginAlert.open || !mayOpen()) return;
+      || document.documentElement.matches('[data-turn], [data-quest-recovery]') || loginDialog.open || loginAlert.open || !mayOpen()) return;
   retryDevice.hidden = true;
   playBackClick();
   setLoginVerification('正在驗證登入…');

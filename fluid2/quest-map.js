@@ -386,14 +386,14 @@ function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, con
   }).show();
 }
 
-function showQuestSettlement(view, settlement, assets, signal, onDismiss, { interactiveMap = false } = {}) {
+function showQuestSettlement(view, inventoryId, resultCode, assets, signal, onDismiss, { interactiveMap = false } = {}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'quest-map-settlement';
   dialog.toggleAttribute('data-interactive-map', interactiveMap);
   dialog.className = 'quest-map-dialog';
-  const result = settlement.quest.result === 0 ? 'clear' : 'failed';
+  const result = resultCode === 0 ? 'clear' : 'failed';
   dialog.dataset.result = result;
-  dialog.dataset.inventoryId = String(settlement.inventoryId);
+  dialog.dataset.inventoryId = String(inventoryId);
   dialog.setAttribute('aria-labelledby', 'quest-map-settlement-title');
   const title = document.createElement('h2');
   title.id = 'quest-map-settlement-title';
@@ -679,7 +679,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 }
 
 function setupQuestDetails(view, {
-  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
+  scene, signal, recovery, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
   session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName, onMapRestored, restoredLoading, onResumeError,
 }) {
   const get = selector => view.querySelector(selector);
@@ -730,6 +730,25 @@ function setupQuestDetails(view, {
       return null;
     });
     return resultAssets;
+  }
+
+  function showFinalPanel(inventoryId, result, artwork, interactiveMap = false) {
+    if (interactiveMap) board.inert = false;
+    showQuestSettlement(view, inventoryId, result, artwork, signal, () => {
+      recovery?.dismissPanel(inventoryId);
+      board.inert = false;
+      focusForKeyboard(get('#quest-map-back'));
+    }, { interactiveMap });
+  }
+
+  const pendingPanel = recovery?.current?.panel;
+  if (pendingPanel) {
+    board.inert = true;
+    void loadResultAssets().then(artwork => {
+      if (!signal.aborted && recovery.current?.panel === pendingPanel) {
+        showFinalPanel(pendingPanel.inventoryId, pendingPanel.result, artwork);
+      }
+    });
   }
 
   function setHover(land) {
@@ -1034,7 +1053,7 @@ function setupQuestDetails(view, {
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
           }),
-          onBattleFinish, onBattleSound, onAlert, onConfirm, onMapRestored, restoredLoading,
+          onBattleFinish, onBattleSound, onAlert, onConfirm, onMapRestored, restoredLoading, autoResume: recovery?.autoResume,
           onAbandon() {
             if (battleSignal.aborted || activeBattle !== lifetime) return;
             lifetime.abort();
@@ -1059,6 +1078,7 @@ function setupQuestDetails(view, {
             const continuing = settlement.state === 'land-cleared' && returned?.inventoryId === settlement.inventoryId &&
               ['between-lands', 'terrain-reward'].includes(returned.state);
             if (!continuing && !settlement.quest) return false;
+            if (!continuing) recovery?.showPanel(settlement.inventoryId, settlement.quest.result);
             const award = settlement.quest?.result === 0 ? settlement.receipt?.treasure : null;
             const gem = award?.type === 5 && Number.isInteger(award.amount) && award.value === award.amount ? award : null;
             // A character card arrives with its inventory row, a slot card or an item with its grant.
@@ -1109,11 +1129,7 @@ function setupQuestDetails(view, {
               if (signal.aborted || clearShown) return;
               clearShown = true;
               // QuestView re-enables the map when the treasure or story closes, with the clear panel still above it.
-              if (interactiveMap) board.inert = false;
-              showQuestSettlement(view, settlement, assets, signal, () => {
-                board.inert = false;
-                focusForKeyboard(get('#quest-map-back'));
-              }, { interactiveMap });
+              showFinalPanel(settlement.inventoryId, settlement.quest.result, assets, interactiveMap);
             };
             const slot = ownAdventure.slot;
             const settle = () => {
@@ -1285,10 +1301,7 @@ function setupQuestDetails(view, {
     const timer = setTimeout(async () => {
       const assets = await artwork;
       if (signal.aborted) return;
-      showQuestSettlement(view, { inventoryId, quest: { result: result.result, inventoryId } }, assets, signal, () => {
-        board.inert = false;
-        focusForKeyboard(get('#quest-map-back'));
-      });
+      showFinalPanel(inventoryId, result.result, assets);
     }, 1500);
     signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
   }
@@ -1317,6 +1330,7 @@ function setupQuestDetails(view, {
   // The last land: the pawn walks onto it first. QuestServer#scQuestFinish and #scGetQuestTreasure each wait 1.5 s
   // (WaitThread) before QuestCtrl closes the Quest and QuestView raises the chest, then the Clear panel.
   async function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot, receivedAt) {
+    recovery?.showPanel(inventoryId, finish.result);
     const artwork = loadResultAssets();
     board.inert = true;
     finishing = true;
@@ -1333,11 +1347,7 @@ function setupQuestDetails(view, {
     const showClear = async (interactiveMap = false) => {
       const assets = await artwork;
       if (signal.aborted) return;
-      if (interactiveMap) board.inert = false;
-      showQuestSettlement(view, { inventoryId, quest: finish }, assets, signal, () => {
-        board.inert = false;
-        focusForKeyboard(get('#quest-map-back'));
-      }, { interactiveMap });
+      showFinalPanel(inventoryId, finish.result, assets, interactiveMap);
     };
     const treasure = fixedGemTreasure ?? cardTreasure;
     // Both waits have run by now, so the chest or the Clear panel opens as soon as the board closes.
@@ -1975,7 +1985,7 @@ function fitQuestWorkspace(view, signal) {
 }
 
 export function mountQuestMap(host, {
-  session, snapshot, scene, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, restoredLoading, onResumeError,
+  session, snapshot, scene, recovery, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, restoredLoading, onResumeError,
 }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -2093,7 +2103,7 @@ export function mountQuestMap(host, {
     returnCard = focusQuestDeckCard(inspection.card, cleanup);
   }
   const details = setupQuestDetails(view, {
-    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
+    scene, signal, recovery, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound, restoredLoading, onResumeError, readAvatarName: () => session.initialData?.avatar?.name ?? '',
     onMapRestored: () => {

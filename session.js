@@ -12443,6 +12443,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             ...(scene.continuity ? {
               get resumeOffer() {
                 return scene.resumeOffer ? {
+                  inventoryId: scene.resumeOffer.info.checkpoint.inventoryId,
+                  questId: scene.resumeOffer.info.checkpoint.questId,
                   battle: scene.resumeOffer.info.battle,
                   backgroundResume: scene.resumeOffer.info.backgroundResume,
                 } : null;

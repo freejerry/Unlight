@@ -5,7 +5,7 @@ import { chooseLanguage, languageChosen, LANGUAGE_LABELS, rememberedLanguage } f
 import { playBackClick } from './bgm.js';
 import { loadTranslations, observeTranslations } from './i18n.js';
 import { handleLoginLoadFailure } from './login-entry.js';
-import { recordDiagnosticNavigation } from './diagnostics.js';
+import { navigateFromGame, takeInterruptedQuest } from './quest-recovery.js';
 
 const stage = document.getElementById('stage');
 
@@ -33,11 +33,7 @@ async function ownArtWorker() {
         again = sessionStorage.getItem(RELOADED) !== '1';
         sessionStorage.setItem(RELOADED, '1');
       } catch {}
-      if (again) {
-        recordDiagnosticNavigation('language-worker-reload');
-        location.reload();
-        await new Promise(() => {});
-      }
+      if (again && navigateFromGame('language-worker-reload')) await new Promise(() => {});
     }
     const worker = mine() ? workers.controller : registration.active;
     return worker?.scriptURL === OWN_WORKER ? worker : null;
@@ -114,6 +110,7 @@ observeTranslations(document.body);
 try {
   await import('./login.js');
 } catch (error) {
+  takeInterruptedQuest();
   handleLoginLoadFailure();
   console.warn('Login modules unavailable', error);
 }

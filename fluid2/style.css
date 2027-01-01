@@ -256,7 +256,7 @@ dialog[data-stage-positioned]:modal {
   background: #000;
   color: #eef3fb;
 }
-:root[data-login-update] #stage[data-screen="title"] > :not(#language-gate) { visibility: hidden; }
+:root:is([data-login-update], [data-quest-recovery]) #stage[data-screen="title"] > :not(#language-gate) { visibility: hidden; }
 :root[data-login-update]:has(#language-gate) #update-boot { display: none; }
 #stage[data-screen="app-update"] { background: #000; }
 #stage:is([data-option-transition], [data-item-transition], [data-lobby-transition], [data-quest-transition],
