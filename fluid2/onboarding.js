@@ -7,7 +7,7 @@ import { decodeRegistrationInviteCode } from './friend-invite-code.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { playOnboardingPrestory } from './onboarding-prestory.js';
-import { mountOnboardingTutorial } from './onboarding-tutorial.js';
+import { mountTutorial } from './lobby-tutorial.js';
 import { getPreferences } from './preferences.js';
 import { focusForKeyboard } from './input-focus.js';
 
@@ -49,13 +49,6 @@ const failureMessages = {
   'avatar-tutorial-uncertain': '角色已建立。請重新整理並登入以讀取角色資料。',
   'regist-art-unavailable': '暫時無法讀取建立角色的畫面。請重新整理後再試。',
 };
-// Kept for the case where an authored tutorial chapter cannot open.
-const chapters = [
-  ['任務', '探索時，在任務地圖選擇區域並搜尋。取得任務後，打開任務卡、選擇牌組，再進入關卡。'],
-  ['戰鬥', '每回合依序進行移動、攻擊與防禦。選擇手牌後確認操作。攻防的擲骰結果會影響造成的傷害。'],
-  ['進入大廳', '準備好後，進入大廳查看剛建立的角色與任務資料。'],
-];
-
 const EDIT_NAME = 1;
 const EDIT_AVATAR = 2;
 const EDIT_CARD = 3;
@@ -182,14 +175,6 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
         <span class="regist-avatar-type-label" aria-hidden="true">none</span>
       </div>
     </div>
-    <div class="regist-guidance" hidden>
-      <h2 id="onboarding-chapter-title"></h2>
-      <p id="onboarding-chapter-copy"></p>
-      <div class="onboarding-actions">
-        <button id="onboarding-tutorial-skip" type="button">略過教學</button>
-        <button class="onboarding-primary" id="onboarding-tutorial-next" type="button">下一段</button>
-      </div>
-    </div>
     <p id="onboarding-status" class="sr-only" role="status" aria-atomic="true"></p>`;
   host.replaceChildren(root);
 
@@ -205,7 +190,6 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
   const code = find('#onboarding-code');
   const avatarScene = find('.regist-avatar');
   const cardScene = find('.regist-card');
-  const guidance = find('.regist-guidance');
   const options = session.avatarRegistrationOptions;
   const partGroups = options?.partGroups ?? [[], [], [], []];
 
@@ -215,8 +199,6 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
   let invitedCode = '';
   let busy = false;
   let receipt;
-  let chapter = 0;
-  let movieLifetime;
   let completed = false;
   const frame = {};
   const avatar = {
@@ -565,52 +547,6 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
 
   // ---- Tutorial -------------------------------------------------------------------------------------------------
 
-  function showChapter() {
-    const [heading, content] = chapters[chapter];
-    const last = chapter === chapters.length - 1;
-    find('#onboarding-chapter-title').textContent = heading;
-    find('#onboarding-chapter-copy').textContent = content;
-    root.dataset.chapter = String(chapter + 1);
-    tutorialNext.textContent = last ? '進入大廳' : '下一段';
-    tutorialSkip.hidden = last;
-    root.dataset.step = 'tutorial';
-    guidance.hidden = false;
-    focusForKeyboard(tutorialNext);
-  }
-
-  function showGuidance(chapterNumber, reason) {
-    movieLifetime?.abort();
-    delete root.dataset.tutorialMode;
-    root.setAttribute('aria-labelledby', 'onboarding-title');
-    chapter = chapterNumber - 1;
-    showChapter();
-    if (reason === 'progress') announce('暫時無法記錄教學進度。');
-  }
-
-  function showMovie(chapterIndex) {
-    movieLifetime?.abort();
-    movieLifetime = new AbortController();
-    const lifetime = AbortSignal.any([signal, movieLifetime.signal]);
-    guidance.hidden = true;
-    root.dataset.step = 'tutorial';
-    root.dataset.chapter = String(chapterIndex);
-    root.dataset.tutorialMode = 'authored';
-    root.setAttribute('aria-labelledby', 'onboarding-tutorial-title');
-    mountOnboardingTutorial(root, {
-      chapter: chapterIndex,
-      signal: lifetime,
-      onEnter: chapterIndex ? () => session.recordAvatarTutorialChapter(chapterIndex, { signal: lifetime }) : undefined,
-      onNext: () => {
-        if (lifetime.aborted) return;
-        if (chapterIndex < 3) showMovie(chapterIndex + 1);
-        else finish(true);
-      },
-      onUnavailable: reason => {
-        if (!lifetime.aborted) showGuidance(Math.max(1, chapterIndex), reason);
-      },
-    });
-  }
-
   async function enterTutorial() {
     root.dataset.step = 'registering';
     try {
@@ -625,33 +561,21 @@ export function mountOnboarding(host, { session, onComplete, onAlert, onTutorial
       if (!signal.aborted) failure(error, 'avatar-tutorial-uncertain');
       return;
     }
-    showMovie(0);
+    root.remove();
     onTutorialStart?.();
+    mountTutorial(host, { session, signal, onComplete: finish });
   }
 
-  function finish(fromMovie = false) {
+  function finish() {
     if (completed || signal.aborted) return;
     completed = true;
-    const complete = () => {
-      if (!signal.aborted) onComplete(session, receipt);
-    };
-    if (!fromMovie) return complete();
     onTutorialFinish?.();
     // TutorialView and AvatarView fade in series behind the separate movie.
-    const timer = window.setTimeout(complete, tutorialExitMs);
+    const timer = window.setTimeout(() => {
+      if (!signal.aborted) onComplete(session, receipt);
+    }, tutorialExitMs);
     signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
   }
-
-  const tutorialNext = find('#onboarding-tutorial-next');
-  const tutorialSkip = find('#onboarding-tutorial-skip');
-  tutorialSkip.addEventListener('click', () => finish(), { signal });
-  tutorialNext.addEventListener('click', () => {
-    if (chapter === chapters.length - 1) finish();
-    else {
-      chapter += 1;
-      showChapter();
-    }
-  }, { signal });
 
   // ---- Assembly ---------------------------------------------------------------------------------------------------
 

@@ -107,7 +107,8 @@ function filmsFor(topic, films) {
   return [{ topicManifest, progress: topicProgress[topic] }];
 }
 
-export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUpdate }) {
+export function mountTutorial(host, { session, signal, onBack, onRaidHelpUpdate, onComplete }) {
+  const registration = typeof onComplete === 'function';
   const controller = new AbortController();
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const view = document.createElement('section');
@@ -155,8 +156,16 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
           </button>
         </div>
       </div>
-    </section>`;
+    </section>
+    <div class="lobby-tutorial-load-error" hidden>
+      <p role="status"></p>
+      <div>
+        <button type="button">再試一次</button>
+        <button type="button">進入大廳</button>
+      </div>
+    </div>`;
   host.append(view);
+  lifetime.addEventListener('abort', () => view.remove(), { once: true });
 
   const menu = view.querySelector('.lobby-tutorial-menu');
   const movies = view.querySelector('.lobby-tutorial-movies');
@@ -181,6 +190,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
   const topics = view.querySelector('.lobby-tutorial-topics');
   const status = view.querySelector('.lobby-tutorial-status');
   const back = view.querySelector('#lobby-tutorial-back');
+  const loadError = view.querySelector('.lobby-tutorial-load-error');
+  const [retry, leave] = loadError.querySelectorAll('button');
   let dialogueByFilm = {};
   const preparedArt = new Map();
   let sceneBounds = fullScene;
@@ -188,10 +199,18 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
   let advanceFromBackdrop = false;
   let movieController;
   let topicButton;
+  let retryChapter;
 
-  const avatar = mountAvatarLayer(avatarLayer, {
+  const avatar = registration ? null : mountAvatarLayer(avatarLayer, {
     session, signal: lifetime, idPrefix: 'lobby-tutorial', statusLayout: 'top', statusOnly: true, navigation: [back],
   });
+  if (registration) {
+    menu.hidden = true;
+    avatarLayer.hidden = true;
+    back.hidden = true;
+    retry.addEventListener('click', () => play(1, outline, retryChapter), { signal: lifetime });
+    leave.addEventListener('click', onComplete, { signal: lifetime });
+  }
 
   function setSceneBounds(bounds) {
     sceneBounds = bounds;
@@ -401,7 +420,7 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     if (!lifetime.aborted && !movieController && !back.disabled) onBack();
   }, { signal: lifetime });
 
-  function play(topic, films, button, index = 0) {
+  function play(topic, films, index = 0) {
     if (lifetime.aborted) return;
     movieController?.abort();
     movieController = new AbortController();
@@ -409,13 +428,13 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     const { progress, ...film } = films[index];
     // gotoRegistQuest, gotoRegistBattle and gotoRegistEnd turn RaidHelpView off for the outline's last three chapters.
     if (topic === 1 && index > 0) onRaidHelpUpdate?.(false);
-    topicButton = button;
     view.dataset.topic = String(topic);
     menu.hidden = true;
     avatarLayer.hidden = true;
     back.hidden = true;
+    loadError.hidden = true;
     movies.hidden = false;
-    movieTitle.textContent = button.querySelector('.lobby-tutorial-topic-name').textContent;
+    movieTitle.textContent = topicButton?.querySelector('.lobby-tutorial-topic-name').textContent ?? '遊戲教學';
     advanceFromBackdrop = false;
     dialogueBox.hidden = true;
     sceneGuide.hidden = true;
@@ -448,7 +467,10 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     playback = mountOnboardingTutorial(player, {
       ...film,
       signal: scope,
-      onEnter: progress === undefined ? undefined : () => session.recordLobbyTutorialTopic(progress, { signal: scope }),
+      onEnter: progress === undefined ? undefined : () => {
+        if (registration) session.recordAvatarTutorialChapter(progress, { signal: scope });
+        else session.recordLobbyTutorialTopic(progress, { signal: scope });
+      },
       prepareStepArt: frame => prepareDialogueArt(file, frame),
       sceneArt: (frame, moving) => {
         const illustration = illustrationFor(file, frame, language);
@@ -474,12 +496,20 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
       onTimeline: (...args) => playBattleFlow?.(...args),
       onNext() {
         if (scope.aborted) return;
-        if (hasNextChapter) play(topic, films, button, index + 1);
+        if (hasNextChapter) play(topic, films, index + 1);
+        else if (registration) onComplete();
         else returnMenu();
       },
       onUnavailable(reason) {
-        if (!scope.aborted) returnMenu(reason === 'progress'
-          ? '暫時無法記錄教學進度。' : '暫時無法播放這個主題。');
+        if (scope.aborted) return;
+        const message = reason === 'progress' ? '暫時無法記錄教學進度。' : '暫時無法播放這個主題。';
+        if (!registration) return returnMenu(message);
+        movieController.abort();
+        retryChapter = index;
+        movies.hidden = true;
+        loadError.querySelector('p').textContent = message;
+        loadError.hidden = false;
+        focusForKeyboard(retry);
       },
     });
     player.firstElementChild.append(cleanedScene, chapterTrack);
@@ -487,14 +517,18 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     focusForKeyboard(movieTitle);
   }
 
+  function loadDialogue() {
+    return fetch('/fluid2/lobby-tutorial-dialogue.json', {
+      redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
+    }).then(response => response.ok ? response.json() : {}).catch(() => ({}));
+  }
+
   async function loadMenu() {
     const response = await fetch(artPath + 'index.json', {
       redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
     });
     if (!response.ok) throw new Error('Tutorial menu unavailable');
-    const dialogueResponse = fetch('/fluid2/lobby-tutorial-dialogue.json', {
-      redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
-    }).then(response => response.ok ? response.json() : {}).catch(() => ({}));
+    const dialogueResponse = loadDialogue();
     const { buttons, films } = await response.json();
     if (lifetime.aborted) return;
 
@@ -527,7 +561,9 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
           button.append(unavailable);
         } else {
           button.addEventListener('click', () => {
-            if (!movieController && view.dataset.state === 'ready') play(topic, available, button);
+            if (movieController || view.dataset.state !== 'ready') return;
+            topicButton = button;
+            play(topic, available);
           }, { signal: lifetime });
         }
         list.append(button);
@@ -542,11 +578,15 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onRaidHelpUp
     back.disabled = false;
   }
 
+  async function startRegistration() {
+    dialogueByFilm = await loadDialogue();
+    if (lifetime.aborted) return;
+    view.dataset.state = 'ready';
+    play(1, outline);
+  }
+
   return {
-    ready: loadMenu(),
-    dispose() {
-      controller.abort();
-      view.remove();
-    },
+    ready: registration ? startRegistration() : loadMenu(),
+    dispose: () => controller.abort(),
   };
 }

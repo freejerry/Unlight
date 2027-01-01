@@ -15,7 +15,7 @@ import { loadItemInventoryData } from './item-inventory-data.js';
 import { mountLobbyLibrary } from './lobby-library.js';
 import { mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
-import { mountLobbyTutorial } from './lobby-tutorial.js';
+import { mountTutorial } from './lobby-tutorial.js';
 import { mountMatch } from './match.js';
 import { prepareMatchOpening } from './match-duel.js';
 import { mountOnboarding } from './onboarding.js';
@@ -170,7 +170,7 @@ const lobbyScenes = {
   match: { mount: mountMatch, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '對戰', soundscape: 'match' },
   // RaidView plays the Match BGM (RaidCtrl.playMatchBGM) and fades both containers out over 0.8 s / SPEED.
   raid: { mount: mountRaid, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '襲擊', soundscape: 'match' },
-  tutorial: { mount: mountLobbyTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
+  tutorial: { mount: mountTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
     name: '遊戲教學', soundscape: 'tutorial' },
 };
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
@@ -403,7 +403,7 @@ function changeSoundscape(soundscape) {
 
 // RaidHelpView.isUpdate as the views set it: on in the Lobby and the views opened from it, off in a duel.
 const raidHelpScreens = new Set(['lobby', 'options', 'main-item', 'quest-map', 'darkroom', 'deck', 'library', 'shop',
-  'match', 'raid', 'tutorial']);
+  'match', 'raid']);
 
 function updateRaidHelp() {
   const route = lobbyRoute;
@@ -413,7 +413,9 @@ function updateRaidHelp() {
   // MatchView.setMouseEnabled does while it connects or shows the create and watch panels.
   const busy = postLogin.querySelector(raidHelpBusy)
     || (stage.dataset.screen === 'match' && !raidHelpMatchPhases.has(postLogin.querySelector('#lobby-match')?.dataset.phase));
-  raidHelp?.setUpdate(raidHelpScreens.has(stage.dataset.screen) && route?.helpUpdate !== false && !questRoute?.helpStop
+  const allowsRaidHelp = raidHelpScreens.has(stage.dataset.screen)
+    || (stage.dataset.screen === 'tutorial' && route?.name === 'tutorial');
+  raidHelp?.setUpdate(allowsRaidHelp && route?.helpUpdate !== false && !questRoute?.helpStop
     && !busy);
 }
 
@@ -1184,7 +1186,7 @@ function showPostLogin(session) {
     cleanupScreen = mountOnboarding(postLogin, {
       session,
       onTutorialStart: () => {
-        if (activeSession === session) changeSoundscape('tutorial');
+        if (activeSession === session) setScreen('tutorial', 'tutorial');
       },
       onTutorialFinish: playBackClick,
       onComplete: () => showLobby(session),

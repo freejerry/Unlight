@@ -523,27 +523,6 @@
   #onboarding .regist-card-portraits { scale: 1.32; transform-origin: right 420px; }
 }
 
-/* A guidance panel for a tutorial chapter that cannot open. */
-#onboarding .regist-guidance {
-  position: absolute;
-  z-index: 5;
-  left: 170px;
-  top: 220px;
-  width: 420px;
-  padding: 25px;
-  background: #201923ed;
-}
-
-#onboarding .onboarding-actions { display: flex; gap: 10px; justify-content: flex-end; }
-
-#onboarding[data-tutorial-mode='authored'] {
-  display: block;
-  padding: 0;
-  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
-}
-
-#onboarding[data-tutorial-mode='authored'] > :is(.regist-guidance) { display: none; }
-
 #onboarding-tutorial,
 .onboarding-tutorial-movie,
 .onboarding-tutorial-ambience,
@@ -576,7 +555,7 @@
   to { transform: translateY(-1672px); }
 }
 
-:is(#onboarding, #lobby-tutorial) #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
+#lobby-tutorial #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
   position: absolute;
   min-block-size: 0;
   padding: 0;
@@ -586,8 +565,8 @@
   pointer-events: auto;
 }
 
-:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:hover { filter: none; }
-:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
+#lobby-tutorial #onboarding-tutorial button:hover { filter: none; }
+#lobby-tutorial #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
 
 .onboarding-tutorial-button[data-shape='diamond'] {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
@@ -595,7 +574,7 @@
 
 .onboarding-tutorial-button[data-hover-only] { cursor: pointer; }
 
-:is(#onboarding, #lobby-tutorial) #onboarding-tutorial .onboarding-tutorial-button:disabled {
+#lobby-tutorial #onboarding-tutorial .onboarding-tutorial-button:disabled {
   opacity: 1;
   pointer-events: none;
 }

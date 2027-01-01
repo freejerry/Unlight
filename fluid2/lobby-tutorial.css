@@ -209,6 +209,19 @@
   font: clamp(.875rem, 2.94cqh, 1.25rem)/1.4 var(--interface-font);
 }
 
+.lobby-tutorial-load-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.lobby-tutorial-load-error p { margin: 0; }
+.lobby-tutorial-load-error > div { display: flex; justify-content: center; gap: .5rem; }
+
 .lobby-tutorial-movies {
   position: absolute;
   inset: 0;
