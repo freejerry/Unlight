@@ -28,7 +28,7 @@ export function avatarStates({ expPow, gemsPow, energyRecoveryInterval, questMax
   return states;
 }
 
-export function mountAvatarState(layer, { session, signal }) {
+export function mountAvatarState(layer, { session, signal, compact = false }) {
   const document = layer.ownerDocument;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = document.createElement('div');
@@ -48,7 +48,9 @@ export function mountAvatarState(layer, { session, signal }) {
     label.style.width = `${WIDTHS[type]}px`;
     icon.append(image);
     const state = { icon, label, x: HIDDEN_X, y: START_Y + STEP * type, labelMotion: null };
-    const place = () => { icon.style.left = `${ORIGIN[0] + state.x}px`; icon.style.top = `${ORIGIN[1] + state.y}px`; };
+    const place = compact
+      ? () => { icon.style.left = `${state.x - SHOWN_X}px`; }
+      : () => { icon.style.left = `${ORIGIN[0] + state.x}px`; icon.style.top = `${ORIGIN[1] + state.y}px`; };
     state.place = place;
     place();
     const slide = (show) => {
@@ -105,7 +107,7 @@ export function mountAvatarState(layer, { session, signal }) {
         scene.append(state.icon);
         return move(state, { x: SHOWN_X }, 150);
       }));
-      if (signal.aborted) return;
+      if (signal.aborted || compact) return;
       await Promise.all(visible.map((state, index) => move(state, { y: index * STEP }, 100)));
     });
   }

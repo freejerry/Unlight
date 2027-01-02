@@ -164,6 +164,15 @@ function showAvatarArrival(canvas, request, signal, fadeOnly) {
   void animation.finished.then(cleanup, cleanup);
 }
 
+export function applyPortraitFrame(canvas, { frame, reference }) {
+  const style = canvas.style;
+  style.setProperty('--portrait-reference-width', reference.width);
+  style.setProperty('--portrait-reference-height', reference.height);
+  style.setProperty('--portrait-frame-width', frame.width);
+  style.setProperty('--portrait-offset-x', frame.x - reference.x - reference.width / 2);
+  style.setProperty('--portrait-offset-bottom', reference.y + reference.height - frame.y - frame.height);
+}
+
 // `arrival`: "slide" is AvatarClip's Lobby show thread, "fade" its show thread elsewhere, "none" draws without one
 // (an AvatarClip that already exists is not shown again when a view returns).
 // `framingPartIds` uses the initial outfit as the placement reference for subsequent outfit changes.

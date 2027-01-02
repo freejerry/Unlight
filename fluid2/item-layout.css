@@ -452,6 +452,7 @@
   text-decoration: underline;
   text-underline-offset: .15em;
 }
+.item-layout-effect-dialog .message-dialog-body > p { text-align: start; }
 
 .item-layout-actions {
   flex: none;
@@ -488,6 +489,16 @@
   block-size: min(90%, 440px);
   object-fit: contain;
   object-position: center bottom;
+  pointer-events: none;
+}
+.item-layout-portrait-viewport { container-type: size; }
+.item-layout-portrait-viewport > canvas {
+  --portrait-unit: min(100cqw / var(--portrait-reference-width), 100cqh / var(--portrait-reference-height));
+  position: absolute;
+  left: calc(50% + var(--portrait-unit) * var(--portrait-offset-x));
+  bottom: calc(var(--portrait-unit) * var(--portrait-offset-bottom));
+  inline-size: calc(var(--portrait-unit) * var(--portrait-frame-width));
+  block-size: auto;
   pointer-events: none;
 }
 

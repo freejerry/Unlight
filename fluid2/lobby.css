@@ -615,6 +615,7 @@
   border: 0;
   background: transparent;
   cursor: pointer;
+  pointer-events: auto;
   z-index: 2;
 }
 .avatar-layer[data-status-layout="top"] :is(.flex-tooltip, #lobby-ap-tooltip, .avatar-ap-tooltip) {

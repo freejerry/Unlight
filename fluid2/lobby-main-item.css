@@ -5,18 +5,16 @@
 #lobby-main-item-scene .avatar-layer :is(.flex-tooltip, .avatar-ap-tooltip) {
   font-size: max(18px, var(--item-label));
 }
-#lobby-main-item-scene .avatar-state { left: auto; right: 0; }
-
-#lobby-main-item-portrait-viewport { container-type: size; }
-#lobby-main-item-portrait-viewport > canvas {
-  --portrait-unit: min(100cqw / var(--portrait-reference-width), 100cqh / var(--portrait-reference-height));
-  position: absolute;
-  left: calc(50% + var(--portrait-unit) * var(--portrait-offset-x));
-  bottom: calc(var(--portrait-unit) * var(--portrait-offset-bottom));
-  inline-size: calc(var(--portrait-unit) * var(--portrait-frame-width));
+#lobby-main-item-scene .avatar-state {
+  inset: 330px 0 auto auto;
+  inline-size: 54px;
   block-size: auto;
-  pointer-events: none;
+  overflow: visible;
 }
+#lobby-main-item-scene .avatar-state:empty { display: none; }
+#lobby-main-item-scene .avatar-state-icon { position: relative; inline-size: 54px; block-size: 32px; }
+#lobby-main-item-scene .avatar-state-icon:last-child { block-size: 33px; }
+#lobby-main-item-scene .avatar-state-icon > img { inset-inline-start: 0; }
 
 #lobby-main-item-back:focus-visible {
   outline: 2px solid var(--item-focus-color, #9deeff);
@@ -71,14 +69,15 @@
 }
 #lobby-main-item-actions > #lobby-main-item-drop:not(:disabled):hover { background: #81413d; }
 
-.message-dialog:is([data-action="main-item-use"], [data-action="main-item-part"], [data-action="main-item-effect"]) {
+.message-dialog:is([data-action="main-item-use"], [data-action="main-item-part"], #lobby-main-item-effect-dialog) {
   --message-font-size: 16;
   --message-action-height: 44;
 }
-.message-dialog:is([data-action="main-item-use"], [data-action="main-item-effect"]) {
+.message-dialog:is([data-action="main-item-use"], #lobby-main-item-effect-dialog) {
   inline-size: min(440px, calc(var(--viewport-width) - 32px));
   max-inline-size: calc(var(--viewport-width) - 32px);
 }
-.message-dialog:is([data-action="main-item-use"], [data-action="main-item-effect"]) .message-dialog-body > p {
+.message-dialog[data-action="main-item-use"] .message-dialog-body > p {
   text-align: start;
 }
+#lobby-main-item-effect-dialog .message-dialog-flourishes { display: none; }

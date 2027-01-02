@@ -2,7 +2,8 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { mountBlueScrollBar } from './blue-scrollbar.js';
 import { formatPartDuration, loadItemInventoryData, paintItemAtlas, projectMainItemInventory } from './item-inventory-data.js';
-import { focusForKeyboard, openDialog } from './input-focus.js';
+import { mountItemDetails } from './item-layout.js';
+import { focusForKeyboard } from './input-focus.js';
 import { artUrl } from './hd-art.js';
 import { currentLanguage, translateText } from './i18n.js';
 
@@ -13,12 +14,6 @@ const labels = {
   capacity: { zh: '零部件的所持數', en: 'Wardrobe capacity', ja: 'パーツ所持枠' },
   equipped: { zh: '已裝備', en: 'Equipped', ja: '装備中' },
   equip: { zh: '裝備', en: 'Equip', ja: '装備する' },
-  duration: { zh: '效果時間', en: 'Duration', ja: '効果時間' },
-  location: { zh: '使用場所', en: 'Use location', ja: '使用場所' },
-  effect: { zh: '效果', en: 'Effect', ja: '効果' },
-  fullEffect: { zh: '查看全文', en: 'Read more', ja: '全文を表示' },
-  close: { zh: '關閉', en: 'Close', ja: '閉じる' },
-  name: { zh: '名字', en: 'Name', ja: '名前' },
   empty: { zh: '這個分類沒有物品。', en: 'There are no items in this category.', ja: 'このカテゴリに所持品はありません。' },
 };
 const empty = { status: 'unknown', rows: [] };
@@ -136,7 +131,9 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
   }
 
   function build(metadata) {
-    const categories = Object.fromEntries(Object.keys(categoryLabels).map(key => [key, { inner: 0, selected: null }]));
+    const categories = Object.fromEntries(Object.keys(categoryLabels).map(key => [key, {
+      inner: 0, selected: null, scrollPositions: new Map(),
+    }]));
     let category = 'items';
     let inventory;
     let itemsSnapshot = session?.readAvatarItems?.() ?? empty;
@@ -153,8 +150,10 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       listen(button, 'click', () => {
         if (leaving || category === key) return;
         playBackClick();
+        const pane = categories[category];
+        pane.scrollPositions.set(pane.inner, rows.scrollTop);
         category = key;
-        render({ resetScroll: true });
+        render({ restoreScroll: true });
       });
     }
 
@@ -169,9 +168,10 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       listen(button, 'click', () => {
         const pane = categories[category];
         if (leaving || button.hidden || pane.inner === index) return;
+        pane.scrollPositions.set(pane.inner, rows.scrollTop);
         pane.inner = index;
         pane.selected = null;
-        render({ resetScroll: true });
+        render({ restoreScroll: true });
       });
       return button;
     });
@@ -181,7 +181,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     rows.setAttribute('role', 'region');
     rows.setAttribute('aria-label', '所持品');
     rows.tabIndex = 0;
-    mountBlueScrollBar(rows, { signal: lifetime });
+    const syncRows = mountBlueScrollBar(rows, { signal: lifetime });
     const status = add(collection, 'p', 'status', 'item-layout-list-status');
     status.setAttribute('role', 'status');
     listen(rows, 'click', event => {
@@ -199,52 +199,8 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     const previewSlot = add(details, 'div', 'detail-icon-slot', 'item-layout-preview-slot');
     previewSlot.setAttribute('aria-hidden', 'true');
     const preview = add(previewSlot, 'div', 'detail-icon', 'item-layout-preview');
-    const paper = add(details, 'div', 'detail-paper', 'item-layout-detail-paper');
-    const header = add(paper, 'div', 'detail-header', 'item-layout-detail-header');
-    add(header, 'span', null, 'item-layout-info-label').textContent = label('name');
-    const name = add(header, 'h2', 'name', 'item-layout-name');
-    const summary = add(paper, 'div', 'summary', 'item-layout-summary');
-    const stats = add(summary, 'dl', 'stats', 'item-layout-stats');
-    function stat(id, title) {
-      const group = add(stats, 'div');
-      add(group, 'dt', null, 'item-layout-info-label').textContent = title;
-      return add(group, 'dd', id);
-    }
-    const durationField = stat('duration', label('duration'));
-    const locationField = stat('location', label('location'));
-    const countField = stat('count', '擁有數');
-    const effect = add(paper, 'div', 'effect', 'item-layout-effect');
-    add(effect, 'h3', null, 'item-layout-info-label').textContent = label('effect');
-    const caption = add(effect, 'p', 'caption', 'item-layout-caption');
-    const moreEffect = addButton(effect, 'effect-more', label('fullEffect'));
-    moreEffect.classList.add('item-layout-effect-more');
-    moreEffect.hidden = true;
-    moreEffect.setAttribute('aria-haspopup', 'dialog');
-
-    const effectDialog = add(view, 'dialog', 'effect-dialog', 'message-dialog');
-    effectDialog.setAttribute('aria-labelledby', 'lobby-main-item-effect-title');
-    effectDialog.setAttribute('aria-describedby', 'lobby-main-item-effect-message');
-    effectDialog.dataset.action = 'main-item-effect';
-    const effectTitle = add(effectDialog, 'h2', 'effect-title');
-    const effectBody = add(effectDialog, 'div', null, 'message-dialog-body');
-    const effectMessage = add(effectBody, 'p', 'effect-message');
-    const closeEffectForm = add(effectBody, 'form');
-    closeEffectForm.method = 'dialog';
-    const closeEffect = add(closeEffectForm, 'button');
-    closeEffect.type = 'submit';
-    closeEffect.textContent = label('close');
-
-    function paintEffectOverflow() {
-      moreEffect.hidden = caption.scrollHeight <= caption.clientHeight;
-    }
-    const effectSize = new ResizeObserver(paintEffectOverflow);
-    effectSize.observe(caption);
-    lifetime.addEventListener('abort', () => effectSize.disconnect(), { once: true });
-    listen(view.ownerDocument.fonts, 'loadingdone', paintEffectOverflow);
-    listen(moreEffect, 'click', () => {
-      effectTitle.textContent = name.textContent;
-      effectMessage.textContent = caption.textContent;
-      openDialog(effectDialog);
+    const { setDetails, setDuration } = mountItemDetails(details, {
+      dialogHost: view, idPrefix: 'lobby-main-item', signal: lifetime, canOpenEffect: () => !leaving,
     });
 
     const actionBar = add(info, 'div', 'actions', 'item-layout-actions');
@@ -255,7 +211,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     };
     const portraitDock = add(sidebar, 'div', 'portrait', 'item-layout-portrait');
     const portrait = avatar.querySelector('.avatar-portrait');
-    const portraitViewport = add(portraitDock, 'div', 'portrait-viewport', 'item-layout-portrait-art');
+    const portraitViewport = add(portraitDock, 'div', 'portrait-viewport', 'item-layout-portrait-art item-layout-portrait-viewport');
     portraitViewport.append(portrait);
 
     listen(actions.use, 'click', () => {
@@ -427,14 +383,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       }
       paintUseControls();
       if (!selected) {
-        details.removeAttribute('aria-labelledby');
-        name.textContent = '';
-        name.title = '';
-        durationField.textContent = '';
-        locationField.textContent = '';
-        countField.textContent = '';
-        caption.textContent = '';
-        moreEffect.hidden = true;
+        setDetails();
         return;
       }
 
@@ -442,18 +391,11 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       const part = category !== 'items';
       details.dataset[part ? 'partId' : 'itemId'] = String(id);
       details.dataset.inventoryId = String(row.inventoryId);
-      name.textContent = definition.name;
-      details.setAttribute('aria-labelledby', 'lobby-main-item-name');
-      name.title = name.textContent;
-      locationField.textContent = '–';
-      countField.textContent = String(count);
-      caption.textContent = definition.caption ? translateText(definition.caption) : '';
-      paintEffectOverflow();
-      const paintDuration = () => {
-        durationField.textContent = part ? formatPartDuration(definition, row) : '–';
-      };
-      paintDuration();
-      if (part && activated) durationTimer = setInterval(paintDuration, 1000);
+      setDetails({
+        name: definition.name, duration: part ? formatPartDuration(definition, row) : '–',
+        location: '–', count, caption: definition.caption,
+      });
+      if (part && activated) durationTimer = setInterval(() => setDuration(formatPartDuration(definition, row)), 1000);
       addIcon(preview, definition.icon);
 
       if (!part) return;
@@ -464,7 +406,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       actions.use.hidden = isEquipped && (!actions.remove.hidden || !actions.drop.hidden);
     }
 
-    function render({ resetScroll = false } = {}) {
+    function render({ restoreScroll = false } = {}) {
       const pane = categories[category];
       const groups = currentGroups(pane);
       const tabDefinitions = metadata.tabs[category];
@@ -487,7 +429,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
 
       const focused = view.ownerDocument.activeElement;
       const prior = rows.contains(focused) ? focused.closest('.item-layout-tile')?.dataset.groupId : null;
-      const scrollTop = resetScroll ? 0 : rows.scrollTop;
+      const scrollTop = restoreScroll ? (pane.scrollPositions.get(pane.inner) ?? 0) : rows.scrollTop;
       rows.replaceChildren();
       for (const group of groups) {
         const cell = add(rows, 'div', null, 'item-layout-cell');
@@ -511,6 +453,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
         if (prior === button.dataset.groupId) focusForKeyboard(button);
       }
       rows.scrollTop = scrollTop;
+      syncRows();
       if (prior && !rows.contains(view.ownerDocument.activeElement)) focusForKeyboard(innerButtons[pane.inner]);
       status.hidden = groups.length > 0;
       status.textContent = view.dataset.inventoryStatus === 'ready' ? label('empty') : '無法載入所持品資料。';

@@ -1,6 +1,6 @@
 import { mountTopbarEmblem } from './topbar-emblem.js';
 import { mountAvatarState } from './avatar-state.js';
-import { renderLobbyAvatar } from './lobby-avatar.js';
+import { applyPortraitFrame, renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
@@ -15,12 +15,13 @@ const sideEntries = `
     <li data-symbol="item"><span class="sr-only">道具</span><img class="item-art" src="/source-login/lobby-art/item.png" width="48" height="32" alt="" /></li>
   </ul>`;
 
-// AvatarView carries ActionPointGauge into the scenes that show the player's status. The darkroom places its own.
+// The legacy darkroom owns its AP gauge. The top bar uses the shared gauge in every supported scene.
 const apTooltipScenes = new Set(['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
   'lobby-tutorial', 'lobby-match', 'lobby-friend', 'lobby-record']);
 
 function avatarMarkup(idPrefix, topbar, statusOnly) {
-  const gauge = apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
+  const showApTooltip = apTooltipScenes.has(idPrefix) || (topbar && idPrefix === 'lobby-darkroom');
+  const gauge = showApTooltip ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
     aria-describedby="${idPrefix}-ap-tooltip"></button>` : '';
   const tooltip = gauge ? `<span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : '';
   const resourceLabel = topbar ? '' : ' class="sr-only"';
@@ -346,8 +347,9 @@ export function mountAvatarLayer(layer, {
   }
   if (topbar) mountTopbarAmounts(layer, signal);
   const emblem = idPrefix === 'lobby' && topbar && mountTopbarEmblem(layer.querySelector('.avatar-status'), signal);
-  if (apTooltipScenes.has(idPrefix)) {
-    mountLobbyApTooltip(layer, { session, signal, gauge: layer.querySelector(`#${idPrefix}-ap-gauge`),
+  const apGauge = layer.querySelector(`#${idPrefix}-ap-gauge`);
+  if (apGauge) {
+    mountLobbyApTooltip(layer, { session, signal, gauge: apGauge,
       tooltip: layer.querySelector(`#${idPrefix}-ap-tooltip`), touchToggle: topbar });
   }
   const avatarName = layer.querySelector(`#${idPrefix}-avatar-name`);
@@ -389,13 +391,7 @@ export function mountAvatarLayer(layer, {
       .then(result => {
         if (signal.aborted) return;
         if (!portraitFramed && result?.reference) {
-          const { frame, reference } = result;
-          const style = portrait.style;
-          style.setProperty('--portrait-reference-width', reference.width);
-          style.setProperty('--portrait-reference-height', reference.height);
-          style.setProperty('--portrait-frame-width', frame.width);
-          style.setProperty('--portrait-offset-x', frame.x - reference.x - reference.width / 2);
-          style.setProperty('--portrait-offset-bottom', reference.y + reference.height - frame.y - frame.height);
+          applyPortraitFrame(portrait, result);
           portraitFramed = true;
         }
         if (updatingFixedPortrait) return;
@@ -451,7 +447,7 @@ export function mountAvatarLayer(layer, {
   const arrival = showPortrait ? drawPortrait(avatar.equippedPartIds) : Promise.resolve();
   paint(avatar);
   session.subscribeAvatar?.(paint, { signal });
-  if (showPortrait) mountAvatarState(layer, { session, signal });
+  if (showPortrait) mountAvatarState(layer, { session, signal, compact: idPrefix === 'lobby-main-item' });
   const unsubscribe = subscribePreferences(applyHints);
   signal.addEventListener('abort', unsubscribe, { once: true });
 
