@@ -1,254 +1,393 @@
+@import url('./item-layout.css');
+
 #lobby-shop {
-  position: absolute;
-  inset: 0;
+  --item-panel-art: url('/source-login/lobby-shop-art/panel.png');
+  --item-scene-art: url('/source-login/lobby-shop-art/background.png');
+  /* Match the stone texture in the shop's source rows 412–630. */
+  --item-scene-size: 100% 312%;
+  --item-scene-position: center 89.2%;
+  --item-focus-color: #dfaad9;
+  --item-toolbar-end: 0px;
+  --item-toolbar-rule: #854878;
+  --item-tab-count: 5;
+  --item-tabs-background: #541550;
+  --item-tab-background: linear-gradient(#772763, #541550);
+  --item-tab-rule: #854878;
+  --item-tab-hover: #833175;
+  --item-tab-active: #e1d0dc;
+  --item-tab-active-color: #35212f;
+  --item-tab-active-rule: #ac82a0;
+  --item-pane-border: #332630;
+  --item-subtabs-background: #261d25;
+  --item-subtab-rule: #584152;
+  --item-subtab-hover: #522148;
+  --item-subtab-active: #69245d;
+  --item-tile-background: url('/source-login/lobby-shop-art/tile-up.png');
+  --item-tile-hover: url('/source-login/lobby-shop-art/tile-over.png');
+  --item-tile-selected: url('/source-login/lobby-shop-art/tile-selected.png');
+  --item-paper: #d9cdd6;
+  --item-detail-scroll-thumb: #9c738d;
+  --item-detail-heading: linear-gradient(#78526f, #604258);
+  --item-stat-background: #c6b4c1;
+  --item-effect-heading: linear-gradient(#aa91a2, #9f8698);
+  --item-action-border: #a67497;
+  --item-action-background: linear-gradient(#863571, #621951);
+  --item-action-hover: #964183;
+  --shop-px: calc(1px / var(--item-zoom));
+  --shop-name-lines: 1;
   isolation: isolate;
-  width: 780px;
-  height: 680px;
+}
+
+#lobby-shop-backdrop > .avatar-layer { pointer-events: none; }
+#lobby-shop-profile {
+  --avatar-topbar-icon-height: 48px;
+  left: 0;
+  inline-size: 100%;
+}
+#lobby-shop-profile .avatar-activity > dd > dl { grid-template-columns: minmax(0, 1fr) minmax(48px, 78px); }
+#lobby-shop-back:focus-visible {
+  outline: 2px solid var(--item-focus-color);
+  outline-offset: -2px;
+}
+#lobby-shop-error { margin: var(--item-inset); }
+
+#lobby-shop-categories:has(#lobby-shop-tab-premium) { --item-tab-count: 6; }
+#lobby-shop-tab-premium:not([aria-pressed='true']) { background: #c9a25e; color: #261c15; border-color: #927139; }
+#lobby-shop-catalog { grid-template-rows: auto minmax(0, 1fr) auto; }
+
+.lobby-shop-art { position: absolute; display: block; max-width: none; pointer-events: none; }
+.lobby-shop-slice { position: absolute; inset: 0; display: block; overflow: hidden; pointer-events: none; }
+.lobby-shop-tile-stage, .lobby-shop-showpiece-art {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 64px;
+  block-size: 64px;
+  translate: -50% -50%;
+}
+.lobby-shop-showpiece-art { inline-size: 128px; block-size: 128px; }
+.lobby-shop-showpiece-icon {
+  position: relative;
+  inline-size: var(--item-icon-size);
+  block-size: var(--item-icon-size);
+}
+#lobby-shop-showpiece {
+  /* The shop panel is 568px high. Keep the same 128px crop at (320, 360). */
+  background-position-y: calc(100% * 360 / (568 - 128));
+  background-size: 400% calc(100% * 568 / 128);
   overflow: clip;
-  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
-  color: white;
-  font: 12px/1.3 'Unlight Main Item Detail', 'Unlight Record Ming', var(--interface-font, serif);
 }
 
-#lobby-shop :is(.lobby-shop-plane, #lobby-shop-chrome) { position: absolute; inset: 0; pointer-events: none; }
-#lobby-shop > .avatar-layer { z-index: 1; pointer-events: none; }
-#lobby-shop > .avatar-layer .avatar-portrait { left: 525px; }
-#lobby-shop .side-entries .lobby-shop-button:disabled { opacity: 1; }
-#lobby-shop-friend-open[data-pending='true'] > .lobby-shop-art { visibility: hidden; }
-#lobby-shop-chrome { z-index: 2; }
-.lobby-shop-art { position: absolute; display: block; pointer-events: none; }
-#lobby-shop-title, #lobby-shop-subtitle, #lobby-shop-error {
-  position: absolute;
-  z-index: 3;
-  width: 100px;
-  height: 25px;
+.lobby-shop-price {
+  display: flex;
+  align-items: center;
+  gap: .15em;
+  white-space: nowrap;
+}
+
+.lobby-shop-price-mixed {
+  inset-inline: calc(100cqi * 3 / 88) calc(100cqi / 88);
+  justify-content: space-between;
+}
+.lobby-shop-price-coin {
+  flex: none;
+  inline-size: calc(100cqi * 12 / 88);
+  block-size: auto;
+}
+
+#lobby-shop-product-name {
+  min-block-size: calc(var(--shop-name-lines) * 1lh);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#lobby-shop-caption-more { white-space: nowrap; }
+#lobby-shop-caption-dialog .message-dialog-body > p { text-align: start; }
+
+#lobby-shop-product-owned:empty + .lobby-shop-stock-after { display: none; }
+
+.lobby-shop-change-arrow {
+  display: inline-block;
+  inline-size: .46em;
+  block-size: .68em;
+  margin-inline: .35em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  vertical-align: .02em;
+}
+
+.lobby-shop-currency-name { display: flex; align-items: center; gap: .32em; min-width: 0; }
+.lobby-shop-currency-icon {
+  position: relative;
+  inset: auto;
+  display: block;
+  flex: none;
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+.lobby-shop-gem-icon { background: url('/source-login/quest-result-art/treasure-gem-icon.png') center / contain no-repeat; }
+.lobby-shop-coin-icon { border-radius: 50%; }
+.lobby-shop-platinum-icon {
+  clip-path: polygon(0 45%, 15% 30%, 36% 20%, 61% 20%, 65% 0, 79% 0, 82% 13%, 100% 20%, 100% 29%,
+    76% 36%, 76% 72%, 63% 89%, 50% 100%, 25% 100%, 12% 89%, 0 72%);
+}
+.lobby-shop-stamp-icon {
+  clip-path: polygon(29% 0, 71% 0, 76% 10%, 89% 10%, 100% 33%, 100% 67%, 89% 90%, 76% 90%,
+    71% 100%, 29% 100%, 24% 90%, 11% 90%, 0 67%, 0 33%, 11% 10%, 24% 10%);
+}
+
+.lobby-shop-balance-strip {
+  --shop-balance-unit: var(--shop-px);
+  display: grid;
+  min-width: 0;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-shop-balance-strip dl { margin: 0; }
+
+.lobby-shop-balance-row {
+  display: grid;
+  grid-template-columns: auto minmax(min-content, 1fr);
+  align-items: center;
+  gap: calc(2 * var(--shop-balance-unit));
+}
+
+.lobby-shop-balance-row dd {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+  align-items: center;
   margin: 0;
-  padding: 2px;
+  text-align: center;
+  white-space: nowrap;
 }
 
-#lobby-shop-title {
-  left: 15px;
-  top: 5px;
-  font: 24px/25px 'Bradley Gratis', serif;
-  text-shadow: 0 0 1px black, 0 0 2px black;
+.lobby-shop-balance-gems {
+  display: grid;
+  min-block-size: calc(32 * var(--shop-balance-unit));
+  padding: calc(4 * var(--shop-balance-unit));
+  background: #85006f;
+  font: calc(19 * var(--shop-balance-unit))/1.05 'Bradley Gratis', var(--interface-font);
 }
 
-#lobby-shop-subtitle {
-  left: 100px;
-  top: 12px;
-  color: black;
-  text-shadow: 0 0 1px white, 0 0 2px white, 0 0 2px white;
+.lobby-shop-balance-gems dd {
+  align-self: stretch;
+  border: 1px solid #ba83af;
+  border-radius: 2px;
+  background: #9c628f;
 }
 
-#lobby-shop-error { inset: 90px auto auto 24px; width: 400px; }
-.lobby-shop-button {
+.lobby-shop-balance-coins {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(min-content, 1fr));
+  align-items: center;
+  gap: calc(3 * var(--shop-balance-unit));
+  min-block-size: calc(27 * var(--shop-balance-unit));
+  padding: calc(2 * var(--shop-balance-unit)) calc(4 * var(--shop-balance-unit));
+  overflow: auto;
+  background: #494d57;
+  font: 700 calc(11 * var(--shop-balance-unit))/1.25 var(--interface-font);
+}
+
+.lobby-shop-balance-coins .lobby-shop-change-arrow { margin-inline: .2em; }
+.lobby-shop-balance-coins .lobby-shop-stamp-icon { inline-size: 1.35em; block-size: 1.35em; }
+.lobby-shop-balance-strip dd > strong { font-weight: inherit; }
+.lobby-shop-balance-strip [data-balance='reduced'] { color: #ffed65; }
+.lobby-shop-balance-strip [data-balance='insufficient'] { color: #ffc0af; }
+
+#lobby-shop-detail-actions { grid-template-columns: max-content minmax(0, 1fr); }
+#lobby-shop-detail-actions > button { border-radius: 2px; }
+#lobby-shop-wallet-button {
+  min-inline-size: var(--item-hit);
+  padding-inline: var(--item-inset);
+  --item-action-background: #3d2c3a;
+  --item-action-hover: #51374a;
+  white-space: nowrap;
+}
+
+#lobby-shop-portrait-viewport { container-type: size; }
+#lobby-shop-fitting-avatar {
+  --portrait-unit: min(100cqw / var(--portrait-reference-width), 100cqh / var(--portrait-reference-height));
   position: absolute;
-  pointer-events: auto;
-  cursor: pointer;
-  appearance: none;
-  overflow: visible;
-  background: transparent;
-  border: 0;
-  padding: 0;
+  left: calc(50% + var(--portrait-unit) * var(--portrait-offset-x));
+  bottom: calc(var(--portrait-unit) * var(--portrait-offset-bottom));
+  inline-size: calc(var(--portrait-unit) * var(--portrait-frame-width));
+  block-size: auto;
+  pointer-events: none;
 }
 
-.lobby-shop-button:focus-visible { outline: 1px solid #92d8ed; outline-offset: 1px; }
-.lobby-shop-button:disabled { cursor: default; opacity: .5; }
-.lobby-shop-button :is(.shop-state-over, .shop-state-down, .shop-state-selected) { visibility: hidden; }
-.lobby-shop-button:not(:disabled, [aria-pressed=true]):is(:hover, :focus-visible) .shop-state-over,
-.lobby-shop-button:not(:disabled, [aria-pressed=true]):active .shop-state-down,
-.lobby-shop-button[aria-pressed=true] .shop-state-selected { visibility: visible; }
-.lobby-shop-button[aria-pressed=true] .shop-state-up,
-.lobby-shop-button:not(:disabled, [aria-pressed=true]):is(:hover, :focus-visible, :active) .shop-state-up,
-.lobby-shop-button:not(:disabled, [aria-pressed=true]):active .shop-state-over { visibility: hidden; }
-#lobby-shop-fit-reset:is(:hover, :active) > .shop-state-over { visibility: visible; }
-
-/* Flash keeps the clicked card Buy graphic lit under the modal until rollout. */
-#lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-up { visibility: hidden; }
-#lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-over { visibility: visible; }
-
-/* Every shop tile is a ShopBaseInventoryClip with mouseChildren = false: btn_base never sees the pointer, so the
-   tile has no over or down skin and an arrow cursor, and the clip's hit area also takes in the 80x30 price Label. */
-#lobby-shop-products > .lobby-shop-button { cursor: default; }
-#lobby-shop-products > .lobby-shop-button:not([aria-pressed=true]) .shop-state-up { visibility: visible; }
-#lobby-shop-products > .lobby-shop-button .shop-state-over,
-#lobby-shop-products > .lobby-shop-button .shop-state-down { visibility: hidden; }
-#lobby-shop-products .lobby-shop-price::after {
+#lobby-shop-fit-status {
+  --shop-fitting-strip: max(24px, calc(20 * var(--shop-px)));
+  --shop-fitting-reset-width: max(96px, calc(56 * var(--shop-px)));
+  --shop-fitting-label-width: calc(var(--shop-fitting-strip) * 74 / 24);
+  --shop-fitting-label-padding: calc(10 * var(--shop-px));
+  position: absolute;
+  inset: auto 0 calc(var(--item-inset) + 56px) auto;
+  z-index: 1;
+  isolation: isolate;
+  opacity: .6;
+  inline-size: min(100%, calc(var(--shop-fitting-reset-width) + var(--shop-fitting-label-width) + var(--shop-fitting-label-padding)));
+  min-block-size: var(--item-hit);
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+}
+#lobby-shop-fit-status:not([hidden]) { display: grid; }
+#lobby-shop-fit-status::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 81px;
-  height: 31px;
-  pointer-events: auto;
+  inset: 50% 0 auto;
+  inset-inline-start: calc(-16 * var(--shop-px));
+  z-index: -1;
+  block-size: var(--shop-fitting-strip);
+  translate: 0 -50%;
+  background: linear-gradient(90deg, transparent, #010101 calc(16 * var(--shop-px)));
+}
+#lobby-shop-fit-reset {
+  position: relative;
+  inline-size: var(--shop-fitting-reset-width);
+}
+#lobby-shop-fit-reset::before {
+  content: '';
+  position: absolute;
+  inset: 50% calc(4 * var(--shop-px)) auto 0;
+  aspect-ratio: 96 / 18;
+  translate: 0 -50%;
+  background: url('/source-login/lobby-shop-art/fit-reset-up.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+#lobby-shop-fit-reset:is(:hover, :focus-visible, :active)::before {
+  background-image: url('/source-login/lobby-shop-art/fit-reset-over.png');
+}
+#lobby-shop-fit-label {
+  display: flex;
+  min-inline-size: 0;
+  block-size: var(--shop-fitting-strip);
+  padding-inline-end: var(--shop-fitting-label-padding);
+  background: #858585;
+}
+.lobby-shop-fit-art {
+  position: relative;
+  inset: auto;
+  inline-size: min(100%, var(--shop-fitting-label-width));
 }
 
-#lobby-shop-title:focus { outline: none; }
-#lobby-shop-back { z-index: 4; }
-/* ItemInventoryPanelImage tab names: Labels at (38 + 96i, 63) 80x30 in ItemListPanelTabLabel (white minchoB 10,
-   letterSpacing 1, left), drawn 2px in, as on the item page. */
-.lobby-shop-subtab-label {
-  position: absolute;
-  padding: 0 2px;
-  pointer-events: none;
-  color: #fff;
-  font: 10px/14px 'Unlight Main Item Labels', 'Unlight Dialogue Mincho', var(--interface-font, serif);
-  letter-spacing: 1px;
-  white-space: nowrap;
+#lobby-shop-wallet-meter {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
 }
-.lobby-shop-price {
-  position: absolute;
-  inset: 72px auto auto 7px;
-  width: 80px;
-  text-align: right;
-  white-space: nowrap;
-  color: #000;
-  font: 10px/14px var(--interface-font, serif);
-  pointer-events: none;
-}
-.lobby-shop-gems {
-  position: absolute;
-  inset: 574px auto auto 96px;
-  width: 100px;
-  height: 20px;
-  font: 22px/22px 'Bradley Gratis', serif;
-  letter-spacing: 1px;
-  text-align: center;
-}
-#lobby-shop-after-gems { left: 211px; }
-#lobby-shop-after-gems[data-balance='insufficient'] { color: #f00; }
-#lobby-shop-after-gems[data-balance='reduced'] { color: #ff0; }
-#lobby-shop-details > p { position: absolute; margin: 0; padding: 2px; }
-/* ShopItemListPanel.textLabelInit: every panel shares ItemListNumericRight2 for the name. */
-#lobby-shop-product-name { left: 106px; top: 424px; width: 200px; text-align: right; }
-#lobby-shop-product-caption { left: 145px; top: 463px; width: 165px; white-space: pre-wrap; }
-#lobby-shop-caption-area { position: absolute; left: 145px; top: 463px; width: 165px; height: 100px; }
-:is(#lobby-shop-caption-area, #lobby-shop-product-caption) { cursor: text; user-select: text; pointer-events: auto; }
-.lobby-shop-canvas, .lobby-shop-card, .lobby-shop-card-name, .lobby-shop-card-caption {
-  position: absolute;
-  pointer-events: none;
-}
+
+#lobby-shop-wallet-meter > div { display: flex; justify-content: space-between; gap: 8px; }
+#lobby-shop-wallet-meter dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+#lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase { background: var(--item-action-hover); }
+
+.lobby-shop-canvas, .lobby-shop-card, .lobby-shop-card-name, .lobby-shop-card-caption { position: absolute; pointer-events: none; }
 .lobby-shop-card-name, .lobby-shop-card-caption { color: #111; overflow: hidden; }
 .lobby-shop-card-name { text-align: center; }
 
-#lobby-shop-product-owned,
-#lobby-shop-product-projected-count {
-  top: 526px;
-  width: 135px;
-  height: 30px;
-  text-align: right;
-}
-
-#lobby-shop-product-owned { left: -50px; }
-#lobby-shop-product-projected-count { left: -10px; }
-#lobby-shop-product-time,
-#lobby-shop-product-timing {
-  left: -10px;
-  width: 135px;
-  height: 30px;
-  text-align: right;
-}
-#lobby-shop-product-time { top: 462px; }
-#lobby-shop-product-timing { top: 494px; }
-
 #lobby-shop-buy-confirm {
-  z-index: 5;
-  left: 110px;
-  top: 230px;
-  width: 550px;
-  height: 250px;
+  inline-size: clamp(430px, calc(.58 * var(--viewport-width)), 560px);
+  max-inline-size: calc(var(--viewport-width) - 32px);
 }
 
-#lobby-shop-buy-confirm[data-mode='single'] {
-  left: 255px;
-  width: 250px;
-  height: 150px;
+#lobby-shop-buy-confirm .message-dialog-body {
+  padding-block-start: calc(8 * var(--message-unit));
+  padding-inline: clamp(18px, calc(.033 * var(--viewport-width)), 32px);
 }
 
-#lobby-shop-buy-confirm > :is(h2, p, span, output, select, button) {
+#lobby-shop-buy-content {
+  display: grid;
+  align-content: start;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#lobby-shop-buy-order {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: calc(6 * var(--message-unit));
+  margin-block-end: calc(4 * var(--message-unit));
+}
+
+#lobby-shop-buy-name { margin: 0; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+#lobby-shop-buy-amount:not([hidden]) { display: flex; align-items: center; gap: calc(6 * var(--message-unit)); white-space: nowrap; }
+#lobby-shop-buy-single { white-space: nowrap; }
+
+#lobby-shop-buy-meter { --shop-balance-unit: var(--message-unit); }
+#lobby-shop-buy-message {
+  margin: calc(var(--message-gap) * var(--message-unit)) 0 0;
+  text-align: center;
+}
+#lobby-shop-buy-actions { gap: calc(32 * var(--message-unit)); }
+#lobby-shop-buy-actions > button {
+  flex: none;
+  min-inline-size: calc(74 * var(--message-unit));
+}
+
+#lobby-shop-buy-quantity-field {
+  position: relative;
+  display: grid;
+  color: #152333;
+}
+
+/* Keep the native select's touch target tall while drawing the field at text height. */
+#lobby-shop-buy-quantity-field::before,
+#lobby-shop-buy-quantity-field::after {
+  content: '';
   position: absolute;
-  margin: 0;
+  inset-block-start: 50%;
+  pointer-events: none;
 }
 
-#lobby-shop-buy-title { color: #111; padding: 2px; font: bold 12px/18px Verdana, sans-serif; }
-#lobby-shop-buy-name { text-align: right; }
-#lobby-shop-buy-name,
-#lobby-shop-buy-quantity-symbol,
-#lobby-shop-buy-quantity-unit,
-#lobby-shop-buy-message { padding: 2px; font-weight: 700; }
-#lobby-shop-buy-message { text-align: center; }
+#lobby-shop-buy-quantity-field::before {
+  inset-inline: 0;
+  block-size: calc(22 * var(--message-unit));
+  translate: 0 -50%;
+  background: #e8e4ed;
+  border: 1px solid #778697;
+  border-radius: 2px;
+}
+
+#lobby-shop-buy-quantity-field::after {
+  inset-inline-end: calc(7 * var(--message-unit));
+  inline-size: .42em;
+  block-size: .42em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-75%) rotate(45deg);
+}
 
 #lobby-shop-buy-quantity {
-  --shop-quantity-fill: linear-gradient(#fcfcfc, #eaeaea 58%, #ddd);
-  --shop-quantity-border: linear-gradient(#666, #333);
+  position: relative;
   appearance: none;
+  min-inline-size: calc(52 * var(--message-unit));
+  min-block-size: calc(var(--message-action-height) * var(--message-unit));
   color-scheme: light;
-  color: #3d3d3d;
-  background: var(--shop-quantity-fill) padding-box, var(--shop-quantity-border) border-box;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 0 3px 3px;
-  font: 700 10px/16px 'Unlight Main Item Detail', serif;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 calc(18 * var(--message-unit)) 0 calc(7 * var(--message-unit));
+  font: inherit;
+  cursor: pointer;
 }
 
-#lobby-shop-buy-quantity:is(:hover, :focus-visible) {
-  --shop-quantity-fill: linear-gradient(#fdfdfd, #f3f3f3 53%, #ececec);
-  --shop-quantity-border: linear-gradient(#600, #4c0000);
+#lobby-shop-buy-quantity:focus-visible { outline: none; }
+#lobby-shop-buy-quantity-field:has(:focus-visible)::before {
+  outline: calc(2 * var(--message-unit)) solid #efd393;
+  outline-offset: calc(2 * var(--message-unit));
 }
 
-#lobby-shop-buy-quantity:focus-visible {
-  outline: 1px solid transparent;
-  outline-offset: -1px;
+@media (max-width: 640px) and (orientation: landscape) {
+  #lobby-shop-categories > button { font-size: calc(12 * var(--shop-px)); }
 }
 
-#lobby-shop-buy-quantity > option { font-weight: 400; }
-
-#lobby-shop-buy-quantity-list { z-index: 2; color: #3d3d3d; font: 700 10px/16px 'Unlight Main Item Detail', serif; }
-
-#lobby-shop-buy-confirm > output {
-  text-align: center;
-  font: 22px/22px 'Bradley Gratis', serif;
-  letter-spacing: 1px;
+@media (max-width: 740px) {
+  #lobby-shop { --shop-name-lines: 2; }
 }
 
-#lobby-shop-buy-gems-after[data-balance='insufficient'] { color: #f00; }
-#lobby-shop-buy-gems-after[data-balance='reduced'] { color: #ff0; }
-
-.lobby-shop-coin {
-  position: absolute;
-  text-align: center;
-  font: 10px/13px 'Unlight Deck Ming', serif;
-}
-.lobby-shop-coin[data-balance='insufficient'] { color: #f00; }
-.lobby-shop-coin[data-balance='reduced'] { color: #ff0; }
-
-#lobby-shop-buy-confirm > button {
-  padding: 0 2px;
-  border: 1px solid #666;
-  border-radius: 3px;
-  background: linear-gradient(#d8dbe0, #a8adb7 45%, #767c88);
-  color: #111;
-  cursor: default;
-  font: bold 12px/20px Palatino, Georgia, serif;
-  letter-spacing: 1px;
-}
-
-#lobby-shop-buy-confirm > button:is(:hover, :focus-visible) {
-  color: #fff;
-  border-color: #660000;
-  outline: none;
-}
-#lobby-shop-buy-confirm > button:active { color: #600; }
-
-/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
-   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
-#lobby-shop-subtitle {
-  padding: 0 0 0 2px;
-  color: #000;
-  font-family: var(--interface-font);
-  font-size: 10px;
-  line-height: 14px;
-  text-shadow: none;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
+@media (max-width: 520px) {
+  #lobby-shop { --shop-name-lines: 3; }
 }
