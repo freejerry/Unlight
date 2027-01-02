@@ -928,9 +928,6 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
       onPurchaseError({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal);
       },
-      onItemUsed({ name, focus }) {
-        showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal);
-      },
       onDrawConfirm(message, options) {
         return askConfirmPanel('lobby-darkroom-draw-confirm', '確認抽獎', message, { ...options, localizedActions: true });
       },
