@@ -1,9 +1,9 @@
 import { playStoryVoice } from './voice.js';
 import { stageRect } from './stage-zoom.js';
 import { focusForKeyboard } from './input-focus.js';
+
 const assets = new URL('./lobby-story-art/', import.meta.url);
 const frameMs = 1000 / 24;
-const viewport = [38, 113, 695, 475];
 
 // StoryTextArea uses these punctuation boundaries on TCN content. The checked-in
 // story format uses <br> for line breaks, with a file newline after each tag.
@@ -26,18 +26,11 @@ function add(parent, type, id, className) {
   return node;
 }
 
-function place(node, x, y, width, height) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-}
-
-function draw(parent, layer, className = '') {
-  const image = add(parent, 'img', null, `lobby-library-story-art ${className}`);
+function draw(parent, layer) {
+  const image = add(parent, 'img', null, 'lobby-library-story-art');
   image.src = new URL(layer.url ?? layer.file, assets).href;
   image.alt = '';
   image.draggable = false;
-  image.style.left = `${layer.x}px`;
-  image.style.top = `${layer.y}px`;
-  if (layer.width && layer.height) place(image, layer.x, layer.y, layer.width, layer.height);
   return image;
 }
 
@@ -65,44 +58,26 @@ function characterBounds(node, index) {
   return stageRect(range);
 }
 
-// TransitionTextField shifts the previous paragraph when a new paragraph starts
-// beyond the current view. Measure the original <br> starts after the story font loads.
-function storyParagraphs(sentences, viewport, body) {
-  const bounds = stageRect(viewport);
-  const bodyTop = stageRect(body).top;
-  const height = bounds.bottom - bounds.top;
-  const paragraphs = [{ offset: -1, top: 0, page: 0 }];
-  let start = true;
-  let offset = 0;
-  let page = 0;
-  let nextEnd = height;
-  let glyphInset;
-
-  for (const sentence of sentences) {
-    const { text, node } = sentence;
-    for (let index = 0; index < text.length; index++) {
-      if (start) {
-        const glyph = characterBounds(node.firstChild, index);
-        if (glyph?.height) {
-          glyphInset ??= glyph.top - bodyTop;
-          const top = glyph.top - bounds.top - glyphInset;
-          if (top >= nextEnd) {
-            const previous = paragraphs.at(-1);
-            previous.page = ++page;
-            nextEnd = previous.top + height;
-          }
-          paragraphs.push({ offset: offset + index, top, page });
-        }
-      }
-      start = text[index] === '\n';
-    }
-    offset += text.length;
-    sentence.end = offset;
+// A single unpunctuated passage may span more than a screen. Split only at
+// a rendered line break so the next tap continues at the first unread glyph.
+function splitPassage(sentences, index, bottom) {
+  const { node, text } = sentences[index];
+  let low = 0;
+  let high = text.length;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (characterBounds(node.firstChild, mid).top < bottom) low = mid;
+    else high = mid;
   }
-  return paragraphs;
+  if (high === text.length || !text.slice(high).trim()) return;
+  const next = node.cloneNode(false);
+  next.append(node.firstChild.splitText(high));
+  node.after(next);
+  sentences[index].text = node.textContent;
+  sentences.splice(index + 1, 0, { node: next, text: next.textContent });
 }
 
-function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
+function paintPage(reader, viewport, flow, rawContent, mark, signal) {
   const win = reader.ownerDocument.defaultView;
   const reduce = win.matchMedia('(prefers-reduced-motion: reduce)');
   const body = add(flow, 'div', 'body');
@@ -117,7 +92,7 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
   let frame;
   let animation;
   let page = 0;
-  let paragraphs;
+  let pageStart = 0;
 
   reader.dataset.sentence = '0';
   reader.dataset.revealing = 'false';
@@ -128,12 +103,50 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
     const last = characterBounds(node, text.trimEnd().length - 1);
     if (!last || !last.height) return;
     const origin = stageRect(reader);
-    // The Flash glyph location uses the mincho line's baseline. Its four-pixel
-    // descent at 20 px is outside that position.
-    place(mark, last.left - origin.left + markArt.x, last.bottom - 4 - origin.top + markArt.y,
-      markArt.width, markArt.height);
+    mark.style.left = (last.right - origin.left) + 'px';
+    mark.style.top = ((last.bottom + last.top) / 2 - origin.top) + 'px';
     mark.hidden = false;
   }
+
+  // Measure in the same logical coordinates as scrollTop, even on a rotated stage.
+  function pageMetrics() {
+    const line = Number.parseFloat(win.getComputedStyle(viewport).lineHeight);
+    const rows = Math.max(1, Math.floor(viewport.clientHeight / line));
+    const top = stageRect(body).top;
+    const row = y => Math.max(0, Math.floor((y - top) / line));
+    return { top, line, rows, row };
+  }
+
+  function nextScroll(sentence) {
+    const { top, line, rows, row } = pageMetrics();
+    const { node, text } = sentence;
+    const first = row(characterBounds(node.firstChild, text.search(/\S/)).top);
+    const last = row(characterBounds(node.firstChild, text.trimEnd().length - 1).top);
+    if (last < Math.round(viewport.scrollTop / line) + rows) return viewport.scrollTop;
+    if (last >= first + rows) splitPassage(sentences, complete, top + (first + rows) * line);
+    const scroll = first * line;
+    if (scroll > viewport.scrollTop + 1) {
+      pageStart = complete;
+      reader.dataset.page = String(++page);
+    }
+    return scroll;
+  }
+
+  // A resize changes wrapping, not the reader's place or the current reveal.
+  const resize = new win.ResizeObserver(() => {
+    const current = active ?? sentences[complete - 1];
+    if (!current || !viewport.clientHeight) return;
+    const { line, rows, row } = pageMetrics();
+    const start = sentences[pageStart];
+    const first = start.node === active?.node ? stageRect(start.node)
+      : characterBounds(start.node.firstChild, start.text.search(/\S/));
+    const end = row(stageRect(current.node).bottom - line / 2);
+    viewport.scrollTop = Math.max(row(first.top), end + 1 - rows) * line;
+    if (active) active.scroll = viewport.scrollTop;
+    else showMark(current.node.firstChild, current.text);
+  });
+  resize.observe(viewport);
+  resize.observe(body);
 
   function finish() {
     if (!active) return;
@@ -159,14 +172,8 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
     }
     const sentence = sentences[complete];
     if (!sentence) return;
+    const scroll = nextScroll(sentence);
     const { node, text } = sentence;
-    paragraphs ??= storyParagraphs(sentences, viewport, body);
-    const paragraph = paragraphs.findLast(entry => entry.offset <= sentence.end);
-    let scroll = viewport.scrollTop;
-    if (paragraph.page > page) {
-      scroll = paragraph.top;
-      reader.dataset.page = String(++page);
-    }
     active = { ...sentence, scroll };
     reader.dataset.revealing = 'true';
     if (mark) mark.hidden = true;
@@ -202,24 +209,20 @@ function paintPage(reader, viewport, flow, rawContent, mark, markArt, signal) {
 
     const distance = scroll - viewport.scrollTop;
     if (distance > 0) {
-      const originalScroll = viewport.scrollTop;
       viewport.scrollTop = scroll;
       animation = flow.animate([
         { transform: `translateY(${distance}px)` }, { transform: 'translateY(0)' },
-      ], { duration: .5 * Math.abs(scroll - originalScroll) + .2, easing: 'cubic-bezier(.075,.82,.165,1)' });
+      ], { duration: .5 * distance + .2, easing: 'cubic-bezier(.075,.82,.165,1)' });
       void animation.finished.then(reveal, () => {});
     } else reveal();
   }
 
   signal.addEventListener('abort', () => {
+    resize.disconnect();
     if (frame !== undefined) win.cancelAnimationFrame(frame);
     animation?.cancel();
   }, { once: true });
   return advance;
-}
-
-function moveFocus(target) {
-  focusForKeyboard(target);
 }
 
 export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, onRaidHelpUpdate }) {
@@ -237,7 +240,7 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
     onRaidHelpUpdate?.(true);
     if (restore && !signal.aborted && !host.inert) {
       const target = focus?.isConnected ? focus : host.ownerDocument.getElementById(focus?.id);
-      moveFocus(target?.isConnected ? target : host.querySelector('h1'));
+      focusForKeyboard(target?.isConnected ? target : host.querySelector('h1'));
     }
   }
 
@@ -256,13 +259,19 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
     panel.setAttribute('aria-label', '閱讀故事');
     panel.dataset.storyId = String(storyId);
     panel.dataset.storyState = 'loading';
-    add(panel, 'div', null, 'lobby-library-story-dim');
+    const header = add(panel, 'header', null, 'lobby-library-story-header');
+    const title = add(header, 'h2', 'title');
+    const exit = add(header, 'button', 'exit', 'lobby-library-story-exit');
+    exit.type = 'button';
+    exit.setAttribute('aria-label', '關閉故事');
+    exit.textContent = '×';
+    const illustration = add(panel, 'div', 'illustration');
     const controller = new AbortController();
     const reading = controller.signal;
     const record = { panel, controller, layers, focus, music: false };
     current = record;
-    let exit;
     let advanceButton;
+    exit.addEventListener('click', () => close(), { signal: reading });
     panel.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -271,10 +280,11 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
       } else if (event.key === 'Tab') {
         event.preventDefault();
         const focus = panel.ownerDocument.activeElement;
-        moveFocus(advanceButton && (event.shiftKey ? focus !== advanceButton : focus === exit) ? advanceButton : exit ?? panel);
+        focusForKeyboard(advanceButton && (event.shiftKey ? focus !== advanceButton : focus === exit) ? advanceButton : exit);
       }
     }, { signal: reading });
-    moveFocus(panel);
+    // The previous layer is inert. Keep Escape and Tab inside the reader after a pointer click too.
+    panel.focus({ preventScroll: true });
 
     void (async () => {
       try {
@@ -283,23 +293,17 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
         ]);
         if (reading.aborted) return;
         if (story?.id !== storyId) throw new Error('Mismatched story.');
-        const illustration = add(panel, 'div', 'illustration', 'lobby-library-story-layer');
-        draw(panel, manifest.layers.frame);
-        if (manifest.layers.logo) draw(panel, manifest.layers.logo);
+        title.textContent = story.title;
+        panel.setAttribute('aria-labelledby', title.id);
+        if (manifest.layers.logo) draw(header, manifest.layers.logo);
         const skin = manifest.buttons.exit;
-        exit = add(panel, 'button', 'exit', 'lobby-library-story-exit');
-        exit.type = 'button';
-        exit.setAttribute('aria-label', '關閉故事');
-        place(exit, ...skin.hit);
+        exit.replaceChildren();
         for (const key of ['up', 'over', 'down']) {
           const layer = skin[key];
-          if (!layer) continue;
-          draw(exit, { ...layer, x: layer.x - skin.hit[0], y: layer.y - skin.hit[1] }).dataset.skin = key;
+          if (layer) draw(exit, layer).dataset.skin = key;
         }
-        exit.addEventListener('click', () => close(), { signal: reading });
         const baked = Object.hasOwn(manifest.baked, story.image) ? manifest.baked[story.image].file : null;
-        const image = manifest.illustrations?.[story.image] ?? (baked
-          ? { url: new URL(`illustrations/${baked}`, assets).href, x: 20, y: 96, width: 720, height: 512 } : null);
+        const image = manifest.illustrations?.[story.image] ?? (baked ? { file: `illustrations/${baked}` } : null);
         if (image) {
           panel.dataset.illustration = 'loading';
           const picture = draw(illustration, image);
@@ -314,11 +318,7 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
         }
 
         const text = add(panel, 'div', 'text-viewport');
-        place(text, ...viewport);
         const flow = add(text, 'div', 'flow');
-        const title = add(flow, 'h2', 'title');
-        title.textContent = story.title;
-        panel.setAttribute('aria-labelledby', title.id);
         record.music = true;
         onStoryMusic?.(true);
         // StoryClip.init: Voice.playStoryVoice after the story music; closing the story leaves the voice playing.
@@ -332,32 +332,21 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
         if (reading.aborted) return;
         const markArt = manifest.layers.readMark;
         const mark = markArt ? add(panel, 'div', 'read-mark') : null;
-        if (mark) {
-          const glyph = draw(mark, { ...markArt, x: 0, y: 0 });
-          glyph.dataset.readGlyph = 'true';
-          mark.hidden = true;
-        }
+        if (mark) draw(mark, markArt).dataset.readGlyph = 'true';
         advanceButton = add(panel, 'button', 'text', 'lobby-library-story-advance');
         advanceButton.type = 'button';
         advanceButton.setAttribute('aria-label', '繼續閱讀');
-        place(advanceButton, ...viewport);
-        const advance = paintPage(panel, text, flow, story.content, mark, markArt, reading);
+        const advance = paintPage(panel, text, flow, story.content, mark, reading);
         advanceButton.addEventListener('click', advance, { signal: reading });
         panel.dataset.storyState = 'ready';
-        if (panel.ownerDocument.activeElement === panel) moveFocus(advanceButton);
+        if (panel.ownerDocument.activeElement === panel) focusForKeyboard(advanceButton);
       } catch {
         if (reading.aborted) return;
         panel.dataset.storyState = 'unavailable';
         const error = add(panel, 'p', 'error');
         error.setAttribute('role', 'status');
         error.textContent = '暫時無法讀取故事。';
-        if (!exit) {
-          exit = add(panel, 'button', 'exit', 'lobby-library-story-exit-fallback');
-          exit.type = 'button';
-          exit.textContent = '關閉';
-          exit.addEventListener('click', () => close(), { signal: reading });
-          moveFocus(exit);
-        }
+        focusForKeyboard(exit);
       }
     })();
   }
