@@ -1,3 +1,5 @@
+@import url('./lobby-card-detail.css');
+
 @font-face {
   font-family: 'Unlight Deck Ming';
   src: url('./card-art/card-names.woff') format('woff');
@@ -10,79 +12,18 @@
   font-display: swap;
 }
 
-#lobby-deck-view {
+#lobby-deck-screen {
   position: absolute;
-  inset: 0;
-  width: 780px;
-  height: 680px;
-  isolation: isolate;
+  inset: 0 auto 0 calc(-1 * var(--side, 0px));
+  width: var(--frame-width, 760px);
   overflow: clip;
-  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
-  color: #fff;
-  font: 12px/1.3 'Unlight Deck Ming', var(--interface-font, serif);
+  isolation: isolate;
 }
 
-#lobby-deck-view::before {
-  position: absolute;
-  inset: 0 auto auto 0;
-  z-index: 3;
-  width: 760px;
-  height: 31px;
-  background: url('./lobby-art/header.png') left top no-repeat;
-  pointer-events: none;
-  content: '';
-}
-
-#lobby-deck-view :is(#lobby-deck-chrome, #lobby-deck-controls, #lobby-deck-binder, #lobby-deck-party,
-    #lobby-deck-details, .lobby-deck-main-case, .lobby-deck-side-case) { position: absolute; inset: 0; }
-#lobby-deck-chrome, #lobby-deck-party, #lobby-deck-details, #lobby-deck-avatar-layer { pointer-events: none; }
-#lobby-deck-details { z-index: 1; }
-#lobby-deck-binder { z-index: 2; clip-path: inset(42px 123px 256px 5px); }
-/* BinderArea._binderBase is an empty UIComponent: only the cards take the mouse (and its wheel), so DataArea's card
-   at x580 stays reachable under the binder's 652 px box (2026-12-05). */
-#lobby-deck-binder { pointer-events: none; }
-#lobby-deck-binder > * { pointer-events: auto; }
-#lobby-deck-party {
-  z-index: 2;
-  /* MainView's 15° field of view, projected about the center of the stage. */
-  perspective: 2962.34px;
-  perspective-origin: 390px 340px;
-  clip-path: inset(0 214px 0 0); /* The details sidebar begins at x566. */
-}
-#lobby-deck-controls { z-index: 4; pointer-events: none; }
-#lobby-deck-avatar-layer { z-index: 4; }
-
-#lobby-deck-view[data-combine-open="true"] :is(#lobby-deck-binder, #lobby-deck-party, #lobby-deck-details, #lobby-deck-name),
-#lobby-deck-view[data-combine-open="true"] #lobby-deck-controls > :not(#lobby-deck-back, .lobby-deck-tab) {
-  visibility: hidden;
-}
-#lobby-deck-view[data-combine-open="true"] .lobby-deck-tab { pointer-events: none; }
-#lobby-deck-view:has(#lobby-deck-combine[data-state="comparison"]) .lobby-deck-tab { visibility: hidden; }
-
-#lobby-deck-title {
-  position: absolute;
-  z-index: 4;
-  top: 5px;
-  left: 15px;
-  width: 185px;
-  height: 25px;
-  margin: 0;
-  padding: 2px;
-  font: 24px/25px 'Bradley Gratis', serif;
-  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
-  pointer-events: none;
-}
-
-#lobby-deck-title:focus { outline: none; }
-#lobby-deck-title span {
-  position: absolute;
-  top: 7px;
-  left: 85px;
-  padding: 2px;
-  color: #0c0c0c;
-  font: 10px/15px 'Unlight Deck Ming', var(--interface-font, serif);
-  text-shadow: 0 0 1px #fff, 0 0 2px #fff, 0 0 2px #fff;
-}
+#lobby-deck-avatar-layer { z-index: 4; pointer-events: none; }
+#lobby-deck-avatar-layer[data-status-layout="top"] .avatar-status { left: 0; width: 100%; }
+#lobby-deck-back { left: 0; }
+#lobby-deck-screen > .fluid2-card-focus-backdrop { inset: 0; width: auto; height: auto; }
 
 .lobby-deck-art {
   position: absolute;
@@ -91,7 +32,6 @@
   pointer-events: none;
   user-select: none;
 }
-.lobby-deck-case-paper { pointer-events: auto; }
 
 .lobby-deck-art-button, .lobby-deck-card {
   position: absolute;
@@ -115,14 +55,8 @@
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="up"] { visibility: hidden; }
 
 .lobby-deck-card[data-free-copies="0"] { opacity: .3; }
-.lobby-deck-tab[aria-pressed="true"] { pointer-events: none; }
-#lobby-deck-view .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
-.lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
-.lobby-deck-slot-case { opacity: .5; }
-/* The three tabs composite the original case layers with their own inherited alpha. */
-.lobby-deck-slot-case-paper-only {
-  clip-path: polygon(0 0, 100% 0, 100% 10px, 305px 10px, 305px 149px, 100% 149px, 100% 100%, 0 100%);
-}
+
+
 .lobby-deck-card[data-draggable-card="true"] { touch-action: none; user-select: none; }
 .lobby-deck-slot-card[data-grabbed="true"] { opacity: .5; }
 .lobby-deck-card[data-dragged="true"] { opacity: 0; }
@@ -132,7 +66,6 @@
   opacity: .5;
   pointer-events: none;
 }
-.lobby-deck-drop-slot { position: absolute; pointer-events: none; }
 .lobby-deck-card-face { display: block; width: 100%; height: 100%; }
 .lobby-deck-card-fallback {
   display: grid;
@@ -176,131 +109,12 @@
   content: '';
 }
 
-.lobby-deck-select {
-  position: absolute;
-  top: 423px;
-  width: 96px;
-  height: 18px;
-  /* The closed Flex ComboBox as Flash draws it: no arrow, device text from the top left corner. */
-  appearance: none;
-  padding: 1px 0 3px 3px;
-  border: 1px solid #696969;
-  border-radius: 3px;
-  background: linear-gradient(#e6e6e6, #9a9a9a 55%, #747474);
-  color: #161616;
-  color-scheme: light;
-  font: 10px/12px var(--interface-font, serif);
-  pointer-events: auto;
-}
-.lobby-deck-select:is(:hover, :focus-visible) { border-color: #650000 #5a0000 #4c0000; outline: none; }
-.lobby-deck-select-list { z-index: 30; color: #161616; font: 10px/12px var(--interface-font, serif); }
-#lobby-deck-sort { left: 24px; }
-#lobby-deck-filter { left: 452px; }
-
-#lobby-deck-page, #lobby-deck-name, #lobby-deck-total, #lobby-deck-status {
-  position: absolute;
-  margin: 0;
-  pointer-events: none;
-}
-/* BinderArea._pageNo: a Label with styleName PageLabel (only textAlign center), so the Flex default 10px device font
-   in the Application colour #000000, under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1). */
-#lobby-deck-page {
-  top: 424px;
-  left: 258px;
-  width: 60px;
-  height: 20px;
-  color: #000;
-  font: 10px/14px var(--interface-font);
-  text-align: center;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
-}
-#lobby-deck-name {
-  top: 636px;
-  left: 60px;
-  width: 150px;
-  max-height: 18px;
-  overflow: hidden;
-  color: #ccccee;
-  font: 11px/18px 'Unlight Deck Ming', var(--interface-font, serif);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-#lobby-deck-name > :first-child { display: inline-block; width: 20px; }
-#lobby-deck-name > span { pointer-events: auto; }
-/* The device font's space is about 3 px in Flash. */
-#lobby-deck-name > :last-child { word-spacing: -4px; }
-/* DeckNameLabelForDeckArea on a TextInput: no border or background, 110×17 at (80,636). */
-#lobby-deck-name > input {
-  position: absolute;
-  top: 0;
-  left: 20px;
-  width: 110px;
-  height: 17px;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0 0 0 2px; /* TextInput draws its text 2 px in. */
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  pointer-events: auto;
-}
-#lobby-deck-name[data-current="true"] { color: #eeeeff; }
-#lobby-deck-status { top: 90px; left: 24px; color: #fff; }
-
-#lobby-deck-total, .lobby-deck-member-cost {
-  color: #fff;
-  font: 26px/1 'Bradley Gratis', serif;
-  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
-}
-#lobby-deck-total {
-  top: 600px;
-  left: 412px;
-  width: 150px;
-  height: 32px;
-  padding: 1px 2px 0 0;
-  font-size: 34px;
-  text-align: right;
-}
-.lobby-deck-member-cost { position: absolute; text-align: center; }
-.lobby-deck-member-cost-base, .lobby-deck-member-cost-add {
-  position: absolute;
-  left: 50%;
-  width: max-content;
-  transform: translateX(-50%);
-  white-space: pre;
-}
-.lobby-deck-member-cost-base[data-width-text]::after,
-.lobby-deck-member-cost-add::before {
-  content: attr(data-width-text);
-  visibility: hidden;
-}
-.lobby-deck-member-cost-base::after { font-size: 16px; }
-.lobby-deck-member-cost-add { top: 8px; font-size: 16px; }
-.lobby-deck-member-cost-add::before { font-size: 26px; }
-.lobby-deck-member-cost[data-correction="5"] .lobby-deck-member-cost-base { color: #dfbc27; }
-.lobby-deck-member-cost[data-correction="10"] .lobby-deck-member-cost-base { color: #ba0000; }
-:is(.lobby-deck-main-case, .lobby-deck-side-case) { transform-origin: 215px 443px; }
-
-#lobby-deck-preview {
-  position: absolute;
-  top: 38px;
-  left: 580px;
-  width: 168px;
-  height: 240px;
-  /* The Flash stage projects from (390, 340) with a 15° field of view. */
-  perspective: 2962.34px;
-  perspective-origin: -190px 302px;
-}
 /* RequirementsView's selected recipe card turns like DataArea's (same projection centre). */
 #lobby-deck-growth-detail-card { perspective: 2962.34px; perspective-origin: -190px 36px; }
 #lobby-deck-preview > .lobby-deck-card-fallback,
 #lobby-deck-preview .lobby-deck-card-face { position: absolute; inset: 0; }
 #lobby-deck-preview:has([data-front-art="ready"]) > .lobby-deck-card-fallback { visibility: hidden; }
-:is(#lobby-deck-preview, #lobby-deck-growth-detail-card)
-  :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
+#lobby-deck-growth-detail-card :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
   position: absolute;
   margin: 0;
   padding: 0;
@@ -309,52 +123,8 @@
   cursor: pointer;
   pointer-events: auto;
 }
-:is(#lobby-deck-preview, #lobby-deck-growth-detail-card) button img { position: absolute; }
-:is(#lobby-deck-preview, #lobby-deck-growth-detail-card) button:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
-#lobby-deck-card-fields > * {
-  position: absolute;
-  width: 125px;
-  height: 16px;
-  margin: 0;
-  overflow: hidden;
-  left: 622px;
-  padding: 1px 2px;
-  white-space: nowrap;
-}
-/* UL.css EditCharaCardParam: device text, fontSize 10, centred, letterSpacing 1 (Small: 9). */
-:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > * {
-  font: 10px/12px var(--interface-font, serif);
-  letter-spacing: 1px;
-  text-align: center;
-}
-/* A TextField does not count the last letter's spacing against the line width. */
-:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > p { padding-right: 1px; }
-:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > .lobby-deck-small-field { font-size: 9px; }
-#lobby-deck-card-name { top: 342px; }
-#lobby-deck-card-name-en { top: 360px; }
-#lobby-deck-card-alias { top: 378px; }
-#lobby-deck-card-voice { top: 396px; }
-#lobby-deck-card-level, #lobby-deck-card-hp { top: 418px; width: 40px; }
-#lobby-deck-card-atk, #lobby-deck-card-def { top: 436px; width: 40px; }
-#lobby-deck-card-rarity, #lobby-deck-card-cost { top: 454px; width: 40px; }
-#lobby-deck-card-fields :is(#lobby-deck-card-hp, #lobby-deck-card-def, #lobby-deck-card-cost) { left: 707px; }
-#lobby-deck-card-fields #lobby-deck-card-id { top: 472px; left: 630px; width: 112px; height: 49px; }
-#lobby-deck-card-fields #lobby-deck-card-caption { top: 508px; left: 597px; width: 136px; height: 62px; white-space: normal; }
-
-#lobby-deck-slot-details > * {
-  position: absolute;
-  left: 636px;
-  width: 125px;
-  height: 16px;
-  margin: 0;
-  padding: 1px 2px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-#lobby-deck-slot-name { top: 342px; }
-#lobby-deck-slot-color { top: 360px; }
-#lobby-deck-slot-cost { top: 378px; }
-#lobby-deck-slot-cost { pointer-events: auto; }
+#lobby-deck-growth-detail-card button img { position: absolute; }
+#lobby-deck-growth-detail-card button:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
 #lobby-deck-cost-tooltip {
   position: absolute;
   z-index: 12;
@@ -370,133 +140,611 @@
   font: 12px/17px 'Unlight Deck Help Ming', var(--interface-font, serif);
   pointer-events: none;
 }
-#lobby-deck-slot-durability { top: 396px; }
-#lobby-deck-slot-restriction { top: 414px; }
-#lobby-deck-slot-level { top: 432px; }
-#lobby-deck-slot-timing { top: 450px; }
-#lobby-deck-slot-details #lobby-deck-slot-caption {
-  top: 490px;
-  left: 597px;
-  width: 136px;
-  height: 62px;
-  white-space: normal;
-}
-#lobby-deck-view[data-category="event"] #lobby-deck-slot-caption { top: 498px; }
-
-/* Owners of a Flex help tip (lobby-deck.js). */
-#lobby-deck-card-fields > span:not(#lobby-deck-card-rarity, #lobby-deck-card-cost, #lobby-deck-card-id),
-#lobby-deck-slot-details > :not(#lobby-deck-slot-timing),
-#lobby-deck-total, .lobby-deck-member-cost { pointer-events: auto; }
-/* DataArea._status fields are mx Text, selectable by default: an I-beam over each whole box, empty ones
-   included (2026-12-05 cursor grid with a card selected). */
-:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > * {
-  pointer-events: auto;
-  cursor: text;
-  user-select: text;
-}
-
-/* DataArea._dupeCount: a Text at (553,639) 128×32 in EditCharaCardParam with GlowFilter(0x111111, 1, 2, 2, 16). */
-#lobby-deck-dupe-count {
-  position: absolute;
-  left: 553px;
-  top: 639px;
-  width: 128px;
-  height: 32px;
-  margin: 0;
-  padding: 2px 1px 0 0;
-  box-sizing: border-box;
-  font: 10px/12px var(--interface-font, serif);
-  letter-spacing: 1px;
-  text-align: center;
-  text-shadow: -1px -1px 1px #111, 1px -1px 1px #111, -1px 1px 1px #111, 1px 1px 1px #111, 0 0 2px #111;
-  white-space: nowrap;
-  pointer-events: none;
-}
-#lobby-deck-dupe-count[hidden] { display: none; }
-
-#lobby-deck-dupe-confirm {
-  position: fixed;
-  inset: auto;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  overflow: clip;
-  border: 0;
-  background: transparent;
-}
-#lobby-deck-dupe-confirm::backdrop { background: transparent; }
-#lobby-deck-dupe-confirm-panel {
-  left: 255px;
-  top: 230px;
-  width: 250px;
-  height: 150px;
-  color: #000;
-}
-#lobby-deck-dupe-confirm-title {
-  position: absolute;
-  inset: 6px auto auto 10px;
-  margin: 0;
-  font: 12px/16px Verdana, var(--interface-font, serif);
-}
-/* UseSendPanelLabel: white minchoB 12, right-aligned in a 200×50 Label at (13,50). The TCN build has no
-   embedded minchoB for these glyphs, so Flash draws them in the device font, as for the friend confirmations. */
-#lobby-deck-dupe-confirm-message {
-  position: absolute;
-  left: 13px;
-  top: 50px;
-  width: 200px;
-  margin: 0;
-  padding: 2px 3px 0 0;
-  box-sizing: border-box;
-  color: #fff;
-  font: 12px/16px var(--interface-font, serif);
-  text-align: right;
-  white-space: pre;
-}
-#lobby-deck-dupe-confirm form { position: absolute; inset: 0; margin: 0; pointer-events: none; }
-#lobby-deck-dupe-confirm button {
-  position: absolute;
-  top: 100px;
-  width: 60px;
-  height: 23px;
-  padding: 2px;
-  border: 1px solid #666;
-  border-color: #666 #555 #333;
-  border-radius: 3px;
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
-    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
-  color: #000;
-  font: 12px/1 Palatino, Georgia, serif;
-  letter-spacing: 1px;
-  cursor: default;
-  pointer-events: auto;
-}
-#lobby-deck-dupe-confirm-yes { left: 40px; }
-#lobby-deck-dupe-confirm-no { left: 150px; }
-#lobby-deck-dupe-confirm button:hover {
-  border-color: #600 #500 #4c0000;
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
-    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
-  color: #fff;
-}
-#lobby-deck-dupe-confirm button:active {
-  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
-  color: #600;
-}
-#lobby-deck-dupe-confirm button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
-
-/* _titleJ is a default Label (Flex 10px device font in #000) under GlowFilter(0xFFFFFF, 1, 2, 2, 16, 1); its y is the
-   top of the glyph box (the 14px line's half-leading stands in for the 2px TextField gutter), plus the 2px left gutter. */
-#lobby-deck-title span {
-  padding: 0 0 0 2px;
-  color: #000;
-  font-size: 10px;
-  line-height: 14px;
-  text-shadow: none;
-  -webkit-text-stroke: 2px #fff;
-  paint-order: stroke fill;
-}
+.message-dialog[data-action="lobby-deck-copy-card"]::backdrop { background: transparent; }
 
 .lobby-deck-character-label { position: absolute; pointer-events: auto; }
 .quest-battle-character-inspect[data-face="back"] > .lobby-deck-character-label { display: none; }
+
+
+#lobby-deck-view {
+  --deck-ink: #ede6da;
+  --deck-muted: #c6b9a9;
+  --deck-gold: #ead0a1;
+  --deck-border: #6d6057;
+  --deck-red: #6a3339;
+  --deck-paper: url('./quest-art/quest-deck-case.png');
+  --lobby-deck-material-texture: url('./lobby-deck-growth-art/material-texture.jpg');
+  --lobby-deck-upgrade-action-height: 76px;
+  --lobby-deck-upgrade-action-padding: 5px;
+  --binder-card-width: 84px;
+  --binder-card-height: 120px;
+  --binder-card-gap: 7px;
+  --binder-card-scale: 1;
+  position: absolute;
+  inset: var(--avatar-topbar-height, 56px) 0 0;
+  overflow: clip;
+  isolation: isolate;
+  background: #171a1d;
+  color: var(--deck-ink);
+  font: 16px/1.35 var(--interface-font, serif);
+}
+
+#lobby-deck-workspace {
+  position: absolute;
+  inset: 0;
+  container: deck-workspace / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--lobby-card-detail-column);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#lobby-deck-view:is([data-growth-open="true"], [data-combine-open="true"]) #lobby-deck-workspace { visibility: hidden; }
+
+.lobby-deck-workshop-button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--deck-border);
+  border-radius: 3px;
+  background: #29292b;
+  color: var(--deck-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.lobby-deck-workshop-button:not(:disabled):hover { border-color: var(--deck-gold); }
+.lobby-deck-workshop-button:disabled { cursor: default; opacity: .5; }
+@media (pointer: coarse), (max-height: 500px) {
+  .lobby-deck-workshop-button { min-height: 44px; }
+}
+
+.lobby-deck-material-heading {
+  display: grid;
+  place-items: center;
+  min-height: 23px;
+  background:
+    linear-gradient(#14161bc2, #17181bd9),
+    var(--lobby-deck-material-texture) left top repeat-x;
+  box-shadow: inset 0 1px #ffffff25, inset 0 -1px #101113;
+}
+.lobby-deck-material-heading h3 {
+  margin: 0;
+  color: transparent;
+  font: 600 15px/1.15 'Unlight Card Description Mincho', var(--interface-font, serif);
+  background: linear-gradient(#fafafc 24%, #e0e0e2 46%, #a1a2a6 84%);
+  background-clip: text;
+  filter: drop-shadow(0 1px 1px #141414);
+}
+.lobby-deck-card-transition-arrow {
+  width: 48px;
+  height: 22px;
+  background: url('./lobby-deck-growth-art/requirements.png') -640px -280px / 760px 680px no-repeat;
+  clip-path: polygon(7px 0, 41px 0, 41px 7px, 48px 7px, 48px 11px, 26px 22px,
+    22px 22px, 0 11px, 0 7px, 7px 7px);
+}
+
+:where(.lobby-deck-roster, .lobby-deck-collection) {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  border: 0 solid var(--deck-border);
+}
+
+.lobby-deck-roster {
+  grid-area: 2 / 1;
+  grid-template-columns: clamp(172px, 30%, 310px) minmax(0, 1fr);
+  background: #3b434a;
+}
+
+.lobby-deck-roster-toolbar {
+  container: deck-tools / inline-size;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-inline-end: 1px solid var(--deck-border);
+  background: #303438;
+}
+
+.lobby-deck-toolbar-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lobby-deck-roster-toolbar h3 { margin: 0; color: var(--deck-ink); font-size: 16px; font-weight: 600; }
+.lobby-deck-deck-controls { display: grid; gap: 4px; }
+
+#lobby-deck-name { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px; min-width: 0; }
+#lobby-deck-index {
+  color: var(--deck-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+#lobby-deck-workspace :is(button:where(:not(.lobby-deck-card, .lobby-deck-art-button, .lobby-card-detail-enlarge, .lobby-deck-neighbor, .quest-battle-character-inspect button)),
+  select, input) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 7px;
+  border: 1px solid #6b5c51;
+  border-radius: 3px;
+  background: #29292b;
+  color: var(--deck-ink);
+  font: inherit;
+}
+#lobby-deck-workspace :is(select, input) { text-overflow: ellipsis; }
+#lobby-deck-workspace :is(button:not(.lobby-card-detail-enlarge), input, select):focus-visible {
+  outline: 2px solid var(--deck-gold);
+  outline-offset: -2px;
+}
+#lobby-deck-workspace button:where(:not(.lobby-deck-card, .lobby-deck-art-button, .lobby-card-detail-enlarge, .quest-battle-character-inspect button)) {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#lobby-deck-workspace button:where(:not(.lobby-deck-card, .lobby-deck-art-button, .lobby-card-detail-enlarge, .lobby-deck-neighbor, .quest-battle-character-inspect button)):not(:disabled):hover {
+  background-color: var(--deck-red);
+}
+#lobby-deck-workspace button:disabled { cursor: default; opacity: .4; }
+#lobby-deck-workspace #lobby-deck-name input { min-height: 40px; }
+#lobby-deck-workspace #lobby-deck-delete {
+  border-color: transparent;
+  background: transparent;
+  color: var(--deck-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+#lobby-deck-workspace #lobby-deck-delete:not(:disabled):hover { background: var(--deck-red); }
+
+.lobby-deck-roster-board {
+  --case-slots-start: 8.51%;
+  --case-slots-end: 11.85%;
+  --case-slots-gap: 1.91%;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(74px, 1fr) minmax(0, 356px) minmax(74px, 1fr);
+  grid-template-rows: minmax(174px, 1fr) auto;
+  column-gap: clamp(5px, 1.4%, 12px);
+}
+
+.lobby-deck-carousel, .lobby-deck-roster-costs {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.lobby-deck-carousel { row-gap: 1px; padding-block: 5px 2px; }
+
+#lobby-deck-positions:not([hidden]) {
+  position: relative;
+  grid-area: 2 / 2;
+  display: flex;
+  justify-self: center;
+  gap: 2px;
+  isolation: isolate;
+}
+#lobby-deck-positions::before {
+  position: absolute;
+  z-index: -1;
+  inset: 3px 4px;
+  background: #121516;
+  content: '';
+}
+.lobby-deck-position {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #121516;
+}
+.lobby-deck-position[data-current] {
+  background: radial-gradient(circle at 50% 42%, #faffff 0 27%, #62f5f3 32%, #22a8ae 53%, #121516 60%);
+}
+
+.lobby-deck-neighbor {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  grid-template-rows: minmax(0, 1fr) 24px;
+  width: 100%;
+  height: 153px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  perspective: 500px;
+}
+.lobby-deck-neighbor:disabled { visibility: hidden; }
+.lobby-deck-neighbor::after {
+  width: 26px;
+  height: 24px;
+  background: var(--case-arrow) center / 16px 24px no-repeat;
+  content: '';
+}
+#lobby-deck-previous { --case-arrow: url('./lobby-deck-art/previous-up.png'); }
+#lobby-deck-next { --case-arrow: url('./lobby-deck-art/next-up.png'); }
+#lobby-deck-previous:is(:hover, :focus-visible) { --case-arrow: url('./lobby-deck-art/previous-over.png'); }
+#lobby-deck-next:is(:hover, :focus-visible) { --case-arrow: url('./lobby-deck-art/next-over.png'); }
+
+#lobby-deck-case, .lobby-deck-cover {
+  position: relative;
+  background: var(--deck-paper) center / 100% 100% no-repeat;
+}
+#lobby-deck-case { aspect-ratio: 329 / 156; }
+.lobby-deck-cover {
+  width: min(155%, 231px);
+  aspect-ratio: 329 / 156;
+  transform: rotateY(-57deg);
+  pointer-events: none;
+}
+#lobby-deck-previous .lobby-deck-cover { transform: rotateY(57deg); }
+.lobby-deck-neighbor:is(:hover, :focus-visible) .lobby-deck-cover { filter: brightness(1.16); }
+.lobby-deck-cover-seat { position: relative; display: block; min-height: 0; }
+
+/* The three wells in the 329 × 156 case start at x 28, 117, 206 and y 20. */
+:is(#lobby-deck-party, .lobby-deck-cover-slots) {
+  position: absolute;
+  inset: 12.82% var(--case-slots-end) 10.26% var(--case-slots-start);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--case-slots-gap);
+}
+.lobby-deck-seat { position: relative; min-width: 0; }
+.lobby-deck-roster-costs {
+  min-height: 55px;
+  padding-block: 4px;
+  border-block-start: 1px solid var(--deck-border);
+  background: #323a41;
+}
+#lobby-deck-member-costs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--case-slots-gap);
+  margin-inline: var(--case-slots-start) var(--case-slots-end);
+  text-align: center;
+}
+.lobby-deck-member-cost {
+  color: #fff;
+  font: 26px/1 'Bradley Gratis', serif;
+  text-shadow: 0 1px 2px #141518, 0 0 1px #141518;
+  white-space: nowrap;
+}
+.lobby-deck-member-cost small { font-size: 16px; }
+.lobby-deck-roster-costs [data-correction="5"] { --cost-warning: #efcc62; }
+.lobby-deck-roster-costs [data-correction="10"] { --cost-warning: #ff8c7e; }
+.lobby-deck-member-cost[data-correction] > span { color: var(--cost-warning, inherit); }
+.lobby-deck-cost-key { display: grid; gap: 2.4px; padding-inline-start: 6px; font-size: 13.2px; color: var(--deck-muted); }
+.lobby-deck-cost-key > span { display: flex; align-items: center; gap: 3.6px; white-space: nowrap; }
+:is(.lobby-deck-cost-key, .lobby-deck-card-cost-warnings) [data-correction="5"] { --cost-icon-fill: #fdc92b; }
+:is(.lobby-deck-cost-key, .lobby-deck-card-cost-warnings) [data-correction="10"] { --cost-icon-fill: #fd332b; }
+.lobby-deck-card-cost-warnings {
+  position: absolute;
+  inset: 16px 3px auto auto;
+  display: flex;
+  gap: 1px;
+  pointer-events: none;
+}
+.lobby-deck-cost-alert {
+  position: relative;
+  flex: none;
+  width: 15.6px;
+  height: 14.4px;
+  background: #181410;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.lobby-deck-cost-alert::before {
+  position: absolute;
+  inset: 2.4px 1.8px 1.2px;
+  background: var(--cost-icon-fill);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  content: '';
+}
+.lobby-deck-cost-alert::after {
+  position: absolute;
+  inset: 4.8px 0 2.4px;
+  background: linear-gradient(#181410 0 0) center top / 1.8px 4.2px no-repeat,
+    radial-gradient(circle, #181410 65%, transparent 72%) center bottom / 2.4px 2.4px no-repeat;
+  content: '';
+}
+
+#lobby-deck-view[data-edit-state="dragging"]:has(#lobby-deck-spread .lobby-deck-card[data-dragged="true"]:not(.lobby-deck-slot-card))
+  .lobby-deck-seat[data-drop-state="available"] {
+  outline: 2px dashed #734e36;
+  outline-offset: -2px;
+}
+
+.lobby-deck-seat-card { position: absolute; inset: 0; }
+
+.lobby-deck-slot-parent { display: block; width: 100%; height: 100%; pointer-events: none; }
+.lobby-deck-carousel:not([data-equipment="character"]) .lobby-deck-slot-parent { opacity: .4; }
+.lobby-deck-cover .lobby-deck-card-face { object-fit: contain; }
+.lobby-deck-loadout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 28px);
+  place-content: center;
+  gap: 4px 2px;
+  pointer-events: none;
+}
+:is(.lobby-deck-event-cell, .lobby-deck-weapon-cell) { position: relative; display: block; }
+.lobby-deck-event-cell { width: 28px; height: 43px; }
+.lobby-deck-event-slot { display: block; position: relative; pointer-events: none; }
+.lobby-deck-carousel[data-equipment="weapon"] .lobby-deck-loadout { grid-template: 100% / 100%; }
+.lobby-deck-carousel[data-equipment="event"] .lobby-deck-cover .lobby-deck-loadout { scale: .55; }
+
+.lobby-deck-case-tabs {
+  position: absolute;
+  inset: 6.4% 0 4.5% 92.7%;
+  display: grid;
+  grid-template-rows: 47fr 45fr 47fr;
+}
+.lobby-deck-case-tabs button { position: relative; background: center / 100% 100% no-repeat; touch-action: manipulation; }
+.lobby-deck-case-tabs button:is(:hover, [aria-pressed="true"])[data-case-category="character"] { background-image: url('./lobby-deck-art/case-character-over.png'); }
+.lobby-deck-case-tabs button:is(:hover, [aria-pressed="true"])[data-case-category="weapon"] { background-image: url('./lobby-deck-art/case-weapon-over.png'); }
+.lobby-deck-case-tabs button:is(:hover, [aria-pressed="true"])[data-case-category="event"] { background-image: url('./lobby-deck-art/case-event-over.png'); }
+
+#lobby-deck-total {
+  display: grid;
+  grid-column: 3;
+  justify-items: end;
+  gap: 2px;
+  margin: 0;
+  padding-inline-end: 7px;
+  white-space: nowrap;
+}
+#lobby-deck-total strong {
+  color: #fff;
+  font: 34px/1 'Bradley Gratis', serif;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+}
+#lobby-deck-status { margin: 0; padding: 3px 5px; background: #291f21; color: #ffdfad; font-size: 13px; }
+
+.lobby-deck-collection {
+  grid-template-rows: auto minmax(0, 1fr);
+  border-block-end-width: 1px;
+  background: #2b2d30;
+}
+.lobby-deck-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border-bottom: 1px solid #956568;
+  background: #253037 url('./lobby-art/header.png') center top / auto 100% repeat-x;
+}
+.lobby-deck-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: clamp(7px, 1.2cqi, 16px);
+  white-space: nowrap;
+}
+#lobby-deck-title {
+  margin: 0;
+  color: #fff;
+  font: 26px/1 'Bradley Gratis', Georgia, serif;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+#lobby-deck-subtitle {
+  color: #101010;
+  font: 13px/1.2 var(--interface-font);
+  -webkit-text-stroke: 2px #f4eee3;
+  paint-order: stroke fill;
+}
+#lobby-deck-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: #44272b;
+}
+
+#lobby-deck-workspace #lobby-deck-tabs button {
+  min-height: 34.7px;
+  padding-inline: 2px;
+  border: 0;
+  border-inline-end: 1px solid #755356;
+  border-radius: 0;
+  background: linear-gradient(#64393c, #462c2f);
+  font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+#lobby-deck-workspace #lobby-deck-tabs button[aria-pressed="true"] {
+  background: #414143;
+  box-shadow: inset 0 -2px var(--deck-gold);
+}
+
+.lobby-deck-book-toolbar {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.lobby-deck-book-toolbar label:not([hidden]) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.lobby-deck-book-toolbar #lobby-deck-character-filter { flex: 1.4; }
+:is(#lobby-deck-workspace, #lobby-deck-combine) .lobby-deck-book-toolbar select {
+  appearance: none;
+  width: 100%;
+  padding-inline-end: 22px;
+  border-color: #726c66;
+  background:
+    linear-gradient(45deg, transparent 48%, #292524 50%) right 11px center / 4px 5px no-repeat,
+    linear-gradient(135deg, #292524 50%, transparent 52%) right 7px center / 4px 5px no-repeat,
+    linear-gradient(#e6e6e6, #bcb9b6 55%, #9f9b97);
+  color: #221e1c;
+  color-scheme: light;
+  cursor: pointer;
+}
+.lobby-deck-binder-options {
+  z-index: 18;
+  color: #161616;
+  font: 16px / var(--flex-combobox-row) var(--interface-font, serif);
+}
+.lobby-deck-binder-options .flex-combobox-row { padding: 0 7px; text-overflow: ellipsis; }
+
+#lobby-deck-binder {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  min-height: 0;
+  gap: 3px;
+  padding-block: 4px;
+}
+
+#lobby-deck-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  gap: 2px;
+  border: 1px solid #8c7765;
+  border-block-end: 0;
+  background: #18191b;
+  perspective: 1400px;
+}
+
+.lobby-deck-page-turning-layer {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  perspective: 1400px;
+  pointer-events: none;
+}
+
+.lobby-deck-binder-page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(90deg, #424245, #353537 92%, #211f21);
+}
+.lobby-deck-binder-page + .lobby-deck-binder-page {
+  background: linear-gradient(90deg, #211f21, #353537 8%, #424245);
+}
+.lobby-deck-binder-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--binder-columns, 1), var(--binder-card-width));
+  grid-template-rows: repeat(var(--binder-rows, 1), var(--binder-card-height));
+  align-content: space-evenly;
+  justify-content: space-evenly;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--binder-card-gap);
+  padding: 4px 5px;
+}
+.lobby-deck-binder-page-number {
+  min-height: 20px;
+  margin: 0;
+  padding-block-end: 3px;
+  color: var(--deck-gold);
+  font-size: 14px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.lobby-deck-binder-cell {
+  position: relative;
+  background: #2f3033;
+  border-radius: 2px;
+  outline: 1px solid rgb(188 157 129 / .24);
+}
+.lobby-deck-binder-cell > .lobby-deck-card {
+  scale: var(--binder-card-scale);
+  transform-origin: top left;
+}
+#lobby-deck-workspace :is(#lobby-deck-binder, #lobby-deck-party) .lobby-deck-card:focus-visible {
+  outline: none;
+  filter: brightness(1.15);
+}
+
+:is(#lobby-deck-workspace, #lobby-deck-combine) .lobby-deck-page-turn {
+  width: 100%;
+  min-height: 61px;
+  padding: 0;
+  border: 1px solid #6b5a4d;
+  border-radius: 3px;
+  background: #30292a url('./lobby-deck-art/binder-prev-up.png') center / 21px 21px no-repeat;
+}
+:is(#lobby-deck-workspace, #lobby-deck-combine) .lobby-deck-page-turn:is(#lobby-deck-binder-next, #lobby-deck-combine-binder-page-next) {
+  background-image: url('./lobby-deck-art/binder-next-up.png');
+}
+
+#lobby-deck-details {
+  grid-area: 1 / 2 / span 2;
+}
+#lobby-deck-preview-actions {
+  grid-template-columns: minmax(0, 147px) 84px;
+  grid-template-rows: 56px;
+  align-items: center;
+  justify-content: center;
+  column-gap: 8px;
+}
+#lobby-deck-growth-open {
+  grid-area: 1 / 1;
+  justify-self: start;
+  position: relative;
+  width: min(100%, 147px);
+  aspect-ratio: 147 / 55;
+  touch-action: manipulation;
+}
+#lobby-deck-growth-open img { inset: 0; width: 100%; height: 100%; }
+#lobby-deck-workspace #lobby-deck-dupe {
+  grid-area: 1 / 2;
+  justify-self: stretch;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.lobby-deck-dupe-art {
+  width: 64px;
+  height: 42px;
+  background: url('./lobby-deck-art/dupe-up.png') center / contain no-repeat;
+}
+.lobby-deck-dupe-button:is(:hover, :focus-visible) .lobby-deck-dupe-art {
+  background-image: url('./lobby-deck-art/dupe-over.png');
+}
+#lobby-deck-dupe-count {
+  color: #fff0cb;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 13px;
+  text-shadow: 0 1px 2px #151216, 0 0 3px #151216;
+}
+#lobby-deck-cost-tooltip { z-index: 8; }
+
+@container deck-workspace (max-width: 980px) {
+  #lobby-deck-binder { grid-template-columns: 27px minmax(0, 1fr) 27px; }
+  #lobby-deck-party[data-equipment="event"] .lobby-deck-loadout { scale: .74; }
+}
+
+@container deck-workspace (max-width: 840px) {
+  #lobby-deck-subtitle { display: none; }
+}
+
+@container deck-tools (max-width: 168px) {
+  .lobby-deck-book-toolbar { display: grid; }
+  .lobby-deck-book-toolbar label:not([hidden]) { grid-template-columns: minmax(2.4em, auto) minmax(0, 1fr); align-items: center; gap: 5px; }
+}
+
+@media (pointer: coarse), (max-height: 480px) {
+  #lobby-deck-view {
+    --binder-card-width: 92.4px;
+    --binder-card-height: 132px;
+    --binder-card-scale: 1.1;
+    --binder-card-gap: 8px;
+    font-size: 17px;
+  }
+  #lobby-deck-workspace :is(button:where(:not(.lobby-deck-card, .lobby-deck-art-button, .lobby-card-detail-enlarge, .lobby-deck-neighbor, .quest-battle-character-inspect button)), input, select) {
+    min-height: 40px;
+  }
+  #lobby-deck-subtitle { display: none; }
+  #lobby-deck-workspace .lobby-deck-page-turn { min-height: 72px; }
+  #lobby-deck-workspace .lobby-deck-roster-toolbar :is(button, input, select) { min-height: 48px; }
+}

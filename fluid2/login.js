@@ -34,6 +34,7 @@ import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
+import { showConfirmPanel } from './confirm-panel.js';
 import { recordDiagnosticScreen, recordQuestDiagnostic, reportQuestDiagnostic } from './diagnostics.js';
 import { matchesQuest, navigateFromGame, takeInterruptedQuest, trackQuest } from './quest-recovery.js';
 
@@ -75,9 +76,6 @@ const loginAlertTitle = document.querySelector('#login-alert-title');
 const loginAlertMessage = document.querySelector('#login-alert-message');
 const loginAlertOK = document.querySelector('#login-alert-ok');
 const friendConfirm = document.querySelector('#lobby-friend-confirm');
-const friendConfirmForm = friendConfirm.querySelector('form');
-const friendConfirmMessage = document.querySelector('#lobby-friend-confirm-message');
-const friendConfirmTitle = document.querySelector('#lobby-friend-confirm-title');
 
 // A slow or failing file never holds the rose for good; the Lobby then loads the rest as it shows.
 const LOBBY_PRELOAD_LIMIT_MS = 30_000;
@@ -264,40 +262,9 @@ function confirmLobbyFriend(action, { name, status, focus, signal }) {
   return askConfirmPanel(action, '確認', friendPrompts[action](name, status), { focus, signal });
 }
 
-/** ConfirmPanel.show(title, text, …): the shared 250×150 YES/NO plate. */
-function askConfirmPanel(action, heading, message, { focus, signal, localizedActions = false, choices } = {}) {
-  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(choices ? null : false);
-  friendConfirm.dataset.action = action;
-  friendConfirmTitle.textContent = heading;
-  friendConfirmMessage.textContent = message;
-  friendConfirmForm.lang = choices || localizedActions ? document.documentElement.lang : 'en';
-  friendConfirmForm.querySelector('[value="yes"]').textContent = choices?.[0] ?? (localizedActions ? '確認' : 'YES');
-  friendConfirmForm.querySelector('[value="no"]').textContent = choices?.[1] ?? (localizedActions ? '取消' : 'NO');
-  openDialog(friendConfirm);
-  return new Promise(resolve => {
-    const listeners = new AbortController();
-    function finish(answer, clicked) {
-      listeners.abort();
-      friendConfirm.close();
-      delete friendConfirm.dataset.action;
-      friendConfirmMessage.textContent = '';
-      if (clicked) playBackClick();
-      if (!signal.aborted && focus?.isConnected) focusForKeyboard(focus);
-      resolve(choices ? (signal.aborted || !clicked ? null : answer) : answer && !signal.aborted);
-    }
-    friendConfirmForm.addEventListener('submit', event => {
-      event.preventDefault();
-      finish(event.submitter?.value === 'yes', true);
-    }, { signal: listeners.signal });
-    friendConfirm.addEventListener('cancel', event => {
-      event.preventDefault();
-      finish(false, !choices);
-    }, { signal: listeners.signal });
-    friendConfirm.addEventListener('close', () => {
-      if (!friendConfirm.open) finish(false, false);
-    }, { signal: listeners.signal });
-    signal.addEventListener('abort', () => finish(false, false), { once: true, signal: listeners.signal });
-  });
+function askConfirmPanel(action, heading, message, options) {
+  if (loginAlert.open) return Promise.resolve(options.choices ? null : false);
+  return showConfirmPanel(friendConfirm, action, heading, message, options);
 }
 
 function confirmLobbyReward({ name }, signal) {
@@ -739,9 +706,13 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
       onFriendSearchInvalid: showFriendSearchError,
       onFriendConfirm: confirmLobbyFriend,
       onFriendError: showFriendWarning,
+      onDeckConfirm(action, heading, message, options) {
+        if (lobbyRoute !== route || route.leaving) return false;
+        return askConfirmPanel(action, heading, message, options);
+      },
       // Alerter.showWithSize and BaseCtrl.errorAlert over DeckEditView.
-      onDeckMessage(kind, heading, message, focus) {
-        if (lobbyRoute === route && !route.leaving) void showScopedAlert(kind, heading, message, focus, signal);
+      onDeckMessage(kind, heading, message, focus, scope = signal) {
+        if (lobbyRoute === route && !route.leaving) return showScopedAlert(kind, heading, message, focus, scope);
       },
       onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
         return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope);
@@ -912,15 +883,6 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
         if (Number.isInteger(code) && Object.hasOwn(deckSlotWarnings, code)) {
           showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal);
         }
-      },
-      onDeckGrowthRejected(focus, scope) {
-        showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal);
-      },
-      onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false, parameterUp = false } = {}) {
-        const kind = parameterUp && levelUp ? 'lobby-deck-combine-level-parameter-notice'
-          : parameterUp ? 'lobby-deck-combine-parameter-notice'
-          : levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
-        return showScopedAlert(kind, title, message, focus, scope ?? signal);
       },
       onPurchaseSuccess({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal);

@@ -1,8 +1,7 @@
-import { viewportPoint, viewportRect } from './stage-zoom.js';
+import { stageRect, viewportPoint, viewportRect } from './stage-zoom.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountFlexSelectList } from './flex-select-list.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
-import { flashWheelDelta } from './flex-scrollbar.js';
 import { getPreferences } from './preferences.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
@@ -13,9 +12,12 @@ import {
 } from './lobby-deck-combine-rules.js';
 import { focusForKeyboard } from './input-focus.js';
 import { artUrl } from './hd-art.js';
+import { currentLanguage, t, translateText } from './i18n.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
-const pageSize = 18;
+const cardsPerPage = 6;
+const pageSize = 2 * cardsPerPage;
+const binderCardScale = .45;
 // Charactor.ID(id).name for the two character-fixed Crests (Const.CMB_CHARA_CREST_MATERIAL_SET).
 const crestCharacterNames = Object.freeze({ 35: '沃蘭德', 38: '伊芙琳' });
 const dedicatedBonus = 5; // WeaponCard.RESTRICTION_SET_ADD_PARAM
@@ -56,19 +58,24 @@ function layerURL(layer) {
   return new URL(layer.url ?? layer.file, artBase).href;
 }
 
-function draw(parent, layer, relativeX = 0, relativeY = 0) {
-  if (!layer) return undefined;
-  const image = node(parent, 'img', null, 'lobby-deck-art');
+function picture(parent, layer, className) {
+  const image = node(parent, 'img', null, className);
   image.alt = '';
   image.draggable = false;
   image.src = artUrl(layerURL(layer));
-  place(image, layer.x + relativeX, layer.y + relativeY, layer.width, layer.height);
   return image;
 }
 
-function control(parent, name, label, artwork) {
+function draw(parent, layer, relativeX = 0, relativeY = 0) {
+  if (!layer) return undefined;
+  return place(picture(parent, layer, 'lobby-deck-art'),
+    layer.x + relativeX, layer.y + relativeY, layer.width, layer.height);
+}
+
+function control(parent, name, label, artwork, offsetX = 0, offsetY = 0) {
   const [x, y, width, height] = artwork.hit ?? [artwork.up.x, artwork.up.y, artwork.up.width, artwork.up.height];
-  const button = place(node(parent, 'button', name, 'lobby-deck-art-button lobby-deck-combine-button'), x, y, width, height);
+  const button = place(node(parent, 'button', name, 'lobby-deck-art-button lobby-deck-combine-button'),
+    x - offsetX, y - offsetY, width, height);
   button.type = 'button';
   button.setAttribute('aria-label', label);
   for (const state of ['up', 'over', 'down']) {
@@ -84,6 +91,12 @@ function label(parent, value, x, y, width, height, className) {
   return text;
 }
 
+function resultText(parent, tag, text, className) {
+  const element = node(parent, tag, null, className);
+  element.textContent = String(text);
+  return element;
+}
+
 function expPosition(exp) {
   const next = expThresholds.findIndex(value => value > exp);
   if (next === -1) return { level: expThresholds.length, next: 0, progress: 1 };
@@ -94,8 +107,9 @@ function expPosition(exp) {
   };
 }
 
-function gauge(parent, progress, x, y, width, height) {
-  const root = place(node(parent, 'span', null, 'lobby-deck-combine-gauge'), x, y, width, height);
+function gauge(parent, progress, bounds) {
+  const root = node(parent, 'span', null, 'lobby-deck-combine-gauge');
+  if (bounds) place(root, ...bounds);
   const fill = node(root, 'span');
   const paint = value => fill.style.setProperty('--synthesis-progress', String(value > 0 ? Math.max(.005, value) : 0));
   paint(progress);
@@ -107,7 +121,16 @@ function weaponName(row) {
 }
 
 function weaponRestriction(row) {
-  return row.card?.restriction ?? row.combinedData?.restriction;
+  return row.combinedData?.restriction ?? row.card?.restriction ?? '';
+}
+
+function weaponRestrictionLabel(row, characterNames) {
+  const restriction = weaponRestriction(row);
+  if (!restriction) return '';
+  const names = restriction === 'regiment' ? ['連隊'] : restriction.split('|')
+    .map(id => characterNames?.[Number(id) - 1]?.replace(/\s*\(.+\)$/, '')).filter(Boolean);
+  const name = [...new Set(names)].join(',') || row.card?.restrictionLabel || '';
+  return `${translateText(name)}${t('專用武器')}`;
 }
 
 function weaponAddLimit(row) {
@@ -167,7 +190,7 @@ async function drawWeaponFace(parent, row, { signal, manifest, scale = 1 } = {})
     label(face, weaponName(row), data ? 10 : 0, 5, 164, 50, 'lobby-deck-combine-face-name');
     if (data) {
       label(face, data.level, 17, 17, 25, 20, 'lobby-deck-combine-face-level');
-      gauge(face, expPosition(data.exp).progress, 42, 27, 121, 1);
+      gauge(face, expPosition(data.exp).progress, [42, 27, 121, 1]);
       const passiveIcons = artwork.card.passiveIcons;
       for (const [index, passive] of weaponPassiveSlots(row).entries()) {
         if (!passive.id) continue;
@@ -233,39 +256,82 @@ function groupKey(row) {
 }
 
 export function mountLobbyDeckCombine(view, {
-  source, session, manifest, signal: route, readWeapon, loadWeapon, paintWeapon,
-  onBackLock, onVerified, onRejected, onClose, onBinderReturn,
+  source, session, manifest, signal: route, readWeapon, loadWeapon, paintWeapon, characterNames,
+  onBackLock, onVerified, onConfirm, onMessage, onClose, onBinderReturn,
 }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const win = view.ownerDocument.defaultView;
   const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const language = currentLanguage();
+  const ownedPrefix = { en: 'Own * ', ja: '所持数×' }[language] ?? '所持數x';
+  const [setBaseLabel, addMaterialLabel] = {
+    en: ['Set as base weapon', 'Add as material'],
+    ja: ['ベース武器にする', '素材に追加する'],
+  }[language] ?? ['設為基底', '加入素材'];
   const root = node(view, 'section', null);
   root.id = 'lobby-deck-combine';
   root.setAttribute('aria-label', '武器合成');
-  const backdrop = node(root, 'div', 'background', 'lobby-deck-combine-plane');
-  draw(backdrop, manifest.layers.background);
-  const main = node(root, 'div', 'board', 'lobby-deck-combine-plane');
+  const main = node(root, 'div', 'board');
   main.inert = true;
-  const binder = node(main, 'div', 'binder', 'lobby-deck-combine-plane');
-  const tray = node(main, 'div', 'tray', 'lobby-deck-combine-plane');
-  const detail = node(main, 'div', 'detail', 'lobby-deck-combine-plane');
-  const actions = node(main, 'div', 'actions', 'lobby-deck-combine-plane');
-  const overlay = node(root, 'div', 'overlay', 'lobby-deck-combine-plane');
-  const status = node(root, 'p', 'status', 'lobby-deck-combine-status');
+  const binder = node(main, 'section', 'binder');
+  binder.setAttribute('aria-label', '武器卡冊');
+  const book = node(binder, 'div', 'book');
+  const previous = node(book, 'button', 'binder-page-previous', 'lobby-deck-page-turn');
+  previous.type = 'button';
+  previous.setAttribute('aria-label', '上一頁');
+  const binderCards = node(book, 'div', 'binder-cards');
+  const binderPages = Array.from({ length: 2 }, () => {
+    const leaf = node(binderCards, 'div', null, 'lobby-deck-binder-page');
+    const cards = node(leaf, 'div', null, 'lobby-deck-binder-cards');
+    const number = node(leaf, 'p', null, 'lobby-deck-binder-page-number');
+    number.setAttribute('aria-hidden', 'true');
+    return { cards, number };
+  });
+  const next = node(book, 'button', 'binder-page-next', 'lobby-deck-page-turn');
+  next.type = 'button';
+  next.setAttribute('aria-label', '下一頁');
+  const pageLabel = node(book, 'output', 'page', 'sr-only');
+  pageLabel.setAttribute('aria-label', '頁碼');
+  const binderControls = node(binder, 'div', 'binder-controls', 'lobby-deck-book-toolbar lobby-deck-material-heading');
+  const sortLabel = node(binderControls, 'label');
+  sortLabel.textContent = t('排列');
+  const sort = node(sortLabel, 'select', 'sort');
+  const reset = control(binderControls, 'reset', '重置', manifest.buttons.reset);
+  reset.removeAttribute('style');
+  const tray = node(main, 'section', 'tray');
+  const trayGuide = node(tray, 'div', 'tray-guide');
+  const trayHint = node(trayGuide, 'p', 'tray-hint');
+  trayHint.textContent = {
+    en: 'Drag weapons here to synthesize.',
+    ja: '合成する武器をドラッグしてください。',
+  }[language] ?? '請拖曳要進行合成的武器';
+  tray.setAttribute('aria-labelledby', trayHint.id);
+  node(trayGuide, 'span', null, 'lobby-deck-card-transition-arrow').setAttribute('aria-hidden', 'true');
+  const traySlots = node(tray, 'div', 'materials');
+  const detail = node(main, 'aside', 'detail', 'lobby-card-detail lobby-deck-combine-sidebar');
+  detail.setAttribute('aria-label', '武器合成預覽');
+  const detailTitle = node(detail, 'h3', null, 'sr-only');
+  const portraits = node(detail, 'div', 'portraits', 'lobby-deck-combine-portraits');
+  const preview = node(portraits, 'div', 'preview', 'lobby-deck-combine-portrait');
+  const arrow = node(portraits, 'span', null, 'lobby-deck-card-transition-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  const outcome = node(portraits, 'div', 'outcome', 'lobby-deck-combine-portrait');
+  const placeholder = node(outcome, 'div', 'result-placeholder');
+  placeholder.setAttribute('role', 'img');
+  placeholder.setAttribute('aria-label', '合成結果尚未揭曉');
+  const actions = node(detail, 'div', 'actions');
+  const resultQuantity = node(actions, 'output', 'result-quantity');
+  resultQuantity.setAttribute('aria-label', { en: 'Synthesis quantity', ja: '合成枚数' }[language] ?? '合成張數');
+  resultQuantity.textContent = '1';
+  const status = node(main, 'p', 'status', 'lobby-deck-combine-status');
   status.setAttribute('role', 'status');
   const submit = control(actions, 'submit', '合成', manifest.buttons.combine);
-  const reset = control(actions, 'reset', '重置', manifest.buttons.reset);
-  const amount = label(actions, 1, 568, 560, 100, 100, 'lobby-deck-combine-quantity');
-  // CombineSetClip's help (BaseDeckClip owner): the five slots and the Reset button, as on the Flash stage.
-  const setHelp = '合成卡片用的清單。';
-  // The slot frames take no pointer events, so the moves are heard on the view below them.
-  attachFlexComponentToolTips(view, {
-    stage: view, regions: true,
+  submit.removeAttribute('style');
+  attachFlexComponentToolTips(main, {
+    stage: main,
     rules: [
-      ['#lobby-deck-combine-overlay > *', null],
-      ['#lobby-deck-combine-reset', setHelp],
-      ['#lobby-deck-combine-tray', (_, x, y) => (x >= 16 && x < 512 && y >= 468 && y < 656 ? setHelp : undefined)],
+      ['#lobby-deck-combine-reset', '清空基底武器和素材。'],
     ],
     enabled: () => getPreferences().toolTip, signal,
   });
@@ -283,12 +349,19 @@ export function mountLobbyDeckCombine(view, {
   const animations = new Set();
   const read = row => ({ ...row, card: readWeapon(row.cardId) ?? row.card });
 
+  function boardButton(parent, name, text) {
+    const button = node(parent, 'button', name, 'lobby-deck-workshop-button');
+    button.type = 'button';
+    button.textContent = text;
+    return button;
+  }
+
   function setState(next, message = '') {
     state = next;
     root.dataset.state = next;
     status.textContent = message;
     main.inert = next !== 'ready';
-    onBackLock?.(['opening', 'pending', 'presentation', 'comparison', 'closing'].includes(next));
+    onBackLock?.(['opening', 'confirming', 'pending', 'presentation', 'comparison', 'closing'].includes(next));
   }
 
   function waitAnimation(element, duration, from, to) {
@@ -329,7 +402,7 @@ export function mountLobbyDeckCombine(view, {
     if (manifest.card.icons[row.card?.image] && (row.combined === false || row.combinedData)) {
       void drawWeaponFace(parent, row, { signal, manifest, scale });
     } else {
-      paintWeapon(parent, row, { signal });
+      paintWeapon(parent, row, { scale, signal });
     }
   }
 
@@ -366,75 +439,76 @@ export function mountLobbyDeckCombine(view, {
     return groupsByCard;
   }
 
+  function paintPreview(row) {
+    preview.replaceChildren();
+    detailTitle.textContent = row ? weaponName(row) : '選擇武器';
+    if (row) return makeCard(preview, row, 0, 0, 1);
+    node(preview, 'p', null, 'lobby-card-detail-empty').textContent = '選擇武器';
+  }
+
   function showSelected(row) {
     selected = row;
-    detail.replaceChildren();
-    if (row) makeCard(detail, row, 580, 38, 1);
-    for (const card of binder.querySelectorAll('button[data-inventory-id]')) {
+    paintPreview(row);
+    for (const card of binderCards.querySelectorAll('button[data-inventory-id]')) {
       card.setAttribute('aria-pressed', String(card.dataset.inventoryId === String(row?.inventoryId)));
     }
   }
 
-  // DeckEditView's weapon BinderArea keeps its MOUSE_WHEEL handler here: a delta of 3 or more turns one page, wrapping.
-  listen(binder, 'wheel', event => {
-    const pageCount = Math.ceil(groupedWeapons().length / pageSize);
-    if (pageCount <= 1 || !event.deltaY) return;
-    event.preventDefault();
-    const delta = flashWheelDelta(event);
-    if (Math.abs(delta) >= 3) goToPage((page - Math.sign(delta) + pageCount) % pageCount);
-  });
-
   function goToPage(next) {
     page = next;
     paintBinder();
-    focusForKeyboard(binder.querySelector('button[data-inventory-id]'));
   }
 
+  listen(previous, 'click', () => goToPage(page - 1));
+  listen(next, 'click', () => goToPage(page + 1));
+  for (const [value, title] of sortChoices) {
+    const option = node(sort, 'option');
+    option.value = value;
+    option.textContent = title;
+  }
+  mountFlexSelectList(sort, node(main, 'div', null, 'lobby-deck-binder-options'), {
+    signal, rowHeight: 32,
+    position(height) {
+      const anchor = stageRect(sort);
+      const bounds = stageRect(main);
+      const below = anchor.bottom - bounds.top;
+      return { left: anchor.left - bounds.left, top: below + height <= bounds.height ? below : anchor.top - bounds.top - height,
+        width: anchor.width };
+    },
+  });
+  listen(sort, 'change', () => {
+    order = sort.value;
+    goToPage(0);
+  });
+
   function paintBinder() {
-    binder.replaceChildren();
     const groups = groupedWeapons();
     const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
-    page = Math.min(page, pageCount - 1);
-    for (const [index, rows] of groups.slice(page * pageSize, (page + 1) * pageSize).entries()) {
-      const free = rows.filter(isInBinder);
-      const row = free[0] ?? rows[0];
-      const x = 24 + 88 * (index % 3) + (index >= 9 ? 264 : 0);
-      const y = 55 + 122 * (Math.floor(index / 3) % 3);
-      const button = makeCard(binder, row, x, y, .5, true);
-      button.dataset.freeCopies = String(free.length);
-      button.setAttribute('aria-pressed', String(row.inventoryId === selected?.inventoryId));
-      const copies = node(button, 'span', null, 'lobby-deck-card-copies');
-      copies.textContent = `${free.length}/${rows.length}`;
-      if (free.length) draggable(button, row, -1);
-      else listen(button, 'click', () => showSelected(row));
+    page = (page + pageCount) % pageCount;
+    const leafCount = Math.ceil(groups.length / cardsPerPage);
+    for (const [index, leaf] of binderPages.entries()) {
+      const pageIndex = 2 * page + index;
+      leaf.cards.replaceChildren();
+      leaf.number.textContent = pageIndex < leafCount ? `${pageIndex + 1} / ${leafCount}` : '';
+      for (let slot = 0; slot < cardsPerPage; slot++) {
+        const rows = groups[pageIndex * cardsPerPage + slot];
+        const cell = node(leaf.cards, 'div', null, 'lobby-deck-combine-binder-cell');
+        if (!rows) continue;
+        const free = rows.filter(isInBinder);
+        const row = free[0] ?? rows[0];
+        const button = makeCard(cell, row, 0, 0, binderCardScale, true);
+        button.dataset.freeCopies = String(free.length);
+        button.setAttribute('aria-pressed', String(row.inventoryId === selected?.inventoryId));
+        const copies = node(button, 'span', null, 'lobby-deck-card-copies');
+        copies.textContent = `${free.length}/${rows.length}`;
+        if (free.length) {
+          if (row.inventoryId !== base?.inventoryId) button.setAttribute('aria-description', base ? addMaterialLabel : setBaseLabel);
+          draggable(button, row, -1);
+        } else listen(button, 'click', () => showSelected(row));
+      }
     }
-    for (const [direction, x, file, description] of [
-      [-1, 224, 'binder-prev-up.png', '上一頁'],
-      [1, 331.900312805, 'binder-next-up.png', '下一頁'],
-    ]) {
-      const skin = { file: `../lobby-deck-art/${file}`, x, y: 424, width: 16, height: 16 };
-      const button = control(binder, `binder-page-${direction < 0 ? 'previous' : 'next'}`, description, { up: skin });
-      // The same BG.binderPrev/binderNext SimpleButtons as the deck binder: live on a single page (hand cursor and over
-      // skin), and DeckEditView's handlers only change the page, with no sound.
-      listen(button, 'click', () => { if (pageCount > 1) goToPage((page + direction + pageCount) % pageCount); });
-    }
-    label(binder, `${page + 1}/${pageCount}`, 258, 424, 60, 18, 'lobby-deck-combine-page');
-    label(binder, '排列', 124, 424, 48, 18, 'lobby-deck-combine-sort-caption');
-    const sort = node(binder, 'select', 'sort', 'lobby-deck-select');
-    sort.setAttribute('aria-label', '卡冊排序');
-    for (const [value, title] of sortChoices) {
-      const option = node(sort, 'option');
-      option.value = value;
-      option.textContent = title;
-    }
-    sort.value = order;
-    mountFlexSelectList(sort, node(binder, 'div', null, 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
-    listen(sort, 'change', () => {
-      order = sort.value;
-      page = 0;
-      paintBinder();
-      focusForKeyboard(binder.querySelector('select'));
-    });
+    pageLabel.textContent = `${page + 1} / ${pageCount}`;
+    previous.disabled = next.disabled = pageCount <= 1;
   }
 
   function ownedCount(row) {
@@ -477,34 +551,37 @@ export function mountLobbyDeckCombine(view, {
   }
 
   function paintTray() {
-    tray.replaceChildren();
-    draw(tray, manifest.layers.materials);
-    const cards = node(tray, 'div', 'materials', 'lobby-deck-combine-plane');
-    const counts = node(tray, 'div', 'counts', 'lobby-deck-combine-plane');
-    draw(counts, manifest.layers.numbers);
+    traySlots.replaceChildren();
     const slots = [base && { row: base, quantity: 1 }, ...materials];
     for (let index = 0; index < 5; index++) {
       const group = slots[index];
-      const x = 23 + 100 * index;
-      const card = group ? makeCard(cards, group.row, x, 533, .5, true)
-        : place(node(cards, 'span', null, 'lobby-deck-combine-card'), x, 533, 84, 120);
+      const cell = node(traySlots, 'div', null, 'lobby-deck-combine-material');
+      cell.dataset.kind = index ? 'material' : 'base';
+      const face = node(cell, 'div', null, 'lobby-deck-combine-material-face');
+      const card = group ? makeCard(face, group.row, 0, 0, .5, true) : face;
       card.dataset.combineSlot = String(index);
       if (!group) continue;
       const { row, quantity } = group;
       card.dataset.quantity = String(quantity);
       draggable(card, row, index);
-      const owned = ownWeaponRows(session).filter(candidate => groupKey(candidate) === groupKey(row)).length;
-      label(counts, quantity, 40 + 100 * index, 475, 50, 50, 'lobby-deck-combine-quantity');
-      label(counts, `所持數x${owned}`, 12 + 100 * index, 638, 100, 15, 'lobby-deck-combine-owned');
+      const owned = ownedCount(row);
+      const used = node(cell, 'span', null, 'lobby-deck-combine-material-used');
+      used.textContent = String(quantity);
+      used.setAttribute('aria-hidden', 'true');
+      const count = node(cell, 'output', null, 'lobby-deck-combine-material-count');
+      count.textContent = ownedPrefix + owned;
+      count.setAttribute('aria-label', `使用 ${quantity}，持有 ${owned}`);
       if (!index) continue;
       const max = maxQuantity(row);
+      const adjust = node(cell, 'div', null, 'lobby-deck-combine-material-quantity');
       for (const [action, increment, visible] of [
         ['increase', 1, quantity < max], ['decrease', -1, quantity > 1],
         ['increaseTen', 10, quantity < max], ['decreaseTen', -10, quantity > 1],
       ]) {
-        const artwork = manifest.buttons.quantity[action]?.[index];
-        if (!visible || !artwork) continue;
-        const button = control(counts, `quantity-${index}-${action}`, `${increment > 0 ? '+' : ''}${increment}`, artwork);
+        if (!visible) continue;
+        const button = boardButton(adjust, `quantity-${index}-${action}`, `${increment > 0 ? '+' : ''}${increment}`);
+        button.dataset.adjust = action;
+        button.setAttribute('aria-label', `${increment > 0 ? '增加' : '減少'}${Math.abs(increment)}張素材`);
         listen(button, 'click', () => {
           if (state !== 'ready') return;
           changeQuantity(group, increment);
@@ -514,7 +591,7 @@ export function mountLobbyDeckCombine(view, {
       }
     }
     const canCombine = Boolean(base && materials.length);
-    submit.hidden = amount.hidden = !canCombine;
+    resultQuantity.hidden = !canCombine;
     submit.disabled = !canCombine || !verifiedSelection();
   }
 
@@ -524,7 +601,7 @@ export function mountLobbyDeckCombine(view, {
   }
 
   function showWarning(title, message, focus) {
-    onRejected?.(focus, signal, { title, message });
+    onMessage?.('lobby-deck-combine-material-warning', title, message, focus, signal);
     return false;
   }
 
@@ -588,15 +665,25 @@ export function mountLobbyDeckCombine(view, {
   function point(event) {
     const { clientX, clientY } = viewportPoint(event, root);
     const rect = viewportRect(root);
-    return [(clientX - rect.left) * 760 / rect.width, (clientY - rect.top) * 680 / rect.height];
+    return [(clientX - rect.left) * root.offsetWidth / rect.width, (clientY - rect.top) * root.offsetHeight / rect.height];
+  }
+
+  function hits(event, panel) {
+    const { clientX, clientY } = viewportPoint(event, root);
+    const { left, right, top, bottom } = viewportRect(panel);
+    return clientX >= left && clientX < right && clientY >= top && clientY < bottom;
   }
 
   function draggable(button, row, index) {
     button.dataset.draggableCard = 'true';
     let wasDrag = false;
     listen(button, 'click', event => {
-      if (state !== 'ready') return;
-      if (!wasDrag || event.detail === 0) showSelected(row);
+      if (state !== 'ready' || (wasDrag && event.detail !== 0)) return;
+      showSelected(row);
+      // The card itself is the keyboard and assistive-technology alternative to dragging into the tray.
+      if (index !== -1 || event.detail !== 0 || row.inventoryId === base?.inventoryId || !appendMaterial(row, button)) return;
+      paintBoard();
+      focusForKeyboard(binderCards.querySelector(`button[data-inventory-id="${row.inventoryId}"]`) ?? reset);
     });
     listen(button, 'pointerdown', event => {
       if (event.button !== 0 || state !== 'ready' || drag) return;
@@ -604,12 +691,15 @@ export function mountLobbyDeckCombine(view, {
       const rect = viewportRect(button);
       const { clientX, clientY } = viewportPoint(event, root);
       const rootRect = viewportRect(root);
+      const scaleX = root.offsetWidth / rootRect.width;
+      const scaleY = root.offsetHeight / rootRect.height;
       wasDrag = false;
       button.setPointerCapture(event.pointerId);
       drag = {
         id: event.pointerId, button, row, index, x, y,
-        offsetX: (clientX - rect.left) * 760 / rootRect.width,
-        offsetY: (clientY - rect.top) * 680 / rootRect.height,
+        scale: rect.width * scaleX / 168,
+        offsetX: (clientX - rect.left) * scaleX,
+        offsetY: (clientY - rect.top) * scaleY,
       };
       playQuestBattleEffect('deck-card', signal);
       showSelected(row);
@@ -619,18 +709,17 @@ export function mountLobbyDeckCombine(view, {
       const [x, y] = point(event);
       if (!drag.ghost && Math.hypot(x - drag.x, y - drag.y) > 4) {
         wasDrag = true;
-        drag.ghost = makeCard(root, row, x - drag.offsetX, y - drag.offsetY, .5);
+        drag.ghost = makeCard(root, row, x - drag.offsetX, y - drag.offsetY, drag.scale);
         drag.ghost.classList.add('lobby-deck-combine-drag');
         button.dataset.dragged = 'true';
       }
-      if (drag.ghost) place(drag.ghost, x - drag.offsetX, y - drag.offsetY, 84, 120);
+      if (drag.ghost) place(drag.ghost, x - drag.offsetX, y - drag.offsetY, 168 * drag.scale, 240 * drag.scale);
     });
     listen(button, 'pointerup', event => {
       if (drag?.id !== event.pointerId) return;
       const current = drag;
-      const [x, y] = point(event);
-      const trayHit = x > 0 && x < 560 && y > 445 && y < 665;
-      const binderHit = x > 5 && x < 657 && y > 42 && y < 424;
+      const trayHit = hits(event, tray);
+      const binderHit = hits(event, binder);
       cancelDrag();
       if (!current.ghost || state !== 'ready') return;
       if (index === -1 && trayHit) {
@@ -657,6 +746,11 @@ export function mountLobbyDeckCombine(view, {
   });
 
   function returnToBoard(row) {
+    main.append(detail);
+    detail.id = 'lobby-deck-combine-detail';
+    detail.setAttribute('aria-label', '武器合成預覽');
+    outcome.replaceChildren(placeholder);
+    placeholder.hidden = false;
     popup?.remove();
     popup = undefined;
     base = row;
@@ -667,21 +761,26 @@ export function mountLobbyDeckCombine(view, {
     focusForKeyboard(reset);
   }
 
-  function portrait(parent, row, y, id) {
-    const card = makeCard(parent, row, 580, y, 1);
-    card.id = `lobby-deck-combine-${id}`;
-    return card;
-  }
-
   function resultPassives(parent, before, after) {
     const slots = weaponPassiveSlots(after);
     const previous = weaponPassiveSlots(before);
-    for (const [index, slot] of slots.entries()) {
-      const frame = draw(parent, slot.kind === 'innate' ? manifest.resultSlots.unique : manifest.resultSlots.normal[index]);
-      frame.dataset.combinePassiveSlot = String(index);
-      frame.dataset.passiveKind = slot.kind;
-      frame.dataset.passiveOccupied = String(Boolean(slot.id));
+    const section = node(parent, 'section', null, 'lobby-deck-combine-result-passives');
+    resultText(section, 'h3', 'Passive Skill');
+    if (!slots.length) {
+      resultText(section, 'p', {
+        en: 'No passive skills', ja: 'パッシブスキルなし',
+      }[language] ?? '無被動技能', 'lobby-deck-combine-result-empty');
+      return;
     }
+    const list = node(section, 'ul');
+    const rows = slots.map(({ id, kind }, index) => {
+      const row = node(list, 'li', null, 'lobby-deck-combine-result-passive');
+      Object.assign(row.dataset, { combinePassiveSlot: String(index), passiveKind: kind, passiveOccupied: String(Boolean(id)) });
+      if (!id) resultText(row, 'p', {
+        en: 'Empty slot', ja: '空きスロット',
+      }[language] ?? '空白技能欄', 'lobby-deck-combine-result-empty');
+      return row;
+    });
     const ids = [...new Set(slots.map(slot => slot.id).filter(Boolean))];
     if (!ids.length) return;
     void readWeaponPassives(ids, signal).then(definitions => {
@@ -689,23 +788,84 @@ export function mountLobbyDeckCombine(view, {
       for (const [index, { id, kind, count }] of slots.entries()) {
         const passive = definitions.find(definition => definition.id === id);
         if (!passive) continue;
-        const y = 367 + index * 72;
-        const nameLabel = label(parent, passive.name, 25, y, 390, 60, 'lobby-deck-combine-result-passive-name');
+        const row = rows[index];
+        const header = node(row, 'div', null, 'lobby-deck-combine-result-passive-header');
+        const nameLabel = resultText(header, 'span', passive.name, 'lobby-deck-combine-result-passive-name');
         Object.assign(nameLabel.dataset, { combinePassiveId: String(id), passiveKind: kind });
-        const countLabel = label(parent, kind === 'innate' ? '@' : count, 344, y, 100, 60, 'lobby-deck-combine-result-passive-count');
+        const countLabel = resultText(header, 'span', kind === 'innate' ? '@' : count, 'lobby-deck-combine-result-passive-count');
         Object.assign(countLabel.dataset, { combinePassiveCountFor: String(id), passiveKind: kind });
-        const caption = label(parent, passive.caption.replace('|', '\n'), 16, y + 29, 530, 60,
+        const caption = resultText(row, 'p', passive.caption.replace('|', '\n'),
           'lobby-deck-combine-result-passive-caption');
         Object.assign(caption.dataset, { combinePassiveCaptionFor: String(id), passiveKind: kind });
         if (kind === 'added') {
           const previousCount = previous.find(slot => slot.id === id && slot.kind === 'added')?.count ?? 0;
           const change = count - previousCount;
-          if (change) label(parent, Math.abs(change), 384, y, 100, 60, 'lobby-deck-combine-result-passive-count')
+          if (change) resultText(header, 'span', Math.abs(change), 'lobby-deck-combine-result-passive-count')
             .dataset.combinePassiveDeltaFor = String(id);
-          if (change > 0) draw(parent, manifest.resultMarks.plus, 449, y + 5).dataset.combinePassiveGainFor = String(id);
+          if (change > 0) picture(header, manifest.resultMarks.plus, 'lobby-deck-combine-result-mark')
+            .dataset.combinePassiveGainFor = String(id);
         }
       }
     }).catch(() => {});
+  }
+
+  function resultStats(parent, before, after) {
+    const old = before.combinedData ?? emptyAttributes;
+    const data = after.combinedData;
+    const oldAddLimit = weaponAddLimit(before);
+    const newAddLimit = weaponAddLimit(after);
+    const table = node(parent, 'table', null, 'lobby-deck-combine-result-stats');
+    const head = table.createTHead();
+    const groups = head.insertRow();
+    resultText(groups, 'td', '').rowSpan = 2;
+    const duel = resultText(groups, 'th', 'Duel', 'lobby-deck-combine-result-mode');
+    duel.rowSpan = 2;
+    duel.scope = 'col';
+    const quest = resultText(groups, 'th', 'Quest&Raid', 'lobby-deck-combine-result-mode');
+    quest.colSpan = 3;
+    const columns = {
+      en: ['Bonus', 'Max', 'Total'],
+      ja: ['追加', '上限', '合計'],
+    }[language] ?? ['追加', '上限', '總計'];
+    const columnLabels = head.insertRow();
+    for (const title of columns) resultText(columnLabels, 'th', title).scope = 'col';
+
+    function valueWithChange(parent, value, was, className, showDelta = true) {
+      const group = node(parent, 'span', null, 'lobby-deck-combine-result-value');
+      const displayed = resultText(group, 'span', value, className);
+      const delta = value - was;
+      if (delta) {
+        const change = node(group, 'span', null, 'lobby-deck-combine-result-delta');
+        change.setAttribute('aria-label', delta > 0 ? `+${delta}` : String(delta));
+        picture(change, manifest.resultMarks[delta > 0 ? 'up' : 'down'], 'lobby-deck-combine-result-mark');
+        if (showDelta) resultText(change, 'span', Math.abs(delta), 'lobby-deck-combine-change').setAttribute('aria-hidden', 'true');
+      }
+      return displayed;
+    }
+    const body = table.createTBody();
+    for (const [index, title, stat, color] of [
+      [0, 'ATK S', 'near-attack', 'red'], [2, 'ATK M,L', 'far-attack', 'green'],
+      [1, 'DEF S', 'near-defence', 'blue'], [3, 'DEF M,L', 'far-defence', 'blue'],
+    ]) {
+      const row = body.insertRow();
+      const label = resultText(row, 'th', title, 'lobby-deck-combine-result-stat-name');
+      label.scope = 'row';
+      label.dataset.color = color;
+      valueWithChange(row.insertCell(), data.base[index], old.base[index], 'lobby-deck-combine-result-number')
+        .dataset.resultStat = `${stat}-base`;
+      valueWithChange(row.insertCell(), data.add[index], old.add[index], 'lobby-deck-combine-result-small')
+        .dataset.resultStat = `${stat}-add`;
+      const cap = valueWithChange(row.insertCell(), newAddLimit, oldAddLimit, 'lobby-deck-combine-result-small');
+      Object.assign(cap.dataset, { resultStat: `${stat}-cap`, previousValue: String(oldAddLimit) });
+      resultText(row.insertCell(), 'span', data.base[index] + data.add[index], 'lobby-deck-combine-result-number')
+        .dataset.resultStat = `${stat}-total`;
+    }
+    const limits = table.createTFoot().insertRow();
+    resultText(limits, 'td', 'Min: -2  Max: 9');
+    const baseMax = limits.insertCell();
+    resultText(baseMax, 'span', 'Total Max', 'lobby-deck-combine-result-total-max');
+    valueWithChange(baseMax, data.baseMax, old.baseMax, 'lobby-deck-combine-result-small', false);
+    limits.insertCell().colSpan = 3;
   }
 
   function comparison(before, after) {
@@ -714,55 +874,44 @@ export function mountLobbyDeckCombine(view, {
     popup.replaceChildren();
     popup.id = 'lobby-deck-combine-result';
     setState('comparison');
-    draw(popup, manifest.layers.result);
-    // Flash's comparison copy omits added passives, while the original row supplies the count delta.
-    const previousPortrait = before.combinedData
-      ? { ...before, combinedData: { ...before.combinedData, passiveSlots: 0 } }
-      : before;
-    portrait(popup, previousPortrait, 38, 'previous-weapon');
-    portrait(popup, after, 304, 'result-weapon');
+    const resultBoard = node(popup, 'div', 'result-board');
+    const sheet = node(resultBoard, 'div', 'result-sheet');
+    popup.append(detail);
+    detail.id = 'lobby-deck-combine-result-preview';
+    detail.setAttribute('aria-label', '合成前後的武器');
     const old = before.combinedData ?? emptyAttributes;
     const data = after.combinedData;
-    label(popup, weaponName(after), 20, 60, 350, 70, 'lobby-deck-combine-result-name');
-    const restriction = after.card?.restrictionLabel ? `${after.card.restrictionLabel}專用武器` : '';
-    if (restriction) label(popup, restriction, 350, 75, 200, 40, 'lobby-deck-combine-restriction');
-    draw(popup, manifest.card.icons[after.card?.image], 481, 225);
-    function valueWithChange(value, was, x, y, className, diffX, diffY) {
-      const displayed = label(popup, value, x, y, 100, 60, className);
-      const delta = value - was;
-      if (delta) {
-        if (diffX !== undefined) label(popup, Math.abs(delta), diffX, diffY, 100, 60, 'lobby-deck-combine-change');
-        draw(popup, manifest.resultMarks[delta > 0 ? 'up' : 'down'], (diffX ?? x) + 65, (diffY ?? y) + 5);
-      }
-      return displayed;
-    }
-    valueWithChange(data.baseMax, old.baseMax, 75, 288, 'lobby-deck-combine-result-small');
-    const oldAddLimit = weaponAddLimit(before);
-    const newAddLimit = weaponAddLimit(after);
-    const stats = ['near-attack', 'near-defence', 'far-attack', 'far-defence'];
-    for (const [index, y] of [174, 230, 202, 258].entries()) {
-      valueWithChange(data.base[index], old.base[index], 42, y, 'lobby-deck-combine-result-number', 75, y + 8)
-        .dataset.resultStat = `${stats[index]}-base`;
-      valueWithChange(data.add[index], old.add[index], 125, y + 8, 'lobby-deck-combine-result-small', 155, y + 8)
-        .dataset.resultStat = `${stats[index]}-add`;
-      const limit = valueWithChange(newAddLimit, oldAddLimit, 195, y + 8, 'lobby-deck-combine-result-small', 225, y + 8);
-      limit.dataset.resultStat = `${stats[index]}-cap`;
-      limit.dataset.previousValue = String(oldAddLimit);
-      label(popup, data.base[index] + data.add[index], 302, y, 100, 60, 'lobby-deck-combine-result-number')
-        .dataset.resultStat = `${stats[index]}-total`;
-    }
-    resultPassives(popup, before, after);
-    const displayedLevel = label(popup, old.level, 60, 100, 100, 60, 'lobby-deck-combine-level');
-    label(popup, '剩餘:', 325, 100, 100, 60, 'lobby-deck-combine-exp-caption');
+    const restriction = weaponRestrictionLabel(after, characterNames);
+    resultText(sheet, 'h2', 'RESULT', 'lobby-deck-combine-result-heading');
+    const content = node(sheet, 'div', null, 'lobby-deck-combine-result-content');
+    const summary = node(content, 'div', null, 'lobby-deck-combine-result-summary');
+    const icon = manifest.card.icons[after.card?.image];
+    if (icon) picture(summary, icon, 'lobby-deck-combine-result-icon');
+    const weapon = node(summary, 'div', null, 'lobby-deck-combine-result-weapon-details');
+    resultText(weapon, 'h3', weaponName(after), 'lobby-deck-combine-result-name');
+    if (restriction) resultText(weapon, 'p', restriction, 'lobby-deck-combine-restriction');
+    const progress = node(weapon, 'div', null, 'lobby-deck-combine-result-progress');
+    const level = node(progress, 'p', null, 'lobby-deck-combine-result-level');
+    resultText(level, 'span', 'Lv.', 'lobby-deck-combine-result-accent');
+    const displayedLevel = resultText(level, 'span', old.level, 'lobby-deck-combine-level');
+    const experience = node(progress, 'div', null, 'lobby-deck-combine-result-experience');
+    const expLabels = node(experience, 'div', null, 'lobby-deck-combine-result-exp-labels');
+    resultText(expLabels, 'span', 'EXP.', 'lobby-deck-combine-result-accent');
+    resultText(expLabels, 'span', t('剩餘:'), 'lobby-deck-combine-exp-caption');
     const atMaxLevel = data.level === expThresholds.length;
     const nextAmount = exp => atMaxLevel ? '------' : String(expPosition(exp).next);
-    const next = label(popup, nextAmount(old.exp), 355, 95, 100, 60, 'lobby-deck-combine-exp');
-    const remaining = label(popup, data.exp - old.exp, 435, 95, 100, 60, 'lobby-deck-combine-exp lobby-deck-combine-exp-remaining');
-    const fill = gauge(popup, atMaxLevel ? 1 : expPosition(old.exp).progress, 285, 121, 258, 7);
-    const ok = control(popup, 'result-ok', 'OK', manifest.buttons.resultOk);
+    const next = resultText(expLabels, 'span', nextAmount(old.exp), 'lobby-deck-combine-exp');
+    const remaining = resultText(expLabels, 'span', data.exp - old.exp, 'lobby-deck-combine-exp lobby-deck-combine-exp-remaining');
+    const fill = gauge(experience, atMaxLevel ? 1 : expPosition(old.exp).progress);
+    resultStats(content, before, after);
+    resultPassives(content, before, after);
+    const footer = node(sheet, 'footer', null, 'lobby-deck-combine-result-footer');
+    const ok = control(footer, 'result-ok', 'OK', manifest.buttons.resultOk);
+    ok.style.removeProperty('left');
+    ok.style.removeProperty('top');
     ok.disabled = true;
     listen(ok, 'click', () => { playBackClick(); returnToBoard(after); });
-    const skip = place(node(popup, 'button', 'result-skip', 'lobby-deck-combine-result-skip'), 0, 30, 570, 630);
+    const skip = node(sheet, 'button', 'result-skip', 'lobby-deck-combine-result-skip');
     skip.type = 'button';
     skip.setAttribute('aria-label', '完成經驗值顯示');
 
@@ -777,7 +926,7 @@ export function mountLobbyDeckCombine(view, {
       if (!image || reducedMotion) return;
       effect?.remove();
       const source = `${layerURL(image)}?level=${level}${restart ? '&restart=1' : ''}`;
-      effect = draw(popup, { ...image, url: source });
+      effect = picture(sheet, { ...image, url: source }, 'lobby-deck-combine-result-effect');
       effect.dataset.levelUp = String(level);
     }
 
@@ -788,23 +937,24 @@ export function mountLobbyDeckCombine(view, {
       skip.remove();
       displayedLevel.textContent = String(data.level);
       next.textContent = nextAmount(data.exp);
-      remaining.textContent = '0';
+      remaining.hidden = true;
       fill(expPosition(data.exp).progress);
       popup.dataset.expState = 'complete';
+      const levelTitle = currentLanguage() === 'ja' ? 'LevelUp!!' : 'Level Up!!';
+      const parameterTitle = currentLanguage() === 'ja' ? 'ParameterUp!!' : 'Parameter Up!!';
       if (levelIncrease > 0) {
         const count = data.passiveSlots - old.passiveSlots;
-        const lines = [`武器Lv提昇了${levelIncrease}！`];
-        if (parameterUp) lines.push(`變成${restriction}了！`);
-        lines.push(`合成參數的最大值提昇了${levelIncrease + (parameterUp ? dedicatedBonus : 0)}！`);
-        if (parameterUp) lines.push(`全合成參數提昇了${dedicatedBonus}！`);
-        if (count > 0) lines.push(`追加被動技能數提昇了${count}！`);
-        const title = parameterUp ? 'Level Up!!&Parameter Up!!' : 'Level Up!!';
-        const notice = { title, message: lines.join('\n'), levelUp: true };
-        if (parameterUp) notice.parameterUp = true;
-        await onRejected?.(ok, signal, notice);
+        const lines = [t('武器Lv提昇了{0}！', levelIncrease)];
+        if (parameterUp) lines.push(t('變成{0}了！', restriction));
+        lines.push(t('合成參數的最大值提昇了{0}！', levelIncrease + (parameterUp ? dedicatedBonus : 0)));
+        if (parameterUp) lines.push(t('全合成參數提昇了{0}！', dedicatedBonus));
+        if (count > 0) lines.push(t('追加被動技能數提昇了{0}！', count));
+        const title = parameterUp ? `${levelTitle}&${parameterTitle}` : levelTitle;
+        await onMessage?.('lobby-deck-combine-level-up', title, lines.join('\n'), ok, signal);
       } else if (parameterUp) {
-        const message = `變成${restriction}了！\n全合成參數提昇了${dedicatedBonus}！\n合成參數的最大值提昇了${dedicatedBonus}！`;
-        await onRejected?.(ok, signal, { title: 'Parameter Up!!', message, parameterUp: true });
+        const lines = [t('變成{0}了！', restriction), t('全合成參數提昇了{0}！', dedicatedBonus),
+          t('合成參數的最大值提昇了{0}！', dedicatedBonus)];
+        await onMessage?.('lobby-deck-combine-parameter-up', parameterTitle, lines.join('\n'), ok, signal);
       }
       effect?.remove();
       if (signal.aborted) return;
@@ -843,7 +993,7 @@ export function mountLobbyDeckCombine(view, {
       animationFrame = win.requestAnimationFrame(frame);
     }
     popup.dataset.expState = 'opening';
-    void waitAnimation(popup, 500 / 1.7, 0, 1).then(() => {
+    void waitAnimation(resultBoard, 500 / 1.7, 0, 1).then(() => {
       if (signal.aborted || !skip.isConnected) return;
       popup.dataset.expState = 'counting';
       if (skip.disabled) {
@@ -855,32 +1005,58 @@ export function mountLobbyDeckCombine(view, {
   }
 
   function present(before, after) {
-    showSelected(after);
+    // Use the same two card frames through the reveal and the comparison.
+    const previousPortrait = before.combinedData
+      ? { ...before, combinedData: { ...before.combinedData, passiveSlots: 0 } }
+      : before;
+    paintPreview(previousPortrait).id = 'lobby-deck-combine-previous-weapon';
+    placeholder.hidden = true;
+    makeCard(outcome, after, 0, 0, 1).id = 'lobby-deck-combine-result-weapon';
     paintBoard();
     setState('presentation');
-    popup = node(overlay, 'div', 'presentation', 'lobby-deck-combine-plane lobby-deck-combine-modal');
+    popup = node(root, 'div', 'presentation', 'lobby-deck-combine-modal');
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', '合成結果');
-    draw(popup, manifest.layers.presentation);
-    const face = makeCard(popup, after, 204, 347, 1);
+    const { x, y } = manifest.layers.presentation;
+    draw(popup, manifest.layers.presentation, -x, -y);
+    const face = makeCard(popup, after, 204 - x, 347 - y, 1);
     face.id = 'lobby-deck-combine-created-weapon';
-    const ok = control(popup, 'presentation-ok', 'OK', manifest.buttons.presentationOk);
+    const ok = control(popup, 'presentation-ok', 'OK', manifest.buttons.presentationOk, x, y);
     listen(ok, 'click', () => comparison(before, after));
     focusForKeyboard(ok);
     void waitAnimation(popup, 500 / 1.7, 0, 1);
   }
 
   listen(submit, 'click', async () => {
-    if (state !== 'ready' || submit.disabled) return;
+    if (!onConfirm || state !== 'ready' || submit.disabled) return;
     const selection = verifiedSelection();
     if (!selection) { paintBoard(); return; }
-    const { before, inventoryIds } = selection;
-    const inputs = inventoryIds.slice(1).map(id => ownWeaponRows(session).find(row => row.inventoryId === id));
+    const quantity = selection.inventoryIds.length - 1;
+    const name = translateText(weaponName(selection.before));
+    const message = {
+      zh: `要消耗 ${quantity} 張素材，合成「${name}」嗎？`,
+      en: `Use ${quantity} materials to synthesize ${name}?`,
+      ja: `素材を${quantity}枚消費して「${name}」を合成しますか？`,
+    }[currentLanguage()];
+    setState('confirming');
+    const confirmed = await onConfirm('lobby-deck-combine-confirm', t('確認'), message, { signal });
+    if (signal.aborted) return;
+
+    const current = verifiedSelection();
+    if (!confirmed || !current || current.inventoryIds.length !== selection.inventoryIds.length
+        || current.inventoryIds.some((id, index) => id !== selection.inventoryIds[index])) {
+      paintBoard();
+      setState('ready');
+      focusForKeyboard(submit.disabled ? reset : submit);
+      return;
+    }
+    const { before, inventoryIds } = current;
+    const materialInventoryIds = inventoryIds.slice(1);
+    const stockBefore = ownWeaponRows(session);
+    const inputs = materialInventoryIds.map(id => stockBefore.find(row => row.inventoryId === id));
     setState('pending');
     try {
-      const receipt = await session.combineLobbyWeapon({
-        baseInventoryId: before.inventoryId, materialInventoryIds: inventoryIds.slice(1),
-      }, { signal });
+      const receipt = await session.combineLobbyWeapon({ baseInventoryId: before.inventoryId, materialInventoryIds }, { signal });
       if (signal.aborted) return;
       // Flash puts the tray back before deleting paid rows. Here the verified session already removed them.
       const stock = ownWeaponRows(session);
@@ -900,7 +1076,9 @@ export function mountLobbyDeckCombine(view, {
       else {
         paintBoard();
         setState('ready');
-        if (error.kind?.endsWith('-rejected')) onRejected?.(submit, signal);
+        if (error.kind === 'lobby-weapon-synthesis-rejected') {
+          onMessage?.('lobby-deck-combine-rejected', '合成結果', '合成失敗', submit, signal);
+        }
         else focusForKeyboard(submit);
       }
     }
@@ -914,11 +1092,9 @@ export function mountLobbyDeckCombine(view, {
   }, { signal });
   if (typeof unsubscribe === 'function') signal.addEventListener('abort', unsubscribe, { once: true });
   setState('opening');
-  const ready = Promise.all([
-    waitAnimation(backdrop, 500 / 1.7, 0, 1),
-    waitAnimation(main, 800 / 1.7, 0, 1),
-  ]).then(() => {
+  const ready = waitAnimation(main, 800 / 1.7, 0, 1).then(() => {
     if (signal.aborted) return false;
+    showSelected(base);
     paintBoard();
     setState(session.getLobbyWeaponSynthesisState?.() === 'uncertain' ? 'uncertain' : 'ready');
     return true;

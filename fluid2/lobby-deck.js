@@ -5,10 +5,10 @@ import {
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
-import { mountFlexSelectList } from './flex-select-list.js';
 import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { mountAvatarLayer } from './avatar-layer.js';
-import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
+import { renderCharacterCard } from './character-card.js';
+import { lobbyCardDetailMarkup, mountLobbyCardDetailZoom, paintLobbyCharacterDetails } from './lobby-card-detail.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { getPreferences } from './preferences.js';
 import { mountDeckCharacterInspection } from './quest-battle-entry.js';
@@ -19,75 +19,109 @@ import { ERROR_STRINGS } from './error-strings.js';
 import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
-import { flashWheelDelta } from './flex-scrollbar.js';
-import { positionStageDialog, stagePoint, stageRect } from './stage-zoom.js';
-import { focusForKeyboard, openDialog } from './input-focus.js';
-import { artUrl } from './hd-art.js';
+import { mountFlexSelectList } from './flex-select-list.js';
+import { stagePoint, stageRect } from './stage-zoom.js';
+import { focusForKeyboard } from './input-focus.js';
+import { currentLanguage, t } from './i18n.js';
 
-const art = new URL('./lobby-deck-art/', import.meta.url);
-const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
-const pageSize = 18;
 const monsterKinds = new Set([1, 6, 7, 11]);
 const otherKinds = new Set([2, 3, 4, 5, 9, 10]);
 const categories = {
-  character: '角色卡', monster: '怪物卡', weapon: '武器卡', event: '事件卡', other: '其他卡',
+  character: ['Character', '角色卡'], monster: ['Monster', '怪物卡'], weapon: ['Equipment', '武器卡'],
+  event: ['Event', '事件卡'], other: ['Other', '其他卡'],
 };
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const COPY_CARD_TICKET = 10; // Const.COPY_CARD_TICKET
 const CC_KIND_RENTAL = 12;
+const costWarningKinds = new Set([0, 1, 8, 11, CC_KIND_RENTAL, 13]); // CharaCardClip.setCaution
 const CDS_RAID = 3; // CharaCardDeck status while the deck fights a Raid
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
 const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
+const totalCostLabel = new URL('./lobby-deck-art/total-cost.png', import.meta.url);
 
 function hasCombinedWeaponFace(row) {
   return row?.kind === 0 && row.combined === true && row.combinedData;
 }
-// DeckArea.showInventory positions and turns the previous, current, and next cases.
-const deckCasePositions = [[42, 458, .7, -80], [215, 443, 1, 0], [492, 458, .7, 70]];
-// Flash's DeckEditor keeps the edit type while a new DeckArea is being constructed.
-const lastDeckCategories = new WeakMap();
-const layout = `
-  <h1 id="lobby-deck-title" tabindex="-1">DeckEdit <span>編輯牌組</span></h1>
-  <div id="lobby-deck-chrome" aria-hidden="true"></div>
-  <div id="lobby-deck-controls" role="group" aria-label="牌組與卡冊控制"></div>
-  <div id="lobby-deck-avatar-layer" class="avatar-layer"></div>
-  <section id="lobby-deck-binder" aria-label="卡冊"></section>
-  <section id="lobby-deck-party" aria-label="目前瀏覽的牌組"></section>
-  <section id="lobby-deck-details" aria-label="卡片資料">
-    <div id="lobby-deck-preview"></div>
-    <div id="lobby-deck-card-fields" aria-live="polite">
-      <span id="lobby-deck-card-name"></span>
-      <span id="lobby-deck-card-name-en"></span>
-      <span id="lobby-deck-card-alias"></span>
-      <span id="lobby-deck-card-voice"></span>
-      <span id="lobby-deck-card-level"></span>
-      <span id="lobby-deck-card-hp"></span>
-      <span id="lobby-deck-card-atk"></span>
-      <span id="lobby-deck-card-def"></span>
-      <span id="lobby-deck-card-rarity"></span>
-      <span id="lobby-deck-card-cost"></span>
-      <span id="lobby-deck-card-id"></span>
-      <p id="lobby-deck-card-caption"></p>
-    </div>
-    <div id="lobby-deck-slot-details" aria-live="polite" hidden>
-      <span id="lobby-deck-slot-name"></span>
-      <span id="lobby-deck-slot-color"></span>
-      <span id="lobby-deck-slot-cost"></span>
-      <span id="lobby-deck-slot-durability"></span>
-      <span id="lobby-deck-slot-restriction"></span>
-      <span id="lobby-deck-slot-level"></span>
-      <span id="lobby-deck-slot-timing"></span>
-      <p id="lobby-deck-slot-caption"></p>
-    </div>
-  </section>
-  <p id="lobby-deck-name"><span></span><input aria-label="牌組的名稱" maxlength="23" spellcheck="false" autocomplete="off"></p>
-  <p id="lobby-deck-total" aria-label="牌組總成本"></p>
-  <p id="lobby-deck-page" aria-label="卡冊頁碼"></p>
-  <p id="lobby-deck-status" role="status" hidden></p>
-  <span id="lobby-deck-cost-tooltip" role="tooltip" hidden>卡片的牌組需求值。<br>影響牌組編輯。</span>
+function parameterLabel(zh, en, ja) {
+  const language = currentLanguage();
+  return (language === 'en' ? en : language === 'ja' ? ja : undefined) ?? t(zh);
+}
+
+const layout = () => `
+  <div id="lobby-deck-workspace">
+    <section class="lobby-deck-collection" aria-label="卡冊">
+      <header class="lobby-deck-header">
+        <div class="lobby-deck-heading">
+          <h1 id="lobby-deck-title" lang="en" tabindex="-1">DeckEdit</h1>
+          <span id="lobby-deck-subtitle">編輯牌組</span>
+        </div>
+        <div id="lobby-deck-tabs" role="group" aria-label="${parameterLabel('卡片種類', 'Card categories', 'カードの種類')}"></div>
+      </header>
+      <div id="lobby-deck-binder">
+        <button type="button" id="lobby-deck-binder-previous" class="lobby-deck-page-turn" aria-label="卡冊上一頁"></button>
+        <div id="lobby-deck-spread">
+          ${Array.from({ length: 2 }, () => `
+            <div class="lobby-deck-binder-page">
+              <div class="lobby-deck-binder-cards"></div>
+              <p class="lobby-deck-binder-page-number" aria-hidden="true"></p>
+            </div>`).join('')}
+        </div>
+        <button type="button" id="lobby-deck-binder-next" class="lobby-deck-page-turn" aria-label="卡冊下一頁"></button>
+        <p id="lobby-deck-page" class="sr-only" role="status"></p>
+      </div>
+    </section>
+    <section class="lobby-deck-roster" aria-labelledby="lobby-deck-roster-title">
+      <h2 id="lobby-deck-roster-title" class="sr-only">${parameterLabel('牌組與卡冊操作', 'Deck and binder controls', 'デッキとバインダーの操作')}</h2>
+      <div class="lobby-deck-roster-toolbar">
+        <div class="lobby-deck-book-toolbar" role="group" aria-label="${parameterLabel('卡冊操作', 'Binder controls', 'バインダーの操作')}">
+          <label>${t('排列')} <select id="lobby-deck-sort"></select></label>
+          <label id="lobby-deck-character-filter">${parameterLabel('角色', 'Character', 'キャラクター')} <select id="lobby-deck-filter" aria-label="搜尋角色"></select></label>
+        </div>
+        <div class="lobby-deck-deck-controls" role="group" aria-labelledby="lobby-deck-current-deck-title">
+          <div class="lobby-deck-toolbar-heading">
+            <h3 id="lobby-deck-current-deck-title">${parameterLabel('目前牌組', 'Current deck', '編集中のデッキ')}</h3>
+            <button type="button" id="lobby-deck-delete">清空牌組</button>
+          </div>
+          <label id="lobby-deck-name">
+            <span class="sr-only">${parameterLabel('牌組名稱', 'Deck name', 'デッキ名')}</span>
+            <span id="lobby-deck-index" aria-hidden="true"></span>
+            <input maxlength="23" spellcheck="false" autocomplete="off" enterkeyhint="done">
+          </label>
+        </div>
+        <p id="lobby-deck-status" role="status" hidden></p>
+      </div>
+      <div class="lobby-deck-roster-board">
+        <div class="lobby-deck-carousel">
+          <button type="button" id="lobby-deck-previous" class="lobby-deck-neighbor" aria-label="上一個牌組" disabled>
+            <span class="lobby-deck-cover" aria-hidden="true"><span class="lobby-deck-cover-slots"></span></span>
+          </button>
+          <div id="lobby-deck-case">
+            <div id="lobby-deck-party" aria-label="目前瀏覽的牌組"></div>
+            <div class="lobby-deck-case-tabs" role="group" aria-label="牌組卡槽">
+              ${['character', 'weapon', 'event'].map(key => `<button type="button" class="lobby-deck-art-button" data-case-category="${key}" aria-label="${t(categories[key][1])}"></button>`).join('')}
+            </div>
+          </div>
+          <button type="button" id="lobby-deck-next" class="lobby-deck-neighbor" aria-label="下一個牌組" disabled>
+            <span class="lobby-deck-cover" aria-hidden="true"><span class="lobby-deck-cover-slots"></span></span>
+          </button>
+          <div id="lobby-deck-positions" role="img" hidden></div>
+        </div>
+        <div class="lobby-deck-roster-costs">
+          <div class="lobby-deck-cost-key">
+            <span data-correction="5"><span class="lobby-deck-cost-alert" aria-hidden="true"></span>Cost +5</span>
+            <span data-correction="10"><span class="lobby-deck-cost-alert" aria-hidden="true"></span>Cost +10</span>
+          </div>
+          <div id="lobby-deck-member-costs" role="group" aria-label="角色 COST"></div>
+          <p id="lobby-deck-total"><img src="${totalCostLabel}" width="64" height="13" alt="Total Cost" lang="en"><strong id="lobby-deck-total-value">–</strong></p>
+        </div>
+      </div>
+    </section>
+    ${lobbyCardDetailMarkup('lobby-deck', { hasSlots: true })}
+    <span id="lobby-deck-cost-tooltip" role="tooltip" hidden>卡片的牌組需求值。<br>影響牌組編輯。</span>
+  </div>
 `;
 
 // InventorySet groups the copies in the binder and every deck, including a group with zero free copies.
@@ -167,11 +201,6 @@ export function projectLobbyDeckInventory(profile, drafts = [], catalog, eventCo
   };
 }
 
-export function lobbyDeckBinderPosition(index) {
-  // BinderArea shows two adjacent 3 × 3 pages in one clipped container.
-  return [24 + 88 * (index % 3) + (index >= 9 ? 264 : 0), 55 + 122 * (Math.floor(index / 3) % 3)];
-}
-
 export function groupDeckSlotInventory(slots, kind) {
   const groups = new Map();
   // Both Avatar.slotsInitialize and InventorySet.init apply Flash's numeric sort to the full kind list.
@@ -208,38 +237,6 @@ export function lobbyDeckDisplayedCost(deck, slots, weaponDefinitions) {
     displayed -= effectiveCost - definition.cardCost;
   }
   return displayed >= 0 ? displayed : cost;
-}
-
-export function lobbyDeckEquippedPosition(kind, position, slot) {
-  return kind === 0 ? [143 + position * 89, 463] : [142 + position * 89 + slot % 3 * 30, 468.5 + Math.floor(slot / 3) * 65];
-}
-
-export function isLobbyDeckDrop(x, y) {
-  // BinderArea.collision uses these open bounds. Character drops append regardless of the hit column.
-  return x > 50 && x < 490 && y > 472 && y < 722;
-}
-
-export function lobbyDeckSlotParent(x, y) {
-  // BinderArea assigns the whole open drop zone by column for slot cards.
-  if (!isLobbyDeckDrop(x, y)) return null;
-  return x < 230 ? 0 : x < 319 ? 1 : 2;
-}
-
-export function isLobbyBinderDrop(x, y) {
-  // BaseDeckClip.collision treats the original Binder rectangle as an open target.
-  return x > 5 && x < 657 && y > 42 && y < 424;
-}
-
-export function lobbyDeckPartyDropPosition(x, y) {
-  if (!(y > 489 && y < 610)) return null;
-  // BaseDeckClip.collision tests each open 85 px slot with a 4 px gap.
-  const position = Math.floor((x - 143) / 89);
-  const left = 143 + position * 89;
-  return position >= 0 && position < 3 && x > left && x < left + 85 ? position : null;
-}
-
-function lobbyPartyDropZone(x, y) {
-  return isLobbyBinderDrop(x, y) ? 'binder' : lobbyDeckPartyDropPosition(x, y);
 }
 
 function deckAppendPosition(deck) {
@@ -340,72 +337,10 @@ function place(node, x, y, width, height) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
 }
 
-function draw(parent, layer, left = 0, top = 0) {
-  const node = element(parent, 'img', 'lobby-deck-art');
-  node.alt = '';
-  node.draggable = false;
-  node.src = artUrl(layer.url ?? new URL(layer.file, art).href);
-  place(node, layer.x - left, layer.y - top, layer.width, layer.height);
-  return node;
-}
-
-/**
- * DupeSendPanel: a 250×150 Flex Panel at (255,230) titled 「確認」. DeckEditView only disables its container while it
- * shows, so nothing dims, and neither of its Yes/No handlers plays a sound.
- */
-function mountDupeSendPanel(view, signal) {
-  const dialog = element(view, 'dialog', null, 'dupe-confirm');
-  dialog.setAttribute('role', 'alertdialog');
-  dialog.setAttribute('aria-labelledby', 'lobby-deck-dupe-confirm-title');
-  dialog.setAttribute('aria-describedby', 'lobby-deck-dupe-confirm-message');
-  const panel = element(dialog, 'div', 'stage-panel', 'dupe-confirm-panel');
-  element(panel, 'h2', null, 'dupe-confirm-title').textContent = '確認';
-  element(panel, 'p', null, 'dupe-confirm-message').textContent = '是否複製這張卡片嗎？';
-  const form = element(panel, 'form');
-  form.method = 'dialog';
-  form.lang = 'en';
-  const yes = element(form, 'button', null, 'dupe-confirm-yes');
-  yes.type = 'submit';
-  yes.textContent = 'Yes';
-  const no = element(form, 'button', null, 'dupe-confirm-no');
-  no.type = 'submit';
-  no.textContent = 'No';
-  let answer = null;
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    answer?.(event.submitter === yes);
-  }, { signal });
-  dialog.addEventListener('cancel', event => event.preventDefault(), { signal });
-  signal.addEventListener('abort', () => answer?.(false), { once: true });
-  return focus => new Promise(resolve => {
-    const win = view.ownerDocument.defaultView;
-    function position() {
-      const stage = stageRect(view);
-      positionStageDialog(dialog, stage.left, stage.top);
-      Object.assign(dialog.style, { width: '760px', height: '680px' });
-    }
-    const listeners = new AbortController();
-    win.addEventListener('resize', position, { signal: listeners.signal });
-    win.addEventListener('scroll', position, { capture: true, signal: listeners.signal });
-    answer = confirmed => {
-      answer = null;
-      listeners.abort();
-      if (dialog.open) dialog.close();
-      if (!signal.aborted && focus?.isConnected) focusForKeyboard(focus);
-      resolve(confirmed && !signal.aborted);
-    };
-    position();
-    openDialog(dialog);
-  });
-}
-
-function control(parent, name, label, { up, over, hit = [up.x, up.y, up.width, up.height] }) {
-  const button = element(parent, 'button', 'lobby-deck-art-button', name);
+function textButton(parent, name, label) {
+  const button = element(parent, 'button', null, name);
   button.type = 'button';
-  button.setAttribute('aria-label', label);
-  place(button, ...hit);
-  draw(button, up, hit[0], hit[1]).dataset.skin = 'up';
-  draw(button, over, hit[0], hit[1]).dataset.skin = 'over';
+  button.textContent = label;
   return button;
 }
 
@@ -423,26 +358,37 @@ const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']]
 
 export function mountLobbyDeck(host, {
   session, signal: route, onBack, onMonsterFirst, onDeckDuplicateCharacter,
-  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected, onStoryMusic, onRaidHelpUpdate, onDeckMessage,
+  onDeckSlotRejected, onStoryMusic, onRaidHelpUpdate, onDeckConfirm, onDeckMessage,
 } = {}) {
   const scope = new AbortController();
   const { signal } = scope;
-  const view = element(host, 'section', null, 'view');
+  const screen = element(host, 'div', null, 'screen');
+  const avatarLayer = element(screen, 'div', 'avatar-layer', 'avatar-layer');
+  const view = element(screen, 'section', null, 'view');
   view.setAttribute('aria-labelledby', 'lobby-deck-title');
   view.dataset.state = 'loading';
-  view.innerHTML = layout;
+  view.innerHTML = layout();
   const find = id => view.querySelector(`#lobby-deck-${id}`);
-  const chrome = find('chrome');
-  const controls = find('controls');
+  const workspace = find('workspace');
+  const previewActions = find('preview-actions');
+  const cardActions = find('card-actions');
   const binder = find('binder');
+  const spread = find('spread');
   const party = find('party');
   const preview = find('preview');
+  const detailPanel = find('details');
+  const cardIdentity = find('card-identity');
+  const slotIdentity = find('slot-identity');
   const characterDetails = find('card-fields');
   const slotDetails = find('slot-details');
+  const facts = find('facts');
+  const inspectionEmpty = find('inspection-empty');
   const status = find('status');
   const pageLabel = find('page');
   const deckName = find('name');
-  const total = find('total');
+  const deckIndexLabel = find('index');
+  const memberCosts = find('member-costs');
+  const total = find('total-value');
   const slotCost = find('slot-cost');
   const costTooltip = find('cost-tooltip');
   const costHelpFont = view.ownerDocument.fonts?.load('12px "Unlight Deck Help Ming"', costTooltip.textContent).catch(() => {});
@@ -460,8 +406,8 @@ export function mountLobbyDeck(host, {
     costTipPointer = event;
     costTipShow = setTimeout(() => {
       if (slotDetails.hidden || !slotCost.textContent || !getPreferences().toolTip) return;
-      const origin = stageRect(view);
-      const pointer = stagePoint(costTipPointer, view);
+      const origin = stageRect(workspace);
+      const pointer = stagePoint(costTipPointer, workspace);
       const x = pointer.clientX - origin.left + 14;
       const y = pointer.clientY - origin.top + 23;
       costTooltip.hidden = false;
@@ -483,15 +429,14 @@ export function mountLobbyDeck(host, {
   signal.addEventListener('abort', hideCostTip, { once: true });
   // CharaCardClip in a binder or deck (_EDIT_HELP) and DeckArea's name and number labels.
   attachFlexComponentToolTips(view, {
-    stage: view,
+    stage: workspace, host: view,
     rules: [
       // RequirementsView: the selected recipe's card (getShowThread, _GAME_HELP) has no tip of its own, only its
       // name and HP/ATK/DEF labels; every other card there is _EDIT_HELP.
       ['.lobby-deck-character-label', node => node.dataset.help],
       ['.lobby-deck-growth-card:not(#lobby-deck-growth-details > *), .lobby-deck-growth-target', '所擁有的角色卡。'],
       ['.lobby-deck-card:not(.lobby-deck-slot-card)', '所擁有的角色卡。'],
-      ['#lobby-deck-name > :first-child', '牌組的編號。'],
-      ['#lobby-deck-name > :last-child', '牌組的名稱。'],
+      ['#lobby-deck-name input', '牌組的名稱。'],
       // DataArea: the first eight status Text fields own a tip while a card is shown, an empty CV field included.
       ...[
         ['card-name', '卡片的名稱'], ['card-name-en', '卡片的英文名稱'], ['card-alias', '卡片的稱號'],
@@ -501,9 +446,7 @@ export function mountLobbyDeck(host, {
         ['slot-name', '卡片的名稱'], ['slot-color', '卡片屬性。\n影響牌組編輯'],
         ['slot-durability', '卡片的耐久力。\n變成0的時消滅。'], ['slot-restriction', '卡片的角色限制。\n影響牌組編輯'],
         ['slot-level', '卡片的等級限制。\n滿足條件的角色卡才能裝備。'], ['slot-caption', '卡片的說明。'],
-      ].map(([id, text]) => [`#lobby-deck-${id}`, node => (node.parentElement.firstElementChild.textContent ? text : '')]),
-      // BaseDeckClip (each deck case) and DeckArea itself (its cost labels).
-      ['.lobby-deck-main-case, .lobby-deck-side-case', '所擁有的牌組。\n顯示牌組中的卡片。'],
+      ].map(([id, text]) => [`#lobby-deck-${id}`, node => (node.textContent ? text : '')]),
       ['#lobby-deck-total, .lobby-deck-member-cost', '顯示所擁有的牌組。'],
     ],
     enabled: () => getPreferences().toolTip, signal,
@@ -521,8 +464,7 @@ export function mountLobbyDeck(host, {
   let order = 'id';
   const slotOrders = new Map();
   const binderPages = new Map();
-  const slotSelections = new Map();
-  let characterSelection;
+  const tabSelections = new Map();
   let character = 0;
   let leaving = false;
   let writing = false;
@@ -531,25 +473,59 @@ export function mountLobbyDeck(host, {
   let combine;
   const returnedWeaponRanks = new Map();
   const dirtyWeaponRanks = new Set();
-  let syncGrowthEntry = () => {};
-  let syncCombineEntry = () => {};
+  let syncEnhancementEntry = () => {};
   let syncStoryEntry = () => {};
   let syncDupeEntry = () => {};
   let drag;
   let suppressedClick;
-  let partyAnimation;
   const tabs = new Map();
   const listen = (target, event, callback) => target.addEventListener(event, callback, { signal });
 
-  const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
-  const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
-  const back = control(session?.initialData?.avatar ? view.ownerDocument.createDocumentFragment() : controls, 'back', '返回大廳', { up, over });
+  const back = element(screen, 'button', 'avatar-topbar-back', 'back');
+  back.type = 'button';
+  back.setAttribute('aria-label', '返回大廳');
+
+  function containsDrop(target, x, y) {
+    const bounds = stageRect(target);
+    const origin = stageRect(view);
+    const left = bounds.left - origin.left;
+    const top = bounds.top - origin.top;
+    return x >= left && x < left + bounds.width && y >= top && y < top + bounds.height;
+  }
+
+  function binderDrop(x, y) {
+    return containsDrop(spread, x, y);
+  }
+
+  function deckDrop(x, y) {
+    return containsDrop(party, x, y);
+  }
+
+  function seatAt(x, y) {
+    const seat = [...party.children].find(node => containsDrop(node, x, y));
+    return seat ? Number(seat.dataset.seat) : null;
+  }
+
+  function partyDrop(x, y) {
+    return binderDrop(x, y) ? 'binder' : seatAt(x, y);
+  }
+
+  function equipDrop(x, y) {
+    const position = seatAt(x, y);
+    return position !== null && party.children[position]?.dataset.dropState === 'occupied' ? position : null;
+  }
   const editBlocked = () => view.dataset.editState === 'uncertain'
     || ['loading', 'unavailable'].includes(view.dataset.characterCatalog)
     || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState)
     || ['pending', 'uncertain'].includes(session?.getLobbyDeckGrowthState?.())
     || ['pending', 'uncertain'].includes(session?.getLobbyWeaponSynthesisState?.());
-  const busy = () => leaving || writing || Boolean(drag || growth || combine);
+  const cardZoom = mountLobbyCardDetailZoom(detailPanel, {
+    host: screen,
+    signal,
+    canOpen: () => !busy(),
+    onClose: duration => previewInspection?.view.resetFace(duration),
+  });
+  const busy = () => leaving || writing || Boolean(drag || growth || combine || cardZoom.open);
   function editNotice(state, message = '') {
     view.dataset.editState = state;
     status.textContent = message;
@@ -628,8 +604,7 @@ export function mountLobbyDeck(host, {
     finishDrag(null, false);
     scope.abort();
     route?.removeEventListener('abort', dispose);
-    partyAnimation?.cancel();
-    view.remove();
+    screen.remove();
   }
   if (route?.aborted) dispose();
   else route?.addEventListener('abort', dispose, { once: true });
@@ -659,6 +634,7 @@ export function mountLobbyDeck(host, {
         readNextGrowth: definition => readCharacterNextGrowth(session?.initialData, definition),
         showTurnCue: !otherKinds.has(card.kind),
       });
+      cardView.card.classList.add('quest-battle-layer');
       previewInspection = { card, scope: renderScope, view: cardView };
       const { canvas, repaintFront } = cardView;
       canvas.classList.add('lobby-deck-card-face');
@@ -667,22 +643,36 @@ export function mountLobbyDeck(host, {
   }
 
   function selectCard(row, play = true) {
+    if (row !== selection) {
+      facts.scrollTop = 0;
+      if (row) cardZoom.close();
+    }
     selection = row;
-    syncGrowthEntry();
-    syncCombineEntry();
+    if (row) tabSelections.set(category, row);
+    else tabSelections.delete(category);
+    const name = row ? cardLabel(row) : '';
+    cardZoom.setCard(name);
+    facts.hidden = !row;
+    inspectionEmpty.hidden = Boolean(row);
+    syncEnhancementEntry();
     syncStoryEntry();
     syncDupeEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
     showPreview(row);
     const card = row?.card;
-    if (slotKinds.has(category)) {
-      slotSelections.set(category, row);
+    const slotBrowse = slotKinds.has(category);
+    cardIdentity.hidden = slotBrowse;
+    slotIdentity.hidden = !slotBrowse;
+    if (slotBrowse) {
+      const slotName = find('slot-name');
+      slotName.textContent = name;
+      slotName.parentElement.hidden = !row;
       const knownCombined = hasCombinedWeaponFace(row);
       slotDetails.toggleAttribute('data-dedicated-weapon', Boolean(knownCombined && isLobbyCrestWeapon(row.cardId)));
       const showMasterEffect = row?.kind !== 0 || row.combined === false || knownCombined;
       const knownCost = row?.kind !== 0 || typeof row.combined === 'boolean';
       const values = {
-        name: row ? card?.name ?? cardLabel(row) : '', color: row ? slotColorNames[row.kind === 0 ? 0 : card?.color] : '',
+        color: row ? slotColorNames[row.kind === 0 ? 0 : card?.color] : '',
         cost: knownCost ? card?.cardCost : null, durability: row ? '-' : '', restriction: card?.restrictionLabel,
         level: row ? (knownCombined ? '-' : row.combinedData?.level ?? '-') : '',
         timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
@@ -690,32 +680,18 @@ export function mountLobbyDeck(host, {
       for (const [key, value] of Object.entries(values)) {
         const text = find(`slot-${key}`);
         text.textContent = String(value ?? '');
-        // The weapon rows are name, colour, cost and timing: the first four of DataArea._textSet.
-        text.classList.toggle('lobby-deck-small-field', ['name', 'color', 'cost', 'timing'].includes(key)
-          && text.textContent.length > 15);
+        text.parentElement.hidden = text.textContent === '' || text.textContent === '-';
       }
       for (const button of view.querySelectorAll('button[data-slot-key]')) {
         button.setAttribute('aria-pressed', String(Boolean(row?.slotKey === button.dataset.slotKey)));
       }
       return;
     }
-    characterSelection = row;
-    const [nameEn, alias] = lobbyCardAbNames(card?.abName ?? '');
-    const info = {
-      name: row ? cardLabel(row) : '', 'name-en': nameEn, alias,
-      voice: card && ((card.kind === 0 && card.rarity > 5) || card.kind === 13) ? card.voiceActor : '',
-      level: card?.level ?? '', hp: card?.hp ?? '', atk: card?.ap ?? '', def: card?.dp ?? '',
-      rarity: card?.rarity ?? '', cost: card?.deckCost ?? '', id: row?.cardId ?? '', caption: card?.caption ?? '',
-    };
-    for (const [field, value] of Object.entries(info)) {
-      const text = find(`card-${field}`);
-      text.textContent = String(value ?? '');
-      // DataArea.initState: only the first four rows switch to EditCharaCardParamSmall.
-      text.classList.toggle('lobby-deck-small-field', ['name', 'name-en', 'alias', 'voice'].includes(field)
-        && text.textContent.length > 15);
-    }
-    for (const button of view.querySelectorAll('button[data-inventory-id]')) {
-      button.setAttribute('aria-pressed', String(Boolean(row?.inventoryId && row.inventoryId === Number(button.dataset.inventoryId))));
+    paintLobbyCharacterDetails(detailPanel, card, { name, id: row?.cardId, selected: Boolean(row) });
+    for (const button of view.querySelectorAll('button.lobby-deck-card:not(.lobby-deck-slot-card)[data-card-id]')) {
+      const selected = button.dataset.inventoryId ? row?.inventoryId === Number(button.dataset.inventoryId)
+        : row?.cardId === Number(button.dataset.cardId) && !row.inventoryId;
+      button.setAttribute('aria-pressed', String(selected));
     }
   }
 
@@ -801,7 +777,7 @@ export function mountLobbyDeck(host, {
     paint();
   }
 
-  function cardTile(parent, row, x, y, copies, submit, dropZone = isLobbyDeckDrop) {
+  function cardTile(parent, row, x, y, copies, submit, dropZone = deckDrop) {
     const button = element(parent, 'button', 'lobby-deck-card');
     button.type = 'button';
     button.dataset.cardId = String(row.cardId);
@@ -870,7 +846,9 @@ export function mountLobbyDeck(host, {
       const card = active.button.querySelector('canvas:not([hidden])');
       const weapon = active.button.querySelector('.lobby-deck-combine-face:not([hidden])');
       if (weapon) {
-        active.ghost.append(weapon.cloneNode(true));
+        const clone = weapon.cloneNode(true);
+        clone.style.setProperty('--synthesis-card-scale', String(active.width / 168));
+        active.ghost.append(clone);
       } else if (card) {
         const clone = element(active.ghost, 'canvas', 'lobby-deck-card-face');
         clone.width = card.width;
@@ -878,12 +856,20 @@ export function mountLobbyDeck(host, {
         clone.style.imageRendering = 'auto';
         clone.getContext('2d')?.drawImage(card, 0, 0);
       } else if (active.row.combined === true) {
-        slotFace(active.ghost, active.row, false, .5);
+        slotFace(active.ghost, active.row, false, active.width / 168);
       } else {
         element(active.ghost, 'span', 'lobby-deck-card-fallback').textContent = cardLabel(active.row);
       }
       const stock = active.row.slotKey && active.button.querySelector('.lobby-deck-card-copies');
-      if (stock) element(active.ghost, 'span', 'lobby-deck-card-copies').textContent = stock.textContent;
+      if (stock) {
+        const copies = element(active.ghost, 'span', 'lobby-deck-card-copies');
+        copies.textContent = stock.textContent;
+        const scale = active.width / 84;
+        copies.style.transformOrigin = '0 0';
+        copies.style.scale = String(scale);
+        copies.style.left = `${stock.offsetLeft * scale}px`;
+        copies.style.top = `${stock.offsetTop * scale}px`;
+      }
       active.button.dataset.dragged = 'true';
       editNotice('dragging');
     }
@@ -910,12 +896,8 @@ export function mountLobbyDeck(host, {
       active.ghost.remove();
       delete active.button.dataset.dragged;
     };
-    const result = destination !== false && destination !== null && active.submit(active.row, destination, {
-      inventoryId: active.row.inventoryId,
-      left: release.left,
-      top: release.top,
-      focus: active.button,
-    });
+    const result = destination !== false && destination !== null
+      && active.submit(active.row, destination, { focus: active.button });
     if (view.dataset.editState === 'dragging') editNotice(projection.drafts.length ? 'draft' : 'idle');
     if (result) {
       removeGhost();
@@ -944,20 +926,35 @@ export function mountLobbyDeck(host, {
     finishDrag(null, false);
   });
 
-  function renderScene(manifest, catalog, characterCatalog, eventColors, slotResources, filterNames) {
-    draw(chrome, manifest.background);
-    draw(chrome, manifest.arrowsDivider);
-    const characterParameters = draw(chrome, manifest.details);
-    const slotParameters = new Map();
-    const caseDepths = new Map();
-    const casePaper = { url: deckCase.href, x: 115, y: 443, width: 329, height: 156 };
-    const slotTabsHaveOwnArt = Object.values(manifest.caseTabs).every(tab => tab.slot);
+  function renderScene(catalog, characterCatalog, eventColors, slotResources, filterNames) {
+    const sheets = [...spread.children].map(sheet => ({
+      sheet,
+      cards: sheet.querySelector('.lobby-deck-binder-cards'),
+      number: sheet.querySelector('.lobby-deck-binder-page-number'),
+    }));
+    function readBinderLayout() {
+      const { cards } = sheets[0];
+      const style = view.ownerDocument.defaultView.getComputedStyle(cards);
+      const read = key => Number.parseFloat(style.getPropertyValue(key)) || 0;
+      const cardWidth = read('--binder-card-width') || 84;
+      const cardHeight = read('--binder-card-height') || 120;
+      const gap = read('--binder-card-gap');
+      const width = cards.clientWidth - read('padding-inline-start') - read('padding-inline-end');
+      const height = cards.clientHeight - read('padding-top') - read('padding-bottom');
+      return {
+        columns: Math.max(1, Math.floor((width + gap) / (cardWidth + gap))),
+        rows: Math.max(1, Math.floor((height + gap) / (cardHeight + gap))),
+      };
+    }
+    let binderLayout = readBinderLayout();
     let slotCatalog = new Map();
-    const volume = element(chrome, 'div', null, 'volume');
-    const marker = element(chrome, 'div', null, 'marker');
-    const search = draw(chrome, manifest.search);
-    const previous = control(controls, 'previous', '上一個牌組', manifest.buttons.previous);
-    const next = control(controls, 'next', '下一個牌組', manifest.buttons.next);
+    const previous = find('previous');
+    const next = find('next');
+    const deckPositions = find('positions');
+    const deckCase = find('case');
+    const caseTabs = [...deckCase.querySelectorAll('[data-case-category]')];
+    const reducedMotion = view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
+    let caseAnimation;
     // DeckArea._name: a ValidTextInput (maxChars 23, restrict "^\",") whose Enter runs DeckEditor.renameDeck on the
     // shown deck, refused in a Raid like reset. LobbyServer then sends CS7 and DeckArea reloads.
     const nameField = deckName.lastElementChild;
@@ -990,76 +987,72 @@ export function mountLobbyDeck(host, {
         if (update) renderProjection(update);
       });
     } else nameField.readOnly = true;
-    // BG.deckdelete (the 「reset」 plate): DeckEditView.pushDeleteButtonHandler plays SE.playClick and runs
-    // DeckEditor.deleteDeck, which refuses a deck in a Raid with CharaCardDeck.checkUseRaidDuel's alert and otherwise
-    // sends every character back to the Binder from the last position to the first, keeping the deck itself.
-    // edit_deck_base deckdelete's hitTest shape is (4,2) 56x20 inside its 65x24 art at (216,632).
-    const remove = control(controls, 'delete', '清空牌組', { ...manifest.buttons.delete, hit: [220, 634, 56, 20] });
+    const remove = find('delete');
     remove.disabled = !session?.removeDeckCard;
     listen(remove, 'click', () => {
       if (busy() || signal.aborted) return;
       playBackClick();
       clearDeck();
     });
-    const backPage = control(controls, 'binder-previous', '卡冊上一頁', manifest.buttons['binder-prev']);
-    const nextPage = control(controls, 'binder-next', '卡冊下一頁', manifest.buttons['binder-next']);
+    const backPage = find('binder-previous');
+    const nextPage = find('binder-next');
     // DeckEditView hands BG.dupe (depth 43, under BG.story at 45) to the character DataArea, which the monster and
     // other tabs share. DataArea.dupeVisibleUpdate shows it with the 「持有數N」 count for a card of rarity under 6
     // that is not a rental while the avatar holds a copy ticket (item 10); a rental card leaves both as they were.
-    if (manifest.buttons.dupe && session?.sendLobbyCopyCard) {
-      const dupeEntry = control(controls, 'dupe', '複製卡片', manifest.buttons.dupe);
-      const dupeCount = element(controls, 'p', null, 'dupe-count');
-      dupeEntry.hidden = dupeCount.hidden = true;
+    if (session?.sendLobbyCopyCard && onDeckConfirm) {
+      const dupeEntry = element(previewActions, 'button', 'lobby-deck-dupe-button', 'dupe');
+      dupeEntry.type = 'button';
+      dupeEntry.setAttribute('aria-haspopup', 'dialog');
+      element(dupeEntry, 'span', 'sr-only').textContent = '複製卡片';
+      element(dupeEntry, 'span', 'lobby-deck-dupe-art').setAttribute('aria-hidden', 'true');
+      const dupeCount = element(dupeEntry, 'small', null, 'dupe-count');
       const tickets = () => (session.readAvatarItems?.()?.rows ?? []).filter(row => row.itemId === COPY_CARD_TICKET).length;
-      // Returning to a character tab shows the DataArea's card again, which shows the button and count anew.
-      syncDupeEntry = () => {
-        const card = selection?.card;
-        if (slotKinds.has(category)) {
-          dupeEntry.hidden = dupeCount.hidden = true;
-          return;
-        }
-        if (!card) return;
-        if (card.rarity > 5) {
-          dupeEntry.hidden = dupeCount.hidden = true;
-          return;
-        }
-        if (card.kind === CC_KIND_RENTAL) return;
-        const count = tickets();
-        dupeCount.textContent = `持有數${count}`;
-        dupeEntry.hidden = dupeCount.hidden = count === 0;
-      };
-      const confirm = mountDupeSendPanel(view, signal);
+      const canCopy = row => !slotKinds.has(category) && row?.card?.rarity < 6 && row.card.kind !== CC_KIND_RENTAL;
       let copying = false;
+      syncDupeEntry = () => {
+        const count = tickets();
+        dupeEntry.hidden = !canCopy(selection) || count === 0;
+        dupeEntry.disabled = copying;
+        dupeCount.textContent = `複製券 ${count} 張`;
+      };
+      syncDupeEntry();
+      session.subscribeAvatarItems?.(syncDupeEntry, { signal });
       listen(dupeEntry, 'click', async () => {
-        const cardId = selection?.cardId;
-        if (copying || !cardId || busy() || signal.aborted) return;
+        const source = selection;
+        if (copying || !canCopy(source) || !tickets() || busy() || signal.aborted) return;
         playBackClick();
+        const confirmed = await onDeckConfirm('lobby-deck-copy-card', parameterLabel('確認', 'Confirm', '確認'),
+          parameterLabel('是否複製這張卡片嗎？', 'Copy this card?', 'このカードを複製しますか？'),
+          { focus: dupeEntry, signal, labels: ['Yes', 'No'] });
+        if (!confirmed || signal.aborted) return;
+        if (selection?.cardId !== source.cardId || !canCopy(selection) || !tickets()) return;
         copying = true;
-        try {
-          // DeckEditView.pushYesDupeButtonHandler copies the card DataArea shows when YES is pressed.
-          if (await confirm(dupeEntry) && selection?.cardId) session.sendLobbyCopyCard(selection.cardId);
-        } finally {
+        syncDupeEntry();
+        if (!session.sendLobbyCopyCard(source.cardId)) {
           copying = false;
+          syncDupeEntry();
+          onDeckMessage?.('lobby-deck-copy-card-error', '警告', '暫時無法複製卡片。', dupeEntry);
         }
       });
       session.subscribeLobbyAchievementEvents?.(event => {
-        if (signal.aborted) return;
+        if (signal.aborted || !['copy-card-success', 'copy-card-error'].includes(event.kind)) return;
+        copying = false;
         if (event.kind === 'copy-card-success') {
           // LobbyServer.scCopyCardSuccess: Alerter, then BinderArea and CombineListArea reload and
           // DeckEditView.copyDoneHandler refreshes the ticket count.
           onDeckMessage?.('lobby-deck-copy-card', '訊息', '已成功複製卡片。', dupeEntry);
           const update = projectLobbyDeckInventory(session.initialData, projection?.drafts ?? [], catalog, eventColors, slotCatalog);
           if (update) renderProjection(update);
-          if (!slotKinds.has(category)) syncDupeEntry();
-        } else if (event.kind === 'copy-card-error') onDeckMessage?.('lobby-deck-copy-card-error', '警告', ERROR_STRINGS[event.code], dupeEntry);
+        } else onDeckMessage?.('lobby-deck-copy-card-error', '警告', ERROR_STRINGS[event.code], dupeEntry);
+        syncDupeEntry();
       }, { signal });
     }
     // DeckEditView hands BG.story to the character DataArea only: DataArea.showCard shows it while the selected
     // card's bookExist holds and opens CharaCardClip.pushStoryHandler's StoryClip over the view.
-    if (manifest.buttons.story && session?.readLibraryCatalog) {
-      const storyEntry = control(controls, 'story', '閱讀故事', manifest.buttons.story);
+    if (session?.readLibraryCatalog) {
+      const storyEntry = textButton(cardActions, 'story', '閱讀故事');
       storyEntry.hidden = true;
-      const storyView = mountLobbyLibraryStory(view, { session, signal, onStoryMusic, onRaidHelpUpdate });
+      const storyView = mountLobbyLibraryStory(screen, { session, signal, onStoryMusic, onRaidHelpUpdate });
       let storyIds = new Map();
       const storyOf = () => (category === 'character' ? storyIds.get(selection?.cardId) ?? 0 : 0);
       syncStoryEntry = () => { storyEntry.hidden = !(storyOf() > 0); };
@@ -1073,14 +1066,28 @@ export function mountLobbyDeck(host, {
         if (storyId > 0 && !busy() && !signal.aborted) storyView.open(storyId, storyEntry);
       });
     }
-    const sort = element(controls, 'select', 'lobby-deck-select', 'sort');
-    sort.setAttribute('aria-label', '卡冊排序');
-    const filter = element(controls, 'select', 'lobby-deck-select', 'filter');
-    filter.setAttribute('aria-label', '搜尋角色');
-    // SortArea and SelectArea ComboBoxes: dropdownWidth 95 under the 96 x 18 fields at y 423, five and ten rows.
-    mountFlexSelectList(sort, element(controls, 'div', 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
-    mountFlexSelectList(filter, element(controls, 'div', 'lobby-deck-select-list'), { x: 452, y: 441, width: 95, rowCount: 10, signal });
+    const sort = find('sort');
+    const filter = find('filter');
+    const filterLabel = find('character-filter');
+    const mountBinderList = (select, minWidth, rowCount) => mountFlexSelectList(
+      select, element(workspace, 'div', 'lobby-deck-binder-options'), {
+        signal, rowCount, rowHeight: 32,
+        position(height) {
+          const anchor = stageRect(select);
+          const bounds = stageRect(workspace);
+          const width = Math.min(bounds.width, Math.max(anchor.width, minWidth));
+          const below = anchor.bottom - bounds.top;
+          return {
+            left: Math.max(0, Math.min(anchor.left - bounds.left, bounds.width - width)),
+            top: below + height <= bounds.height ? below : Math.max(0, anchor.top - bounds.top - height),
+            width,
+          };
+        },
+      });
+    const sortList = mountBinderList(sort, 110, 6);
+    const filterList = mountBinderList(filter, 184, 8);
     function paintSortOptions() {
+      sortList.close();
       const slotBrowse = slotKinds.has(category);
       sort.replaceChildren();
       for (const [value, label] of slotBrowse ? slotSortChoices : sortChoices) {
@@ -1091,23 +1098,12 @@ export function mountLobbyDeck(host, {
       sort.value = slotBrowse ? slotOrders.get(category) ?? 'id' : order;
     }
     let decks = projection?.decks ?? [];
-    let equipmentCostSeats = new Set();
-
-    function loadEquipmentCostSeats(editType) {
-      const seats = decks[deckIndex]?.cards.map(({ position }) => position) ?? [];
-      // DeckArea.loadDeckData reveals occupied rows in Character/Monster and
-      // clears vacant rows in every view. Tab changes alone only affect the role area.
-      const reveal = editType === 'character' || editType === 'monster';
-      equipmentCostSeats = new Set(seats.filter(position => reveal || equipmentCostSeats.has(position)));
-    }
-    loadEquipmentCostSeats(lastDeckCategories.get(session) ?? 'character');
-    if (session) lastDeckCategories.set(session, category);
-
     const ownedGroups = () => (projection?.groups ?? []).map(group => ({ ...group, card: catalog.get(group.cardId) }));
     let groups = ownedGroups();
 
     function paintCharacterFilter() {
-      const identities = new Map([[0, '- ALL -']]);
+      filterList.close();
+      const identities = new Map([[0, parameterLabel('全部角色', 'All characters', 'すべてのキャラクター')]]);
       // CharaSelectComboBox lists every released character, owned or not; its index is the character ID.
       for (const [index, name] of (filterNames ?? []).entries()) identities.set(index + 1, name);
       for (const { card } of filterNames ? [] : groups) {
@@ -1159,232 +1155,235 @@ export function mountLobbyDeck(host, {
       return rows;
     }
 
+    let cancelBinderTurn;
+
+    function paintBinderCostWarnings(tile, row, deck, costs) {
+      if (!row.binder || !costs.length || costs.length >= 3 || !costWarningKinds.has(row.card.kind)
+          || partyContainsCharacter(deck.cards.map(member => catalog.get(member.cardId)), row.card)) return;
+
+      const candidate = { cardId: row.cardId, position: costs.length };
+      const updated = deckCharacterCosts([...deck.cards, candidate], catalog);
+      if (!updated.length) return;
+
+      const candidateCorrection = updated.at(-1).correction;
+      const highest = Math.max(...costs.map(({ base }) => base));
+      const warnings = costs.map(({ base, correction }, index) => candidateCorrection
+        ? (base === highest ? candidateCorrection : 0)
+        : updated[index].correction - correction).filter(Boolean);
+      if (!warnings.length) return;
+
+      const icons = element(tile, 'span', 'lobby-deck-card-cost-warnings');
+      icons.setAttribute('aria-hidden', 'true');
+      for (const warning of warnings) {
+        element(icons, 'span', 'lobby-deck-cost-alert').dataset.correction = String(warning);
+      }
+      tile.setAttribute('aria-description', warnings.map(warning => `Cost +${warning}`).join(', '));
+    }
+
     function paintBinder(delta = 0) {
+      cancelBinderTurn?.();
       const kind = slotKinds.get(category);
       const slotBrowse = kind !== undefined;
       const rows = slotBrowse ? slotBinderRows(kind) : binderRows();
-      const count = Math.max(1, Math.ceil(rows.length / pageSize));
-      page = (page + delta + count) % count;
+      const deck = decks[deckIndex];
+      const costs = slotBrowse || !deck ? [] : deckCharacterCosts(deck.cards, catalog);
+      const { columns, rows: gridRows } = binderLayout;
+      const cardsPerSheet = columns * gridRows;
+      const sheetCount = Math.ceil(rows.length / cardsPerSheet);
+      const spreadCount = Math.max(1, Math.ceil(sheetCount / sheets.length));
+      page = (Math.min(page, spreadCount - 1) + delta + spreadCount) % spreadCount;
+      const firstSheet = page * sheets.length + 1;
       binderPages.set(category, page);
-      binder.replaceChildren();
+      spread.style.setProperty('--binder-columns', columns);
+      spread.style.setProperty('--binder-rows', gridRows);
       binder.dataset.category = category;
       view.dataset.category = category;
-      for (const [index, row] of rows.slice(page * pageSize, (page + 1) * pageSize).entries()) {
-        const copies = `${row.binder}/${row.total}`;
-        const [x, y] = lobbyDeckBinderPosition(index);
-        if (slotBrowse) slotTile(binder, row, x, y, { copies, submit: draftSlotEquip, dropZone: lobbyDeckSlotParent });
-        else cardTile(binder, row, x, y, copies, draftBinderCard);
-      }
-      pageLabel.textContent = `${page + 1}/${count}`;
-      // BG.binderPrev/binderNext stay live SimpleButtons on a single page (hand cursor and over skin); a turn is a no-op.
-      binder.dataset.pages = String(count);
-      filter.hidden = search.hidden = category !== 'character';
-      characterParameters.hidden = characterDetails.hidden = slotBrowse;
-      slotDetails.hidden = !slotBrowse;
-      for (const [key, panel] of slotParameters) panel.hidden = category !== key;
-      for (const [key, tab] of tabs) tab.setAttribute('aria-pressed', String(key === category));
-      for (const tab of party.querySelectorAll('[data-case-category]')) {
-        tab.setAttribute('aria-pressed', String(tab.dataset.caseCategory === category));
-      }
-    }
-
-    function paintEquipped(main, deck, kind, previousSlots, active) {
-      for (const member of deck.cards) {
-        const actor = element(main, 'div', 'lobby-deck-slot-parent');
-        if (active) {
-          actor.dataset.cardId = String(member.cardId);
-          actor.dataset.deckPosition = String(member.position);
-        } else actor.dataset.deckPreviewCard = String(member.cardId);
-        actor.setAttribute('aria-hidden', 'true');
-        place(actor, 143 + member.position * 89, 463, 84, 120);
-        cardFace(actor, { ...member, card: catalog.get(member.cardId) });
-      }
-      const translucentPaper = draw(main, casePaper);
-      translucentPaper.classList.add('lobby-deck-slot-case');
-      if (slotTabsHaveOwnArt) translucentPaper.classList.add('lobby-deck-slot-case-paper-only');
-      if (kind === 2) {
-        for (const member of deck.cards) {
-          const mask = catalog.get(member.cardId)?.slot;
-          const colors = Number.isSafeInteger(mask) ? [...String(mask)].map(Number).filter(color => color >= 1 && color <= 7).sort((a, b) => a - b) : [];
-          for (let index = 0; index < 6; index += 1) {
-            const marker = element(main, 'span', 'lobby-deck-event-slot');
-            marker.setAttribute('aria-hidden', 'true');
-            place(marker, 142 + member.position * 88 + index % 3 * 30, 468 + Math.floor(index / 3) * 65, 28, 43);
-            styleDeckEventSlot(marker, colors[index] ?? 0);
+      for (const [side, { cards, number }] of sheets.entries()) {
+        const sheet = firstSheet + side;
+        number.textContent = sheet <= sheetCount ? `${sheet} / ${sheetCount}` : '';
+        cards.replaceChildren();
+        for (let slot = 0; slot < cardsPerSheet; slot += 1) {
+          const cell = element(cards, 'div', 'lobby-deck-binder-cell');
+          const row = rows[(sheet - 1) * cardsPerSheet + slot];
+          if (!row) continue;
+          const copies = `${row.binder}/${row.total}`;
+          if (slotBrowse) slotTile(cell, row, 0, 0, { copies, submit: draftSlotEquip, dropZone: equipDrop });
+          else {
+            const tile = cardTile(cell, row, 0, 0, copies, draftBinderCard);
+            paintBinderCostWarnings(tile, row, deck, costs);
           }
         }
       }
-      const equipped = (projection.slots ?? []).filter(row => row.kind === kind && row.deckIndex === deck.index);
-      for (const item of equipped) {
-        const row = identifySlot({ ...item, slotKey: `party-${item.inventoryId}` });
-        const [x, y] = lobbyDeckEquippedPosition(kind, row.deckPosition, row.cardPosition);
-        if (!active) {
-          const face = element(main, 'div', 'lobby-deck-slot-parent');
-          face.dataset.deckPreviewSlot = String(row.cardId);
-          face.setAttribute('aria-hidden', 'true');
-          place(face, x, y, kind === 2 ? 28 : 84, kind === 2 ? 43 : 120);
-          slotFace(face, row, kind === 2, .5);
-          continue;
+      const lastSheet = Math.min(firstSheet + sheets.length - 1, sheetCount);
+      const visiblePages = firstSheet === lastSheet ? String(firstSheet) : `${firstSheet}–${lastSheet}`;
+      const announcement = sheetCount
+        ? parameterLabel(`第 ${visiblePages} 頁，共 ${sheetCount} 頁`, `Page ${visiblePages} of ${sheetCount}`, `全 ${sheetCount} ページ中 ${visiblePages} ページ`)
+        : parameterLabel('沒有符合的卡片', 'No matching cards', '該当するカードがありません');
+      if (pageLabel.textContent !== announcement) pageLabel.textContent = announcement;
+      binder.dataset.pages = String(spreadCount);
+      backPage.disabled = nextPage.disabled = spreadCount === 1;
+      filterLabel.hidden = category !== 'character';
+      characterDetails.hidden = slotBrowse;
+      slotDetails.hidden = !slotBrowse;
+      for (const [key, tab] of tabs) tab.setAttribute('aria-pressed', String(key === category));
+    }
+
+    function deckEquipment(deck, kind) {
+      return kind === undefined ? [] : (projection.slots ?? [])
+        .filter(row => row.kind === kind && row.deckIndex === deck.index)
+        .map(row => identifySlot({ ...row, slotKey: `party-${row.inventoryId}` }));
+    }
+
+    function paintEquipment(seat, member, slots, kind, active = true) {
+      const tag = active ? 'div' : 'span';
+      const loadout = element(seat, tag, 'lobby-deck-loadout');
+      const drawSlot = (cell, row, compact) => {
+        if (active) {
+          const tile = slotTile(cell, row, 0, 0, { compact, submit: draftSlotUnequip, dropZone: binderDrop });
+          if (!compact) tile.style.width = tile.style.height = '100%';
+        } else slotFace(cell, row, compact, .5);
+      };
+      if (kind === 0) {
+        const row = slots[0];
+        if (row) drawSlot(element(loadout, tag, 'lobby-deck-weapon-cell'), row, false);
+        return;
+      }
+      const mask = catalog.get(member.cardId)?.slot;
+      const colors = Number.isSafeInteger(mask) ? [...String(mask)].map(Number)
+        .filter(color => color >= 1 && color <= 7).sort((a, b) => a - b) : [];
+      for (let index = 0; index < 6; index += 1) {
+        const cell = element(loadout, tag, 'lobby-deck-event-cell');
+        const row = slots.find(item => item.cardPosition === index);
+        if (row) drawSlot(cell, row, true);
+        else {
+          const marker = element(cell, 'span', 'lobby-deck-event-slot');
+          marker.setAttribute('aria-hidden', 'true');
+          styleDeckEventSlot(marker, colors[index] ?? 0);
         }
-        const tile = slotTile(main, row, x, y, { compact: kind === 2, submit: draftSlotUnequip, dropZone: isLobbyBinderDrop });
-        const previous = previousSlots?.find(slot => slot.inventoryId === row.inventoryId && slot.deckIndex === deck.index);
-        if (kind === 2 && previous && previous.cardPosition !== item.cardPosition
-            && !view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          const [oldX, oldY] = lobbyDeckEquippedPosition(kind, previous.deckPosition, previous.cardPosition);
-          tile.animate([{ transform: `translate(${oldX - x}px, ${oldY - y}px)` }, { transform: 'translate(0, 0)' }],
-            { duration: 200, easing: returnCardEase });
-        }
       }
     }
 
-    function caseTransform([x, y, scale, rotation]) {
-      // Flash's positive Z points away from the viewer; CSS's points toward it.
-      return `translate(${x - 215}px, ${y - 443}px) rotateY(${-rotation}deg) scale(${scale})`;
-    }
-
-    function caseDepth(index) {
-      // DeckArea keeps loaded cases and inserts newly seen ones behind the existing cases at depth 0.
-      if (!caseDepths.has(index)) caseDepths.set(index, -caseDepths.size);
-      return caseDepths.get(index);
-    }
-
-    function paintCaseTabs(panel, active) {
-      for (const [key, over] of Object.entries(manifest.caseTabs)) {
-        const tab = element(panel, 'button', 'lobby-deck-art-button lobby-deck-case-tab', active ? `case-tab-${key}` : null);
-        tab.type = 'button';
-        tab.tabIndex = active ? 0 : -1;
-        tab.dataset.caseCategory = key;
-        tab.setAttribute('aria-label', categories[key]);
-        tab.setAttribute('aria-pressed', String(key === category));
-        const x = 115 + over.x, y = 443 + over.y;
-        place(tab, x, y, over.width, over.height);
-        const slot = slotTabsHaveOwnArt && slotKinds.has(category) ? over.slot : null;
-        if (slot) draw(tab, slot.up, over.x, over.y).dataset.skin = 'up';
-        draw(tab, slot?.over ?? over, over.x, over.y).dataset.skin = 'over';
-      }
-    }
-
-    function sideCase(deck, index, slotKind) {
-      const panel = element(party, 'div', `lobby-deck-side-case lobby-deck-side-${index === 0 ? 'left' : 'right'}`);
-      panel.dataset.previewDeckIndex = String(deck.index);
-      panel.style.transform = caseTransform(deckCasePositions[index]);
-      panel.style.zIndex = String(caseDepth(deck.index));
-      draw(panel, casePaper).classList.add('lobby-deck-case-paper');
-      if (slotKind !== undefined) paintEquipped(panel, deck, slotKind, undefined, false);
-      else for (const member of deck.cards) {
-        const face = element(panel, 'div', 'lobby-deck-slot-parent');
-        face.dataset.deckPreviewCard = String(member.cardId);
-        face.setAttribute('aria-hidden', 'true');
-        place(face, 143 + member.position * 89, 463, 84, 120);
-        cardFace(face, { ...member, card: catalog.get(member.cardId) });
-      }
-      paintCaseTabs(panel, false);
-      return panel;
-    }
-
-    function paintDeck(delta = 0, previousCards, released, previousSlots) {
-      previous.disabled = next.disabled = decks.length < 2;
-      const deck = decks[deckIndex];
+    function paintNeighbor(button, deck, slotKind) {
+      const cover = button.querySelector('.lobby-deck-cover-slots');
+      cover.replaceChildren();
+      button.disabled = !deck;
+      const direction = button === previous
+        ? parameterLabel('上一個牌組', 'Previous deck', '前のデッキ')
+        : parameterLabel('下一個牌組', 'Next deck', '次のデッキ');
+      button.setAttribute('aria-label', deck ? `${direction}　${deck.name}` : direction);
+      button.title = deck?.name ?? '';
       if (!deck) return;
-      const focusedTab = view.ownerDocument.activeElement?.closest('.lobby-deck-case-tab')?.dataset.caseCategory;
+      const items = deckEquipment(deck, slotKind);
+      for (const member of deck.cards) {
+        const seat = element(cover, 'span', 'lobby-deck-cover-seat');
+        seat.style.gridColumn = member.position + 1;
+        const face = element(seat, 'span', 'lobby-deck-slot-parent');
+        cardFace(face, { ...member, card: catalog.get(member.cardId) });
+        if (slotKind !== undefined) {
+          paintEquipment(seat, member, items.filter(item => item.deckPosition === member.position), slotKind, false);
+        }
+      }
+    }
+
+    function paintDeck(direction = 0) {
+      const deck = decks[deckIndex];
+      nameField.disabled = !deck;
+      remove.disabled = !session?.removeDeckCard || !deck?.cards.length;
+      deckPositions.hidden = !deck;
+      if (!deck) return;
+      const focused = view.ownerDocument.activeElement;
+      const focusId = focused?.dataset.inventoryId ?? focused?.dataset.slotInventoryId;
+      const restoreFocus = party.contains(focused) && focusId;
       view.dataset.deckIndex = String(deck.index);
       party.dataset.deckIndex = String(deck.index);
       party.replaceChildren();
       const slotKind = slotKinds.get(category);
-      const sides = new Map();
-      const activeDepth = caseDepth(deck.index);
-      if (decks.length > 1) {
-        sides.set(0, sideCase(decks[(deckIndex - 1 + decks.length) % decks.length], 0, slotKind));
-        sides.set(2, sideCase(decks[(deckIndex + 1) % decks.length], 2, slotKind));
+      const equipmentCategory = slotKind === undefined ? 'character' : category;
+      deckCase.parentElement.dataset.equipment = party.dataset.equipment = equipmentCategory;
+      for (const tab of caseTabs) tab.setAttribute('aria-pressed', String(tab.dataset.caseCategory === equipmentCategory));
+      const equipped = deckEquipment(deck, slotKind);
+      const count = decks.length;
+      const positionLabel = parameterLabel(`第 ${deckIndex + 1} 個牌組，共 ${count} 個`,
+        `Deck ${deckIndex + 1} of ${count}`, `全 ${count} デッキ中 ${deckIndex + 1} 番目`);
+      deckPositions.setAttribute('aria-label', positionLabel);
+      deckPositions.replaceChildren();
+      for (let index = 0; index < count; index += 1) {
+        const dot = element(deckPositions, 'span', 'lobby-deck-position');
+        dot.toggleAttribute('data-current', index === deckIndex);
       }
-      const main = element(party, 'div', 'lobby-deck-main-case');
-      main.style.zIndex = String(activeDepth);
-      draw(main, casePaper).classList.add('lobby-deck-case-paper');
-      const reducedMotion = view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (slotKind !== undefined) paintEquipped(main, deck, slotKind, previousSlots, true);
-      else {
-        for (let position = 0; position < 3; position += 1) {
-          const slot = element(main, 'div', 'lobby-deck-drop-slot', `slot-${position}`);
-          place(slot, 143 + position * 89, 489, 85, 121);
-          slot.setAttribute('aria-hidden', 'true');
-          slot.dataset.dropState = deck.cards.some(row => row.position === position) ? 'occupied'
-            : !editBlocked() && deckAppendPosition(deck) === position ? 'available' : 'blocked';
+      paintNeighbor(previous, count > 1 ? decks[(deckIndex - 1 + count) % count] : null, slotKind);
+      paintNeighbor(next, count > 1 ? decks[(deckIndex + 1) % count] : null, slotKind);
+      for (let position = 0; position < 3; position += 1) {
+        const seat = element(party, 'div', 'lobby-deck-seat', `slot-${position}`);
+        seat.dataset.seat = String(position);
+        const member = deck.cards.find(row => row.position === position);
+        const available = slotKind === undefined && !editBlocked() && deckAppendPosition(deck) === position;
+        seat.dataset.dropState = member ? 'occupied' : available ? 'available' : 'blocked';
+        if (!member) {
+          seat.setAttribute('role', 'group');
+          seat.setAttribute('aria-label', available
+            ? parameterLabel('拖曳卡片到此', 'Drop a card here', 'カードをここにドラッグ')
+            : parameterLabel('空位', 'Empty slot', '空き枠'));
+          continue;
         }
-        for (const row of deck.cards) {
-          if (row.position > 2) continue;
-          const left = 143 + row.position * 89;
-          const top = 463;
-          const tile = cardTile(main, { ...row, card: catalog.get(row.cardId) }, left, top,
-            undefined, draftPartyCard, lobbyPartyDropZone);
-          tile.dataset.deckPosition = String(row.position);
-          const oldPosition = previousCards?.find(entry => entry.inventoryId === row.inventoryId)?.position;
-          if (!reducedMotion && oldPosition !== undefined && oldPosition !== row.position) {
-            const fromRelease = released?.inventoryId === row.inventoryId;
-            const dx = fromRelease ? released.left - left : (oldPosition - row.position) * 89;
-            const dy = fromRelease ? released.top - top : 0;
-            tile.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-              { duration: 200, easing: returnCardEase });
-          }
+        const row = { ...member, card: catalog.get(member.cardId) };
+        const portrait = element(seat, 'div', 'lobby-deck-seat-card');
+        if (slotKind === undefined) {
+          const tile = cardTile(portrait, row, 0, 0, undefined, draftPartyCard, partyDrop);
+          tile.dataset.deckPosition = String(position);
+          tile.style.width = tile.style.height = '100%';
+        } else {
+          const face = element(portrait, 'div', 'lobby-deck-slot-parent');
+          face.dataset.deckPosition = String(position);
+          face.setAttribute('aria-hidden', 'true');
+          cardFace(face, row);
+          paintEquipment(seat, member, equipped.filter(item => item.deckPosition === position), slotKind);
         }
       }
-      paintCaseTabs(main, true);
-      if (focusedTab) focusForKeyboard(party.querySelector(`[data-case-category="${focusedTab}"][tabindex="0"]`));
-      deckName.firstElementChild.textContent = `${deck.index}. `;
-      // DeckArea.loadDeckName rewrites the field on every reload, dropping an unsent edit.
-      deckName.lastElementChild.value = deck.name;
+      memberCosts.hidden = slotKind !== undefined;
+      memberCosts.replaceChildren();
+      const costs = memberCosts.hidden ? [] : deckCharacterCosts(deck.cards, catalog);
+      for (const { position, base, correction } of costs) {
+        const cost = element(memberCosts, 'span', 'lobby-deck-member-cost');
+        cost.style.gridColumn = String(position + 1);
+        cost.dataset.correction = String(correction);
+        element(cost, 'span', null).textContent = String(base);
+        if (correction) element(cost, 'small', null).textContent = ` +${correction}`;
+      }
+      if (restoreFocus) focusForKeyboard(party.querySelector(`[data-inventory-id="${focusId}"], [data-slot-inventory-id="${focusId}"]`));
+      deckIndexLabel.textContent = `${deck.index}.`;
+      nameField.value = deck.name;
       deckName.dataset.current = String(deckIndex === projection.selected);
-      total.textContent = lobbyDeckDisplayedCost(deck, projection.slots, slotCatalog.get(0)) ?? '';
-      for (const { position, base, correction } of deckCharacterCosts(deck.cards, catalog)) {
-        if (slotKind !== undefined && !equipmentCostSeats.has(position)) continue;
-        const label = element(party, 'span', 'lobby-deck-member-cost');
-        place(label, 110 + position * 89, 605, 150, 24);
-        label.dataset.correction = String(correction);
-        const value = element(label, 'span', 'lobby-deck-member-cost-base');
-        value.textContent = String(base);
-        if (correction) {
-          // DeckArea centers the base against the correction width, and the correction against the sum width.
-          const added = element(label, 'small', 'lobby-deck-member-cost-add');
-          value.dataset.widthText = ` +${correction}`;
-          added.textContent = value.dataset.widthText;
-          added.dataset.widthText = String(base + correction);
-        }
-      }
-      volume.replaceChildren();
-      marker.replaceChildren();
-      const volumeSkin = manifest.volumes[Math.min(decks.length, manifest.volumes.length) - 1];
-      if (volumeSkin) draw(volume, volumeSkin);
-      if (deckIndex < manifest.volumes.length) draw(marker, { ...manifest.indexMarker,
-        x: manifest.indexMarker.x + 9.958191 * deckIndex });
-      if (delta && !reducedMotion && sides.size) {
-        const slide = (panel, from, to, opacity = 1) => panel.animate([
-          { transform: caseTransform(from), opacity }, { transform: caseTransform(to), opacity: 1 },
-        ], { duration: 150, easing: 'cubic-bezier(.47,0,.745,.715)' });
-        const exiting = delta > 0 ? 0 : 2;
-        const entering = 2 - exiting;
-        const center = deckCasePositions[1];
-        partyAnimation?.cancel();
-        partyAnimation = slide(main, deckCasePositions[entering], center);
-        slide(sides.get(exiting), center, deckCasePositions[exiting]);
-        slide(sides.get(entering), [215 - delta * 225, 458, .3, deckCasePositions[entering][3]], deckCasePositions[entering], 0);
+      total.textContent = lobbyDeckDisplayedCost(deck, projection.slots, slotCatalog.get(0)) ?? '–';
+      if (direction && !reducedMotion.matches) {
+        caseAnimation?.cancel();
+        caseAnimation = deckCase.animate([
+          { transform: `perspective(700px) translateX(${direction * 18}%) rotateY(${direction * -58}deg) scale(.78)`, opacity: .65 },
+          { transform: 'perspective(700px) translateX(0) rotateY(0) scale(1)', opacity: 1 },
+        ], { duration: 175, easing: 'ease-out' });
       }
     }
 
-    function renderProjection(update, previousCards, released, previousSlots) {
+    function renderProjection(update) {
       const focused = view.ownerDocument.activeElement?.dataset.slotPhysicalId;
       projection = update;
       decks = update.decks;
-      loadEquipmentCostSeats(category);
+      if (!growth && !combine) back.setAttribute('aria-label', hasPendingEdits() ? '儲存並返回大廳' : '返回大廳');
       groups = ownedGroups();
       paintBinder();
-      paintDeck(0, previousCards, released, previousSlots);
-      if (category === 'weapon' && selection?.combined === true) {
+      paintDeck();
+      if (selection?.slotKey && selection.inventoryId) {
         const physicalId = selection.physicalInventoryId ?? selection.inventoryId;
-        const current = update.slots?.find(row => row.inventoryId === physicalId && row.combined === true);
+        const current = update.slots?.find(row => row.inventoryId === physicalId);
         const selected = current && current.deckIndex === decks[deckIndex]?.index
           ? identifySlot({ ...current, slotKey: `party-${physicalId}` })
-          : slotBinderRows(0).find(row => row.physicalInventoryId === physicalId);
-        selectCard(selected, false);
-        if (selected && focused === String(physicalId)) focusForKeyboard(view.querySelector(`button[data-slot-key="${selected.slotKey}"]`));
+          : slotBinderRows(selection.kind).find(row => selection.combined === true
+            ? row.physicalInventoryId === physicalId
+            : row.inventoryId === physicalId || (row.cardId === selection.cardId && row.combined === selection.combined));
+        if (selected) {
+          selectCard(selected, false);
+          if (focused === String(physicalId)) focusForKeyboard(view.querySelector(`button[data-slot-key="${selected.slotKey}"]`));
+        }
       }
     }
 
@@ -1455,12 +1454,12 @@ export function mountLobbyDeck(host, {
         return;
       }
       editNotice('draft');
-      renderProjection(update, deck.cards);
+      renderProjection(update);
     }
 
     function draftPartySwap(row, deck, position, released) {
-      if (!['character', 'monster', 'other'].includes(category) || deck.cards.length !== 3 || row.position === position) return false;
-      const target = deck.cards[position];
+      const target = deck?.cards[position];
+      if (!target || row.position === position || !['character', 'monster', 'other'].includes(category)) return false;
       const blocked = deckSwapBlock(deck, row.inventoryId, target.inventoryId, projection.slots, catalog, eventColors);
       if (blocked === 'monster-first') {
         editNotice('rejected');
@@ -1471,7 +1470,7 @@ export function mountLobbyDeck(host, {
         editNotice('rejected', blocked === 'slots' ? '此角色或目標位置的裝備資料需先確認。' : '無法交換角色位置。');
         return false;
       }
-      return stageCardMove(row, deck, { kind: 'swap', targetInventoryId: target.inventoryId, targetCardId: target.cardId }, released);
+      return stageCardMove(row, deck, { kind: 'swap', targetInventoryId: target.inventoryId, targetCardId: target.cardId });
     }
 
     function draftSlotEquip(row, position) {
@@ -1492,11 +1491,11 @@ export function mountLobbyDeck(host, {
       if (!update?.drafts.includes(draft)) return 'snap'; // BinderArea reloads an invalid in-zone card immediately.
       playQuestBattleEffect('deck-set', signal);
       editNotice('draft');
-      renderProjection(update, undefined, undefined, projection.slots);
+      renderProjection(update);
       return true;
     }
 
-    function stageCardMove(row, deck, move, released) {
+    function stageCardMove(row, deck, move) {
       const { kind } = move;
       const draft = { inventoryId: row.inventoryId, cardId: row.cardId, deckIndex: deck.index, ...move };
       const previous = projection.drafts.at(-1);
@@ -1515,7 +1514,7 @@ export function mountLobbyDeck(host, {
       if (kind !== 'swap') playQuestBattleEffect('deck-set', signal);
       if (kind === 'append') selectCard(row, false);
       editNotice(update.drafts.length ? 'draft' : 'idle');
-      renderProjection(update, kind === 'append' ? undefined : deck.cards, released);
+      renderProjection(update);
       return true;
     }
 
@@ -1692,39 +1691,88 @@ export function mountLobbyDeck(host, {
     };
 
     function turnDeck(delta) {
-      if (decks.length < 2 || busy() || partyAnimation?.playState === 'running') return;
+      if (decks.length < 2 || busy()) return;
       playBackClick();
       deckIndex = (deckIndex + delta + decks.length) % decks.length;
-      loadEquipmentCostSeats(category);
-      if (!slotKinds.has(category)) selectCard(null);
+      if (!slotKinds.has(category) || selection?.slotKey?.startsWith('party-')) selectCard(null, false);
       paintDeck(delta);
+      if (!slotKinds.has(category)) paintBinder();
     }
     function turnPage(delta) {
       if (busy() || binder.dataset.pages === '1') return;
+      if (reducedMotion.matches) {
+        paintBinder(delta);
+        return;
+      }
+
+      // Retain the painted paper until the turn reaches the spine. The incoming sheet uses the live canvases.
+      const oldSheets = sheets.map(({ sheet }) => {
+        const snapshot = sheet.cloneNode(true);
+        const copies = snapshot.querySelectorAll('canvas');
+        sheet.querySelectorAll('canvas').forEach((canvas, index) => {
+          if (!canvas.hidden && canvas.width && canvas.height) copies[index].getContext('2d')?.drawImage(canvas, 0, 0);
+        });
+        return snapshot;
+      });
       paintBinder(delta);
+      const overlay = element(spread, 'div', 'lobby-deck-page-turning-layer');
+      overlay.inert = true;
+      overlay.setAttribute('aria-hidden', 'true');
+      overlay.append(...oldSheets);
+      const outgoingSide = delta > 0 ? 1 : 0;
+      const incomingSide = 1 - outgoingSide;
+      const foldTime = 150;
+      const fold = oldSheets[outgoingSide].animate([
+        { transform: 'rotateY(0deg)' },
+        { transform: `rotateY(${-delta * 90}deg)` },
+      ].map(frame => ({ ...frame, transformOrigin: delta > 0 ? 'left center' : 'right center' })), {
+        duration: foldTime, easing: 'ease-in', fill: 'forwards',
+      });
+      const unfold = sheets[incomingSide].sheet.animate([
+        { transform: `rotateY(${delta * 90}deg)` },
+        { transform: 'rotateY(0deg)' },
+      ].map(frame => ({ ...frame, transformOrigin: delta > 0 ? 'right center' : 'left center' })), {
+        delay: foldTime, duration: 190, easing: 'ease-out', fill: 'both',
+      });
+      const finish = () => {
+        if (cancelBinderTurn !== finish) return;
+        cancelBinderTurn = undefined;
+        overlay.remove();
+        fold.cancel();
+        unfold.cancel();
+      };
+      cancelBinderTurn = finish;
+      void fold.finished.then(() => overlay.remove(), () => {});
+      void unfold.finished.then(finish, finish);
     }
+    function restoreTabSelection() {
+      const row = tabSelections.get(category);
+      if (!row) {
+        selectCard(null, false);
+        return;
+      }
+      const card = row.slotKey ? slotCatalog.get(row.kind)?.get(row.cardId) : catalog.get(row.cardId);
+      selectCard(card === row.card ? row : { ...row, card }, false);
+    }
+
     function changeCategory(key) {
       if (category === key || busy()) return;
       hideCostTip();
       const refreshParty = slotKinds.has(category) || slotKinds.has(key);
       category = key;
-      if (session) lastDeckCategories.set(session, key);
       page = binderPages.get(key) ?? 0;
-      selectCard(slotKinds.has(key) ? slotSelections.get(key) : characterSelection, false);
+      restoreTabSelection();
       paintSortOptions();
       paintBinder();
       if (refreshParty) paintDeck();
     }
-    listen(party, 'click', event => {
-      const tab = event.target.closest('[data-case-category]');
-      if (tab) changeCategory(tab.dataset.caseCategory);
-    });
-    for (const [key, label] of Object.entries(categories)) {
-      const tab = control(controls, `tab-${key}`, label, manifest.buttons[key]);
+    for (const [key, [label]] of Object.entries(categories)) {
+      const tab = textButton(find('tabs'), `tab-${key}`, label);
+      tab.lang = 'en';
       tabs.set(key, tab);
-      tab.className += ' lobby-deck-tab';
       listen(tab, 'click', () => changeCategory(key));
     }
+    for (const tab of caseTabs) listen(tab, 'click', () => changeCategory(tab.dataset.caseCategory));
     listen(previous, 'click', () => turnDeck(-1));
     listen(next, 'click', () => turnDeck(1));
     listen(backPage, 'click', () => turnPage(-1));
@@ -1745,54 +1793,82 @@ export function mountLobbyDeck(host, {
       page = 0;
       paintBinder();
     });
-    // BinderArea.mouseWheelHandler turns a page only for a MouseEvent.delta of 3 or more either way. The Flash Player
-    // plugin derived it from the browser's wheelDelta / 40 (one notch = 120 = 3), so a small trackpad step does nothing.
-    listen(binder, 'wheel', event => {
-      if (binder.dataset.pages === '1' || !event.deltaY) return;
-      event.preventDefault();
-      const delta = flashWheelDelta(event);
-      if (Math.abs(delta) >= 3) turnPage(-Math.sign(delta));
-    });
     paintSortOptions();
     paintCharacterFilter();
     paintDeck();
     paintBinder();
+    function resizeBinder() {
+      const nextLayout = readBinderLayout();
+      if (signal.aborted || (binderLayout.columns === nextLayout.columns && binderLayout.rows === nextLayout.rows)) return;
+      finishDrag(null, false);
+      const oldCapacity = binderLayout.columns * binderLayout.rows;
+      const newCapacity = nextLayout.columns * nextLayout.rows;
+      for (const [key, index] of binderPages) binderPages.set(key, Math.floor(index * oldCapacity / newCapacity));
+      binderLayout = nextLayout;
+      page = binderPages.get(category) ?? 0;
+      paintBinder();
+    }
+    const binderResize = new ResizeObserver(resizeBinder);
+    binderResize.observe(spread);
+    listen(view.ownerDocument.defaultView, 'resize', () => {
+      sortList.close();
+      filterList.close();
+      resizeBinder();
+    });
+    signal.addEventListener('abort', () => {
+      binderResize.disconnect();
+      cancelBinderTurn?.();
+    }, { once: true });
     if (view.dataset.characterCatalog === 'loading') {
-      void characterCatalog.then(async state => {
-        // Retain the already usable catalog or case animation while its character definitions arrive.
-        await partyAnimation?.finished.catch(() => {});
+      void characterCatalog.then(state => {
         if (signal.aborted) return;
         view.dataset.characterCatalog = state;
         showCharacterCatalogStatus(state);
         if (state === 'unavailable') return;
         groups = ownedGroups();
         paintCharacterFilter();
-        if (characterSelection) {
-          characterSelection = { ...characterSelection, card: catalog.get(characterSelection.cardId) };
-          if (!slotKinds.has(category)) selectCard(characterSelection, false);
-        }
+        if (!slotKinds.has(category) && selection) restoreTabSelection();
         paintBinder();
         paintDeck();
       });
     }
-    const growthArtwork = session?.levelUpLobbyDeckCard || session?.combineLobbyWeapon ? loadDeckGrowthArt(signal) : null;
-    if (session?.levelUpLobbyDeckCard) {
-      void growthArtwork.then(growthArt => {
+    if (session?.levelUpLobbyDeckCard || session?.combineLobbyWeapon) {
+      const canCombine = row => category === 'weapon' && row?.binder > 0 && row.card && row.card.weaponType !== 1
+        && !(row.cardId >= 22 && row.cardId <= 300) && (row.combined !== true || Boolean(row.combinedData));
+      const canGrow = row => Boolean(session.levelUpLobbyDeckCard && !slotKinds.has(category)
+        && row?.card?.growth?.upgrades?.length);
+      const combineArtwork = session.combineLobbyWeapon ? loadDeckCombineArt(signal).catch(() => null) : null;
+      void loadDeckGrowthArt(signal).then(growthArt => {
         if (signal.aborted) return;
-        const entry = createDeckGrowthButton(controls, 'open', '成長', growthArt.buttons.entry);
-        syncGrowthEntry = () => {
-          entry.hidden = slotKinds.has(category) || !Array.isArray(selection?.card?.growth?.upgrades);
+        const entry = createDeckGrowthButton(previewActions, 'open', '成長', growthArt.buttons.entry);
+        entry.removeAttribute('style');
+        for (const image of entry.querySelectorAll('img')) image.removeAttribute('style');
+        let combineArt;
+        syncEnhancementEntry = () => {
+          const weapon = Boolean(combineArt && canCombine(selection));
+          entry.hidden = !weapon && !canGrow(selection);
+          entry.setAttribute('aria-label', weapon ? '合成' : '成長');
         };
-        syncGrowthEntry();
+        syncEnhancementEntry();
+        void combineArtwork?.then(art => {
+          if (signal.aborted || !art) return;
+          combineArt = art;
+          syncEnhancementEntry();
+        });
         listen(entry, 'click', async () => {
           const source = selection;
           if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
-          // DataArea saves existing DeckEditor intentions before it opens Requirements.
+          const mode = category;
           if (hasPendingEdits() && !await saveDrafts()) return;
-          if (signal.aborted) return;
+          if (signal.aborted || category !== mode) return;
+          if (combineArt && canCombine(source)) openCombine(source.inventoryId);
+          else if (canGrow(source)) openGrowth(source);
+        });
+
+        function openGrowth(source) {
           playBackClick();
           view.dataset.growthOpen = 'true';
-          binder.inert = party.inert = preview.inert = true;
+          workspace.inert = true;
           back.setAttribute('aria-label', '返回編輯牌組');
           focusForKeyboard(back);
           growth = mountLobbyDeckGrowth(view, {
@@ -1809,7 +1885,7 @@ export function mountLobbyDeck(host, {
             },
             fallbackFocus: back,
             onBackLock: locked => { back.disabled = locked; },
-            onRejected: onDeckGrowthRejected,
+            onConfirm: onDeckConfirm, onMessage: onDeckMessage,
             onVerified(cards) {
               for (const [id, card] of cards) if (card) catalog.set(id, card);
               const update = projectLobbyDeckInventory(session.initialData);
@@ -1818,7 +1894,7 @@ export function mountLobbyDeck(host, {
             onClose() {
               growth = null;
               delete view.dataset.growthOpen;
-              binder.inert = party.inert = preview.inert = false;
+              workspace.inert = false;
               back.disabled = false;
               back.setAttribute('aria-label', '返回大廳');
               const row = groups.find(group => group.cardId === source.cardId);
@@ -1829,40 +1905,25 @@ export function mountLobbyDeck(host, {
               focusForKeyboard(focus);
             },
           });
-        });
-      }).catch(() => {});
-    }
-    if (session?.combineLobbyWeapon) {
-      // DataArea.usefulCompoBaseWeaponCard: a Binder weapon that is neither a material nor an old dedicated card.
-      const eligible = row => category === 'weapon' && row?.binder > 0 && row.card && row.card.weaponType !== 1
-        && !(row.cardId >= 22 && row.cardId <= 300) && (row.combined !== true || Boolean(row.combinedData));
-      void Promise.all([growthArtwork, loadDeckCombineArt(signal)]).then(([growthArt, combineArt]) => {
-        if (signal.aborted) return;
-        const entry = createDeckGrowthButton(controls, 'combine-entry', '合成', growthArt.buttons.entry);
-        entry.id = 'lobby-deck-combine-open';
-        syncCombineEntry = () => { entry.hidden = !eligible(selection); };
-        syncCombineEntry();
-        listen(entry, 'click', async () => {
-          if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
-          const selectedId = selection.inventoryId;
-          if (hasPendingEdits() && !await saveDrafts()) return;
-          if (signal.aborted) return;
+        }
+
+        function openCombine(selectedId) {
           const source = slotBinderRows(0).find(row => row.inventoryId === selectedId);
-          if (!eligible(source)) return;
+          if (!canCombine(source)) return;
           playBackClick();
           view.dataset.combineOpen = 'true';
-          binder.inert = party.inert = preview.inert = true;
+          workspace.inert = true;
           for (const tab of tabs.values()) tab.disabled = true;
           back.setAttribute('aria-label', '返回編輯牌組');
           focusForKeyboard(back);
           combine = mountLobbyDeckCombine(view, {
             source, session, manifest: combineArt, signal,
-            paintWeapon(parent, row) { slotFace(parent, row); },
+            paintWeapon(parent, row, { scale }) { slotFace(parent, row, false, scale); },
             readWeapon: cardId => slotCatalog.get(0)?.get(cardId),
-            loadWeapon,
+            loadWeapon, characterNames: filterNames,
             onBackLock: locked => { back.disabled = locked; },
             onBinderReturn: rememberWeaponReturns,
-            onRejected: onDeckCombineRejected,
+            onConfirm: onDeckConfirm, onMessage: onDeckMessage,
             async onVerified(receipt) {
               const definition = await loadWeapon(receipt.weapon.cardId, signal);
               if (signal.aborted) return;
@@ -1873,7 +1934,7 @@ export function mountLobbyDeck(host, {
             onClose({ baseInventoryId } = {}) {
               combine = null;
               delete view.dataset.combineOpen;
-              binder.inert = party.inert = preview.inert = false;
+              workspace.inert = false;
               for (const tab of tabs.values()) tab.disabled = false;
               back.disabled = false;
               back.setAttribute('aria-label', '返回大廳');
@@ -1883,7 +1944,7 @@ export function mountLobbyDeck(host, {
               focusForKeyboard(focus);
             },
           });
-        });
+        }
       }).catch(() => {});
     }
     void slotResources.definitions.then(definitions => {
@@ -1891,21 +1952,10 @@ export function mountLobbyDeck(host, {
       slotCatalog = definitions;
       for (const [id, card] of definitions.get(2)) if (Number.isInteger(card.color)) eventColors.set(id, card.color);
       if (slotKinds.has(category)) {
-        if (selection?.slotKey) selectCard(identifySlot(selection), false);
+        if (selection) restoreTabSelection();
         paintBinder();
         paintDeck();
       } else total.textContent = lobbyDeckDisplayedCost(decks[deckIndex], projection.slots, slotCatalog.get(0)) ?? '';
-    }).catch(() => {});
-    void slotResources.artwork.then(slotArt => {
-      if (!slotArt || signal.aborted) return;
-      for (const key of slotKinds.keys()) {
-        const art = slotArt.details?.[key];
-        if (!art) continue;
-        const panel = draw(chrome, art);
-        panel.className += ' lobby-deck-slot-parameters';
-        panel.hidden = category !== key;
-        slotParameters.set(key, panel);
-      }
     }).catch(() => {});
     void Promise.all([slotResources.definitions, slotResources.artwork]).then(([definitions, artwork]) => {
       if (signal.aborted) return;
@@ -1917,6 +1967,11 @@ export function mountLobbyDeck(host, {
   session?.subscribeAvatar?.(refreshNextGrowth, { signal });
   const ready = (async () => {
     try {
+      if (session?.initialData?.avatar && !signal.aborted) {
+        void mountAvatarLayer(avatarLayer, {
+          session, signal, idPrefix: 'lobby-deck', statusLayout: 'top', statusOnly: true, navigation: [back],
+        });
+      }
       const equippedEvents = (projection?.slots ?? []).filter(row => row.deckIndex > 0 && row.kind === 2).map(row => row.cardId);
       const binderEvents = (projection?.slots ?? []).filter(row => row.deckIndex === 0 && row.deckPosition === 0 && row.kind === 2)
         .map(row => row.cardId);
@@ -1944,16 +1999,11 @@ export function mountLobbyDeck(host, {
         catalogState = 'unavailable';
         return catalogState;
       });
-      const [manifest, filterNames] = await Promise.all([
-        readJSON(new URL('index.json', art), signal),
-        readJSON('/api/deck-character-names', signal).then(reply => (Array.isArray(reply?.names) ? reply.names : null), () => null),
-      ]);
+      const filterNames = await readJSON('/api/deck-character-names', signal)
+        .then(reply => (Array.isArray(reply?.names) ? reply.names : null), () => null);
       if (signal.aborted) return;
       view.dataset.characterCatalog = catalogState;
-      renderScene(manifest, catalog, characterCatalog, eventColors, slotResources, filterNames);
-      if (session?.initialData?.avatar) {
-        void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck', navigation: [back] }).catch(() => {});
-      }
+      renderScene(catalog, characterCatalog, eventColors, slotResources, filterNames);
       // Artwork decodes independently of the fixed hit areas and authenticated inventory.
       view.dataset.state = projection ? 'ready' : 'unavailable';
       if (projection) {

@@ -23,7 +23,7 @@ const ERROR = '錯誤';
 const ALERT = '警告';
 export const COMBINE_SET_MESSAGES = Object.freeze([
   null,
-  { title: ERROR, message: '清單已滿' },
+  { title: ALERT, message: '清單已滿' },
   { title: ERROR, message: '已在清單中' },
   { title: ERROR, message: '此卡片無法用來合成' },
   { title: ERROR, message: '此卡片無法當作基底卡' },

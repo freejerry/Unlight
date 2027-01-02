@@ -1,9 +1,9 @@
 import { viewportPoint, viewportRect } from './stage-zoom.js';
 // The Flex ComboBox dropdown in the Halo skin, as the original draws it: it opens under the field, shows at most
 // `rowCount` rows, marks the selected row with the theme colour and scrolls by whole rows with a 16 px scroll bar.
-// The <select> stays the value holder and keyboard control; `list` is an empty positioned sibling.
+// The <select> stays the value holder and keyboard control. Responsive layouts can place the list using its height.
 // flex-combo.js is the button based ComboBox of the Match and Raid panels.
-export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20, rowCount = 5, signal } = {}) {
+export function mountFlexSelectList(select, list, { x, y, width, position, rowHeight = 20, rowCount = 5, signal } = {}) {
   let top = 0;
   let drag;
   list.hidden = true;
@@ -26,7 +26,9 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     const shown = Math.min(rowCount, options.length);
     const range = options.length - shown;
     top = Math.max(0, Math.min(range, top));
-    Object.assign(list.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${shown * rowHeight + 2}px` });
+    const height = shown * rowHeight + 2;
+    const box = position?.(height) ?? { left: x, top: y, width };
+    Object.assign(list.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${height}px` });
     list.replaceChildren();
     for (const option of options.slice(top, top + shown)) {
       const row = part(list, 'row');
@@ -50,7 +52,7 @@ export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20,
     paint();
   };
   select.addEventListener('mousedown', event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || select.disabled || select.options.length === 0) return;
     event.preventDefault();
     if (!list.hidden) return close();
     // ComboBox.displayDropdown starts one row above the selected index.

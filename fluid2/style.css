@@ -665,6 +665,10 @@ dialog[data-stage-positioned]:modal {
 
 .message-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 
+.message-dialog:is([data-action^="lobby-deck-"], [data-kind^="lobby-deck-"]) {
+  max-inline-size: min(256px, calc(var(--viewport-width) - 32px));
+}
+
 .message-dialog::backdrop, #login-dialog::backdrop {
   background: rgb(10 14 22 / 58%);
   animation: message-dialog-fade-in 100ms ease-out both;
@@ -778,14 +782,16 @@ dialog[data-stage-positioned]:modal {
 
 @media (pointer: coarse), (max-height: 500px) {
   .message-dialog {
-    --message-unit: 1px;
     --message-frame-width: calc(4 * var(--message-unit));
+    --message-action-height: 44;
+    --message-action-width: 44;
+  }
+
+  .message-dialog:where(:not([data-action^="lobby-deck-"], [data-kind^="lobby-deck-"])) {
     --message-font-size: 16;
     --message-title-height: 43;
     --message-padding: 18;
     --message-gap: 14;
-    --message-action-height: 44;
-    --message-action-width: 44;
     inline-size: calc(340 * var(--message-unit));
     min-inline-size: 0;
     max-inline-size: calc(var(--viewport-width) - 32px);

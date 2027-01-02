@@ -25,7 +25,7 @@ function pair(value, fallback) {
   return [parts[0] || 0, parts[1] ?? (fallback.length === 2 ? 0 : parts[0])];
 }
 
-function bring(card, { close } = {}) {
+function bring(card, { close, onReturn } = {}) {
   if (focused) release(focused, { immediate: true });
   const layer = card.closest(".quest-battle-layer");
   // The backdrop is a sibling of the battle's layers, so their depths compare with it.
@@ -59,7 +59,7 @@ function bring(card, { close } = {}) {
   const layerDepth = layer?.style.zIndex;
   if (layer) layer.style.zIndex = "1001";
 
-  const state = { card, motion, backdrop, layer, layerDepth, close, keyframes };
+  const state = { card, motion, backdrop, layer, layerDepth, close, onReturn, keyframes };
   focused = state;
   // Taps on the backdrop are handled with every other tap outside the card (the document's click listener below).
   backdrop.addEventListener("contextmenu", event => event.preventDefault());
@@ -79,6 +79,7 @@ function release(state, { immediate = false } = {}) {
     state.close?.();
     return;
   }
+  state.onReturn?.(MOVE_MS);
   const back = state.card.animate([...state.keyframes].reverse(), { duration: MOVE_MS, easing: EASE, fill: "forwards" });
   back.finished.then(() => {
     back.cancel();
@@ -91,8 +92,8 @@ function release(state, { immediate = false } = {}) {
 }
 
 // Quest deck cards use the same full-frame motion on every screen size.
-export function focusQuestDeckCard(card, close) {
-  const state = bring(card, { close });
+export function focusQuestDeckCard(card, close, onReturn) {
+  const state = bring(card, { close, onReturn });
   return () => release(state, { immediate: true });
 }
 

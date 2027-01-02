@@ -677,6 +677,14 @@
       "sourceFrame": 2,
       "sha256": "701829488816c7384b639faab55686312747082da2b4c89cefdf34e34a7211a8"
     },
+    "material-texture.jpg": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceBitmaps": [
+        1
+      ],
+      "sha256": "b6166fe18d7c407cf6e6e9575654d952c88c292bfbdd121658ef175e487a765a"
+    },
     "material-counts.png": {
       "source": "data/image/compo/compo_num.swf",
       "sourceSha256": "7ed0e709855139962b6f0b1ce94ded92abf6e98c439cf4b35699a70389c63ca1",

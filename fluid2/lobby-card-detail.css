@@ -1,0 +1,164 @@
+@font-face {
+  font-family: 'Unlight Library Ming';
+  src: url('./lobby-library-art/library-story.woff') format('woff');
+  font-display: swap;
+}
+
+:root { --lobby-card-detail-column: clamp(218px, 27%, 360px); }
+
+.lobby-card-detail {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px 6px;
+  background: #aaa9a5 url('./lobby-library-art/background.png')
+    right 66.667% / calc(100% * 760 / 192) calc(100% * 680 / 608) no-repeat;
+}
+
+.lobby-card-detail-inspection {
+  --card-detail-portrait-scale: calc(182 / 168);
+  display: grid;
+  flex: none;
+  justify-items: center;
+  min-width: 0;
+}
+.lobby-card-detail:has(.lobby-card-detail-empty:not([hidden])) :is(.lobby-card-detail-inspection, .lobby-card-detail-footer) {
+  display: none;
+}
+.lobby-card-detail-preview-frame {
+  position: relative;
+  width: calc(168px * var(--card-detail-portrait-scale));
+  aspect-ratio: 7 / 10;
+}
+.lobby-card-detail-preview {
+  /* Only the scaled frame reserves space, even when the preview moves into the dialog. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 168px;
+  height: 240px;
+  scale: var(--card-detail-portrait-scale);
+  transform-origin: top left;
+  perspective: 2962px;
+}
+.lobby-card-detail-enlarge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lobby-card-detail-enlarge:disabled { pointer-events: none; }
+.lobby-card-detail-popup { position: absolute; inset: 0; outline: none; pointer-events: none; }
+.lobby-card-detail-popup .lobby-card-detail-preview { transform-origin: center; pointer-events: auto; }
+/* During the return, let the angle determine which face is visible, even if a flip was interrupted. */
+.lobby-card-detail-preview [data-returning] { transform-style: preserve-3d; }
+.lobby-card-detail-preview [data-returning] > :is(.quest-battle-character-card, .quest-battle-character-review) {
+  backface-visibility: hidden;
+}
+.lobby-card-detail-preview [data-returning] > .quest-battle-character-review { transform: rotateY(180deg); }
+.lobby-card-detail :is(.lobby-card-detail-facts, .lobby-card-detail-enlarge):focus-visible {
+  outline: 2px solid #ead0a1;
+  outline-offset: -2px;
+}
+.lobby-card-detail-empty:not([hidden]) {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin: 0;
+  padding: 8px;
+  color: #25221f;
+  text-shadow: 0 0 4px #d3d2cd;
+  text-align: center;
+}
+
+.lobby-card-detail-facts:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #82858b #303236;
+  color: #fff;
+  font: 14px/1.22 'Unlight Library Ming', var(--interface-font, serif);
+  font-variant-numeric: tabular-nums;
+}
+.lobby-card-detail-sheet:not([hidden]) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+.lobby-card-detail-parameters {
+  display: grid;
+  align-content: start;
+  gap: 2px 0;
+  margin: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lobby-card-detail-parameters > div:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(max-content, 4.5em) minmax(0, 1fr);
+}
+.lobby-card-detail-identity .lobby-card-detail-parameters > div,
+.lobby-card-detail-parameters > :is([data-field="id"], [data-field="restriction"]) { grid-column: 1 / -1; }
+.lobby-card-detail-parameters :is(dt, dd),
+.lobby-card-detail-caption dd {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 1.5px .2em;
+  text-align: center;
+}
+.lobby-card-detail-parameters dt { background: #171414; white-space: nowrap; }
+.lobby-card-detail-parameters dd,
+.lobby-card-detail-caption dd {
+  background: #140f0f34;
+  text-shadow: 0 1px 2px #251f1f, 0 0 2px #251f1f;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lobby-card-detail-character-fields { grid-template-columns: repeat(2, minmax(4.5em, max-content) minmax(0, 1fr)); }
+.lobby-card-detail-character-fields > div:not([hidden]) {
+  grid-column: span 2;
+  grid-template-columns: subgrid;
+  white-space: nowrap;
+}
+.lobby-card-detail-character-fields > [data-field="id"]:not([hidden]) { grid-column: 1 / -1; }
+.lobby-card-detail-character-fields [data-field="id"] dd { grid-column: span 3; }
+.lobby-card-detail-caption {
+  display: grid;
+  flex: 1;
+  margin: 0;
+}
+.lobby-card-detail-caption:not(:has(> :not([hidden]))) { display: none; }
+.lobby-card-detail-caption > div:not([hidden]) { display: grid; }
+.lobby-card-detail-caption dd {
+  min-block-size: 76px;
+  padding: 9px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.lobby-card-detail-footer:not(:has(:is(.lobby-card-detail-actions, .lobby-card-detail-extra-actions) > :not([hidden]))),
+:is(.lobby-card-detail-actions, .lobby-card-detail-extra-actions):not(:has(> :not([hidden]))) { display: none; }
+.lobby-card-detail-footer { display: grid; flex: none; gap: 4px; margin-block-start: auto; }
+.lobby-card-detail-actions { display: grid; justify-items: center; }
+.lobby-card-detail-extra-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+
+@media (pointer: coarse), (max-height: 500px) {
+  .lobby-card-detail-inspection { --card-detail-portrait-scale: calc(166 / 168); }
+  .lobby-card-detail :is(.lobby-card-detail-facts, .lobby-card-detail-empty) {
+    font-size: clamp(15px, calc(11px / var(--frame-zoom, 1)), 21px);
+  }
+}
