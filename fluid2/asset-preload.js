@@ -12,7 +12,11 @@ let manifest;
 let gameStyles;
 
 export function loadGameStyles() {
-  gameStyles ??= Promise.all([...document.head.querySelectorAll('template[data-game-styles]')].flatMap(template => {
+  return gameStyles ??= activateStyles('template[data-game-styles]');
+}
+
+export function activateStyles(selector) {
+  return Promise.all([...document.head.querySelectorAll(selector)].flatMap(template => {
     const content = template.content.cloneNode(true);
     const ready = [...content.querySelectorAll('link[rel="stylesheet"]')].map(link => new Promise(resolve => {
       link.addEventListener('load', () => resolve(), { once: true });
@@ -21,7 +25,6 @@ export function loadGameStyles() {
     template.replaceWith(content);
     return ready;
   }));
-  return gameStyles;
 }
 
 function pump() {

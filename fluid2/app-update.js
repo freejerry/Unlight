@@ -1,7 +1,24 @@
 const selector = 'meta[name="unlight-fluid2-release"]';
 const loginUpdateKey = 'unlight.fluid2.update-login';
 export const clientRelease = document.querySelector(selector)?.content;
-export const continuingLoginUpdate = document.documentElement.hasAttribute('data-login-update');
+export const continuingLoginUpdate = consumeLoginUpdate();
+if (continuingLoginUpdate) document.documentElement.dataset.loginUpdate = '';
+
+// Continue a login only when this window initiated the update.
+function consumeLoginUpdate() {
+  const url = new URL(location.href);
+  const release = url.searchParams.get('fluid2-update');
+  if (!release) return false;
+  try {
+    url.searchParams.delete('fluid2-update');
+    history.replaceState(history.state, '', url);
+    const marker = JSON.parse(sessionStorage.getItem(loginUpdateKey));
+    sessionStorage.removeItem(loginUpdateKey);
+    return marker?.release === release && Date.now() - marker.started < 120000;
+  } catch {
+    return false;
+  }
+}
 
 export async function readLatestRelease(signal) {
   if (!clientRelease) return null;
