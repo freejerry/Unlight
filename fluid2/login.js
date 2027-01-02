@@ -1250,9 +1250,10 @@ function showConnectionStatus(message) {
   connectionStatus.hidden = !message;
 }
 
-function showConnectionDialog(message, { waiting = false, retryable = false } = {}) {
+function showConnectionDialog(message, { waiting = false, retryable = false, offerTakeover = false } = {}) {
   connectionMessage.textContent = message;
   connectionRetry.hidden = !retryable;
+  connectionRetry.toggleAttribute('data-take-over', retryable && offerTakeover);
   connectionExit.hidden = waiting;
   if (!connectionDialog.open) openDialog(connectionDialog);
 }
@@ -1274,6 +1275,11 @@ function reconnectWhenReady() {
 
 connectionDialog.addEventListener('cancel', event => event.preventDefault());
 connectionRetry.addEventListener('click', () => {
+  if (connectionRetry.hidden || currentAttempt || !recoverySession || document.hidden) return;
+  if (navigator.onLine && connectionRetry.hasAttribute('data-take-over')) {
+    void restoreDeviceSession({ reconnecting: true, retryBusy: true });
+    return;
+  }
   retryWhenOnline = true;
   if (!navigator.onLine) showConnectionDialog('等候網路恢復後重新連線…');
   reconnectWhenReady();
@@ -1304,7 +1310,7 @@ function waitBeforeRetry(ms, signal) {
   });
 }
 
-async function restoreDeviceSession({ reconnecting = false, interruptedQuest } = {}) {
+async function restoreDeviceSession({ reconnecting = false, interruptedQuest, retryBusy = false } = {}) {
   const fromDialog = !reconnecting;
   const previousSession = reconnecting ? recoverySession : null;
   if (currentAttempt || (activeSession && activeSession !== previousSession)
@@ -1318,6 +1324,7 @@ async function restoreDeviceSession({ reconnecting = false, interruptedQuest } =
   const openedAt = performance.now();
   let message = '';
   let retryable = false;
+  let offerTakeover = false;
   let waitingForPreviousConnection = false;
   let connectionFailures = 0;
   if (reconnecting) showConnectionDialog('正在重新連線…', { waiting: true });
@@ -1329,9 +1336,10 @@ async function restoreDeviceSession({ reconnecting = false, interruptedQuest } =
     for (const delay of delays) {
       if (delay) await waitBeforeRetry(delay, signal);
       if (signal.aborted || currentAttempt !== attempt) return;
+      let resume;
       try {
         if (!navigator.onLine) throw new SessionError('network');
-        const resume = allowDeviceRestore ? await requestResumeTicket(signal) : null;
+        resume = allowDeviceRestore ? await requestResumeTicket(signal) : null;
         if (!resume) {
           retryWhenOnline = false;
           retryable = false;
@@ -1339,9 +1347,11 @@ async function restoreDeviceSession({ reconnecting = false, interruptedQuest } =
           return;
         }
         if (!recovering && !waitingForPreviousConnection) setLoginVerification('正在登入…');
-        // An automatic recovery must never displace a player on another device.
+        // Only the immediate, explicit retry of a busy session can replace an existing login.
+        // Background recovery and subsequent timed retries must not displace another device.
+        const takeOver = resume.supportsTakeover && (!recovering || (retryBusy && !delay && !document.hidden));
         attempt.session = await resumeWebSession(resume.ticket, {
-          signal, keepQuests: true, takeOver: !recovering && resume.supportsTakeover,
+          signal, keepQuests: true, takeOver,
         });
         if (currentAttempt !== attempt || signal.aborted) return;
         const session = attempt.session;
@@ -1397,7 +1407,9 @@ async function restoreDeviceSession({ reconnecting = false, interruptedQuest } =
         }
         retryable = true;
         retryWhenOnline = reconnecting && !busy;
-        message = busy ? '帳號仍在連線中，請稍後再試。'
+        offerTakeover = reconnecting && busy && resume?.supportsTakeover;
+        message = offerTakeover ? '帳號仍在連線中。按「重試」會中斷原連線，改由此裝置繼續。'
+          : busy ? '帳號仍在連線中，請稍後再試。'
           : '暫時無法連線到伺服器。';
         if (fromDialog && !busy && (!navigator.onLine || ++connectionFailures >= 2)) return;
       }
@@ -1423,7 +1435,7 @@ async function restoreDeviceSession({ reconnecting = false, interruptedQuest } =
           focusForKeyboard(retryable ? retryDevice : username);
         }
       } else if (recoverySession === previousSession && previousSession) {
-        showConnectionDialog(message || '暫時無法連線到伺服器。', { retryable });
+        showConnectionDialog(message || '暫時無法連線到伺服器。', { retryable, offerTakeover });
       }
       if (!reconnecting || recoverySession !== previousSession) reconnectWhenReady();
     }

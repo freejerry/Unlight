@@ -99,8 +99,14 @@ function visibleArea(layoutWidth, layoutHeight, safe) {
   const top = Math.max(offsetTop, safe.top);
   const right = Math.min(offsetLeft + (viewport?.width ?? layoutWidth), layoutWidth - safe.right);
   const bottom = Math.min(offsetTop + (viewport?.height ?? layoutHeight), layoutHeight - safe.bottom);
-  return { width: Math.max(0, right - left), height: Math.max(0, bottom - top),
-    left, top, right: layoutWidth - right, bottom: layoutHeight - bottom };
+  const width = right - left;
+  const height = bottom - top;
+  // On resume the visual viewport can miss the layout viewport without a later resize.
+  // Fall back to the safe layout if even the dialog margins (32px) would consume either axis.
+  if (!(width > 32 && height > 32)) {
+    return { ...safe, width: layoutWidth - safe.left - safe.right, height: layoutHeight - safe.top - safe.bottom };
+  }
+  return { width, height, left, top, right: layoutWidth - right, bottom: layoutHeight - bottom };
 }
 
 function fitFullScreen() {
@@ -124,6 +130,7 @@ function fitFullScreen() {
   const portraitLayout = upright && !sideways;
   const safeWidth = layoutWidth - safe.left - safe.right;
   const safeHeight = layoutHeight - safe.top - safe.bottom;
+  if (!(safeWidth > 0 && safeHeight > 0)) return;
   const landscapeWidth = sideways ? layoutHeight : layoutWidth;
   let inlineInset = sideways ? Math.max(safe.top, safe.bottom) : Math.max(safe.left, safe.right);
   if (mobile) {
