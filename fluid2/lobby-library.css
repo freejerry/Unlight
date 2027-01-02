@@ -349,7 +349,6 @@
 #lobby-library-avatar-layer {
   position: relative;
   z-index: 2;
-  pointer-events: none;
 }
 
 #lobby-library-avatar-layer[data-status-layout='top'] .avatar-status,
@@ -358,8 +357,6 @@
   width: 100%;
   height: 100%;
 }
-
-#lobby-library-avatar-layer :is(.avatar-ap-gauge, .avatar-free-duel-gauge) { pointer-events: auto; }
 
 /* Balance the scrollbar so the timeline stays on the centre of the stage. */
 .lobby-library-timeline .lobby-library-scroll {
