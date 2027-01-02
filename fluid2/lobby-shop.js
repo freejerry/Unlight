@@ -66,14 +66,16 @@ function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1) {
 // Crop a section of the authored panel without including the controls baked into its other sections.
 function paintSlice(parent, layer, classes, [x, y, width, height]) {
   const slice = add(parent, 'span', null, `lobby-shop-slice ${classes}`);
-  slice.dataset.frameKeep = '';
-  const image = add(slice, 'img', null, 'lobby-shop-art');
-  image.alt = '';
-  image.draggable = false;
-  image.src = artUrl(new URL(layer.file, artPath).href);
-  Object.assign(image.style, {
-    left: `${-100 * x / width}%`, top: `${-100 * y / height}%`,
-    width: `${100 * layer.width / width}%`, height: `${100 * layer.height / height}%`,
+  slice.setAttribute('aria-hidden', 'true');
+  const url = artUrl(new URL(layer.file, artPath).href);
+  // Percent positions apply to the distance between the container and image edges.
+  const positionX = layer.width === width ? 0 : 100 * x / (layer.width - width);
+  const positionY = layer.height === height ? 0 : 100 * y / (layer.height - height);
+  Object.assign(slice.style, {
+    backgroundImage: `url("${url}")`,
+    backgroundSize: `${100 * layer.width / width}% ${100 * layer.height / height}%`,
+    backgroundPosition: `${positionX}% ${positionY}%`,
+    backgroundRepeat: 'no-repeat',
   });
 }
 
