@@ -967,7 +967,6 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     try {
       void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop',
         statusLayout: 'top', statusOnly: true, navigation: [backButton] }).catch(() => {});
-      avatar.querySelector('.side-entries')?.remove();
       const productData = Promise.all([readJson('catalog.json', lifetime), loadItemInventoryData(lifetime)]).catch(() => null);
       const art = await readJson('index.json', lifetime);
       if (lifetime.aborted) return false;
