@@ -931,8 +931,14 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
       onItemUsed({ name, focus }) {
         showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal);
       },
-      onRejected(focus) {
-        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal);
+      onDrawConfirm(message, options) {
+        return askConfirmPanel('lobby-darkroom-draw-confirm', '確認抽獎', message, { ...options, localizedActions: true });
+      },
+      onDrawResult(message, { focus, signal }) {
+        return showScopedAlert('lobby-darkroom-draw-result', '抽獎結果', message, focus, signal);
+      },
+      onRejected(focus, scope) {
+        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, scope);
       },
     });
     route.scene = scene;
