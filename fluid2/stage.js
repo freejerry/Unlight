@@ -159,6 +159,7 @@ function fitFullScreen() {
   const dialogValues = {
     '--viewport-width': `${sideways ? height : width}px`,
     '--viewport-height': `${sideways ? width : height}px`,
+    '--modal-available-height': String(Math.max(1, (sideways ? width : height) - 12)),
     '--viewport-left': `${left}px`,
     '--viewport-top': `${top}px`,
     '--viewport-right': `${right}px`,
@@ -248,7 +249,7 @@ document.addEventListener("beforeinput", (event) => {
 
 if (canvas) {
   canvas.dataset.state = "loading";
-  loadStage().catch(reportUnavailable);
+  loadStage().catch(reportUnavailable).finally(() => document.getElementById("title-boot")?.remove());
   canvas.addEventListener("webglcontextlost", () => reportUnavailable());
 }
 
@@ -256,10 +257,22 @@ async function loadStage() {
   // lang-gate.js: until a language is chosen, only the plain background shows under the gate's veil.
   stage.dataset.entry = "language";
   const renderer = createStageRenderer();
-  const assets = Promise.allSettled([loadTitle(renderer)]);
+  const bar = document.querySelector("#title-boot progress");
+  const percentage = document.querySelector("#title-boot span");
+  const advance = () => {
+    if (!bar) return;
+    bar.value++;
+    percentage.textContent = `${Math.round(bar.position * 100)}%`;
+  };
+  const assets = Promise.allSettled([loadTitle(renderer, advance)]);
   await languageChosen;
+  advance();
   stage.dataset.entry = "loading";
   const [title] = await assets;
+  if (bar && bar.position === 1 && stage.dataset.screen === "title") {
+    // Paint the completed bar before starting the title fade, even on a warm start.
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 350)));
+  }
   if (canvas.dataset.state === "error") return;
   canvas.dataset.state = "ready";
   canvas.dataset.titleState = title.status === "fulfilled" ? "ready" : "error";
@@ -267,7 +280,7 @@ async function loadStage() {
   showTitle(renderer, title.status === "fulfilled" ? title.value : null);
 }
 
-async function loadTitle(renderer) {
+async function loadTitle(renderer, advance) {
   const loadFrames = async filename => {
     const movie = await loadVectorFrames(`${TITLE_ART}${filename}`, { fetchBytes, scale: renderer.pixelRatio });
     return movie.frames.map(({ image, ...frame }) => ({
@@ -276,7 +289,8 @@ async function loadTitle(renderer) {
     }));
   };
   const [logo, butterfly] = await Promise.all([
-    loadVectorArt(`${TITLE_ART}logo.json`, { fetchBytes }), loadFrames("ageha.json"),
+    loadVectorArt(`${TITLE_ART}logo.json`, { fetchBytes }).finally(advance),
+    loadFrames("ageha.json").finally(advance),
   ]);
   if (logo.frameCount !== 1 || butterfly.length !== 4) throw new Error("Unexpected title asset timeline");
   // Rasterize the scaled logo directly at the center of the visible stage.
@@ -352,7 +366,10 @@ function playLoginTransition(drawDeparture, restore, signal) {
 
   function skip() {
     cancelAnimationFrame(request);
+    if (departed || cancelled) return;
     departed = true;
+    stage.dataset.loginTransition = "rose";
+    loading = showLoadingRose({ signal, progress, delayMs: 0 });
     mountDestination();
   }
 
@@ -368,10 +385,7 @@ function playLoginTransition(drawDeparture, restore, signal) {
       request = requestAnimationFrame(draw);
       return;
     }
-    departed = true;
-    stage.dataset.loginTransition = "rose";
-    loading = showLoadingRose({ signal, progress, delayMs: 0 });
-    mountDestination();
+    skip();
   }
 
   stage.dataset.loginTransition = "leaving";

@@ -257,10 +257,8 @@
 }
 
 #lobby-shop-wallet-meter {
-  min-height: 0;
   margin: 0;
   padding: 0;
-  overflow: auto;
 }
 
 #lobby-shop-wallet-meter > div { display: flex; justify-content: space-between; gap: 8px; }
@@ -285,9 +283,6 @@
 #lobby-shop-buy-content {
   display: grid;
   align-content: start;
-  min-block-size: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 #lobby-shop-buy-order {

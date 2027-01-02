@@ -29,7 +29,6 @@
 #lobby-serial-close:focus-visible { outline-offset: calc(-3 * var(--message-unit)); }
 
 #lobby-serial-body {
-  grid-template-rows: minmax(0, 1fr);
   padding: 0;
 }
 
@@ -37,9 +36,6 @@
   display: flex;
   flex-direction: column;
   gap: calc(var(--message-gap) * var(--message-unit));
-  min-block-size: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
   padding: calc(var(--message-padding) * var(--message-unit));
 }
 

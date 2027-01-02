@@ -1,18 +1,7 @@
-// Stage preloading, so a scene shows with its art instead of filling in while it plays.
-//
-// Flash had its UI, card and battle art embedded in the 17 MB main SWF that the Flex preloader downloaded before
-// the title, kept the loading rose up until the Lobby was ready (Main.loadingStart … loadingEnd), and
-// GameView#loading added the duel to the stage only after every layer's show thread had loaded. The new client
-// fetches each image on first use, so opening a function (the Lobby, the Quest map, a duel) first loads all the
-// files of its preload-manifest.json group (tools/legacy-web/build_preload_manifest.py) and, for a duel, the art of
-// its own characters, and only then shows the scene. Nothing is fetched ahead for a function not yet opened.
-//
-// Loaded images stay referenced here for the whole page: the browser then serves them from memory the first time a
-// scene asks for the same URL, without another request.
-
+// The install step stores bytes on disk. Warm each scene from that local library
+// before revealing it, without decoding the entire game into memory at login.
 import { artUrl } from './hd-art.js';
-import { loadTopbarEmblem, topbarEmblemUrl } from './topbar-emblem.js';
-import { lobbyEntryMotionAssets, replacesLobbyEntryAsset } from './lobby-entry-motion.js';
+import { coreMime } from './core-paths.mjs';
 
 const MANIFEST = new URL('./preload-manifest.json', import.meta.url);
 const PARALLEL = 8;
@@ -21,13 +10,6 @@ const queue = [];
 let running = 0;
 let manifest;
 let gameStyles;
-let reloadPreloads = false;
-
-export function useFreshPreloads() {
-  reloadPreloads = true;
-  loads.clear();
-  manifest = undefined;
-}
 
 export function loadGameStyles() {
   gameStyles ??= Promise.all([...document.head.querySelectorAll('template[data-game-styles]')].flatMap(template => {
@@ -64,8 +46,8 @@ function loadImage(url) {
   });
 }
 
-async function loadBody(url, cache = 'default') {
-  const response = await fetch(url, { redirect: 'error', cache });
+async function loadBody(url) {
+  const response = await fetch(url, { redirect: 'error' });
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   await response.arrayBuffer();
   return true;
@@ -80,9 +62,7 @@ export function preloadUrl(url) {
     entry.promise = new Promise(resolve => {
       queue.push(() => {
         const image = /\.(png|jpe?g|gif|webp)$/i.test(new URL(href).pathname);
-        const load = reloadPreloads
-          ? loadBody(href, 'reload').then(() => image ? loadImage(href) : true)
-          : image ? loadImage(href) : loadBody(href);
+        const load = image ? loadImage(href) : loadBody(href);
         return load.then(value => { entry.value = value; resolve(true); }, () => {
           if (loads.get(href) === entry) loads.delete(href);
           resolve(false);
@@ -96,8 +76,7 @@ export function preloadUrl(url) {
 }
 
 /**
- * Loads every URL; `onProgress(done, total)` follows along, and `progress` (createLoadProgress) counts the files'
- * bytes for the loading rose. Resolves when all have settled.
+ * Loads every URL and reports the number of files ready for this scene.
  */
 export function preloadUrls(urls, { onProgress, progress } = {}) {
   const unique = [...new Set(urls.filter(Boolean).map(url => new URL(url, location.href).href))];
@@ -111,13 +90,9 @@ export function preloadUrls(urls, { onProgress, progress } = {}) {
 }
 
 function loadManifest() {
-  manifest ??= fetch(MANIFEST, { redirect: 'error', cache: reloadPreloads ? 'reload' : 'default' }).then(response => {
+  manifest ??= fetch(MANIFEST, { redirect: 'error' }).then(response => {
     if (!response.ok) throw new Error('Preload manifest unavailable.');
     return response.json();
-  }).then(groups => {
-    // File sizes from build_preload_manifest.py, so the rose can show a total before the files arrive.
-    for (const [path, size] of Object.entries(groups.sizes ?? {})) knownSizes.set(new URL(path, location.href).href, size);
-    return groups;
   }).catch(() => {
     manifest = undefined;
     return {};
@@ -131,8 +106,10 @@ export async function preloadGroup(name, options = {}) {
   const urls = Array.isArray(groups[name]) ? groups[name] : [];
   if (name !== 'lobby') return preloadUrls(urls.map(artUrl), options);
   // Keep the manifest shared with source-login. Only fluid2 uses the lighter entrance animations.
-  const lobbyUrls = urls.filter(url => !replacesLobbyEntryAsset(url));
-  for (const { url, bytes } of lobbyEntryMotionAssets) knownSizes.set(url, bytes);
+  const { lobbyEntryMotionAssets, replacesLobbyEntryAsset } = await import('./lobby-entry-motion.js');
+  const { loadTopbarEmblem, topbarEmblemUrl } = await import('./topbar-emblem.js');
+  // The shared list includes the panel and fonts already used by the login page.
+  const lobbyUrls = urls.filter(url => coreMime(url.slice(1)) && !replacesLobbyEntryAsset(url));
   const emblem = loadTopbarEmblem();
   return Promise.all([
     preloadUrls([...lobbyEntryMotionAssets.map(({ url }) => url), ...lobbyUrls.map(artUrl)], options),
@@ -170,103 +147,43 @@ export function standFiles(pose) {
   return files;
 }
 
-// --- download progress, shown under the loading rose's "Now Loading..." -------------------------------------------
-//
-// Not in Flash, whose rose had no meter (the user asked for one, 2026-12-12). Image elements do not report bytes,
-// so sizes come from Resource Timing (same-origin files), from the manifest's sizes before a file arrives, and from
-// streamed fetches that report as they read (the title's SWFs). The rate is the network bytes (transferSize, 0 for
-// a cached file) of the transfers that overlapped the last RATE_WINDOW_MS.
+const mbFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const megabytes = bytes => mbFormat.format(Math.ceil(bytes / 10000) / 100);
 
-const knownSizes = new Map(); // href → bytes, from preload-manifest.json
-const measured = new Map(); // href → body bytes, from Resource Timing
-const transfers = []; // { start, end, bytes } of recent network transfers
-const streamed = new Set(); // hrefs whose bytes a streamed read reports itself
-const RATE_WINDOW_MS = 1500;
-const DEFAULT_FILE_BYTES = 40_000;
-
-function noteTransfer(start, end, bytes) {
-  if (!(bytes > 0)) return;
-  transfers.push({ start, end: Math.max(end, start + 1), bytes });
-  const old = performance.now() - RATE_WINDOW_MS * 4;
-  while (transfers.length && transfers[0].end < old) transfers.shift();
-}
-
-if (typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('resource')) {
-  try {
-    new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) {
-        if (entry.encodedBodySize > 0) measured.set(entry.name, entry.encodedBodySize);
-        if (entry.initiatorType !== 'fetch' || !streamed.has(entry.name)) {
-          noteTransfer(entry.responseStart || entry.startTime, entry.responseEnd, entry.transferSize);
-        }
-      }
-    }).observe({ type: 'resource', buffered: false });
-  } catch {
-    // No byte counts: the meter still shows the file count.
-  }
-}
-
-/** Bytes per second over the last RATE_WINDOW_MS. */
-function transferRate(now = performance.now()) {
-  const from = now - RATE_WINDOW_MS;
-  let bytes = 0;
-  for (const { start, end, bytes: size } of transfers) {
-    const overlap = Math.min(end, now) - Math.max(start, from);
-    if (overlap > 0) bytes += size * overlap / (end - start);
-  }
-  return bytes * 1000 / RATE_WINDOW_MS;
-}
-
-/** The files one loading screen waits for, with their bytes. */
+// The same rose shows either transferred bytes or files prepared from local storage.
 export function createLoadProgress() {
-  const items = new Map(); // href → { done, read, total }
-  const item = href => {
-    let entry = items.get(href);
-    if (!entry) items.set(href, entry = { done: false, read: 0, total: 0 });
-    return entry;
-  };
+  const items = new Set();
+  let files = 0;
+  let download;
   return {
-    /** Counts `href` until `task` settles; returns `task`. */
-    track(url, task) {
-      const entry = item(new URL(url, location.href).href);
-      Promise.resolve(task).finally(() => { entry.done = true; });
-      return task;
-    },
-    /** A streamed read of `url`: `read` of `total` bytes so far. Call `done` when it ends. */
-    stream(url) {
-      const href = new URL(url, location.href).href;
-      const entry = item(href);
-      streamed.add(href);
-      let last = performance.now();
-      return {
-        report(read, total) {
-          const now = performance.now();
-          noteTransfer(last, now, read - entry.read);
-          last = now;
-          entry.read = read;
-          if (total > 0) entry.total = total;
+    startDownload(total, fileCount) {
+      let received = 0;
+      const samples = [{ time: performance.now(), bytes: 0 }];
+      download = {
+        bytes: 0, files: 0, total, fileCount,
+        // Sample all parallel requests together. Keep sampling when no bytes
+        // arrive, so a stalled connection falls to zero instead of freezing.
+        rate(now) {
+          samples.push({ time: now, bytes: received });
+          while (samples.length > 1 && samples[1].time <= now - 2000) samples.shift();
+          const first = samples[0];
+          return (received - first.bytes) * 1000 / Math.max(250, now - first.time);
         },
-        done() { entry.done = true; },
+      };
+      return {
+        received(count) { received += count; },
+        saved(bytes) { download.bytes = bytes; download.files++; },
       };
     },
-    snapshot() {
-      let sized = 0;
-      let count = 0;
-      for (const [href, entry] of items) {
-        const size = measured.get(href) || entry.total || knownSizes.get(href);
-        if (size) { sized += size; count += 1; }
+    endDownload() { download = null; },
+    track(url, task) {
+      const href = new URL(url, location.href).href;
+      if (!items.has(href)) {
+        items.add(href);
+        Promise.resolve(task).then(() => files++, () => files++);
       }
-      const guess = count ? sized / count : DEFAULT_FILE_BYTES;
-      let loaded = 0;
-      let total = 0;
-      let files = 0;
-      for (const [href, entry] of items) {
-        const size = measured.get(href) || entry.total || knownSizes.get(href) || Math.max(guess, entry.read);
-        total += size;
-        loaded += entry.done ? size : Math.min(entry.read, size);
-        if (entry.done) files += 1;
-      }
-      return { loaded, total, files, fileCount: items.size, rate: transferRate() };
+      return task;
     },
+    snapshot: () => ({ files, fileCount: items.size, download }),
   };
 }

@@ -1,5 +1,4 @@
 const selector = 'meta[name="unlight-fluid2-release"]';
-const releaseKey = 'unlight.fluid2.loaded-release';
 const loginUpdateKey = 'unlight.fluid2.update-login';
 export const clientRelease = document.querySelector(selector)?.content;
 export const continuingLoginUpdate = document.documentElement.hasAttribute('data-login-update');
@@ -16,21 +15,6 @@ export async function readLatestRelease(signal) {
   } catch {
     return null;
   }
-}
-
-export function needsFreshAssets() {
-  if (continuingLoginUpdate) return true;
-  try {
-    const loaded = localStorage.getItem(releaseKey);
-    return Boolean(clientRelease && loaded && loaded !== clientRelease);
-  } catch {
-    return false;
-  }
-}
-
-export function rememberLoadedRelease() {
-  if (!clientRelease) return;
-  try { localStorage.setItem(releaseKey, clientRelease); } catch {}
 }
 
 export function updateLocation(release, continueLogin = false) {

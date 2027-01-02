@@ -1,32 +1,12 @@
 import { registerAccount, resumeWebSession, SessionError, startSession } from '/session.js';
 import { connectTitleLogin, setLoginVerification } from './login-entry.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
-import { mountAvatarLayer } from './avatar-layer.js';
 import { clearCaches } from './cache-clear.js';
 import { enrolDevice, requestResumeTicket, revokeDevice } from './device-session.js';
 import { LANGUAGES, saveLanguage } from './language.js';
-import { mountLobby, playLobbyExit } from './lobby.js';
-import { mountLobbyDarkroom } from './lobby-darkroom.js';
-import { mountLobbyDeck } from './lobby-deck.js';
-import { mountLobbyDirectory } from './lobby-directory.js';
-import { mountLobbyFriend } from './lobby-friend.js';
-import { mountLobbyRecord } from './lobby-record.js';
-import { loadItemInventoryData } from './item-inventory-data.js';
-import { mountLobbyLibrary } from './lobby-library.js';
-import { mountLobbyMainItem } from './lobby-main-item.js';
-import { mountLobbyShop } from './lobby-shop.js';
-import { mountTutorial } from './lobby-tutorial.js';
-import { mountMatch } from './match.js';
-import { prepareMatchOpening } from './match-duel.js';
-import { mountOnboarding } from './onboarding.js';
-import { mountOptions } from './options.js';
-import { mountRaid } from './raid.js';
-import { mountRaidHelp } from './raid-help.js';
-import { prepareRaidOpening } from './raid-duel.js';
-import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
-import { createLoadProgress, loadGameStyles, preloadGroup, useFreshPreloads, withinTime } from './asset-preload.js';
-import { clientRelease, continuingLoginUpdate, needsFreshAssets, readLatestRelease, rememberLoadedRelease, updateLocation } from './app-update.js';
+import { createLoadProgress, loadGameStyles, preloadGroup, withinTime } from './asset-preload.js';
+import { clientRelease, continuingLoginUpdate, readLatestRelease, updateLocation } from './app-update.js';
 import { beginBattleLoading, showLoadingRose } from './loading-screen.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
@@ -146,32 +126,10 @@ let questRoute;
 let raidHelp;
 let raidHelpHash = '';
 let deferredRelease;
-let refreshedAssets = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const LOGIN_VERIFICATION_MIN_MS = 280;
-const lobbyFadeMs = 800 / 1.7;
-const lobbyScenes = {
-  friend: {
-    mount: (host, options) => mountLobbyDirectory(host, {
-      ...options, onSearchInvalid: focus => options.onFriendSearchInvalid?.(focus, options.signal),
-      onConfirm: options.onFriendConfirm, onError: options.onFriendError,
-    }, { kind: 'friend', title: '好友名單', mount: mountLobbyFriend }),
-    enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '好友名單',
-  },
-  record: {
-    mount: (host, options) => mountLobbyDirectory(host, options, { kind: 'record', title: '成就', mount: mountLobbyRecord }),
-    enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '成就',
-  },
-  darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房', soundscape: 'darkroom' },
-  deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
-  library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
-  shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
-  match: { mount: mountMatch, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '對戰', soundscape: 'match' },
-  // RaidView plays the Match BGM (RaidCtrl.playMatchBGM) and fades both containers out over 0.8 s / SPEED.
-  raid: { mount: mountRaid, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '襲擊', soundscape: 'match' },
-  tutorial: { mount: mountTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
-    name: '遊戲教學', soundscape: 'tutorial' },
-};
+// Authenticated screens are loaded only after the local asset library is ready.
+let game;
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
   ? 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)'
   : 'cubic-bezier(.39, .575, .565, 1)';
@@ -471,7 +429,7 @@ function showLobby(session, returnFocus) {
   setStageRate(BASE_FPS);
   changeScreen('lobby');
   const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
-  const disposeLobby = mountLobby(postLogin, {
+  const disposeLobby = game.mountLobby(postLogin, {
     session,
     fadeIn,
     returnFocus,
@@ -544,12 +502,12 @@ async function switchOptions(session, opening) {
   if (!reducedMotion.matches) {
     view.inert = true;
     stage.dataset.optionTransition = opening ? 'to-options' : 'to-lobby';
-    const duration = opening ? lobbyFadeMs : 1000;
+    const duration = opening ? game.lobbyFadeMs : 1000;
     // OptionView.hide2 removes the avatar after the scene has faded to black.
     const total = duration + (opening ? 0 : 500 / 1.7);
     const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: duration / total }];
     if (!opening) frames.push({ opacity: 0 });
-    const animation = opening ? playLobbyExit(view) : view.animate(frames, { duration: total, fill: 'forwards' });
+    const animation = opening ? game.playLobbyExit(view) : view.animate(frames, { duration: total, fill: 'forwards' });
     optionExit = animation;
     await animation.finished.catch(() => {});
     if (optionExit !== animation || activeSession !== session) return;
@@ -557,7 +515,7 @@ async function switchOptions(session, opening) {
 
   if (opening) {
     changeScreen('options', 'lobby');
-    cleanupScreen = mountOptions(postLogin, {
+    cleanupScreen = game.mountOptions(postLogin, {
       session,
       onBack: () => switchOptions(session, false),
       confirmExit: (action, heading, message, options) =>
@@ -587,11 +545,11 @@ async function switchMainItem(session, opening, { fromBlack = false } = {}) {
   view.inert = true;
   stage.dataset.itemTransition = opening ? 'to-item' : 'from-item';
   if (!fromBlack && !reducedMotion.matches) {
-    const duration = lobbyFadeMs + (opening ? 0 : 500 / 1.7);
-    const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: lobbyFadeMs / duration }];
+    const duration = game.lobbyFadeMs + (opening ? 0 : 500 / 1.7);
+    const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: game.lobbyFadeMs / duration }];
     // The ItemView exits through the AvatarView hide thread while the container is already black.
     if (!opening) frames.push({ opacity: 0 });
-    route.animation = opening ? playLobbyExit(view) : view.animate(frames, { duration, fill: 'forwards' });
+    route.animation = opening ? game.playLobbyExit(view) : view.animate(frames, { duration, fill: 'forwards' });
     await route.animation.finished.catch(() => {});
     if (itemRoute !== route || signal.aborted) return;
   }
@@ -604,7 +562,7 @@ async function switchMainItem(session, opening, { fromBlack = false } = {}) {
 
   changeScreen('main-item', 'lobby');
   stage.dataset.itemTransition = 'joining';
-  const scene = mountLobbyMainItem(postLogin, {
+  const scene = game.mountLobbyMainItem(postLogin, {
     session,
     signal,
     onBack: () => switchMainItem(session, false),
@@ -647,7 +605,7 @@ async function animateLobbyScene(route, view, frames, duration) {
 async function openLobbyScene(session, name, { fromBlack = false } = {}) {
   const lobby = postLogin.firstElementChild;
   if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
-  const config = lobbyScenes[name];
+  const config = game.lobbyScenes[name];
   const route = { controller: new AbortController(), leaving: false, name };
   const { signal } = route.controller;
   const returnFocus = `#lobby-${name}-open`;
@@ -665,7 +623,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
   if (!fromBlack && !reducedMotion.matches) {
-    route.animation = playLobbyExit(lobby);
+    route.animation = game.playLobbyExit(lobby);
     await route.animation.finished;
   }
   if (signal.aborted) return;
@@ -686,7 +644,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
     playBackClick();
     if (name === 'match' || name === 'raid') changeSoundscape('silent');
     stage.dataset.lobbyTransition = 'out';
-    const fadeOutMs = config.fadeOutMs ?? lobbyFadeMs;
+    const fadeOutMs = config.fadeOutMs ?? game.lobbyFadeMs;
     const frames = [{ opacity: 1 }, { opacity: 0, offset: fadeOutMs / config.leaveMs }];
     // LotView and LibraryView join their remaining hide threads after fading to black.
     if (config.leaveMs > fadeOutMs) frames.push({ opacity: 0 });
@@ -735,7 +693,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
             view.inert = true;
             stage.dataset.lobbyTransition = 'out';
             const battle = view.querySelector('#quest-battle-screen') ?? view;
-            await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+            await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], game.lobbyFadeMs);
             openingSignal.throwIfAborted();
             route.animation?.cancel();
             duelScope.abort();
@@ -744,7 +702,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
             match.inert = false;
             setScreen('match', 'match');
             stage.dataset.lobbyTransition = 'in';
-            await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+            await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], game.lobbyFadeMs);
             if (signal.aborted || lobbyRoute !== route) return;
             route.animation?.cancel();
             route.animation = undefined;
@@ -766,7 +724,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
         if (openingSignal.aborted) return;
         match.hidden = true;
         changeSoundscape('silent');
-        const prepare = prepareMatchOpening(receipt, {
+        const prepare = game.prepareMatchOpening(receipt, {
           document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
           loading,
           onBattleFinish() {
@@ -820,7 +778,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
           view.inert = true;
           stage.dataset.lobbyTransition = 'out';
           const battle = view.querySelector('#quest-battle-screen') ?? view;
-          await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+          await animateLobbyScene(route, battle, [{ opacity: 1 }, { opacity: 0 }], game.lobbyFadeMs);
           if (signal.aborted || lobbyRoute !== route) return false;
           route.animation?.cancel();
           duelScope.abort();
@@ -830,7 +788,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
           restore();
           setScreen('raid', 'match');
           stage.dataset.lobbyTransition = 'in';
-          await animateLobbyScene(route, raidView, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+          await animateLobbyScene(route, raidView, [{ opacity: 0 }, { opacity: 1 }], game.lobbyFadeMs);
           if (signal.aborted || lobbyRoute !== route) return true;
           route.animation?.cancel();
           route.animation = undefined;
@@ -846,7 +804,7 @@ async function openLobbyScene(session, name, { fromBlack = false } = {}) {
         if (openingSignal.aborted) return;
         raidView.hidden = true;
         try {
-          const open = await prepareRaidOpening(receipt, {
+          const open = await game.prepareRaidOpening(receipt, {
             raidView, sourceAvatar, signal: openingSignal, session, loading,
             onBattleFinish() {
               if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
@@ -930,8 +888,8 @@ async function fadeQuestRoute(route, transition) {
   stage.dataset.questTransition = transition;
   if (reducedMotion.matches) return;
   const visible = view.querySelector('#quest-battle-screen') ?? view;
-  route.animation = transition === 'to-quest' ? playLobbyExit(view) : visible.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: lobbyFadeMs, easing: sineOut, fill: 'forwards',
+  route.animation = transition === 'to-quest' ? game.playLobbyExit(view) : visible.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: game.lobbyFadeMs, easing: sineOut, fill: 'forwards',
   });
   await route.animation.finished.catch(() => {});
   route.animation = undefined;
@@ -955,7 +913,7 @@ function mountQuestWait(route) {
     if (event.key === 'Escape') back.click();
   });
   postLogin.append(view);
-  void mountAvatarLayer(view.querySelector('.avatar-layer'), {
+  void game.mountAvatarLayer(view.querySelector('.avatar-layer'), {
     session: route.session, signal: route.controller.signal, idPrefix: 'quest-map',
     statusLayout: 'top', statusOnly: true, navigation: [back],
   });
@@ -1048,7 +1006,7 @@ async function openQuest(session, { fromBlack = false, recovering = false, befor
     if (questRoute !== route || signal.aborted) return;
     changeScreen('quest-map', 'quest');
     setStageRate(BATTLE_FPS); // QuestView#show
-    cleanupScreen = mountQuestMap(postLogin, {
+    cleanupScreen = game.mountQuestMap(postLogin, {
       session,
       snapshot: route.scene.snapshot,
       scene: route.scene,
@@ -1146,7 +1104,7 @@ function showPostLogin(session, resume) {
     void openQuest(session, { fromBlack: true, recovering: true, beforeLobby: true, resume });
   } else if (session.initialData.registration) {
     changeScreen('onboarding');
-    cleanupScreen = mountOnboarding(postLogin, {
+    cleanupScreen = game.mountOnboarding(postLogin, {
       session,
       onTutorialStart: () => {
         if (activeSession === session) setScreen('tutorial', 'tutorial');
@@ -1180,7 +1138,7 @@ function beginSessionTransition(attempt) {
 
 async function loadLobbyAssets(attempt, reconnecting = false) {
   const { signal } = attempt.controller;
-  const progress = createLoadProgress();
+  const progress = attempt.progress ?? createLoadProgress();
   attempt.transition?.showProgress?.(progress);
   if (!reconnecting) {
     const release = continuingLoginUpdate ? null : await readLatestRelease(signal);
@@ -1188,8 +1146,6 @@ async function loadLobbyAssets(attempt, reconnecting = false) {
     if (release && release !== clientRelease) {
       const target = updateLocation(release, true);
       if (target) {
-        await clearCaches({ fluid2Update: true });
-        if (currentAttempt !== attempt || signal.aborted) return false;
         await closeSession(attempt).catch(() => {});
         if (currentAttempt !== attempt || signal.aborted) return false;
         attempt.session = null;
@@ -1198,16 +1154,18 @@ async function loadLobbyAssets(attempt, reconnecting = false) {
         return false;
       }
     }
-    if (!refreshedAssets && needsFreshAssets()) {
-      if (!continuingLoginUpdate) await clearCaches({ fluid2Update: true });
-      if (currentAttempt !== attempt || signal.aborted) return false;
-      useFreshPreloads();
-      refreshedAssets = true;
-    }
+  }
+  if (!game) {
+    const { prepareCoreAssets } = await import('./core-download.js');
+    await prepareCoreAssets(signal, progress);
+    if (currentAttempt !== attempt || signal.aborted) return false;
+    const { loadTranslations } = await import('./i18n.js');
+    await loadTranslations();
+    game = await import('./game-screens.js');
+    if (currentAttempt !== attempt || signal.aborted) return false;
   }
   await withinTime(Promise.all([loadGameStyles(), preloadGroup('lobby', { progress })]), LOBBY_PRELOAD_LIMIT_MS, signal);
   if (currentAttempt !== attempt || signal.aborted) return false;
-  if (!reconnecting) rememberLoadedRelease();
   return true;
 }
 
@@ -1231,7 +1189,7 @@ function watchLobbyUpdates(session, signal) {
       if (!retireSession(session)) return;
       changeScreen('app-update', 'silent');
       showLoadingRose({ delayMs: 0 });
-      await Promise.allSettled([session.close(), clearCaches({ fluid2Update: true })]);
+      await session.close().catch(() => {});
       navigateFromGame('lobby-update', target);
     } finally {
       checking = false;
@@ -1310,12 +1268,12 @@ function waitBeforeRetry(ms, signal) {
   });
 }
 
-async function restoreDeviceSession({ reconnecting = false, interruptedQuest, retryBusy = false } = {}) {
+async function restoreDeviceSession({ reconnecting = false, interruptedQuest, retryBusy = false, progress } = {}) {
   const fromDialog = !reconnecting;
   const previousSession = reconnecting ? recoverySession : null;
   if (currentAttempt || (activeSession && activeSession !== previousSession)
       || (reconnecting && !previousSession) || (!fromDialog && !allowDeviceRestore)) return;
-  const attempt = { controller: new AbortController(), session: null };
+  const attempt = { controller: new AbortController(), session: null, progress };
   currentAttempt = attempt;
   const { signal } = attempt.controller;
   // An older server may need time to release the previous connection.
@@ -1451,14 +1409,14 @@ function bindAuthenticatedSession(session) {
   allowDeviceRestore = true;
   retryWhenOnline = false;
   const helpScope = new AbortController();
-  raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
+  raidHelp = game.mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
   updateRaidHelp();
   void session.closed.finally(() => helpScope.abort()).catch(() => {});
   // LobbyServer.scVanishPart: Alerter.showWithSize(「效果時間結束，」 + part name + 「的效果消失了」) with no title,
   // skipped while another Alerter is up, over whichever view is showing.
   session.subscribeLobbyAchievementEvents?.(event => {
     if (event.kind !== 'part-expired' || activeSession !== session) return;
-    void loadItemInventoryData(helpScope.signal).then(data => {
+    void game.loadItemInventoryData(helpScope.signal).then(data => {
       if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
       openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`);
     }, () => {});
@@ -1679,9 +1637,10 @@ async function recoverInterruptedQuest() {
   const interruptedQuest = takeInterruptedQuest();
   if (!interruptedQuest || document.hidden || currentAttempt || activeSession) return;
   changeScreen('quest-pending', 'silent');
-  const loading = showLoadingRose({ delayMs: 0 });
+  const progress = createLoadProgress();
+  const loading = showLoadingRose({ delayMs: 0, progress });
   try {
-    await restoreDeviceSession({ interruptedQuest });
+    await restoreDeviceSession({ interruptedQuest, progress });
   } finally {
     void loading.stop();
   }

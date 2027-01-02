@@ -7,9 +7,9 @@ import { LANG } from './language.js';
 let table = {};
 let patterns = [];
 
-export async function loadTranslations() {
+export async function loadTranslations({ title = false } = {}) {
   if (LANG === 'zh') return;
-  const response = await fetch(`/source-login/i18n/${LANG}.json`);
+  const response = await fetch(title ? `/fluid2/title-${LANG}.json` : `/source-login/i18n/${LANG}.json`);
   if (!response.ok) throw new Error(`Translations returned HTTP ${response.status}`);
   const data = await response.json();
   table = data.strings ?? {};

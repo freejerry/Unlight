@@ -159,7 +159,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 /* Top-layer authored dialogs escape the stage transform and keep the same coordinate system as their openers. */
 #stage dialog:modal { --dialog-zoom: var(--frame-zoom, 1); zoom: var(--dialog-zoom); }
-#stage :is(.message-dialog, .lobby-notice, #lobby-ranking-dialog):modal {
+#stage .message-dialog:modal { --dialog-zoom: 1; }
+#stage :is(.lobby-notice, #lobby-ranking-dialog):modal {
   --dialog-zoom: 1;
   inset: var(--viewport-top, 0px) var(--viewport-right, 0px) var(--viewport-bottom, 0px) var(--viewport-left, 0px);
 }
@@ -174,6 +175,18 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   rotate: var(--game-angle);
   max-inline-size: calc(var(--viewport-width) / var(--dialog-zoom, 1) - 12px);
   max-block-size: calc(var(--viewport-height) / var(--dialog-zoom, 1) - 12px);
+}
+
+/* System messages grow with their contents. Only when the entire plate is
+   taller than the visible area (e.g. a keyboard) fit it as one unit. */
+dialog:is(.message-dialog, #login-dialog):modal {
+  inset: var(--modal-center-y, 50%) auto auto var(--modal-center-x, 50%);
+  margin: 0;
+  translate: -50% -50%;
+  scale: min(1, calc(var(--modal-available-height) / var(--modal-content-height, 1)));
+  block-size: max-content;
+  max-block-size: none;
+  overflow: clip;
 }
 
 @property --dialog-slide-y {
@@ -244,20 +257,7 @@ dialog[data-stage-positioned]:modal {
 #stage:not([data-screen="title"]) > #connection-status { display: none; }
 
 #post-login { position: absolute; inset: 0; }
-#update-boot { display: none; }
-:root[data-login-update] #update-boot {
-  position: absolute;
-  inset: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: #000;
-  color: #eef3fb;
-}
 :root:is([data-login-update], [data-quest-recovery]) #stage[data-screen="title"] > :not(#language-gate) { visibility: hidden; }
-:root[data-login-update]:has(#language-gate) #update-boot { display: none; }
 #stage[data-screen="app-update"] { background: #000; }
 #stage:is([data-option-transition], [data-item-transition], [data-lobby-transition], [data-quest-transition],
     [data-screen="quest-pending"], [data-screen="quest-exiting"]) {
@@ -270,7 +270,8 @@ dialog[data-stage-positioned]:modal {
 #stage:not([data-screen="title"], [data-login-transition]) > #stage-background,
 #stage[data-entry="loading"] > :is(#title-backdrop, #title-ribbon),
 #stage[data-login-transition="rose"] > :is(#title-backdrop, #title-ribbon, #stage-background-status, #news, #title-copyright),
-#stage[data-login-transition="rose"] ~ #login-dialog {
+#stage[data-login-transition="rose"] ~ #login-dialog,
+body:has(> .stage-loading-rose) #login-dialog[data-verifying] {
   display: none;
 }
 
@@ -367,40 +368,17 @@ dialog[data-stage-positioned]:modal {
   --message-unit: 1px;
   --message-frame-width: calc(4 * var(--message-unit));
   --message-flourish-max-unit: var(--message-unit);
-  --login-safe-block: max(var(--safe-area-top), var(--safe-area-bottom));
-  --login-inset-top: var(--login-safe-block);
-  --login-inset-bottom: var(--login-safe-block);
-  --login-inset-left: var(--safe-area-left);
-  --login-inset-right: var(--safe-area-right);
   position: fixed;
   container: login / inline-size;
-  inset: var(--login-inset-top) var(--login-inset-right) var(--login-inset-bottom) var(--login-inset-left);
-  margin: auto;
-  inline-size: min(416px, calc(100% - var(--login-inset-left) - var(--login-inset-right) - 32px));
+  inline-size: min(416px, calc(var(--viewport-width) - 32px));
   max-inline-size: none;
-  block-size: fit-content;
-  max-block-size: max(0px, calc(100% - var(--login-inset-top) - var(--login-inset-bottom) - 12px));
   padding: 0;
   outline: none;
-}
-
-:root[data-viewport-compressed] #login-dialog {
-  --login-inset-top: var(--viewport-top);
-  --login-inset-right: var(--viewport-right);
-  --login-inset-bottom: var(--viewport-bottom);
-  --login-inset-left: var(--viewport-left);
 }
 
 #login-dialog[open] { display: flex; }
 
 #login-dialog[data-verifying] {
-  inline-size: min(320px, calc(100% - var(--login-inset-left) - var(--login-inset-right) - 32px));
-}
-
-:root[data-game-rotation] #login-dialog {
-  inline-size: min(416px, calc(var(--viewport-width) - 32px));
-}
-:root[data-game-rotation] #login-dialog[data-verifying] {
   inline-size: min(320px, calc(var(--viewport-width) - 32px));
 }
 
@@ -483,10 +461,7 @@ dialog[data-stage-positioned]:modal {
 }
 
 .login-body {
-  min-block-size: 0;
   padding: calc(18 * var(--message-unit));
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 :root[data-viewport-compressed] #login-title { padding-block: 6px; }
@@ -557,6 +532,7 @@ dialog[data-stage-positioned]:modal {
 
 @container login (min-width: 21.75rem) {
   #login[data-mode="register"] #login-fields,
+  :root[data-short-viewport] #login-fields,
   :root[data-viewport-compressed] #login-fields,
   :is(:root[data-short-viewport], :root[data-viewport-compressed]) .login-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -651,22 +627,12 @@ dialog[data-stage-positioned]:modal {
   --message-action-height: 26;
   --message-action-width: 74;
   position: fixed;
-  inset: 0;
-  margin: auto;
   inline-size: max-content;
   min-inline-size: min(174px, calc(var(--viewport-width) - 32px));
-  max-inline-size: min(376px, calc(var(--viewport-width) - 32px));
-  block-size: fit-content;
-  max-block-size: calc(var(--viewport-height) - 24px);
+  max-inline-size: min(520px, calc(var(--viewport-width) - 32px));
   padding: 0;
   color: #f3f0ea;
   font: calc(var(--message-font-size) * var(--message-unit))/1.45 var(--interface-font);
-}
-
-.message-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-
-.message-dialog:is([data-action^="lobby-deck-"], [data-kind^="lobby-deck-"]) {
-  max-inline-size: min(256px, calc(var(--viewport-width) - 32px));
 }
 
 .message-dialog::backdrop, #login-dialog::backdrop {
@@ -679,7 +645,6 @@ dialog[data-stage-positioned]:modal {
 }
 
 .message-dialog > h2 {
-  grid-row: 1;
   display: flex;
   align-items: center;
   min-block-size: calc(var(--message-title-height) * var(--message-unit));
@@ -690,8 +655,6 @@ dialog[data-stage-positioned]:modal {
   overflow-wrap: anywhere;
 }
 
-.message-dialog > h2:empty { display: none; }
-
 :is(.message-dialog-body, .message-plate-body) {
   position: relative;
   isolation: isolate;
@@ -701,12 +664,9 @@ dialog[data-stage-positioned]:modal {
 }
 
 .message-dialog-body {
-  grid-row: 2;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--message-gap) * var(--message-unit));
-  min-width: 0;
-  min-height: 0;
   padding: calc(var(--message-padding) * var(--message-unit) - var(--message-frame-width));
   padding-block-start: calc(var(--message-padding) * var(--message-unit));
 }
@@ -742,11 +702,7 @@ dialog[data-stage-positioned]:modal {
 }
 
 .message-dialog-body > p {
-  min-height: 0;
   margin: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   text-align: center;
@@ -754,6 +710,7 @@ dialog[data-stage-positioned]:modal {
 
 .message-dialog-body > :is(form, .message-dialog-actions) {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: calc(var(--message-gap) * var(--message-unit));
 }
@@ -792,9 +749,7 @@ dialog[data-stage-positioned]:modal {
     --message-title-height: 43;
     --message-padding: 18;
     --message-gap: 14;
-    inline-size: calc(340 * var(--message-unit));
-    min-inline-size: 0;
-    max-inline-size: calc(var(--viewport-width) - 32px);
+    min-inline-size: min(280px, calc(var(--viewport-width) - 32px));
   }
 
   .message-dialog button { flex: 1; }
@@ -806,7 +761,6 @@ dialog[data-stage-positioned]:modal {
     --message-title-height: 28;
     --message-padding: 8;
     --message-gap: 4;
-    max-block-size: calc(var(--viewport-height) - 12px);
   }
 }
 
@@ -974,3 +928,26 @@ dialog[data-stage-positioned]:modal {
   55%, 100% { transform: rotate(-90deg); }
 }
 @media (prefers-reduced-motion: reduce) { .turn-prompt-icon { animation: none; transform: rotate(-90deg); } }
+
+/* Keep the download prompt in the native modal layer during login and recovery. */
+#core-download {
+  --message-action-height: 44;
+  --message-padding: 16;
+  --message-font-size: 15;
+  min-inline-size: min(340px, calc(var(--viewport-width) - 32px));
+}
+#core-download .core-content {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#core-size {
+  color: #ffe7ab;
+  font: 700 1.26em/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+#core-notice { white-space: pre-line; margin: .65em 0 .35em; line-height: 1.65; }
+#core-download button { min-inline-size: 100px; }
+@media (max-height: 320px) {
+  #core-download { --message-padding: 8; --message-title-height: 30; --message-gap: 6; }
+}

@@ -1,3 +1,30 @@
+/* The title only needs a bar. The rose is loaded after authentication. */
+#title-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  color: #ccc;
+  font: 14px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: #000;
+  --loader-width: var(--game-width, 100vw);
+}
+:root[data-turn] #title-boot,
+body:has(#language-gate) #title-boot { display: none; }
+#title-boot progress {
+  appearance: none;
+  margin: 0;
+  inline-size: min(320px, calc(var(--loader-width) * .6));
+  block-size: 8px;
+}
+#title-boot progress::-webkit-progress-bar { background: #111; }
+#title-boot progress::-webkit-progress-value { background: linear-gradient(#e8e8e8, #9a9a9a); }
+#title-boot progress::-moz-progress-bar { background: linear-gradient(#e8e8e8, #9a9a9a); }
+
 /* Keep the loader in the viewport, outside the game stage's scale and clipping. */
 .stage-loading-rose {
   position: fixed;

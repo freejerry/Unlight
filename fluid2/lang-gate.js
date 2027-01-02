@@ -1,5 +1,5 @@
 // Title language gate. The page first shows the plain title background under a translucent black veil with the three
-// interface languages. Choosing one starts the original entrance (loading rose, title fade) and, because the choice is
+// interface languages. Choosing one starts the title fade after the progress bar and, because the choice is
 // a user gesture, lets the title music start without a separate "enable music" button.
 import { chooseLanguage, languageChosen, LANGUAGE_LABELS, rememberedLanguage } from './language.js';
 import { playBackClick } from './bgm.js';
@@ -20,7 +20,7 @@ async function ownArtWorker() {
   const mine = () => workers.controller?.scriptURL === OWN_WORKER;
   try {
     const foreign = Boolean(workers.controller) && !mine();
-    const registration = await workers.register('/fluid2/i18n-sw.js', { scope: '/fluid2/' });
+    const registration = await workers.register('/fluid2/i18n-sw.js', { scope: '/fluid2/', type: 'module', updateViaCache: 'none' });
     if (!mine()) {
       await new Promise(resolve => {
         workers.addEventListener('controllerchange', () => { if (mine()) resolve(); });
@@ -77,26 +77,8 @@ else showGate();
 
 const lang = await languageChosen;
 
-// i18n-sw.js swaps the Traditional Chinese art for the chosen language. Wait for its answer so no art request of the
-// game modules goes out before the worker knows the language. The message goes only to fluid2's own worker
-// (ownArtWorker above), never to the original page's.
-async function tellArtWorker(lang) {
-  const worker = await ownWorker;
-  if (!worker) return;
-  try {
-    await new Promise(resolve => {
-      const channel = new MessageChannel();
-      channel.port1.onmessage = resolve;
-      worker.postMessage({ type: 'unlight-language', lang }, [channel.port2]);
-      setTimeout(resolve, 5000);
-    });
-  } catch (error) {
-    console.warn('Localized art unavailable', error);
-  }
-}
-await tellArtWorker(lang);
 try {
-  await loadTranslations();
+  await loadTranslations({ title: true });
 } catch (error) {
   console.warn('Interface translations unavailable', error);
 }
@@ -107,6 +89,7 @@ if (lang !== 'zh') {
   document.head.append(fonts);
 }
 observeTranslations(document.body);
+await ownWorker;
 try {
   await import('./login.js');
 } catch (error) {

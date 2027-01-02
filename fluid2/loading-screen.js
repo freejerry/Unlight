@@ -1,5 +1,5 @@
 import { viewportRect } from './stage-zoom.js';
-import { createLoadProgress } from './asset-preload.js';
+import { createLoadProgress, megabytes } from './asset-preload.js';
 import { loadVectorArt } from './vector-art.js';
 
 const TITLE_ART = '/source-login/title-art/';
@@ -83,9 +83,10 @@ function fractalNoise(width, height, period, octaves) {
   return values;
 }
 
-function formatBytes(bytes) {
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  return `${Math.round(bytes / 1e3)} KB`;
+function formatRate(bytesPerSecond) {
+  return bytesPerSecond >= 1e6
+    ? `${(bytesPerSecond / 1e6).toFixed(2)} MB/s`
+    : `${Math.round(bytesPerSecond / 1000)} KB/s`;
 }
 
 function mountLoadingMeter(parent, progress) {
@@ -102,21 +103,24 @@ function mountLoadingMeter(parent, progress) {
   meter.append(bar, text);
   parent.append(meter);
   let written = 0;
+  let previous;
+  let previousTotal;
   return {
     update() {
-      const { loaded, total, files, fileCount, rate } = progress.snapshot();
-      meter.hidden = !fileCount;
-      const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
-      fill.style.transform = `scaleX(${ratio})`;
+      const { files, fileCount, download } = progress.snapshot();
+      const current = download ? download.bytes : files;
+      const total = download ? download.total : fileCount;
+      if (!download && current === previous && total === previousTotal) return;
       const now = performance.now();
-      // The text changes at most four times a second, except to show the first or the last count at once.
-      const shownFiles = Number(meter.dataset.files ?? -1);
-      if (now - written < 250 && shownFiles > 0 && files !== fileCount) return;
-      meter.dataset.files = String(files);
+      if (now - written < 250 && previousTotal === total && (current < total || previous === current)) return;
+      previous = current;
+      previousTotal = total;
       written = now;
-      meter.dataset.loaded = String(Math.round(loaded));
-      meter.dataset.total = String(Math.round(total));
-      text.textContent = `${formatBytes(loaded)} / ${formatBytes(total)}　${formatBytes(rate)}/s　(${files}/${fileCount})`;
+      meter.hidden = !total;
+      fill.style.transform = `scaleX(${total ? current / total : 0})`;
+      text.textContent = download
+        ? `${megabytes(current)} / ${megabytes(total)} MB　${formatRate(download.rate(now))}　(${download.files}/${download.fileCount})`
+        : `${files} / ${fileCount}`;
     },
   };
 }

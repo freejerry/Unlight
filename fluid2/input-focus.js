@@ -37,4 +37,15 @@ export function openDialog(dialog, { modal = true } = {}) {
   target.autofocus = true;
   if (modal) dialog.showModal();
   else dialog.show();
+
+  if (modal && dialog.matches('.message-dialog, #login-dialog')) {
+    // The border box follows text, font and progress changes independently of
+    // the visual scale, so even an oversized message never needs a scroll pane.
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize[0].blockSize;
+      if (height) dialog.style.setProperty('--modal-content-height', String(height));
+    });
+    observer.observe(dialog, { box: 'border-box' });
+    dialog.addEventListener('close', () => observer.disconnect(), { once: true });
+  }
 }
