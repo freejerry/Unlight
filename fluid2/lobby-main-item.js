@@ -1,15 +1,25 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
+import { mountBlueScrollBar } from './blue-scrollbar.js';
 import { formatPartDuration, loadItemInventoryData, paintItemAtlas, projectMainItemInventory } from './item-inventory-data.js';
-import { focusForKeyboard } from './input-focus.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
+import { currentLanguage, translateText } from './i18n.js';
 
-const art = new URL('./lobby-main-item-art/', import.meta.url);
-const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
-const actionLabels = { use: '使用', remove: '卸下', drop: '丟棄', sell: '出售' };
-const detailPositions = {
-  name: [106, 424, 200, 30], count: [-10, 526, 135, 30], duration: [-10, 462, 135, 30],
-  timing: [-10, 494, 135, 30], caption: [145, 463, 165, 100],
+const categoryLabels = { items: 'item', body: 'body', clothes: 'clothes', accessories: 'accessories' };
+const labels = {
+  category: { zh: '分類', en: 'Category', ja: '分類' },
+  subcategory: { zh: '子分類', en: 'Subcategory', ja: 'サブカテゴリ' },
+  capacity: { zh: '零部件的所持數', en: 'Wardrobe capacity', ja: 'パーツ所持枠' },
+  equipped: { zh: '已裝備', en: 'Equipped', ja: '装備中' },
+  equip: { zh: '裝備', en: 'Equip', ja: '装備する' },
+  duration: { zh: '效果時間', en: 'Duration', ja: '効果時間' },
+  location: { zh: '使用場所', en: 'Use location', ja: '使用場所' },
+  effect: { zh: '效果', en: 'Effect', ja: '効果' },
+  fullEffect: { zh: '查看全文', en: 'Read more', ja: '全文を表示' },
+  close: { zh: '關閉', en: 'Close', ja: '閉じる' },
+  name: { zh: '名字', en: 'Name', ja: '名前' },
+  empty: { zh: '這個分類沒有物品。', en: 'There are no items in this category.', ja: 'このカテゴリに所持品はありません。' },
 };
 const empty = { status: 'unknown', rows: [] };
 function add(parent, tag, id, className) {
@@ -20,134 +30,64 @@ function add(parent, tag, id, className) {
   return node;
 }
 
-function place(node, x, y, width, height) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+function addButton(parent, id, text) {
+  const button = add(parent, 'button', id, 'item-layout-button');
+  button.type = 'button';
+  button.textContent = text;
+  return button;
 }
 
-function sourceURL(layer) {
-  return layer.url ?? new URL(layer.file, art).href;
-}
-
-function sprite(parent, layer, { skin, dx = 0, dy = 0, scale = 1 } = {}) {
-  if (!layer) return null;
-  const { atlas } = layer;
-  const image = add(parent, atlas ? 'span' : 'img', null, 'lobby-main-item-art');
-  const url = sourceURL(layer);
-  if (atlas) {
-    paintItemAtlas(image, layer, url, scale);
+function addIcon(parent, icon) {
+  if (!icon) return;
+  const image = add(parent, icon.atlas ? 'span' : 'img', null, 'item-layout-art');
+  const longestSide = Math.max(icon.width, icon.height);
+  const length = pixels => `calc(${pixels / longestSide} * var(--item-icon-size))`;
+  image.style.width = length(icon.width);
+  image.style.height = length(icon.height);
+  if (icon.atlas) {
+    paintItemAtlas(image, icon, icon.url, 1, length);
   } else {
     image.alt = '';
     image.draggable = false;
-    image.src = artUrl(url);
-  }
-  if (skin) image.dataset.skin = skin;
-  place(image, dx + layer.x * scale, dy + layer.y * scale, layer.width * scale, layer.height * scale);
-  return image;
-}
-
-function artButton(parent, id, label, source, dx = 0, dy = 0) {
-  const [x, y, width, height] = source.hit;
-  const button = add(parent, 'button', id, 'lobby-main-item-button');
-  button.type = 'button';
-  button.setAttribute('aria-label', label);
-  place(button, dx + x, dy + y, width, height);
-  const skins = {};
-  for (const skin of ['up', 'over', 'down', 'selected']) {
-    skins[skin] = sprite(button, source[skin], { skin, dx: -x, dy: -y });
-  }
-  return { button, skins };
-}
-
-function animateTabHover(button, image, hover, signal) {
-  if (!image || !hover?.frames.length) return;
-  let frame;
-  let last;
-  function draw(index) {
-    if (index === last) return;
-    last = index;
-    image.src = sourceURL(hover.frames[index]);
-  }
-  function stop() {
-    cancelAnimationFrame(frame);
-    draw(0);
-  }
-  function play() {
-    if (button.getAttribute('aria-pressed') === 'true') return;
-    stop();
-    if (button.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const start = performance.now();
-    function step(now) {
-      const index = Math.min(hover.frames.length - 1, Math.floor((now - start) / hover.frameMs));
-      draw(index);
-      if (index < hover.frames.length - 1) frame = requestAnimationFrame(step);
-    }
-    frame = requestAnimationFrame(step);
-  }
-  button.addEventListener('pointerenter', play, { signal });
-  button.addEventListener('pointerleave', stop, { signal });
-  button.addEventListener('click', stop, { signal });
-  signal.addEventListener('abort', stop, { once: true });
-}
-
-async function loadArt(signal) {
-  const response = await fetch(new URL('index.json', art), {
-    redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-  });
-  if (!response.ok) throw new Error('ItemView art unavailable');
-  return response.json();
-}
-
-async function preloadStageArt(view, manifest, images, signal) {
-  function addImage(url, image) {
-    if (images.has(url)) return;
-    if (!image) {
-      image = new Image();
-      image.src = url;
-    }
-    images.set(url, image);
-  }
-  for (const image of view.querySelectorAll('.lobby-main-item-art')) {
-    if (image.dataset.atlasSource) addImage(image.dataset.atlasSource);
-    else addImage(image.src, image);
-  }
-  for (const tab of manifest.inner.tabs) {
-    for (const layer of tab.hover.frames) addImage(sourceURL(layer));
-  }
-  const scope = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
-  scope.throwIfAborted();
-  let cancel;
-  const interrupted = new Promise((resolve, reject) => {
-    cancel = () => reject(scope.reason);
-    scope.addEventListener('abort', cancel, { once: true });
-  });
-  try {
-    await Promise.race([Promise.all([...images.values()].map(image => image.decode())), interrupted]);
-  } finally {
-    scope.removeEventListener('abort', cancel);
+    image.src = artUrl(icon.url);
   }
 }
 
-export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, onPartAlert, confirmPart } = {}) {
+export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, onPartAlert, confirmItem, confirmPart } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
-  const images = new Map();
-  const view = add(host, 'section', 'view');
+  const language = currentLanguage();
+  const label = key => labels[key][language];
+  const view = add(host, 'section', 'view', 'item-layout');
   view.dataset.state = 'loading';
   view.dataset.useState = 'idle';
   view.setAttribute('aria-labelledby', 'lobby-main-item-title');
-  const chrome = add(view, 'div', 'chrome');
-  const avatar = add(view, 'div', null, 'avatar-layer');
-  const heading = add(view, 'h1', 'title');
+  const scene = add(view, 'div', 'scene', 'item-layout-scene');
+  const avatar = add(scene, 'div', null, 'avatar-layer');
+  const back = add(view.ownerDocument.createDocumentFragment(), 'button', 'back', 'avatar-topbar-back');
+  back.type = 'button';
+  back.setAttribute('aria-label', '返回大廳');
+
+  const content = add(scene, 'div', 'content', 'item-layout-content');
+  const toolbar = add(content, 'header', 'toolbar', 'item-layout-toolbar');
+  const heading = add(toolbar, 'h1', 'title', 'item-layout-title');
   heading.tabIndex = -1;
   heading.textContent = 'ItemList';
-  const subtitle = add(view, 'p', 'subtitle');
-  subtitle.textContent = '所持品訊息';
-  const error = add(view, 'p', 'error');
-  error.hidden = true;
+  heading.lang = 'en';
+  const tabs = add(toolbar, 'nav', 'tabs', 'item-layout-tabs');
+  tabs.lang = 'en';
+  tabs.setAttribute('aria-label', label('category'));
+  const capacity = add(toolbar, 'p', 'capacity');
+  capacity.hidden = true;
+  add(capacity, 'span', null).textContent = label('capacity');
+  capacity.append(' ');
+  const capacityCount = add(capacity, 'span', 'capacity-count');
+  const capacityOwned = add(capacityCount, 'span', 'capacity-owned');
+  add(capacityCount, 'span').textContent = '/';
+  const capacityLimit = add(capacityCount, 'span', 'capacity-limit');
+  const error = add(content, 'p', 'error');
   error.setAttribute('role', 'status');
-  const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
-  const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
-  const { button: back } = artButton(view.ownerDocument.createDocumentFragment(), 'back', '返回大廳', { hit: [712, 0, 48, 32], up, over, down: over });
+  error.textContent = '取得訊息中';
   let durationTimer;
   let leaving = false;
 
@@ -155,7 +95,6 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     if (lifetime.aborted) return;
     scope.abort();
     clearInterval(durationTimer);
-    images.clear();
     signal?.removeEventListener('abort', dispose);
     view.remove();
   }
@@ -174,12 +113,16 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
-      const avatarReady = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-main-item', navigation: [back] });
-      const [manifest, metadata] = await Promise.all([loadArt(lifetime), loadItemInventoryData(lifetime), avatarReady.catch(() => {})]);
+      const avatarReady = mountAvatarLayer(avatar, {
+        session, signal: lifetime, idPrefix: 'lobby-main-item', statusLayout: 'top', navigation: [back],
+        lockPortraitFrame: true,
+      });
+      const [metadata] = await Promise.all([
+        loadItemInventoryData(lifetime), avatarReady.catch(() => {}),
+      ]);
       if (lifetime.aborted) return false;
-      build(manifest, metadata);
-      await preloadStageArt(view, manifest, images, lifetime);
-      if (lifetime.aborted) return false;
+      build(metadata);
+      error.hidden = true;
       view.dataset.state = 'ready';
       return true;
     } catch {
@@ -192,137 +135,132 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     }
   }
 
-  function build(manifest, metadata) {
-    const { grid, tile, inner, useConfirm } = manifest;
-    const pageSize = grid.columns * grid.rows;
-    const categories = Object.fromEntries(manifest.outerTabs.map(({ key }) => [key, { inner: 0, pages: [], selected: null }]));
+  function build(metadata) {
+    const categories = Object.fromEntries(Object.keys(categoryLabels).map(key => [key, { inner: 0, selected: null }]));
     let category = 'items';
     let inventory;
     let itemsSnapshot = session?.readAvatarItems?.() ?? empty;
     let partsSnapshot = session?.readAvatarParts?.() ?? empty;
-    let confirmation;
+    let confirming = false;
     let using = false;
     let uncertainId;
     let writingPart = false;
 
-    sprite(chrome, manifest.background);
-    sprite(chrome, {
-      url: new URL('./lobby-art/header.png', import.meta.url).href,
-      x: 0, y: 0, width: 760, height: 32,
-    });
-    if (manifest.backgroundRect) {
-      const { x, y, width, height, color } = manifest.backgroundRect;
-      const fill = add(chrome, 'div', 'capacity-extension');
-      fill.setAttribute('aria-hidden', 'true');
-      fill.style.backgroundColor = color;
-      place(fill, x, y, width, height);
-    }
-    sprite(chrome, manifest.capacityPlate);
-    sprite(chrome, inner.panel);
     const outerButtons = new Map();
-    for (const tab of manifest.outerTabs) {
-      const { button } = artButton(chrome, `tab-${tab.key}`, categoryLabels[tab.key], tab);
-      outerButtons.set(tab.key, button);
+    for (const [key, text] of Object.entries(categoryLabels)) {
+      const button = addButton(tabs, `tab-${key}`, text);
+      outerButtons.set(key, button);
       listen(button, 'click', () => {
-        if (leaving || category === tab.key) return;
+        if (leaving || category === key) return;
         playBackClick();
-        category = tab.key;
-        render();
+        category = key;
+        render({ resetScroll: true });
       });
     }
 
-    const paneContent = add(chrome, 'div', 'pane');
-    const innerButtons = inner.tabs.map((tab, index) => {
-      const { button, skins } = artButton(paneContent, `inner-tab-${index}`, '', tab);
-      const label = add(button, 'span', null, 'lobby-main-item-inner-label');
-      const [x, y, width, height] = tab.label;
-      place(label, x - tab.hit[0], y - tab.hit[1], width, height);
-      animateTabHover(button, skins.over, tab.hover, lifetime);
+    const layout = add(content, 'div', 'layout', 'item-layout-columns');
+    const paneContent = add(layout, 'div', 'pane', 'item-layout-pane');
+    const subtabs = add(paneContent, 'div', 'subtabs', 'item-layout-subtabs');
+    subtabs.setAttribute('role', 'group');
+    subtabs.setAttribute('aria-label', label('subcategory'));
+    const maxTabs = Math.max(...Object.values(metadata.tabs).map(definitions => definitions.length));
+    const innerButtons = Array.from({ length: maxTabs }, (_, index) => {
+      const button = addButton(subtabs, `inner-tab-${index}`, '');
       listen(button, 'click', () => {
         const pane = categories[category];
-        if (leaving || confirmVisible() || button.hidden || pane.inner === index) return;
+        if (leaving || button.hidden || pane.inner === index) return;
         pane.inner = index;
         pane.selected = null;
-        render();
+        render({ resetScroll: true });
       });
-      return { button, label };
+      return button;
     });
 
-    const rows = add(paneContent, 'div', 'rows');
-    rows.setAttribute('role', 'group');
+    const collection = add(paneContent, 'div', 'collection', 'item-layout-scroll');
+    const rows = add(collection, 'div', 'rows', 'item-layout-grid');
+    rows.setAttribute('role', 'region');
     rows.setAttribute('aria-label', '所持品');
+    rows.tabIndex = 0;
+    mountBlueScrollBar(rows, { signal: lifetime });
+    const status = add(collection, 'p', 'status', 'item-layout-list-status');
+    status.setAttribute('role', 'status');
     listen(rows, 'click', event => {
-      const button = event.target.closest('.lobby-main-item-tile');
-      if (leaving || confirmVisible() || !button || !rows.contains(button)) return;
+      const button = event.target.closest('.item-layout-tile');
+      if (leaving || !button || !rows.contains(button)) return;
       playBackClick();
       const pane = categories[category];
       pane.selected = Number(button.dataset.groupId);
       paintSelection(currentGroups(pane));
     });
-    const page = add(paneContent, 'span', 'page');
-    place(page, ...manifest.page);
-    const capacity = add(chrome, 'span', 'capacity');
-    place(capacity, ...manifest.capacity);
-    const first = artButton(paneContent, 'first', '第一頁', inner.pager.first).button;
-    const previous = artButton(paneContent, 'prev', '上一頁', inner.pager.previous).button;
-    const next = artButton(paneContent, 'next', '下一頁', inner.pager.next).button;
-    const last = artButton(paneContent, 'last', '最後一頁', inner.pager.last).button;
-    const pagers = [first, previous, next, last];
-    listen(first, 'click', () => changePage(() => 0));
-    listen(previous, 'click', () => changePage((current, count) => (current + count - 1) % count));
-    listen(next, 'click', () => changePage((current, count) => (current + 1) % count));
-    listen(last, 'click', () => changePage((current, count) => count - 1));
 
-    // The caption is an mx Text: its I-beam box stays even while nothing is selected.
-    place(add(paneContent, 'span', 'caption-area'), ...detailPositions.caption);
-    const details = add(paneContent, 'section', 'detail');
-    const selectedIcon = add(details, 'div', 'detail-icon');
-    const fields = {};
-    for (const [key, bounds] of Object.entries(detailPositions)) {
-      const field = add(details, 'span', key, 'lobby-main-item-detail-field');
-      place(field, ...bounds);
-      fields[key] = field;
+    const sidebar = add(layout, 'aside', 'sidebar', 'item-layout-sidebar');
+    const info = add(sidebar, 'div', 'info', 'item-layout-info');
+    const details = add(info, 'section', 'detail', 'item-layout-detail');
+    const previewSlot = add(details, 'div', 'detail-icon-slot', 'item-layout-preview-slot');
+    previewSlot.setAttribute('aria-hidden', 'true');
+    const preview = add(previewSlot, 'div', 'detail-icon', 'item-layout-preview');
+    const paper = add(details, 'div', 'detail-paper', 'item-layout-detail-paper');
+    const header = add(paper, 'div', 'detail-header', 'item-layout-detail-header');
+    add(header, 'span', null, 'item-layout-info-label').textContent = label('name');
+    const name = add(header, 'h2', 'name', 'item-layout-name');
+    const summary = add(paper, 'div', 'summary', 'item-layout-summary');
+    const stats = add(summary, 'dl', 'stats', 'item-layout-stats');
+    function stat(id, title) {
+      const group = add(stats, 'div');
+      add(group, 'dt', null, 'item-layout-info-label').textContent = title;
+      return add(group, 'dd', id);
     }
-    const actions = {};
-    for (const [key, label] of Object.entries(actionLabels)) {
-      const { button } = artButton(paneContent, key, label, inner.actions[key]);
-      button.disabled = true;
-      actions[key] = button;
-    }
+    const durationField = stat('duration', label('duration'));
+    const locationField = stat('location', label('location'));
+    const countField = stat('count', '擁有數');
+    const effect = add(paper, 'div', 'effect', 'item-layout-effect');
+    add(effect, 'h3', null, 'item-layout-info-label').textContent = label('effect');
+    const caption = add(effect, 'p', 'caption', 'item-layout-caption');
+    const moreEffect = addButton(effect, 'effect-more', label('fullEffect'));
+    moreEffect.classList.add('item-layout-effect-more');
+    moreEffect.hidden = true;
+    moreEffect.setAttribute('aria-haspopup', 'dialog');
 
-    const confirm = add(chrome, 'section', 'use-confirm');
-    confirm.hidden = true;
-    confirm.setAttribute('role', 'dialog');
-    confirm.setAttribute('aria-labelledby', 'lobby-main-item-use-title');
-    confirm.setAttribute('aria-describedby', 'lobby-main-item-use-message');
-    const [confirmX, confirmY, width, height] = useConfirm.panel;
-    place(confirm, ...useConfirm.panel);
-    // The plate is the nine-slice in lobby-main-item.css; Flash stretches panel_gene.png whole.
-    add(confirm, 'h2', 'use-title').textContent = useConfirm.title;
-    function confirmField(tag, id, source) {
-      const node = add(confirm, tag, `use-${id}`);
-      const [x, y, w, h] = source.bounds;
-      place(node, x - confirmX, y - confirmY, w, h);
-      node.textContent = source.text;
-      return node;
+    const effectDialog = add(view, 'dialog', 'effect-dialog', 'message-dialog');
+    effectDialog.setAttribute('aria-labelledby', 'lobby-main-item-effect-title');
+    effectDialog.setAttribute('aria-describedby', 'lobby-main-item-effect-message');
+    effectDialog.dataset.action = 'main-item-effect';
+    const effectTitle = add(effectDialog, 'h2', 'effect-title');
+    const effectBody = add(effectDialog, 'div', null, 'message-dialog-body');
+    const effectMessage = add(effectBody, 'p', 'effect-message');
+    const closeEffectForm = add(effectBody, 'form');
+    closeEffectForm.method = 'dialog';
+    const closeEffect = add(closeEffectForm, 'button');
+    closeEffect.type = 'submit';
+    closeEffect.textContent = label('close');
+
+    function paintEffectOverflow() {
+      moreEffect.hidden = caption.scrollHeight <= caption.clientHeight;
     }
-    confirmField('p', 'message', useConfirm.message);
-    const yes = confirmField('button', 'yes', useConfirm.yes);
-    const no = confirmField('button', 'no', useConfirm.no);
-    yes.type = no.type = 'button';
-    listen(yes, 'click', () => { void decideUse(true); });
-    listen(no, 'click', () => { void decideUse(false); });
+    const effectSize = new ResizeObserver(paintEffectOverflow);
+    effectSize.observe(caption);
+    lifetime.addEventListener('abort', () => effectSize.disconnect(), { once: true });
+    listen(view.ownerDocument.fonts, 'loadingdone', paintEffectOverflow);
+    listen(moreEffect, 'click', () => {
+      effectTitle.textContent = name.textContent;
+      effectMessage.textContent = caption.textContent;
+      openDialog(effectDialog);
+    });
+
+    const actionBar = add(info, 'div', 'actions', 'item-layout-actions');
+    const actions = {
+      use: addButton(actionBar, 'use', '使用道具'),
+      remove: addButton(actionBar, 'remove', '卸下'),
+      drop: addButton(actionBar, 'drop', '丟棄'),
+    };
+    const portraitDock = add(sidebar, 'div', 'portrait', 'item-layout-portrait');
+    const portrait = avatar.querySelector('.avatar-portrait');
+    const portraitViewport = add(portraitDock, 'div', 'portrait-viewport', 'item-layout-portrait-art');
+    portraitViewport.append(portrait);
+
     listen(actions.use, 'click', () => {
-      if (category !== 'items') {
-        void usePart();
-        return;
-      }
-      const group = selectedItem();
-      if (!mayUse(group) || leaving || using || confirmation) return;
-      confirmation = { inventoryId: group.row.inventoryId, itemId: group.id, name: group.definition.name };
-      playBackClick();
-      paintUseControls();
-      focusForKeyboard(no);
+      if (category === 'items') void useItem();
+      else void usePart();
     });
 
     listen(actions.remove, 'click', () => {
@@ -337,7 +275,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       // BodyListPanel#dropPartHandler: ConfirmPanel("確認", "真的要刪除這個道具嗎？").
       writingPart = true;
       paintUseControls();
-      const accepted = await confirmPart?.('確認', '真的要刪除這個道具嗎？', { focus: actions.drop, signal: lifetime });
+      const accepted = await confirmPart?.(group.definition.name, '真的要刪除這個道具嗎？', { focus: actions.drop, signal: lifetime });
       writingPart = false;
       if (accepted && selectedPart() === group) await writePart('drop', group);
       else paintUseControls();
@@ -406,14 +344,6 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       return (category === 'items' ? inventory.items[kind] : inventory.parts[kind]) ?? [];
     }
 
-    function changePage(projection) {
-      const pane = categories[category];
-      const count = Math.ceil(currentGroups(pane).length / pageSize);
-      if (leaving || confirmVisible() || count < 2) return;
-      pane.pages[pane.inner] = projection(pane.pages[pane.inner] ?? 0, count);
-      render();
-    }
-
     function selectedItem() {
       if (category !== 'items') return null;
       const pane = categories.items;
@@ -426,30 +356,30 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
         typeof session.useLobbyAvatarItem === 'function';
     }
 
-    function confirmVisible() { return Boolean(confirmation) && category === 'items'; }
-
     function paintUseControls() {
-      const visible = confirmVisible();
       const group = selectedItem();
-      confirm.hidden = !visible;
-      confirm.dataset.state = visible ? 'open' : 'closed';
-      if (visible) confirm.dataset.inventoryId = String(confirmation.inventoryId);
-      else delete confirm.dataset.inventoryId;
-      paneContent.inert = visible;
       const part = selectedPart();
-      actions.use.disabled = leaving || using || visible || (category === 'items' ? !mayUse(group) : !mayWritePart(part));
+      const primaryAllowed = category === 'items' ? mayUse(group) : !part?.equipped && mayWritePart(part);
+      actions.use.disabled = leaving || confirming || using || !primaryAllowed;
       actions.remove.disabled = actions.drop.disabled = !mayWritePart(part);
-      view.dataset.useState = using ? 'pending' : visible ? 'confirming' :
+      view.dataset.useState = using ? 'pending' : confirming ? 'confirming' :
         group && uncertainId === group.row.inventoryId ? 'uncertain' : 'idle';
     }
 
-    async function decideUse(accepted) {
-      if (leaving || !confirmVisible() || using) return;
-      const item = confirmation;
+    async function useItem() {
       const group = selectedItem();
-      confirmation = undefined;
+      if (!mayUse(group) || leaving || using || confirming) return;
+      const item = { inventoryId: group.row.inventoryId, itemId: group.id, name: group.definition.name };
+      confirming = true;
       playBackClick();
-      using = accepted && mayUse(group) && group.id === item.itemId && group.row.inventoryId === item.inventoryId;
+      paintUseControls();
+      const message = ['要使用此道具嗎？', group.definition.caption].filter(Boolean).map(translateText).join('\n\n');
+      const accepted = await confirmItem?.(item.name, message, { focus: actions.use, signal: lifetime });
+      confirming = false;
+      const current = selectedItem();
+      using = !lifetime.aborted && !leaving && accepted && mayUse(current) &&
+        current.id === item.itemId && current.row.inventoryId === item.inventoryId;
+      if (lifetime.aborted) return;
       paintUseControls();
       if (!using) {
         focusForKeyboard(actions.use.disabled ? back : actions.use);
@@ -475,7 +405,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
         onItemUsed?.({ name: item.name, inventoryId: receipt.inventoryId }, focus, lifetime);
       } else if (fullAP && selectedItem()?.row.inventoryId === item.inventoryId) {
         const { activeElement, body } = view.ownerDocument;
-        if (activeElement === yes || activeElement === body) focusForKeyboard(focus);
+        if (activeElement === body || activeElement === actions.use) focusForKeyboard(focus);
       }
     }
 
@@ -483,95 +413,113 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
       const pane = categories[category];
       const selected = groups.find(group => group.id === pane.selected);
       if (!selected) pane.selected = null;
-      details.hidden = !selected;
       delete details.dataset.itemId;
       delete details.dataset.partId;
       delete details.dataset.inventoryId;
-      for (const field of Object.values(fields)) field.textContent = '';
-      selectedIcon.replaceChildren();
-      for (const button of Object.values(actions)) button.hidden = true;
+      preview.replaceChildren();
+      actions.use.hidden = false;
+      actions.remove.hidden = true;
+      actions.drop.hidden = true;
       clearInterval(durationTimer);
       durationTimer = undefined;
-      for (const button of rows.children) button.setAttribute('aria-pressed', String(Number(button.dataset.groupId) === pane.selected));
+      for (const button of rows.querySelectorAll('.item-layout-tile')) {
+        button.setAttribute('aria-pressed', String(Number(button.dataset.groupId) === pane.selected));
+      }
       paintUseControls();
-      if (!selected) return;
+      if (!selected) {
+        details.removeAttribute('aria-labelledby');
+        name.textContent = '';
+        name.title = '';
+        durationField.textContent = '';
+        locationField.textContent = '';
+        countField.textContent = '';
+        caption.textContent = '';
+        moreEffect.hidden = true;
+        return;
+      }
 
-      const { id, definition, row, count, equipped, activated } = selected;
+      const { id, definition, row, count, equipped: isEquipped, activated } = selected;
       const part = category !== 'items';
       details.dataset[part ? 'partId' : 'itemId'] = String(id);
       details.dataset.inventoryId = String(row.inventoryId);
-      fields.name.textContent = definition.name;
-      fields.count.textContent = String(count);
-      fields.timing.textContent = '-';
-      fields.caption.textContent = definition.caption;
-      const paintDuration = () => { fields.duration.textContent = part ? formatPartDuration(definition, row) : '-'; };
+      name.textContent = definition.name;
+      details.setAttribute('aria-labelledby', 'lobby-main-item-name');
+      name.title = name.textContent;
+      locationField.textContent = '–';
+      countField.textContent = String(count);
+      caption.textContent = definition.caption ? translateText(definition.caption) : '';
+      paintEffectOverflow();
+      const paintDuration = () => {
+        durationField.textContent = part ? formatPartDuration(definition, row) : '–';
+      };
       paintDuration();
       if (part && activated) durationTimer = setInterval(paintDuration, 1000);
-      sprite(selectedIcon, definition.icon, part ? { dx: 328, dy: 436, scale: .5 } : { dx: 384, dy: 480 });
+      addIcon(preview, definition.icon);
 
-      if (!part) {
-        actions.use.hidden = definition.kind !== 0;
-        return;
-      }
+      if (!part) return;
       const { count: partCount, capacity: max } = inventory.partCapacity;
       const overCapacity = Number.isInteger(partCount) && Number.isInteger(max) && partCount > max;
-      actions.use.hidden = equipped;
-      actions.remove.hidden = category === 'body' || !equipped;
-      actions.drop.hidden = !overCapacity || (category === 'body' && (equipped || groups.reduce((n, group) => n + group.ownedCount, 0) <= 1));
+      actions.remove.hidden = category === 'body' || !isEquipped;
+      actions.drop.hidden = !overCapacity || (category === 'body' && (isEquipped || groups.reduce((n, group) => n + group.ownedCount, 0) <= 1));
+      actions.use.hidden = isEquipped && (!actions.remove.hidden || !actions.drop.hidden);
     }
 
-    function render() {
+    function render({ resetScroll = false } = {}) {
       const pane = categories[category];
       const groups = currentGroups(pane);
       const tabDefinitions = metadata.tabs[category];
       const tab = tabDefinitions[pane.inner];
       const part = category !== 'items';
-      const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
-      const index = Math.min(pane.pages[pane.inner] ?? 0, pageCount - 1);
-      pane.pages[pane.inner] = index;
       view.dataset.category = category;
       view.dataset.innerTab = String(pane.inner);
       view.dataset.kind = String(tab.kind);
       view.dataset.inventoryStatus = part ? inventory.partsStatus : inventory.itemsStatus;
       for (const [key, button] of outerButtons) button.setAttribute('aria-pressed', String(key === category));
-      for (const [tabIndex, { button, label }] of innerButtons.entries()) {
+      for (const [tabIndex, button] of innerButtons.entries()) {
         const definition = tabDefinitions[tabIndex];
         button.hidden = !definition;
         button.setAttribute('aria-pressed', String(tabIndex === pane.inner));
         if (!definition) continue;
-        label.textContent = definition.label;
-        button.setAttribute('aria-label', definition.label);
+        button.textContent = definition.label;
         button.dataset.kind = String(definition.kind);
       }
+      actions.use.textContent = part ? label('equip') : '使用道具';
 
       const focused = view.ownerDocument.activeElement;
-      const prior = rows.contains(focused) ? focused.dataset.groupId : null;
+      const prior = rows.contains(focused) ? focused.closest('.item-layout-tile')?.dataset.groupId : null;
+      const scrollTop = resetScroll ? 0 : rows.scrollTop;
       rows.replaceChildren();
-      groups.slice(index * pageSize, (index + 1) * pageSize).forEach((group, slot) => {
-        const x = grid.x + slot % grid.columns * grid.stepX;
-        const y = grid.y + Math.floor(slot / grid.columns) * grid.stepY;
-        const { button } = artButton(rows, null, `${group.definition.name} x${group.count}`, tile, x, y);
-        button.classList.add('lobby-main-item-tile');
+      for (const group of groups) {
+        const cell = add(rows, 'div', null, 'item-layout-cell');
+        const button = addButton(cell, null, '');
+        button.classList.add('item-layout-tile');
         Object.assign(button.dataset, {
           groupId: String(group.id), inventoryId: String(group.row.inventoryId), count: String(group.count),
           ownedCount: String(group.ownedCount ?? group.count), [part ? 'partId' : 'itemId']: String(group.id),
         });
         if (part) button.dataset.equipped = String(group.equipped);
-        const [hitX, hitY] = tile.hit;
-        if (group.equipped) sprite(button, tile.equip, { dx: -hitX, dy: -hitY });
-        const xy = part ? 12 : 44;
-        sprite(button, group.definition.icon, { dx: xy - hitX, dy: xy - hitY, scale: .5 });
-        const amount = add(button, 'span', null, 'lobby-main-item-tile-count');
-        place(amount, 7 - hitX, 72 - hitY, 80, 30);
-        amount.textContent = `x${group.count}`;
+        const icon = add(button, 'span', null, 'item-layout-tile-icon');
+        addIcon(icon, group.definition.icon);
+        button.setAttribute('aria-label', translateText(group.definition.name) + (part ? '' : ` ×${group.count}`) +
+          (group.equipped ? ` ${label('equipped')}` : ''));
+        if (!part) add(button, 'span', null, 'item-layout-tile-amount').textContent = `×${group.count}`;
+        if (group.equipped) {
+          const marker = add(button, 'span', null, 'item-layout-tile-tag');
+          marker.setAttribute('aria-hidden', 'true');
+          marker.textContent = 'EQUIP';
+        }
         if (prior === button.dataset.groupId) focusForKeyboard(button);
-      });
-      if (prior && !rows.contains(view.ownerDocument.activeElement)) focusForKeyboard(innerButtons[pane.inner].button);
-      for (const control of pagers) control.hidden = pageCount < 2;
-      page.textContent = pageCount > 1 ? `${index + 1}/${pageCount}` : '';
+      }
+      rows.scrollTop = scrollTop;
+      if (prior && !rows.contains(view.ownerDocument.activeElement)) focusForKeyboard(innerButtons[pane.inner]);
+      status.hidden = groups.length > 0;
+      status.textContent = view.dataset.inventoryStatus === 'ready' ? label('empty') : '無法載入所持品資料。';
       const { count, capacity: max } = inventory.partCapacity;
-      capacity.textContent = Number.isInteger(count) && Number.isInteger(max) ? `${count}/${max}` : '';
-      capacity.classList.toggle('lobby-main-item-over-capacity', Number.isInteger(count) && Number.isInteger(max) && count > max);
+      capacity.hidden = !Number.isInteger(count) || !Number.isInteger(max);
+      capacityOwned.textContent = capacity.hidden ? '' : String(count);
+      capacityLimit.textContent = capacity.hidden ? '' : String(max);
+      capacityCount.title = capacity.hidden ? '' : `${count}/${max}`;
+      capacity.classList.toggle('lobby-main-item-over-capacity', !capacity.hidden && count > max);
       paintSelection(groups);
     }
 

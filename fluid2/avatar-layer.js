@@ -313,7 +313,10 @@ const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 
 // `firstShow` is the Lobby right after login, where the new AvatarClip slides in. Every later view only gets
 // AvatarView#getShowThread: the whole view fades in over 1.5 / SPEED after 0.2 / SPEED.
-export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom', statusOnly = false, navigation = [] }) {
+export function mountAvatarLayer(layer, {
+  session, signal, idPrefix = 'lobby', firstShow = false, statusLayout = 'bottom', statusOnly = false,
+  navigation = [], lockPortraitFrame = false,
+}) {
   const avatar = session.initialData?.avatar;
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
@@ -351,6 +354,8 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);
   const portrait = layer.querySelector('.avatar-portrait');
   portrait.hidden = statusOnly || idPrefix === 'lobby-deck' || idPrefix === 'lobby-library';
+  const framingPartIds = lockPortraitFrame ? [...(avatar.equippedPartIds ?? [])] : undefined;
+  let portraitFramed = false;
   let drawnParts;
   let experienceTable;
   let displayedExperienceLevel;
@@ -373,14 +378,29 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   let drawn = false;
   const drawPortrait = equippedParts => {
     drawnParts = equippedParts;
-    // The first draw of a view shows the existing clip; a later draw is a parts change, which fades the new clip in.
-    const arrival = drawn ? 'fade' : firstShow ? 'slide' : 'none';
+    // The first draw keeps the scene entrance. Later parts changes fade only in views with unfixed portraits.
+    const updatingFixedPortrait = drawn && lockPortraitFrame;
+    const arrival = drawn ? (lockPortraitFrame ? 'none' : 'fade') : firstShow ? 'slide' : 'none';
     drawn = true;
-    return renderLobbyAvatar(portrait, equippedParts, { signal, arrival })
-      // Views that wait for the portrait keep the pace of the fade they used to wait for.
-      .then(() => (arrival === 'none' && !reducedMotion
-        ? new Promise(resolve => { setTimeout(resolve, 500 / SPEED); })
-        : Promise.allSettled(portrait.getAnimations().map(animation => animation.finished))))
+    return renderLobbyAvatar(portrait, equippedParts, { signal, arrival, framingPartIds })
+      .then(result => {
+        if (signal.aborted) return;
+        if (!portraitFramed && result?.reference) {
+          const { frame, reference } = result;
+          const style = portrait.style;
+          style.setProperty('--portrait-reference-width', reference.width);
+          style.setProperty('--portrait-reference-height', reference.height);
+          style.setProperty('--portrait-frame-width', frame.width);
+          style.setProperty('--portrait-offset-x', frame.x - reference.x - reference.width / 2);
+          style.setProperty('--portrait-offset-bottom', reference.y + reference.height - frame.y - frame.height);
+          portraitFramed = true;
+        }
+        if (updatingFixedPortrait) return;
+        // Views that wait for the first portrait keep the pace of the fade they used to wait for.
+        return arrival === 'none' && !reducedMotion
+          ? new Promise(resolve => { setTimeout(resolve, 500 / SPEED); })
+          : Promise.allSettled(portrait.getAnimations().map(animation => animation.finished));
+      })
       .catch(() => {
         // The renderer marks an unavailable portrait without blocking this view.
       });

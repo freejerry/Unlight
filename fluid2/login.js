@@ -647,6 +647,10 @@ async function switchMainItem(session, opening, { fromBlack = false } = {}) {
     onPartAlert(heading, message, focus) {
       showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal);
     },
+    confirmItem: (heading, message, { focus, signal: viewSignal }) =>
+      askConfirmPanel('main-item-use', heading, message, {
+        focus, signal: AbortSignal.any([signal, viewSignal]), localizedActions: true,
+      }),
     confirmPart: (heading, message, { focus, signal: viewSignal }) =>
       askConfirmPanel('main-item-part', heading, message, { focus, signal: AbortSignal.any([signal, viewSignal]) }),
   });
