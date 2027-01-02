@@ -1,16 +1,14 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
+import { mountBlueScrollBar } from './blue-scrollbar.js';
 import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
-import { mountFlexSelectList } from './flex-select-list.js';
-import { loadItemInventoryData } from './item-inventory-data.js';
+import { formatPartDuration, loadItemInventoryData, paintItemAtlas } from './item-inventory-data.js';
+import { applyPortraitFrame, renderLobbyAvatar } from './lobby-avatar.js';
+import { mountItemDetails } from './item-layout.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
-import { bindLobbyFriendIndicator } from './lobby.js';
-import { mountLobbyFriend } from './lobby-friend.js';
-import { mountLobbyItem } from './lobby-item.js';
-import { mountLobbyRecord } from './lobby-record.js';
-import { focusForKeyboard } from './input-focus.js';
+import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
 
 const artPath = new URL('./lobby-shop-art/', import.meta.url);
@@ -22,11 +20,18 @@ const display = {
   accessories: { title: '配件', inventory: 'accessories' },
   premium: { title: 'Premium', subtabs: ['道具', '零部件', '卡片', 'ETC'] },
 };
-const pages = { first: '第一頁', previous: '上一頁', next: '下一頁', last: '最後一頁' };
-const back = { x: 712, y: 0, width: 48, height: 32 };
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const gemFormat = new Intl.NumberFormat('en-US');
 const originalAmounts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const coinCardIds = [10001, 10002, 10003, 10004, 10005, 10011];
+// Original purchase balance artwork, in the same order as the catalogue's coin names.
+const shopCoinIcons = [
+  { crop: [86, 30, 12, 12] },
+  { crop: [158, 30, 12, 12] },
+  { crop: [230, 30, 12, 12] },
+  { crop: [302, 30, 12, 12] },
+  { crop: [374, 27, 16, 15], shape: 'lobby-shop-platinum-icon' },
+  { crop: [5, 27, 18, 18], shape: 'lobby-shop-stamp-icon' },
+];
 const shopBuyers = [
   'buyLobbyShopItem', 'buyLobbyShopPart', 'buyLobbyShopEventCard', 'buyLobbyShopWeaponCard', 'buyLobbyShopCharacterCard',
 ];
@@ -43,19 +48,12 @@ function place(element, x, y, width, height) {
   Object.assign(element.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
 }
 
-function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1, variant = '') {
+function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1) {
   const { atlas } = layer;
-  const image = add(parent, atlas ? 'span' : 'img', null, `lobby-shop-art ${variant}`);
+  const image = add(parent, atlas ? 'span' : 'img', null, 'lobby-shop-art');
   const url = layer.url ?? new URL(layer.file, artPath).href;
   if (atlas) {
-    const sx = layer.width * scale / atlas.width;
-    const sy = layer.height * scale / atlas.height;
-    image.setAttribute('aria-hidden', 'true');
-    image.dataset.atlasSource = url;
-    image.style.backgroundImage = `url("${url}")`;
-    image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
-    image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
-    image.style.backgroundRepeat = 'no-repeat';
+    paintItemAtlas(image, layer, url, scale);
   } else {
     image.alt = '';
     image.draggable = false;
@@ -65,50 +63,27 @@ function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1, variant = '')
   return image;
 }
 
-function control(parent, id, label, art, { offsetX = 0, offsetY = 0, signal, fps } = {}) {
-  const [x, y, width, height] = art.hit;
-  const button = add(parent, 'button', id, 'lobby-shop-button');
-  button.type = 'button';
-  button.setAttribute('aria-label', label);
-  place(button, x + offsetX, y + offsetY, width, height);
-  for (const state of ['up', 'over', 'down', 'selected']) {
-    if (art[state]) paint(button, art[state], -x, -y, 1, `shop-state-${state}`);
-  }
-  if (art.hoverFrames?.length && !reduced.matches) {
-    const image = button.querySelector('.shop-state-over');
-    const frames = art.hoverFrames.map(frame => new URL(frame.file, artPath).href);
-    let request = 0;
-    let hovering = false;
-    function start() {
-      if (hovering || button.getAttribute('aria-pressed') === 'true') return;
-      hovering = true;
-      const startTime = performance.now();
-      const step = now => {
-        if (!hovering || signal.aborted) return;
-        const index = Math.min(frames.length - 1, Math.floor(Math.max(0, now - startTime) * fps / 1000));
-        if (image.src !== frames[index]) image.src = frames[index];
-        if (index + 1 < frames.length) request = requestAnimationFrame(step);
-      };
-      request = requestAnimationFrame(step);
-    }
-    function stop() {
-      hovering = false;
-      cancelAnimationFrame(request);
-      image.src = frames[0];
-    }
-    button.addEventListener('pointerenter', start, { signal });
-    button.addEventListener('pointerleave', stop, { signal });
-    signal.addEventListener('abort', stop, { once: true });
-  }
-  return button;
+// Crop a section of the authored panel without including the controls baked into its other sections.
+function paintSlice(parent, layer, classes, [x, y, width, height]) {
+  const slice = add(parent, 'span', null, `lobby-shop-slice ${classes}`);
+  slice.setAttribute('aria-hidden', 'true');
+  const url = artUrl(new URL(layer.file, artPath).href);
+  // Percent positions apply to the distance between the container and image edges.
+  const positionX = layer.width === width ? 0 : 100 * x / (layer.width - width);
+  const positionY = layer.height === height ? 0 : 100 * y / (layer.height - height);
+  Object.assign(slice.style, {
+    backgroundImage: `url("${url}")`,
+    backgroundSize: `${100 * layer.width / width}% ${100 * layer.height / height}%`,
+    backgroundPosition: `${positionX}% ${positionY}%`,
+    backgroundRepeat: 'no-repeat',
+  });
 }
 
-function sidebarControl(avatar, key, label, y = 0) {
-  const entry = avatar.querySelector(`[data-symbol="${key}"]`);
-  entry.replaceChildren();
-  const box = { x: 0, y, width: 48, height: 32 };
-  const layer = state => ({ ...box, url: new URL(`./lobby-art/hover/${key}-${state}.png`, import.meta.url).href });
-  return control(entry, `lobby-shop-${key}-open`, label, { hit: [0, y, 48, 32], up: layer('up'), over: layer('over'), down: layer('over') });
+function shopButton(parent, id, label) {
+  const button = add(parent, 'button', id, 'item-layout-button');
+  button.type = 'button';
+  button.textContent = label;
+  return button;
 }
 
 async function readJson(name, signal) {
@@ -121,7 +96,7 @@ async function readJson(name, signal) {
 
 function price(product, coinNames) {
   return [
-    product.price > 0 ? `${product.price} Gems` : null,
+    product.price > 0 ? `${gemFormat.format(product.price)} Gems` : null,
     ...product.coins.map((count, i) => count > 0 ? `${coinNames[i]} ×${count}` : null),
   ].filter(Boolean).join('　');
 }
@@ -140,27 +115,63 @@ function readCharacterCount(profile, cardId) {
     + decks.flatMap(deck => deck.cards).filter(row => row.cardId === cardId).length;
 }
 
-function coinLabels(parent, prefix, firstX, y, names) {
-  return names.map((name, index) => {
-    // The EX coin appears to the left of the five monster coin columns.
-    const x = firstX + 72 * (index < 5 ? index : -1);
-    return [0, 30].map((offset, side) => {
-      const label = add(parent, 'span', `lobby-shop-${prefix}-${side ? 'after' : 'before'}-${index}`, 'lobby-shop-coin');
-      label.setAttribute('aria-label', `${side ? '購買後' : '目前'}${name}`);
-      place(label, x + offset, y, 40, 20);
-      return label;
-    });
-  });
+function amountText(amount) {
+  return Number.isSafeInteger(amount) ? gemFormat.format(amount) : '—';
 }
 
-function paintCoinLabels(labels, balance, prices, quantity) {
-  for (const [index, [before, after]] of labels.entries()) {
-    const cost = (prices?.[index] ?? 0) * quantity;
-    const remaining = balance ? balance[index] - cost : null;
-    before.textContent = balance ? String(balance[index]) : '';
-    after.textContent = remaining === null ? '' : String(remaining);
-    after.dataset.balance = remaining === null ? '' : remaining < 0 ? 'insufficient' : cost > 0 ? 'reduced' : '';
+function addChangeArrow(parent) {
+  add(parent, 'span', null, 'lobby-shop-change-arrow').setAttribute('aria-hidden', 'true');
+}
+
+function addCurrencyIcon(label, { name, art, icon }) {
+  if (icon) {
+    paintSlice(label, art, `lobby-shop-currency-icon ${icon.shape ?? 'lobby-shop-coin-icon'}`, icon.crop);
+  } else if (name === 'Gems') {
+    add(label, 'span', null, 'lobby-shop-currency-icon lobby-shop-gem-icon').setAttribute('aria-hidden', 'true');
   }
+}
+
+function addCurrencyName(row, currency) {
+  const label = add(row, 'dt', null, 'lobby-shop-currency-name');
+  addCurrencyIcon(label, currency);
+  add(label, 'span').textContent = currency.name;
+}
+
+function createBalanceStrip(parent, id, currencies, footer = false) {
+  const strip = add(parent, 'div', id, 'lobby-shop-balance-strip');
+  if (footer) strip.classList.add('item-layout-pane-footer');
+  strip.setAttribute('role', 'region');
+  strip.setAttribute('aria-label', '購買前後的餘額');
+  const gems = add(strip, 'dl', null, 'lobby-shop-balance-gems');
+  const coins = add(strip, 'dl', null, 'lobby-shop-balance-coins');
+  coins.tabIndex = 0;
+  const values = currencies.map((currency, index) => {
+    const row = add(index === 0 ? gems : coins, 'div', null, 'lobby-shop-balance-row');
+    const label = add(row, 'dt', null, 'lobby-shop-currency-name');
+    label.title = currency.name;
+    addCurrencyIcon(label, currency);
+    add(label, 'span', null, 'sr-only').textContent = currency.name;
+    const pair = add(row, 'dd');
+    const before = add(pair, 'span');
+    addChangeArrow(pair);
+    const after = add(pair, 'strong');
+    return { before, after };
+  });
+  // The original strip puts the EX stamp before the five monster coins.
+  coins.prepend(coins.lastElementChild);
+  return (product, quantity, balances) => {
+    const costs = product ? [product.price, ...product.coins] : [];
+    for (const [index, { before, after }] of values.entries()) {
+      const current = balances[index];
+      const total = (costs[index] ?? 0) * quantity;
+      const remaining = Number.isSafeInteger(current) ? current - total : null;
+      before.textContent = amountText(current);
+      after.textContent = product ? amountText(remaining) : '';
+      after.dataset.balance = remaining < 0 ? 'insufficient' : remaining !== null && total > 0 ? 'reduced' : '';
+      before.setAttribute('aria-label', `持有 ${amountText(current)}`);
+      after.setAttribute('aria-label', product ? `消耗 ${amountText(total)}，剩餘 ${amountText(remaining)}` : '');
+    }
+  };
 }
 
 // BuySendPanel retains one selectable unit so the server can return its usual deficit alert.
@@ -173,50 +184,34 @@ export function shopBuyQuantities(balance, unitPrice, coinBalances = [], coinPri
   return originalAmounts.filter(amount => amount <= maximum);
 }
 
-export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError, onPurchaseSuccess,
-  onFriendSearchInvalid, onFriendConfirm, onFriendError, onItemUsed } = {}) {
+export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError, onPurchaseSuccess } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   // ShopView checks the EX coin count when the scene is constructed. Spenders use the Binder below.
   const exCoin = coinCardIds.at(-1);
   const showPremium = readCoinBalances(session)?.at(-1) > 0
     || session.initialData?.deckChoices?.some(deck => deck.cards?.some(card => card.cardId === exCoin));
-  const view = add(host, 'section', 'lobby-shop');
+  const view = add(host, 'section', 'lobby-shop', 'item-layout');
   view.setAttribute('aria-labelledby', 'lobby-shop-title');
   view.dataset.state = 'loading';
-  const backdrop = add(view, 'div', 'lobby-shop-backdrop', 'lobby-shop-plane');
-  const chrome = add(view, 'div', 'lobby-shop-chrome');
-  const avatar = add(view, 'div', null, 'avatar-layer');
-  const title = add(view, 'h1', 'lobby-shop-title');
+  const scene = add(view, 'div', 'lobby-shop-backdrop', 'item-layout-scene');
+  const avatar = add(scene, 'div', null, 'avatar-layer');
+  const chrome = add(scene, 'div', 'lobby-shop-chrome', 'item-layout-content');
+  const heading = add(chrome, 'header', 'lobby-shop-heading', 'item-layout-toolbar');
+  const title = add(heading, 'h1', 'lobby-shop-title', 'item-layout-title');
   title.textContent = 'ItemShop';
+  title.setAttribute('aria-label', '道具商店');
   title.tabIndex = -1;
-  const subtitle = add(view, 'p', 'lobby-shop-subtitle');
-  subtitle.textContent = '道具商店';
-  const error = add(view, 'p', 'lobby-shop-error');
+  const error = add(chrome, 'p', 'lobby-shop-error');
   error.hidden = true;
   error.setAttribute('role', 'status');
-  const backImage = file => ({ ...back, url: new URL(`./option-art/${file}`, import.meta.url).href });
-  const backButton = control(view.ownerDocument.createDocumentFragment(), 'lobby-shop-back', '返回大廳', {
-    hit: [back.x, back.y, back.width, back.height],
-    up: backImage('back.png'), over: backImage('back-over.png'), down: backImage('back-over.png'),
-  });
+  const backButton = add(avatar, 'button', 'lobby-shop-back', 'avatar-topbar-back');
+  backButton.type = 'button';
+  backButton.setAttribute('aria-label', '返回大廳');
   let leaving = false;
   let drawScope;
-  let drawers = [];
-  let drawerOpening;
-  let quoteNo;
   let offer;
   let pending = false;
-  let quickItemPending = false;
-  let deferredFriendCheck = false;
-  const drawerOpen = () => Boolean(view.querySelector('dialog[open]'));
-  function cancelDrawerOpening() {
-    if (!drawerOpening) return;
-    const { entry } = drawerOpening;
-    drawerOpening = undefined;
-    entry.controller.abort();
-    entry.panel = undefined;
-  }
   function dispose() {
     if (lifetime.aborted) return;
     scope.abort();
@@ -226,104 +221,16 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   }
   const listen = (element, run) => element.addEventListener('click', run, { signal: lifetime });
   listen(backButton, () => {
-    if (leaving || backButton.disabled || drawerOpen() || typeof onBack !== 'function') return;
+    if (leaving || backButton.disabled || typeof onBack !== 'function') return;
     leaving = true;
-    cancelDrawerOpening();
     onBack();
   });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
 
-  function checkFriendClose() {
-    if (pending) {
-      deferredFriendCheck = true;
-      return;
-    }
-    deferredFriendCheck = false;
-    session.checkLobbyAchievements?.({ signal: AbortSignal.any([lifetime]) });
-  }
-
-  function mountDrawers() {
-    const recordTrigger = sidebarControl(avatar, 'record', '成就');
-    const friendTrigger = sidebarControl(avatar, 'friend', '好友', 5);
-    friendTrigger.classList.add('source-friend-open');
-    const itemTrigger = sidebarControl(avatar, 'item', '道具');
-    const canOpen = () => !leaving && !view.inert && !view.ownerDocument.querySelector('dialog[open]');
-    const canMutate = () => !pending;
-    const options = {
-      session, canOpen, canMutate, listenTrigger: false,
-      onClose: () => { if (offer) focusForKeyboard(quoteNo); },
-    };
-    function connectDrawer(trigger, mount, events) {
-      const entry = {};
-      trigger.setAttribute('aria-haspopup', 'dialog');
-      trigger.setAttribute('aria-expanded', 'false');
-      listen(trigger, () => {
-        if (!canOpen() || drawerOpening?.entry === entry) return;
-        // Flash locks the scene once its drawer appears. Waiting for HTML assets must remain cancellable.
-        cancelDrawerOpening();
-        if (!entry.panel) {
-          entry.controller = new AbortController();
-          const signal = AbortSignal.any([lifetime, entry.controller.signal]);
-          entry.panel = mount(view, { ...options, ...events, trigger, signal });
-        }
-        const opening = { entry };
-        drawerOpening = opening;
-        void entry.panel.open().catch(() => {}).finally(() => {
-          if (drawerOpening === opening) drawerOpening = undefined;
-        });
-      });
-      return entry;
-    }
-    drawers = [
-      connectDrawer(recordTrigger, mountLobbyRecord),
-      connectDrawer(friendTrigger, mountLobbyFriend, {
-        onClosing: checkFriendClose,
-        onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
-        onConfirm: onFriendConfirm, onError: onFriendError,
-      }),
-      connectDrawer(itemTrigger, mountLobbyItem, {
-        onRowClick: playBackClick,
-        async onUse(row, { signal, itemName }) {
-          if (!canMutate()) return;
-          quickItemPending = true;
-          let receipt;
-          try {
-            receipt = await session.useLobbyAvatarItem(row.inventoryId, { signal });
-          } finally {
-            quickItemPending = false;
-          }
-          if (!lifetime.aborted && receipt?.inventoryId === row.inventoryId && receipt.itemId === row.itemId && itemName) {
-            const panel = view.querySelector('#lobby-item[data-state="open"]');
-            const focus = panel?.querySelector(`button[data-item-id="${row.itemId}"]`)
-              ?? panel?.querySelector('#lobby-item-close') ?? (offer ? quoteNo : itemTrigger);
-            onItemUsed?.({ name: itemName, focus, signal: lifetime });
-          }
-          return receipt;
-        },
-      }),
-    ];
-    bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
-    return [recordTrigger, friendTrigger, itemTrigger];
-  }
-
-  function paintShopFrame(art) {
-    paint(backdrop, art.background);
-    // ShopEquipButton displays the original SWF control without a Click handler.
-    const reset = add(chrome, 'div', 'lobby-shop-fit-reset', 'lobby-shop-button');
-    reset.setAttribute('aria-hidden', 'true');
-    const { x, y, width, height } = art.fitReset;
-    place(reset, x, y, width, height);
-    paint(reset, art.fitReset, -x, -y, 1, 'shop-state-up');
-    paint(reset, { ...art.fitReset, file: 'fit-reset-over.png' }, -x, -y, 1, 'shop-state-over');
-    paint(chrome, art.panel);
-    paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
-  }
-
-  function build(art, sidebar, catalog, inventory) {
+  function build(art, catalog, inventory) {
     const categories = Object.fromEntries(Object.keys(display).map(key => [key, {
-      // Each inner tab keeps its own ItemTileList page (BaseItemListPanel.selectTabHandler does not change it).
-      subtab: 0, page: 0, pages: [], selected: null, showBuy: null,
+      subtab: 0, scrollPositions: new Map(), selected: null, purchaseLocked: false,
     }]));
     let category = 'items';
     const characterFaces = new WeakMap();
@@ -331,123 +238,194 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     let requestedNext = false;
     let nextCollection = session.initialData?.deckCollection;
     let nextDecks = session.initialData?.deckChoices;
+    let wardrobe;
+    let fittingPartIds = null;
+    let fittingRevision = 0;
+    let portraitKey;
+    let portraitRequest;
+    let detailRequest;
     const outer = new Map();
-    const { grid, sourceFps } = art;
-    const pageSize = grid.columns * grid.rows;
-    for (const tab of art.outer) {
-      if (tab.key === 'premium' && !showPremium) continue;
-      const button = control(chrome, `lobby-shop-tab-${tab.key}`, display[tab.key].title, tab);
-      outer.set(tab.key, button);
+    const partTiles = [];
+    const currencies = [
+      { name: 'Gems' },
+      ...catalog.coinNames.map((name, index) => ({ name, art: art.purchaseBalance, icon: shopCoinIcons[index] })),
+    ];
+    const categoriesNav = add(heading, 'nav', 'lobby-shop-categories', 'item-layout-tabs');
+    categoriesNav.setAttribute('aria-label', '商品分類');
+    for (const [key, { title: label }] of Object.entries(display)) {
+      if (key === 'premium' && !showPremium) continue;
+      const button = shopButton(categoriesNav, `lobby-shop-tab-${key}`, label);
+      outer.set(key, button);
       listen(button, () => {
-        if (leaving || category === tab.key) return;
+        if (leaving || category === key) return;
         playBackClick();
-        category = tab.key;
+        const state = categories[category];
+        state.scrollPositions.set(state.subtab, products.scrollTop);
+        category = key;
         render();
       });
     }
-    const subtabs = add(chrome, 'div', 'lobby-shop-subtabs', 'lobby-shop-plane');
-    const products = add(chrome, 'div', 'lobby-shop-products', 'lobby-shop-plane');
+    const workspace = add(chrome, 'div', 'lobby-shop-workspace', 'item-layout-columns');
+    const catalogPanel = add(workspace, 'section', 'lobby-shop-catalog', 'item-layout-pane');
+    catalogPanel.setAttribute('aria-label', '商品列表');
+    const subtabs = add(catalogPanel, 'nav', 'lobby-shop-subtabs', 'item-layout-subtabs');
+    subtabs.setAttribute('aria-label', '商品子分類');
+    const collection = add(catalogPanel, 'div', 'lobby-shop-collection', 'item-layout-scroll');
+    const products = add(collection, 'div', 'lobby-shop-products', 'item-layout-grid');
+    products.setAttribute('role', 'region');
     products.setAttribute('aria-label', '商品');
-    // BaseItemListPanel._selectItemCaption is an mx Text, selectable by default: the I-beam covers its 165x100 box
-    // even while no product is chosen.
-    add(chrome, 'span', 'lobby-shop-caption-area');
-    const details = add(chrome, 'div', 'lobby-shop-details', 'lobby-shop-plane');
-    const pager = {};
-    for (const [key, state] of Object.entries(art.pager)) {
-      const button = control(chrome, `lobby-shop-page-${key}`, pages[key], state);
-      pager[key] = button;
-      listen(button, () => {
-        if (leaving || button.hidden) return;
-        const state = categories[category];
-        const end = Math.ceil(rows(state).length / pageSize) - 1;
-        state.page = { first: 0, previous: state.page - 1, next: state.page + 1, last: end }[key];
-        state.selected = null;
-        playBackClick();
-        render(key);
-      });
-    }
-    const beforeGems = add(chrome, 'span', 'lobby-shop-before-gems', 'lobby-shop-gems');
-    const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
-    const walletCoins = coinLabels(chrome, 'coins', 89, 602, catalog.coinNames);
+    products.tabIndex = 0;
+    const syncProductsScroll = mountBlueScrollBar(products, { signal: lifetime });
+    const emptyProducts = add(collection, 'p', null, 'item-layout-list-status');
+    emptyProducts.setAttribute('role', 'status');
+    emptyProducts.textContent = '此分類目前沒有商品。';
+    const paintCatalogueBalances = createBalanceStrip(catalogPanel, 'lobby-shop-catalog-balances', currencies, true);
+    const sidebar = add(workspace, 'div', 'lobby-shop-sidebar', 'item-layout-sidebar');
+    const details = add(sidebar, 'section', 'lobby-shop-details', 'item-layout-info');
+    details.setAttribute('aria-label', '商品詳情');
+    const detailBody = add(details, 'div', 'lobby-shop-detail-body', 'item-layout-detail');
+    const showpieceSlot = add(detailBody, 'div', 'lobby-shop-showpiece-slot', 'item-layout-preview-slot');
+    showpieceSlot.setAttribute('aria-hidden', 'true');
+    const showpiece = add(showpieceSlot, 'div', 'lobby-shop-showpiece', 'item-layout-preview');
+    const showpieceIcon = add(showpiece, 'div', null, 'lobby-shop-showpiece-icon');
+    const showpieceArt = add(showpieceIcon, 'div', null, 'lobby-shop-showpiece-art');
+    const showpieceSize = new ResizeObserver(() => {
+      showpieceArt.style.zoom = String(showpieceIcon.clientWidth / 128);
+    });
+    showpieceSize.observe(showpieceIcon);
+    lifetime.addEventListener('abort', () => showpieceSize.disconnect(), { once: true });
+    const { setDetails, countField, countValue } = mountItemDetails(detailBody, {
+      dialogHost: view,
+      idPrefix: 'lobby-shop-product',
+      signal: lifetime,
+      canOpenEffect: () => !leaving && !pending && !offer,
+    });
+    countField.id = 'lobby-shop-stock';
+    countValue.id = 'lobby-shop-product-owned';
+    const afterPurchase = add(countField, 'span', null, 'lobby-shop-stock-after');
+    addChangeArrow(afterPurchase);
+    add(afterPurchase, 'span', null, 'sr-only').textContent = '，購買一件後 ';
+    const projectedCount = add(afterPurchase, 'span', 'lobby-shop-product-projected-count');
+    const detailActions = add(details, 'div', 'lobby-shop-detail-actions', 'item-layout-actions');
+    const walletButton = shopButton(detailActions, 'lobby-shop-wallet-button', '錢包');
+    walletButton.setAttribute('aria-haspopup', 'dialog');
+    const buy = shopButton(detailActions, 'lobby-shop-purchase', '購買');
+    buy.disabled = true;
+    listen(buy, event => {
+      const { selected } = categories[category];
+      if (selected) beginPurchase(selected, buy, event);
+    });
+    const portraitDock = add(sidebar, 'div', 'lobby-shop-portrait', 'item-layout-portrait');
+    const portraitViewport = add(portraitDock, 'div', 'lobby-shop-portrait-viewport',
+      'item-layout-portrait-art item-layout-portrait-viewport');
+    const portrait = add(portraitViewport, 'canvas', 'lobby-shop-fitting-avatar');
+    const framingPartIds = [...(session.initialData.avatar?.equippedPartIds ?? [])];
+    const fittingStatus = add(portraitDock, 'div', 'lobby-shop-fit-status');
+    fittingStatus.hidden = true;
+    const resetFitting = shopButton(fittingStatus, 'lobby-shop-fit-reset', '');
+    resetFitting.lang = 'en';
+    resetFitting.setAttribute('aria-label', 'Reset fitting');
+    const fittingLabel = add(fittingStatus, 'span', 'lobby-shop-fit-label');
+    fittingLabel.setAttribute('role', 'status');
+    add(fittingLabel, 'span', null, 'sr-only').textContent = '試穿中';
+    paintSlice(fittingLabel, art.background, 'lobby-shop-fit-art', [495, 632, 74, 24]);
+    listen(resetFitting, () => {
+      if (leaving || fittingPartIds === null) return;
+      fittingRevision += 1;
+      fittingPartIds = null;
+      playBackClick();
+      paintPortrait();
+      focusForKeyboard(products.querySelector('[aria-pressed="true"]') ?? outer.get(category));
+    });
+    const wallet = add(view, 'dialog', 'lobby-shop-wallet', 'message-dialog');
+    wallet.setAttribute('aria-labelledby', 'lobby-shop-wallet-title');
+    add(wallet, 'h2', 'lobby-shop-wallet-title').textContent = '錢包';
+    const walletBody = add(wallet, 'div', null, 'message-dialog-body');
+    add(walletBody, 'span', null, 'message-dialog-flourishes').setAttribute('aria-hidden', 'true');
+    const walletMeter = add(walletBody, 'dl', 'lobby-shop-wallet-meter');
+    const walletValues = currencies.map(currency => {
+      const row = add(walletMeter, 'div');
+      addCurrencyName(row, currency);
+      return add(row, 'dd');
+    });
+    const walletForm = add(walletBody, 'form');
+    walletForm.method = 'dialog';
+    const walletClose = add(walletForm, 'button');
+    walletClose.type = 'submit';
+    walletClose.textContent = '關閉';
+    listen(walletButton, () => {
+      if (!leaving && !pending && !offer && !wallet.open) openDialog(wallet);
+    });
+    wallet.addEventListener('close', () => focusForKeyboard(walletButton), { signal: lifetime });
     let balance = session.initialData.avatar?.gems;
     // ShopView.createItemData shows ShopItemListPanel, whose BaseItemListPanel.init sorts the shared items.
     let items = session.sortAvatarItems?.() ?? session.readAvatarItems?.();
     let parts = session.readAvatarParts?.();
     let eventCards = session.readLobbyEventCards?.();
     let weapons = session.readLobbyWeaponCards?.();
-    let ownedCount;
-    let projectedCount;
     let uncertain = session.getLobbyShopPurchaseState?.() === 'uncertain';
     view.dataset.purchaseState = uncertain ? 'uncertain' : 'idle';
 
-    const confirm = add(view, 'section', 'lobby-shop-buy-confirm', 'stage-panel');
-    confirm.hidden = true;
-    confirm.setAttribute('role', 'dialog');
+    const confirm = add(view, 'dialog', 'lobby-shop-buy-confirm', 'message-dialog');
     confirm.setAttribute('aria-labelledby', 'lobby-shop-buy-title');
-    confirm.setAttribute('aria-describedby', 'lobby-shop-buy-message');
-    const field = (tag, name, text, x, y, width, height) => {
-      const node = add(confirm, tag, `lobby-shop-buy-${name}`);
-      place(node, x, y, width, height);
-      node.textContent = text;
-      return node;
-    };
-    field('h2', 'title', '確認', 8, 2, 100, 23);
-    const itemName = field('p', 'name', '', 35, 50, 230, 50);
-    const symbol = field('span', 'quantity-symbol', '×', 285, 50, 20, 20);
-    const unit = field('span', 'quantity-unit', '個', 345, 50, 20, 20);
-    const quantity = field('select', 'quantity', '', 305, 50, 35, 18);
-    quantity.setAttribute('aria-label', '購買數量');
-    // AmountSelectComboBox: dropdownWidth 50, five rows of 22 px under the 35 x 18 field.
-    const { close: closeAmountList } = mountFlexSelectList(quantity, add(confirm, 'div', 'lobby-shop-buy-quantity-list'),
-      { x: 305, y: 68, width: 50, rowHeight: 22, signal: lifetime });
-    const quoteBar = paint(confirm, art.purchaseBalance, 55, 90);
-    const current = field('output', 'gems-before', '', 155, 89, 100, 20);
-    const remaining = field('output', 'gems-after', '', 270, 89, 100, 20);
-    current.setAttribute('aria-label', '目前 Gems');
-    remaining.setAttribute('aria-label', '購買後 Gems');
-    const coins = coinLabels(confirm, 'buy-coins', 144, 117, catalog.coinNames);
-    const quoteFields = [itemName, symbol, unit, quantity, quoteBar, current, remaining, ...coins.flat()];
-    const message = field('p', 'message', '確定要購買這個道具？', 161, 160, 228, 50);
-    const yes = field('button', 'yes', 'Yes', 186, 200, 60, 23);
-    const no = field('button', 'no', 'No', 296, 200, 60, 23);
-    quoteNo = no;
+    confirm.setAttribute('aria-describedby', 'lobby-shop-buy-name lobby-shop-buy-message');
+    add(confirm, 'h2', 'lobby-shop-buy-title').textContent = '確認購買';
+    const confirmBody = add(confirm, 'div', null, 'message-dialog-body');
+    add(confirmBody, 'span', null, 'message-dialog-flourishes').setAttribute('aria-hidden', 'true');
+    const quoteContent = add(confirmBody, 'div', 'lobby-shop-buy-content');
+    const order = add(quoteContent, 'div', 'lobby-shop-buy-order');
+    const itemName = add(order, 'p', 'lobby-shop-buy-name');
+    const amountControl = add(order, 'div', 'lobby-shop-buy-amount');
+    const amountLabel = add(amountControl, 'label', null, 'sr-only');
+    amountLabel.htmlFor = 'lobby-shop-buy-quantity';
+    amountLabel.textContent = '數量';
+    add(amountControl, 'span').textContent = '×';
+    const quantityField = add(amountControl, 'span', 'lobby-shop-buy-quantity-field');
+    const quantity = add(quantityField, 'select', 'lobby-shop-buy-quantity');
+    add(amountControl, 'span').textContent = '個';
+    const singleAmount = add(order, 'span', 'lobby-shop-buy-single');
+    singleAmount.textContent = '× 1 個';
+    const paintQuoteBalances = createBalanceStrip(quoteContent, 'lobby-shop-buy-meter', currencies);
+    add(quoteContent, 'p', 'lobby-shop-buy-message').textContent = '確定要購買這個道具嗎？';
+    const actions = add(confirmBody, 'div', 'lobby-shop-buy-actions', 'message-dialog-actions');
+    const yes = add(actions, 'button', 'lobby-shop-buy-yes');
+    const no = add(actions, 'button', 'lobby-shop-buy-no');
+    yes.textContent = '購買';
+    no.textContent = '取消';
     yes.type = no.type = 'button';
 
     function paintOwned() {
       const state = categories[category];
       const { selected } = state;
-      if (!ownedCount || !selected) return;
+      if (!selected) return;
       const snapshot = [items, parts, eventCards, weapons][selected.kind];
       const key = ['itemId', 'partId', 'cardId', 'cardId'][selected.kind];
       const count = selected.kind === 4 ? readCharacterCount(session.initialData, selected.id)
         : snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
-      ownedCount.textContent = count === null ? '' : String(count);
+      countValue.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
-      if (selected.kind === 1 && state.showBuy === null && count !== null) state.showBuy = count === 0;
-      if (selected.kind === 1 || state.showBuy === false) {
-        details.querySelector('#lobby-shop-purchase').hidden = state.showBuy !== true;
-      }
+      const gemOnly = selected.kind !== 3 && selected.price > 0 && selected.coins.every(value => value === 0);
+      const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(value => value > 0);
+      const exOnly = category === 'premium' && selected.price === 0 && selected.coins[5] > 0
+        && selected.coins.slice(0, 5).every(value => value === 0);
+      const supported = (gemOnly || coinWeapon || exOnly) && typeof session[shopBuyers[selected.kind]] === 'function';
+      buy.disabled = !supported || state.purchaseLocked || (selected.kind === 1 && count !== 0)
+        || !mayQuote(selected, readCoinBalances(session));
     }
 
     function paintConfirmation() {
-      const amount = Number(quantity.value);
-      const rest = offer.balance - offer.product.price * amount;
-      current.textContent = String(offer.balance);
-      remaining.textContent = String(rest);
-      remaining.dataset.balance = rest < 0 ? 'insufficient' : offer.product.price > 0 ? 'reduced' : '';
-      paintCoinLabels(coins, offer.coinBalances, offer.product.coins, amount);
+      paintQuoteBalances(offer.product, Number(quantity.value), [offer.balance, ...(offer.coinBalances ?? [])]);
     }
 
     function setPurchaseState() {
       const blocked = Boolean(offer) || pending;
-      confirm.hidden = !offer;
-      if (!offer) closeAmountList();
       chrome.inert = blocked;
+      avatar.inert = blocked;
       backButton.disabled = blocked;
-      for (const drawer of drawers) drawer.panel?.refreshActions?.();
       view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
       view.dataset.buyQuoteVisual = offer?.keepBuyHover ? 'over' : '';
       chrome.setAttribute('aria-busy', String(pending));
+      if (!offer && confirm.open) confirm.close();
     }
 
     function clearQuoteBuyHover() {
@@ -474,31 +452,26 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
 
     function beginPurchase(product, trigger, event) {
       const coinBalances = readCoinBalances(session);
-      if (leaving || offer || pending || drawerOpen() || trigger.disabled || trigger.hidden || !mayQuote(product, coinBalances)) return;
+      if (leaving || offer || pending || trigger.disabled || !mayQuote(product, coinBalances)) return;
       playBackClick();
       const isPremium = product.category === 'premium';
-      const single = product.kind === 1 && !isPremium;
+      const single = product.kind === 1;
       offer = { product, trigger, balance, coinBalances, keepBuyHover: (single || isPremium || product.kind >= 3) && event.detail > 0 };
-      confirm.dataset.mode = single ? 'single' : 'quantity';
-      for (const node of quoteFields) node.hidden = single;
-      place(message, single ? 13 : 161, single ? 60 : 160, 228, 50);
-      place(yes, single ? 40 : 186, single ? 100 : 200, 60, 23);
-      place(no, single ? 150 : 296, single ? 100 : 200, 60, 23);
-      if (!single) {
-        itemName.textContent = product.name;
-        const values = shopBuyQuantities(balance, product.price, coinBalances, product.coins);
-        quantity.replaceChildren(...values.map(amount => new Option(String(amount), String(amount))));
-        quantity.value = '1';
-        closeAmountList();
-        paintConfirmation();
-      }
+      amountControl.hidden = single;
+      singleAmount.hidden = !single;
+      itemName.textContent = product.name;
+      const values = single ? [1] : shopBuyQuantities(balance, product.price, coinBalances, product.coins);
+      quantity.replaceChildren(...values.map(amount => new Option(String(amount), String(amount))));
+      quantity.value = '1';
+      paintConfirmation();
       setPurchaseState();
-      focusForKeyboard(no);
+      openDialog(confirm);
+      quoteContent.scrollTop = 0;
+      no.focus({ preventScroll: true });
     }
 
     function restorePurchaseFocus(product, trigger) {
-      const focus = trigger.hidden ? view.querySelector(`#lobby-shop-product-${product.kind}-${product.id}`) ?? title
-        : trigger.disabled ? title : trigger;
+      const focus = trigger.disabled ? view.querySelector(`#lobby-shop-product-${product.kind}-${product.id}`) ?? title : trigger;
       focusForKeyboard(focus);
       return focus;
     }
@@ -508,21 +481,17 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const document = view.ownerDocument;
       const activeAlert = announce && document.querySelector('#login-alert[open]');
       if (activeAlert) {
-        // A validation alert from the open Friend drawer may already occupy the shared dialog.
         activeAlert.addEventListener('close', () => presentPurchaseResult(product, trigger, announce, message), {
           once: true, signal: lifetime,
         });
         return;
       }
-      const drawer = view.querySelector('dialog[open]');
-      const focused = document.activeElement;
-      const focus = drawer?.contains(focused) ? focused
-        : drawer?.querySelector('button[id$="-close"]') ?? restorePurchaseFocus(product, trigger);
+      const focus = restorePurchaseFocus(product, trigger);
       announce?.({ message, focus, signal: lifetime });
     }
 
     function cancelPurchase() {
-      if (!offer || drawerOpen()) return;
+      if (!offer) return;
       const { product, trigger } = offer;
       offer = undefined;
       playBackClick();
@@ -531,14 +500,13 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     }
 
     async function submitPurchase() {
-      if (!offer || pending || drawerOpen() || quickItemPending || session.getLobbyFriendWriteState?.() === 'pending') return;
+      if (!offer || pending || session.getLobbyFriendWriteState?.() === 'pending') return;
       const { product, trigger, balance: quotedBalance, coinBalances } = offer;
       const isItem = product.kind === 0;
       const isPart = product.kind === 1;
       const isPremium = product.category === 'premium';
-      const quantityQuoted = confirm.dataset.mode === 'quantity';
-      const amount = quantityQuoted ? Number(quantity.value) : 1;
-      if (quantityQuoted && !shopBuyQuantities(quotedBalance, product.price, coinBalances, product.coins).includes(amount)) return;
+      const amount = isPart ? 1 : Number(quantity.value);
+      if (!isPart && !shopBuyQuantities(quotedBalance, product.price, coinBalances, product.coins).includes(amount)) return;
       offer = undefined;
       pending = true;
       // The premium and slot-card Yes handlers do not play the ordinary Item cue.
@@ -549,7 +517,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       try {
         const key = isItem ? 'itemId' : isPart ? 'partId' : 'cardId';
         const cost = { [key]: product.id, unitPrice: product.price };
-        // The Premium quote shows the chosen count, but the original CS23 sends one part by ID.
+        // CS23 sends one part by ID, including Premium parts.
         if (!isPart) cost.quantity = amount;
         if (product.kind === 3 || isPremium) cost.coins = product.coins;
         await session[shopBuyers[product.kind]](cost, { signal: lifetime });
@@ -561,7 +529,6 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       if (lifetime.aborted) return;
       pending = false;
       setPurchaseState();
-      if (deferredFriendCheck) checkFriendClose();
       // The session publishes the actual Ruby inventory rows and balance. No count is synthesized.
       items = session.readAvatarItems?.();
       parts = session.readAvatarParts?.();
@@ -569,10 +536,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       weapons = session.readLobbyWeaponCards?.();
       balance = session.initialData?.avatar?.gems;
       // Premium offUse handles Part and Event receipts (InventorySet.TYPE_EVENT is 3).
-      if (accepted && isPremium && (isPart || product.kind === 2)) categories[category].showBuy = false;
-      paintGems();
+      if (accepted && isPremium && (isPart || product.kind === 2)) categories[category].purchaseLocked = true;
+      paintBalances();
       paintOwned();
-      trigger.disabled = !mayQuote(product, readCoinBalances(session));
       if (accepted) {
         // SC27 and SC44 open one Alerter. SC30 and SC31 update the card count.
         presentPurchaseResult(product, trigger, isItem || isPart ? onPurchaseSuccess : undefined, `獲得了${product.name}`);
@@ -587,33 +553,12 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     listen(no, cancelPurchase);
     listen(yes, () => { void submitPurchase(); });
     quantity.addEventListener('change', () => {
-      if (offer && confirm.dataset.mode === 'quantity') paintConfirmation();
+      if (offer && offer.product.kind !== 1) paintConfirmation();
     }, { signal: lifetime });
-    const firstQuoteControl = () => confirm.dataset.mode === 'single' ? yes : quantity;
-    confirm.addEventListener('keydown', event => {
-      const first = firstQuoteControl();
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        cancelPurchase();
-      } else if (event.key === 'Tab' && ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === no))) {
-        event.preventDefault();
-        const next = event.shiftKey ? sidebar.at(-1) : sidebar[0];
-        next.focus();
-      }
+    confirm.addEventListener('cancel', event => {
+      event.preventDefault();
+      cancelPurchase();
     }, { signal: lifetime });
-    for (const [index, trigger] of sidebar.entries()) {
-      trigger.addEventListener('keydown', event => {
-        if (!offer) return;
-        if (event.key === 'Tab') {
-          event.preventDefault();
-          const neighbour = sidebar[index + (event.shiftKey ? -1 : 1)];
-          (neighbour ?? (event.shiftKey ? no : firstQuoteControl())).focus();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          cancelPurchase();
-        }
-      }, { signal: lifetime });
-    }
     session.subscribeAvatarItems?.(snapshot => {
       items = snapshot;
       paintOwned();
@@ -631,19 +576,28 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       paintOwned();
     }, { signal: lifetime });
 
-    function paintGems() {
+    function paintBalances() {
       const selected = categories[category].selected;
-      const known = selected && Number.isSafeInteger(balance);
-      beforeGems.textContent = known ? String(balance) : '';
-      const remaining = known ? balance - selected.price : null;
-      afterGems.textContent = remaining === null ? '' : String(remaining);
-      afterGems.dataset.balance = remaining === null ? '' : remaining < 0 ? 'insufficient' : remaining < balance ? 'reduced' : '';
-      paintCoinLabels(walletCoins, selected ? readCoinBalances(session) : null, selected?.coins, 1);
+      const balances = [balance, ...(readCoinBalances(session) ?? [])];
+      for (const [index, node] of walletValues.entries()) node.textContent = amountText(balances[index]);
+      paintCatalogueBalances(selected, 1, balances);
     }
+
+    function paintEquippedParts(partIds = session.initialData.avatar?.equippedPartIds) {
+      const equipped = new Set(partIds ?? []);
+      for (const { id, button, marker, label } of partTiles) {
+        const isEquipped = equipped.has(id);
+        marker.hidden = !isEquipped;
+        button.setAttribute('aria-label', isEquipped ? `${label}，已裝備` : label);
+      }
+    }
+
     session.subscribeAvatar?.(snapshot => {
       balance = snapshot?.gems;
-      paintGems();
-      if (categories[category].selected?.kind === 4) paintOwned();
+      paintBalances();
+      paintEquippedParts(snapshot?.equippedPartIds);
+      paintOwned();
+      paintPortrait();
       const { deckCollection, deckChoices } = session.initialData ?? {};
       if (deckCollection !== nextCollection || deckChoices !== nextDecks) {
         nextCollection = deckCollection;
@@ -671,11 +625,20 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       return catalog.products.filter(p => p.category === category && p.subtab === state.subtab);
     }
 
-    function preview(parent, product, x, y, scale, signal) {
+    function paintProductIcon(parent, product, size) {
       const definition = product.kind === 0 ? inventory.items[product.id] : inventory.parts[product.id];
-      if (product.kind < 2 && definition?.icon) {
-        paint(parent, definition.icon, x, y, scale);
-      } else if (product.kind === 4 || product.kind === 2 || product.kind === 3) {
+      const icon = definition?.icon;
+      if (!icon) return;
+      const scale = size / Math.max(icon.width, icon.height);
+      const width = icon.width * scale;
+      const height = icon.height * scale;
+      const x = (size - width) / 2;
+      const y = (size - height) / 2;
+      paint(parent, icon, x - icon.x * scale, y - icon.y * scale, scale);
+    }
+
+    function preview(parent, product, x, y, scale, signal) {
+      if (product.kind === 4 || product.kind === 2 || product.kind === 3) {
         const card = add(parent, 'div', null, 'lobby-shop-card');
         place(card, x, y, 168 * scale, 240 * scale);
         const face = product.kind === 4 ? undefined : art.cardFrames?.[product.color ?? 0];
@@ -729,108 +692,205 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       }
     }
 
-    function render(pagerFocus) {
+    function paintPortrait() {
+      const isFitting = fittingPartIds !== null;
+      const partIds = fittingPartIds ?? session.initialData.avatar?.equippedPartIds ?? [];
+      const key = `${isFitting}/${partIds.join(',')}`;
+      if (portraitKey === key || lifetime.aborted) return;
+      portraitKey = key;
+      portraitRequest?.abort();
+      portraitRequest = new AbortController();
+      const signal = AbortSignal.any([lifetime, portraitRequest.signal]);
+      fittingStatus.hidden = !isFitting;
+      portrait.setAttribute('aria-label', isFitting ? '試穿預覽' : '虛擬人物');
+      void renderLobbyAvatar(portrait, partIds, {
+        signal, arrival: 'none', framingPartIds,
+      }).then(result => {
+        if (!signal.aborted && result?.reference) applyPortraitFrame(portrait, result);
+      }).catch(() => {});
+    }
+
+    function toggleFitting(partId) {
+      const revision = fittingRevision;
+      wardrobe ??= fetch(new URL('./avatar-catalog.json', import.meta.url), { signal: lifetime })
+        .then(response => {
+          if (!response.ok) throw new Error('Avatar catalogue unavailable.');
+          return response.json();
+        }).catch(() => {
+          wardrobe = undefined;
+          return null;
+        });
+      void wardrobe.then(catalogue => {
+        const part = catalogue?.parts?.[partId];
+        if (leaving || lifetime.aborted || revision !== fittingRevision || !Array.isArray(part?.layers)) return;
+        const equipped = session.initialData.avatar?.equippedPartIds ?? [];
+        const current = fittingPartIds ?? equipped;
+        let next;
+        if (current.includes(partId)) {
+          next = current.filter(id => id !== partId);
+        } else {
+          const depths = new Set(part.layers.map(layer => layer.depth));
+          // Match equipment conflicts by layer, with base bodies in their own slot.
+          next = current.filter(id => {
+            const existing = catalogue.parts[id];
+            if (part.type === 0) return existing?.type !== 0;
+            return existing?.type === 0 || !existing?.layers?.some(layer => depths.has(layer.depth));
+          });
+          next.push(partId);
+        }
+        fittingPartIds = next.length === equipped.length && next.every(id => equipped.includes(id)) ? null : next;
+        paintPortrait();
+      });
+    }
+
+    function render() {
       drawScope?.abort();
       drawScope = new AbortController();
       const signal = AbortSignal.any([lifetime, drawScope.signal]);
       const state = categories[category];
       const isPremium = category === 'premium';
       view.dataset.category = category;
-      paintGems();
       for (const [key, button] of outer) button.setAttribute('aria-pressed', String(key === category));
       subtabs.replaceChildren();
       const config = display[category];
       const tabs = config.subtabs?.map((label, kind) => ({ label, kind }))
         ?? inventory.tabs[config.inventory].map(({ label, kind }) => ({ label, kind: kind % 10 }));
       for (const [index, { label, kind }] of tabs.entries()) {
-        const subtab = art.inner[index];
-        const button = control(subtabs, `lobby-shop-subtab-${index}`, label, subtab, { signal, fps: sourceFps });
+        const button = shopButton(subtabs, `lobby-shop-subtab-${index}`, label);
         button.setAttribute('aria-pressed', String(kind === state.subtab));
-        const text = add(subtabs, 'span', null, 'lobby-shop-subtab-label');
-        text.textContent = label;
-        place(text, ...subtab.label);
         button.addEventListener('click', () => {
           if (leaving || state.subtab === kind) return;
-          state.pages[state.subtab] = state.page;
+          state.scrollPositions.set(state.subtab, products.scrollTop);
           state.subtab = kind;
           state.selected = null;
-          state.page = state.pages[kind] ?? 0;
           playBackClick();
           render();
           focusForKeyboard(view.querySelector(`#lobby-shop-subtab-${index}`));
         }, { signal });
       }
       const filtered = rows(state);
-      const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
-      for (const key of ['first', 'previous']) pager[key].hidden = state.page === 0;
-      for (const key of ['next', 'last']) pager[key].hidden = state.page === last;
-      if (pagerFocus && pager[pagerFocus].hidden) focusForKeyboard(subtabs.querySelector('[aria-pressed="true"]'));
       products.replaceChildren();
-      products.dataset.page = String(state.page);
+      partTiles.length = 0;
       products.dataset.total = String(filtered.length);
-      for (const [index, product] of filtered.slice(state.page * pageSize, (state.page + 1) * pageSize).entries()) {
-        const x = grid.x + index % grid.columns * grid.step;
-        const y = grid.y + Math.floor(index / grid.columns) * grid.step;
+      emptyProducts.hidden = filtered.length > 0;
+      // Prepare artwork near the viewport so a long category can scroll without rendering every card at once.
+      const tileArt = new Map();
+      const tileArtSize = new ResizeObserver(entries => {
+        for (const { target, contentRect } of entries) {
+          target.firstElementChild.style.zoom = String(Math.min(contentRect.width, contentRect.height) / 64);
+        }
+      });
+      const tileObserver = new IntersectionObserver(entries => {
+        if (signal.aborted) return;
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          const product = tileArt.get(target);
+          const stage = add(target, 'span', null, 'lobby-shop-tile-stage');
+          if (product.kind < 2) paintProductIcon(stage, product, 64);
+          else {
+            const scale = 64 / 240;
+            preview(stage, product, (64 - 168 * scale) / 2, 0, scale, signal);
+          }
+          tileArtSize.observe(target);
+          tileObserver.unobserve(target);
+          tileArt.delete(target);
+        }
+      }, { root: products, rootMargin: '160px 0px' });
+      signal.addEventListener('abort', () => {
+        tileObserver.disconnect();
+        tileArtSize.disconnect();
+      }, { once: true });
+      let selectedButton;
+      for (const product of filtered) {
         const id = `lobby-shop-product-${product.kind}-${product.id}`;
         const selected = product === state.selected;
-        const cost = price(product, catalog.coinNames);
-        const button = control(products, id, `${product.name} ${cost}`, art.tile, { offsetX: x, offsetY: y });
+        const mixedPrice = product.price > 0 && product.coins.some(value => value > 0);
+        const gems = amountText(product.price);
+        const cost = mixedPrice ? `${gems} Gems，另需代幣` : price(product, catalog.coinNames);
+        const cell = add(products, 'div', null, 'item-layout-cell');
+        const button = shopButton(cell, id, '');
+        button.classList.add('item-layout-tile');
+        const label = `${product.name} ${cost}`;
+        button.setAttribute('aria-label', label);
+        button.title = `${product.name}｜${cost}`;
         button.setAttribute('aria-pressed', String(selected));
-        const [iconX, iconY, scale] = product.kind === 0 ? [44, 44, 0.5]
-          : product.kind === 1 ? [12, 12, 0.5] : [23, 13, 0.25];
-        preview(button, product, iconX, iconY, scale, signal);
-        if (product.coins.some(value => value > 0)) paint(button, art.coinPrice, 3, 74);
-        const amount = add(button, 'span', null, 'lobby-shop-price');
-        amount.textContent = isPremium || product.price > 0 ? `${product.price}Gems` : cost;
+        if (selected) selectedButton = button;
+        const graphic = add(button, 'span', null, 'item-layout-tile-icon');
+        graphic.setAttribute('aria-hidden', 'true');
+        tileArt.set(graphic, product);
+        tileObserver.observe(graphic);
+        if (product.kind === 1) {
+          const marker = add(button, 'span', null, 'item-layout-tile-tag');
+          marker.setAttribute('aria-hidden', 'true');
+          marker.textContent = 'EQUIP';
+          partTiles.push({ id: product.id, button, marker, label });
+        }
+        const amount = add(button, 'span', null, 'item-layout-tile-amount lobby-shop-price');
+        if (mixedPrice) {
+          amount.classList.add('lobby-shop-price-mixed');
+          const coin = add(amount, 'img', null, 'lobby-shop-price-coin');
+          coin.alt = '';
+          coin.draggable = false;
+          coin.src = artUrl(new URL(art.coinPrice.file, artPath).href);
+          add(amount, 'span').textContent = `${gems} Gems`;
+        } else if (product.price > 0) {
+          addCurrencyIcon(amount, currencies[0]);
+          add(amount, 'span').textContent = gems;
+        } else {
+          const stampOnly = isPremium && product.coins[5] > 0;
+          if (stampOnly) addCurrencyIcon(amount, currencies.at(-1));
+          add(amount, 'span').textContent = stampOnly ? `×${product.coins[5]}` : cost;
+        }
         button.addEventListener('click', () => {
-          if (leaving || selected) return;
-          state.selected = product;
-          state.showBuy = null;
+          const changesFitting = product.kind === 1;
+          if (leaving || (state.selected === product && !changesFitting)) return;
           playBackClick();
-          render();
-          focusForKeyboard(view.querySelector(`#${id}`));
+          if (changesFitting) toggleFitting(product.id);
+          if (state.selected === product) return;
+          selectedButton?.setAttribute('aria-pressed', 'false');
+          selectedButton = button;
+          button.setAttribute('aria-pressed', 'true');
+          state.selected = product;
+          state.purchaseLocked = false;
+          paintSelection();
         }, { signal });
       }
-      details.replaceChildren();
-      ownedCount = projectedCount = undefined;
-      details.hidden = !state.selected;
+      paintEquippedParts();
+      products.scrollTop = state.scrollPositions.get(state.subtab) ?? 0;
+      syncProductsScroll();
+      paintSelection();
+    }
+
+    function paintSelection() {
+      detailRequest?.abort();
+      detailRequest = new AbortController();
+      const signal = AbortSignal.any([lifetime, detailRequest.signal]);
+      const state = categories[category];
+      showpieceArt.replaceChildren();
+      projectedCount.textContent = '';
       const selected = state.selected;
-      if (!selected) {
-        delete details.dataset.product;
-        return;
+      detailBody.tabIndex = selected ? 0 : -1;
+      buy.disabled = true;
+      if (selected) details.dataset.product = `${selected.kind}-${selected.id}`;
+      else delete details.dataset.product;
+      if (selected?.kind < 2) {
+        paintProductIcon(showpieceArt, selected, 128);
+      } else if (selected) {
+        const scale = 128 / 240;
+        preview(showpieceArt, selected, (128 - 168 * scale) / 2, 0, scale, signal);
       }
-      details.dataset.product = `${selected.kind}-${selected.id}`;
-      const name = add(details, 'p', 'lobby-shop-product-name');
-      name.textContent = selected.name;
-      const caption = add(details, 'p', 'lobby-shop-product-caption');
-      caption.textContent = selected.caption;
-      ownedCount = add(details, 'p', 'lobby-shop-product-owned');
-      ownedCount.setAttribute('aria-label', '所持數量');
-      projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
-      projectedCount.setAttribute('aria-label', '購買一件後的數量');
-      // ShopItemListPanel and its Body and SlotCard subclasses always write "-" to both rows; only
-      // the card branch of ShopPremiumListPanel leaves them empty.
-      if (!isPremium || selected.kind < 2) {
-        add(details, 'p', 'lobby-shop-product-time').textContent = '-';
-        add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
-      }
-      const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
-        : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
-      preview(details, selected, x, y, scale, signal);
-      const gemOnly = selected.kind !== 3 && selected.price > 0 && selected.coins.every(count => count === 0);
-      const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(count => count > 0);
-      const exOnly = isPremium && selected.price === 0 && selected.coins[5] > 0
-        && selected.coins.slice(0, 5).every(count => count === 0);
-      const supported = (gemOnly || coinWeapon || exOnly) && typeof session[shopBuyers[selected.kind]] === 'function';
-      const over = { ...art.purchase, file: 'purchase-over.png' };
-      const buy = control(details, 'lobby-shop-purchase', supported ? '購買' : '購買（尚未開放）', {
-        hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height],
-        up: art.purchase, over, down: over,
-      });
-      buy.disabled = !supported || !mayQuote(selected, readCoinBalances(session));
-      if (supported) buy.addEventListener('click', event => beginPurchase(selected, buy, event), { signal });
+      const part = selected?.kind === 1 ? inventory.parts[selected.id] : null;
+      setDetails(selected ? {
+        name: selected.name,
+        duration: part ? formatPartDuration(part, { used: 0 }) : '–',
+        location: '–',
+        caption: selected.caption,
+      } : undefined);
+      detailBody.scrollTop = 0;
+      paintBalances();
       paintOwned();
     }
+    paintPortrait();
     render();
   }
 
@@ -844,17 +904,15 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
-      // AvatarView starts loading its portrait independently of the sidebar controls.
-      void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop', navigation: [backButton] }).catch(() => {});
+      void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop',
+        statusLayout: 'top', statusOnly: true, navigation: [backButton] }).catch(() => {});
       const productData = Promise.all([readJson('catalog.json', lifetime), loadItemInventoryData(lifetime)]).catch(() => null);
       const art = await readJson('index.json', lifetime);
       if (lifetime.aborted) return false;
-      paintShopFrame(art);
-      const sidebar = mountDrawers();
       void productData.then(data => {
         if (lifetime.aborted) return;
         if (!data) return unavailable();
-        build(art, sidebar, ...data);
+        build(art, ...data);
         view.dataset.state = 'ready';
       }).catch(unavailable);
       return true;
