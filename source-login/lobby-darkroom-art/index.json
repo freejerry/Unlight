@@ -15,6 +15,18 @@
         29
       ]
     },
+    "blau.png": {
+      "source": "data/image/lot/gacha_base_ch.swf",
+      "sourceSha256": "6e9f182c29f01f73b27eb45353be1c68eb526d5649e11ad42beb7bc80fd62ffe",
+      "sha256": "0d77b1444aeefa7aa23f7bb7e61a35a49c81944109e58a732101546c319419a0",
+      "bitmapId": 28
+    },
+    "ticket-stock.png": {
+      "source": "data/image/lot/gacha_base_ch.swf",
+      "sourceSha256": "6e9f182c29f01f73b27eb45353be1c68eb526d5649e11ad42beb7bc80fd62ffe",
+      "sha256": "80a93e68b3c6c75c0958972c04e9de7166a15eb84e97643bef86e6385df3758f",
+      "bitmapId": 5
+    },
     "probability.png": {
       "source": "data/image/lot/gacha_prob_ch.swf",
       "sourceSha256": "91d703414734532c480377f53427475dd5585972190ff678aab01d29c4f8b03f",
@@ -306,7 +318,7 @@
     "darkroom-mincho.woff": {
       "source": "res/data/wt004.ttf",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "6bb7503d35209314fdb45e42fc8a720439476712364c5457239d8034582ac9bc"
+      "sha256": "bb3bef7c078154315c5afd0ec1db8bdca58bd8d949714ad197293f9b6d648634"
     }
   },
   "background": {

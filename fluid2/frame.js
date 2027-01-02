@@ -21,21 +21,15 @@ async function loadImage(url) {
   return image;
 }
 
-/** The picture at `url` widened by `pad` px of mirrored edge on each side, as an object URL. */
-// `blur` (px) softens the mirrored bands: for a picture with figures near its edges, so a mirrored face reads as
-// light and colour rather than as a second figure.
-//
-// `mode` "mirror" turns the outer columns over; "edge" stretches the outermost column (for a picture laid over others,
-// such as a frame with gauges and plates near its edges, whose mirror would show them twice); "auto" picks "edge" when
-// the picture has see-through pixels near its sides. `hollow` leaves the authored columns empty, for a padded copy
-// drawn under the picture itself.
+/** The picture at `url` widened by stretching its outermost columns, as an object URL. */
+// `hollow` leaves the authored columns empty, for a padded copy drawn under the picture itself.
 //
 // `tiles` repeats a run of the picture's columns over the right band for some rows instead (a row of stone tiles would
 // otherwise stretch into streaks): each is { top, height, from, period, whole }, the run starting at column `from`;
 // `whole` covers the left band and the authored columns too (the picture's own pixels are then hidden, frame.css).
-export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, shadeDistance = pad, blur = 0, top = 0, height, mode = "mirror",
+function padImage(url, { pad = MAX_SIDE, shade = 0.45, shadeDistance = pad, blur = 0, top = 0, height,
   hollow = false, tiles = [], clear = [], hatch = false, moves = [], footer } = {}) {
-  const key = `${url}|${pad}|${shade}|${shadeDistance}|${blur}|${top}|${height}|${mode}|${hollow}|${hatch}|${JSON.stringify([tiles, clear, moves, footer])}`;
+  const key = `${url}|${pad}|${shade}|${shadeDistance}|${blur}|${top}|${height}|${hollow}|${hatch}|${JSON.stringify([tiles, clear, moves, footer])}`;
   if (!padded.has(key)) {
     padded.set(key, loadImage(url).then(image => {
       const rows = height ?? image.naturalHeight - top;
@@ -47,22 +41,8 @@ export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, shadeDistance = p
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
       context.drawImage(image, 0, top, width, rows, pad, 0, width, rows);
-      const edge = mode === "edge" || (mode === "auto" && seeThroughSides(context, pad, width, rows));
-      const band = Math.min(pad, width);
-      if (edge) {
-        // The outermost column of each side, stretched over the band.
-        context.drawImage(image, 0, top, 1, rows, 0, 0, pad, rows);
-        context.drawImage(image, width - 1, top, 1, rows, pad + width, 0, pad, rows);
-      } else {
-        // Each band is the art's outer `pad` columns turned over, so the seam meets itself.
-        for (const [from, offset] of [[0, pad], [width - band, pad + width + band]]) {
-          context.save();
-          context.translate(offset, 0);
-          context.scale(-1, 1);
-          context.drawImage(image, from, top, band, rows, 0, 0, band, rows);
-          context.restore();
-        }
-      }
+      context.drawImage(image, 0, top, 1, rows, 0, 0, pad, rows);
+      context.drawImage(image, width - 1, top, 1, rows, pad + width, 0, pad, rows);
       for (const tile of tiles) {
         if (tile.span) {
           // A seamless run: `span` columns from `from` laid side by side, every other copy flipped so that each
@@ -176,16 +156,6 @@ export function mirrorPad(url, { pad = MAX_SIDE, shade = 0.45, shadeDistance = p
   return padded.get(key);
 }
 
-// True when the picture (drawn at `pad` in the canvas) has see-through pixels in its outer 24 columns.
-function seeThroughSides(context, pad, width, rows) {
-  const span = Math.min(24, width);
-  for (const x of [pad, pad + width - span]) {
-    const { data } = context.getImageData(x, 0, span, rows);
-    for (let index = 3; index < data.length; index += 4) if (data[index] < 250) return true;
-  }
-  return false;
-}
-
 function openingTile(url, x, y, width, height) {
   const key = `${url}|${x}|${y}|${width}|${height}`;
   if (!openingTiles.has(key)) openingTiles.set(key, loadImage(url).then(image => {
@@ -238,10 +208,7 @@ function isStageWide(node, stage) {
   return near(box.x, 0) && STAGE_WIDTHS.some(width => near(box.width, width)) && box.height > 0;
 }
 
-// The darkroom background mirrors at its seams. Panel artwork extends its outer column without duplicating edge ornaments.
-const SCENERY = [/\/lobby-darkroom-art\/background\./];
-
-// The battle's health base is continued hatched (mirrorPad `hatch`), at the user's word: the track to the frame's edges,
+// The battle's health base is continued hatched (padImage `hatch`), at the user's word: the track to the frame's edges,
 // dim and striped so that a full gauge does not look half empty.
 const HATCH = [/\/quest-battle-health-base\./];
 
@@ -260,11 +227,10 @@ const TILED = [[/\/quest-battle-base-frame\./, { tiles: [{ top: 0, height: 32, f
 ];
 
 function paddingOptions(src) {
-  const scenery = SCENERY.some(pattern => pattern.test(src));
-  const { tiles = [], clear = [], moves = [], shade = scenery ? 0.5 : 0.25 } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
+  const { tiles = [], clear = [], moves = [], shade = 0.25 } = TILED.find(([pattern]) => pattern.test(src))?.[1] ?? {};
   const frameWidth = Number.parseFloat(document.documentElement.style.getPropertyValue('--frame-width')) || 760;
   const pad = Math.max(MAX_SIDE, Math.ceil((frameWidth - 760) / 256) * 128);
-  return { pad, mode: scenery ? 'mirror' : 'edge', shade,
+  return { pad, shade,
     hollow: !tiles.some(tile => tile.whole), tiles, clear, moves, hatch: HATCH.some(pattern => pattern.test(src)) };
 }
 
@@ -289,7 +255,7 @@ function extend(image, stage) {
     if (isStageWide(parent, stage)) parent.dataset.frameOpen = "";
   }
   image.toggleAttribute('data-frame-whole', !options.hollow);
-  const pending = mirrorPad(src, options).then(href => {
+  const pending = padImage(src, options).then(href => {
     if (pendingPads.get(image)?.promise === pending) image.style.setProperty("--frame-pad", `url("${href}")`);
   }, () => {});
   pendingPads.set(image, { src, pad: options.pad, promise: pending });
