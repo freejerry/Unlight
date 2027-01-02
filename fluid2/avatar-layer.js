@@ -19,7 +19,7 @@ const sideEntries = `
 const apTooltipScenes = new Set(['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
   'lobby-tutorial', 'lobby-match', 'lobby-friend', 'lobby-record']);
 
-function avatarMarkup(idPrefix, topbar) {
+function avatarMarkup(idPrefix, topbar, statusOnly) {
   const gauge = apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
     aria-describedby="${idPrefix}-ap-tooltip"></button>` : '';
   const tooltip = gauge ? `<span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : '';
@@ -38,10 +38,12 @@ function avatarMarkup(idPrefix, topbar) {
       <dd><span id="${idPrefix}-free-duel-count" class="sr-only"></span><img id="${idPrefix}-free-duel-stars" class="avatar-free-duel-stars" width="43" height="13" alt="" />
         ${topbar ? '<button class="avatar-free-duel-gauge" type="button" aria-label="免費對戰"></button>' : ''}</dd>
     </div>`;
-  return `
+  // The legacy shop and darkroom still wire their friend entry to this list when showing a full avatar.
+  const avatar = statusOnly ? '' : `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
-  ${['lobby', 'lobby-shop', 'lobby-darkroom', 'lobby-match'].includes(idPrefix) ? sideEntries : ''}
+  ${['lobby', 'lobby-shop', 'lobby-darkroom', 'lobby-match'].includes(idPrefix) ? sideEntries : ''}`;
+  return `${avatar}
   <dl id="${idPrefix}-profile" class="avatar-status" data-source="gene.swf" aria-label="角色狀態">
     <div class="name">
       <dt class="sr-only">Name</dt>
@@ -330,8 +332,7 @@ export function mountAvatarLayer(layer, {
   layer.dataset.avatarMode = idPrefix;
   layer.dataset.statusLayout = statusLayout;
   const topbar = statusLayout === 'top';
-  layer.innerHTML = avatarMarkup(idPrefix, topbar);
-  if (statusOnly) layer.querySelector('.art-slot.avatar').remove();
+  layer.innerHTML = avatarMarkup(idPrefix, topbar, statusOnly);
   if (navigation.length) {
     const slot = document.createElement('div');
     slot.className = 'avatar-status-navigation';
@@ -353,7 +354,9 @@ export function mountAvatarLayer(layer, {
   const freeDuel = layer.querySelector('.free-duel');
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);
   const portrait = layer.querySelector('.avatar-portrait');
-  portrait.hidden = statusOnly || idPrefix === 'lobby-deck' || idPrefix === 'lobby-library';
+  // AvatarView._AVATAR_STATE_VISIBLE_SET: the EDIT type (deck and library) hides the portrait and bonus icons.
+  const showPortrait = !statusOnly && idPrefix !== 'lobby-deck' && idPrefix !== 'lobby-library';
+  if (portrait) portrait.hidden = !showPortrait;
   const framingPartIds = lockPortraitFrame ? [...(avatar.equippedPartIds ?? [])] : undefined;
   let portraitFramed = false;
   let drawnParts;
@@ -429,7 +432,9 @@ export function mountAvatarLayer(layer, {
       displayedFreeDuelCount = snapshot.freeDuelCount;
     }
     applyHints(getPreferences());
-    if (idPrefix === 'lobby-main-item' && snapshot.equippedPartIds !== drawnParts) void drawPortrait(snapshot.equippedPartIds);
+    if (showPortrait && idPrefix === 'lobby-main-item' && snapshot.equippedPartIds !== drawnParts) {
+      void drawPortrait(snapshot.equippedPartIds);
+    }
     const { level, exp } = snapshot;
     const nextLevel = Number.isSafeInteger(level) && level > 0 && Number.isSafeInteger(exp) ? level : null;
     if (nextLevel === displayedExperienceLevel) return;
@@ -443,11 +448,10 @@ export function mountAvatarLayer(layer, {
       if (Number.isSafeInteger(target) && target >= 0) expNext.textContent = `/${target || '-----'}`;
     });
   };
-  const arrival = portrait.hidden ? Promise.resolve() : drawPortrait(avatar.equippedPartIds);
+  const arrival = showPortrait ? drawPortrait(avatar.equippedPartIds) : Promise.resolve();
   paint(avatar);
   session.subscribeAvatar?.(paint, { signal });
-  // AvatarView._AVATAR_STATE_VISIBLE_SET: the EDIT type (deck and library) hides the bonus icons.
-  if (!statusOnly && idPrefix !== 'lobby-deck' && idPrefix !== 'lobby-library') mountAvatarState(layer, { session, signal });
+  if (showPortrait) mountAvatarState(layer, { session, signal });
   const unsubscribe = subscribePreferences(applyHints);
   signal.addEventListener('abort', unsubscribe, { once: true });
 
