@@ -42,6 +42,10 @@ const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 const totalCostLabel = new URL('./lobby-deck-art/total-cost.png', import.meta.url);
 
+function isPartySelection(row) {
+  return row?.slotKey?.startsWith('party-') || Number.isInteger(row?.position);
+}
+
 function hasCombinedWeaponFace(row) {
   return row?.kind === 0 && row.combined === true && row.combinedData;
 }
@@ -1383,7 +1387,7 @@ export function mountLobbyDeck(host, {
         if (selected) {
           selectCard(selected, false);
           if (focused === String(physicalId)) focusForKeyboard(view.querySelector(`button[data-slot-key="${selected.slotKey}"]`));
-        }
+        } else selectCard(null, false);
       }
     }
 
@@ -1694,7 +1698,10 @@ export function mountLobbyDeck(host, {
       if (decks.length < 2 || busy()) return;
       playBackClick();
       deckIndex = (deckIndex + delta + decks.length) % decks.length;
-      if (!slotKinds.has(category) || selection?.slotKey?.startsWith('party-')) selectCard(null, false);
+      for (const [key, row] of tabSelections) {
+        if (isPartySelection(row)) tabSelections.delete(key);
+      }
+      if (isPartySelection(selection)) selectCard(null, false);
       paintDeck(delta);
       if (!slotKinds.has(category)) paintBinder();
     }
@@ -1747,12 +1754,18 @@ export function mountLobbyDeck(host, {
     }
     function restoreTabSelection() {
       const row = tabSelections.get(category);
-      if (!row) {
-        selectCard(null, false);
-        return;
+      let current;
+      const deck = decks[deckIndex];
+      if (row?.slotKey) {
+        const rows = isPartySelection(row) ? (deck ? deckEquipment(deck, row.kind) : []) : slotBinderRows(row.kind);
+        current = rows.find(item => item.slotKey === row.slotKey);
+      } else if (isPartySelection(row)) {
+        const member = deck?.cards.find(item => item.inventoryId === row.inventoryId);
+        if (member) current = { ...member, card: catalog.get(member.cardId) };
+      } else if (row) {
+        current = groups.find(group => group.cardId === row.cardId);
       }
-      const card = row.slotKey ? slotCatalog.get(row.kind)?.get(row.cardId) : catalog.get(row.cardId);
-      selectCard(card === row.card ? row : { ...row, card }, false);
+      selectCard(current, false);
     }
 
     function changeCategory(key) {
@@ -1841,8 +1854,6 @@ export function mountLobbyDeck(host, {
       void loadDeckGrowthArt(signal).then(growthArt => {
         if (signal.aborted) return;
         const entry = createDeckGrowthButton(previewActions, 'open', '成長', growthArt.buttons.entry);
-        entry.removeAttribute('style');
-        for (const image of entry.querySelectorAll('img')) image.removeAttribute('style');
         let combineArt;
         syncEnhancementEntry = () => {
           const weapon = Boolean(combineArt && canCombine(selection));

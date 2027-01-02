@@ -28,11 +28,16 @@ function place(node, x, y, width, height) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
 }
 
-function draw(parent, layer, offsetX = 0, offsetY = 0) {
+function picture(parent, layer) {
   const image = element(parent, 'img', null, 'lobby-deck-art');
   image.src = new URL(layer.file, art).href;
   image.alt = '';
   image.draggable = false;
+  return image;
+}
+
+function draw(parent, layer, offsetX = 0, offsetY = 0) {
+  const image = picture(parent, layer);
   place(image, layer.x - offsetX, layer.y - offsetY, layer.width, layer.height);
   return image;
 }
@@ -45,16 +50,18 @@ export async function loadDeckGrowthArt(signal) {
   return response.json();
 }
 
-export function createDeckGrowthButton(parent, name, label, artwork, offsetX = 0, offsetY = 0) {
+export function createDeckGrowthButton(parent, name, label, artwork, origin) {
   const { up, over, down, hit } = artwork;
-  const [x, y, width, height] = hit ?? [up.x, up.y, up.width, up.height];
   const button = element(parent, 'button', name, 'lobby-deck-art-button lobby-deck-growth-button');
   button.type = 'button';
   button.setAttribute('aria-label', label);
-  place(button, x - offsetX, y - offsetY, width, height);
-  draw(button, up, x, y).dataset.skin = 'up';
-  if (over) draw(button, over, x, y).dataset.skin = 'over';
-  if (down) draw(button, down, x, y).dataset.skin = 'down';
+  const [x, y, width, height] = hit ?? [up.x, up.y, up.width, up.height];
+  if (origin) place(button, x - origin.x, y - origin.y, width, height);
+  for (const [skin, layer] of Object.entries({ up, over, down })) {
+    if (!layer) continue;
+    const image = origin ? draw(button, layer, x, y) : picture(button, layer);
+    image.dataset.skin = skin;
+  }
   return button;
 }
 
@@ -222,13 +229,6 @@ export function mountLobbyDeckGrowth(view, {
     inspectCard(detailCard, definition, AbortSignal.any([signal, detailScope.signal]));
   }
 
-  function action(name, text, artwork) {
-    const button = createDeckGrowthButton(actions, name, text, artwork);
-    button.removeAttribute('style');
-    for (const image of button.children) image.removeAttribute('style');
-    return button;
-  }
-
   function showDetails(visible) {
     materials.hidden = portraitArrow.hidden = portrait.hidden = !visible;
   }
@@ -265,11 +265,11 @@ export function mountLobbyDeckGrowth(view, {
       count.textContent = `所持數x${owned}`;
       count.setAttribute('aria-label', `持有 ${owned}，需要 ${requirement.count}`);
     }
-    decrease = action('decrease', '減少數量', buttons.decrease);
+    decrease = createDeckGrowthButton(actions, 'decrease', '減少數量', buttons.decrease);
     quantity = element(actions, 'output', 'quantity');
     quantity.setAttribute('aria-label', '成長數量');
-    increase = action('increase', '增加數量', buttons.increase);
-    unlock = action('unlock', '釋放', buttons.upgrade);
+    increase = createDeckGrowthButton(actions, 'increase', '增加數量', buttons.increase);
+    unlock = createDeckGrowthButton(actions, 'unlock', '釋放', buttons.upgrade);
     syncControls();
     unlock.addEventListener('click', requestUpgrade, { signal });
     increase.addEventListener('click', () => adjustQuantity(1, increase, decrease), { signal });
@@ -334,7 +334,7 @@ export function mountLobbyDeckGrowth(view, {
       draw(result, layers.result, x, y);
       const chainCount = selected.chainCount ?? selected.requirements.length;
       const chain = card(result, targetCardId, 204 - x, 347 - y, 1, { chains: chainCount });
-      ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok, x, y);
+      ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok, layers.result);
       result.append(status);
       ok.addEventListener('click', () => finish(true), { signal });
       // The original shows one result card as soon as a verified exchange succeeds.

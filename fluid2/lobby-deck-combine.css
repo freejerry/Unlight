@@ -249,6 +249,11 @@
   text-shadow: 0 1px 3px #000, 0 0 2px #000;
 }
 #lobby-deck-combine-submit { position: relative; grid-column: 2; width: 80px; height: 64px; }
+#lobby-deck-combine :is(#lobby-deck-combine-reset, #lobby-deck-combine-submit) img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 #lobby-deck-combine[data-state="comparison"] #lobby-deck-combine-board,
 #lobby-deck-combine:is([data-state="presentation"], [data-state="comparison"]) #lobby-deck-combine-actions { visibility: hidden; }
 #lobby-deck-combine-result {
@@ -428,7 +433,8 @@
   border-block-start: 1px solid #25262a;
   padding: 7px 0;
 }
-#lobby-deck-combine-result-ok { position: relative; }
+#lobby-deck-combine-result-ok { position: relative; width: 160px; height: 30px; }
+#lobby-deck-combine-result-ok img { inset: -5px auto auto 0; width: 160px; height: 40px; }
 .lobby-deck-combine-result-effect {
   position: absolute;
   z-index: 1;

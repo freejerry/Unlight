@@ -72,15 +72,17 @@ function draw(parent, layer, relativeX = 0, relativeY = 0) {
     layer.x + relativeX, layer.y + relativeY, layer.width, layer.height);
 }
 
-function control(parent, name, label, artwork, offsetX = 0, offsetY = 0) {
+function control(parent, name, label, artwork, origin) {
   const [x, y, width, height] = artwork.hit ?? [artwork.up.x, artwork.up.y, artwork.up.width, artwork.up.height];
-  const button = place(node(parent, 'button', name, 'lobby-deck-art-button lobby-deck-combine-button'),
-    x - offsetX, y - offsetY, width, height);
+  const button = node(parent, 'button', name, 'lobby-deck-art-button lobby-deck-combine-button');
   button.type = 'button';
   button.setAttribute('aria-label', label);
+  if (origin) place(button, x - origin.x, y - origin.y, width, height);
   for (const state of ['up', 'over', 'down']) {
-    const image = draw(button, artwork[state], -x, -y);
-    if (image) image.dataset.skin = state;
+    const layer = artwork[state];
+    if (!layer) continue;
+    const image = origin ? draw(button, layer, -x, -y) : picture(button, layer, 'lobby-deck-art');
+    image.dataset.skin = state;
   }
   return button;
 }
@@ -298,7 +300,6 @@ export function mountLobbyDeckCombine(view, {
   sortLabel.textContent = t('排列');
   const sort = node(sortLabel, 'select', 'sort');
   const reset = control(binderControls, 'reset', '重置', manifest.buttons.reset);
-  reset.removeAttribute('style');
   const tray = node(main, 'section', 'tray');
   const trayGuide = node(tray, 'div', 'tray-guide');
   const trayHint = node(trayGuide, 'p', 'tray-hint');
@@ -327,7 +328,6 @@ export function mountLobbyDeckCombine(view, {
   const status = node(main, 'p', 'status', 'lobby-deck-combine-status');
   status.setAttribute('role', 'status');
   const submit = control(actions, 'submit', '合成', manifest.buttons.combine);
-  submit.removeAttribute('style');
   attachFlexComponentToolTips(main, {
     stage: main,
     rules: [
@@ -907,8 +907,6 @@ export function mountLobbyDeckCombine(view, {
     resultPassives(content, before, after);
     const footer = node(sheet, 'footer', null, 'lobby-deck-combine-result-footer');
     const ok = control(footer, 'result-ok', 'OK', manifest.buttons.resultOk);
-    ok.style.removeProperty('left');
-    ok.style.removeProperty('top');
     ok.disabled = true;
     listen(ok, 'click', () => { playBackClick(); returnToBoard(after); });
     const skip = node(sheet, 'button', 'result-skip', 'lobby-deck-combine-result-skip');
@@ -1021,7 +1019,7 @@ export function mountLobbyDeckCombine(view, {
     draw(popup, manifest.layers.presentation, -x, -y);
     const face = makeCard(popup, after, 204 - x, 347 - y, 1);
     face.id = 'lobby-deck-combine-created-weapon';
-    const ok = control(popup, 'presentation-ok', 'OK', manifest.buttons.presentationOk, x, y);
+    const ok = control(popup, 'presentation-ok', 'OK', manifest.buttons.presentationOk, manifest.layers.presentation);
     listen(ok, 'click', () => comparison(before, after));
     focusForKeyboard(ok);
     void waitAnimation(popup, 500 / 1.7, 0, 1);
