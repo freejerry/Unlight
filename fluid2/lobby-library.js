@@ -1,32 +1,43 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
-import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
+import { lobbyCardDetailMarkup, mountLobbyCardDetailZoom, paintLobbyCharacterDetails } from './lobby-card-detail.js';
+import { mountBlueScrollBar } from './blue-scrollbar.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
 import { focusForKeyboard } from './input-focus.js';
 import { artUrl } from './hd-art.js';
+import { currentLanguage, translateText } from './i18n.js';
+import { mountDeckCharacterInspection } from './quest-battle-entry.js';
 
 const artRoot = new URL('./lobby-library-art/', import.meta.url);
-const headerArt = { x: 0, y: 0, width: 760, height: 32,
-  url: new URL('./lobby-art/header.png', import.meta.url).href };
 const characterTabs = ['character', 'reborn'];
-const tabs = { quest: '任務故事', story: '角色故事', character: '角色卡片', monster: '怪物卡片' };
-const regularPageSize = 20;
-const storyPageSize = 30;
+const tabs = { quest: 'Quest Story', story: 'Chara Story', character: 'Chara Card', monster: 'Monster Card' };
+const rebornMarks = ['N1', 'L2', 'N2', 'C2', 'L3', 'N3', 'C3'];
 
-const cardFields = [
-  ['name', '名稱', 622, 342, 125],
-  ['name-en', '英文名稱', 622, 360, 125],
-  ['alias', '稱號', 622, 378, 125],
-  ['voice', '聲優', 622, 396, 125],
-  ['level', '等級', 622, 418, 40],
-  ['hp', 'HP', 707, 418, 40],
-  ['atk', 'ATK', 622, 436, 40],
-  ['def', 'DEF', 707, 436, 40],
-  ['rarity', '稀有度', 622, 454, 40],
-  ['cost', '費用', 707, 454, 40],
-  ['id', '卡片編號', 630, 472, 112, 49],
-  ['caption', '卡片介紹', 597, 508, 136, 62],
-];
+// Labels introduced by the reflow. The shared translation table still supplies existing game text.
+const libraryLabels = {
+  '圖書館分類': ['Library sections', 'ライブラリの分類'],
+  '館藏清單': ['Collection list', '所蔵リスト'],
+  '角色類型': ['Character type', 'キャラクターの種類'],
+  '館藏': ['Collection', '所蔵'],
+  '暫時無法確認卡片持有狀態。': ['Card ownership is unavailable.', 'カードの所持状況を確認できません。'],
+  '正在讀取卡片資料…': ['Loading card data…', 'カードデータを読み込み中…'],
+  '無法讀取卡片資料。': ['Card data is unavailable.', 'カードデータを読み込めません。'],
+  '無法顯示卡片圖像。': ['Card image is unavailable.', 'カード画像を表示できません。'],
+  '未發現': ['Undiscovered', '未発見'],
+  '尚未解鎖角色故事。': ['No character stories unlocked.', '解放済みのキャラクターストーリーはありません。'],
+  '暫時無法確認已解鎖的角色故事。': ['Unlocked stories are unavailable.', '解放済みのストーリーを確認できません。'],
+  '目前沒有卡片資料。': ['No cards to show.', '表示できるカードがありません。'],
+  '角色': ['Character', 'キャラ'],
+  '怪物': ['Monster', 'モンスター'],
+  '最愛': ['Fav.', '推し'],
+  '戰果': ['Art', '戦果'],
+  '未解鎖': ['Locked', '未解放'],
+};
+
+function label(text) {
+  const languageIndex = ['en', 'ja'].indexOf(currentLanguage());
+  return libraryLabels[text]?.[languageIndex] ?? text;
+}
 
 function add(parent, tag, id, className) {
   const node = parent.ownerDocument.createElement(tag);
@@ -36,42 +47,52 @@ function add(parent, tag, id, className) {
   return node;
 }
 
-function place(node, x, y, width, height) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+function collectionList(parent, signal) {
+  const wrap = add(parent, 'div', null, 'lobby-library-scroll');
+  const region = add(wrap, 'ul', 'list');
+  region.tabIndex = 0;
+  region.setAttribute('aria-label', label('館藏'));
+  region.setAttribute('role', 'list');
+  mountBlueScrollBar(region, { signal, barId: 'lobby-library-list-bar' });
+  return region;
 }
 
-function art(parent, layer, x = layer.x, y = layer.y) {
+function artSource(layer) {
+  return artUrl(new URL(layer.url ?? layer.file, artRoot).href);
+}
+
+function art(parent, layer) {
   const node = add(parent, 'img', null, 'lobby-library-art');
   node.alt = '';
   node.draggable = false;
-  node.src = artUrl(new URL(layer.url ?? layer.file, artRoot).href);
-  place(node, x, y, layer.width, layer.height);
+  node.src = artSource(layer);
+  node.width = layer.width;
+  node.height = layer.height;
   return node;
 }
 
-function button(parent, id, name, skin, signal, onClick) {
-  const node = add(parent, 'button', id, 'lobby-library-button');
-  const [x, y] = skin.hit;
+function button(parent, id, text, signal, onClick, className = 'lobby-library-icon') {
+  const node = add(parent, 'button', id, className);
   node.type = 'button';
-  node.setAttribute('aria-label', name);
-  place(node, ...skin.hit);
-  for (const state of ['up', 'over', 'down']) {
-    const layer = skin[state];
-    if (layer) art(node, layer, layer.x - x, layer.y - y).dataset.skin = state;
-  }
+  node.textContent = text;
   if (onClick) node.addEventListener('click', onClick, { signal });
   else node.disabled = true;
   return node;
 }
 
-function offsetButton(skin, x, y) {
-  const [hitX, hitY, width, height] = skin.hit;
-  const layout = { hit: [x + hitX, y + hitY, width, height] };
+function iconButton(parent, id, label, skin, signal, onClick) {
+  const node = button(parent, id, '', signal, onClick);
+  node.setAttribute('aria-label', label);
+  node.title = label;
+  applySkin(node, skin);
+  return node;
+}
+
+function applySkin(node, skin) {
   for (const state of ['up', 'over', 'down']) {
     const layer = skin[state];
-    layout[state] = { ...layer, x: x + layer.x, y: y + layer.y };
+    if (layer) art(node, layer).dataset.skin = state;
   }
-  return layout;
 }
 
 async function readJSON(url, signal) {
@@ -153,9 +174,11 @@ function sameNextGrowth(previous, current) {
     row.count === current[index].count && row.owned === current[index].owned);
 }
 
-function markX(tab, index) {
-  const group = tab === 'reborn' ? (index < 1 ? 0 : index < 4 ? 16 : 32) : (index < 5 ? 0 : index < 10 ? 16 : 32);
-  return 214 + 16 * index + group;
+function markLabel(tab, index) {
+  if (tab === 'reborn') return rebornMarks[index] ?? String(index + 1);
+  if (tab === 'character' && index >= 10) return `EP${index - 9}`;
+  if (tab === 'character' && index >= 5) return `R${index - 4}`;
+  return String(index + 1);
 }
 
 export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic, onRaidHelpUpdate } = {}) {
@@ -164,35 +187,63 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
   const view = add(host, 'section', 'view');
   view.dataset.state = 'loading';
   view.setAttribute('aria-labelledby', 'lobby-library-title');
-  const backdrop = add(view, 'div', null, 'lobby-library-plane');
-  const list = add(view, 'div', 'list', 'lobby-library-plane');
-  const navigation = add(view, 'div', null, 'lobby-library-plane lobby-library-navigation');
-  const title = add(view, 'h1', 'title');
-  title.textContent = 'Library';
-  title.tabIndex = -1;
-  add(view, 'p', 'subtitle').textContent = '圖書館';
-  const detailMount = add(view, 'div', null, 'lobby-library-plane lobby-library-detail');
-  const details = add(detailMount, 'section', 'card-fields', 'lobby-library-plane');
-  details.setAttribute('aria-label', '卡片資料');
-  details.hidden = true;
-  const preview = add(details, 'div', 'preview');
-  const fields = new Map(cardFields.map(([id, name, x, y, width, height = 16]) => {
-    const field = add(details, id === 'caption' ? 'p' : 'span', `card-${id}`, 'lobby-library-card-field');
-    field.setAttribute('aria-label', name);
-    place(field, x, y, width, height);
-    return [id, field];
-  }));
-  const backArt = { x: 712, y: 0, width: 48, height: 32,
-    url: new URL('./option-art/back.png', import.meta.url).href };
   const avatar = add(view, 'div', 'avatar-layer', 'avatar-layer');
-  const back = button(view.ownerDocument.createDocumentFragment(), 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
-    over: { ...backArt, url: new URL('./option-art/back-over.png', import.meta.url).href } }, lifetime, onBack);
+  const back = button(view.ownerDocument.createDocumentFragment(), 'back', '', lifetime, onBack, 'avatar-topbar-back');
+  back.setAttribute('aria-label', '返回大廳');
+  const content = add(view, 'div', 'content');
+  const browse = add(content, 'section', 'browse');
+  browse.setAttribute('aria-label', label('館藏清單'));
+  const header = add(browse, 'header', null, 'lobby-library-header');
+  const heading = add(header, 'div', null, 'lobby-library-heading');
+  const title = add(heading, 'h1', 'title');
+  title.textContent = 'Library';
+  title.lang = 'en';
+  title.tabIndex = -1;
+  add(heading, 'span', 'subtitle').textContent = '圖書館';
+  const navigation = add(header, 'nav', null, 'lobby-library-navigation');
+  navigation.lang = 'en';
+  navigation.setAttribute('aria-label', label('圖書館分類'));
+  const register = add(browse, 'div', null, 'lobby-library-register');
+  const modes = add(register, 'div', null, 'lobby-library-modes');
+  modes.lang = 'en';
+  modes.setAttribute('role', 'group');
+  modes.setAttribute('aria-label', label('角色類型'));
+  const columns = add(register, 'div', null, 'lobby-library-columns lobby-library-row');
+  columns.setAttribute('aria-hidden', 'true');
+  const nameColumn = add(columns, 'span');
+  const ranks = add(columns, 'div', null, 'lobby-library-slots');
+  const actionColumns = add(columns, 'div', null, 'lobby-library-actions');
+  add(actionColumns, 'span').textContent = label('最愛');
+  add(actionColumns, 'span').textContent = label('戰果');
+  const list = collectionList(register, lifetime);
+  const emptyList = add(list.parentElement, 'p', null, 'lobby-library-empty');
+  emptyList.hidden = true;
+  content.insertAdjacentHTML('beforeend', lobbyCardDetailMarkup('lobby-library'));
+  const details = content.querySelector('#lobby-library-details');
+  const emptyDetail = details.querySelector('#lobby-library-inspection-empty');
+  const emptyPrompt = emptyDetail.textContent;
+  const preview = details.querySelector('#lobby-library-preview');
+  const previewActions = details.querySelector('#lobby-library-preview-actions');
+  const facts = details.querySelector('#lobby-library-facts');
+  const cardStatus = add(preview.parentElement, 'p', null, 'lobby-library-card-status');
+  cardStatus.setAttribute('role', 'status');
+  const zoom = mountLobbyCardDetailZoom(details, {
+    host: view, signal: lifetime, canOpen: () => !view.inert && !content.inert,
+    onClose: duration => selectedPortrait?.cardView.resetFace(duration),
+  });
+  const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic, onRaidHelpUpdate });
+  const storyReader = button(previewActions, 'read-story', '', lifetime, () => {
+    if (cardSelection?.storyId && owned?.has(cardSelection.id)) storyView.open(cardSelection.storyId, storyReader);
+  });
+  storyReader.setAttribute('aria-label', '閱讀故事');
+  storyReader.setAttribute('aria-haspopup', 'dialog');
+  storyReader.hidden = true;
 
   let cardSelection;
   let selectionScope;
   let selectedPortrait;
+  let owned;
   const detailsCache = new Map();
-  const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic, onRaidHelpUpdate });
   function dispose() {
     scope.abort();
     view.remove();
@@ -202,14 +253,18 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
 
   function clearSelection() {
     selectionScope?.abort();
+    zoom.setCard('');
     selectionScope = null;
     cardSelection = null;
     selectedPortrait = null;
     delete details.dataset.cardId;
     delete details.dataset.portrait;
-    details.hidden = true;
+    facts.hidden = true;
+    emptyDetail.hidden = false;
+    storyReader.hidden = true;
+    cardStatus.textContent = '';
     preview.replaceChildren();
-    for (const field of fields.values()) field.textContent = '';
+    paintLobbyCharacterDetails(details, null);
   }
 
   function syncSelection() {
@@ -218,17 +273,30 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
     }
   }
 
-  async function paintPortrait(portrait) {
-    const { canvas, definition, request } = portrait;
-    const nextGrowth = readCharacterNextGrowth(session.initialData, definition);
-    if (portrait.paint && sameNextGrowth(portrait.nextGrowth, nextGrowth)) return;
-    portrait.nextGrowth = nextGrowth;
-    const paint = renderCharacterCard(canvas, definition, { signal: request, nextGrowth });
-    portrait.paint = paint;
-    const painted = await paint;
-    if (request.aborted || portrait.paint !== paint || (!painted && !canvas.hidden)) return;
+  function refreshNextGrowth() {
+    if (!selectedPortrait) return;
+    const nextGrowth = readCharacterNextGrowth(session.initialData, selectedPortrait.definition);
+    if (sameNextGrowth(selectedPortrait.nextGrowth, nextGrowth)) return;
+    selectedPortrait.nextGrowth = nextGrowth;
+    selectedPortrait.cardView.repaintFront();
+  }
+
+  async function mountPortrait({ definition, inspection }, request) {
+    const portrait = { definition, nextGrowth: readCharacterNextGrowth(session.initialData, definition) };
+    portrait.cardView = mountDeckCharacterInspection(preview, definition, request, inspection, {
+      elementId: 'lobby-library-preview-character',
+      readNextGrowth: () => portrait.nextGrowth,
+      showTurnCue: true,
+    });
+    portrait.cardView.card.classList.add('quest-battle-layer');
+    const painted = await portrait.cardView.ready;
+    if (request.aborted) return;
     details.dataset.portrait = painted ? 'ready' : 'unavailable';
-    canvas.hidden = !painted;
+    cardStatus.textContent = painted ? '' : label('無法顯示卡片圖像。');
+    if (!painted) return;
+    selectedPortrait = portrait;
+    refreshNextGrowth();
+    zoom.setCard(definition.name);
   }
 
   async function selectCard(card) {
@@ -238,39 +306,30 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
     syncSelection();
     selectionScope = new AbortController();
     const request = AbortSignal.any([lifetime, selectionScope.signal]);
-    details.hidden = false;
+    emptyDetail.hidden = true;
     details.dataset.cardId = String(card.id);
     details.dataset.portrait = 'loading';
-    fields.get('id').textContent = String(card.id);
+    cardStatus.textContent = label('正在讀取卡片資料…');
+    storyReader.hidden = !card.storyId;
     try {
-      let definition = detailsCache.get(card.id);
-      if (!definition) {
+      let entry = detailsCache.get(card.id);
+      if (!entry) {
         const { cards } = await readJSON(`/api/deck-character-catalog?ids=${card.id}`, request);
-        definition = cards.find(row => row.id === card.id);
+        const definition = cards.find(row => row.id === card.id);
         if (!definition) throw new Error('Library card definition unavailable.');
-        detailsCache.set(card.id, definition);
+        entry = { definition, inspection: { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' } };
+        detailsCache.set(card.id, entry);
       }
       if (request.aborted) return;
-      const abNames = lobbyCardAbNames(definition.abName ?? '');
-      const values = {
-        name: definition.name, 'name-en': abNames[0], alias: abNames[1],
-        voice: (definition.kind === 0 && definition.rarity > 5) || definition.kind === 13 ? definition.voiceActor : '',
-        level: definition.level, hp: definition.hp, atk: definition.ap, def: definition.dp,
-        rarity: definition.rarity, cost: definition.deckCost, id: definition.id, caption: definition.caption,
-      };
-      for (const [key, value] of Object.entries(values)) {
-        const field = fields.get(key);
-        field.textContent = String(value ?? '');
-        field.classList.toggle('lobby-library-small-field', ['name', 'name-en', 'alias', 'voice'].includes(key) &&
-          field.textContent.length > 15);
-      }
-      const canvas = add(preview, 'canvas', null, 'lobby-library-card-face');
-      canvas.hidden = true;
-      canvas.setAttribute('aria-hidden', 'true');
-      selectedPortrait = { canvas, definition, request };
-      await paintPortrait(selectedPortrait);
+      paintLobbyCharacterDetails(details, entry.definition);
+      facts.hidden = false;
+      facts.scrollTop = 0;
+      await mountPortrait(entry, request);
     } catch {
-      if (!request.aborted) details.dataset.portrait = 'unavailable';
+      if (!request.aborted) {
+        details.dataset.portrait = 'unavailable';
+        cardStatus.textContent = label('無法讀取卡片資料。');
+      }
     }
   }
 
@@ -279,62 +338,60 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
       readJSON(new URL('index.json', artRoot), lifetime),
       session.readLibraryCatalog({ signal: lifetime }),
       session.readQuestInventory?.({ signal: lifetime }).catch(() => null),
+      mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-library', statusOnly: true,
+        statusLayout: 'top', navigation: [back] }),
     ]);
     if (lifetime.aborted) return;
     const { layers, buttons, marks } = manifest;
-    art(backdrop, layers.background);
-    art(backdrop, headerArt);
-    const artViews = Object.fromEntries(Object.entries(layers.views).map(([key, layer]) => [key, art(backdrop, layer)]));
-    const page = { character: 0, reborn: 0, monster: 0, story: 0 };
+    const background = `url("${artSource(layers.background)}")`;
+    view.style.setProperty('--library-wallpaper', background);
+    for (const state of ['up', 'over', 'down']) {
+      list.style.setProperty(`--library-story-${state}`, `url("${artSource(marks.storyTitle[state])}")`);
+    }
+    art(storyReader, buttons.readStory.over);
+    const listPositions = new Map();
+    let rowScope;
+    lifetime.addEventListener('abort', () => rowScope?.abort(), { once: true });
     let tab = 'character';
     let characterMode = tab;
-    let owned = ownedCardIds(session.initialData);
+    owned = ownedCardIds(session.initialData);
     let favoriteCharaId = session.initialData.avatar?.favoriteCharaId;
     let favoritePending = false;
     let resultPortraits = session.readLibraryResultPortraits();
     let resultPortraitPending = false;
     let groups = ownedMarks(catalog.cards, owned);
-    let stories = storyHeadings(catalog, owned);
+    const timelines = {
+      story: storyHeadings(catalog, owned),
+      quest: catalog.questStories ?? [],
+    };
     const grids = { character: catalog.characters, reborn: catalog.reborn, monster: catalog.monsters };
-    const questTab = { ...buttons.quest, up: buttons.quest.disabled, over: null, down: null };
-    const nav = Object.fromEntries(Object.entries(tabs).map(([key, name]) => [
-      key, button(navigation, `tab-${key}`, name, key === 'quest' ? questTab : buttons[key], lifetime,
-        key === 'quest' ? null : () => setTab(key)),
+    const slotCounts = Object.fromEntries(Object.entries(grids).map(([key, rows]) => [
+      key, Math.max(key === 'character' ? 11 : key === 'monster' ? 10 : 5,
+        ...rows.map(row => row.markOffset + row.markCount)),
     ]));
-    const previous = button(navigation, 'previous', '上一頁', buttons.previous, lifetime, () => turnPage(-1, previous));
-    const next = button(navigation, 'next', '下一頁', buttons.next, lifetime, () => turnPage(1, next));
-    const unlight = button(navigation, 'unlight', '顯示Unlight角色', buttons.unlight, lifetime, () => setMode('character', reborn));
-    const reborn = button(navigation, 'reborn', '顯示復活角色', buttons.reborn, lifetime, () => setMode('reborn', unlight));
-    // The original displays the blue state when the selected card has a story.
-    const { hit, over } = buttons.readStory;
-    const storyReader = button(details, 'read-story', '閱讀故事', { hit, up: over }, lifetime, () => {
-      if (owned?.has(cardSelection?.id)) storyView.open(cardSelection.storyId, storyReader);
-    });
-    storyReader.hidden = true;
+    const nav = Object.fromEntries(Object.entries(tabs).map(([key, name]) => [
+      key, button(navigation, `tab-${key}`, name, lifetime,
+        key === 'quest' && !timelines.quest.length ? null : () => setTab(key)),
+    ]));
+    const unlight = button(modes, 'unlight', 'UNLIGHT CARD', lifetime, () => setMode('character'));
+    const reborn = button(modes, 'reborn', 'REBIRTH CARD', lifetime, () => setMode('reborn'));
+    unlight.title = '顯示Unlight角色';
+    reborn.title = '顯示復活角色';
 
     function setTab(key) {
       if (view.inert) return;
       const target = key === 'character' ? characterMode : key;
       if (target === tab) return;
+      listPositions.set(tab, list.scrollTop);
       tab = target;
       clearSelection();
-      render();
+      render(listPositions.get(tab) ?? 0);
     }
 
-    function setMode(mode, nextFocus) {
+    function setMode(mode) {
       if (view.inert || !characterTabs.includes(tab)) return;
       characterMode = mode;
-      const keyboard = view.ownerDocument.activeElement?.matches(':focus-visible');
       setTab('character');
-      if (keyboard) nextFocus.focus();
-    }
-
-    function turnPage(delta, control) {
-      if (view.inert || control.hidden) return;
-      const keyboard = control.matches(':focus-visible');
-      page[tab] += delta;
-      render();
-      if (keyboard && control.hidden) (delta < 0 ? next : previous).focus();
     }
 
     function syncFavoriteControls() {
@@ -386,124 +443,129 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
       }
     }
 
-    function paintFavorite(group, name, card, y) {
-      const x = 512;
+    function paintFavorite(group, name, card) {
       const skin = buttons.favorite;
       if (card.characterId === favoriteCharaId) {
-        const layer = skin.selected;
-        const favorite = art(group, layer, x + layer.x, y + layer.y);
+        const marker = add(group, 'span', null, 'lobby-library-icon lobby-library-favorite');
+        const favorite = art(marker, skin.selected);
         favorite.dataset.favorite = 'true';
         favorite.alt = '最愛角色';
         return;
       }
 
-      const favorite = button(group, `favorite-${card.characterId}`, `設為最愛角色 ${name}`, offsetButton(skin, x, y), lifetime,
+      const favorite = iconButton(group, `favorite-${card.characterId}`, `設為最愛角色 ${name}`, skin, rowScope.signal,
         () => void changeFavorite(card.characterId));
+      favorite.classList.add('lobby-library-favorite');
       favorite.dataset.favorite = 'false';
       favorite.dataset.focusCard = `lobby-library-mark-${card.id}`;
     }
 
-    function paintResultPortrait(group, name, card, imageNo, y) {
+    function paintResultPortrait(group, name, card, imageNo) {
       const state = imageNo === 0 ? 'a' : 'b';
-      const layout = offsetButton(buttons.result[state], 192, y);
-      const control = button(group, `result-${card.characterId}`, `切換 ${name} 的戰果立繪`, layout, lifetime,
+      const control = iconButton(group, `result-${card.characterId}`, `切換 ${name} 的戰果立繪`, buttons.result[state], rowScope.signal,
         () => void changeResultPortrait(card.characterId));
+      control.classList.add('lobby-library-result');
       control.dataset.resultPortrait = state;
       control.dataset.resultCharacterId = String(card.characterId);
       control.dataset.focusCard = `lobby-library-mark-${card.id}`;
       control.setAttribute('aria-pressed', String(imageNo === 1));
     }
 
-    function paintRows(rows, start) {
+    function paintRows(rows) {
       for (const [index, row] of rows.entries()) {
-        const y = 132 + 24 * index;
-        const group = add(list, 'div', null, 'lobby-library-plane');
+        const group = add(list, 'li', null, 'lobby-library-row');
         group.dataset.characterId = String(row.id);
-        group.dataset.row = String(start + index);
+        group.dataset.row = String(index);
         const name = add(group, 'span', null, 'lobby-library-row-name');
-        name.textContent = row.questFlag > (quest?.questFlag ?? 0) ? '----------' : row.name;
-        place(name, 55, y + 1, 200, 20);
+        name.textContent = row.questFlag > (quest?.questFlag ?? 0) ? label('未發現') : row.name;
+        name.title = name.textContent;
         const ownedRow = groups.get(`${tab}:${row.id}`);
-        const first = ownedRow?.first;
-        if (favoriteCharaId != null && (first?.kind === 0 || first?.kind === 8)) {
-          paintFavorite(group, name.textContent, first, y + 2);
-        }
-        if (first) {
-          const portrait = resultPortraits?.[first.characterId];
-          if (portrait === 0 || portrait === 1) paintResultPortrait(group, name.textContent, first, portrait, y + 3);
-        }
+        const slots = add(group, 'div', null, 'lobby-library-slots');
         for (let index = row.markOffset; index < row.markOffset + row.markCount; index++) {
           const card = ownedRow?.marks.get(index);
-          const layer = card ? marks.owned : marks.missing;
-          const x = markX(tab, index);
-          const [hitX, hitY, width, height] = marks.hit;
-          const top = y + 3;
-          const mark = button(group, card ? `mark-${card.id}` : null,
-            card ? `${name.textContent} Lv.${card.level}` : `${name.textContent} 未取得`,
-            { up: { ...layer, x: x + layer.x, y: top + layer.y }, hit: [x + hitX, top + hitY, width, height] }, lifetime,
-            card ? () => {
-              storyReader.hidden = !card.storyId;
-              void selectCard(card);
-            } : null);
+          const rank = markLabel(tab, index);
+          const mark = button(slots, card ? `mark-${card.id}` : null, '', rowScope.signal,
+            card ? () => void selectCard(card) : null, 'lobby-library-mark');
+          art(mark, card ? marks.owned : marks.missing);
+          mark.style.gridColumn = String(index + 1);
+          const cardLabel = `${translateText(name.textContent)} ${/^\d+$/.test(rank) ? `Lv.${rank}` : rank}`;
+          mark.setAttribute('aria-label', card ? cardLabel : translateText(`${cardLabel} 未取得`));
           mark.dataset.owned = String(Boolean(card));
           mark.dataset.characterId = String(row.id);
           mark.dataset.markIndex = String(index);
-          if (card) mark.dataset.cardId = String(card.id);
+          if (card) {
+            mark.dataset.cardId = String(card.id);
+            mark.setAttribute('aria-controls', details.id);
+          }
         }
+        const actions = add(group, 'div', null, 'lobby-library-actions');
+        const first = ownedRow?.first;
+        if (favoriteCharaId != null && (first?.kind === 0 || first?.kind === 8)) {
+          paintFavorite(actions, name.textContent, first);
+        }
+        const portrait = resultPortraits?.[first?.characterId];
+        if (portrait === 0 || portrait === 1) paintResultPortrait(actions, name.textContent, first, portrait);
       }
     }
 
-    function paintStories(rows, start) {
+    function paintStories(rows) {
+      const { faces, lastPortraitHeldThrough } = marks.storyTitle;
       for (const [index, story] of rows.entries()) {
-        const mirrored = (start + index) % 2 !== 0;
-        const y = 130 + index * 16;
-        const { up, over, down, hit, faces, lastPortraitHeldThrough } = marks.storyTitle;
-        const stageX = (x, width) => mirrored ? 272 - x - width : 272 + x;
-        const [hitX, hitY, width, height] = hit;
-        const x = stageX(hitX, width);
-        const top = y + hitY;
-        const heading = button(list, `story-${story.id}`, story.title, {
-          hit: [x, top, width, height],
-          up: { ...up, x: stageX(up.x, up.width), y: y + up.y },
-          over: { ...over, x: stageX(over.x, over.width), y: y + over.y },
-          down: { ...down, x: stageX(down.x, down.width), y: y + down.y },
-        }, lifetime, story.unlocked ? () => storyView.open(story.id, heading) : null);
+        const item = add(list, 'li');
+        item.dataset.side = index % 2 === 0 ? 'right' : 'left';
+        const heading = button(item, `story-${story.id}`, '', rowScope.signal,
+          story.unlocked ? () => storyView.open(story.id, heading) : null, 'lobby-library-story-entry');
         heading.dataset.storyId = String(story.id);
         heading.dataset.unlocked = String(story.unlocked);
-        const portrait = story.characterId <= lastPortraitHeldThrough
-          ? Math.min(story.characterId, Object.keys(faces).length) : 0;
-        const face = faces[portrait];
-        if (face) art(heading, face, stageX(face.x, face.width) - x, y + face.y - top);
-        for (const banner of heading.children) {
-          if (mirrored) banner.classList.add('lobby-library-mirrored');
-          if (!story.unlocked) banner.classList.add('lobby-library-dim');
+        heading.title = story.title;
+        if (story.unlocked && story.characterId <= lastPortraitHeldThrough) {
+          const face = faces[Math.min(story.characterId, Object.keys(faces).length)];
+          if (face) art(heading, face).classList.add('lobby-library-story-portrait');
         }
-        const text = add(heading, 'span', null, 'lobby-library-story-title');
-        text.textContent = story.title;
-        place(text, (mirrored ? 92 : 292) - x, y - 10 - top, 170, 20);
+        add(heading, 'span', null, 'lobby-library-story-name').textContent = story.title;
+        if (!story.unlocked) add(heading, 'span', null, 'sr-only').textContent = label('未解鎖');
       }
     }
 
-    function render() {
-      const rows = tab === 'story' ? stories : grids[tab];
-      const perPage = tab === 'story' ? storyPageSize : regularPageSize;
-      const last = Math.max(0, Math.ceil(rows.length / perPage) - 1);
-      page[tab] = Math.min(last, page[tab]);
-      const start = page[tab] * perPage;
+    function render(scrollTop = list.scrollTop) {
+      const isStory = Object.hasOwn(timelines, tab);
+      const rows = timelines[tab] ?? grids[tab];
       view.dataset.tab = tab;
-      view.dataset.page = String(page[tab]);
       view.dataset.ownership = owned ? 'verified' : 'unavailable';
-      for (const [key, layer] of Object.entries(artViews)) layer.hidden = key !== tab;
+      browse.classList.toggle('lobby-library-timeline', isStory);
+      browse.style.setProperty('--library-slot-count', String(slotCounts[tab] ?? 1));
+      browse.style.setProperty('--library-list-art', `url("${artSource(layers.views[isStory ? 'story' : tab])}")`);
       for (const [key, control] of Object.entries(nav)) {
         control.setAttribute('aria-pressed', String(key === (tab === 'reborn' ? 'character' : tab)));
       }
-      previous.hidden = page[tab] === 0;
-      next.hidden = page[tab] === last;
-      unlight.hidden = tab !== 'reborn';
-      reborn.hidden = tab !== 'character';
+      list.hidden = rows.length === 0;
+      emptyList.hidden = rows.length > 0;
+      emptyList.textContent = label(isStory
+        ? (owned ? '尚未解鎖角色故事。' : '暫時無法確認已解鎖的角色故事。')
+        : '目前沒有卡片資料。');
+      emptyDetail.textContent = owned ? emptyPrompt : label('暫時無法確認卡片持有狀態。');
+      modes.hidden = !characterTabs.includes(tab);
+      unlight.setAttribute('aria-pressed', String(tab === 'character'));
+      reborn.setAttribute('aria-pressed', String(tab === 'reborn'));
+      details.hidden = isStory;
+      emptyDetail.hidden = Boolean(cardSelection);
+      columns.hidden = isStory;
+      nameColumn.textContent = label(tab === 'monster' ? '怪物' : '角色');
+      ranks.replaceChildren();
+      for (let index = 0; index < (slotCounts[tab] ?? 0); index++) {
+        const rank = markLabel(tab, index);
+        add(ranks, 'span').textContent = /^\d+$/.test(rank) ? `L${rank}` : rank;
+      }
+      browse.dataset.actions = String(tab !== 'monster' || rows.some(row => {
+        const first = groups.get(`${tab}:${row.id}`)?.first;
+        return first && [0, 1].includes(resultPortraits?.[first.characterId]);
+      }));
+      rowScope?.abort();
+      rowScope = new AbortController();
       list.replaceChildren();
-      if (tab === 'story') paintStories(rows.slice(start, start + perPage), start);
-      else paintRows(rows.slice(start, start + perPage), start);
+      if (isStory) paintStories(rows);
+      else paintRows(rows);
+      list.scrollTop = scrollTop;
       syncSelection();
       syncFavoriteControls();
       syncResultPortraitControls();
@@ -512,7 +574,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
     function renderPreservingFocus() {
       const document = view.ownerDocument;
       const active = document.activeElement;
-      const focusId = (active?.dataset.cardId || active?.dataset.focusCard) && view.contains(active) ? active.id : null;
+      const focusId = list.contains(active) ? active.id : null;
       render();
       if (focusId) {
         const control = document.getElementById(focusId) ?? document.getElementById(active.dataset.focusCard)
@@ -522,14 +584,6 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
     }
 
     render();
-    const profile = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-library', navigation: [back] });
-    // A single decode per source texture keeps the first visible frame intact.
-    const images = new Map();
-    for (const image of view.querySelectorAll('img')) {
-      if (image.getAttribute('src')) images.set(image.src, image);
-    }
-    await Promise.all([profile, ...Array.from(images.values(), image => image.decode())]);
-    if (lifetime.aborted) return;
     view.dataset.state = 'ready';
     session.subscribeAvatar?.(() => {
       const current = ownedCardIds(session.initialData);
@@ -538,10 +592,10 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic,
       if (inventoryChanged) {
         owned = current;
         groups = ownedMarks(catalog.cards, owned);
-        stories = storyHeadings(catalog, owned);
+        timelines.story = storyHeadings(catalog, owned);
         if (cardSelection && !owned?.has(cardSelection.id)) clearSelection();
       }
-      if (selectedPortrait) void paintPortrait(selectedPortrait);
+      refreshNextGrowth();
       if (!inventoryChanged && favorite === favoriteCharaId) return;
       favoriteCharaId = favorite;
       renderPreservingFocus();

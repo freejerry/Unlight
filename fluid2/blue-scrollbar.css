@@ -1,0 +1,63 @@
+/* Opt-in list layout using the Flex GameChatScrollBar artwork from style.css. */
+:root { --blue-scrollbar-width: 16px; }
+
+@media (pointer: coarse), (max-height: 500px) {
+  :root { --blue-scrollbar-width: clamp(19px, calc(15px / var(--frame-zoom, 1)), 30px); }
+}
+
+.blue-scrollbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--blue-scrollbar-width);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.blue-scroll-viewport {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.blue-scroll-viewport::-webkit-scrollbar { display: none; }
+
+.blue-scroll-rail {
+  grid-area: 1 / 2;
+  background: linear-gradient(90deg, #0b0e10, #252a2c, #0b0e10);
+  box-shadow: inset 1px 0 #817868, inset -1px 0 #554e43;
+}
+
+/* Keep the gutter and dimmed arrows when there is nothing to scroll. */
+.blue-scroll-rail:has(> [hidden])::before {
+  content: '';
+  display: block;
+  height: 100%;
+  opacity: .55;
+  background:
+    url('./quest-art/chat-scroll-up3.png') top / 100% var(--blue-scrollbar-width) no-repeat,
+    url('./quest-art/chat-scroll-down3.png') bottom / 100% var(--blue-scrollbar-width) no-repeat;
+}
+
+.blue-scroll-rail > .flex-scrollbar {
+  position: relative;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+  background: transparent;
+}
+
+.blue-scroll-rail > .flex-scrollbar > span {
+  width: 100%;
+  height: var(--blue-scrollbar-width);
+  background-size: 100% 100%;
+}
+
+.blue-scroll-rail > .flex-scrollbar > .flex-scrollbar-thumb {
+  width: calc(100% - 2px);
+  cursor: grab;
+  border-width: 4px;
+}
+
+.blue-scroll-rail > .flex-scrollbar > .flex-scrollbar-thumb:active { cursor: grabbing; }
