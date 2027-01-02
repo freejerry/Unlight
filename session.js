@@ -1592,7 +1592,7 @@ export function planDeckRosterRemoval(deck, inventoryId, slots, catalog) {
 }
 
 export function deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog, eventColors) {
-  if (!deck || deck.status !== 0 || deck.cards.length !== CHARACTER_DECK_SIZE
+  if (!deck || deck.status !== 0 || deck.cards.length > CHARACTER_DECK_SIZE
       || deck.cards.some((row, index) => row.position !== index) || inventoryId === targetInventoryId) return 'unavailable';
   const source = deck.cards.find(row => row.inventoryId === inventoryId);
   const target = deck.cards.find(row => row.inventoryId === targetInventoryId);

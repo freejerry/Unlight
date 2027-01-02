@@ -1,11 +1,20 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { UNKNOWN_CHARACTER_CARD } from './character-card.js';
-import { positionStageDialog, stageRect } from './stage-zoom.js';
-import { focusForKeyboard, openDialog } from './input-focus.js';
+import { focusForKeyboard } from './input-focus.js';
+import { currentLanguage, t, translateText } from './i18n.js';
 
 const art = new URL('./lobby-deck-growth-art/', import.meta.url);
-const targetPositions = [[246], [142, 350], [38, 246, 454], [142, 246, 350, 454], [38, 142, 246, 350, 454]];
 const exchangeLimit = 10; // RequirementsView._EXCH_MAX
+const treeWidth = 568;
+const targetCenters = [[288], [184, 392], [80, 288, 496], [184, 288, 392, 496], [80, 184, 288, 392, 496]];
+const materialSlots = 5;
+
+function nameWithLevel(card) {
+  const name = translateText(card.name);
+  if (card.kind === 0 && card.rarity > 5) return `${name} R${card.level}`;
+  if ([0, 8, 12, 13].includes(card.kind)) return `${name} Lv.${card.level}`;
+  return name;
+}
 
 function element(parent, tag, name, className) {
   const node = parent.ownerDocument.createElement(tag);
@@ -19,11 +28,16 @@ function place(node, x, y, width, height) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
 }
 
-function draw(parent, layer, offsetX = 0, offsetY = 0) {
+function picture(parent, layer) {
   const image = element(parent, 'img', null, 'lobby-deck-art');
   image.src = new URL(layer.file, art).href;
   image.alt = '';
   image.draggable = false;
+  return image;
+}
+
+function draw(parent, layer, offsetX = 0, offsetY = 0) {
+  const image = picture(parent, layer);
   place(image, layer.x - offsetX, layer.y - offsetY, layer.width, layer.height);
   return image;
 }
@@ -36,51 +50,62 @@ export async function loadDeckGrowthArt(signal) {
   return response.json();
 }
 
-export function createDeckGrowthButton(parent, name, label, artwork) {
+export function createDeckGrowthButton(parent, name, label, artwork, origin) {
   const { up, over, down, hit } = artwork;
-  const [x, y, width, height] = hit ?? [up.x, up.y, up.width, up.height];
   const button = element(parent, 'button', name, 'lobby-deck-art-button lobby-deck-growth-button');
   button.type = 'button';
   button.setAttribute('aria-label', label);
-  place(button, x, y, width, height);
-  draw(button, up, x, y).dataset.skin = 'up';
-  if (over) draw(button, over, x, y).dataset.skin = 'over';
-  if (down) draw(button, down, x, y).dataset.skin = 'down';
+  const [x, y, width, height] = hit ?? [up.x, up.y, up.width, up.height];
+  if (origin) place(button, x - origin.x, y - origin.y, width, height);
+  for (const [skin, layer] of Object.entries({ up, over, down })) {
+    if (!layer) continue;
+    const image = origin ? draw(button, layer, x, y) : picture(button, layer);
+    image.dataset.skin = skin;
+  }
   return button;
-}
-
-function materialLabels(parent, requirement, owned, index) {
-  const required = element(parent, 'span', null, 'lobby-deck-growth-required');
-  required.textContent = String(requirement.count);
-  required.dataset.enough = String(owned >= requirement.count);
-  place(required, 413 - 100 * index, 349, 100, 100);
-  const count = element(parent, 'span', null, 'lobby-deck-growth-owned');
-  count.textContent = `所持數x${owned}`;
-  place(count, 412 - 100 * index, 512, 100, 100);
 }
 
 export function mountLobbyDeckGrowth(view, {
   source, session, manifest, signal: route, loadCards, paintCard, inspectCard,
-  fallbackFocus, onVerified, onRejected, onClose, onBackLock,
+  fallbackFocus, onVerified, onConfirm, onMessage, onClose, onBackLock,
 }) {
   const scope = new AbortController();
   const { signal } = scope;
   const win = view.ownerDocument.defaultView;
   const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const { layers, arrows, buttons, effects } = manifest;
+  const { layers, buttons, effects } = manifest;
   const growth = element(view, 'section');
   growth.id = 'lobby-deck-growth';
-  growth.setAttribute('aria-label', '卡片成長');
-  draw(growth, layers.background);
-  const targets = element(growth, 'div', 'targets', 'lobby-deck-growth-plane');
-  const cardDetails = element(growth, 'div', 'details', 'lobby-deck-growth-plane');
-  const actions = element(growth, 'div', 'actions', 'lobby-deck-growth-plane');
+  growth.setAttribute('aria-labelledby', 'lobby-deck-growth-title');
+  const title = element(growth, 'h2', 'title', 'sr-only');
+  title.lang = 'en';
+  title.textContent = 'LEVEL UP';
+  const tree = element(growth, 'div', 'tree');
+  const targets = element(tree, 'section', 'targets');
+  targets.setAttribute('aria-label', '成長路線');
+  const materials = element(tree, 'section', 'materials');
+  materials.setAttribute('aria-labelledby', 'lobby-deck-growth-materials-title');
+  const materialsHeader = element(materials, 'header', 'materials-header', 'lobby-deck-material-heading');
+  element(materialsHeader, 'h3', 'materials-title').textContent = {
+    zh: '為釋放所需的卡片',
+    en: 'Cards to Discharge',
+    ja: '解放に必要なカード',
+  }[currentLanguage()];
+  const cardDetails = element(materials, 'div', 'details');
+  const preview = element(growth, 'aside', 'preview', 'lobby-card-detail');
+  preview.setAttribute('aria-label', '目前卡片與成長結果預覽');
+  const portraits = element(preview, 'div', 'portraits');
+  const sourcePortrait = element(portraits, 'div', 'source');
+  const portraitArrow = element(portraits, 'span', 'portrait-arrow', 'lobby-deck-card-transition-arrow');
+  portraitArrow.setAttribute('aria-hidden', 'true');
+  const portrait = element(portraits, 'div', 'portrait');
+  const actions = element(preview, 'div', 'actions');
+  materials.hidden = portraitArrow.hidden = portrait.hidden = true;
   const status = element(growth, 'p', 'status');
   status.setAttribute('role', 'status');
   status.hidden = true;
   let result;
   let ok;
-  let confirmation;
   let unlock;
   let increase;
   let decrease;
@@ -109,7 +134,6 @@ export function mountLobbyDeckGrowth(view, {
 
   function dispose() {
     scope.abort();
-    removeConfirmation();
     if (animationFrame !== undefined) win.cancelAnimationFrame(animationFrame);
     route.removeEventListener('abort', dispose);
     result?.remove();
@@ -172,7 +196,8 @@ export function mountLobbyDeckGrowth(view, {
     if (!awaiting) amount = Math.max(1, Math.min(maximum, amount));
     quantity.textContent = String(amount);
     quantity.hidden = maximum < 1 || !detailReady;
-    const controlsHidden = quantity.hidden || settled || (state === 'pending' && verifiedCount > 0);
+    actions.hidden = maximum < 1 || settled || (state === 'pending' && verifiedCount > 0);
+    const controlsHidden = actions.hidden || !detailReady;
     unlock.hidden = controlsHidden;
     increase.hidden = controlsHidden || amount >= maximum;
     decrease.hidden = controlsHidden || amount <= 1;
@@ -189,6 +214,25 @@ export function mountLobbyDeckGrowth(view, {
     }
   }
 
+  function showPortrait(recipe) {
+    detailScope?.abort();
+    portrait.replaceChildren();
+    if (!recipe) return;
+    const definition = definitions?.get(recipe.cardId);
+    if (!inspectCard || !definition) {
+      card(portrait, recipe.cardId, 0, 0, 1);
+      return;
+    }
+    detailScope = new AbortController();
+    const detailCard = element(portrait, 'div', 'detail-card', 'lobby-deck-growth-card');
+    place(detailCard, 0, 0, 168, 240);
+    inspectCard(detailCard, definition, AbortSignal.any([signal, detailScope.signal]));
+  }
+
+  function showDetails(visible) {
+    materials.hidden = portraitArrow.hidden = portrait.hidden = !visible;
+  }
+
   function choose(recipe) {
     if (growth.dataset.state !== 'browse' || selected === recipe) return;
     playBackClick();
@@ -198,43 +242,39 @@ export function mountLobbyDeckGrowth(view, {
     const version = ++detailVersion;
     for (const [id, button] of controls) button.setAttribute('aria-pressed', String(id === recipe.cardId));
     cardDetails.replaceChildren();
-    cardDetails.hidden = false;
     actions.replaceChildren();
     unlock = increase = decrease = quantity = null;
+    showPortrait(recipe);
+    showDetails(true);
     if (!recipe.requirements.length) return;
-    draw(cardDetails, layers.detail);
-    detailScope?.abort();
-    detailScope = new AbortController();
-    const detailDefinition = definitions?.get(recipe.cardId);
-    if (inspectCard && detailDefinition) {
-      // _cccSelect comes from getShowThread like DataArea's card: its turn button shows the silver CLICK cue and a
-      // click flips it to the skill side.
-      const detailCard = element(cardDetails, 'div', 'detail-card', 'lobby-deck-growth-card');
-      place(detailCard, 580, 304, 168, 240);
-      inspectCard(detailCard, detailDefinition, AbortSignal.any([signal, detailScope.signal]));
-    } else {
-      card(cardDetails, recipe.cardId, 580, 304, 1);
-    }
-    recipe.requirements.forEach((requirement, index) => {
-      const material = element(cardDetails, 'div');
+    // The original fills the five material wells from the side nearest the selected card.
+    for (let index = materialSlots - 1; index >= 0; index--) {
+      const material = element(cardDetails, 'div', null, 'lobby-deck-growth-material');
+      const requirement = recipe.requirements[index];
+      if (!requirement) continue;
       material.dataset.growthMaterialId = String(requirement.cardId);
       material.dataset.requiredCount = String(requirement.count);
       const owned = binderCount(requirement.cardId);
       material.dataset.ownedCount = String(owned);
-      card(material, requirement.cardId, 422 - 100 * index, 407, .5, { showNextGrowth: false });
-      materialLabels(material, requirement, owned, index);
-    });
-    draw(cardDetails, layers.numbers).classList.add('lobby-deck-growth-count-plate');
-    unlock = createDeckGrowthButton(actions, 'unlock', '釋放', buttons.upgrade);
-    increase = createDeckGrowthButton(actions, 'increase', '增加數量', buttons.increase);
+      const required = element(material, 'span', null, 'lobby-deck-growth-required');
+      required.textContent = String(requirement.count);
+      required.dataset.enough = String(owned >= requirement.count);
+      required.setAttribute('aria-label', `需要 ${requirement.count} 張`);
+      card(material, requirement.cardId, 6, 62, .5, { showNextGrowth: false });
+      const count = element(material, 'span', null, 'lobby-deck-growth-owned');
+      count.textContent = `所持數x${owned}`;
+      count.setAttribute('aria-label', `持有 ${owned}，需要 ${requirement.count}`);
+    }
     decrease = createDeckGrowthButton(actions, 'decrease', '減少數量', buttons.decrease);
-    quantity = element(actions, 'span', 'quantity', 'lobby-deck-growth-required');
-    place(quantity, 568, 560, 100, 100);
+    quantity = element(actions, 'output', 'quantity');
+    quantity.setAttribute('aria-label', '成長數量');
+    increase = createDeckGrowthButton(actions, 'increase', '增加數量', buttons.increase);
+    unlock = createDeckGrowthButton(actions, 'unlock', '釋放', buttons.upgrade);
     syncControls();
     unlock.addEventListener('click', requestUpgrade, { signal });
     increase.addEventListener('click', () => adjustQuantity(1, increase, decrease), { signal });
     decrease.addEventListener('click', () => adjustQuantity(-1, decrease, increase), { signal });
-    void animate(cardDetails, 0, 1, 1000 / 1.7).then(() => {
+    void Promise.all([materials, portraitArrow, portrait].map(node => animate(node, 0, 1, 1000 / 1.7))).then(() => {
       if (signal.aborted || version !== detailVersion) return;
       detailReady = true;
       syncControls();
@@ -290,10 +330,11 @@ export function mountLobbyDeckGrowth(view, {
       result.setAttribute('aria-modal', 'true');
       result.setAttribute('aria-label', '成長結果');
       result.setAttribute('aria-describedby', status.id);
-      draw(result, layers.result);
+      const { x, y } = layers.result;
+      draw(result, layers.result, x, y);
       const chainCount = selected.chainCount ?? selected.requirements.length;
-      const chain = card(result, targetCardId, 204, 347, 1, { chains: chainCount });
-      ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok);
+      const chain = card(result, targetCardId, 204 - x, 347 - y, 1, { chains: chainCount });
+      ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok, layers.result);
       result.append(status);
       ok.addEventListener('click', () => finish(true), { signal });
       // The original shows one result card as soon as a verified exchange succeeds.
@@ -317,7 +358,7 @@ export function mountLobbyDeckGrowth(view, {
   async function showRejection(focus) {
     retry = true;
     try {
-      if (onRejected) await onRejected(focus, signal);
+      if (onMessage) await onMessage('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, signal);
       else {
         status.textContent = '合成失敗';
         status.hidden = false;
@@ -327,101 +368,51 @@ export function mountLobbyDeckGrowth(view, {
     }
   }
 
-  function removeConfirmation() {
-    if (!confirmation) return;
-    const { dialog, controller } = confirmation;
-    confirmation = null;
-    controller.abort();
-    dialog.close();
-    dialog.remove();
-  }
+  async function requestUpgrade() {
+    if (!onConfirm || retry || growth.dataset.state !== 'browse' || unlock.hidden || unlock.disabled) return;
+    syncControls();
+    if (unlock.hidden || unlock.disabled) return;
+    const target = definitions.get(selected.cardId);
+    if (!target?.name) return;
 
-  function confirmConversion(target) {
-    const { name, level } = source.card;
-    const controller = new AbortController();
-    const dialog = element(view, 'dialog', 'confirm');
-    confirmation = { dialog, controller };
-    const modalSignal = controller.signal;
-    dialog.setAttribute('role', 'alertdialog');
-    dialog.setAttribute('aria-labelledby', 'lobby-deck-growth-confirm-title');
-    dialog.setAttribute('aria-describedby', 'lobby-deck-growth-confirm-message');
-    const panel = element(dialog, 'div', 'confirm-panel', 'stage-panel');
-    element(panel, 'h2', 'confirm-title').textContent = '警告';
-    const message = element(panel, 'p', 'confirm-message');
-    message.textContent = `要將${name} R${level}換成${target.name}嗎？`;
-    const buttons = element(panel, 'form');
-    buttons.method = 'dialog';
-    buttons.lang = 'en';
-    const yes = element(buttons, 'button', 'confirm-yes');
-    yes.type = 'submit';
-    yes.value = 'yes';
-    yes.textContent = 'YES';
-    const no = element(buttons, 'button', 'confirm-no');
-    no.type = 'submit';
-    no.value = 'no';
-    no.textContent = 'NO';
+    const conversion = selected.chaosConversion;
+    const targetName = nameWithLevel(target);
+    const message = conversion ? t('要將{0}換成{1}嗎？', nameWithLevel(source.card), targetName) : {
+      zh: `要消耗素材，取得 ${amount} 張「${targetName}」嗎？`,
+      en: `Use the materials to obtain ${amount} × ${targetName}?`,
+      ja: `素材を消費して「${targetName}」を${amount}枚獲得しますか？`,
+    }[currentLanguage()];
+    requestedMaximum = maximumQuantity();
+    if (conversion) showDetails(false);
+    setState('confirming');
+    syncControls();
+    const confirmed = await onConfirm(conversion ? 'lobby-deck-growth-conversion' : 'lobby-deck-growth-confirm',
+      t(conversion ? '警告' : '確認'), message, { signal });
+    if (signal.aborted) return;
+    if (confirmed && amount <= maximumQuantity() && session.getLobbyDeckGrowthState?.() === 'idle') {
+      void upgrade();
+      return;
+    }
 
-    function position() {
-      const stage = stageRect(view);
-      positionStageDialog(dialog, stage.left, stage.top);
-      Object.assign(dialog.style, { width: '760px', height: '680px' });
-    }
-    function fitPanel() {
-      // Keep both scale-9 edges on stage pixels when the text has a fractional width.
-      const half = Math.floor(stageRect(message).width / 2);
-      if (!half) return;
-      panel.style.width = `${2 * half}px`;
-      panel.style.left = `${380 - half}px`;
-    }
-    function answer(confirmed) {
-      if (signal.aborted || confirmation?.dialog !== dialog) return;
-      removeConfirmation();
-      playBackClick();
-      if (confirmed) {
-        void upgrade();
-        return;
-      }
+    if (conversion && !confirmed) {
       const focus = controls.get(selected.cardId);
       for (const button of controls.values()) button.setAttribute('aria-pressed', 'false');
       selected = null;
       detailReady = false;
       detailVersion++;
       cardDetails.replaceChildren();
+      showDetails(false);
+      showPortrait(null);
       actions.replaceChildren();
       unlock = increase = decrease = quantity = null;
       setState('browse');
       focusForKeyboard(focus);
-    }
-    buttons.addEventListener('submit', event => {
-      event.preventDefault();
-      answer(event.submitter === yes);
-    }, { signal: modalSignal });
-    dialog.addEventListener('cancel', event => event.preventDefault(), { signal: modalSignal });
-    win.addEventListener('resize', position, { signal: modalSignal });
-    win.addEventListener('scroll', position, { capture: true, signal: modalSignal });
-    position();
-    openDialog(dialog);
-    const measured = new ResizeObserver(fitPanel);
-    measured.observe(message);
-    modalSignal.addEventListener('abort', () => measured.disconnect(), { once: true });
-    fitPanel();
-  }
-
-  function requestUpgrade() {
-    if (retry || growth.dataset.state !== 'browse' || unlock.hidden || unlock.disabled) return;
-    syncControls();
-    if (unlock.hidden || unlock.disabled) return;
-    requestedMaximum = maximumQuantity();
-    if (selected.chaosConversion) {
-      const target = definitions.get(selected.cardId);
-      if (!target?.name) return;
-      cardDetails.hidden = true;
-      setState('confirming');
+    } else {
+      showDetails(true);
+      setState('browse');
       syncControls();
-      confirmConversion(target);
-      return;
+      focusForKeyboard(unlock.hidden ? controls.get(selected.cardId) : unlock);
     }
-    void upgrade();
   }
 
   async function upgrade() {
@@ -429,7 +420,7 @@ export function mountLobbyDeckGrowth(view, {
     growth.dataset.confirmedQuantity = '0';
     setState('pending');
     syncControls();
-    cardDetails.hidden = true;
+    showDetails(false);
     const focus = unlock;
     const accepted = new Map();
     function onReceipt(receipt) {
@@ -454,7 +445,7 @@ export function mountLobbyDeckGrowth(view, {
       for (const grant of error.batch?.receipts ?? []) onReceipt(grant);
       if (error.kind === 'deck-growth-unavailable' || error.kind === 'busy') {
         setState('browse');
-        cardDetails.hidden = false;
+        showDetails(true);
         syncControls();
         return;
       }
@@ -466,6 +457,7 @@ export function mountLobbyDeckGrowth(view, {
       if (outcome === 'rejected') void showRejection(ok);
     } else if (outcome === 'rejected') {
       setState('browse');
+      showDetails(true);
       syncControls();
       void showRejection(focus);
     } else {
@@ -490,36 +482,38 @@ export function mountLobbyDeckGrowth(view, {
 
   setState('loading');
   const entering = animate(growth, 0, 1, 500 / 1.7);
-  card(growth, source.cardId, 580, 38, 1);
+  card(sourcePortrait, source.cardId, 0, 0, 1);
   void Promise.all([entering, loadCards([...new Set(catalogIds)], signal)]).then(([, cards]) => {
     if (signal.aborted || growth.dataset.state !== 'loading') return;
     definitions = cards;
-    // RequirementsView#createCards lays out GrowthTree#up; an empty tree leaves only the source card and no arrow.
-    const positions = recipes.length ? targetPositions[recipes.length - 1] : [];
-    if (!positions) throw new Error('Invalid growth tree');
-    if (arrows[recipes.length]) draw(targets, arrows[recipes.length]);
-    recipes.forEach((recipe, index) => {
-      const x = positions[index];
+    const centers = recipes.length ? targetCenters[recipes.length - 1] : [];
+    if (!centers) throw new Error('Invalid growth tree');
+    const positions = centers.map(center => `${100 * center / treeWidth}%`);
+    if (positions.length) targets.style.setProperty('--growth-first-route', positions[0]);
+    for (const [index, recipe] of recipes.entries()) {
+      const tile = element(targets, 'div', null, 'lobby-deck-growth-route');
+      tile.style.left = positions[index];
       if (recipe.cardId === 0) {
-        card(targets, 0, x, 160, .5, { showNextGrowth: false });
-        return;
+        card(tile, 0, 0, 0, .5, { showNextGrowth: false });
+        continue;
       }
-      const button = element(targets, 'button', null, 'lobby-deck-growth-target');
+      const button = element(tile, 'button', null, 'lobby-deck-growth-target');
       button.type = 'button';
       button.dataset.growthTargetId = String(recipe.cardId);
       const definition = definitions.get(recipe.cardId);
       const label = definition ? definition.name : `卡片 #${recipe.cardId}`;
-      const level = definition && definition.kind !== 2 ? ` Lv${definition.level}` : '';
-      button.setAttribute('aria-label', `${label}${level}`);
+      const level = !definition ? '' : recipe.chaosConversion ? '轉換'
+        : `${recipe.episodeLevelUp ? 'EP' : recipe.rareLevelUp ? 'R' : 'Lv.'}${definition.level}`;
+      button.setAttribute('aria-label', level ? `${label} ${level}` : label);
       button.setAttribute('aria-pressed', 'false');
       controls.set(recipe.cardId, button);
       const chains = recipe.chainCount ?? recipe.requirements.length;
-      card(targets, recipe.cardId, x, 160, .5, { button, focus: true, chains });
+      card(tile, recipe.cardId, 0, 0, .5, { button, focus: true, chains });
       button.addEventListener('click', () => choose(recipe), { signal });
-    });
+    }
     setState(session.getLobbyDeckGrowthState?.() === 'uncertain' ? 'uncertain' : 'browse');
     const focused = view.ownerDocument.activeElement;
-    if (focused === fallbackFocus || !view.contains(focused)) focusForKeyboard(controls.values().next().value);
+    if (focused === fallbackFocus || !growth.contains(focused)) focusForKeyboard(controls.values().next().value);
     void animate(targets, 0, 1, 200 / 1.7);
   }).catch(() => {
     if (!signal.aborted && growth.dataset.state === 'loading') setState('unavailable', '無法讀取卡片成長資料。');

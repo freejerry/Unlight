@@ -617,7 +617,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   rear.hidden = true;
   card.append(rear);
   const requirementsId = elementId === 'quest-battle-player-character' ? 'quest-battle-character-requirements' : `${elementId}-requirements`;
-  let flipping = false;
+  let activeFlip;
   let refreshTurnCue;
   let restoreInspection = () => {};
   let overrides;
@@ -756,7 +756,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         feat.append(name);
         feat.addEventListener('click', event => {
           event.stopPropagation();
-          if (signal.aborted || flipping || selected) return;
+          if (signal.aborted || activeFlip || selected) return;
           view.featIndex = i;
           select(i);
           focusForKeyboard(content.querySelectorAll('button')[i]);
@@ -780,13 +780,13 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
       fitCharacterFeatNames(groups.map(({ name }) => name), signal);
     }
     const restoreSkillTab = passives.length && art.passive
-      ? mountPassiveSkillReview(card, rear, content, passives, art.passive, { view, signal, canSelect: () => !flipping && !signal.aborted })
+      ? mountPassiveSkillReview(card, rear, content, passives, art.passive, { view, signal, canSelect: () => !activeFlip && !signal.aborted })
       : null;
     if (showTurnCue) {
-      refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
+      refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !activeFlip && card.dataset.face === 'front');
     }
     restoreInspection = () => {
-      if (signal.aborted || flipping) return;
+      if (signal.aborted || activeFlip) return;
       select(skills[view.featIndex] ? view.featIndex : 0);
       restoreSkillTab?.();
       showFace(view.face === 'back');
@@ -797,9 +797,59 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     canvas.setAttribute('aria-hidden', 'true');
   });
 
+  function stopFlip() {
+    activeFlip?.animation?.cancel();
+    activeFlip = undefined;
+    card.removeAttribute('data-returning');
+    rear.style.transform = '';
+    flip.removeAttribute('aria-disabled');
+  }
+
+  // The battle layout scales from the bottom-left, while the flip turns about the card's middle.
+  function cardRotation() {
+    const offset = card.offsetWidth / 2 - Number.parseFloat(getComputedStyle(card).transformOrigin);
+    return angle => ({ transform: `translateX(${offset}px) rotateY(${angle}deg) translateX(${-offset}px)` });
+  }
+
+  function resetFace(duration = 0) {
+    // If the player dismisses a turning card, continue from the visible angle.
+    let angle = card.dataset.face === 'back' ? 180 : 0;
+    if (duration && activeFlip) {
+      const transform = getComputedStyle(card).transform;
+      if (transform !== 'none') {
+        const matrix = new DOMMatrixReadOnly(transform);
+        angle = Math.atan2(matrix.m31, matrix.m11) * 180 / Math.PI;
+      }
+    }
+    stopFlip();
+    view.face = 'front';
+    function finish() {
+      showFace(false);
+      refreshTurnCue?.();
+    }
+    if (!duration || !angle || signal.aborted || reduced()) {
+      finish();
+      return;
+    }
+    const rotate = cardRotation();
+    card.setAttribute('data-returning', '');
+    canvas.hidden = rear.hidden = false;
+    const animation = card.animate([rotate(angle), rotate(0)], {
+      duration, easing: 'cubic-bezier(.35, 0, .28, 1)', fill: 'both',
+    });
+    activeFlip = { animation };
+    const complete = () => {
+      if (activeFlip?.animation !== animation) return;
+      stopFlip();
+      finish();
+    };
+    animation.finished.then(complete, complete);
+  }
+
   flip.addEventListener('click', async () => {
-    if (flipping || signal.aborted) return;
-    flipping = true;
+    if (activeFlip || signal.aborted) return;
+    const motion = {};
+    activeFlip = motion;
     refreshTurnCue?.();
     flip.setAttribute('aria-disabled', 'true');
     const showRear = card.dataset.face === 'front';
@@ -807,32 +857,30 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     view.face = showRear ? 'back' : 'front';
     const start = showRear ? 0 : 180;
     playQuestBattleEffect('flip', signal);
-    let animation;
     if (!reduced()) {
       if (!showRear) rear.style.transform = 'scaleX(-1)';
-      // The battle layout scales from the bottom-left, while the flip turns about the card's middle.
-      const offset = card.offsetWidth / 2 - Number.parseFloat(getComputedStyle(card).transformOrigin);
+      const rotate = cardRotation();
       const frames = Array.from({ length: 31 }, (_, index) => {
         const part = index / 30;
         const angle = part < 1 ? 1 - 2 ** (-10 * part) : 1;
-        return { transform: `translateX(${offset}px) rotateY(${start + angle * 180}deg) translateX(${-offset}px)` };
+        return rotate(start + angle * 180);
       });
-      animation = card.animate(frames, { duration: characterFlipTime, fill: 'both' });
+      motion.animation = card.animate(frames, { duration: characterFlipTime, fill: 'both' });
       await wait(characterFlipSwap, signal);
     }
+    if (activeFlip !== motion) return;
     if (!signal.aborted) {
-      showFace(showRear, Boolean(animation && showRear));
-      if (animation) await wait(characterFlipTime - characterFlipSwap, signal);
+      showFace(showRear, Boolean(motion.animation && showRear));
+      if (motion.animation) await wait(characterFlipTime - characterFlipSwap, signal);
     }
-    animation?.cancel();
-    rear.style.transform = '';
-    flip.removeAttribute('aria-disabled');
-    flipping = false;
+    if (activeFlip !== motion) return;
+    stopFlip();
     restoreInspection();
   });
   return {
     card, canvas, ready: restoreBack ? reverseReady : ready, updateRoster,
     repaintFront: recoverFront ? repaintFront : undefined,
+    resetFace,
     restoreInspection() {
       restoreInspection();
       if (frontUnavailable && !frontWork && !signal.aborted) {
