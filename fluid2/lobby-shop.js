@@ -4,8 +4,9 @@ import { mountBlueScrollBar } from './blue-scrollbar.js';
 import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
-import { formatPartDuration, loadItemInventoryData } from './item-inventory-data.js';
-import { renderLobbyAvatar } from './lobby-avatar.js';
+import { formatPartDuration, loadItemInventoryData, paintItemAtlas } from './item-inventory-data.js';
+import { applyPortraitFrame, renderLobbyAvatar } from './lobby-avatar.js';
+import { mountItemDetails } from './item-layout.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { focusForKeyboard, openDialog } from './input-focus.js';
 import { artUrl } from './hd-art.js';
@@ -52,14 +53,7 @@ function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1) {
   const image = add(parent, atlas ? 'span' : 'img', null, 'lobby-shop-art');
   const url = layer.url ?? new URL(layer.file, artPath).href;
   if (atlas) {
-    const sx = layer.width * scale / atlas.width;
-    const sy = layer.height * scale / atlas.height;
-    image.setAttribute('aria-hidden', 'true');
-    image.dataset.atlasSource = url;
-    image.style.backgroundImage = `url("${url}")`;
-    image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
-    image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
-    image.style.backgroundRepeat = 'no-repeat';
+    paintItemAtlas(image, layer, url, scale);
   } else {
     image.alt = '';
     image.draggable = false;
@@ -288,6 +282,28 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const details = add(sidebar, 'section', 'lobby-shop-details', 'item-layout-info');
     details.setAttribute('aria-label', '商品詳情');
     const detailBody = add(details, 'div', 'lobby-shop-detail-body', 'item-layout-detail');
+    const showpieceSlot = add(detailBody, 'div', 'lobby-shop-showpiece-slot', 'item-layout-preview-slot');
+    showpieceSlot.setAttribute('aria-hidden', 'true');
+    const showpiece = add(showpieceSlot, 'div', 'lobby-shop-showpiece', 'item-layout-preview');
+    const showpieceIcon = add(showpiece, 'div', null, 'lobby-shop-showpiece-icon');
+    const showpieceArt = add(showpieceIcon, 'div', null, 'lobby-shop-showpiece-art');
+    const showpieceSize = new ResizeObserver(() => {
+      showpieceArt.style.zoom = String(showpieceIcon.clientWidth / 128);
+    });
+    showpieceSize.observe(showpieceIcon);
+    lifetime.addEventListener('abort', () => showpieceSize.disconnect(), { once: true });
+    const { setDetails, countField, countValue } = mountItemDetails(detailBody, {
+      dialogHost: view,
+      idPrefix: 'lobby-shop-product',
+      signal: lifetime,
+      canOpenEffect: () => !leaving && !pending && !offer,
+    });
+    countField.id = 'lobby-shop-stock';
+    countValue.id = 'lobby-shop-product-owned';
+    const afterPurchase = add(countField, 'span', null, 'lobby-shop-stock-after');
+    addChangeArrow(afterPurchase);
+    add(afterPurchase, 'span', null, 'sr-only').textContent = '，購買一件後 ';
+    const projectedCount = add(afterPurchase, 'span', 'lobby-shop-product-projected-count');
     const detailActions = add(details, 'div', 'lobby-shop-detail-actions', 'item-layout-actions');
     const walletButton = shopButton(detailActions, 'lobby-shop-wallet-button', '錢包');
     walletButton.setAttribute('aria-haspopup', 'dialog');
@@ -298,7 +314,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       if (selected) beginPurchase(selected, buy, event);
     });
     const portraitDock = add(sidebar, 'div', 'lobby-shop-portrait', 'item-layout-portrait');
-    const portraitViewport = add(portraitDock, 'div', 'lobby-shop-portrait-viewport', 'item-layout-portrait-art');
+    const portraitViewport = add(portraitDock, 'div', 'lobby-shop-portrait-viewport',
+      'item-layout-portrait-art item-layout-portrait-viewport');
     const portrait = add(portraitViewport, 'canvas', 'lobby-shop-fitting-avatar');
     const framingPartIds = [...(session.initialData.avatar?.equippedPartIds ?? [])];
     const fittingStatus = add(portraitDock, 'div', 'lobby-shop-fit-status');
@@ -344,36 +361,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     let parts = session.readAvatarParts?.();
     let eventCards = session.readLobbyEventCards?.();
     let weapons = session.readLobbyWeaponCards?.();
-    let ownedCount;
-    let projectedCount;
-    let caption;
-    let moreCaption;
-    let showpieceArt;
     let uncertain = session.getLobbyShopPurchaseState?.() === 'uncertain';
     view.dataset.purchaseState = uncertain ? 'uncertain' : 'idle';
-
-    const captionDialog = add(view, 'dialog', 'lobby-shop-caption-dialog', 'message-dialog');
-    captionDialog.setAttribute('aria-labelledby', 'lobby-shop-caption-title');
-    captionDialog.setAttribute('aria-describedby', 'lobby-shop-caption-message');
-    const captionTitle = add(captionDialog, 'h2', 'lobby-shop-caption-title');
-    const captionBody = add(captionDialog, 'div', null, 'message-dialog-body');
-    add(captionBody, 'span', null, 'message-dialog-flourishes').setAttribute('aria-hidden', 'true');
-    const captionMessage = add(captionBody, 'p', 'lobby-shop-caption-message');
-    const captionForm = add(captionBody, 'form');
-    captionForm.method = 'dialog';
-    const captionClose = add(captionForm, 'button');
-    captionClose.textContent = '關閉';
-    captionClose.type = 'submit';
-    const syncCaptionOverflow = () => {
-      if (caption && moreCaption) moreCaption.hidden = caption.scrollHeight <= caption.clientHeight + 1;
-    };
-    const detailSize = new ResizeObserver(() => {
-      syncCaptionOverflow();
-      if (showpieceArt) showpieceArt.style.zoom = String(showpieceArt.parentElement.clientWidth / 128);
-    });
-    lifetime.addEventListener('abort', () => detailSize.disconnect(), { once: true });
-    view.ownerDocument.fonts?.addEventListener('loadingdone', syncCaptionOverflow, { signal: lifetime });
-    captionDialog.addEventListener('close', () => focusForKeyboard(moreCaption), { signal: lifetime });
 
     const confirm = add(view, 'dialog', 'lobby-shop-buy-confirm', 'message-dialog');
     confirm.setAttribute('aria-labelledby', 'lobby-shop-buy-title');
@@ -406,12 +395,12 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     function paintOwned() {
       const state = categories[category];
       const { selected } = state;
-      if (!ownedCount || !selected) return;
+      if (!selected) return;
       const snapshot = [items, parts, eventCards, weapons][selected.kind];
       const key = ['itemId', 'partId', 'cardId', 'cardId'][selected.kind];
       const count = selected.kind === 4 ? readCharacterCount(session.initialData, selected.id)
         : snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
-      ownedCount.textContent = count === null ? '' : String(count);
+      countValue.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
       const gemOnly = selected.kind !== 3 && selected.price > 0 && selected.coins.every(value => value === 0);
       const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(value => value > 0);
@@ -715,14 +704,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       void renderLobbyAvatar(portrait, partIds, {
         signal, arrival: 'none', framingPartIds,
       }).then(result => {
-        if (signal.aborted || !result?.reference) return;
-        const { frame, reference } = result;
-        const style = portrait.style;
-        style.setProperty('--portrait-reference-width', reference.width);
-        style.setProperty('--portrait-reference-height', reference.height);
-        style.setProperty('--portrait-frame-width', frame.width);
-        style.setProperty('--portrait-offset-x', frame.x - reference.x - reference.width / 2);
-        style.setProperty('--portrait-offset-bottom', reference.y + reference.height - frame.y - frame.height);
+        if (!signal.aborted && result?.reference) applyPortraitFrame(portrait, result);
       }).catch(() => {});
     }
 
@@ -882,71 +864,26 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       detailRequest = new AbortController();
       const signal = AbortSignal.any([lifetime, detailRequest.signal]);
       const state = categories[category];
-      detailBody.replaceChildren();
-      detailSize.disconnect();
-      caption = moreCaption = showpieceArt = undefined;
-      ownedCount = projectedCount = undefined;
+      showpieceArt.replaceChildren();
+      projectedCount.textContent = '';
       const selected = state.selected;
       detailBody.tabIndex = selected ? 0 : -1;
       buy.disabled = true;
       if (selected) details.dataset.product = `${selected.kind}-${selected.id}`;
       else delete details.dataset.product;
-      const slot = add(detailBody, 'div', 'lobby-shop-showpiece-slot', 'item-layout-preview-slot');
-      const showpiece = add(slot, 'div', 'lobby-shop-showpiece', 'item-layout-preview');
-      showpiece.setAttribute('aria-hidden', 'true');
-      const icon = add(showpiece, 'div', null, 'lobby-shop-showpiece-icon');
-      const stage = add(icon, 'div', null, 'lobby-shop-showpiece-art');
-      showpieceArt = stage;
-      detailSize.observe(icon);
       if (selected?.kind < 2) {
-        paintProductIcon(stage, selected, 128);
+        paintProductIcon(showpieceArt, selected, 128);
       } else if (selected) {
         const scale = 128 / 240;
-        preview(stage, selected, (128 - 168 * scale) / 2, 0, scale, signal);
+        preview(showpieceArt, selected, (128 - 168 * scale) / 2, 0, scale, signal);
       }
-      const detailText = add(detailBody, 'div', 'lobby-shop-product-text', 'item-layout-detail-paper');
-      const header = add(detailText, 'div', 'lobby-shop-product-header', 'item-layout-detail-header');
-      add(header, 'span', null, 'item-layout-info-label').textContent = '名字';
-      const name = add(header, 'h2', 'lobby-shop-product-name', 'item-layout-name');
-      name.textContent = selected?.name ?? '';
-      const summary = add(detailText, 'div', 'lobby-shop-product-summary', 'item-layout-summary');
-      const stats = add(summary, 'dl', 'lobby-shop-product-stats', 'item-layout-stats');
-      function stat(id, label) {
-        const row = add(stats, 'div');
-        add(row, 'dt', null, 'item-layout-info-label').textContent = label;
-        return add(row, 'dd', id);
-      }
-      const duration = stat('lobby-shop-product-duration', '效果時間');
-      const location = stat('lobby-shop-product-location', '使用場所');
       const part = selected?.kind === 1 ? inventory.parts[selected.id] : null;
-      if (selected) {
-        duration.textContent = part ? formatPartDuration(part, { used: 0 }) : '–';
-        location.textContent = '–';
-      }
-      const stock = stat('lobby-shop-stock', '擁有數');
-      ownedCount = add(stock, 'span', 'lobby-shop-product-owned');
-      const afterPurchase = add(stock, 'span', null, 'lobby-shop-stock-after');
-      addChangeArrow(afterPurchase);
-      add(afterPurchase, 'span', null, 'sr-only').textContent = '，購買一件後 ';
-      projectedCount = add(afterPurchase, 'span', 'lobby-shop-product-projected-count');
-      const effect = add(detailText, 'div', 'lobby-shop-effect', 'item-layout-effect');
-      add(effect, 'h3', null, 'item-layout-info-label').textContent = '效果';
-      caption = add(effect, 'p', 'lobby-shop-product-caption', 'item-layout-caption');
-      caption.textContent = selected?.caption ?? '';
-      if (selected?.caption) {
-        moreCaption = shopButton(effect, 'lobby-shop-caption-more', '查看全文');
-        moreCaption.classList.add('item-layout-effect-more');
-        moreCaption.hidden = true;
-        moreCaption.setAttribute('aria-haspopup', 'dialog');
-        detailSize.observe(caption);
-        syncCaptionOverflow();
-        moreCaption.addEventListener('click', () => {
-          if (leaving || pending || offer || captionDialog.open) return;
-          captionTitle.textContent = selected.name;
-          captionMessage.textContent = selected.caption;
-          openDialog(captionDialog);
-        }, { signal });
-      }
+      setDetails(selected ? {
+        name: selected.name,
+        duration: part ? formatPartDuration(part, { used: 0 }) : '–',
+        location: '–',
+        caption: selected.caption,
+      } : undefined);
       detailBody.scrollTop = 0;
       paintBalances();
       paintOwned();
